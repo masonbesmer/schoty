@@ -1,0 +1,219 @@
+import type { components } from "@schoty/sdk";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { announce } from "./announce.tsx";
+import { api, data, message, requestKey, versionTag } from "./api.ts";
+import { Dialog } from "./Dialog.tsx";
+import { Alert, useAction } from "./forms.tsx";
+import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
+import { href, navigate, useRoute } from "./route.ts";
+
+type Attachment = components["schemas"]["IssueAttachment"];
+type Relation = components["schemas"]["IssueRelation"];
+type RelationKind = components["schemas"]["IssueRelationKind"];
+
+/** Sizes in binary units, as the server counts them: 26214400 bytes reads "25 MB". */
+export function fileSize(bytes: number) {
+  const [unit, size] = bytes >= 1 << 20 ? ["MB", bytes / (1 << 20)] : bytes >= 1 << 10 ? ["KB", bytes / (1 << 10)] : ["bytes", bytes];
+  return `${Number.isInteger(size) || unit === "bytes" ? String(Math.round(size)) : size.toFixed(1)} ${unit}`;
+}
+
+const hex = (buffer: ArrayBuffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+/**
+ * The issue's attachments (V12-8): upload in three steps (reserve with the file's size and SHA-256, send the bytes,
+ * complete), download, and delete for the uploader or a project manager. A file over the instance's limit
+ * (ADR 0075) is refused before it is read; the server refuses it again on reserve.
+ */
+/** A 412 on the issue: reload it, so the next try sends the current version. */
+async function stale(result: { response: Response }, refresh: () => Promise<void>) {
+  if (result.response.status !== 412) return;
+  await refresh();
+  throw new Error("This issue changed since it was loaded. It has been reloaded; try again.");
+}
+
+export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boolean; administer: boolean } }) {
+  const { org, user } = useScope();
+  const key = useKey();
+  const refresh = useRefresh();
+  const client = useQueryClient();
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const action = useAction();
+  const [progress, setProgress] = useState("");
+  const [removing, setRemoving] = useState<Attachment>();
+  const limit = useQuery({ queryKey: key("instance"), staleTime: Infinity, queryFn: async ({ signal }) => data(await api.GET("/instance", { signal })).attachmentMaxBytes });
+  const files = useQuery({
+    queryKey: key("issue", issue.id, "attachments"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/attachments", { params: { path: { org, issue: issue.id }, query: { limit: 100 } }, signal })).items,
+  });
+  const path = (attachment: string) => ({ org, issue: issue.id, attachment });
+  const upload = async (file: File) => {
+    if (limit.data !== undefined && file.size > limit.data) throw new Error(`${file.name} is ${fileSize(file.size)}; files can be at most ${fileSize(limit.data)}.`);
+    if (file.size === 0) throw new Error(`${file.name} is empty.`);
+    setProgress(`Uploading ${file.name}…`);
+    const sha256 = hex(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
+    const initiated = await api.POST("/orgs/{org}/issues/{issue}/attachments/initiate", {
+      params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+      body: { name: file.name, byteSize: file.size, sha256 },
+    });
+    await stale(initiated, refresh);
+    const reserved = data(initiated);
+    let version = reserved.version;
+    try {
+      version = data(await api.PUT("/orgs/{org}/issues/{issue}/attachments/{attachment}/content", {
+        params: { path: path(reserved.id), header: { "If-Match": versionTag(version) } },
+        body: file as unknown as string, bodySerializer: (body: unknown) => body as Blob, headers: { "Content-Type": "application/octet-stream" },
+      })).version;
+      data(await api.POST("/orgs/{org}/issues/{issue}/attachments/{attachment}/complete", {
+        params: { path: path(reserved.id), header: { "If-Match": versionTag(version), "Idempotency-Key": requestKey() } },
+      }));
+    } catch (error) {
+      // Release the reservation so it does not hold quota until it expires; the first error is the one to show.
+      await api.DELETE("/orgs/{org}/issues/{issue}/attachments/{attachment}", { params: { path: path(reserved.id), header: { "If-Match": versionTag(version) } } }).catch(() => undefined);
+      throw error;
+    }
+  };
+  const close = (deleted: boolean) => {
+    const trigger = removing && document.querySelector<HTMLElement>(`[data-attachment="${removing.id}"] button`);
+    flushSync(() => { setRemoving(undefined); });
+    (deleted || !trigger?.isConnected ? input.current : trigger)?.focus();
+  };
+  const items = files.data ?? [];
+  if (!can.mutate && items.length === 0) return files.error ? <Alert>{message(files.error)}</Alert> : null;
+  return <section aria-labelledby={`${id}-title`} className="attachments">
+    <h3 id={`${id}-title`}>Attachments</h3>
+    {files.error && <Alert>{message(files.error)}</Alert>}
+    {items.length > 0 && <ul className="records">{items.map((item) => <li key={item.id} data-attachment={item.id}>
+      <a href={`/api/v1/orgs/${org}/issues/${issue.id}/attachments/${item.id}/content`} download={item.name}>{item.name}</a>
+      <span className="muted"> · {fileSize(item.byteSize)} · <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleDateString()}</time></span>
+      {can.mutate && (item.uploaderId === user || can.administer) && <button type="button" className="quiet" onClick={() => { setRemoving(item); }}>
+        Delete<span className="visually-hidden"> {item.name}</span></button>}
+    </li>)}</ul>}
+    {can.mutate && <div>
+      <label className="field"><span>Attach files</span>
+      <input ref={input} type="file" multiple disabled={action.busy} aria-describedby={`${id}-limit`} onChange={(event) => {
+        const chosen = [...(event.currentTarget.files ?? [])];
+        event.currentTarget.value = "";
+        void action.run(async () => {
+          const failed: string[] = [];
+          let done = 0;
+          for (const file of chosen) {
+            try { await upload(file); done++; } catch (error) { failed.push(message(error)); }
+          }
+          setProgress("");
+          await client.invalidateQueries({ queryKey: key("issue", issue.id) });
+          if (done) announce(done === 1 ? "Attached 1 file." : `Attached ${String(done)} files.`);
+          if (failed.length) throw new Error(failed.join(" "));
+        });
+      }} /></label>
+      <span id={`${id}-limit`} className="hint">{limit.data === undefined ? "The server checks the file size." : `Up to ${fileSize(limit.data)} per file.`}</span>
+    </div>}
+    {progress && <p role="status" className="muted">{progress}</p>}
+    <Alert>{action.error}</Alert>
+    {removing && <DeleteAttachment issue={issue} attachment={removing} onClose={close} />}
+  </section>;
+}
+
+function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attachment: Attachment; onClose: (deleted: boolean) => void }) {
+  const { org } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const action = useAction();
+  return <Dialog title="Delete attachment" onClose={() => { onClose(false); }}>
+    <p>Delete <strong>{attachment.name}</strong> ({fileSize(attachment.byteSize)})? It is removed for everyone and cannot be restored.</p>
+    <Alert>{action.error}</Alert>
+    <div className="actions">
+      <button type="button" className="danger-fill" data-autofocus disabled={action.busy} onClick={() => void action.run(async () => {
+        const result = await api.DELETE("/orgs/{org}/issues/{issue}/attachments/{attachment}", {
+          params: { path: { org, issue: issue.id, attachment: attachment.id }, header: { "If-Match": versionTag(attachment.version) } },
+        });
+        if (!result.response.ok) {
+          await client.invalidateQueries({ queryKey: key("issue", issue.id, "attachments") });
+          data(result);
+        }
+        await client.invalidateQueries({ queryKey: key("issue", issue.id) });
+        announce(`Deleted ${attachment.name}.`);
+        onClose(true);
+      })}>Delete attachment</button>
+      <button type="button" className="secondary" onClick={() => { onClose(false); }}>Cancel</button>
+    </div>
+  </Dialog>;
+}
+
+const kinds: { id: RelationKind; label: string }[] = [
+  { id: "blocks", label: "Blocks" }, { id: "blocked-by", label: "Blocked by" }, { id: "relates", label: "Relates to" },
+  { id: "duplicates", label: "Duplicates" }, { id: "duplicated-by", label: "Duplicated by" },
+];
+const kindLabel = (kind: RelationKind) => kinds.find((item) => item.id === kind)?.label ?? kind;
+
+/**
+ * Relations from this issue's side (V12-8). Adding or removing one needs both issues writable, so Remove shows only
+ * when the other issue's project lets the caller change issues.
+ * Changing a `blocks` relation can change `Issue.blocked` (ADR 0074), so the issue is refetched.
+ */
+export function Relations({ issue, editable }: { issue: Issue; editable: boolean }) {
+  const { org, projects } = useScope();
+  const key = useKey();
+  const route = useRoute();
+  const refresh = useRefresh();
+  const id = useId();
+  const writable = (project: string) => projects.find((item) => item.id === project)?.capabilities.mutateIssues ?? false;
+  const field = useRef<HTMLInputElement>(null);
+  const action = useAction();
+  const [kind, setKind] = useState<RelationKind>("relates");
+  const [target, setTarget] = useState("");
+  const relations = useQuery({
+    queryKey: key("issue", issue.id, "relations"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/relations", { params: { path: { org, issue: issue.id }, query: { limit: 100 } }, signal })).items,
+  });
+  const items = relations.data ?? [];
+  const write = () => ({ "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() });
+  const remove = (relation: Relation) => void action.run(async () => {
+    const result = await api.DELETE("/orgs/{org}/issues/{issue}/relations/{relation}", {
+      params: { path: { org, issue: issue.id, relation: relation.id }, header: write() },
+    });
+    await stale(result, refresh);
+    if (!result.response.ok) data(result);
+    await refresh();
+    announce(`Removed “${kindLabel(relation.kind)} ${relation.issue.key}”.`);
+    field.current?.focus();
+  });
+  if (!editable && items.length === 0) return relations.error ? <Alert>{message(relations.error)}</Alert> : null;
+  return <section aria-labelledby={`${id}-title`} className="relations">
+    <h3 id={`${id}-title`}>Relations</h3>
+    {relations.error && <Alert>{message(relations.error)}</Alert>}
+    {items.length > 0 && <ul className="records">{items.map((relation) => <li key={relation.id} data-kind={relation.kind}>
+      <span className="muted">{kindLabel(relation.kind)} </span>
+      <a href={href({ ...route, issue: relation.issue.key })} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: relation.issue.key }); }}>
+        <code>{relation.issue.key}</code> {relation.issue.title}</a>
+      {editable && writable(relation.issue.projectId) && <button type="button" className="quiet" disabled={action.busy} onClick={() => { remove(relation); }}>
+        Remove<span className="visually-hidden"> {kindLabel(relation.kind).toLowerCase()} {relation.issue.key}</span></button>}
+    </li>)}</ul>}
+    {editable && <form className="row relation-form" onSubmit={(event) => {
+      event.preventDefault();
+      void action.run(async () => {
+        const wanted = target.trim().toUpperCase();
+        const other = await api.GET("/orgs/{org}/issues/by-key/{issueKey}", { params: { path: { org, issueKey: wanted } } });
+        if (other.response.status === 404) throw new Error(`No issue ${wanted} that you can read.`);
+        const found = data(other);
+        const created = await api.POST("/orgs/{org}/issues/{issue}/relations", {
+          params: { path: { org, issue: issue.id }, header: write() }, body: { kind, issueId: found.id },
+        });
+        await stale(created, refresh);
+        data(created);
+        setTarget("");
+        await refresh();
+        announce(`Added “${kindLabel(kind)} ${found.key}”.`);
+      });
+    }}>
+      <label className="field"><span>Relation</span><select value={kind} onChange={(event) => { setKind(event.target.value as RelationKind); }}>
+        {kinds.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </select></label>
+      <label className="field"><span>Issue key</span><input ref={field} value={target} required placeholder="For example ENG-12" onChange={(event) => { setTarget(event.target.value); }} /></label>
+      <button type="submit" disabled={action.busy}>Add relation</button>
+    </form>}
+    <Alert>{action.error}</Alert>
+  </section>;
+}

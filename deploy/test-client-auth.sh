@@ -6,7 +6,8 @@ mode="${1:?use browser or ios}"
 case "$mode" in browser|ios) ;; *) exit 2 ;; esac
 export COMPOSE_PROJECT_NAME="schoty-auth-$mode"
 # The browser journeys publish public boards (V6-5); the instance setting is off by default.
-if [ "$mode" = browser ]; then export SCHOTY_PUBLIC_BOARDS=true; fi
+# Browser runs use a 1 MiB attachment limit, so the size-limit journey (V12-8) stays small.
+if [ "$mode" = browser ]; then export SCHOTY_PUBLIC_BOARDS=true SCHOTY_ATTACHMENT_MAX_BYTES=1048576; fi
 export SCHOTY_PORT="${SCHOTY_AUTH_PORT:-18081}"
 export SCHOTY_BASE_URL="http://localhost:$SCHOTY_PORT"
 export SCHOTY_IMAGE="schoty-auth-$mode:local"

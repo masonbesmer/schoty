@@ -4436,7 +4436,9 @@ type HealthStatus string
 
 // Instance defines model for Instance.
 type Instance struct {
-	InstanceId openapi_types.UUID `json:"instanceId"`
+	// AttachmentMaxBytes Largest attachment file the instance accepts (SCHOTY_ATTACHMENT_MAX_BYTES), so clients can refuse a larger file before hashing or uploading it; initiate still enforces it (422 `invalid_file_size`). Absent when attachment storage is not configured (ADR 0075).
+	AttachmentMaxBytes *int64             `json:"attachmentMaxBytes,omitempty"`
+	InstanceId         openapi_types.UUID `json:"instanceId"`
 
 	// OidcProvider Display name of the configured single sign-on provider, if any.
 	OidcProvider      *string `json:"oidcProvider,omitempty"`
@@ -4536,7 +4538,10 @@ type IssueAttachment struct {
 	Name      string               `json:"name"`
 	Sha256    string               `json:"sha256"`
 	State     IssueAttachmentState `json:"state"`
-	Version   int64                `json:"version"`
+
+	// UploaderId Who uploaded the file. Deleting it needs the right to change the issue and being the uploader or a project manager (ADR 0075). Always sent since v1.2 (optional so clients still read older servers).
+	UploaderId *openapi_types.UUID `json:"uploaderId,omitempty"`
+	Version    int64               `json:"version"`
 }
 
 // IssueAttachmentState defines model for IssueAttachment.State.

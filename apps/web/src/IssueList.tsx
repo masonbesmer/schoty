@@ -5,6 +5,7 @@ import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
+import { announce } from "./announce.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedText } from "./rules.ts";
@@ -81,7 +82,8 @@ function BulkSummary({ result, keys }: { result: BulkResult; keys: Map<string, s
   </div>;
 }
 
-function CreateIssue({ project, onClose }: { project: Project; onClose: () => void }) {
+/** The New issue dialog; with `parent`, it creates a child of that issue and stays on the parent (V12-8). */
+export function CreateIssue({ project, parent, onClose }: { project: Project; parent?: Issue; onClose: () => void }) {
   const { org } = useScope();
   const refresh = useRefresh();
   const types = useProjectTypes(project.id).data?.filter((item) => item.active);
@@ -92,7 +94,7 @@ function CreateIssue({ project, onClose }: { project: Project; onClose: () => vo
   const [fields, setFields] = useState<FieldValues>({});
   const template = templates?.find((item) => item.id === templateId);
   const config = types?.find((item) => item.type.key === typeKey) ?? types?.find((item) => item.type.key === "task") ?? types?.[0];
-  return <Dialog title={`New issue in ${project.name}`} onClose={onClose}>
+  return <Dialog title={parent ? `New child issue of ${parent.key}` : `New issue in ${project.name}`} onClose={onClose}>
     <form key={templateId} onSubmit={(event) => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
@@ -103,7 +105,7 @@ function CreateIssue({ project, onClose }: { project: Project; onClose: () => vo
         const issue = data(await api.POST("/orgs/{org}/issues", {
           params: { path: { org }, header: { "Idempotency-Key": requestKey() } },
           body: {
-            projectId: project.id, ...(title && { title }), ...(template ? { templateId: template.id } : config && { type: config.type.key }),
+            projectId: project.id, ...(parent && { parentId: parent.id }), ...(title && { title }), ...(template ? { templateId: template.id } : config && { type: config.type.key }),
             ...(Object.keys(fields).length > 0 && { customFields: fieldChanges(fields) }),
             priority: val(form, "priority") as Issue["priority"], ...(due && { dueDate: due }),
             ...(description && { description: textDoc(description) }),
@@ -111,7 +113,8 @@ function CreateIssue({ project, onClose }: { project: Project; onClose: () => vo
         }));
         await refresh();
         onClose();
-        navigate({ org, project: project.id, issue: issue.key });
+        if (parent) announce(`Created ${issue.key} under ${parent.key}.`);
+        else navigate({ org, project: project.id, issue: issue.key });
       });
     }}>
       <fieldset disabled={action.busy}>

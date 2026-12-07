@@ -487,3 +487,5 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .mention { color: var(--accent); font-weight: 600; }
 .comment-form { margin-block-start: .75rem; }
 .activity-list .history time { display: inline-block; min-width: 12rem; text-align: end; }
+.relation-form { align-items: end; }
+.attachments input[type="file"] { inline-size: auto; max-inline-size: 100%; }

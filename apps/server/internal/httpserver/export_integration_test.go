@@ -106,4 +106,8 @@ func TestOrganizationExport(t *testing.T) {
 		t.Fatalf("usage: %v", usage)
 	}
 	orgRequest(t, member, 403, "GET", a+"/usage", nil, nil)
+	// Members cannot read usage, so the per-file limit is also on the public instance facts (ADR 0075).
+	if instance, _ := orgRequest(t, member, 200, "GET", "/api/v1/instance", nil, nil); instance["attachmentMaxBytes"] != float64(1<<20) {
+		t.Fatalf("instance attachment limit: %v", instance)
+	}
 }

@@ -1367,6 +1367,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Instance/publicBoardsEnabled`.
             public var publicBoardsEnabled: Swift.Bool?
+            /// Largest attachment file the instance accepts (SCHOTY_ATTACHMENT_MAX_BYTES), so clients can refuse a larger file before hashing or uploading it; initiate still enforces it (422 `invalid_file_size`). Absent when attachment storage is not configured (ADR 0075).
+            ///
+            /// - Remark: Generated from `#/components/schemas/Instance/attachmentMaxBytes`.
+            public var attachmentMaxBytes: Swift.Int64?
             /// Display name of the configured single sign-on provider, if any.
             ///
             /// - Remark: Generated from `#/components/schemas/Instance/oidcProvider`.
@@ -1380,6 +1384,7 @@ extension Components {
             ///   - passkeysAvailable:
             ///   - pushEnabled: The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers).
             ///   - publicBoardsEnabled: The instance allows public boards (SCHOTY_PUBLIC_BOARDS). Always sent since v0.6 (optional so clients still read older servers).
+            ///   - attachmentMaxBytes: Largest attachment file the instance accepts (SCHOTY_ATTACHMENT_MAX_BYTES), so clients can refuse a larger file before hashing or uploading it; initiate still enforces it (422 `invalid_file_size`). Absent when attachment storage is not configured (ADR 0075).
             ///   - oidcProvider: Display name of the configured single sign-on provider, if any.
             public init(
                 instanceId: Swift.String,
@@ -1388,6 +1393,7 @@ extension Components {
                 passkeysAvailable: Swift.Bool,
                 pushEnabled: Swift.Bool? = nil,
                 publicBoardsEnabled: Swift.Bool? = nil,
+                attachmentMaxBytes: Swift.Int64? = nil,
                 oidcProvider: Swift.String? = nil
             ) {
                 self.instanceId = instanceId
@@ -1396,6 +1402,7 @@ extension Components {
                 self.passkeysAvailable = passkeysAvailable
                 self.pushEnabled = pushEnabled
                 self.publicBoardsEnabled = publicBoardsEnabled
+                self.attachmentMaxBytes = attachmentMaxBytes
                 self.oidcProvider = oidcProvider
             }
             public enum CodingKeys: String, CodingKey {
@@ -1405,6 +1412,7 @@ extension Components {
                 case passkeysAvailable
                 case pushEnabled
                 case publicBoardsEnabled
+                case attachmentMaxBytes
                 case oidcProvider
             }
         }
@@ -7058,6 +7066,10 @@ extension Components {
             public var version: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/IssueAttachment/createdAt`.
             public var createdAt: Foundation.Date
+            /// Who uploaded the file. Deleting it needs the right to change the issue and being the uploader or a project manager (ADR 0075). Always sent since v1.2 (optional so clients still read older servers).
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueAttachment/uploaderId`.
+            public var uploaderId: Swift.String?
             /// Creates a new `IssueAttachment`.
             ///
             /// - Parameters:
@@ -7069,6 +7081,7 @@ extension Components {
             ///   - state:
             ///   - version:
             ///   - createdAt:
+            ///   - uploaderId: Who uploaded the file. Deleting it needs the right to change the issue and being the uploader or a project manager (ADR 0075). Always sent since v1.2 (optional so clients still read older servers).
             public init(
                 id: Swift.String,
                 name: Swift.String,
@@ -7077,7 +7090,8 @@ extension Components {
                 mediaType: Swift.String? = nil,
                 state: Components.Schemas.IssueAttachment.StatePayload,
                 version: Swift.Int64,
-                createdAt: Foundation.Date
+                createdAt: Foundation.Date,
+                uploaderId: Swift.String? = nil
             ) {
                 self.id = id
                 self.name = name
@@ -7087,6 +7101,7 @@ extension Components {
                 self.state = state
                 self.version = version
                 self.createdAt = createdAt
+                self.uploaderId = uploaderId
             }
             public enum CodingKeys: String, CodingKey {
                 case id
@@ -7097,6 +7112,7 @@ extension Components {
                 case state
                 case version
                 case createdAt
+                case uploaderId
             }
         }
         /// - Remark: Generated from `#/components/schemas/AttachmentPage`.

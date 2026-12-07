@@ -1709,3 +1709,51 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - Replies, the mention and the reference chip (key, title, status) render.
   - axe passes in both themes on the Activity tab, the History filter and both dialogs.
 - Next: V12-8.
+
+### V12-8 — Attachments, relations, children (2026-12-07, Claude Code)
+
+- Contract change, ADR 0075. Both fields are optional, so older clients ignore them:
+  - `Instance.attachmentMaxBytes` is the per-file limit (`SCHOTY_ATTACHMENT_MAX_BYTES`). Members could only learn it from a refused upload, because `/usage` is for owners and admins. `GET /instance` is public, so anyone can read it; the ADR says so.
+  - `IssueAttachment.uploaderId` lets clients offer Delete only to the uploader or a project manager, matching `attachmentWrite`.
+  - OpenAPI and the Go, TypeScript and Swift clients are regenerated. Integration tests read the limit as a member and check the uploader.
+- Attachments (`IssueLinks.tsx`):
+  - "Attach files" shows "Up to N MB per file." A larger file is refused before it is read or reserved. The server refuses it again on initiate (422 `invalid_file_size`).
+  - An upload takes three steps: initiate (name, size, SHA-256, the issue's `If-Match`), `PUT` content (the attachment's `If-Match`), complete. A failed step releases the reservation.
+  - Files download through a same-origin link. The server sends `Content-Disposition: attachment`.
+  - "Delete attachment" names the file. After a delete, focus moves to "Attach files"; Cancel returns it to the Delete button.
+- Relations: Blocks, Blocked by, Relates to, Duplicates and Duplicated by are added by issue key and removed per row.
+  - Remove shows only when the other issue is writable too, because the server needs both sides.
+  - A `blocks` change refetches the issue, so the "Blocked" mark in the status row follows `Issue.blocked`.
+  - A 412 reloads the issue and asks the user to try again. Uploads do the same.
+- Children: "New child issue…" opens the New issue dialog with the parent set (`CreateIssue` in `IssueList.tsx`, now exported) and stays on the parent. "Set parent…" / "Change or clear parent…" opens the V12-5 menu dialog.
+- Fixed in passing: the V12-5 parent dialog showed an empty field and "Clear parent" until the current parent's key loaded. A fast click then saved nothing, or cleared the field the user meant to keep. It now waits for the key, then focuses the field.
+- `deploy/test-client-auth.sh` runs the browser stack with a 1 MiB attachment limit, so the over-limit file in the test stays small.
+- Review: an independent reviewer confirmed these items, all fixed:
+  - Remove showed when the other issue was read-only.
+  - A 412 on relation or upload calls did not reload the issue's version.
+  - The parent dialog lost its initial focus after the race fix.
+  - Cancel in the delete dialog moved focus to the file input.
+  - The ADR and contract wording on who may delete, and on the public limit, were inaccurate.
+  - Two viewer assertions in the test could pass before their data loaded.
+- Commands, each exit 0 on the final tree:
+  - `make lint`, `make test-unit`, `make test-contract` (Go, TypeScript and Swift) and `make test-integration`.
+  - `make check-generated`, run with the regenerated files staged. It compares the working tree to the index, so the first run, before staging, showed only the new fields.
+  - `pnpm --filter @schoty/web lint`, `typecheck` and `test` (69).
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 70 passed. `v12.spec.ts` has 1 new journey and a shared `contributor` helper.
+  - `make test-contract` ran before a final change to one OpenAPI description. That change only touches comments in the generated code; the Go and TypeScript contract tests passed again afterwards.
+  - Earlier failures, each fixed above: the parent-dialog race, and the expected issue-view baseline change.
+- Visual baselines, inspected before they were refreshed: `issue-view-light` and `issue-view-dark` now show Child issues, Relations and Attachments.
+- Gate evidence, the attachments journey in `v12.spec.ts`:
+  - Relations: adding "Blocked by" sets the Blocked mark and `Issue.blocked`, and the other issue lists "blocks". Removing it clears both. Relates and Duplicates work too.
+  - Children: a new child is created from the view, and the menu sets and clears another issue's parent.
+  - Size limit: the UI refuses a file one byte over the limit without sending initiate, and the API answers 422 `invalid_file_size`.
+  - A contributor uploads and downloads with byte-equal content, and sees Delete only on their own file. The manager sees Delete on every file and deletes the contributor's.
+  - Authorization negatives:
+    - A contributor's delete of another person's file returns 403, and so does a viewer's delete.
+    - A viewer's relation create returns 403.
+    - Downloading an OPS file as a member without OPS access returns 404, by its own path or through a readable issue; the owner gets 200.
+    - The viewer cannot open the OPS issue in the UI.
+    - The viewer sees no Delete, Remove, New child issue, Set parent, file input or relation form.
+  - Adding a relation to an unreadable issue says "No issue … that you can read."
+  - axe passes in both themes on the issue view with all three sections and on the delete dialog.
+- Next: V12-9.

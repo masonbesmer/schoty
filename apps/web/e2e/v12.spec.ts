@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { createHash } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { base, login } from "./helpers.ts";
 
@@ -19,7 +20,7 @@ async function noViolations(page: Page, name: string) {
   await page.emulateMedia({ colorScheme: "light" });
 }
 
-async function api<T>(page: Page, method: "GET" | "POST" | "PUT", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
+async function api<T>(page: Page, method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
   const response = await page.request.fetch(`/api/v1${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
@@ -105,6 +106,19 @@ async function invite(browser: Browser) {
   await api(owner, "POST", `/orgs/${org}/projects/${core}/grants`, { userId: viewerId, role: "viewer" },
     { "If-Match": await etag(owner, `/orgs/${org}/projects/${core}`) }, 201);
   return page;
+}
+
+/** A member who contributes to CORE only, signed in in their own context. */
+async function contributor(browser: Browser, name: string) {
+  const { token } = await api<{ token: string }>(owner, "POST", `/orgs/${org}/invites`, { email: `${name}-${run}@example.test`, role: "member" }, {}, 201);
+  const page = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
+  expect((await page.request.post(`/api/v1/orgs/${org}/invites/redeem`, {
+    headers: { Origin: base }, data: { token, displayName: `${name[0]?.toUpperCase() ?? ""}${name.slice(1)} ${run}`, password: "v12 member fixture password only" },
+  })).status()).toBe(201);
+  const id = (await api<{ id: string }>(page, "GET", "/me")).id;
+  await api(owner, "POST", `/orgs/${org}/projects/${core}/grants`, { userId: id, role: "contributor" },
+    { "If-Match": await etag(owner, `/orgs/${org}/projects/${core}`) }, 201);
+  return { page, id };
 }
 
 /** A project-scoped board of CORE with one column per status, built in the browser. */
@@ -865,14 +879,7 @@ test("issue view: two sessions edit the same title, and description text survive
 
 test("activity: comments, replies, mentions and chips; edit and delete only for permitted users; history matches the audit", async ({ browser }) => {
   // Cole contributes to CORE; Vera only reads it.
-  const { token } = await api<{ token: string }>(owner, "POST", `/orgs/${org}/invites`, { email: `cole-${run}@example.test`, role: "member" }, {}, 201);
-  const cole = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
-  expect((await cole.request.post(`/api/v1/orgs/${org}/invites/redeem`, {
-    headers: { Origin: base }, data: { token, displayName: `Cole ${run}`, password: "v12 member fixture password only" },
-  })).status()).toBe(201);
-  const coleId = (await api<{ id: string }>(cole, "GET", "/me")).id;
-  await api(owner, "POST", `/orgs/${org}/projects/${core}/grants`, { userId: coleId, role: "contributor" },
-    { "If-Match": await etag(owner, `/orgs/${org}/projects/${core}`) }, 201);
+  const { page: cole, id: coleId } = await contributor(browser, "cole");
 
   const issue = await createIssue(core, `Activity ${run}`);
   const path = `/orgs/${org}/issues/${issue.id}`;
@@ -982,4 +989,156 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   expect(kinds).toEqual(expect.arrayContaining(["comment.created", "comment.updated", "comment.deleted"]));
   await noViolations(owner, "issue history");
   await cole.context().close();
+});
+
+test("attachments, relations and children: each works for permitted users only, and the size limit holds in the UI and on the server", async ({ browser }) => {
+  const { page: dana } = await contributor(browser, "dana");
+  const issue = await createIssue(core, `Links ${run}`);
+  const blocker = await createIssue(core, `Blocker ${run}`);
+  const path = (target: Issue) => `/orgs/${org}/issues/${target.id}`;
+  const view = (page: Page, target: Issue) => page.getByRole("region", { name: `${target.key} ${target.title}` });
+  const open = async (page: Page, target: Issue) => { await page.goto(`/?org=${org}&issue=${target.key}`); await expect(view(page, target)).toBeVisible(); };
+  const state = (page: Page) => view(page, issue).locator(".issue-state");
+
+  // Relations: "Blocked by" marks the issue blocked until the relation goes; the other side sees "Blocks".
+  await open(owner, issue);
+  const relations = view(owner, issue).getByRole("region", { name: "Relations" });
+  await relations.getByLabel("Relation").selectOption({ label: "Blocked by" });
+  await relations.getByLabel("Issue key").fill(blocker.key.toLowerCase());
+  await relations.getByRole("button", { name: "Add relation" }).click();
+  await expect(relations.getByRole("listitem")).toHaveText(new RegExp(`^Blocked by ${blocker.key} Blocker ${run}`, "u"));
+  await expect(state(owner).getByText("Blocked")).toBeVisible();
+  expect((await api<{ blocked?: boolean }>(owner, "GET", path(issue))).blocked).toBe(true);
+  expect((await api<{ items: { kind: string; issue: { id: string } }[] }>(owner, "GET", `${path(blocker)}/relations`)).items)
+    .toEqual([expect.objectContaining({ kind: "blocks", issue: expect.objectContaining({ id: issue.id }) })]);
+  await relations.getByLabel("Relation").selectOption({ label: "Duplicates" });
+  await relations.getByLabel("Issue key").fill(issues.low?.key ?? "");
+  await relations.getByRole("button", { name: "Add relation" }).click();
+  await expect(relations.getByRole("listitem")).toHaveCount(2);
+  await relations.getByRole("button", { name: `Remove blocked by ${blocker.key}` }).click();
+  await expect(relations.getByRole("listitem")).toHaveCount(1);
+  await expect(relations.getByRole("listitem")).toContainText(`Duplicates ${issues.low?.key ?? ""}`);
+  await expect(relations.getByLabel("Issue key")).toBeFocused();
+  await expect(state(owner).getByText("Blocked")).toHaveCount(0);
+  expect((await api<{ blocked?: boolean }>(owner, "GET", path(issue))).blocked).toBeUndefined();
+  await relations.getByLabel("Relation").selectOption({ label: "Relates to" });
+  await relations.getByLabel("Issue key").fill(blocker.key);
+  await relations.getByRole("button", { name: "Add relation" }).click();
+  await expect(relations.getByRole("listitem")).toHaveCount(2);
+
+  // Children: a new child from the view, then the menu's parent action sets and clears another parent.
+  const children = view(owner, issue).getByRole("region", { name: "Child issues" });
+  await children.getByRole("button", { name: "New child issue…" }).click();
+  const create = owner.getByRole("dialog", { name: `New child issue of ${issue.key}` });
+  await create.getByLabel("Title").fill(`Child ${run}`);
+  await create.getByRole("button", { name: "Create issue" }).click();
+  await expect(children.getByRole("listitem")).toHaveText(new RegExp(`Child ${run}$`, "u"));
+  await expect(view(owner, issue)).toBeVisible();
+  await open(owner, blocker);
+  await view(owner, blocker).getByRole("button", { name: "Set parent…" }).click();
+  await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByLabel("Parent issue key").fill(issue.key);
+  await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("button", { name: "Save" }).click();
+  await expect(view(owner, blocker).getByRole("button", { name: "Change or clear parent…" })).toBeVisible();
+  expect((await api<{ parentId?: string }>(owner, "GET", path(blocker))).parentId).toBe(issue.id);
+  await open(owner, issue);
+  await expect(children.getByRole("listitem")).toHaveCount(2);
+  await open(owner, blocker);
+  await view(owner, blocker).getByRole("button", { name: "Change or clear parent…" }).click();
+  await expect(owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByLabel("Parent issue key")).toHaveValue(issue.key);
+  await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByLabel("Parent issue key").fill("");
+  await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("button", { name: "Clear parent" }).click();
+  await expect(view(owner, blocker).getByRole("button", { name: "Set parent…" })).toBeVisible();
+  expect((await api<{ parentId?: string }>(owner, "GET", path(blocker))).parentId).toBeUndefined();
+
+  // Attachments: the limit shows, and a larger file is refused before any request; the server refuses it too.
+  const limit = (await api<{ attachmentMaxBytes?: number }>(dana, "GET", "/instance")).attachmentMaxBytes ?? 0;
+  expect(limit).toBeGreaterThan(0);
+  await open(dana, issue);
+  const files = view(dana, issue).getByRole("region", { name: "Attachments" });
+  await expect(files).toContainText(`Up to ${String(limit / (1 << 20))} MB per file.`);
+  const reserved: string[] = [];
+  dana.on("request", (request) => { if (request.url().includes("/attachments/initiate")) reserved.push(request.url()); });
+  await files.getByLabel("Attach files").setInputFiles({ name: "big.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(limit + 1) });
+  await expect(files.getByRole("alert")).toContainText(`big.bin is 1.0 MB; files can be at most ${String(limit / (1 << 20))} MB.`);
+  expect(reserved).toEqual([]);
+  const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+  const big = Buffer.alloc(limit + 1);
+  const refused = await dana.request.post(`/api/v1${path(issue)}/attachments/initiate`, {
+    headers: { Origin: base, "If-Match": await etag(dana, path(issue)), ...key() }, data: { name: "big.bin", byteSize: big.length, sha256: sha(big) },
+  });
+  expect(refused.status()).toBe(422);
+  expect(await refused.text()).toContain("invalid_file_size");
+
+  // Dana uploads in the UI; the owner uploads by API, here and in OPS, which Dana and Vera cannot read.
+  const mine = Buffer.from(`Dana's notes ${run}`);
+  await files.getByLabel("Attach files").setInputFiles({ name: "dana.txt", mimeType: "text/plain", buffer: mine });
+  await expect(files.getByRole("link", { name: "dana.txt" })).toBeVisible();
+  await expect(files.getByRole("alert")).toHaveCount(0);
+  expect(reserved).toHaveLength(1);
+  const attach = async (target: Issue, name: string) => {
+    const bytes = Buffer.from(`${name} ${run}`);
+    const row = await api<{ id: string; version: number }>(owner, "POST", `${path(target)}/attachments/initiate`, { name, byteSize: bytes.length, sha256: sha(bytes) },
+      { "If-Match": await etag(owner, path(target)), ...key() }, 201);
+    const content = await owner.request.put(`/api/v1${path(target)}/attachments/${row.id}/content`, {
+      headers: { Origin: base, "If-Match": `"${String(row.version)}"`, "Content-Type": "application/octet-stream" }, data: bytes,
+    });
+    expect(content.status()).toBe(200);
+    return api<{ id: string; version: number }>(owner, "POST", `${path(target)}/attachments/${row.id}/complete`, undefined,
+      { "If-Match": `"${String(row.version + 1)}"`, ...key() });
+  };
+  const ownerFile = await attach(issue, "owner.txt");
+  const secret = await attach(issues.ops as Issue, "secret.txt");
+  await dana.reload();
+  await expect(files.getByRole("link")).toHaveCount(2);
+  await expect(files.getByRole("button", { name: "Delete dana.txt" })).toBeVisible();
+  await expect(files.getByRole("button", { name: "Delete owner.txt" })).toHaveCount(0);
+  const download = dana.waitForEvent("download");
+  await files.getByRole("link", { name: "dana.txt" }).click();
+  const saved = await download;
+  expect(saved.suggestedFilename()).toBe("dana.txt");
+  expect(await (await import("node:fs/promises")).readFile(await saved.path())).toEqual(mine);
+
+  // Authorization: Dana cannot delete the owner's file, Vera cannot delete or add anything, and nobody
+  // downloads from a project they cannot read, by its own path or through a readable issue.
+  const removeAs = (page: Page, file: { id: string; version: number }) => page.request.delete(`/api/v1${path(issue)}/attachments/${file.id}`,
+    { headers: { Origin: base, "If-Match": `"${String(file.version)}"` } });
+  expect((await removeAs(dana, ownerFile)).status()).toBe(403);
+  expect((await removeAs(viewer, ownerFile)).status()).toBe(403);
+  expect((await viewer.request.post(`/api/v1${path(issue)}/relations`, {
+    headers: { Origin: base, "If-Match": await etag(viewer, path(issue)), ...key() }, data: { kind: "relates", issueId: blocker.id },
+  })).status()).toBe(403);
+  for (const page of [dana, viewer]) {
+    expect((await page.request.get(`/api/v1${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
+    expect((await page.request.get(`/api/v1${path(issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
+  }
+  expect((await owner.request.get(`/api/v1${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(200);
+  await viewer.goto(`/?org=${org}&issue=${issues.ops?.key ?? ""}`);
+  await expect(viewer.getByRole("alert").filter({ hasText: "This issue is not available." })).toBeVisible();
+  await expect(viewer.getByRole("link", { name: "secret.txt" })).toHaveCount(0);
+  await open(viewer, issue);
+  const read = view(viewer, issue);
+  await expect(read.getByRole("link", { name: "owner.txt" })).toBeVisible();
+  await expect(read.getByRole("region", { name: "Relations" }).getByRole("listitem")).toHaveCount(2);
+  await expect(read.getByRole("region", { name: "Child issues" }).getByRole("listitem")).toHaveCount(1);
+  await expect(read.getByRole("button", { name: /^(Delete|Remove|New child issue|Set parent)/u })).toHaveCount(0);
+  await expect(read.getByLabel("Attach files")).toHaveCount(0);
+  await expect(read.getByRole("button", { name: "Add relation" })).toHaveCount(0);
+
+  // Dana cannot relate an issue she cannot read; the owner, as manager, may delete Dana's file.
+  const danaRelations = view(dana, issue).getByRole("region", { name: "Relations" });
+  await danaRelations.getByLabel("Issue key").fill(issues.ops?.key ?? "");
+  await danaRelations.getByRole("button", { name: "Add relation" }).click();
+  await expect(danaRelations.getByRole("alert")).toContainText(`No issue ${issues.ops?.key ?? ""} that you can read.`);
+  await open(owner, issue);
+  const ownerFiles = view(owner, issue).getByRole("region", { name: "Attachments" });
+  await expect(ownerFiles.getByRole("button", { name: /^Delete/u })).toHaveCount(2);
+  await noViolations(owner, "issue view with relations, children and attachments");
+  await ownerFiles.getByRole("button", { name: "Delete dana.txt" }).click();
+  const confirm = owner.getByRole("dialog", { name: "Delete attachment" });
+  await expect(confirm).toContainText("dana.txt");
+  await noViolations(owner, "delete attachment dialog");
+  await confirm.getByRole("button", { name: "Delete attachment" }).click();
+  await expect(ownerFiles.getByRole("link")).toHaveCount(1);
+  await expect(ownerFiles.getByLabel("Attach files")).toBeFocused();
+  await dana.context().close();
 });

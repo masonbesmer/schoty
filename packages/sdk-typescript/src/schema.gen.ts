@@ -4291,6 +4291,11 @@ export interface components {
             pushEnabled?: boolean;
             /** @description The instance allows public boards (SCHOTY_PUBLIC_BOARDS). Always sent since v0.6 (optional so clients still read older servers). */
             publicBoardsEnabled?: boolean;
+            /**
+             * Format: int64
+             * @description Largest attachment file the instance accepts (SCHOTY_ATTACHMENT_MAX_BYTES), so clients can refuse a larger file before hashing or uploading it; initiate still enforces it (422 `invalid_file_size`). Absent when attachment storage is not configured (ADR 0075).
+             */
+            attachmentMaxBytes?: number;
             /** @description Display name of the configured single sign-on provider, if any. */
             oidcProvider?: string;
         };
@@ -5554,6 +5559,11 @@ export interface components {
             version: number;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: uuid
+             * @description Who uploaded the file. Deleting it needs the right to change the issue and being the uploader or a project manager (ADR 0075). Always sent since v1.2 (optional so clients still read older servers).
+             */
+            uploaderId?: string;
         };
         AttachmentPage: {
             items: components["schemas"]["IssueAttachment"][];

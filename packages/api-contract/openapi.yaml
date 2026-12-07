@@ -5836,6 +5836,7 @@ components:
         passkeysAvailable: { type: boolean }
         pushEnabled: { type: boolean, description: "The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers)." }
         publicBoardsEnabled: { type: boolean, description: "The instance allows public boards (SCHOTY_PUBLIC_BOARDS). Always sent since v0.6 (optional so clients still read older servers)." }
+        attachmentMaxBytes: { type: integer, format: int64, description: "Largest attachment file the instance accepts (SCHOTY_ATTACHMENT_MAX_BYTES), so clients can refuse a larger file before hashing or uploading it; initiate still enforces it (422 `invalid_file_size`). Absent when attachment storage is not configured (ADR 0075)." }
         oidcProvider:
           description: Display name of the configured single sign-on provider, if any.
           type: string
@@ -7197,6 +7198,7 @@ components:
         state: { type: string, enum: [pending, staged, ready] }
         version: { type: integer, format: int64 }
         createdAt: { type: string, format: date-time }
+        uploaderId: { type: string, format: uuid, description: "Who uploaded the file. Deleting it needs the right to change the issue and being the uploader or a project manager (ADR 0075). Always sent since v1.2 (optional so clients still read older servers)." }
     AttachmentPage:
       type: object
       required: [items]

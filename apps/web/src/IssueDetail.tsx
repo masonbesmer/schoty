@@ -4,13 +4,15 @@ import { Assist } from "./Assist.tsx";
 import { GitLinks } from "./GitLinks.tsx";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { announce } from "./announce.tsx";
 import { api, data, message, problemCode, versionTag } from "./api.ts";
 import { Transitions } from "./Transitions.tsx";
 import { Alert, useAction } from "./forms.tsx";
-import { IssueStatus } from "./Badges.tsx";
-import { isUUID, useKey, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
+import { BlockedBadge, IssueStatus } from "./Badges.tsx";
+import { CreateIssue } from "./IssueList.tsx";
+import { Attachments, Relations } from "./IssueLinks.tsx";
+import { isUUID, useKey, type Project, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { DescriptionField, PropertiesAside, TitleField, useSave } from "./IssueProperties.tsx";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, samePlace, useRoute, type Route } from "./route.ts";
@@ -96,20 +98,29 @@ function PluginLinks({ issue }: { issue: Issue }) {
   </section>;
 }
 
-function Children({ issue }: { issue: Issue }) {
+/** Direct children, with "New child issue…" and the parent action of the "…" menu (V12-8). */
+function Children({ issue, project, parentButton }: { issue: Issue; project: Project | undefined; parentButton: ReactNode }) {
   const { org } = useScope();
   const key = useKey();
   const route = useRoute();
+  const [creating, setCreating] = useState(false);
   const children = useQuery({
     queryKey: key("issue", issue.id, "children"),
     queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/children", { params: { path: { org, issue: issue.id } }, signal })).items,
   });
-  if (!children.data?.length) return null;
+  const canCreate = project?.capabilities.mutateIssues ?? false;
+  if (!children.data?.length && !canCreate && !parentButton) return children.error ? <Alert>{message(children.error)}</Alert> : null;
   return <section aria-labelledby="children-title">
     <h3 id="children-title">Child issues</h3>
-    <ul className="records">{children.data.map((child) => <li key={child.id}>
+    {children.error && <Alert>{message(children.error)}</Alert>}
+    {(children.data?.length ?? 0) > 0 && <ul className="records">{children.data?.map((child) => <li key={child.id}>
       <button className="quiet link" onClick={() => { navigate({ ...route, issue: child.key }); }}><code>{child.key}</code> {child.title}</button>
-    </li>)}</ul>
+    </li>)}</ul>}
+    <div className="actions">
+      {canCreate && <button type="button" className="secondary" onClick={() => { setCreating(true); }}>New child issue…</button>}
+      {parentButton}
+    </div>
+    {creating && project && <CreateIssue project={project} parent={issue} onClose={() => { setCreating(false); }} />}
   </section>;
 }
 
@@ -281,6 +292,7 @@ export function IssueView({ reference }: { reference: string }) {
         <TitleField key={current.id} issue={current} save={save} editable={editable} />
         <div className="issue-state">
           <IssueStatus types={types} issue={current} />
+          {current.blocked && <BlockedBadge />}
           <Transitions issue={current} onChanged={refresh} />
           <Approvals issue={current} canApprove={editable} onStale={refresh} />
           <WatchToggle issue={current} />
@@ -289,7 +301,10 @@ export function IssueView({ reference }: { reference: string }) {
       </div>
       {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project?.name ?? "—"} />}
       <div className="issue-rest">
-        <Children issue={current} />
+        <Children issue={current} project={project} parentButton={editable && <button type="button" className="secondary"
+          onClick={(event) => { menu.choose("parent", event.currentTarget); }}>{current.parentId ? "Change or clear parent…" : "Set parent…"}</button>} />
+        <Relations issue={current} editable={editable} />
+        <Attachments issue={current} can={{ mutate: editable, administer: project?.capabilities.administer ?? false }} />
         <ReferencedBy issue={current} />
         <Assist issue={current} />
         <IssueAgentRuns issue={current} />

@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent,
 import { createPortal, flushSync } from "react-dom";
 import { announce } from "./announce.tsx";
 import { Dialog } from "./Dialog.tsx";
-import { api, data, requestKey, versionTag } from "./api.ts";
+import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
@@ -287,6 +287,9 @@ function ParentForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const [typed, setTyped] = useState<string>();
   const parent = typed ?? current.data ?? "";
   const wanted = parent.trim().toUpperCase();
+  // Until the current parent's key arrives, an empty field would read as "Clear parent". The field takes focus
+  // when it appears (autoFocus), since the dialog focused before it existed.
+  if (issue.parentId && current.data === undefined) return current.error ? <Alert>{message(current.error)}</Alert> : <p role="status">Loading the parent…</p>;
   return <FieldForm issue={issue} onDone={onDone} submit={wanted ? "Save" : "Clear parent"} change={async () => {
     if (!wanted) return issue.parentId ? [{ parentId: { value: null } }, `Cleared the parent of ${issue.key}.`] : undefined;
     const found = await api.GET("/orgs/{org}/issues/by-key/{issueKey}", { params: { path: { org, issueKey: wanted } } });
@@ -294,7 +297,7 @@ function ParentForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
     const target = data(found);
     return target.id === issue.parentId ? undefined : [{ parentId: { value: target.id } }, `Set the parent of ${issue.key} to ${target.key}.`];
   }}>
-    <label className="field"><span>Parent issue key</span><input value={parent} data-autofocus placeholder="For example ENG-12"
+    <label className="field"><span>Parent issue key</span><input value={parent} data-autofocus autoFocus placeholder="For example ENG-12"
       onChange={(event) => { setTyped(event.target.value); }} /></label>
     <p className="hint">Leave it empty to make {issue.key} a top-level issue.</p>
   </FieldForm>;
