@@ -11,6 +11,7 @@ import { DuplicateView } from "./ViewList.tsx";
 import { useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, PriorityLabel, StatusLozenge, TypeLabel } from "./Badges.tsx";
 import { href, navigate, useRoute } from "./route.ts";
+import { useIssueMenu } from "./IssueMenu.tsx";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter, type IssueFilter } from "./filters.ts";
 import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort } from "./display.ts";
@@ -53,6 +54,7 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
   const people = usePeople([issue.projectId]);
   const labels = useLabelsOf([issue.projectId])[0]?.data;
   const show = (field: CardField) => fields.includes(field);
+  const menu = useIssueMenu(issue);
   const [choosing, setChoosing] = useState(false);
   const siblings = order[column] ?? [];
   const index = siblings.findIndex((item) => item.id === issue.id);
@@ -72,9 +74,11 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
   }
 
   return <li className="card" draggable onDragStart={(event) => {
+    // The portalled menu and dialogs bubble here through React; only the card itself drags.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     event.dataTransfer.setData("text/plain", issue.id);
     event.dataTransfer.effectAllowed = "move";
-  }} data-issue={issue.id}>
+  }} data-issue={issue.id} {...menu.contextProps}>
     <a href={href({ org, issue: issue.key })} onKeyDown={keyboard} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
       aria-describedby="board-help" onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
       <span className="card-key">{issue.key}</span>
@@ -91,7 +95,11 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
       {show("labels") && <LabelChips limit={3} names={issue.labelIds.map((id) => labels?.find((item) => item.id === id)?.name ?? "Label")} />}
       {show("assignees") && <Avatars names={issue.assigneeIds.map((id) => people.get(id) ?? (id === user ? "You" : `Person ${id.slice(-4)}`))} />}
     </span>
-    {column !== UNMAPPED && <button type="button" className="quiet card-move" aria-label={`Move ${issue.key}`} onClick={() => { setChoosing(true); }}>Move…</button>}
+    <span className="card-actions">
+      {column !== UNMAPPED && <button type="button" className="quiet card-move" aria-label={`Move ${issue.key}`} onClick={() => { setChoosing(true); }}>Move…</button>}
+      {menu.trigger}
+    </span>
+    {menu.element}
     {choosing && <MoveDialog issue={issue} from={column} columns={columns} order={order} manual={manual}
       onClose={() => { setChoosing(false); }} onMove={(move) => { setChoosing(false); onMove(move); }} />}
   </li>;

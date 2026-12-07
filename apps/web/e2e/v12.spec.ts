@@ -453,3 +453,181 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await expect(row.locator(".avatars")).toBeVisible();
   await expect(row.locator(".blocked")).toHaveCount(0);
 });
+
+/** Presses ArrowDown until the focused menu item reads `name`. */
+async function toItem(page: Page, name: string) {
+  for (let i = 0; i < 20; i++) {
+    if (await page.evaluate(() => document.activeElement?.getAttribute("role") === "menuitem" ? document.activeElement.textContent : null) === name) return;
+    await page.keyboard.press("ArrowDown");
+  }
+  throw new Error(`no menu item ${name}`);
+}
+const focused = (page: Page) => page.evaluate(() => document.activeElement?.textContent ?? "");
+
+test("action menu: keyboard only on a list row, offering only valid transitions", async () => {
+  await owner.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+  const parent = await createIssue(core, `Menu parent ${run}`);
+  const issue = await createIssue(core, `Menu keys ${run}`);
+  await owner.goto(`/?org=${org}&project=${core}`);
+  const title = owner.getByRole("link", { name: `Menu keys ${run}`, exact: true });
+  await title.focus();
+  await owner.keyboard.press("Shift+F10");
+  const menu = owner.getByRole("menu", { name: `Actions for ${issue.key}` });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Open", exact: true })).toBeFocused();
+  await owner.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Open in new tab" })).toBeFocused();
+  await owner.keyboard.press("End");
+  await expect(menu.getByRole("menuitem", { name: "Move to trash…" })).toBeFocused();
+  await owner.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Open", exact: true })).toBeFocused();
+  await owner.keyboard.press("ArrowUp");
+  await expect(menu.getByRole("menuitem", { name: "Move to trash…" })).toBeFocused();
+  expect(await menu.getByRole("menuitem").allTextContents()).toEqual(["Open", "Open in new tab", "Change status…", "Priority…", "Assignees…", "Labels…",
+    "Milestone…", "Due date…", "Copy key", "Copy link", "Set parent…", "Move to project…", "Move to trash…"]);
+  await noViolations(owner, "row action menu");
+  await owner.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(title).toBeFocused();
+
+  // Change status offers exactly the transitions the server allows: from Backlog only "Plan", never "Start" or "Complete".
+  const allowed = (await api<{ items: { name: string }[] }>(owner, "GET", `/orgs/${org}/issues/${issue.id}/transitions`)).items.map((t) => t.name);
+  await owner.keyboard.press("Shift+F10");
+  await toItem(owner, "Change status…");
+  await owner.keyboard.press("Enter");
+  const status = owner.getByRole("dialog", { name: `Change status: ${issue.key}` });
+  expect(allowed).toEqual(["Plan"]);
+  await expect(status.getByRole("button", { name: "Plan" })).toBeVisible();
+  expect(await status.locator(".transitions button").allTextContents()).toEqual(allowed);
+  await noViolations(owner, "status dialog");
+  for (let tabs = 0; tabs < 10 && await focused(owner) !== "Plan"; tabs++) await owner.keyboard.press("Tab");
+  expect(await focused(owner)).toBe("Plan");
+  await owner.keyboard.press("Enter");
+  await expect(status).toBeHidden();
+  await expect(title).toBeFocused();
+  await expect.poll(async () => (await api<{ status: string }>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).status).toBe("todo");
+
+  // Set the parent by typing its key; Enter saves.
+  await owner.keyboard.press("Shift+F10");
+  await toItem(owner, "Set parent…");
+  await owner.keyboard.press("Enter");
+  await expect(owner.getByRole("textbox", { name: "Parent issue key" })).toBeFocused();
+  await owner.keyboard.type(parent.key);
+  await owner.keyboard.press("Enter");
+  await expect(owner.getByRole("dialog", { name: `Parent: ${issue.key}` })).toBeHidden();
+  await expect(title).toBeFocused();
+  await expect.poll(async () => (await api<{ parentId?: string }>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).parentId).toBe(parent.id);
+
+  // Copy key, then the context-menu key opens the same menu.
+  await owner.keyboard.press("Shift+F10");
+  await toItem(owner, "Copy key");
+  await owner.keyboard.press("Enter");
+  await expect(menu).toBeHidden();
+  await expect(title).toBeFocused();
+  expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(issue.key);
+  await expect(owner.locator("#announcer")).toHaveText(`Copied ${issue.key}.`);
+  await owner.keyboard.press("ContextMenu");
+  await expect(menu).toBeVisible();
+  await owner.keyboard.press("Escape");
+  await expect(title).toBeFocused();
+
+  // Tab leaves the menu and focus goes on from where it was opened.
+  await owner.keyboard.press("Shift+F10");
+  await expect(menu).toBeVisible();
+  await owner.keyboard.press("Tab");
+  await expect(menu).toBeHidden();
+  expect(await owner.evaluate(() => document.activeElement?.closest("[role=menu]") ?? null)).toBeNull();
+
+  // A project viewer gets the read-only actions only.
+  await viewer.goto(`/?org=${org}&project=${core}`);
+  await viewer.getByRole("button", { name: `Actions for ${issue.key}` }).click();
+  expect(await viewer.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitem").allTextContents())
+    .toEqual(["Open", "Open in new tab", "Copy key", "Copy link"]);
+  await viewer.keyboard.press("Escape");
+});
+
+test("action menu: mouse on a board card and the issue header, move with a confirmation naming the new key", async ({ browser }) => {
+  const issue = await createIssue(core, `Menu mouse ${run}`);
+  await board(`Menu board ${run}`);
+  const card = owner.locator(".board .card").filter({ hasText: `Menu mouse ${run}` });
+
+  // Right-click opens the menu at the pointer; Labels… picks a label with the mouse.
+  await card.locator(".card-title").click({ button: "right" });
+  const menu = owner.getByRole("menu", { name: `Actions for ${issue.key}` });
+  await menu.getByRole("menuitem", { name: "Labels…" }).click();
+  const labels = owner.getByRole("dialog", { name: `Labels: ${issue.key}` });
+  await labels.getByRole("combobox", { name: "Labels" }).click();
+  await labels.getByRole("option", { name: `frontend-${run}` }).click();
+  await owner.keyboard.press("Escape");
+  await expect(labels.getByRole("listbox")).toBeHidden();
+  await labels.getByRole("button", { name: "Save" }).click();
+  await expect(labels).toBeHidden();
+  await expect(card.locator(".label-chip")).toHaveText([`frontend-${run}`]);
+
+  // The "…" button toggles the menu; a click outside closes it.
+  const dots = card.getByRole("button", { name: `Actions for ${issue.key}` });
+  await dots.click();
+  await expect(menu).toBeVisible();
+  await dots.click();
+  await expect(menu).toBeHidden();
+  await dots.click();
+  await expect(menu).toBeVisible();
+  await owner.locator("h1").first().click();
+  await expect(menu).toBeHidden();
+
+  // The "…" button: due date.
+  await dots.click();
+  await expect(dots).toHaveAttribute("aria-expanded", "true");
+  await menu.getByRole("menuitem", { name: "Due date…" }).click();
+  const due = owner.getByRole("dialog", { name: `Due date: ${issue.key}` });
+  await due.getByLabel("Due date").fill("2026-12-24");
+  await due.getByRole("button", { name: "Save" }).click();
+  await expect(card.locator("time")).toHaveAttribute("dateTime", "2026-12-24");
+  await expect(card.getByRole("button", { name: `Actions for ${issue.key}` })).toBeFocused();
+
+  // Move to project: the confirmation names the new key's project prefix, the workflow and the kept status.
+  const opsKey = `G${run.toUpperCase()}`;
+  await card.getByRole("button", { name: `Actions for ${issue.key}` }).click();
+  await menu.getByRole("menuitem", { name: "Move to project…" }).click();
+  const move = owner.getByRole("dialog", { name: `Move to project: ${issue.key}` });
+  await move.getByRole("combobox", { name: "Project" }).selectOption({ label: `Filter ops ${run}` });
+  await expect(move.getByRole("status")).toContainText(`${issue.key} gets a new key in Filter ops ${run}: ${opsKey}-`);
+  await expect(move.getByRole("status")).toContainText(`It follows ${opsKey}'s Task workflow (the same workflow as now) and keeps the status Backlog.`);
+  await expect(move.getByRole("status")).toContainText("Its labels belong to this project and are removed.");
+  await noViolations(owner, "move confirmation");
+  await move.getByRole("button", { name: `Move to ${opsKey}` }).click();
+  await expect(move).toBeHidden();
+  const moved = await api<{ key: string; projectId: string; labelIds: string[] }>(owner, "GET", `/orgs/${org}/issues/${issue.id}`);
+  expect(moved.projectId).toBe(ops);
+  expect(moved.key).toMatch(new RegExp(`^${opsKey}-\\d+$`, "u"));
+  expect(moved.labelIds).toEqual([]);
+  await expect(owner.locator("#announcer")).toHaveText(`Moved ${issue.key} to Filter ops ${run} as ${moved.key}.`);
+  await expect(card).toHaveCount(0);
+
+  // The issue header has the same menu; trash from there.
+  const trashed = await createIssue(core, `Menu trash ${run}`);
+  await owner.goto(`/?org=${org}&project=${core}&issue=${trashed.key}`);
+  const header = owner.locator(".detail-head");
+  await header.getByRole("button", { name: `Actions for ${trashed.key}` }).click();
+  await noViolations(owner, "issue header menu");
+  await owner.getByRole("menuitem", { name: "Move to trash…" }).click();
+  const confirm = owner.getByRole("dialog", { name: `Move to trash: ${trashed.key}` });
+  await expect(confirm).toContainText(`Move ${trashed.key} “Menu trash ${run}” to the trash?`);
+  await confirm.getByRole("button", { name: "Move to trash" }).click();
+  await expect(confirm).toBeHidden();
+  expect((await owner.request.get(`/api/v1/orgs/${org}/issues/${trashed.id}`)).status()).toBe(404);
+
+  // Touch screens: the "…" button and every menu item are 44px targets.
+  const parentless = await createIssue(core, `Menu touch ${run}`);
+  const touch = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 }, hasTouch: true, isMobile: true,
+    storageState: await owner.context().storageState() })).newPage();
+  await touch.goto(`/?org=${org}&project=${core}`);
+  const button = touch.getByRole("button", { name: `Actions for ${parentless.key}` });
+  expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await button.tap();
+  const heights = await touch.getByRole("menuitem").evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
+  expect(heights.length).toBeGreaterThan(0);
+  expect(heights.filter((height) => height < 44)).toEqual([]);
+  await noViolations(touch, "touch action menu");
+  await touch.context().close();
+});

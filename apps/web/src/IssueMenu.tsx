@@ -1,0 +1,399 @@
+import type { IssuePatch } from "@schoty/sdk";
+import { useQuery } from "@tanstack/react-query";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { createPortal, flushSync } from "react-dom";
+import { announce } from "./announce.tsx";
+import { Dialog } from "./Dialog.tsx";
+import { api, data, requestKey, versionTag } from "./api.ts";
+import { Alert, useAction } from "./forms.tsx";
+import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
+import { useMilestones } from "./Milestones.tsx";
+import { Picker } from "./Picker.tsx";
+import { href, navigate, useRoute } from "./route.ts";
+import { Transitions } from "./Transitions.tsx";
+
+type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "due" | "parent" | "move" | "trash";
+type Item = { label: string; kind?: Kind; run?: () => void; href?: string };
+type Opened = { x: number; y: number; origin: HTMLElement | null };
+/** A dialog keeps the issue as it was when opened, so If-Match names the version the user saw. */
+type Open = { kind: Kind; origin: HTMLElement | null; issue: Issue };
+
+/**
+ * Gives focus back: to what had it when the menu opened, else this issue's "…" button (a card or row may have
+ * been re-rendered or moved), else the main heading.
+ */
+function restore(origin: HTMLElement | null, id: string) {
+  const target = origin?.isConnected && origin !== document.body ? origin
+    : document.querySelector<HTMLElement>(`[data-issue-menu="${id}"]`) ?? document.querySelector<HTMLElement>("#main-content h1");
+  if (target?.tagName === "H1") target.tabIndex = -1;
+  target?.focus();
+}
+
+const stale = (key: string) => new Error(`${key} changed since you opened this. It has been refreshed; close this and try again.`);
+
+/**
+ * The actions menu of an issue (docs/26, V12-5; ADR 0073): the "…" button, plus `contextProps` that open the
+ * same menu on right-click, the context-menu key or Shift+F10 over a card, row or header. Arrow keys move through
+ * the menu; Escape closes it and focus goes back where it was. `choose` opens one action's dialog directly.
+ */
+export function useIssueMenu(issue: Issue | undefined) {
+  const [opened, setOpened] = useState<Opened>();
+  const [dialog, setDialog] = useState<Open>();
+  const button = useRef<HTMLButtonElement>(null);
+  const open = (x: number, y: number, origin: Element | null) => {
+    setOpened({ x, y, origin: origin instanceof HTMLElement ? origin : null });
+  };
+  const close = (focus: boolean) => {
+    if (focus && issue) restore(opened?.origin ?? null, issue.id);
+    setOpened(undefined);
+  };
+  const choose = (kind: Kind, origin: HTMLElement | null) => {
+    if (issue) setDialog({ kind, origin, issue });
+    setOpened(undefined);
+  };
+  // Events from the portalled menu and dialogs bubble through React to the card or row; only its own DOM counts.
+  const own = (event: { currentTarget: Element; target: EventTarget }) => event.currentTarget.contains(event.target as Node) &&
+    !(event.target as HTMLElement).closest("input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable]");
+  const contextProps = {
+    onContextMenu: (event: MouseEvent) => {
+      // Right-click over selected text keeps the browser's menu (Copy).
+      if (!issue || !own(event) || getSelection()?.isCollapsed === false) return;
+      event.preventDefault();
+      open(event.clientX, event.clientY, document.activeElement);
+    },
+    onKeyDown: (event: KeyboardEvent) => {
+      if (!issue || event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10") || !own(event)) return;
+      event.preventDefault();
+      const rect = (event.target as HTMLElement).getBoundingClientRect();
+      open(rect.left, rect.bottom, event.target as Element);
+    },
+  };
+  const trigger = issue && <button ref={button} type="button" className="quiet menu-button" aria-label={`Actions for ${issue.key}`} aria-haspopup="menu"
+    aria-expanded={Boolean(opened)} data-issue-menu={issue.id} onClick={(event) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (opened) close(false); else open(rect.left, rect.bottom, event.currentTarget);
+    }}>…</button>;
+  const element = issue && <>
+    {opened && <Menu issue={issue} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }} />}
+    {dialog && createPortal(<ActionDialog issue={dialog.issue} kind={dialog.kind} onClose={() => {
+      // Outside an open modal dialog everything is inert, so the dialog must be gone before focus goes back.
+      flushSync(() => { setDialog(undefined); });
+      restore(dialog.origin, dialog.issue.id);
+    }} />, document.body)}
+  </>;
+  return { trigger, element, contextProps, choose };
+}
+
+function Menu({ issue, at, trigger, onClose, onChoose }: {
+  issue: Issue; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void;
+}) {
+  const { org, projects } = useScope();
+  const route = useRoute();
+  const ref = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState({ left: at.x, top: at.y });
+  const project = projects.find((item) => item.id === issue.projectId);
+  const editable = project?.capabilities.mutateIssues ?? false;
+  const link = new URL(href({ org, issue: issue.key }), location.origin).href;
+  const copy = (text: string, done: string) => {
+    // The clipboard API exists only on secure origins (https or localhost).
+    if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${text}`); return; }
+    navigator.clipboard.writeText(text).then(() => { announce(done); }, () => { announce(`Could not copy. ${text}`); });
+  };
+  const items: Item[] = [
+    { label: "Open", run: () => { navigate({ ...route, issue: issue.key }); } },
+    { label: "Open in new tab", href: link },
+    ...(editable ? ([
+      { label: "Change status…", kind: "status" }, { label: "Priority…", kind: "priority" }, { label: "Assignees…", kind: "assignees" },
+      { label: "Labels…", kind: "labels" }, { label: "Milestone…", kind: "milestone" }, { label: "Due date…", kind: "due" },
+    ] satisfies Item[]) : []),
+    { label: "Copy key", run: () => { copy(issue.key, `Copied ${issue.key}.`); } },
+    { label: "Copy link", run: () => { copy(link, `Copied the link to ${issue.key}.`); } },
+    ...(editable ? ([
+      { label: issue.parentId ? "Change or clear parent…" : "Set parent…", kind: "parent" },
+      { label: "Move to project…", kind: "move" }, { label: "Move to trash…", kind: "trash" },
+    ] satisfies Item[]) : []),
+  ];
+
+  useLayoutEffect(() => {
+    const menu = ref.current;
+    if (!menu) return;
+    // Keep the menu on screen (it scrolls when taller than the window), then focus its first item.
+    const rect = menu.getBoundingClientRect();
+    setPlace({ left: Math.max(4, Math.min(at.x, innerWidth - rect.width - 4)), top: Math.max(4, Math.min(at.y, innerHeight - rect.height - 4)) });
+    menu.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    // A press on the "…" button is left to its own toggle.
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!menu.contains(target) && !trigger.current?.contains(target)) onClose(false);
+    };
+    const away = () => { onClose(false); };
+    document.addEventListener("pointerdown", outside, true);
+    addEventListener("resize", away);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      removeEventListener("resize", away);
+    };
+    // Placed once when it opens; onClose changes every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at]);
+
+  function keys(event: KeyboardEvent<HTMLDivElement>) {
+    const all = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    const current = all.indexOf(document.activeElement as HTMLElement);
+    const go = (index: number) => { all[(index + all.length) % all.length]?.focus(); };
+    switch (event.key) {
+      case "ArrowDown": go(current + 1); break;
+      case "ArrowUp": go(current - 1); break;
+      case "Home": go(0); break;
+      case "End": go(all.length - 1); break;
+      case "Escape": onClose(true); break;
+      case " ": all[current]?.click(); break;
+      // Tab leaves the menu from where it was opened, so the next stop follows the card or row.
+      case "Tab": onClose(true); return;
+      default: return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  return createPortal(<div ref={ref} role="menu" aria-label={`Actions for ${issue.key}`} className="menu" style={place} onKeyDown={keys}
+    onContextMenu={(event) => { event.preventDefault(); }}>
+    {items.map((item) => item.href
+      ? <a key={item.label} role="menuitem" tabIndex={-1} href={item.href} target="_blank" rel="noopener noreferrer" draggable={false}
+        onClick={() => { onClose(true); }}>{item.label}</a>
+      : <button key={item.label} type="button" role="menuitem" tabIndex={-1} onClick={() => {
+        if (item.kind) { onChoose(item.kind); return; }
+        onClose(true);
+        item.run?.();
+      }}>{item.label}</button>)}
+  </div>, document.body);
+}
+
+const titles: Record<Kind, string> = {
+  status: "Change status", priority: "Priority", assignees: "Assignees", labels: "Labels", milestone: "Milestone",
+  due: "Due date", parent: "Parent", move: "Move to project", trash: "Move to trash",
+};
+
+type Done = (text: string) => Promise<void>;
+
+/** One action's dialog. Saving sends only that change, with If-Match on the version shown when it opened. */
+function ActionDialog({ issue, kind, onClose }: { issue: Issue; kind: Kind; onClose: () => void }) {
+  const refresh = useRefresh();
+  const done: Done = async (text) => {
+    await refresh();
+    if (text) announce(text);
+    onClose();
+  };
+  return <Dialog title={`${titles[kind]}: ${issue.key}`} onClose={onClose}>
+    {kind === "status" && <Transitions issue={issue} onChanged={() => done(`Changed the status of ${issue.key}.`)} />}
+    {kind === "trash" && <Trash issue={issue} onDone={done} />}
+    {kind === "move" && <Move issue={issue} onDone={done} />}
+    {kind === "priority" && <PriorityForm issue={issue} onDone={done} />}
+    {kind === "assignees" && <AssigneesForm issue={issue} onDone={done} />}
+    {kind === "labels" && <LabelsForm issue={issue} onDone={done} />}
+    {kind === "milestone" && <MilestoneForm issue={issue} onDone={done} />}
+    {kind === "due" && <DueForm issue={issue} onDone={done} />}
+    {kind === "parent" && <ParentForm issue={issue} onDone={done} />}
+  </Dialog>;
+}
+
+/**
+ * A one-field form. `change` returns the patch and what to announce, or nothing when nothing changed; it may
+ * look things up first. A stale version refreshes the views and says so rather than overwriting.
+ */
+function FieldForm({ issue, onDone, change, children, submit = "Save" }: {
+  issue: Issue; onDone: Done; change: () => Promise<[IssuePatch, string] | undefined>; children: ReactNode; submit?: string;
+}) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  return <form onSubmit={(event) => {
+    event.preventDefault();
+    void action.run(async () => {
+      const next = await change();
+      if (!next) { await onDone(""); return; }
+      const result = await api.PATCH("/orgs/{org}/issues/{issue}", { params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } }, body: next[0] });
+      if (result.response.status === 412) { await refresh(); throw stale(issue.key); }
+      data(result);
+      await onDone(next[1]);
+    });
+  }}>
+    <fieldset disabled={action.busy}>
+      {children}
+      <Alert>{action.error}</Alert>
+      <button type="submit">{submit}</button>
+    </fieldset>
+  </form>;
+}
+
+const same = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
+
+function PriorityForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
+  const [priority, setPriority] = useState(issue.priority);
+  return <FieldForm issue={issue} onDone={onDone} change={() => Promise.resolve(priority === issue.priority ? undefined
+    : [{ priority }, `Set the priority of ${issue.key} to ${priorityLabel[priority] ?? priority}.`])}>
+    <label className="field"><span>Priority</span><select value={priority} data-autofocus onChange={(event) => { setPriority(event.target.value as Issue["priority"]); }}>
+      {priorities.map((item) => <option key={item} value={item}>{priorityLabel[item]}</option>)}
+    </select></label>
+  </FieldForm>;
+}
+
+function AssigneesForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
+  const [assignees, setAssignees] = useState(issue.assigneeIds);
+  const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
+  return <FieldForm issue={issue} onDone={onDone} change={() => Promise.resolve(same(assignees, issue.assigneeIds) ? undefined
+    : [{ assigneeIds: assignees }, `Updated the assignees of ${issue.key}.`])}>
+    <Picker label="Assignees" options={people} selected={assignees} nameOf={() => "Person without access"} onChange={setAssignees} />
+  </FieldForm>;
+}
+
+function LabelsForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
+  const [labels, setLabels] = useState(issue.labelIds);
+  const options = (useProjectLabels(issue.projectId).data ?? []).map((item) => ({ id: item.id, label: item.name }));
+  return <FieldForm issue={issue} onDone={onDone} change={() => Promise.resolve(same(labels, issue.labelIds) ? undefined
+    : [{ labelIds: labels }, `Updated the labels of ${issue.key}.`])}>
+    <Picker label="Labels" options={options} selected={labels} onChange={setLabels} />
+  </FieldForm>;
+}
+
+function MilestoneForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
+  const [milestone, setMilestone] = useState(issue.milestoneId ?? "");
+  const milestones = useMilestones(issue.projectId).data?.filter((m) => m.state === "open" || m.id === issue.milestoneId) ?? [];
+  return <FieldForm issue={issue} onDone={onDone} change={() => Promise.resolve(milestone === (issue.milestoneId ?? "") ? undefined
+    : [{ milestoneId: { value: milestone || null } }, `Updated the milestone of ${issue.key}.`])}>
+    <label className="field"><span>Milestone</span><select value={milestone} data-autofocus onChange={(event) => { setMilestone(event.target.value); }}>
+      <option value="">None</option>
+      {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}{m.state === "closed" ? " (closed)" : ""}</option>)}
+    </select></label>
+  </FieldForm>;
+}
+
+function DueForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
+  const [due, setDue] = useState(issue.dueDate ?? "");
+  return <FieldForm issue={issue} onDone={onDone} change={() => Promise.resolve(due === (issue.dueDate ?? "") ? undefined
+    : [{ dueDate: { value: due || null } }, due ? `Set the due date of ${issue.key}.` : `Cleared the due date of ${issue.key}.`])}>
+    <label className="field"><span>Due date</span><input type="date" value={due} data-autofocus onChange={(event) => { setDue(event.target.value); }} /></label>
+  </FieldForm>;
+}
+
+function ParentForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
+  const { org } = useScope();
+  const key = useKey();
+  // Starts from the current parent's key, so Enter alone changes nothing.
+  const current = useQuery({
+    queryKey: key("issue", issue.parentId ?? "", "parent-key"), enabled: Boolean(issue.parentId),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}", { params: { path: { org, issue: issue.parentId ?? "" } }, signal })).key,
+  });
+  const [typed, setTyped] = useState<string>();
+  const parent = typed ?? current.data ?? "";
+  const wanted = parent.trim().toUpperCase();
+  return <FieldForm issue={issue} onDone={onDone} submit={wanted ? "Save" : "Clear parent"} change={async () => {
+    if (!wanted) return issue.parentId ? [{ parentId: { value: null } }, `Cleared the parent of ${issue.key}.`] : undefined;
+    const found = await api.GET("/orgs/{org}/issues/by-key/{issueKey}", { params: { path: { org, issueKey: wanted } } });
+    if (found.response.status === 404) throw new Error(`There is no issue ${wanted} that you can read.`);
+    const target = data(found);
+    return target.id === issue.parentId ? undefined : [{ parentId: { value: target.id } }, `Set the parent of ${issue.key} to ${target.key}.`];
+  }}>
+    <label className="field"><span>Parent issue key</span><input value={parent} data-autofocus placeholder="For example ENG-12"
+      onChange={(event) => { setTyped(event.target.value); }} /></label>
+    <p className="hint">Leave it empty to make {issue.key} a top-level issue.</p>
+  </FieldForm>;
+}
+
+/** Closes or retargets the issue view when the action took its issue away (trash, or a move to a new key). */
+function useLeave(issue: Issue) {
+  const route = useRoute();
+  return (next?: string) => {
+    if (route.issue === issue.key || route.issue === issue.id) navigate({ ...route, issue: next }, true);
+  };
+}
+
+function Trash({ issue, onDone }: { issue: Issue; onDone: Done }) {
+  const { org } = useScope();
+  const refresh = useRefresh();
+  const leave = useLeave(issue);
+  const action = useAction();
+  const [children, setChildren] = useState(false);
+  const run = (detachChildren: boolean) => action.run(async () => {
+    const result = await api.DELETE("/orgs/{org}/issues/{issue}", {
+      params: { path: { org, issue: issue.id }, query: { detachChildren }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+    });
+    if (result.error?.code === "issue_hierarchy_conflict" && !detachChildren) { setChildren(true); return; }
+    if (result.response.status === 412) { await refresh(); throw stale(issue.key); }
+    if (!result.response.ok) data(result);
+    leave();
+    await onDone(`Moved ${issue.key} to the trash.`);
+  });
+  return <>
+    <p>{children ? `${issue.key} has child issues. Move them to the top level and trash ${issue.key}?`
+      : `Move ${issue.key} “${issue.title}” to the trash? You can restore it from the project's trash.`}</p>
+    <Alert>{action.error}</Alert>
+    <div className="actions">
+      <button type="button" className="danger" disabled={action.busy} data-autofocus onClick={() => void run(children)}>
+        {children ? "Detach children and trash" : "Move to trash"}</button>
+    </div>
+  </>;
+}
+
+/**
+ * Moves the issue to another project after a confirmation that names its new key prefix (the number is allocated
+ * by the move), the workflow it will follow, the status it keeps and what it loses (labels, milestone).
+ */
+function Move({ issue, onDone }: { issue: Issue; onDone: Done }) {
+  const { org, projects } = useScope();
+  const refresh = useRefresh();
+  const leave = useLeave(issue);
+  const action = useAction();
+  const targets = projects.filter((item) => item.id !== issue.projectId && item.capabilities.mutateIssues && !item.archivedAt);
+  const [target, setTarget] = useState(targets[0]?.id ?? "");
+  const [detach, setDetach] = useState(false);
+  const project = projects.find((item) => item.id === target);
+  const sourceType = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type);
+  const targetTypes = useProjectTypes(target || undefined);
+  const targetType = targetTypes.data?.find((item) => item.type.key === issue.type && item.active);
+  const status = sourceType?.statuses?.find((item) => item.id === issue.status);
+  // The server keeps the status only if the target workflow has it in the same category.
+  const keepsStatus = targetType?.statuses?.some((item) => item.id === issue.status && item.category === status?.category) ?? false;
+  const sameWorkflow = targetType?.workflow?.workflowId === sourceType?.workflow?.workflowId;
+  const typeName = sourceType?.type.settings.name ?? issue.type;
+  const statusName = status?.name ?? issue.status;
+  if (targets.length === 0) return <p>There is no other project you can move issues into.</p>;
+  return <form onSubmit={(event) => {
+    event.preventDefault();
+    if (!project) return;
+    void action.run(async () => {
+      const result = await api.POST("/orgs/{org}/issues/{issue}/move", {
+        params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+        // Labels belong to a project, so they stay behind; assignees move with the issue.
+        body: { projectId: project.id, ...(issue.labelIds.length > 0 && { labelIds: [] }), ...(detach && { detachHierarchy: true }) },
+      });
+      if (result.error?.code === "issue_hierarchy_conflict" && !detach) {
+        setDetach(true);
+        throw new Error(`${issue.key} has a parent or child issues. Confirm again to detach them and move it.`);
+      }
+      if (result.response.status === 412) { await refresh(); throw stale(issue.key); }
+      const moved = data(result);
+      leave(moved.key);
+      await onDone(`Moved ${issue.key} to ${project.name} as ${moved.key}.`);
+    });
+  }}>
+    <fieldset disabled={action.busy}>
+      <label className="field"><span>Project</span><select value={target} data-autofocus onChange={(event) => { setTarget(event.target.value); setDetach(false); }}>
+        {targets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>
+      {project && targetTypes.data && <div className="notice" role="status">
+        {!targetType ? <p>{project.name} has no active {typeName} type, so {issue.key} can't move there.</p> : <>
+          <p>{issue.key} gets a new key in {project.name}: <strong>{project.key}-</strong> and the project's next number. Links to {issue.key} keep working.</p>
+          <p>{keepsStatus
+            ? `It follows ${project.key}'s ${typeName} workflow (${sameWorkflow ? "the same workflow as now" : "a different workflow"}) and keeps the status ${statusName}.`
+            : `${project.key}'s ${typeName} workflow has no ${statusName} status of the same kind, so ${issue.key} can't move there. Change its status first.`}</p>
+          {issue.labelIds.length > 0 && <p>Its labels belong to this project and are removed.</p>}
+          {issue.milestoneId && <p>Its milestone belongs to this project and is removed.</p>}
+          {detach && <p>Its parent and children links are removed.</p>}
+        </>}
+      </div>}
+      <Alert>{action.error}</Alert>
+      <button type="submit" disabled={!project || !targetType || !keepsStatus}>{detach ? `Detach and move to ${project?.key ?? ""}` : `Move to ${project?.key ?? "project"}`}</button>
+    </fieldset>
+  </form>;
+}

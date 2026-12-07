@@ -86,7 +86,8 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toBeVisible();
 
   // Trash, then restore from the project trash.
-  await page.getByRole("button", { name: "Move to trash" }).click();
+  await page.getByRole("button", { name: "Move to trash…" }).click();
+  await page.getByRole("dialog", { name: `Move to trash: ${key}` }).getByRole("button", { name: "Move to trash" }).click();
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toHaveCount(0);
   await page.getByRole("link", { name: "START Starter" }).click();
   await expect(page.getByRole("row", { name: /Journey card edited/u })).toHaveCount(0);

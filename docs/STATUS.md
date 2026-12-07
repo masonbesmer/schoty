@@ -1581,3 +1581,43 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - The project list rows never wrap at 1280px.
   - The integration test shows a blocker in an unreadable project does not mark the issue for that reader, and a done blocker marks nothing.
 - Next: V12-5 (action menu).
+
+### V12-5 — Action menu (2026-12-07, Claude Code)
+
+- No contract change. Every action uses an existing endpoint with `If-Match` on the version shown when its dialog opened: `GET`/`POST …/transitions`, `PATCH /issues/{issue}`, `POST …/move`, `DELETE /issues/{issue}` and `GET by-key/{issueKey}`.
+- Web: a "…" button on every board card, list row and the issue header (`useIssueMenu` in `IssueMenu.tsx`). The same menu opens on right-click (except over selected text), the context-menu key and Shift+F10. It is an ARIA menu: arrows, Home and End move with wrap-around, Space or Enter runs an item, Escape closes it and focus returns where it was, and Tab leaves it. It closes on an outside click or a window resize and stays on screen, scrolling when taller than the window.
+- Actions: open, open in new tab, copy key, copy link; and, with `mutateIssues`, change status (only the server's transitions, via the shared `Transitions.tsx`), priority, assignees, labels, milestone, due date, set or clear parent (by key), move to project and trash. Each opens its own small dialog; nothing is sent when nothing changed.
+- Move to project: the confirmation names the target, the new key's prefix (the number is allocated by the move and announced afterwards), whether the workflow is the same, the status kept, and the labels and milestone removed. It refuses to move when the target has no active type or no status of the same category. On a parent or child conflict it asks again to detach them.
+- Trash: a confirmation replaces `window.confirm`; with child issues, a second step offers "Detach children and trash". Moving or trashing the open issue retargets or closes the issue view.
+- Announcements (copied, moved, trashed, changed) go to one polite live region that also shows as a toast for 5 seconds.
+- On fine pointers only Move… on cards waits for hover or focus; "…" is always visible.
+- Review: an independent reviewer confirmed these items, all fixed:
+  - Clicking "…" while the menu was open reopened it.
+  - Tab left focus inside the closed menu.
+  - Trashing from the menu left the issue view on a missing issue.
+  - Dragging from a portalled menu item started a card drag.
+  - Dialogs read the live issue, so If-Match could name a newer version than the one shown.
+  - Status, move and trash did not explain a 412.
+  - Focus had nowhere to go when the origin was re-rendered.
+  - The move confirmation ignored status category and the milestone.
+  - "…" hidden until hover was not discoverable.
+  - Copy failed silently without the clipboard API, and announcements were invisible.
+  - The parent form did not show the current parent.
+  - Right-click on the open menu opened the browser menu.
+  - Nits: menu height, right-click over selected text, a circular import (now `Transitions.tsx` and `announce.tsx`), one form per action, Space, and checkboxes inside rows.
+  - Not changed: the confirmation shows the new key's prefix, not its number, because the server allocates the number at move time; the toast announces the full key.
+- Commands, each exit 0 on the final tree:
+  - `pnpm --filter @schoty/web lint`, `typecheck` and `test` (69).
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 64 passed. `v12.spec.ts` has 9 journeys, 2 of them new; `issues.spec.ts` trashes through the new confirmation.
+  - An earlier full run failed once (61 passed, 1 failed): after a dialog closed, focus sometimes stayed on `<body>`. The focus restore ran in a `requestAnimationFrame` that could fire before React removed the modal `<dialog>`, while the page was still inert. The dialog is now removed with `flushSync` before focus moves back. The keyboard journey then asserted focus after every dialog and passed 6 of 6 times (`--repeat-each 6`) before the full run.
+  - Go and contract tests were not run: no server or contract file changed.
+- Visual baselines, inspected before they were committed: board, board-fields-off, list-fields-on/off and issue-panel, each in light and dark, now show the "…" button; nothing else moved.
+- Gate evidence:
+  - Keyboard only on a list row: Shift+F10, arrows, End and wrap-around, Escape back to the title link, Tab out, the context-menu key, status, parent and copy key.
+  - With the mouse on a board card and the issue header: right-click, "…" toggling, outside click, labels, due date, move and trash.
+  - The status dialog lists exactly the transitions endpoint's answer, and from Backlog that is only "Plan", so "Start" and "Complete" are not offered.
+  - The move confirmation names the new key prefix and workflow; the moved issue has a key in the target project and no labels.
+  - axe passes in both themes on the row menu, the status dialog, the move confirmation and the issue header menu.
+  - In a touch context the "…" button and every menu item are at least 44px, and axe passes.
+  - A viewer sees only Open, Open in new tab, Copy key and Copy link.
+- Next: V12-6.

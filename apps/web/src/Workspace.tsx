@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } 
 import type { Me } from "./Auth.tsx";
 import { Board, NewBoard } from "./Board.tsx";
 import { IssueDetail } from "./IssueDetail.tsx";
+import { Announcer } from "./announce.tsx";
 import { ProjectIssues } from "./IssueList.tsx";
 import { Approvals } from "./AgentRuns.tsx";
 import { Agents } from "./AgentDashboard.tsx";
@@ -136,6 +137,7 @@ function Main({ org }: { org: Org }) {
       </ol></nav>}
       <h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? org.name}</h1>
       {content}
+      <Announcer />
     </article>
     {route.issue && <>
       <Resizer label="Resize issue panel" value={Number(detail)} min={320} max={900} edge="end" onChange={(next) => { setDetail(String(next)); }} />
