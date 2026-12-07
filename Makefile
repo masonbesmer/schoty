@@ -11,7 +11,7 @@ CONTRACT := packages/api-contract/openapi.yaml
 SWIFT_SDK := packages/sdk-swift
 IOS := apps/ios
 # Product version of `make build` (the Compose build default in compose.yaml matches it).
-SCHOTY_VERSION ?= 1.1.0
+SCHOTY_VERSION ?= 1.2.0
 
 .PHONY: bootstrap generate generate-go generate-sqlc generate-ts generate-swift generate-editor check-generated lint \
         test-unit test-integration test-agent test-contract test-e2e test-plugin test-ios test-ios-product app-store-screenshots build compose-smoke test-restore test-upgrade test-upgrade-matrix test-rollback test-restore-cross-arch image-oci test-perf test-github-live test-github-app-live test-mcp-client test-ollama-live test-e2e-github test-ios-github test-oidc scan licenses check-licenses verify
