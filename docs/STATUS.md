@@ -1621,3 +1621,59 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - In a touch context the "…" button and every menu item are at least 44px, and axe passes.
   - A viewer sees only Open, Open in new tab, Copy key and Copy link.
 - Next: V12-6.
+
+### V12-6 — Full-page issue view and editing (2026-12-07, Claude Code)
+
+- No contract change. Every save is an existing `PATCH /issues/{issue}` with `If-Match`.
+- Opening and closing:
+  - An issue (click, Enter, `?issue=KEY`) now opens as a full view over the content area; the sidebar stays. The split panel, its resizer, the `detail-width` preference and `.content.split` are gone. `Resizer.tsx` stays, because the navigation sidebar still uses it.
+  - The page behind stays mounted but hidden (`Behind` in `Workspace.tsx`). Closing restores its window scroll, filters, sort, grouping and columns (all in the URL), and focuses what had focus, or the closed issue's link.
+  - `navigate` now records the page an entry was opened from. × and Escape go back in history when that page is the one behind, so browser back and × behave alike; after a deep link they replace the entry. Sibling steps replace the entry, so × still returns to the list.
+- Header (`IssueView` in `IssueDetail.tsx`):
+  - The breadcrumb reads `Project › Parent / KEY`. The parent is a chip, and arrows step through its children; focus stays on the arrows.
+  - Then the "…" menu, Copy link, a Properties toggle (per device, `issue-aside` in `prefs.ts`) and ×.
+  - Status, transitions, approvals and Watch sit in one compact row under the title.
+  - A visually hidden `h1` names the region `KEY Title`, and focus moves into the view when it opens.
+- Editing (`IssueProperties.tsx`):
+  - The title edits in place. Enter or leaving the field saves; Escape reverts, and closes the view when there is nothing to revert.
+  - The description saves with "Save description". Unsaved text is kept through a failed save, a conflict, and closing and reopening the view during the session.
+  - The aside holds Type, Priority, Assignees, Labels, Milestone, Start and Due dates, Project and Updated. Each picker saves on change.
+  - App-styled popovers replace the native `<select>` and date inputs. `Choice` and `DateChoice` (`DatePicker.tsx`) build on the V12-2 popover, now `Popover.tsx`; the date popover is a month grid with arrow, Page and Home/End keys.
+  - Custom fields save together with "Save fields", because typed text and number fields would otherwise save on every keystroke.
+- Conflicts:
+  - A 412 shows the existing choice ("Save my edits over theirs" / "Discard my edits") for that one field and reloads the issue. A network or server error shows "Try again" / "Discard my edits", and the user's value stays on screen.
+  - Each field sends the version its edit started from. Newer versions that this view saved itself are skipped (`useSave`), so editing one field while another saves never conflicts with the user's own change.
+- Layout: the aside sits right of the main column and stacks below the description when the view is narrower than 720px (a container query), which covers screens under 650px and narrow windows beside a wide sidebar.
+- Viewers see properties as text and a read-only description editor.
+- Review: an independent reviewer confirmed these items, all fixed:
+  - A fast second assignee or label pick could be lost when the first save returned.
+  - Focus dropped to the page after a popover pick, because the property was disabled while saving.
+  - The aside squeezed the description to about 160px at 800px wide.
+  - A 412 did not reload the issue.
+  - Title and description got false conflicts when they saved behind another field's save. The full e2e run also caught this in the realtime spec.
+  - Closing the view dropped unsaved description text.
+  - Viewers could type in the description.
+  - Popovers near the bottom of the screen went off-screen.
+  - `aria-controls` pointed at the hidden aside.
+  - Sibling arrows lost focus.
+  - A repeated Escape or a double × could go back twice.
+  - Nits: an `aria-label` on a `<span>`, the dead `--detail` token, the breadcrumb's first separator, and Escape in an unedited title.
+  - Separately, the date grid moved focus in an animation frame, so a quick Enter could pick the previous day. It now moves focus synchronously.
+- Open:
+  - From My work or search results, an issue link carries its project, so closing returns to the project list rather than that page. This predates V12-6; follow-up.
+  - Firefox and Safari may reset horizontal scroll inside the hidden board. Only window scroll is restored. Not tested; the e2e suite runs in Chromium only.
+- Commands, each exit 0 on the final tree:
+  - `pnpm --filter @schoty/web lint`, `typecheck` and `test` (69).
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 68 passed. `v12.spec.ts` has 4 new journeys. `issues`, `admin`, `realtime`, `github`, `v02`–`v08` and `visual` keep their intent with new locators: the region replaces the complementary panel, pickers save on change, and the view is closed before checking the page behind it.
+  - Earlier runs failed, and each failure is fixed above: the realtime false conflict, the date-grid race, the breadcrumb baseline, and specs that read the page behind the view. `v12` passed 3 of 3 times with `--repeat-each 3`.
+  - Go and contract tests were not run: no server or contract file changed.
+- Visual baselines, inspected before they were committed: `issue-view-light` and `issue-view-dark` replace `issue-panel-*`.
+- Gate evidence, all in `v12.spec.ts`:
+  - Open and close keep scroll, filters, sort and columns, and focus the issue: Enter then Escape, a click then ×, and back and forward.
+  - The deep link opens the full view.
+  - Two sessions edit the title; the second gets the conflict and keeps its text.
+  - Description text survives an aborted request, a 503 and closing the view.
+  - A forced stale If-Match opens the conflict choice for Priority.
+  - axe passes in both themes on the view, the popovers, the conflict and the narrow layout.
+  - The aside stacks at 800px and 600px, and the Properties toggle survives a reload.
+- Next: V12-7.

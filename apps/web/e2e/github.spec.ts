@@ -46,6 +46,6 @@ test("admin connects GitHub and an issue shows and refreshes a linked pull reque
   await expect(git.getByText("✓ CI passed")).toBeVisible();
   await expect(git.getByText(/checked just now/u)).toBeVisible();
   await expect(git.getByText(`${repo} · Open`)).toBeVisible();
-  const axe = await new AxeBuilder({ page }).include("aside.detail").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const axe = await new AxeBuilder({ page }).include(".issue-view").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 });

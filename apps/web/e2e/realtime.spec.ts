@@ -60,18 +60,21 @@ test("two browsers converge, see presence, keep drafts, and stop after revocatio
     await expect(other.getByText("Also viewing: Workspace Owner")).toBeVisible();
 
     // A remote save does not overwrite an unsaved local edit.
-    const mine = other.getByRole("complementary", { name: new RegExp(key, "u") });
-    const theirs = page.getByRole("complementary", { name: new RegExp(key, "u") });
+    const mine = other.getByRole("region", { name: new RegExp(key, "u") });
+    const theirs = page.getByRole("region", { name: new RegExp(key, "u") });
     await mine.getByLabel("Title").fill("Realtime card from member");
-    await theirs.getByLabel("Priority").selectOption("urgent");
-    await theirs.getByRole("button", { name: "Save changes" }).click();
+    await theirs.getByRole("button", { name: /^Priority / }).click();
+    await page.getByRole("dialog", { name: "Priority" }).getByRole("button", { name: "Urgent" }).click();
+    await theirs.getByLabel("Title").fill("Realtime card from owner");
+    await theirs.getByLabel("Title").press("Enter");
     await expect(mine.getByText("Someone else updated this issue while you were editing.")).toBeVisible();
     await expect(mine.getByLabel("Title")).toHaveValue("Realtime card from member");
-    await mine.getByRole("button", { name: "Save changes" }).click();
+    await expect(mine.getByRole("button", { name: "Priority Urgent" })).toBeVisible();
+    await mine.getByLabel("Title").press("Enter");
     await expect(mine.getByRole("alert")).toContainText("Someone else changed this issue");
     await mine.getByRole("button", { name: "Save my edits over theirs" }).click();
-    await expect(page.getByRole("heading", { name: `${key} Realtime card from member` })).toBeVisible();
-    await expect(theirs.getByLabel("Priority")).toHaveValue("urgent");
+    await expect(page.getByRole("heading", { name: `${key} Realtime card from member` })).toBeAttached();
+    await expect(theirs.getByRole("button", { name: "Priority Urgent" })).toBeVisible();
 
     // Losing project access clears the other browser's cached issues.
     const revoke = await page.request.delete(`/api/v1/orgs/${org}/projects/${project}/grants/${grantId}`, {

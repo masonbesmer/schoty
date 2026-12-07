@@ -92,14 +92,11 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
 
   const issue = await createIssue(page, org, project, "Milestone *journey*");
   await page.goto(`/?org=${org}&project=${project}&issue=${issue.id}`);
-  const detail = page.getByRole("complementary", { name: /Milestone \*journey\*/u });
-  // The panel may reload the issue once after it opens; select again until the edit sticks.
-  const save = detail.getByRole("button", { name: "Save changes" });
-  await expect(async () => {
-    await detail.getByLabel("Milestone").selectOption({ label: "Release 1" });
-    await expect(save).toBeEnabled({ timeout: 1000 });
-  }).toPass();
-  await save.click();
+  const detail = page.getByRole("region", { name: /Milestone \*journey\*/u });
+  // The milestone saves when it is picked.
+  await detail.getByRole("button", { name: /^Milestone / }).click();
+  await page.getByRole("dialog", { name: "Milestone" }).getByRole("button", { name: "Release 1" }).click();
+  await expect(detail.getByRole("button", { name: "Milestone Release 1" })).toBeVisible();
   await expect.poll(async () => (await (await page.request.get(`/api/v1/orgs/${org}/issues/${issue.id}`)).json() as { milestoneId?: string }).milestoneId)
     .toBeTruthy();
 

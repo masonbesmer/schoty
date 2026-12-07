@@ -119,11 +119,11 @@ test("calendar shows dated issues, moves one by drag and by date fields (V5-4, D
   // Chips open the issue by click and by Enter.
   await page.goto(url);
   await chip.click();
-  await expect(page.getByRole("complementary", { name: new RegExp(issue.key, "u") })).toBeVisible();
+  await expect(page.getByRole("region", { name: new RegExp(issue.key, "u") })).toBeVisible();
   await page.goto(url);
   await chip.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("complementary", { name: new RegExp(issue.key, "u") })).toBeVisible();
+  await expect(page.getByRole("region", { name: new RegExp(issue.key, "u") })).toBeVisible();
 
   // Drag the chip to a neighbouring day in the visible grid; the issue keeps its two-day length.
   await page.goto(url);

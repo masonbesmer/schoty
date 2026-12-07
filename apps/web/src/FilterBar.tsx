@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Popover } from "./Popover.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { MAX_VALUES, ME, UNASSIGNED, chipsFromParam, combine, filterProjects, fits, paramFromChips, toFilter, withFilter, type Chip, type ChipField, type IssueFilter, type Operator } from "./filters.ts";
@@ -75,45 +76,6 @@ function summary(spec: Spec | undefined, chip: Chip) {
   const value = spec.input === "datetime" ? new Date(chip.values[0] ?? "").toLocaleString() : chip.values[0] ?? "";
   const words = spec.input === "date" || spec.input === "datetime" ? dateWords : numberWords;
   return `${label} ${words[chip.operator ?? "eq"] ?? ""} ${spec.input === "text" ? `“${value}”` : value}`;
-}
-
-/** Places a popover under its anchor; popovers sit in the top layer, fixed to the viewport. */
-function place(popover: HTMLElement, anchor: HTMLElement | null, clamp: boolean) {
-  if (!anchor) return;
-  const rect = anchor.getBoundingClientRect();
-  popover.style.inset = "auto";
-  popover.style.top = `${String(rect.bottom + 4)}px`;
-  popover.style.left = `${String(Math.max(8, clamp ? Math.min(rect.left, innerWidth - popover.offsetWidth - 8) : rect.left))}px`;
-}
-
-function Popover({ id, anchor, label, open, onClosed, children }: {
-  id: string; anchor: RefObject<HTMLElement | null>; label: string; open?: boolean | undefined; onClosed?: (() => void) | undefined; children: ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const closed = useRef(onClosed);
-  useEffect(() => { closed.current = onClosed; });
-  useEffect(() => {
-    const popover = ref.current;
-    if (!popover) return;
-    // beforetoggle places it before it shows; toggle (async) keeps it on screen and focuses
-    // its first field, unless focus already moved inside.
-    const before = (event: Event) => { if ((event as ToggleEvent).newState === "open") place(popover, anchor.current, false); };
-    const toggle = (event: Event) => {
-      if ((event as ToggleEvent).newState === "open") {
-        place(popover, anchor.current, true);
-        if (!popover.contains(document.activeElement)) (popover.querySelector<HTMLElement>("input, select") ?? popover.querySelector("button"))?.focus();
-      } else {
-        // A popover opened from a chip that was just replaced has no invoker to return focus to.
-        if (!document.activeElement || document.activeElement === document.body) anchor.current?.focus();
-        closed.current?.();
-      }
-    };
-    popover.addEventListener("beforetoggle", before);
-    popover.addEventListener("toggle", toggle);
-    return () => { popover.removeEventListener("beforetoggle", before); popover.removeEventListener("toggle", toggle); };
-  }, [anchor]);
-  useEffect(() => { if (open && !ref.current?.matches(":popover-open")) ref.current?.showPopover(); }, [open]);
-  return <div ref={ref} id={id} popover="auto" className="popover" role="dialog" aria-label={label}>{children}</div>;
 }
 
 /** Operator and value for a date, number or text chip; applied on submit. */

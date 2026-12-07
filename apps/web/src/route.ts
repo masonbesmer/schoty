@@ -36,10 +36,20 @@ export function href(route: Route): string {
   return query ? "/?" + query : "/";
 }
 
-/** With `replace`, the change takes no history entry (filter edits). */
+/**
+ * With `replace`, the change takes no history entry (filter edits). A new entry remembers the page it was
+ * opened from, so closing an issue can go back to that entry instead of adding another.
+ */
 export function navigate(route: Route, replace = false) {
-  if (replace) history.replaceState(null, "", href(route)); else history.pushState(null, "", href(route));
+  if (replace) history.replaceState(history.state, "", href(route));
+  else history.pushState({ from: location.pathname + location.search }, "", href(route));
   window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+/** Whether two workspace addresses name the same place, whatever the order of their parameters. */
+export function samePlace(a: string, b: string): boolean {
+  const params = (url: string) => { const value = new URLSearchParams(url.split("?")[1] ?? ""); value.sort(); return value.toString(); };
+  return params(a) === params(b);
 }
 
 export function useRoute(): Route {

@@ -242,7 +242,7 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   const item = runs.getByRole("list", { name: "Agent runs" });
   await expect(item).toContainText("Succeeded");
   await expect(item.getByRole("link", { name: "Pull request #42" })).toHaveAttribute("href", "https://github.com/acme/app/pull/42");
-  result = await new AxeBuilder({ page }).include(".detail").withTags(wcag).analyze();
+  result = await new AxeBuilder({ page }).include(".issue-view").withTags(wcag).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 });
 

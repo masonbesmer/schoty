@@ -85,9 +85,10 @@ test("board and issue panel", async ({ page }) => {
     await expect(column(page, "Backlog")).toHaveAccessibleName("Backlog 2 cards");
     await expect(page.getByRole("region", { name: "Release board" })).toHaveScreenshot(`board-${theme}.png`);
     await page.getByRole("link", { name: /^VIS-2 /u }).click();
-    const detail = page.getByRole("complementary", { name: /VIS-2/u });
+    const detail = page.getByRole("region", { name: /VIS-2/u });
     await expect(detail.getByRole("textbox", { name: "Description" })).toBeVisible();
-    await expect(detail).toHaveScreenshot(`issue-panel-${theme}.png`, { mask: [detail.locator(":has(> time)")] });
+    await expect(detail.getByText("No one has approved this status yet.")).toBeVisible();
+    await expect(detail).toHaveScreenshot(`issue-view-${theme}.png`, { mask: [detail.locator(":has(> time)")] });
   }
 
   // The same board with every card field off, through the view's stored display (ADR 0074).

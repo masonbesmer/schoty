@@ -58,7 +58,7 @@ type Selection = { selected: ReadonlySet<string>; onSelect: (ids: string[], on: 
 function Row({ issue, columns, names, blocked, selection }: { issue: Issue; columns: Column[]; names: TableNames; blocked: boolean; selection: Selection | undefined }) {
   const menu = useIssueMenu(issue);
   const at = columns.includes("title") ? "title" : columns[0];
-  return <tr {...menu.contextProps}>
+  return <tr data-issue={issue.id} {...menu.contextProps}>
     {selection && <td><input type="checkbox" aria-label={`Select ${issue.key}`} checked={selection.selected.has(issue.id)}
       onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></td>}
     {columns.map((c) => <Cell key={c} column={c} issue={issue} names={names} blocked={blocked} extra={c === at && <>{menu.trigger}{menu.element}</>} />)}

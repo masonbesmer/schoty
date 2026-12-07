@@ -28,7 +28,7 @@ const etag = async (page: Page, path: string) => (await page.request.get(`/api/v
 const key = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
 type Filter = { kind: string; id?: string; value?: string; operator?: string; children?: Filter[] };
-type Issue = { id: string; key: string };
+type Issue = { id: string; key: string; title: string; priority: string; dueDate?: string; description?: unknown };
 let owner: Page;
 let viewer: Page;
 let viewerId = "";
@@ -607,7 +607,7 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   // The issue header has the same menu; trash from there.
   const trashed = await createIssue(core, `Menu trash ${run}`);
   await owner.goto(`/?org=${org}&project=${core}&issue=${trashed.key}`);
-  const header = owner.locator(".detail-head");
+  const header = owner.locator(".issue-head");
   await header.getByRole("button", { name: `Actions for ${trashed.key}` }).click();
   await noViolations(owner, "issue header menu");
   await owner.getByRole("menuitem", { name: "Move to trash…" }).click();
@@ -630,4 +630,235 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   expect(heights.filter((height) => height < 44)).toEqual([]);
   await noViolations(touch, "touch action menu");
   await touch.context().close();
+});
+
+const localDay = (offset = 0) => {
+  const day = new Date();
+  day.setDate(day.getDate() + offset);
+  return `${String(day.getFullYear())}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+};
+
+test("issue view: opening replaces the list; Escape, × and back close it with scroll, filters and focus kept; a deep link opens it", async () => {
+  const proj = await project(`Issue view ${run}`, `H${run.toUpperCase()}`);
+  const made: Issue[] = [];
+  for (let i = 0; i < 40; i++) made.push(await createIssue(proj, `View row ${String(i).padStart(2, "0")} ${run}`, { priority: i % 2 ? "high" : "low" }));
+  const target = made[31];
+  if (!target) throw new Error("no target issue");
+  await owner.setViewportSize({ width: 1280, height: 600 });
+  const filter = encodeURIComponent(JSON.stringify({ kind: "priority", value: "high" }));
+  const list = `/?org=${org}&project=${proj}&filter=${filter}&sort=title&columns=key,title,priority`;
+  await owner.goto(list);
+  const link = owner.getByRole("link", { name: target.title, exact: true });
+  await expect(owner.locator("table.issues tbody tr")).toHaveCount(20);
+  await link.scrollIntoViewIfNeeded();
+  const scrolled = await owner.evaluate(() => scrollY);
+  expect(scrolled).toBeGreaterThan(100);
+  const view = owner.getByRole("region", { name: `${target.key} ${target.title}` });
+  const opened = async () => {
+    await expect(view).toBeVisible();
+    await expect(owner.locator("table.issues")).toBeHidden();
+    expect(new URL(owner.url()).searchParams.get("issue")).toBe(target.key);
+  };
+  const closed = async () => {
+    await expect(view).toHaveCount(0);
+    await expect(link).toBeFocused();
+    expect(await owner.evaluate(() => scrollY)).toBe(scrolled);
+    const url = new URL(owner.url());
+    expect([url.searchParams.get("issue"), url.searchParams.get("filter"), url.searchParams.get("sort"), url.searchParams.get("columns")])
+      .toEqual([null, JSON.stringify({ kind: "priority", value: "high" }), "title", "key,title,priority"]);
+    await expect(owner.locator("table.issues tbody tr")).toHaveCount(20);
+  };
+
+  // Keyboard: Enter opens, focus moves into the view, Escape closes.
+  await link.focus();
+  await owner.keyboard.press("Enter");
+  await opened();
+  await expect(view).toBeFocused();
+  await noViolations(owner, "issue view");
+  await owner.keyboard.press("Escape");
+  await closed();
+
+  // Mouse: a click opens, × closes.
+  await link.click();
+  await opened();
+  await view.getByRole("button", { name: "Close issue" }).click();
+  await closed();
+
+  // Browser back closes the view; forward opens it again.
+  await link.click();
+  await opened();
+  await owner.goBack();
+  await closed();
+  await owner.goForward();
+  await opened();
+  await owner.goBack();
+  await closed();
+
+  // A deep link opens the full view; closing it shows the list with focus on the issue.
+  await owner.goto(`${list}&issue=${target.key}`);
+  await opened();
+  await view.getByRole("button", { name: "Close issue" }).click();
+  await expect(view).toHaveCount(0);
+  await expect(link).toBeFocused();
+  await owner.setViewportSize({ width: 1280, height: 900 });
+});
+
+test("issue view: breadcrumb with the parent, sibling arrows, copy link and the remembered properties toggle", async () => {
+  await owner.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+  const parent = await createIssue(core, `View parent ${run}`);
+  const first = await createIssue(core, `View child one ${run}`, { parentId: parent.id });
+  const second = await createIssue(core, `View child two ${run}`, { parentId: parent.id });
+  await owner.goto(`/?org=${org}&project=${core}`);
+  await owner.getByRole("link", { name: first.title, exact: true }).click();
+  const view = owner.getByRole("region", { name: `${first.key} ${first.title}` });
+  const path = view.getByRole("navigation", { name: "Issue path" });
+  await expect(path.getByRole("listitem")).toHaveText([`Filter core ${run}`, parent.key, "‹Sibling 1/ of 2›", first.key]);
+  await expect(path.getByRole("button", { name: "No previous sibling" })).toBeDisabled();
+  await path.getByRole("button", { name: `Next sibling: ${second.key}` }).click();
+  const next = owner.getByRole("region", { name: `${second.key} ${second.title}` });
+  await expect(next).toBeVisible();
+  // Focus stays on the arrows; at the last sibling it moves to the one still enabled.
+  await expect(next.getByRole("navigation", { name: "Issue path" }).getByRole("button", { name: `Previous sibling: ${first.key}` })).toBeFocused();
+  // Stepping did not add history: × still returns to the list.
+  await next.getByRole("button", { name: "Close issue" }).click();
+  await expect(owner.getByRole("link", { name: first.title, exact: true })).toBeVisible();
+  expect(new URL(owner.url()).searchParams.get("issue")).toBeNull();
+
+  await owner.getByRole("link", { name: second.title, exact: true }).click();
+  await next.getByRole("button", { name: "Copy link" }).click();
+  expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(`${base}/?org=${org}&issue=${second.key}`);
+  await expect(owner.locator("#announcer")).toHaveText(`Copied the link to ${second.key}.`);
+  await next.getByRole("navigation", { name: "Issue path" }).getByRole("link", { name: parent.key }).click();
+  await expect(owner.getByRole("region", { name: `${parent.key} ${parent.title}` })).toBeVisible();
+
+  // The properties aside hides and stays hidden after a reload (per device).
+  const view2 = owner.getByRole("region", { name: `${parent.key} ${parent.title}` });
+  const toggle = view2.getByRole("button", { name: "Properties", exact: true });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(view2.getByRole("complementary", { name: "Properties" })).toBeVisible();
+  await toggle.click();
+  await expect(view2.getByRole("complementary", { name: "Properties" })).toHaveCount(0);
+  await owner.reload();
+  await expect(view2.getByRole("button", { name: "Properties", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(view2.getByRole("complementary", { name: "Properties" })).toHaveCount(0);
+  await view2.getByRole("button", { name: "Properties", exact: true }).click();
+  await expect(view2.getByRole("complementary", { name: "Properties" })).toBeVisible();
+
+  // Under 650px, and when the sidebar leaves the view too narrow, the aside stacks below the description.
+  await owner.setViewportSize({ width: 800, height: 900 });
+  const at800 = [await view2.locator(".description-field").boundingBox(), await view2.getByRole("complementary", { name: "Properties" }).boundingBox()];
+  expect(at800[1] && at800[0] && at800[1].y >= at800[0].y + at800[0].height).toBe(true);
+  await owner.setViewportSize({ width: 600, height: 900 });
+  const description = await view2.locator(".description-field").boundingBox();
+  const aside = await view2.getByRole("complementary", { name: "Properties" }).boundingBox();
+  expect(aside && description && aside.y >= description.y + description.height).toBe(true);
+  await noViolations(owner, "narrow issue view");
+  await owner.setViewportSize({ width: 1280, height: 900 });
+});
+
+test("issue view: properties save on change with app popovers, and a stale version opens the conflict choice for that field", async () => {
+  const issue = await createIssue(core, `View properties ${run}`);
+  await owner.goto(`/?org=${org}&project=${core}&issue=${issue.key}`);
+  const view = owner.getByRole("region", { name: `${issue.key} ${issue.title}` });
+  const saved = () => api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`);
+
+  // Priority with the keyboard: the popover opens on the current value; arrows and Enter pick.
+  const priority = view.getByRole("button", { name: "Priority No priority" });
+  await priority.focus();
+  await owner.keyboard.press("Enter");
+  const choices = owner.getByRole("dialog", { name: "Priority" });
+  await expect(choices.getByRole("button", { name: "No priority" })).toBeFocused();
+  await noViolations(owner, "priority popover");
+  await owner.keyboard.press("ArrowUp");
+  await expect(choices.getByRole("button", { name: "Low" })).toBeFocused();
+  await owner.keyboard.press("Home");
+  await owner.keyboard.press("ArrowDown");
+  await expect(choices.getByRole("button", { name: "Urgent" })).toBeFocused();
+  await owner.keyboard.press("Enter");
+  await expect(choices).toBeHidden();
+  await expect(view.getByRole("button", { name: "Priority Urgent" })).toBeFocused();
+  await expect.poll(async () => (await saved()).priority).toBe("urgent");
+
+  // Due date: Today, then the day after with the arrow keys.
+  await view.getByRole("button", { name: "Due date None" }).click();
+  const calendar = owner.getByRole("dialog", { name: "Due date" });
+  await expect(calendar.getByRole("grid")).toBeVisible();
+  await noViolations(owner, "date popover");
+  await calendar.getByRole("button", { name: "Today" }).click();
+  await expect.poll(async () => (await saved()).dueDate).toBe(localDay());
+  await view.getByRole("button", { name: /^Due date / }).click();
+  await expect(calendar.locator(`[data-day="${localDay()}"]`)).toBeFocused();
+  await owner.keyboard.press("ArrowRight");
+  await owner.keyboard.press("Enter");
+  await expect.poll(async () => (await saved()).dueDate).toBe(localDay(1));
+
+  // The server holds a newer version than the one sent: the priority keeps the pick and offers the choice.
+  let once = true;
+  await owner.route("**/api/v1/orgs/*/issues/*", async (route) => {
+    if (once && route.request().method() === "PATCH") {
+      once = false;
+      await route.continue({ headers: { ...route.request().headers(), "if-match": "\"1\"" } });
+    } else await route.continue();
+  });
+  await view.getByRole("button", { name: "Priority Urgent" }).click();
+  await choices.getByRole("button", { name: "Low" }).click();
+  const conflict = view.getByRole("alert").filter({ hasText: "Your priority edit is still here" });
+  await expect(conflict).toContainText("Someone else changed this issue.");
+  await expect(view.getByRole("button", { name: "Priority Low" })).toBeVisible();
+  expect((await saved()).priority).toBe("urgent");
+  await noViolations(owner, "property conflict");
+  await conflict.getByRole("button", { name: "Save my edits over theirs" }).click();
+  await expect(conflict).toHaveCount(0);
+  await expect.poll(async () => (await saved()).priority).toBe("low");
+  await owner.unroute("**/api/v1/orgs/*/issues/*");
+});
+
+test("issue view: two sessions edit the same title, and description text survives a failed save and a network failure", async ({ browser }) => {
+  const issue = await createIssue(core, `View conflict ${run}`);
+  const url = `/?org=${org}&project=${core}&issue=${issue.key}`;
+  const second = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 }, storageState: await owner.context().storageState() })).newPage();
+  await owner.goto(url);
+  await second.goto(url);
+  const mine = owner.getByRole("region", { name: new RegExp(issue.key, "u") });
+  const theirs = second.getByRole("region", { name: new RegExp(issue.key, "u") });
+  await expect(theirs.getByLabel("Title")).toHaveValue(issue.title);
+
+  // Both edit the title; the second to save sees the conflict and keeps their text.
+  await mine.getByLabel("Title").fill(`Mine ${run}`);
+  await theirs.getByLabel("Title").fill(`Theirs ${run}`);
+  await theirs.getByLabel("Title").press("Enter");
+  await expect.poll(async () => (await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).title).toBe(`Theirs ${run}`);
+  await mine.getByLabel("Title").press("Enter");
+  const conflict = mine.getByRole("alert").filter({ hasText: "Someone else changed this issue" });
+  await expect(conflict).toContainText("Your title edit is still here");
+  await expect(mine.getByLabel("Title")).toHaveValue(`Mine ${run}`);
+  await conflict.getByRole("button", { name: "Discard my edits" }).click();
+  await expect(mine.getByLabel("Title")).toHaveValue(`Theirs ${run}`);
+  await second.context().close();
+
+  // The description keeps unsaved text when the network fails, and again when the server refuses.
+  const editor = mine.getByRole("textbox", { name: "Description" });
+  await editor.click();
+  await owner.keyboard.type(`Unsaved words ${run}`);
+  await owner.route("**/api/v1/orgs/*/issues/*", (route) => route.request().method() === "PATCH" ? route.abort("internetdisconnected") : route.continue());
+  await mine.getByRole("button", { name: "Save description" }).click();
+  const failed = mine.getByRole("alert").filter({ hasText: "Your description edit is still here" });
+  await expect(failed).toContainText("Check your connection");
+  await expect(editor).toContainText(`Unsaved words ${run}`);
+  await owner.unroute("**/api/v1/orgs/*/issues/*");
+  await owner.route("**/api/v1/orgs/*/issues/*", (route) => route.request().method() === "PATCH"
+    ? route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Unavailable", status: 503, detail: "The server is busy." }) })
+    : route.continue());
+  await failed.getByRole("button", { name: "Try again" }).click();
+  await expect(failed).toContainText("The server is busy.");
+  await expect(editor).toContainText(`Unsaved words ${run}`);
+  await owner.unroute("**/api/v1/orgs/*/issues/*");
+  // Closing the view keeps the unsaved text; reopening offers to save it.
+  await mine.getByRole("button", { name: "Close issue" }).click();
+  await owner.getByRole("link", { name: `Theirs ${run}`, exact: true }).click();
+  await expect(editor).toContainText(`Unsaved words ${run}`);
+  await mine.getByRole("button", { name: "Save description" }).click();
+  await expect(failed).toHaveCount(0);
+  await expect.poll(async () => JSON.stringify((await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).description)).toContain(`Unsaved words ${run}`);
+  await expect(editor).toContainText(`Unsaved words ${run}`);
 });

@@ -88,13 +88,12 @@ test("admin configuration changes the board and is denied to members", async ({ 
 
   // The bound field is editable on the issue.
   await card.click();
-  const detail = page.getByRole("complementary", { name: new RegExp(key, "u") });
+  const detail = page.getByRole("region", { name: new RegExp(key, "u") });
   await detail.getByLabel("Estimate").fill("5");
-  // The button is also disabled while saving, so wait for the saved response itself.
   const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && /\/issues\/[^/]+$/u.test(new URL(r.url()).pathname));
-  await detail.getByRole("button", { name: "Save changes" }).click();
+  await detail.getByRole("button", { name: "Save fields" }).click();
   expect((await saved).status()).toBe(200);
-  await expect(detail.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await expect(detail.getByRole("button", { name: "Save fields" })).toHaveCount(0);
   await page.reload();
   await expect(detail.getByLabel("Estimate")).toHaveValue("5");
 

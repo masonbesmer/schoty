@@ -1,9 +1,9 @@
 import type { components } from "@schoty/sdk";
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Me } from "./Auth.tsx";
 import { Board, NewBoard } from "./Board.tsx";
-import { IssueDetail } from "./IssueDetail.tsx";
+import { IssueView } from "./IssueDetail.tsx";
 import { Announcer } from "./announce.tsx";
 import { ProjectIssues } from "./IssueList.tsx";
 import { Approvals } from "./AgentRuns.tsx";
@@ -23,7 +23,7 @@ import { applyTheme, usePreference, type Theme } from "./prefs.ts";
 import { APIError, api, check, data, message, pages } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
-import { ScopeContext, useKey, useScope, useViews, type Scope } from "./issues.ts";
+import { ScopeContext, useKey, useScope, useViews, type Issue, type Scope } from "./issues.ts";
 import { href, navigate, useRoute } from "./route.ts";
 
 type Org = components["schemas"]["Organization"];
@@ -100,8 +100,40 @@ function ViewPage({ id }: { id: string }) {
   </>;
 }
 
+/**
+ * The page behind an open issue (docs/26, V12-6). It stays mounted but hidden, so its filters, sort and
+ * loaded rows are kept; its scroll position is remembered, and closing the issue scrolls back and focuses
+ * the issue just closed (or what had focus before).
+ */
+function Behind({ issue, children }: { issue: string | undefined; children: ReactNode }) {
+  const page = useRef<HTMLDivElement>(null);
+  const scroll = useRef(0);
+  const focus = useRef<HTMLElement | null>(null);
+  const shown = useRef(issue);
+  const client = useQueryClient();
+  const key = useKey();
+  useEffect(() => {
+    const record = () => { if (!shown.current) scroll.current = scrollY; };
+    addEventListener("scroll", record, { passive: true });
+    return () => { removeEventListener("scroll", record); };
+  }, []);
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = issue;
+    if (Boolean(issue) === Boolean(before)) return;
+    if (issue) { scrollTo(0, 0); return; }
+    scrollTo(0, scroll.current);
+    const id = before ? client.getQueryData<Issue>(key("issue", before))?.id : undefined;
+    const last = focus.current?.isConnected ? focus.current : null;
+    const mine = id ? page.current?.querySelector<HTMLElement>(`[data-issue="${id}"]`) : null;
+    // What had focus if it belongs to the closed issue, else that issue's first link, else what had focus.
+    const target = last && (!mine || mine.contains(last)) ? last : mine?.querySelector<HTMLElement>("a[href]") ?? last;
+    target?.focus({ preventScroll: true });
+  }, [issue, client, key]);
+  return <div ref={page} hidden={Boolean(issue)} onFocus={(event) => { focus.current = event.target; }}>{children}</div>;
+}
+
 function Main({ org }: { org: Org }) {
-  const [detail, setDetail] = usePreference("detail-width", "480");
   const { projects } = useScope();
   const route = useRoute();
   const project = projects.find((item) => item.id === route.project);
@@ -128,8 +160,9 @@ function Main({ org }: { org: Org }) {
         <button className="project-card" onClick={() => { navigate({ org: org.id, project: item.id }); }}><code>{item.key}</code><strong>{item.name}</strong></button>
       </li>)}</ul>}
   </>;
-  return <div className={route.issue ? "content split" : "content"} style={{ "--detail": `${detail}px` } as CSSProperties}>
+  return <div className="content">
     <article className="workspace-main" id="main-content">
+      <Behind issue={route.issue}>
       {titled && <nav className="crumbs" aria-label="Breadcrumb"><ol>
         <li><a href={href({ org: org.id })} onClick={(event) => { event.preventDefault(); navigate({ org: org.id }); }}>Projects</a></li>
         <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ org: org.id, project: titled.id })}
@@ -137,12 +170,10 @@ function Main({ org }: { org: Org }) {
       </ol></nav>}
       <h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? org.name}</h1>
       {content}
+      </Behind>
+      {route.issue && <IssueView key={route.issue} reference={route.issue} />}
       <Announcer />
     </article>
-    {route.issue && <>
-      <Resizer label="Resize issue panel" value={Number(detail)} min={320} max={900} edge="end" onChange={(next) => { setDetail(String(next)); }} />
-      <IssueDetail key={route.issue} reference={route.issue} />
-    </>}
   </div>;
 }
 

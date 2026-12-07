@@ -412,13 +412,13 @@ test("plugin detail: settings with server errors inline, grants, ping, deliverie
   await expect(detail.getByRole("table", { name: "Recent deliveries of Hello plugin" })).toContainText("Ping");
   await noViolations(page, "plugin detail", ".settings");
 
-  // Plugin links on the issue panel: new tab, no opener or referrer, label as text, ids only.
+  // Plugin links in the issue view: new tab, no opener or referrer, label as text, ids only.
   await page.goto(`/?org=${org}&project=${project}&issue=${issues.roadmap.key}`);
   const link = page.getByRole("link", { name: /Open in Hello/u });
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   await expect(link).toHaveAttribute("href", `https://hello.example.com/issues/${issues.roadmap.id}?org=${org}`);
-  await noViolations(page, "issue panel with plugin links", "aside.detail");
+  await noViolations(page, "issue view with plugin links", ".issue-view");
 
   await page.goto(`/?org=${org}&settings=plugins&item=${installId}`);
   await detail.getByRole("button", { name: "Disable Hello plugin" }).click();
