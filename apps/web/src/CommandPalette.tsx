@@ -1,10 +1,12 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { Dialog } from "./Dialog.tsx";
 import { isOrgAdmin, useScope, useViews } from "./issues.ts";
 import type { Theme } from "./prefs.ts";
 import { navigate } from "./route.ts";
+import { Keys, shortcutOf, shortcuts, type ShortcutAction } from "./shortcuts.tsx";
 
-type Command = { id: string; group: string; label: string; run: () => void };
+type Command = { id: string; group: string; label: string; run: () => void; keys?: string[] | undefined };
 
 /** Opens on Ctrl+K or Cmd+K anywhere in the workspace. */
 export function usePaletteShortcut(open: () => void) {
@@ -20,7 +22,7 @@ export function usePaletteShortcut(open: () => void) {
   }, [open]);
 }
 
-export function CommandPalette({ onClose, setTheme }: { onClose: () => void; setTheme: (theme: Theme) => void }) {
+export function CommandPalette({ onClose, setTheme, run: act }: { onClose: () => void; setTheme: (theme: Theme) => void; run: (action: ShortcutAction) => void }) {
   const { org, role, projects } = useScope();
   const views = useViews();
   const [text, setText] = useState("");
@@ -32,7 +34,7 @@ export function CommandPalette({ onClose, setTheme }: { onClose: () => void; set
     ...projects.map((p) => ({ id: `project:${p.id}`, group: "Projects", label: `${p.key} ${p.name}`, run: go({ org, project: p.id }) })),
     ...(views.data ?? []).map((v) => ({ id: `view:${v.id}`, group: "Boards and views", label: v.name, run: go({ org, view: v.id }) })),
     ...projects.map((p) => ({ id: `trash:${p.id}`, group: "Projects", label: `Trash in ${p.name}`, run: go({ org, project: p.id, trash: true }) })),
-    { id: "settings:projects", group: "Settings", label: "Settings: Projects", run: go({ org, settings: "projects" }) },
+    { id: "settings:projects", group: "Settings", label: "Settings: Projects", run: go({ org, settings: "projects" }), keys: shortcutOf("settings") },
     { id: "settings:teams", group: "Settings", label: "Settings: Teams", run: go({ org, settings: "teams" }) },
     ...(isOrgAdmin(role) ? [
       { id: "settings:members", group: "Settings", label: "Settings: Members", run: go({ org, settings: "members" }) },
@@ -43,6 +45,8 @@ export function CommandPalette({ onClose, setTheme }: { onClose: () => void; set
     { id: "theme:dark", group: "Appearance", label: "Theme: Dark", run: () => { setTheme("dark"); } },
     { id: "theme:system", group: "Appearance", label: "Theme: Match system", run: () => { setTheme("system"); } },
     { id: "account", group: "Account", label: "Account and security", run: () => { location.assign("/account"); } },
+    ...shortcuts.filter((item) => item.action !== "settings" && (item.action !== "new-issue" || projects.some((p) => p.capabilities.mutateIssues)))
+      .map((item) => ({ id: `shortcut:${item.action}`, group: "Shortcuts", label: item.label, keys: item.keys, run: () => { act(item.action); } })),
   ];
   const words = query.toLowerCase().split(/\s+/u).filter(Boolean);
   // Matching commands come first; a full-text search is always the last choice.
@@ -54,7 +58,8 @@ export function CommandPalette({ onClose, setTheme }: { onClose: () => void; set
 
   function run(command: Command | undefined) {
     if (!command) return;
-    onClose();
+    // The palette is gone before the command runs, so a command may move focus (Go to Boards).
+    flushSync(onClose);
     command.run();
   }
   function keys(event: KeyboardEvent<HTMLInputElement>) {
@@ -73,7 +78,7 @@ export function CommandPalette({ onClose, setTheme }: { onClose: () => void; set
       <ul id={list} role="listbox" aria-label="Commands">
         {matches.map((command, at) => <li key={command.id} id={`${list}-${String(at)}`} role="option" aria-selected={at === current}
           onMouseDown={(event) => { event.preventDefault(); }} onClick={() => { run(command); }}>
-          <span className="muted">{command.group}</span> {command.label}
+          <span className="muted">{command.group}</span> {command.label}{command.keys && <> <Keys keys={command.keys} /></>}
         </li>)}
         {matches.length === 0 && <li role="option" aria-selected={false} aria-disabled="true" className="muted">No matching commands</li>}
       </ul>

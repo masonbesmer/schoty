@@ -10,7 +10,7 @@ import { api, data, message, problemCode, versionTag } from "./api.ts";
 import { Transitions } from "./Transitions.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { BlockedBadge, IssueStatus } from "./Badges.tsx";
-import { CreateIssue } from "./IssueList.tsx";
+import { CreateIssue } from "./CreateIssue.tsx";
 import { Attachments, Relations } from "./IssueLinks.tsx";
 import { isUUID, useKey, type Project, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { DescriptionField, PropertiesAside, TitleField, useSave } from "./IssueProperties.tsx";

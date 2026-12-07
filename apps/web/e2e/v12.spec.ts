@@ -1142,3 +1142,129 @@ test("attachments, relations and children: each works for permitted users only, 
   await expect(ownerFiles.getByLabel("Attach files")).toBeFocused();
   await dana.context().close();
 });
+
+test("shortcuts and New issue: keys work outside fields only, the draft survives closing, and the dialog has every field", async () => {
+  const me = await api<{ id: string }>(owner, "GET", "/me");
+  await owner.goto(`/?org=${org}&project=${core}`);
+  await expect(owner.locator("table.issues")).toBeVisible();
+  const heading = (name: string) => owner.getByRole("heading", { level: 1, name, exact: true });
+
+  // Typed into a field, the keys stay text.
+  const search = owner.getByRole("combobox", { name: "Search" });
+  await search.click();
+  await owner.keyboard.type("cgm?");
+  await expect(search).toHaveValue("cgm?");
+  await expect(owner.getByRole("dialog")).toHaveCount(0);
+  await expect(heading(`Filter core ${run}`)).toBeVisible();
+  await search.fill("");
+  await heading(`Filter core ${run}`).click();
+
+  // ? lists the shortcuts; while that dialog is open, C does nothing.
+  await owner.keyboard.type("?");
+  const list = owner.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(list.getByRole("row", { name: "New issue C" })).toBeVisible();
+  await expect(list.getByRole("row", { name: "Go to My work G then M" })).toBeVisible();
+  await noViolations(owner, "keyboard shortcut list");
+  await owner.keyboard.press("c");
+  await expect(owner.getByRole("dialog", { name: "New issue" })).toHaveCount(0);
+  await owner.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+
+  // G then M, I, S go to My work, Inbox and Settings; G then B moves to the boards in the sidebar.
+  for (const [second, name] of [["m", "My work"], ["i", "Inbox"], ["s", "Settings"]] as const) {
+    await owner.keyboard.press("g");
+    await owner.keyboard.press(second);
+    await expect(heading(name)).toBeVisible();
+  }
+  await owner.keyboard.press("g");
+  await owner.keyboard.press("b");
+  await expect(owner.getByRole("navigation", { name: "Boards and views" }).getByRole("link").first()).toBeFocused();
+  // M alone, or G and M too far apart, goes nowhere.
+  await owner.goto(`/?org=${org}&project=${core}`);
+  await expect(owner.locator("table.issues")).toBeVisible();
+  await owner.keyboard.press("m");
+  await owner.keyboard.press("g");
+  await owner.waitForTimeout(1600);
+  await owner.keyboard.press("m");
+  await expect(heading(`Filter core ${run}`)).toBeVisible();
+
+  // C opens New issue with only the projects the owner may create issues in; the draft outlives the dialog.
+  await owner.keyboard.press("c");
+  const create = owner.getByRole("dialog", { name: "New issue" });
+  // Options follow the sidebar's project order, which is the API's.
+  const writable = (await api<{ items: { name: string; key: string; capabilities: { mutateIssues: boolean } }[] }>(owner, "GET", `/orgs/${org}/projects?limit=100`))
+    .items.filter((item) => item.capabilities.mutateIssues).map((item) => `${item.key} ${item.name}`);
+  await expect(create.getByLabel("Project").locator("option")).toHaveText(writable, { useInnerText: true });
+  await expect(create.getByLabel("Project")).toHaveValue(core);
+  await expect(create.getByLabel("Title")).toBeFocused();
+  await create.getByLabel("Title").fill(`Drafted ${run}`);
+  const editor = create.getByRole("textbox", { name: "Description" });
+  await editor.click();
+  await owner.keyboard.type("Plain then ");
+  await owner.keyboard.press("ControlOrMeta+b");
+  await owner.keyboard.type("bold");
+  await expect.poll(() => owner.evaluate((key) => localStorage.getItem(key), `schoty:draft:new-issue:${me.id}:${org}`)).toContain("bold");
+  await create.getByRole("button", { name: "Close" }).click();
+  await expect(create).toHaveCount(0);
+  await owner.reload();
+  await expect(owner.locator("table.issues")).toBeVisible();
+  // The sidebar button opens it too, and closing returns focus to the button.
+  const button = owner.getByRole("complementary", { name: "Workspace navigation" }).getByRole("button", { name: /^New issue/u });
+  await button.click();
+  await expect(create.getByLabel("Title")).toHaveValue(`Drafted ${run}`);
+  await owner.keyboard.press("Escape");
+  await expect(button).toBeFocused();
+  await button.click();
+  await expect(create.getByLabel("Title")).toHaveValue(`Drafted ${run}`);
+  await expect(editor).toContainText("Plain then bold");
+  await create.getByRole("combobox", { name: "Assignees" }).fill("Workspace Owner");
+  await create.getByRole("option", { name: "Workspace Owner" }).click();
+  await create.getByRole("combobox", { name: "Labels" }).fill(`frontend-${run}`);
+  await create.getByRole("option", { name: `frontend-${run}` }).click();
+  await expect(create.getByRole("list", { name: "Chosen labels" })).toContainText(`frontend-${run}`);
+  await noViolations(owner, "New issue dialog");
+  await create.getByRole("button", { name: "Create issue" }).click();
+  const made = owner.getByRole("region", { name: new RegExp(`Drafted ${run}$`, "u") });
+  await expect(made).toBeVisible();
+  const key = new URL(owner.url()).searchParams.get("issue") ?? "";
+  const issue = await api<Issue & { assigneeIds: string[]; labelIds: string[]; projectId: string }>(owner, "GET", `/orgs/${org}/issues/by-key/${key}`);
+  expect(issue).toEqual(expect.objectContaining({ projectId: core, assigneeIds: [me.id], labelIds: [coreLabel] }));
+  type Node = { type: string; text?: string; marks?: { type: string }[]; content?: Node[] };
+  const texts = (node: Node): Node[] => [...(node.type === "text" ? [node] : []), ...(node.content ?? []).flatMap(texts)];
+  expect(texts(issue.description as Node)).toEqual(expect.arrayContaining([expect.objectContaining({ text: "bold", marks: [expect.objectContaining({ type: "bold" })] })]));
+  expect(await owner.evaluate((name) => localStorage.getItem(name), `schoty:draft:new-issue:${me.id}:${org}`)).toBeNull();
+  await made.getByRole("button", { name: "Close issue" }).click();
+  await owner.keyboard.press("c");
+  await expect(create.getByLabel("Title")).toHaveValue("");
+  await owner.keyboard.press("Escape");
+
+  // The palette lists the shortcuts with their keys.
+  await owner.keyboard.press("ControlOrMeta+k");
+  await owner.keyboard.type("new issue");
+  await expect(owner.getByRole("option", { name: /New issue C$/u })).toBeVisible();
+  await owner.keyboard.press("Enter");
+  await expect(create).toBeVisible();
+  await owner.keyboard.press("Escape");
+  await expect(create).toHaveCount(0);
+  await owner.keyboard.press("ControlOrMeta+k");
+  await owner.keyboard.type("boards and views");
+  await expect(owner.getByRole("option", { name: /Go to Boards and views.*G then B$/u })).toBeVisible();
+  await owner.keyboard.press("Enter");
+  await expect(owner.getByRole("navigation", { name: "Boards and views" }).getByRole("link").first()).toBeFocused();
+
+  // Vera only reads CORE, so her picker leaves it out and offers only projects she may create in.
+  const pick = await project(`Vera writes ${run}`, `V${run.toUpperCase()}`);
+  await api(owner, "POST", `/orgs/${org}/projects/${pick}/grants`, { userId: viewerId, role: "contributor" },
+    { "If-Match": await etag(owner, `/orgs/${org}/projects/${pick}`) }, 201);
+  await viewer.goto(`/?org=${org}&project=${core}`);
+  await expect(viewer.locator("table.issues")).toBeVisible();
+  const allowed = (await api<{ items: { id: string; name: string; key: string; capabilities: { mutateIssues: boolean } }[] }>(viewer, "GET", `/orgs/${org}/projects?limit=100`)).items;
+  expect(allowed.find((item) => item.id === core)?.capabilities.mutateIssues).toBe(false);
+  const hersAllowed = allowed.filter((item) => item.capabilities.mutateIssues).map((item) => `${item.key} ${item.name}`);
+  expect(hersAllowed).toContain(`V${run.toUpperCase()} Vera writes ${run}`);
+  await viewer.keyboard.press("c");
+  const hers = viewer.getByRole("dialog", { name: "New issue" });
+  await expect(hers).toBeVisible();
+  await expect(hers.getByLabel("Project").locator("option")).toHaveText(hersAllowed, { useInnerText: true });
+  await viewer.keyboard.press("Escape");
+});

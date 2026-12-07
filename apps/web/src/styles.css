@@ -489,3 +489,11 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .activity-list .history time { display: inline-block; min-width: 12rem; text-align: end; }
 .relation-form { align-items: end; }
 .attachments input[type="file"] { inline-size: auto; max-inline-size: 100%; }
+
+/* v1.2 (V12-9): the New issue button, key hints and the shortcut list. */
+.project-index .new-issue { display: flex; justify-content: space-between; align-items: center; inline-size: 100%; margin-block-end: .75rem; }
+.keys kbd, .shortcut-list kbd { display: inline-block; min-inline-size: 1.4em; padding: 0 .3em; border: 1px solid var(--line); border-radius: 4px; font: .8em ui-monospace, SFMono-Regular, Consolas, monospace; text-align: center; color: var(--ink); background: var(--panel); }
+.new-issue .keys kbd { color: inherit; background: transparent; border-color: currentColor; }
+.shortcut-list { border-collapse: collapse; inline-size: 100%; }
+.shortcut-list :is(th, td) { padding: .4rem .5rem; border-block-end: 1px solid var(--line); text-align: start; }
+.create-people { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; }

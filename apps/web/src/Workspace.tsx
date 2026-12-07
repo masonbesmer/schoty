@@ -1,6 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import type { Me } from "./Auth.tsx";
 import { Board, NewBoard } from "./Board.tsx";
 import { IssueView } from "./IssueDetail.tsx";
@@ -18,6 +19,8 @@ import { ExportCsv } from "./CsvImport.tsx";
 import { Settings } from "./admin/Settings.tsx";
 import { RealtimeProvider, StreamIndicator, useStreamStatus } from "./realtime.tsx";
 import { CommandPalette, usePaletteShortcut } from "./CommandPalette.tsx";
+import { CreateIssue } from "./CreateIssue.tsx";
+import { ariaKeys, shortcutOf, ShortcutList, useShortcuts, Keys, type ShortcutAction } from "./shortcuts.tsx";
 import { Resizer } from "./Resizer.tsx";
 import { applyTheme, usePreference, type Theme } from "./prefs.ts";
 import { APIError, api, check, data, message, pages } from "./api.ts";
@@ -33,7 +36,7 @@ function Link({ to, current, children }: { to: Parameters<typeof href>[0]; curre
     onClick={(event) => { event.preventDefault(); navigate(to); }}>{children}</a>;
 }
 
-function Sidebar({ open }: { open: boolean }) {
+function Sidebar({ open, onNewIssue }: { open: boolean; onNewIssue: () => void }) {
   const { org, projects } = useScope();
   const route = useRoute();
   const [creating, setCreating] = useState(false);
@@ -41,6 +44,8 @@ function Sidebar({ open }: { open: boolean }) {
   const unread = useUnread().data ?? 0;
   const pending = usePendingApprovals().data?.length ?? 0;
   return <aside className="project-index" id="workspace-nav" aria-label="Workspace navigation" data-open={open}>
+    {projects.some((item) => item.capabilities.mutateIssues) && <button type="button" className="new-issue" aria-keyshortcuts={ariaKeys("new-issue")}
+      onClick={onNewIssue}>New issue <Keys keys={shortcutOf("new-issue") ?? []} /></button>}
     <nav aria-label="Personal">
       <Link to={{ org, page: "home" }} current={route.page === "home"}>My work</Link>
       <Link to={{ org, page: "inbox" }} current={route.page === "inbox"}>
@@ -208,11 +213,46 @@ function WorkspaceContents({ user, org, layout }: { user: Me; org: Org; layout: 
   }
   const scope: Scope = { user: user.id, org: org.id, role: org.role, projects: projects.data, instanceAdmin: user.isInstanceAdmin };
   return <ScopeContext value={scope}>
-    <Sidebar open={layout.navOpen} />
+    <Shortcuts org={org.id} navOpen={layout.navOpen} palette={layout.palette} closePalette={layout.closePalette} setTheme={layout.setTheme} />
     <Resizer label="Resize navigation" value={layout.sidebar} min={176} max={480} edge="start" onChange={layout.setSidebar} />
     <Main org={org} />
-    {layout.palette && <CommandPalette onClose={layout.closePalette} setTheme={layout.setTheme} />}
   </ScopeContext>;
+}
+
+/**
+ * The sidebar with its New issue button, and the keyboard shortcuts and what they open (V12-9): New issue,
+ * the shortcut list, and the command palette,
+ * which lists the same actions with their keys. Closing a dialog returns focus to what opened it.
+ */
+function Shortcuts({ org, navOpen, palette, closePalette, setTheme }: {
+  org: string; navOpen: boolean; palette: boolean; closePalette: () => void; setTheme: (theme: Theme) => void;
+}) {
+  const { projects } = useScope();
+  const [open, setOpen] = useState<"new-issue" | "help">();
+  const opener = useRef<HTMLElement | null>(null);
+  const creatable = projects.some((item) => item.capabilities.mutateIssues);
+  const run = useCallback((action: ShortcutAction) => {
+    if (action === "new-issue" ? creatable : action === "help") {
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setOpen(action as "new-issue" | "help");
+    }
+    else if (action === "home" || action === "inbox") navigate({ org, page: action });
+    else if (action === "settings") navigate({ org, settings: "projects" });
+    // On narrow screens the sidebar is closed, so this moves nothing there.
+    else if (action === "boards") document.querySelector<HTMLElement>("#nav-boards ~ :is(a, button)")?.focus();
+  }, [org, creatable]);
+  useShortcuts(run);
+  // The dialog leaves the page before focus goes back to what opened it (the button, or the page for a key).
+  const close = () => {
+    flushSync(() => { setOpen(undefined); });
+    if (opener.current?.isConnected) opener.current.focus();
+  };
+  return <>
+    <Sidebar open={navOpen} onNewIssue={() => { run("new-issue"); }} />
+    {open === "new-issue" && <CreateIssue onClose={close} />}
+    {open === "help" && <ShortcutList onClose={close} />}
+    {palette && <CommandPalette onClose={closePalette} setTheme={setTheme} run={run} />}
+  </>;
 }
 
 export function Workspace({ user }: { user: Me }) {

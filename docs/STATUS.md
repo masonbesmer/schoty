@@ -1757,3 +1757,43 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - Adding a relation to an unreadable issue says "No issue … that you can read."
   - axe passes in both themes on the issue view with all three sections and on the delete dialog.
 - Next: V12-9.
+
+### V12-9 — Faster creation and navigation (2026-12-07, Claude Code)
+
+- No contract change.
+- New issue:
+  - The sidebar has a "New issue" button. It is hidden when the user may create issues nowhere.
+  - The dialog moved to `CreateIssue.tsx`. Opened globally, it asks for a project and lists only projects with `capabilities.mutateIssues`. Opened from a project list or as a child (V12-8), the project is fixed.
+  - New fields: assignees and labels (the `Picker` the issue aside uses) and a rich description (the lazy `Editor.tsx` over `@schoty/editor`). The description is sent as a rich document. Picked assignees and labels replace a template's; an empty description keeps the template's.
+  - Until the user types, the title field shows the template's title, and the server fills it in. Only typed text is a draft or is sent.
+- Draft: the unsent title and description (and the chosen project) are kept in `localStorage` under `schoty:draft:new-issue:<user>:<org>`, with the parent's id appended for a child.
+  - The draft survives closing the dialog and reloading, and it is removed once the issue is created. It is never sent to the server.
+- Shortcuts (`shortcuts.tsx`):
+  - `C` opens New issue, and does nothing when the user may create nowhere.
+  - `G` then `M`, `I` or `S` goes to My work, Inbox or Settings. `G` waits 1.5 s for the second key.
+  - `G` then `B` moves focus to the boards and views in the sidebar, as there is no boards page. On narrow screens the sidebar is closed, so it does nothing there.
+  - `?` opens "Keyboard shortcuts", a table in an app dialog.
+  - They are ignored with Ctrl, ⌘ or Alt, on key repeat, while composing, in inputs, textareas, selects, contenteditable elements (the editor), textboxes and comboboxes, and while a dialog, popover or menu is open.
+  - Closing the New issue or shortcut dialog returns focus to what opened it.
+- ⌘K lists the shortcut actions with their keys, and "Settings: Projects" shows "G then S". The new entries come after the existing commands, so existing matches and their order are unchanged. A palette command runs after the palette has closed, so it can move focus.
+- Review: an independent reviewer confirmed these items, all fixed:
+  - A template's title stuck in the field and in the draft after switching templates.
+  - The palette's "Go to Boards and views" moved focus while the palette was still open.
+  - Focus did not return after the New issue dialog closed.
+  - The viewer's picker check passed without the dialog opening, because Vera could create nowhere on the full stack. The test now grants her one project and waits for the dialog.
+  - Narrow screens: `G` then `B` is documented above.
+- Commands, each exit 0 on the final tree:
+  - `pnpm --filter @schoty/web lint`, `typecheck` and `test` (69).
+  - `SCHOTY_FAKEGIT_PORT=18191 make test-e2e`: 71 passed. `v12.spec.ts` has 1 new journey. `v02`'s template flow and the V12-8 child flow pass unchanged.
+  - `v12` ran twice more with `--repeat-each 2` and every test passed. Only the repeated `auth` setup failed, as it does by design.
+  - Go and contract tests were not run: no server or contract file changed.
+- Visual baselines: unchanged. The screenshots don't include the sidebar.
+- Gate evidence, the shortcuts journey in `v12.spec.ts`:
+  - `c`, `g`, `m` and `?` typed into Search stay text and open nothing.
+  - `?` lists the shortcuts, and `C` does nothing while that list is open.
+  - `G` then `M`, `I` or `S` reach their pages, and `G` then `B` focuses the boards. `M` alone, and `G` with `M` 1.6 s later, do nothing.
+  - `C` opens New issue with exactly the writable projects. A title and a bold description survive closing and reloading, then are created with an assignee and a label (checked through the API), and the draft is cleared.
+  - The sidebar button returns focus on close. ⌘K shows "New issue C" and "Go to Boards and views … G then B", and both run.
+  - A viewer of CORE does not get CORE in the picker.
+  - axe passes in both themes on the shortcut list and the New issue dialog.
+- Next: V12-10.
