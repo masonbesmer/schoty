@@ -1753,8 +1753,10 @@ paths:
       operationId: requestAgentApproval
       tags: [agents]
       description: >-
-        Agent protocol. Asks people with project access to approve a stage, a merge or another step. The
-        payload is immutable and the approval expires (24 hours). The run waits in waiting_approval.
+        Agent protocol. Asks people with project access to approve a stage, a merge or another step, or
+        asks them a question (kind question, ADR 0077) whose answer the agent reads from its heartbeat. The
+        payload is immutable and the approval expires (24 hours). The run waits in waiting_approval. A
+        question for a stage that is not running is 409 stage_not_running.
       requestBody:
         required: true
         content:
@@ -1817,7 +1819,8 @@ paths:
       description: >-
         A person who contributes to the run's project approves (never a service identity or an API token).
         Decided approvals 409 approval_decided, expired ones 409 approval_expired. A start approval makes the
-        run ready; other approvals return it to running.
+        run ready; other approvals return it to running. Approving a question needs an answer, which the agent
+        reads from its heartbeat.
       requestBody:
         required: true
         content:
@@ -8765,9 +8768,10 @@ components:
       required: [id, kind, state]
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [start, stage, merge, custom] }
+        kind: { type: string, enum: [start, stage, merge, custom, question] }
         state: { type: string, enum: [pending, approved, rejected, expired, canceled] }
         stageId: { type: string }
+        answer: { type: string, description: The person's answer; present only for an approved question. }
     AgentEventInput:
       type: object
       required: [fence, leaseSecret, seq]
@@ -8803,13 +8807,15 @@ components:
       properties:
         fence: { type: integer, format: int64 }
         leaseSecret: { type: string, maxLength: 200 }
-        kind: { type: string, enum: [stage, merge, custom] }
-        stageId: { type: string, description: Required for kind stage. }
+        kind: { type: string, enum: [stage, merge, custom, question] }
+        stageId: { type: string, description: Required for kinds stage and question; a question's stage must be running. }
         summary: { type: string, minLength: 1, maxLength: 1000 }
         payload:
           type: object
           additionalProperties: true
-          description: At most 16 KiB of JSON; immutable once requested.
+          description: >-
+            At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the
+            question as Markdown (1–8,000 characters, untrusted).
     AgentCompletion:
       type: object
       required: [fence, leaseSecret, outcome]
@@ -8833,7 +8839,7 @@ components:
         issueKey: { type: string }
         agentName: { type: string }
         stageId: { type: string }
-        kind: { type: string, enum: [start, stage, merge, custom] }
+        kind: { type: string, enum: [start, stage, merge, custom, question] }
         summary: { type: string }
         payload:
           type: object
@@ -8845,6 +8851,7 @@ components:
         decidedBy: { type: string, format: uuid }
         decidedAt: { type: string, format: date-time }
         comment: { type: string }
+        answer: { type: string, description: The answer to an approved question. }
         createdAt: { type: string, format: date-time }
     ApprovalList:
       type: object
@@ -8855,3 +8862,10 @@ components:
       type: object
       properties:
         comment: { type: string, maxLength: 1000 }
+        answer:
+          type: string
+          minLength: 1
+          maxLength: 8000
+          description: >-
+            Required to approve a question (422 answer_required) and refused otherwise (422
+            answer_not_allowed). Immutable once decided.

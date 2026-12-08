@@ -154,6 +154,40 @@ final class V04UITests: XCTestCase {
         XCTAssertEqual(decided["comment"] as? String, "Go ahead")
     }
 
+    /// ADR 0077: the agent asks while its stage runs; a person answers on the Approvals screen
+    /// and the agent reads the answer from its heartbeat.
+    @MainActor
+    func testAnswerAgentQuestion() async throws {
+        let f = try await queueRun(UUID().uuidString.prefix(6))
+        let proof = try await claim(f)
+        var (_, status) = try await agent(f, "events", proof.merging(["seq": 1, "stageId": "stage1", "stageState": "running", "message": "Working"]) { a, _ in a })
+        XCTAssertEqual(status, 200)
+        let (asked, askedStatus) = try await agent(f, "approval-requests", proof.merging([
+            "kind": "question", "stageId": "stage1", "summary": "Which region?", "payload": ["question": "Which region? *eu* or us"],
+        ]) { a, _ in a })
+        XCTAssertEqual(askedStatus, 201, "\(asked)")
+        let question = try XCTUnwrap(asked["id"] as? String)
+
+        let app = try await launch()
+        let section = app.buttons["approvalsSection"]
+        XCTAssertTrue(section.waitForExistence(timeout: 20), "workspace did not open")
+        section.tap()
+        XCTAssertEqual(element("approvalQuestion-\(question)", in: app).label, "Which region? *eu* or us", "the question is shown verbatim")
+        let send = element("answer-\(question)", in: app)
+        XCTAssertFalse(send.isEnabled, "an empty answer cannot be sent")
+        let answer = element("approvalAnswer-\(question)", in: app)
+        answer.tap()
+        answer.typeText("eu-west")
+        send.tap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 15), "question still listed")
+        var beat: [String: Any] = [:]
+        (beat, status) = try await agent(f, "heartbeat", proof)
+        XCTAssertEqual(status, 200)
+        let approval = try XCTUnwrap(beat["approval"] as? [String: Any])
+        XCTAssertEqual(approval["answer"] as? String, "eu-west")
+        XCTAssertEqual(beat["state"] as? String, "running")
+    }
+
     /// C08: a run the agent finished with a pull request shows its state, stage and https link.
     @MainActor
     func testRunWithPullRequest() async throws {

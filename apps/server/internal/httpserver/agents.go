@@ -85,6 +85,12 @@ func agentCall[T any](h *handlers, ctx context.Context, who int, fn func(uuid.UU
 		return conflict("invalid_stage_transition", "The stage cannot move to that state now.")
 	case errors.Is(err, tenancy.ErrStageApproval):
 		return conflict("approval_required", "Request and obtain the stage's approval first.")
+	case errors.Is(err, tenancy.ErrStageNotRunning):
+		return conflict("stage_not_running", "A question needs its stage running under the current claim.")
+	case errors.Is(err, tenancy.ErrAnswerRequired):
+		return fail(422, h.prob(ctx, 422, "answer_required", "Approving a question needs an answer.")), nil
+	case errors.Is(err, tenancy.ErrAnswerNotAllowed):
+		return fail(422, h.prob(ctx, 422, "answer_not_allowed", "Only approving a question takes an answer.")), nil
 	case errors.Is(err, tenancy.ErrStagesIncomplete):
 		return conflict("stages_incomplete", "A run succeeds only when every stage succeeded.")
 	case errors.Is(err, tenancy.ErrPushNotConfigured):
@@ -404,7 +410,7 @@ func (h *handlers) ListApprovals(ctx context.Context, req api.ListApprovalsReque
 
 func (h *handlers) ApproveApproval(ctx context.Context, req api.ApproveApprovalRequestObject) (api.ApproveApprovalResponseObject, error) {
 	return agentCall(h, ctx, anyPrincipal, func(user uuid.UUID) (api.ApproveApprovalResponseObject, error) {
-		v, err := h.tenancy.DecideApproval(ctx, user, req.Org, req.Approval, tenancyMeta(ctx), true, req.Body.Comment)
+		v, err := h.tenancy.DecideApproval(ctx, user, req.Org, req.Approval, tenancyMeta(ctx), true, req.Body.Comment, req.Body.Answer)
 		return api.ApproveApproval200JSONResponse(v), err
 	}, func(c int, pb api.Problem) api.ApproveApprovalResponseObject {
 		return api.ApproveApprovaldefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -413,7 +419,7 @@ func (h *handlers) ApproveApproval(ctx context.Context, req api.ApproveApprovalR
 
 func (h *handlers) RejectApproval(ctx context.Context, req api.RejectApprovalRequestObject) (api.RejectApprovalResponseObject, error) {
 	return agentCall(h, ctx, anyPrincipal, func(user uuid.UUID) (api.RejectApprovalResponseObject, error) {
-		v, err := h.tenancy.DecideApproval(ctx, user, req.Org, req.Approval, tenancyMeta(ctx), false, req.Body.Comment)
+		v, err := h.tenancy.DecideApproval(ctx, user, req.Org, req.Approval, tenancyMeta(ctx), false, req.Body.Comment, req.Body.Answer)
 		return api.RejectApproval200JSONResponse(v), err
 	}, func(c int, pb api.Problem) api.RejectApprovalResponseObject {
 		return api.RejectApprovaldefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}

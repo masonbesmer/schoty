@@ -13780,6 +13780,7 @@ extension Components {
                 case stage = "stage"
                 case merge = "merge"
                 case custom = "custom"
+                case question = "question"
             }
             /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval/kind`.
             public var kind: Components.Schemas.AgentHeartbeatApproval.KindPayload
@@ -13795,6 +13796,10 @@ extension Components {
             public var state: Components.Schemas.AgentHeartbeatApproval.StatePayload
             /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval/stageId`.
             public var stageId: Swift.String?
+            /// The person's answer; present only for an approved question.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval/answer`.
+            public var answer: Swift.String?
             /// Creates a new `AgentHeartbeatApproval`.
             ///
             /// - Parameters:
@@ -13802,22 +13807,26 @@ extension Components {
             ///   - kind:
             ///   - state:
             ///   - stageId:
+            ///   - answer: The person's answer; present only for an approved question.
             public init(
                 id: Swift.String,
                 kind: Components.Schemas.AgentHeartbeatApproval.KindPayload,
                 state: Components.Schemas.AgentHeartbeatApproval.StatePayload,
-                stageId: Swift.String? = nil
+                stageId: Swift.String? = nil,
+                answer: Swift.String? = nil
             ) {
                 self.id = id
                 self.kind = kind
                 self.state = state
                 self.stageId = stageId
+                self.answer = answer
             }
             public enum CodingKeys: String, CodingKey {
                 case id
                 case kind
                 case state
                 case stageId
+                case answer
             }
         }
         /// - Remark: Generated from `#/components/schemas/AgentEventInput`.
@@ -13979,16 +13988,17 @@ extension Components {
                 case stage = "stage"
                 case merge = "merge"
                 case custom = "custom"
+                case question = "question"
             }
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/kind`.
             public var kind: Components.Schemas.AgentApprovalRequest.KindPayload
-            /// Required for kind stage.
+            /// Required for kinds stage and question; a question's stage must be running.
             ///
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/stageId`.
             public var stageId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/summary`.
             public var summary: Swift.String
-            /// At most 16 KiB of JSON; immutable once requested.
+            /// At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted).
             ///
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/payload`.
             public struct PayloadPayload: Codable, Hashable, Sendable {
@@ -14008,7 +14018,7 @@ extension Components {
                     try encoder.encodeAdditionalProperties(additionalProperties)
                 }
             }
-            /// At most 16 KiB of JSON; immutable once requested.
+            /// At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted).
             ///
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/payload`.
             public var payload: Components.Schemas.AgentApprovalRequest.PayloadPayload?
@@ -14018,9 +14028,9 @@ extension Components {
             ///   - fence:
             ///   - leaseSecret:
             ///   - kind:
-            ///   - stageId: Required for kind stage.
+            ///   - stageId: Required for kinds stage and question; a question's stage must be running.
             ///   - summary:
-            ///   - payload: At most 16 KiB of JSON; immutable once requested.
+            ///   - payload: At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted).
             public init(
                 fence: Swift.Int64,
                 leaseSecret: Swift.String,
@@ -14136,6 +14146,7 @@ extension Components {
                 case stage = "stage"
                 case merge = "merge"
                 case custom = "custom"
+                case question = "question"
             }
             /// - Remark: Generated from `#/components/schemas/Approval/kind`.
             public var kind: Components.Schemas.Approval.KindPayload
@@ -14185,6 +14196,10 @@ extension Components {
             public var decidedAt: Foundation.Date?
             /// - Remark: Generated from `#/components/schemas/Approval/comment`.
             public var comment: Swift.String?
+            /// The answer to an approved question.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Approval/answer`.
+            public var answer: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Approval/createdAt`.
             public var createdAt: Foundation.Date
             /// Creates a new `Approval`.
@@ -14207,6 +14222,7 @@ extension Components {
             ///   - decidedBy:
             ///   - decidedAt:
             ///   - comment:
+            ///   - answer: The answer to an approved question.
             ///   - createdAt:
             public init(
                 id: Swift.String,
@@ -14226,6 +14242,7 @@ extension Components {
                 decidedBy: Swift.String? = nil,
                 decidedAt: Foundation.Date? = nil,
                 comment: Swift.String? = nil,
+                answer: Swift.String? = nil,
                 createdAt: Foundation.Date
             ) {
                 self.id = id
@@ -14245,6 +14262,7 @@ extension Components {
                 self.decidedBy = decidedBy
                 self.decidedAt = decidedAt
                 self.comment = comment
+                self.answer = answer
                 self.createdAt = createdAt
             }
             public enum CodingKeys: String, CodingKey {
@@ -14265,6 +14283,7 @@ extension Components {
                 case decidedBy
                 case decidedAt
                 case comment
+                case answer
                 case createdAt
             }
         }
@@ -14287,15 +14306,25 @@ extension Components {
         public struct ApprovalDecision: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/ApprovalDecision/comment`.
             public var comment: Swift.String?
+            /// Required to approve a question (422 answer_required) and refused otherwise (422 answer_not_allowed). Immutable once decided.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ApprovalDecision/answer`.
+            public var answer: Swift.String?
             /// Creates a new `ApprovalDecision`.
             ///
             /// - Parameters:
             ///   - comment:
-            public init(comment: Swift.String? = nil) {
+            ///   - answer: Required to approve a question (422 answer_required) and refused otherwise (422 answer_not_allowed). Immutable once decided.
+            public init(
+                comment: Swift.String? = nil,
+                answer: Swift.String? = nil
+            ) {
                 self.comment = comment
+                self.answer = answer
             }
             public enum CodingKeys: String, CodingKey {
                 case comment
+                case answer
             }
         }
     }

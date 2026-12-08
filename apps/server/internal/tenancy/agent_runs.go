@@ -24,6 +24,9 @@ import (
 // an issue for an agent profile; the agent (its service identity, through an agent-scoped
 // API token) claims, reports and completes them under a fenced lease (agent_protocol.go).
 
+// maxAnswer bounds a question and its answer in characters (ADR 0077).
+const maxAnswer = 8000
+
 var (
 	ErrAgentRunState        = errors.New("agent: the run is not in a state that allows this")
 	ErrApprovalDecided      = errors.New("agent: the approval was already decided")
@@ -31,6 +34,8 @@ var (
 	ErrApprovalPending      = errors.New("agent: the run already waits for an approval")
 	ErrAgentProfileDisabled = errors.New("agent: the profile is disabled")
 	ErrAgentRunActive       = errors.New("agent: the issue already has an unfinished run of this pipeline by this profile")
+	ErrAnswerRequired       = errors.New("agent: approving a question needs an answer")
+	ErrAnswerNotAllowed     = errors.New("agent: only an approved question takes an answer")
 )
 
 // Lease timing defaults (docs/08): agents heartbeat every minute and lose a lease after
@@ -392,7 +397,7 @@ func scanRunSummary(row pgx.CollectableRow) (api.AgentRun, error) {
 }
 
 const approvalColumns = `a.id, a.run_id, a.project_id, r.issue_id, p.key || '-' || i.number, ap.display_name, a.stage_id, a.kind, a.summary, a.payload,
-	a.payload_hash, a.state, a.requested_by, a.expires_at, a.decided_by, a.decided_at, a.comment, a.created_at
+	a.payload_hash, a.state, a.requested_by, a.expires_at, a.decided_by, a.decided_at, a.comment, a.answer, a.created_at
 	FROM agent_approvals a JOIN agent_runs r ON (r.org_id, r.id) = (a.org_id, a.run_id)
 	JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.issue_id) JOIN projects p ON (p.org_id, p.id) = (i.org_id, i.project_id)
 	JOIN agent_profiles ap ON (ap.org_id, ap.id) = (r.org_id, r.profile_id)`
@@ -402,7 +407,7 @@ func scanApproval(row pgx.CollectableRow) (api.Approval, error) {
 	var payload, hash []byte
 	var name string
 	if err := row.Scan(&v.Id, &v.RunId, &v.ProjectId, &v.IssueId, &v.IssueKey, &name, &v.StageId, &v.Kind, &v.Summary, &payload, &hash, &v.State,
-		&v.RequestedBy, &v.ExpiresAt, &v.DecidedBy, &v.DecidedAt, &v.Comment, &v.CreatedAt); err != nil {
+		&v.RequestedBy, &v.ExpiresAt, &v.DecidedBy, &v.DecidedAt, &v.Comment, &v.Answer, &v.CreatedAt); err != nil {
 		return v, err
 	}
 	v.AgentName, v.PayloadHash = &name, hex.EncodeToString(hash)
@@ -768,10 +773,14 @@ func (s *Service) ListApprovals(ctx context.Context, actor, org uuid.UUID, state
 
 // DecideApproval approves or rejects a pending approval. Only a person who contributes
 // to the run's project decides: never the agent, a service identity or an expired request.
-func (s *Service) DecideApproval(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, approve bool, comment *string) (api.Approval, error) {
+// Approving a question needs the person's answer (ADR 0077); nothing else takes one.
+func (s *Service) DecideApproval(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, approve bool, comment, answer *string) (api.Approval, error) {
 	var out api.Approval
 	if comment != nil && (utf8.RuneCountInString(*comment) > 1000 || strings.ContainsRune(*comment, 0)) {
 		return out, IssueFieldError{Field: "comment", Code: "too_long"}
+	}
+	if answer != nil && (strings.TrimSpace(*answer) == "" || utf8.RuneCountInString(*answer) > maxAnswer || strings.ContainsRune(*answer, 0)) {
+		return out, IssueFieldError{Field: "answer", Code: "invalid"}
 	}
 	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
 		var run, project uuid.UUID
@@ -830,12 +839,18 @@ func (s *Service) DecideApproval(ctx context.Context, actor, org, id uuid.UUID, 
 		if !expires.After(time.Now()) {
 			return ErrApprovalExpired
 		}
+		if answer != nil && !(approve && kind == "question") {
+			return ErrAnswerNotAllowed
+		}
+		if answer == nil && approve && kind == "question" {
+			return ErrAnswerRequired
+		}
 		decision := "rejected"
 		if approve {
 			decision = "approved"
 		}
-		if _, err := q.tx.Exec(ctx, `UPDATE agent_approvals SET state = $3, decided_by = $4, decided_at = now(), comment = $5 WHERE org_id = $1 AND id = $2`,
-			org, id, decision, actor, comment); err != nil {
+		if _, err := q.tx.Exec(ctx, `UPDATE agent_approvals SET state = $3, decided_by = $4, decided_at = now(), comment = $5, answer = $6 WHERE org_id = $1 AND id = $2`,
+			org, id, decision, actor, comment, answer); err != nil {
 			return err
 		}
 		// Only an approval of the run's current queueing (start) or claim (others) moves it.
@@ -856,7 +871,11 @@ func (s *Service) DecideApproval(ctx context.Context, actor, org, id uuid.UUID, 
 		if err != nil {
 			return err
 		}
-		if err := runChanged(ctx, q, &actor, meta, org, run, "approval."+decision, map[string]any{"approvalId": id, "kind": kind}); err != nil {
+		details := map[string]any{"approvalId": id, "kind": kind}
+		if answer != nil { // the audit records that an answer was given, not its text
+			details["answerLength"] = utf8.RuneCountInString(*answer)
+		}
+		if err := runChanged(ctx, q, &actor, meta, org, run, "approval."+decision, details); err != nil {
 			return err
 		}
 		rows, err := q.tx.Query(ctx, `SELECT `+approvalColumns+` WHERE a.org_id = $1 AND a.id = $2`, org, id)

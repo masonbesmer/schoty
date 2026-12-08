@@ -126,28 +126,43 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
   const refresh = useRefresh();
   const action = useAction();
   const [comment, setComment] = useState("");
+  const [answer, setAnswer] = useState("");
+  const question = a.kind === "question" ? questionText(a) : undefined;
   const decide = (approve: boolean) => {
     void action.run(async () => {
       const params = { path: { org, approval: a.id } };
-      const body = comment.trim() ? { comment: comment.trim() } : {};
+      const body = { ...(comment.trim() ? { comment: comment.trim() } : {}), ...(question !== undefined && approve ? { answer: answer.trim() } : {}) };
       data(approve ? await api.POST("/orgs/{org}/approvals/{approval}/approve", { params, body })
         : await api.POST("/orgs/{org}/approvals/{approval}/reject", { params, body }));
       await refresh();
     });
   };
-  const label = `${approvalKindLabel[a.kind]} approval for ${a.issueKey}`;
+  const label = question !== undefined ? `Question for ${a.issueKey}` : `${approvalKindLabel[a.kind]} approval for ${a.issueKey}`;
   return <li className="panel">
     <article aria-label={label}>
       <h3>{approvalKindLabel[a.kind]}{a.stageId && <> · stage <code>{a.stageId}</code></>} · <code>{a.issueKey}</code>{a.agentName && <> · {a.agentName}</>}</h3>
-      <p>{a.summary}</p>
-      {Object.keys(a.payload).length > 0 && <details><summary>Payload<span className="visually-hidden"> of {label}</span></summary><pre tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre></details>}
+      {question !== undefined ? <>
+        <p className="muted">The agent asks (its text is untrusted):</p>
+        <pre className="release-notes" tabIndex={0} aria-label={`Question text for ${a.issueKey}`}>{question}</pre>
+      </> : <p>{a.summary}</p>}
+      {question === undefined && Object.keys(a.payload).length > 0 && <details><summary>Payload<span className="visually-hidden"> of {label}</span></summary><pre tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre></details>}
       <p className="muted">Payload hash <code>{a.payloadHash.slice(0, 16)}</code> · expires <time dateTime={a.expiresAt}>{new Date(a.expiresAt).toLocaleString()}</time></p>
-      <label className="field"><span>Comment</span><input value={comment} maxLength={1000} onChange={(e) => { setComment(e.target.value); }} /></label>
+      {question !== undefined
+        ? <label className="field"><span>Answer</span><textarea value={answer} maxLength={8000} rows={4} required onChange={(e) => { setAnswer(e.target.value); }} /></label>
+        : <label className="field"><span>Comment</span><input value={comment} maxLength={1000} onChange={(e) => { setComment(e.target.value); }} /></label>}
       <Alert>{action.error}</Alert>
       <div className="actions">
-        <button disabled={action.busy} onClick={() => { decide(true); }}>Approve<span className="visually-hidden"> {label}</span></button>
-        <button className="secondary danger" disabled={action.busy} onClick={() => { decide(false); }}>Reject<span className="visually-hidden"> {label}</span></button>
+        {question !== undefined
+          ? <button disabled={action.busy || answer.trim() === ""} onClick={() => { decide(true); }}>Send answer<span className="visually-hidden"> to {label}</span></button>
+          : <button disabled={action.busy} onClick={() => { decide(true); }}>Approve<span className="visually-hidden"> {label}</span></button>}
+        <button className="secondary danger" disabled={action.busy} onClick={() => { decide(false); }}>{question !== undefined ? "Stop the run" : "Reject"}<span className="visually-hidden"> {label}</span></button>
       </div>
     </article>
   </li>;
+}
+
+/** A question's text from its payload (ADR 0077), falling back to the summary. */
+export function questionText(a: Approval): string {
+  const q = a.payload["question"];
+  return typeof q === "string" ? q : a.summary;
 }

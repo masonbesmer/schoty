@@ -20,6 +20,9 @@ import (
 // by the stage prompt.
 var defaultHarness = []string{"claude", "-p", "{prompt}", "--permission-mode", "acceptEdits", "--output-format", "json"}
 
+// defaultResumeHarness continues a Claude Code session with a person's answer (ADR 0077).
+var defaultResumeHarness = []string{"claude", "-p", "{prompt}", "--resume", "{session}", "--permission-mode", "acceptEdits", "--output-format", "json"}
+
 // Config is the adapter's JSON configuration file. Secrets are only read from files.
 type Config struct {
 	Server              string       `json:"server"`
@@ -30,6 +33,8 @@ type Config struct {
 	PollIntervalSeconds int          `json:"pollIntervalSeconds,omitempty"`
 	MaxConcurrentRuns   int          `json:"maxConcurrentRuns,omitempty"`
 	Harness             []string     `json:"harness,omitempty"`
+	ResumeHarness       []string     `json:"resumeHarness,omitempty"`
+	MaxQuestions        int          `json:"maxQuestions,omitempty"`
 	BranchTemplate      string       `json:"branchTemplate,omitempty"`
 	CommitEmail         string       `json:"commitEmail,omitempty"`
 	WorkDir             string       `json:"workDir,omitempty"`
@@ -117,6 +122,15 @@ func loadConfig(path string) (*Config, error) {
 	}
 	if len(c.Harness) == 0 {
 		c.Harness = defaultHarness
+		if len(c.ResumeHarness) == 0 {
+			c.ResumeHarness = defaultResumeHarness
+		}
+	}
+	if c.MaxQuestions == 0 {
+		c.MaxQuestions = 3
+	}
+	if c.MaxQuestions < 1 || c.MaxQuestions > 10 {
+		bad("maxQuestions", errors.New("must be 1 to 10"))
 	}
 	if c.BranchTemplate == "" {
 		c.BranchTemplate = "{key}-{title}"

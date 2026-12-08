@@ -325,6 +325,46 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 		t.Fatalf("agent sees the approval: %v", beat)
 	}
 	issueRequest(t, coder, 200, "POST", events, l.with(fieldObject{"seq": 3, "stageId": "code", "stageState": "running"}), "", "")
+
+	// Questions (ADR 0077): the agent asks while its stage runs; approving needs an answer,
+	// which the agent reads from its heartbeat; only an approved question takes one.
+	asks := runPath + "/approval-requests"
+	question := func(stage, text string) fieldObject {
+		return l.with(fieldObject{"kind": "question", "stageId": stage, "summary": text, "payload": fieldObject{"question": text}})
+	}
+	issueRequest(t, coder, 422, "POST", asks, l.with(fieldObject{"kind": "question", "summary": "Which?", "payload": fieldObject{"question": "Which?"}}), "", "")
+	issueRequest(t, coder, 422, "POST", asks, l.with(fieldObject{"kind": "question", "stageId": "code", "summary": "Which?", "payload": fieldObject{}}), "", "")
+	issueRequest(t, coder, 422, "POST", asks, question("code", "  "), "", "")
+	if out, _ := issueRequest(t, coder, 409, "POST", asks, question("plan", "Which database?"), "", ""); out["code"] != "stage_not_running" {
+		t.Fatalf("question on a finished stage: %v", out)
+	}
+	asked, _ := issueRequest(t, coder, 201, "POST", asks, question("code", "Postgres or SQLite?"), "", "")
+	askedPath := org + "/approvals/" + asked["id"].(string)
+	if asked["kind"] != "question" || runState(t, dev, org, run1ID)["state"] != "waiting_approval" {
+		t.Fatalf("question asked: %v", asked)
+	}
+	if out, _ := issueRequest(t, dev, 422, "POST", askedPath+"/approve", fieldObject{}, "", ""); out["code"] != "answer_required" {
+		t.Fatalf("approve without answer: %v", out)
+	}
+	if out, _ := issueRequest(t, dev, 422, "POST", askedPath+"/reject", fieldObject{"answer": "No"}, "", ""); out["code"] != "answer_not_allowed" {
+		t.Fatalf("reject with answer: %v", out)
+	}
+	issueRequest(t, dev, 422, "POST", askedPath+"/approve", fieldObject{"answer": "   "}, "", "")
+	issueRequest(t, coder, 403, "POST", askedPath+"/approve", fieldObject{"answer": "Mine"}, "", "")
+	issueRequest(t, watcher, 403, "POST", askedPath+"/approve", fieldObject{"answer": "Viewer"}, "", "")
+	answered, _ := issueRequest(t, dev, 200, "POST", askedPath+"/approve", fieldObject{"answer": "Postgres, as in ADR 0001."}, "", "")
+	if answered["answer"] != "Postgres, as in ADR 0001." || answered["state"] != "approved" {
+		t.Fatalf("answered: %v", answered)
+	}
+	issueRequest(t, dev, 409, "POST", askedPath+"/approve", fieldObject{"answer": "Again"}, "", "")
+	answerBeat, _ := issueRequest(t, coder, 200, "POST", runPath+"/heartbeat", l.with(fieldObject{}), "", "")
+	if a, _ := answerBeat["approval"].(map[string]any); answerBeat["state"] != "running" || a["kind"] != "question" || a["answer"] != "Postgres, as in ADR 0001." {
+		t.Fatalf("agent reads the answer: %v", answerBeat)
+	}
+	if count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'approval.approved' AND details->>'answerLength' = '25'
+		AND details::text NOT LIKE '%Postgres%'`) != 1 {
+		t.Fatal("the audit records the answer's length, not its text")
+	}
 	issueRequest(t, coder, 422, "POST", events, l.with(fieldObject{"seq": 4, "artifacts": []fieldObject{{"kind": "log", "url": "http://example.com/log"}}}), "", "")
 	issueRequest(t, coder, 200, "POST", events, l.with(fieldObject{"seq": 4, "stageId": "code", "stageState": "succeeded", "message": "Opened PR",
 		"artifacts":   []fieldObject{{"kind": "branch", "url": "https://github.com/acme/app/tree/eng-1", "label": "Branch"}},

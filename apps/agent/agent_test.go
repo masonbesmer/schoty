@@ -101,7 +101,7 @@ func TestHarnessTimeoutKillsProcessGroup(t *testing.T) {
 	pidFile := filepath.Join(dir, "child.pid")
 	script := "sleep 60 & echo $! > " + pidFile + "; echo started; wait"
 	start := time.Now()
-	out, _, err := runHarness(t.Context(), []string{"/bin/sh", "-c", script}, "", dir, os.Environ(), time.Second)
+	out, _, err := runHarness(t.Context(), []string{"/bin/sh", "-c", script}, "", "", dir, os.Environ(), time.Second)
 	if !errors.Is(err, errTimeout) || time.Since(start) > 10*time.Second || !strings.Contains(out, "started") {
 		t.Fatalf("err %v after %v, out %q", err, time.Since(start), out)
 	}
@@ -119,7 +119,7 @@ func TestHarnessTimeoutKillsProcessGroup(t *testing.T) {
 }
 
 func TestBoundedOutput(t *testing.T) {
-	out, _, err := runHarness(t.Context(), []string{"/bin/sh", "-c", "head -c 3000000 /dev/zero"}, "", t.TempDir(), nil, 10*time.Second)
+	out, _, err := runHarness(t.Context(), []string{"/bin/sh", "-c", "head -c 3000000 /dev/zero"}, "", "", t.TempDir(), nil, 10*time.Second)
 	if err != nil || len(out) != outputLimit {
 		t.Fatalf("captured %d bytes, %v", len(out), err)
 	}
@@ -252,5 +252,82 @@ func TestRedirectsAreRefused(t *testing.T) {
 	}
 	if leaked {
 		t.Fatal("a token header reached the redirect target")
+	}
+}
+
+func TestTakeQuestion(t *testing.T) {
+	write := func(dir, name, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	if q, err := takeQuestion(dir); q != "" || err != nil {
+		t.Fatalf("no question: %q %v", q, err)
+	}
+	write(dir, questionFile, "  Which colour?\n")
+	if q, err := takeQuestion(dir); q != "Which colour?" || err != nil {
+		t.Fatalf("question: %q %v", q, err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, questionDir)); !os.IsNotExist(err) {
+		t.Fatal("the empty question directory is removed")
+	}
+	write(dir, ".schoty/keep.txt", "tracked")
+	write(dir, questionFile, "Q")
+	if q, _ := takeQuestion(dir); q != "Q" {
+		t.Fatal("question beside other files")
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".schoty/keep.txt")); err != nil {
+		t.Fatal("other files in the directory stay")
+	}
+	for name, setup := range map[string]func(d string){
+		"too large": func(d string) { write(d, questionFile, strings.Repeat("a", questionLimit+1)) },
+		"not UTF-8": func(d string) { write(d, questionFile, "\xff\xfe") },
+		"blank":     func(d string) { write(d, questionFile, " \n") },
+		"directory": func(d string) { _ = os.MkdirAll(filepath.Join(d, questionFile), 0o755) },
+		"file symlink": func(d string) {
+			write(d, "secret", "s")
+			_ = os.MkdirAll(filepath.Join(d, questionDir), 0o755)
+			_ = os.Symlink(filepath.Join(d, "secret"), filepath.Join(d, questionFile))
+		},
+		"dir symlink": func(d string) {
+			write(d, "elsewhere/question.md", "s")
+			_ = os.Symlink(filepath.Join(d, "elsewhere"), filepath.Join(d, questionDir))
+		},
+		"outside root": func(d string) {
+			outside := t.TempDir()
+			write(outside, "question.md", "s")
+			_ = os.Symlink(outside, filepath.Join(d, questionDir))
+		},
+	} {
+		d := t.TempDir()
+		setup(d)
+		if q, err := takeQuestion(d); err == nil || q != "" {
+			t.Errorf("%s: %q %v", name, q, err)
+		}
+	}
+}
+
+func TestParseSessionIDAndConversation(t *testing.T) {
+	if id := parseSessionID(`{"type":"result","session_id":"3f2a-b9"}`); id != "3f2a-b9" {
+		t.Fatalf("session id: %q", id)
+	}
+	for _, out := range []string{`{"session_id":"a b"}`, `{"session_id":"{prompt}"}`, `not json`, `{}`} {
+		if parseSessionID(out) != "" {
+			t.Errorf("accepted %s", out)
+		}
+	}
+	red := &redactor{}
+	red.add("supersecret-token-value")
+	p := conversationPrompt("BASE", []exchange{{"Which?", "Use supersecret-token-value"}}, red)
+	if !strings.HasPrefix(p, "BASE") || strings.Contains(p, "supersecret-token-value") || !strings.Contains(p, "Question 1: Which?") {
+		t.Fatalf("conversation: %s", p)
+	}
+	if questionSummary("\n\nrest") != "The agent asks a question." || questionSummary("First\nSecond") != "First" {
+		t.Fatal("summary")
 	}
 }

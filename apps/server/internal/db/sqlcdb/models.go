@@ -29,6 +29,7 @@ type AgentApproval struct {
 	DecidedAt   *time.Time
 	Comment     *string
 	CreatedAt   time.Time
+	Answer      *string
 }
 
 type AgentProfile struct {

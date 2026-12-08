@@ -71,7 +71,7 @@ printf 'gitdir: %s\n' "$OUT/evil.git" > .git`,
 			}
 			script := "set -e\necho change > CHANGE.md\n" + attack + "\n"
 			env := append(harnessEnv(os.Environ(), nil), "OUT="+dir, "CLONE="+repo.Path, "PAYLOAD=touch "+marker)
-			if _, stderr, err := runHarness(t.Context(), []string{"/bin/sh", "-c", script}, "", w.dir, env, 30*time.Second); err != nil {
+			if _, stderr, err := runHarness(t.Context(), []string{"/bin/sh", "-c", script}, "", "", w.dir, env, 30*time.Second); err != nil {
 				t.Fatalf("harness: %v: %s", err, stderr)
 			}
 			_, err = w.commit(t.Context(), "Bot", "bot@example.test", "msg")

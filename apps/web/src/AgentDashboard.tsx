@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ApprovalItem, RunControls, RunState, usePoll } from "./AgentRuns.tsx";
+import { ApprovalItem, questionText, RunControls, RunState, usePoll } from "./AgentRuns.tsx";
 import { StageGraph } from "./StageGraph.tsx";
 import { approvalKindLabel, isHttps, runStateLabel, stageStateLabel, useAgentProfiles, type AgentRun } from "./agents.ts";
 import { money } from "./admin/AI.tsx";
@@ -148,6 +148,10 @@ function RunDetail({ id }: { id: string }) {
       {decided.length > 0 && <ul aria-label="Decided approvals">{decided.map((a) => <li key={a.id}>
         {approvalKindLabel[a.kind]}{a.stageId && <> · stage <code>{a.stageId}</code></>}: {a.state} {a.decidedAt && <>{when(a.decidedAt)}</>}
         {a.comment && <> — “{a.comment}”</>}
+        {a.kind === "question" && <dl className="run-facts">
+          <dt>Question</dt><dd><pre className="release-notes" tabIndex={0}>{questionText(a)}</pre></dd>
+          {a.answer !== undefined && <><dt>Answer</dt><dd><pre className="release-notes" tabIndex={0}>{a.answer}</pre></dd></>}
+        </dl>}
       </li>)}</ul>}
     </section>
 

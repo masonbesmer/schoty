@@ -81,9 +81,10 @@ func (e Accent) Valid() bool {
 
 // Defines values for AgentApprovalRequestKind.
 const (
-	AgentApprovalRequestKindCustom AgentApprovalRequestKind = "custom"
-	AgentApprovalRequestKindMerge  AgentApprovalRequestKind = "merge"
-	AgentApprovalRequestKindStage  AgentApprovalRequestKind = "stage"
+	AgentApprovalRequestKindCustom   AgentApprovalRequestKind = "custom"
+	AgentApprovalRequestKindMerge    AgentApprovalRequestKind = "merge"
+	AgentApprovalRequestKindQuestion AgentApprovalRequestKind = "question"
+	AgentApprovalRequestKindStage    AgentApprovalRequestKind = "stage"
 )
 
 // Valid indicates whether the value is a known member of the AgentApprovalRequestKind enum.
@@ -92,6 +93,8 @@ func (e AgentApprovalRequestKind) Valid() bool {
 	case AgentApprovalRequestKindCustom:
 		return true
 	case AgentApprovalRequestKindMerge:
+		return true
+	case AgentApprovalRequestKindQuestion:
 		return true
 	case AgentApprovalRequestKindStage:
 		return true
@@ -147,10 +150,11 @@ func (e AgentEventInputStageState) Valid() bool {
 
 // Defines values for AgentHeartbeatApprovalKind.
 const (
-	AgentHeartbeatApprovalKindCustom AgentHeartbeatApprovalKind = "custom"
-	AgentHeartbeatApprovalKindMerge  AgentHeartbeatApprovalKind = "merge"
-	AgentHeartbeatApprovalKindStage  AgentHeartbeatApprovalKind = "stage"
-	AgentHeartbeatApprovalKindStart  AgentHeartbeatApprovalKind = "start"
+	AgentHeartbeatApprovalKindCustom   AgentHeartbeatApprovalKind = "custom"
+	AgentHeartbeatApprovalKindMerge    AgentHeartbeatApprovalKind = "merge"
+	AgentHeartbeatApprovalKindQuestion AgentHeartbeatApprovalKind = "question"
+	AgentHeartbeatApprovalKindStage    AgentHeartbeatApprovalKind = "stage"
+	AgentHeartbeatApprovalKindStart    AgentHeartbeatApprovalKind = "start"
 )
 
 // Valid indicates whether the value is a known member of the AgentHeartbeatApprovalKind enum.
@@ -159,6 +163,8 @@ func (e AgentHeartbeatApprovalKind) Valid() bool {
 	case AgentHeartbeatApprovalKindCustom:
 		return true
 	case AgentHeartbeatApprovalKindMerge:
+		return true
+	case AgentHeartbeatApprovalKindQuestion:
 		return true
 	case AgentHeartbeatApprovalKindStage:
 		return true
@@ -312,10 +318,11 @@ func (e AgentRunUsageReservation) Valid() bool {
 
 // Defines values for ApprovalKind.
 const (
-	ApprovalKindCustom ApprovalKind = "custom"
-	ApprovalKindMerge  ApprovalKind = "merge"
-	ApprovalKindStage  ApprovalKind = "stage"
-	ApprovalKindStart  ApprovalKind = "start"
+	ApprovalKindCustom   ApprovalKind = "custom"
+	ApprovalKindMerge    ApprovalKind = "merge"
+	ApprovalKindQuestion ApprovalKind = "question"
+	ApprovalKindStage    ApprovalKind = "stage"
+	ApprovalKindStart    ApprovalKind = "start"
 )
 
 // Valid indicates whether the value is a known member of the ApprovalKind enum.
@@ -324,6 +331,8 @@ func (e ApprovalKind) Valid() bool {
 	case ApprovalKindCustom:
 		return true
 	case ApprovalKindMerge:
+		return true
+	case ApprovalKindQuestion:
 		return true
 	case ApprovalKindStage:
 		return true
@@ -2922,10 +2931,10 @@ type AgentApprovalRequest struct {
 	Kind        AgentApprovalRequestKind `json:"kind"`
 	LeaseSecret string                   `json:"leaseSecret"`
 
-	// Payload At most 16 KiB of JSON; immutable once requested.
+	// Payload At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted).
 	Payload *map[string]any `json:"payload,omitempty"`
 
-	// StageId Required for kind stage.
+	// StageId Required for kinds stage and question; a question's stage must be running.
 	StageId *string `json:"stageId,omitempty"`
 	Summary string  `json:"summary"`
 }
@@ -2992,6 +3001,8 @@ type AgentHeartbeat struct {
 
 // AgentHeartbeatApproval The latest approval requested under the current claim; absent when there is none.
 type AgentHeartbeatApproval struct {
+	// Answer The person's answer; present only for an approved question.
+	Answer  *string                     `json:"answer,omitempty"`
 	Id      openapi_types.UUID          `json:"id"`
 	Kind    AgentHeartbeatApprovalKind  `json:"kind"`
 	StageId *string                     `json:"stageId,omitempty"`
@@ -3271,7 +3282,10 @@ type AgentUsageResult struct {
 
 // Approval defines model for Approval.
 type Approval struct {
-	AgentName *string             `json:"agentName,omitempty"`
+	AgentName *string `json:"agentName,omitempty"`
+
+	// Answer The answer to an approved question.
+	Answer    *string             `json:"answer,omitempty"`
 	Comment   *string             `json:"comment,omitempty"`
 	CreatedAt time.Time           `json:"createdAt"`
 	DecidedAt *time.Time          `json:"decidedAt,omitempty"`
@@ -3301,6 +3315,8 @@ type ApprovalState string
 
 // ApprovalDecision defines model for ApprovalDecision.
 type ApprovalDecision struct {
+	// Answer Required to approve a question (422 answer_required) and refused otherwise (422 answer_not_allowed). Immutable once decided.
+	Answer  *string `json:"answer,omitempty"`
 	Comment *string `json:"comment,omitempty"`
 }
 

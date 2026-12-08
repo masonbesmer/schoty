@@ -376,6 +376,20 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
 
   await call("heartbeat", proof);
   await call("events", { ...proof, seq: 3, stageId: "stage2", stageState: "running", message: "Shipping" });
+
+  // A question while the stage runs (ADR 0077): shown as text, answered, read by heartbeat.
+  await call("approval-requests", { ...proof, kind: "question", stageId: "stage2", summary: "Which region?",
+    payload: { question: "Which region?\n<img src=x onerror=alert(1)> eu or us?" } });
+  const asked = detail.getByRole("article", { name: `Question for ${issue.key}` });
+  await expect(asked).toBeVisible({ timeout: 15_000 });
+  await expect(asked.getByLabel(`Question text for ${issue.key}`)).toContainText("<img src=x onerror=alert(1)> eu or us?");
+  await expect(asked.getByRole("button", { name: /^Send answer/u })).toBeDisabled();
+  await axe("#main-content");
+  await asked.getByLabel("Answer").fill("eu-west, as for the last release");
+  await asked.getByRole("button", { name: /^Send answer/u }).click();
+  await expect(detail.getByRole("list", { name: "Decided approvals" })).toContainText("eu-west, as for the last release");
+  const beat = await call("heartbeat", proof) as { approval?: { kind: string; answer?: string } };
+  expect(beat.approval).toMatchObject({ kind: "question", answer: "eu-west, as for the last release" });
   await call("events", { ...proof, seq: 4, stageId: "stage2", stageState: "succeeded", message: "Shipped" });
   await call("usage", { ...proof, usageId: "u1", inputTokens: 500, outputTokens: 100 });
   await call("complete", { ...proof, outcome: "succeeded" });

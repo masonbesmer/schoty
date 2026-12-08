@@ -350,34 +350,54 @@ func (x *execution) awaitApproval(ctx context.Context, st stageDef, key string, 
 	in["kind"], in["stageId"] = "stage", st.ID
 	in["summary"] = fmt.Sprintf("Start stage %q for %s in %s.", st.Name, key, repo.ProviderRepo)
 	in["payload"] = map[string]any{"stageId": st.ID, "repository": repo.ProviderRepo, "branch": branch}
+	x.log.Printf("run %s: waiting for approval of stage %s", x.run.ID, st.ID)
+	_, err := x.awaitDecision(ctx, in, "stage "+st.ID+" approval")
+	return err
+}
+
+// ask puts the harness's question to people (ADR 0077) and returns their answer.
+func (x *execution) ask(ctx context.Context, st stageDef, question string) (string, error) {
+	if err := x.event(ctx, event{Message: "Stage " + st.ID + " asked a question."}); err != nil {
+		return "", err
+	}
+	in := x.proof()
+	in["kind"], in["stageId"] = "question", st.ID
+	in["summary"] = x.red.redact(questionSummary(question))
+	in["payload"] = map[string]any{"question": x.red.redact(question)}
+	x.log.Printf("run %s: stage %s waits for an answer", x.run.ID, st.ID)
+	return x.awaitDecision(ctx, in, "stage "+st.ID+" question")
+}
+
+// awaitDecision requests the approval and heartbeats (at most every 5 s) until a person
+// approves it, returning the answer of a question.
+func (x *execution) awaitDecision(ctx context.Context, in map[string]any, what string) (string, error) {
 	var approval struct {
 		ID string `json:"id"`
 	}
 	if err := x.api.post(ctx, x.run.ID, "approval-requests", in, &approval); err != nil {
 		x.lost(err)
-		return fmt.Errorf("approval request: %w", err)
+		return "", fmt.Errorf("approval request: %w", err)
 	}
-	x.log.Printf("run %s: waiting for approval of stage %s", x.run.ID, st.ID)
 	t := time.NewTicker(time.Duration(min(5, max(1, x.lease.HeartbeatIntervalSeconds))) * time.Second)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			return context.Cause(ctx)
+			return "", context.Cause(ctx)
 		case <-t.C:
 		}
 		hb, err := x.heartbeat(ctx)
 		if errors.Is(err, errLeaseLost) {
-			return context.Cause(ctx)
+			return "", context.Cause(ctx)
 		} else if err != nil || hb.Approval == nil || hb.Approval.ID != approval.ID {
 			continue
 		}
 		switch hb.Approval.State {
 		case "approved":
-			return nil
+			return hb.Approval.Answer, nil
 		case "pending":
 		default:
-			return fmt.Errorf("stage %s approval was %s", st.ID, hb.Approval.State)
+			return "", fmt.Errorf("%s was %s", what, hb.Approval.State)
 		}
 	}
 }
@@ -388,18 +408,47 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 		return nil, err
 	}
 	defer w.remove(context.WithoutCancel(ctx))
-	prompt := buildPrompt(st, snap.Issue, repo.ProviderRepo, x.red)
-	stdout, stderr, err := runHarness(ctx, x.cfg.Harness, prompt, w.dir, harnessEnv(os.Environ(), x.cfg.secrets()), time.Duration(st.TimeoutSeconds)*time.Second)
-	u := parseClaudeUsage(stdout)
-	if u != nil {
-		x.reportUsage(ctx, fmt.Sprintf("%s:%d:%d", st.ID, x.lease.Fence, attempt), u)
-	}
-	if err != nil {
-		x.log.Printf("run %s: stage %s harness: %v; stderr tail: %s", x.run.ID, st.ID, err, tail(stderr, 2000))
-		return nil, fmt.Errorf("harness: %w", err)
-	}
-	if u != nil && u.IsError {
-		return nil, errors.New("harness reported an error")
+	stagePrompt := buildPrompt(st, snap.Issue, repo.ProviderRepo, x.red)
+	argv, prompt, session := x.cfg.Harness, stagePrompt, ""
+	var asked []exchange
+	for turn := 0; ; turn++ {
+		// Each call gets the stage's timeout; waiting for an answer does not count.
+		stdout, stderr, err := runHarness(ctx, argv, prompt, session, w.dir, harnessEnv(os.Environ(), x.cfg.secrets()), time.Duration(st.TimeoutSeconds)*time.Second)
+		u := parseClaudeUsage(stdout)
+		if u != nil {
+			id := fmt.Sprintf("%s:%d:%d", st.ID, x.lease.Fence, attempt)
+			if turn > 0 {
+				id += fmt.Sprintf(":%d", turn)
+			}
+			x.reportUsage(ctx, id, u)
+		}
+		if err != nil {
+			x.log.Printf("run %s: stage %s harness: %v; stderr tail: %s", x.run.ID, st.ID, err, tail(stderr, 2000))
+			return nil, fmt.Errorf("harness: %w", err)
+		}
+		if u != nil && u.IsError {
+			return nil, errors.New("harness reported an error")
+		}
+		question, err := takeQuestion(w.dir)
+		if err != nil {
+			return nil, err
+		}
+		if question == "" {
+			break
+		}
+		if turn >= x.cfg.MaxQuestions {
+			return nil, errors.New("too many questions")
+		}
+		answer, err := x.ask(ctx, st, question)
+		if err != nil {
+			return nil, err
+		}
+		asked = append(asked, exchange{question, answer})
+		if id := parseSessionID(stdout); id != "" && len(x.cfg.ResumeHarness) > 0 {
+			argv, prompt, session = x.cfg.ResumeHarness, answerPrompt(answer, x.red), id
+		} else {
+			argv, prompt, session = x.cfg.Harness, conversationPrompt(stagePrompt, asked, x.red), ""
+		}
 	}
 	key, title := snap.Issue.Key, snap.Issue.Title
 	changed, err := w.commit(ctx, x.run.AgentName, x.cfg.CommitEmail, fmt.Sprintf("%s: %s\n\nSchoty agent run %s, stage %s.", key, title, x.run.ID, st.ID))

@@ -72,8 +72,9 @@ type snapshot struct {
 type heartbeat struct {
 	CancelRequested bool `json:"cancelRequested"`
 	Approval        *struct {
-		ID    string `json:"id"`
-		State string `json:"state"`
+		ID     string `json:"id"`
+		State  string `json:"state"`
+		Answer string `json:"answer"`
 	} `json:"approval"`
 }
 

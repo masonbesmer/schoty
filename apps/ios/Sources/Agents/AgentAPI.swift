@@ -15,9 +15,10 @@ extension IssueAPI {
         }
     }
 
-    /// Approves or rejects; an expired or already decided approval is a 409 problem.
-    func decide(_ approval: String, approve: Bool, comment: String) async throws {
-        let body = Components.Schemas.ApprovalDecision(comment: comment.isEmpty ? nil : comment)
+    /// Approves or rejects; an expired or already decided approval is a 409 problem. Approving
+    /// a question sends the answer (ADR 0077).
+    func decide(_ approval: String, approve: Bool, comment: String, answer: String? = nil) async throws {
+        let body = Components.Schemas.ApprovalDecision(comment: comment.isEmpty ? nil : comment, answer: approve ? answer : nil)
         if approve {
             switch try await session.run({ try await $0.approveApproval(path: .init(org: org, approval: approval), body: .json(body)) }) {
             case .ok: return
@@ -104,7 +105,16 @@ extension Approval.KindPayload {
         case .stage: "Stage approval"
         case .merge: "Merge approval"
         case .custom: "Approval"
+        case .question: "Question"
         }
+    }
+}
+
+extension Approval {
+    /// A question's text (ADR 0077), from the payload or else the summary.
+    var questionText: String? {
+        guard kind == .question else { return nil }
+        return (payload.additionalProperties.value["question"] as? String) ?? summary
     }
 }
 

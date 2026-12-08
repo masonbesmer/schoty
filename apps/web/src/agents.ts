@@ -13,7 +13,7 @@ export const runStateLabel: Record<components["schemas"]["AgentRunState"], strin
   cancel_requested: "Cancel requested", succeeded: "Succeeded", failed: "Failed", canceled: "Canceled", unknown: "Unknown (agent lost)",
 };
 
-export const approvalKindLabel: Record<Approval["kind"], string> = { start: "Start", stage: "Stage", merge: "Merge", custom: "Other" };
+export const approvalKindLabel: Record<Approval["kind"], string> = { start: "Start", stage: "Stage", merge: "Merge", custom: "Other", question: "Question" };
 
 /** Agent profiles of the organization (every member may read them). */
 export function useAgentProfiles() {

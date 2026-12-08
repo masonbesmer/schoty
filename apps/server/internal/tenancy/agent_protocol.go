@@ -40,6 +40,7 @@ var (
 	ErrStageTransition  = errors.New("agent: the stage cannot move to that state")
 	ErrStageApproval    = errors.New("agent: the stage needs an approved approval first")
 	ErrStagesIncomplete = errors.New("agent: not every stage succeeded")
+	ErrStageNotRunning  = errors.New("agent: a question needs its stage running")
 )
 
 // SeqGapError reports the sequence number the server expects next.
@@ -174,8 +175,8 @@ func (s *Service) HeartbeatAgentRun(ctx context.Context, actor, org, id uuid.UUI
 		}
 		out.State, out.CancelRequested = api.AgentRunState(r.State), r.State == agentrun.CancelRequested
 		var a api.AgentHeartbeatApproval
-		err := q.tx.QueryRow(ctx, `SELECT id, kind, state, stage_id FROM agent_approvals WHERE org_id = $1 AND run_id = $2 AND created_at >= $3
-			ORDER BY id DESC LIMIT 1`, org, id, r.ClaimedAt).Scan(&a.Id, &a.Kind, &a.State, &a.StageId)
+		err := q.tx.QueryRow(ctx, `SELECT id, kind, state, stage_id, answer FROM agent_approvals WHERE org_id = $1 AND run_id = $2 AND created_at >= $3
+			ORDER BY id DESC LIMIT 1`, org, id, r.ClaimedAt).Scan(&a.Id, &a.Kind, &a.State, &a.StageId, &a.Answer)
 		if err == nil {
 			out.Approval = &a
 		} else if !errors.Is(err, pgx.ErrNoRows) {
@@ -541,6 +542,7 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, org, id uuid.
 	}
 	raw, _ := json.Marshal(payload)
 	redacted, clean := redactJSON(payload)
+	question := in.Kind == api.AgentApprovalRequestKindQuestion
 	switch {
 	case !clean:
 		return out, IssueFieldError{Field: "payload", Code: "invalid"}
@@ -548,10 +550,12 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, org, id uuid.
 		return out, IssueFieldError{Field: "summary", Code: "invalid"}
 	case len(raw) > maxAgentJSON:
 		return out, IssueFieldError{Field: "payload", Code: "too_large"}
-	case in.Kind != api.AgentApprovalRequestKindStage && in.Kind != api.AgentApprovalRequestKindMerge && in.Kind != api.AgentApprovalRequestKindCustom:
+	case !in.Kind.Valid():
 		return out, IssueFieldError{Field: "kind", Code: "invalid"}
-	case (in.Kind == api.AgentApprovalRequestKindStage) != (in.StageId != nil):
+	case question && in.StageId == nil, in.Kind == api.AgentApprovalRequestKindStage && in.StageId == nil, !question && in.Kind != api.AgentApprovalRequestKindStage && in.StageId != nil:
 		return out, IssueFieldError{Field: "stageId", Code: "invalid"}
+	case question && !validQuestion(payload["question"]):
+		return out, IssueFieldError{Field: "payload.question", Code: "invalid"}
 	}
 	err := s.inAgentRun(ctx, actor, org, id, true, func(q *tenantTx, _ Organization, r *agentRun) error {
 		if err := checkLease(r, LeaseProof{in.Fence, in.LeaseSecret}); err != nil {
@@ -565,6 +569,16 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, org, id uuid.
 		if !agentrun.CanTransition(r.State, agentrun.WaitingApproval) {
 			return ErrAgentRunState
 		}
+		if question {
+			var running bool
+			if err := q.tx.QueryRow(ctx, `SELECT state = 'running' FROM agent_run_stages WHERE org_id = $1 AND run_id = $2 AND stage_id = $3`,
+				org, id, *in.StageId).Scan(&running); err != nil {
+				return err
+			}
+			if !running {
+				return ErrStageNotRunning
+			}
+		}
 		approval, err := insertApproval(ctx, q, org, id, r.ProjectID, in.StageId, string(in.Kind), agentrun.Redact(summary), redacted.(map[string]any), actor)
 		if err != nil {
 			return err
@@ -575,7 +589,11 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, org, id uuid.
 		if err := runChanged(ctx, q, &actor, meta, org, id, "approval.requested", map[string]any{"approvalId": approval, "kind": in.Kind, "stageId": in.StageId}); err != nil {
 			return err
 		}
-		if err := notifyRun(ctx, q, org, r, "approval", "An agent asks for approval: "+agentrun.Redact(summary), nil, r.RequestedBy); err != nil {
+		title := "An agent asks for approval: "
+		if question {
+			title = "An agent asks a question: "
+		}
+		if err := notifyRun(ctx, q, org, r, "approval", title+agentrun.Redact(summary), nil, r.RequestedBy); err != nil {
 			return err
 		}
 		rows, err := q.tx.Query(ctx, `SELECT `+approvalColumns+` WHERE a.org_id = $1 AND a.id = $2`, org, approval)
@@ -815,4 +833,11 @@ func (s *Service) RegisterAgentReaper(cfg *river.Config) {
 		return agentReaperArgs{}, &river.InsertOpts{Queue: "agent_reaper", MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByState: []rivertype.JobState{
 			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled}}}
 	}, &river.PeriodicJobOpts{RunOnStart: true}))
+}
+
+// validQuestion is a question's Markdown: 1–8,000 characters without NUL (ADR 0077).
+func validQuestion(v any) bool {
+	q, ok := v.(string)
+	n := utf8.RuneCountInString(q)
+	return ok && strings.TrimSpace(q) != "" && n <= maxAnswer && !strings.ContainsRune(q, 0)
 }

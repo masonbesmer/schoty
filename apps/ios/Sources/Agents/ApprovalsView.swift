@@ -64,12 +64,20 @@ private struct ApprovalRow: View {
     /// Reports the decision's error, or nil when it was recorded.
     let decided: (String?) -> Void
     @State private var comment = ""
+    @State private var answer = ""
     @State private var busy = false
 
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Text(approval.summary).font(.headline)
+                if let question = approval.questionText {
+                    Text("The agent asks:").font(.caption).foregroundStyle(.readableSecondary)
+                    // Verbatim: agent-supplied text is never interpreted as Markdown.
+                    Text(verbatim: question).font(.headline).textSelection(.enabled)
+                        .accessibilityIdentifier("approvalQuestion-\(approval.id)")
+                } else {
+                    Text(verbatim: approval.summary).font(.headline)
+                }
                 Button {
                     selection = approval.issueKey
                 } label: {
@@ -86,31 +94,54 @@ private struct ApprovalRow: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("approval-\(approval.id)")
-            DisclosureGroup("Payload") {
-                // Verbatim: agent-supplied text is never interpreted as Markdown.
-                Text(verbatim: Self.json(approval.payload))
-                    .font(.footnote.monospaced())
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("approvalPayload-\(approval.id)")
-                Text(verbatim: "SHA-256 \(approval.payloadHash)").font(.caption2.monospaced()).foregroundStyle(.readableSecondary)
+            if approval.kind == .question {
+                TextField("Answer", text: $answer, axis: .vertical)
+                    .lineLimit(3...8)
+                    .accessibilityIdentifier("approvalAnswer-\(approval.id)")
+                HStack {
+                    Button("Send answer", systemImage: "paperplane") { decide(true) }
+                        .buttonStyle(.borderedProminent)
+                        .foregroundStyle(.onAccent)
+                        .disabled(answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityLabel("Send answer to the question for \(approval.issueKey)")
+                        .accessibilityIdentifier("answer-\(approval.id)")
+                    Button("Stop the run", systemImage: "xmark", role: .destructive) { decide(false) }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Stop the run instead of answering, for \(approval.issueKey)")
+                        .accessibilityIdentifier("reject-\(approval.id)")
+                }
+                .disabled(busy)
+            } else {
+                decision
             }
-            TextField("Comment (optional)", text: $comment, axis: .vertical)
-                .accessibilityIdentifier("approvalComment-\(approval.id)")
-            HStack {
-                Button("Approve", systemImage: "checkmark") { decide(true) }
-                    .buttonStyle(.borderedProminent)
-                    .foregroundStyle(.onAccent)
-                    .accessibilityLabel("Approve \(approval.kind.label.lowercased()) for \(approval.issueKey)")
-                    .accessibilityIdentifier("approve-\(approval.id)")
-                Button("Reject", systemImage: "xmark", role: .destructive) { decide(false) }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Reject \(approval.kind.label.lowercased()) for \(approval.issueKey)")
-                    .accessibilityIdentifier("reject-\(approval.id)")
-            }
-            .disabled(busy)
         } header: {
             Text(approval.kind.label).foregroundStyle(.readableSecondary)
         }
+    }
+
+    @ViewBuilder private var decision: some View {
+        DisclosureGroup("Payload") {
+            // Verbatim: agent-supplied text is never interpreted as Markdown.
+            Text(verbatim: Self.json(approval.payload))
+                .font(.footnote.monospaced())
+                .textSelection(.enabled)
+                .accessibilityIdentifier("approvalPayload-\(approval.id)")
+            Text(verbatim: "SHA-256 \(approval.payloadHash)").font(.caption2.monospaced()).foregroundStyle(.readableSecondary)
+        }
+        TextField("Comment (optional)", text: $comment, axis: .vertical)
+            .accessibilityIdentifier("approvalComment-\(approval.id)")
+        HStack {
+            Button("Approve", systemImage: "checkmark") { decide(true) }
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(.onAccent)
+                .accessibilityLabel("Approve \(approval.kind.label.lowercased()) for \(approval.issueKey)")
+                .accessibilityIdentifier("approve-\(approval.id)")
+            Button("Reject", systemImage: "xmark", role: .destructive) { decide(false) }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Reject \(approval.kind.label.lowercased()) for \(approval.issueKey)")
+                .accessibilityIdentifier("reject-\(approval.id)")
+        }
+        .disabled(busy)
     }
 
     private func decide(_ approve: Bool) {
@@ -118,7 +149,8 @@ private struct ApprovalRow: View {
         Task {
             defer { busy = false }
             do {
-                try await store.api.decide(approval.id, approve: approve, comment: comment)
+                let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+                try await store.api.decide(approval.id, approve: approve, comment: comment, answer: text.isEmpty ? nil : text)
                 decided(nil)
             } catch { decided(describe(error)) }
         }

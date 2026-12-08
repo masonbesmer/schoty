@@ -1504,7 +1504,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Agent protocol. Asks people with project access to approve a stage, a merge or another step. The payload is immutable and the approval expires (24 hours). The run waits in waiting_approval. */
+        /** @description Agent protocol. Asks people with project access to approve a stage, a merge or another step, or asks them a question (kind question, ADR 0077) whose answer the agent reads from its heartbeat. The payload is immutable and the approval expires (24 hours). The run waits in waiting_approval. A question for a stage that is not running is 409 stage_not_running. */
         post: operations["requestAgentApproval"];
         delete?: never;
         options?: never;
@@ -1563,7 +1563,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description A person who contributes to the run's project approves (never a service identity or an API token). Decided approvals 409 approval_decided, expired ones 409 approval_expired. A start approval makes the run ready; other approvals return it to running. */
+        /** @description A person who contributes to the run's project approves (never a service identity or an API token). Decided approvals 409 approval_decided, expired ones 409 approval_expired. A start approval makes the run ready; other approvals return it to running. Approving a question needs an answer, which the agent reads from its heartbeat. */
         post: operations["approveApproval"];
         delete?: never;
         options?: never;
@@ -7106,10 +7106,12 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "start" | "stage" | "merge" | "custom";
+            kind: "start" | "stage" | "merge" | "custom" | "question";
             /** @enum {string} */
             state: "pending" | "approved" | "rejected" | "expired" | "canceled";
             stageId?: string;
+            /** @description The person's answer; present only for an approved question. */
+            answer?: string;
         };
         AgentEventInput: {
             /** Format: int64 */
@@ -7151,11 +7153,11 @@ export interface components {
             fence: number;
             leaseSecret: string;
             /** @enum {string} */
-            kind: "stage" | "merge" | "custom";
-            /** @description Required for kind stage. */
+            kind: "stage" | "merge" | "custom" | "question";
+            /** @description Required for kinds stage and question; a question's stage must be running. */
             stageId?: string;
             summary: string;
-            /** @description At most 16 KiB of JSON; immutable once requested. */
+            /** @description At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). */
             payload?: {
                 [key: string]: unknown;
             };
@@ -7185,7 +7187,7 @@ export interface components {
             agentName?: string;
             stageId?: string;
             /** @enum {string} */
-            kind: "start" | "stage" | "merge" | "custom";
+            kind: "start" | "stage" | "merge" | "custom" | "question";
             summary: string;
             payload: {
                 [key: string]: unknown;
@@ -7203,6 +7205,8 @@ export interface components {
             /** Format: date-time */
             decidedAt?: string;
             comment?: string;
+            /** @description The answer to an approved question. */
+            answer?: string;
             /** Format: date-time */
             createdAt: string;
         };
@@ -7211,6 +7215,8 @@ export interface components {
         };
         ApprovalDecision: {
             comment?: string;
+            /** @description Required to approve a question (422 answer_required) and refused otherwise (422 answer_not_allowed). Immutable once decided. */
+            answer?: string;
         };
     };
     responses: {
