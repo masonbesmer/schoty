@@ -859,7 +859,8 @@ func (s *Service) DecideApproval(ctx context.Context, actor, org, id uuid.UUID, 
 		case !claimed:
 		case approve && kind == "start":
 			err = moveRun(ctx, q, org, r, agentrun.Ready, "")
-		case approve && r.State == agentrun.WaitingApproval:
+		case (approve || kind == "permission") && r.State == agentrun.WaitingApproval:
+			// Rejecting a permission request denies that one tool call; the stage goes on (ADR 0078).
 			err = moveRun(ctx, q, org, r, agentrun.Running, "")
 		case !approve && agentrun.CanTransition(r.State, agentrun.Failed):
 			reason := "The " + kind + " approval was rejected."

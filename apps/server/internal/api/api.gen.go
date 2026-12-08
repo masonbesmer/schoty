@@ -81,10 +81,12 @@ func (e Accent) Valid() bool {
 
 // Defines values for AgentApprovalRequestKind.
 const (
-	AgentApprovalRequestKindCustom   AgentApprovalRequestKind = "custom"
-	AgentApprovalRequestKindMerge    AgentApprovalRequestKind = "merge"
-	AgentApprovalRequestKindQuestion AgentApprovalRequestKind = "question"
-	AgentApprovalRequestKindStage    AgentApprovalRequestKind = "stage"
+	AgentApprovalRequestKindCustom     AgentApprovalRequestKind = "custom"
+	AgentApprovalRequestKindMerge      AgentApprovalRequestKind = "merge"
+	AgentApprovalRequestKindPermission AgentApprovalRequestKind = "permission"
+	AgentApprovalRequestKindPlan       AgentApprovalRequestKind = "plan"
+	AgentApprovalRequestKindQuestion   AgentApprovalRequestKind = "question"
+	AgentApprovalRequestKindStage      AgentApprovalRequestKind = "stage"
 )
 
 // Valid indicates whether the value is a known member of the AgentApprovalRequestKind enum.
@@ -93,6 +95,10 @@ func (e AgentApprovalRequestKind) Valid() bool {
 	case AgentApprovalRequestKindCustom:
 		return true
 	case AgentApprovalRequestKindMerge:
+		return true
+	case AgentApprovalRequestKindPermission:
+		return true
+	case AgentApprovalRequestKindPlan:
 		return true
 	case AgentApprovalRequestKindQuestion:
 		return true
@@ -150,11 +156,13 @@ func (e AgentEventInputStageState) Valid() bool {
 
 // Defines values for AgentHeartbeatApprovalKind.
 const (
-	AgentHeartbeatApprovalKindCustom   AgentHeartbeatApprovalKind = "custom"
-	AgentHeartbeatApprovalKindMerge    AgentHeartbeatApprovalKind = "merge"
-	AgentHeartbeatApprovalKindQuestion AgentHeartbeatApprovalKind = "question"
-	AgentHeartbeatApprovalKindStage    AgentHeartbeatApprovalKind = "stage"
-	AgentHeartbeatApprovalKindStart    AgentHeartbeatApprovalKind = "start"
+	AgentHeartbeatApprovalKindCustom     AgentHeartbeatApprovalKind = "custom"
+	AgentHeartbeatApprovalKindMerge      AgentHeartbeatApprovalKind = "merge"
+	AgentHeartbeatApprovalKindPermission AgentHeartbeatApprovalKind = "permission"
+	AgentHeartbeatApprovalKindPlan       AgentHeartbeatApprovalKind = "plan"
+	AgentHeartbeatApprovalKindQuestion   AgentHeartbeatApprovalKind = "question"
+	AgentHeartbeatApprovalKindStage      AgentHeartbeatApprovalKind = "stage"
+	AgentHeartbeatApprovalKindStart      AgentHeartbeatApprovalKind = "start"
 )
 
 // Valid indicates whether the value is a known member of the AgentHeartbeatApprovalKind enum.
@@ -163,6 +171,10 @@ func (e AgentHeartbeatApprovalKind) Valid() bool {
 	case AgentHeartbeatApprovalKindCustom:
 		return true
 	case AgentHeartbeatApprovalKindMerge:
+		return true
+	case AgentHeartbeatApprovalKindPermission:
+		return true
+	case AgentHeartbeatApprovalKindPlan:
 		return true
 	case AgentHeartbeatApprovalKindQuestion:
 		return true
@@ -318,11 +330,13 @@ func (e AgentRunUsageReservation) Valid() bool {
 
 // Defines values for ApprovalKind.
 const (
-	ApprovalKindCustom   ApprovalKind = "custom"
-	ApprovalKindMerge    ApprovalKind = "merge"
-	ApprovalKindQuestion ApprovalKind = "question"
-	ApprovalKindStage    ApprovalKind = "stage"
-	ApprovalKindStart    ApprovalKind = "start"
+	ApprovalKindCustom     ApprovalKind = "custom"
+	ApprovalKindMerge      ApprovalKind = "merge"
+	ApprovalKindPermission ApprovalKind = "permission"
+	ApprovalKindPlan       ApprovalKind = "plan"
+	ApprovalKindQuestion   ApprovalKind = "question"
+	ApprovalKindStage      ApprovalKind = "stage"
+	ApprovalKindStart      ApprovalKind = "start"
 )
 
 // Valid indicates whether the value is a known member of the ApprovalKind enum.
@@ -331,6 +345,10 @@ func (e ApprovalKind) Valid() bool {
 	case ApprovalKindCustom:
 		return true
 	case ApprovalKindMerge:
+		return true
+	case ApprovalKindPermission:
+		return true
+	case ApprovalKindPlan:
 		return true
 	case ApprovalKindQuestion:
 		return true
@@ -1816,6 +1834,24 @@ func (e OrgRole) Valid() bool {
 	}
 }
 
+// Defines values for PipelineStageWorkspace.
+const (
+	PipelineStageWorkspaceNone       PipelineStageWorkspace = "none"
+	PipelineStageWorkspaceRepository PipelineStageWorkspace = "repository"
+)
+
+// Valid indicates whether the value is a known member of the PipelineStageWorkspace enum.
+func (e PipelineStageWorkspace) Valid() bool {
+	switch e {
+	case PipelineStageWorkspaceNone:
+		return true
+	case PipelineStageWorkspaceRepository:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PipelineStageOutputType.
 const (
 	PipelineStageOutputTypePullRequest PipelineStageOutputType = "pull_request"
@@ -2931,10 +2967,10 @@ type AgentApprovalRequest struct {
 	Kind        AgentApprovalRequestKind `json:"kind"`
 	LeaseSecret string                   `json:"leaseSecret"`
 
-	// Payload At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted).
+	// Payload At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan.
 	Payload *map[string]any `json:"payload,omitempty"`
 
-	// StageId Required for kinds stage and question; a question's stage must be running.
+	// StageId Required for kinds stage, question, plan and permission. A question's or permission's stage must be running; a plan approval names the gated stage that needs the plan stage, which must have succeeded (409 plan_not_ready). Such a stage takes a plan approval, not a stage approval.
 	StageId *string `json:"stageId,omitempty"`
 	Summary string  `json:"summary"`
 }
@@ -5389,11 +5425,20 @@ type PipelineStage struct {
 	Name       string               `json:"name"`
 
 	// Needs Stages that must succeed first.
-	Needs          []string              `json:"needs"`
-	Outputs        []PipelineStageOutput `json:"outputs"`
-	Retries        int32                 `json:"retries"`
-	TimeoutSeconds int32                 `json:"timeoutSeconds"`
+	Needs   []string              `json:"needs"`
+	Outputs []PipelineStageOutput `json:"outputs"`
+
+	// Plan The read-only plan stage (at most one; no needs, no approval). Stages that need it must be gated, and their gate is a person's approval of the plan (ADR 0078).
+	Plan           *bool `json:"plan,omitempty"`
+	Retries        int32 `json:"retries"`
+	TimeoutSeconds int32 `json:"timeoutSeconds"`
+
+	// Workspace Where the stage works; none is a non-code stage without a repository (ADR 0078). Default repository.
+	Workspace *PipelineStageWorkspace `json:"workspace,omitempty"`
 }
+
+// PipelineStageWorkspace Where the stage works; none is a non-code stage without a repository (ADR 0078). Default repository.
+type PipelineStageWorkspace string
 
 // PipelineStageInput defines model for PipelineStageInput.
 type PipelineStageInput struct {

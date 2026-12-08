@@ -87,6 +87,8 @@ func agentCall[T any](h *handlers, ctx context.Context, who int, fn func(uuid.UU
 		return conflict("approval_required", "Request and obtain the stage's approval first.")
 	case errors.Is(err, tenancy.ErrStageNotRunning):
 		return conflict("stage_not_running", "A question needs its stage running under the current claim.")
+	case errors.Is(err, tenancy.ErrPlanNotReady):
+		return conflict("plan_not_ready", "The plan stage has not succeeded yet.")
 	case errors.Is(err, tenancy.ErrAnswerRequired):
 		return fail(422, h.prob(ctx, 422, "answer_required", "Approving a question needs an answer.")), nil
 	case errors.Is(err, tenancy.ErrAnswerNotAllowed):

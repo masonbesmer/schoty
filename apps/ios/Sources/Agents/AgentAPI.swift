@@ -106,6 +106,8 @@ extension Approval.KindPayload {
         case .merge: "Merge approval"
         case .custom: "Approval"
         case .question: "Question"
+        case .plan: "Plan approval"
+        case .permission: "Tool outside the plan"
         }
     }
 }

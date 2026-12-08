@@ -41,6 +41,7 @@ var (
 	ErrStageApproval    = errors.New("agent: the stage needs an approved approval first")
 	ErrStagesIncomplete = errors.New("agent: not every stage succeeded")
 	ErrStageNotRunning  = errors.New("agent: a question needs its stage running")
+	ErrPlanNotReady     = errors.New("agent: the plan stage has not succeeded")
 )
 
 // SeqGapError reports the sequence number the server expects next.
@@ -419,9 +420,13 @@ func moveStage(ctx context.Context, q *tenantTx, org uuid.UUID, r *agentRun, sta
 		return ErrStageTransition
 	}
 	if stage.Approval {
+		kind := "stage"
+		if r.Def.NeedsPlan(stageID) {
+			kind = "plan"
+		}
 		var approved bool
-		if err := q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agent_approvals WHERE org_id = $1 AND run_id = $2 AND kind = 'stage' AND stage_id = $3
-			AND state = 'approved' AND created_at >= $4)`, org, r.ID, stageID, r.ClaimedAt).Scan(&approved); err != nil {
+		if err := q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agent_approvals WHERE org_id = $1 AND run_id = $2 AND kind = $5 AND stage_id = $3
+			AND state = 'approved' AND created_at >= $4)`, org, r.ID, stageID, r.ClaimedAt, kind).Scan(&approved); err != nil {
 			return err
 		}
 		if !approved {
@@ -543,6 +548,9 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, org, id uuid.
 	raw, _ := json.Marshal(payload)
 	redacted, clean := redactJSON(payload)
 	question := in.Kind == api.AgentApprovalRequestKindQuestion
+	plan := in.Kind == api.AgentApprovalRequestKindPlan
+	permission := in.Kind == api.AgentApprovalRequestKindPermission
+	needsStage := question || plan || permission || in.Kind == api.AgentApprovalRequestKindStage
 	switch {
 	case !clean:
 		return out, IssueFieldError{Field: "payload", Code: "invalid"}
@@ -552,10 +560,17 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, org, id uuid.
 		return out, IssueFieldError{Field: "payload", Code: "too_large"}
 	case !in.Kind.Valid():
 		return out, IssueFieldError{Field: "kind", Code: "invalid"}
-	case question && in.StageId == nil, in.Kind == api.AgentApprovalRequestKindStage && in.StageId == nil, !question && in.Kind != api.AgentApprovalRequestKindStage && in.StageId != nil:
+	case needsStage != (in.StageId != nil):
 		return out, IssueFieldError{Field: "stageId", Code: "invalid"}
 	case question && !validQuestion(payload["question"]):
 		return out, IssueFieldError{Field: "payload.question", Code: "invalid"}
+	case permission && !validPermission(payload):
+		return out, IssueFieldError{Field: "payload", Code: "invalid"}
+	}
+	if plan {
+		if _, err := agentrun.ParsePlan(payload); err != nil {
+			return out, IssueFieldError{Field: "payload", Code: "invalid_plan"}
+		}
 	}
 	err := s.inAgentRun(ctx, actor, org, id, true, func(q *tenantTx, _ Organization, r *agentRun) error {
 		if err := checkLease(r, LeaseProof{in.Fence, in.LeaseSecret}); err != nil {
@@ -569,7 +584,27 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, org, id uuid.
 		if !agentrun.CanTransition(r.State, agentrun.WaitingApproval) {
 			return ErrAgentRunState
 		}
-		if question {
+		if in.StageId != nil {
+			// A gated stage that needs the plan stage is approved through its plan; others
+			// through a stage approval (ADR 0078).
+			needsPlan := r.Def.NeedsPlan(*in.StageId)
+			st, _ := r.Def.Stage(*in.StageId)
+			switch {
+			case plan && (!needsPlan || !st.Approval), in.Kind == api.AgentApprovalRequestKindStage && needsPlan:
+				return IssueFieldError{Field: "kind", Code: "invalid"}
+			case plan:
+				planStage, _ := r.Def.PlanStage()
+				var done bool
+				if err := q.tx.QueryRow(ctx, `SELECT state = 'succeeded' FROM agent_run_stages WHERE org_id = $1 AND run_id = $2 AND stage_id = $3`,
+					org, id, planStage.ID).Scan(&done); err != nil {
+					return err
+				}
+				if !done {
+					return ErrPlanNotReady
+				}
+			}
+		}
+		if question || permission {
 			var running bool
 			if err := q.tx.QueryRow(ctx, `SELECT state = 'running' FROM agent_run_stages WHERE org_id = $1 AND run_id = $2 AND stage_id = $3`,
 				org, id, *in.StageId).Scan(&running); err != nil {
@@ -590,8 +625,13 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, org, id uuid.
 			return err
 		}
 		title := "An agent asks for approval: "
-		if question {
+		switch {
+		case question:
 			title = "An agent asks a question: "
+		case plan:
+			title = "An agent asks you to approve its plan: "
+		case permission:
+			title = "An agent asks to use a tool outside its plan: "
 		}
 		if err := notifyRun(ctx, q, org, r, "approval", title+agentrun.Redact(summary), nil, r.RequestedBy); err != nil {
 			return err
@@ -840,4 +880,11 @@ func validQuestion(v any) bool {
 	q, ok := v.(string)
 	n := utf8.RuneCountInString(q)
 	return ok && strings.TrimSpace(q) != "" && n <= maxAnswer && !strings.ContainsRune(q, 0)
+}
+
+// validPermission is an out-of-plan tool request (ADR 0078): a tool name and its input.
+func validPermission(payload map[string]any) bool {
+	tool, ok := payload["tool"].(string)
+	_, hasInput := payload["input"]
+	return ok && agentrun.ValidTool(tool) && hasInput && len(payload) == 2
 }

@@ -6836,6 +6836,13 @@ export interface components {
             approval: boolean;
             /** Format: int32 */
             retries: number;
+            /**
+             * @description Where the stage works; none is a non-code stage without a repository (ADR 0078). Default repository.
+             * @enum {string}
+             */
+            workspace?: "repository" | "none";
+            /** @description The read-only plan stage (at most one; no needs, no approval). Stages that need it must be gated, and their gate is a person's approval of the plan (ADR 0078). */
+            plan?: boolean;
             inputs: components["schemas"]["PipelineStageInput"][];
             outputs: components["schemas"]["PipelineStageOutput"][];
         };
@@ -7106,7 +7113,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "start" | "stage" | "merge" | "custom" | "question";
+            kind: "start" | "stage" | "merge" | "custom" | "question" | "plan" | "permission";
             /** @enum {string} */
             state: "pending" | "approved" | "rejected" | "expired" | "canceled";
             stageId?: string;
@@ -7153,11 +7160,11 @@ export interface components {
             fence: number;
             leaseSecret: string;
             /** @enum {string} */
-            kind: "stage" | "merge" | "custom" | "question";
-            /** @description Required for kinds stage and question; a question's stage must be running. */
+            kind: "stage" | "merge" | "custom" | "question" | "plan" | "permission";
+            /** @description Required for kinds stage, question, plan and permission. A question's or permission's stage must be running; a plan approval names the gated stage that needs the plan stage, which must have succeeded (409 plan_not_ready). Such a stage takes a plan approval, not a stage approval. */
             stageId?: string;
             summary: string;
-            /** @description At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). */
+            /** @description At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan. */
             payload?: {
                 [key: string]: unknown;
             };
@@ -7187,7 +7194,7 @@ export interface components {
             agentName?: string;
             stageId?: string;
             /** @enum {string} */
-            kind: "start" | "stage" | "merge" | "custom" | "question";
+            kind: "start" | "stage" | "merge" | "custom" | "question" | "plan" | "permission";
             summary: string;
             payload: {
                 [key: string]: unknown;

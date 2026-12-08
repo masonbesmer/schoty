@@ -8528,6 +8528,15 @@ components:
         timeoutSeconds: { type: integer, format: int32 }
         approval: { type: boolean, description: A person must approve before the stage starts. }
         retries: { type: integer, format: int32 }
+        workspace:
+          type: string
+          enum: [repository, none]
+          description: Where the stage works; none is a non-code stage without a repository (ADR 0078). Default repository.
+        plan:
+          type: boolean
+          description: >-
+            The read-only plan stage (at most one; no needs, no approval). Stages that need it must be
+            gated, and their gate is a person's approval of the plan (ADR 0078).
         inputs: { type: array, items: { $ref: "#/components/schemas/PipelineStageInput" } }
         outputs: { type: array, items: { $ref: "#/components/schemas/PipelineStageOutput" } }
     PipelineStageInput:
@@ -8768,7 +8777,7 @@ components:
       required: [id, kind, state]
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [start, stage, merge, custom, question] }
+        kind: { type: string, enum: [start, stage, merge, custom, question, plan, permission] }
         state: { type: string, enum: [pending, approved, rejected, expired, canceled] }
         stageId: { type: string }
         answer: { type: string, description: The person's answer; present only for an approved question. }
@@ -8807,15 +8816,23 @@ components:
       properties:
         fence: { type: integer, format: int64 }
         leaseSecret: { type: string, maxLength: 200 }
-        kind: { type: string, enum: [stage, merge, custom, question] }
-        stageId: { type: string, description: Required for kinds stage and question; a question's stage must be running. }
+        kind: { type: string, enum: [stage, merge, custom, question, plan, permission] }
+        stageId:
+          type: string
+          description: >-
+            Required for kinds stage, question, plan and permission. A question's or permission's stage must
+            be running; a plan approval names the gated stage that needs the plan stage, which must have
+            succeeded (409 plan_not_ready). Such a stage takes a plan approval, not a stage approval.
         summary: { type: string, minLength: 1, maxLength: 1000 }
         payload:
           type: object
           additionalProperties: true
           description: >-
             At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the
-            question as Markdown (1–8,000 characters, untrusted).
+            question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078):
+            `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most
+            50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind
+            permission, `tool` and `input`, the tool call outside the plan.
     AgentCompletion:
       type: object
       required: [fence, leaseSecret, outcome]
@@ -8839,7 +8856,7 @@ components:
         issueKey: { type: string }
         agentName: { type: string }
         stageId: { type: string }
-        kind: { type: string, enum: [start, stage, merge, custom, question] }
+        kind: { type: string, enum: [start, stage, merge, custom, question, plan, permission] }
         summary: { type: string }
         payload:
           type: object

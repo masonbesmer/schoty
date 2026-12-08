@@ -12598,6 +12598,21 @@ extension Components {
             public var approval: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/PipelineStage/retries`.
             public var retries: Swift.Int32
+            /// Where the stage works; none is a non-code stage without a repository (ADR 0078). Default repository.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PipelineStage/workspace`.
+            @frozen public enum WorkspacePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case repository = "repository"
+                case none = "none"
+            }
+            /// Where the stage works; none is a non-code stage without a repository (ADR 0078). Default repository.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PipelineStage/workspace`.
+            public var workspace: Components.Schemas.PipelineStage.WorkspacePayload?
+            /// The read-only plan stage (at most one; no needs, no approval). Stages that need it must be gated, and their gate is a person's approval of the plan (ADR 0078).
+            ///
+            /// - Remark: Generated from `#/components/schemas/PipelineStage/plan`.
+            public var plan: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/PipelineStage/inputs`.
             public var inputs: [Components.Schemas.PipelineStageInput]
             /// - Remark: Generated from `#/components/schemas/PipelineStage/outputs`.
@@ -12612,6 +12627,8 @@ extension Components {
             ///   - timeoutSeconds:
             ///   - approval: A person must approve before the stage starts.
             ///   - retries:
+            ///   - workspace: Where the stage works; none is a non-code stage without a repository (ADR 0078). Default repository.
+            ///   - plan: The read-only plan stage (at most one; no needs, no approval). Stages that need it must be gated, and their gate is a person's approval of the plan (ADR 0078).
             ///   - inputs:
             ///   - outputs:
             public init(
@@ -12622,6 +12639,8 @@ extension Components {
                 timeoutSeconds: Swift.Int32,
                 approval: Swift.Bool,
                 retries: Swift.Int32,
+                workspace: Components.Schemas.PipelineStage.WorkspacePayload? = nil,
+                plan: Swift.Bool? = nil,
                 inputs: [Components.Schemas.PipelineStageInput],
                 outputs: [Components.Schemas.PipelineStageOutput]
             ) {
@@ -12632,6 +12651,8 @@ extension Components {
                 self.timeoutSeconds = timeoutSeconds
                 self.approval = approval
                 self.retries = retries
+                self.workspace = workspace
+                self.plan = plan
                 self.inputs = inputs
                 self.outputs = outputs
             }
@@ -12643,6 +12664,8 @@ extension Components {
                 case timeoutSeconds
                 case approval
                 case retries
+                case workspace
+                case plan
                 case inputs
                 case outputs
             }
@@ -13781,6 +13804,8 @@ extension Components {
                 case merge = "merge"
                 case custom = "custom"
                 case question = "question"
+                case plan = "plan"
+                case permission = "permission"
             }
             /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval/kind`.
             public var kind: Components.Schemas.AgentHeartbeatApproval.KindPayload
@@ -13989,16 +14014,18 @@ extension Components {
                 case merge = "merge"
                 case custom = "custom"
                 case question = "question"
+                case plan = "plan"
+                case permission = "permission"
             }
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/kind`.
             public var kind: Components.Schemas.AgentApprovalRequest.KindPayload
-            /// Required for kinds stage and question; a question's stage must be running.
+            /// Required for kinds stage, question, plan and permission. A question's or permission's stage must be running; a plan approval names the gated stage that needs the plan stage, which must have succeeded (409 plan_not_ready). Such a stage takes a plan approval, not a stage approval.
             ///
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/stageId`.
             public var stageId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/summary`.
             public var summary: Swift.String
-            /// At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted).
+            /// At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan.
             ///
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/payload`.
             public struct PayloadPayload: Codable, Hashable, Sendable {
@@ -14018,7 +14045,7 @@ extension Components {
                     try encoder.encodeAdditionalProperties(additionalProperties)
                 }
             }
-            /// At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted).
+            /// At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan.
             ///
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/payload`.
             public var payload: Components.Schemas.AgentApprovalRequest.PayloadPayload?
@@ -14028,9 +14055,9 @@ extension Components {
             ///   - fence:
             ///   - leaseSecret:
             ///   - kind:
-            ///   - stageId: Required for kinds stage and question; a question's stage must be running.
+            ///   - stageId: Required for kinds stage, question, plan and permission. A question's or permission's stage must be running; a plan approval names the gated stage that needs the plan stage, which must have succeeded (409 plan_not_ready). Such a stage takes a plan approval, not a stage approval.
             ///   - summary:
-            ///   - payload: At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted).
+            ///   - payload: At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan.
             public init(
                 fence: Swift.Int64,
                 leaseSecret: Swift.String,
@@ -14147,6 +14174,8 @@ extension Components {
                 case merge = "merge"
                 case custom = "custom"
                 case question = "question"
+                case plan = "plan"
+                case permission = "permission"
             }
             /// - Remark: Generated from `#/components/schemas/Approval/kind`.
             public var kind: Components.Schemas.Approval.KindPayload
