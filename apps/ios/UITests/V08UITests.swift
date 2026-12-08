@@ -2,7 +2,7 @@ import AppIntentsTesting
 import UIKit
 import XCTest
 
-/// v0.8 native journeys (docs/21-v0.8.md V8-5) against a disposable server (`make test-ios-product`).
+/// v0.8 native journeys (docs/21-v0.8.md V8-5) against a disposable server (`task test-ios-product`).
 /// Runs after V07UITests (classes run in name order); its projects and boards stay on the server.
 final class V08UITests: XCTestCase {
     private var server: Server!
@@ -10,7 +10,7 @@ final class V08UITests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 

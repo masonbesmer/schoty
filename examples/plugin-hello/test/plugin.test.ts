@@ -1,4 +1,4 @@
-// make test-plugin driver (V6-4): runs against the disposable stack of deploy/test-plugin.sh
+// task test-plugin driver (V6-4): runs against the disposable stack of deploy/test-plugin.sh
 // (real server and PostgreSQL, plugin-hello behind a throwaway CA). Exits nonzero on failure.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -8,7 +8,7 @@ import { createPluginClient, signWebhook, validateManifest } from "@schoty/plugi
 
 function env(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`${name} is required; run make test-plugin`);
+  if (!value) throw new Error(`${name} is required; run task test-plugin`);
   return value;
 }
 const base = env("SCHOTY_PLUGIN_TEST_URL");

@@ -2,10 +2,10 @@ import CryptoKit
 import UIKit
 import XCTest
 
-/// P4-3 against a real disposable server (`make test-ios-product`): a description written
+/// P4-3 against a real disposable server (`task test-ios-product`): a description written
 /// in the web editor's canonical form is edited in the app's embedded editor, a rich
 /// comment is posted, and the attachment image is served natively. When
-/// `SCHOTY_ROUNDTRIP_DIR` is set, the documents are written there so the make target can
+/// `SCHOTY_ROUNDTRIP_DIR` is set, the documents are written there so the task can
 /// load them back into the web editor (packages/editor/test/roundtrip.test.ts).
 final class CollaborationUITests: XCTestCase {
     private var server: Server!
@@ -16,7 +16,7 @@ final class CollaborationUITests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 
@@ -56,7 +56,7 @@ final class CollaborationUITests: XCTestCase {
             ["type": "bulletList", "content": [["type": "listItem", "content": [["type": "paragraph", "content": [["type": "text", "text": "one"]]]]]]],
             ["type": "taskList", "content": [["type": "taskItem", "attrs": ["checked": true],
                                               "content": [["type": "paragraph", "content": [["type": "text", "text": "done"]]]]]]],
-            ["type": "codeBlock", "content": [["type": "text", "text": "make verify"]]],
+            ["type": "codeBlock", "content": [["type": "text", "text": "task verify"]]],
             ["type": "image", "attrs": ["src": "schoty-attachment:\(image)", "alt": "Diagram"]],
             ["type": "paragraph", "content": [["type": "text", "text": "End."]]],
         ]]

@@ -4,7 +4,7 @@ import { base, login } from "./helpers.ts";
 // Visual regression baselines for login, board, list rows and issue panel (docs/06), in both themes; cards and
 // rows with every field on and off (V12-4). The clock is fixed so short dates keep their year-less form.
 // The fixture project and its issues are fixed; times are masked. Baselines are macOS Chromium
-// (the -darwin suffix). Refresh with PLAYWRIGHT_ARGS=--update-snapshots make test-e2e.
+// (the -darwin suffix). Refresh with PLAYWRIGHT_ARGS=--update-snapshots task test-e2e.
 test.describe.configure({ mode: "serial" });
 test.use({ viewport: { width: 1280, height: 900 } });
 

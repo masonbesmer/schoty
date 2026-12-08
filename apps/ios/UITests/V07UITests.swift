@@ -1,7 +1,7 @@
 import CryptoKit
 import XCTest
 
-/// v0.7 native journeys (docs/20-v0.7.md V7-7) against a disposable server (`make test-ios-product`).
+/// v0.7 native journeys (docs/20-v0.7.md V7-7) against a disposable server (`task test-ios-product`).
 /// Projects and organizations these tests create stay on the disposable server; the suite runs
 /// after the others (classes run in name order), so earlier sidebars are unchanged.
 final class V07UITests: XCTestCase {
@@ -10,7 +10,7 @@ final class V07UITests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 

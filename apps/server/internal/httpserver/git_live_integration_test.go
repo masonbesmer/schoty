@@ -14,7 +14,7 @@ import (
 	"schoty/internal/tenancy"
 )
 
-// TestGitHubLive runs against real GitHub (make test-github-live). The fixture repository
+// TestGitHubLive runs against real GitHub (task test-github-live). The fixture repository
 // has pull request #1 titled "START-1 ..." with a successful "fixture-ci" commit status.
 // It needs SCHOTY_LIVE_GITHUB_REPO (owner/name) and either SCHOTY_LIVE_GITHUB_TOKEN_FILE (a
 // fine-grained read-only token for that repository only) or SCHOTY_LIVE_GITHUB_APP_DIR (a

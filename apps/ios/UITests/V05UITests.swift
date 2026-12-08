@@ -1,6 +1,6 @@
 import XCTest
 
-/// v0.5 native journeys (docs/17-v0.5.md V5-5) against a disposable server (`make test-ios-product`).
+/// v0.5 native journeys (docs/17-v0.5.md V5-5) against a disposable server (`task test-ios-product`).
 /// The server has no APNs credentials, so a tapped push is injected into the app's handler
 /// (`SCHOTY_UITEST_PUSH`) exactly as the notification center delegate would hand it over.
 final class V05UITests: XCTestCase {
@@ -9,7 +9,7 @@ final class V05UITests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 

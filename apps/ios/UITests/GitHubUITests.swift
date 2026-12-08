@@ -1,6 +1,6 @@
 import XCTest
 
-/// P5-2 against a disposable server and real GitHub (`make test-ios-github`): the
+/// P5-2 against a disposable server and real GitHub (`task test-ios-github`): the
 /// fixture repository's pull request #1 ("START-1 …", successful commit status) shows
 /// on the issue in the app, and Refresh re-reads it from GitHub.
 final class GitHubUITests: XCTestCase {
@@ -11,7 +11,7 @@ final class GitHubUITests: XCTestCase {
         let env = ProcessInfo.processInfo.environment
         let address = env["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
         try XCTSkipIf(address == "unconfigured" || env["SCHOTY_GITHUB_TOKEN_FILE"] == nil || env["SCHOTY_GITHUB_REPO"] == nil,
-                      "Run make test-ios-github with a fixture token.")
+                      "Run task test-ios-github with a fixture token.")
         server = try await Server(address)
     }
 

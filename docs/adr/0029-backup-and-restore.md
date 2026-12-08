@@ -40,5 +40,5 @@ The second pass must yield a byte-identical manifest. Any failure rolls back the
 - A failed or partial restore leaves an empty migrated database, never a half-loaded one.
 - Restore signs everyone out by default. Outstanding invitations and password-reset tokens are kept.
 - River jobs (outbox dispatch, attachment cleanup) are restored and resume. When GitHub polling lands (P5-1), restore must pause it until the operator confirms (docs/09). Restored Git connections are paused; plugin installs are disabled with their pending deliveries dropped and webhook jobs deleted, and publications are revoked (V6-7 review F3, ADRs 0052 and 0053).
-- `make test-restore` runs the clean-installation drill on two Compose projects. The integration tests compare every table and object after restore and cover the failure cases.
+- `task test-restore` runs the clean-installation drill on two Compose projects. The integration tests compare every table and object after restore and cover the failure cases.
 - Admin UI, backup status, and metrics are P5-4.

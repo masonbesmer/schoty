@@ -1,5 +1,5 @@
 # ADR 0002 — OpenAPI 3.1 portable subset
-Status: accepted (2026-11-29). Evidence: P0-3 contract tests (`make test-contract`).
+Status: accepted (2026-11-29). Evidence: P0-3 contract tests (`task test-contract`).
 
 ## Context
 One OpenAPI document must generate Go (oapi-codegen v2.9.0, strict chi server + models), TypeScript (openapi-typescript 7.13.0 + openapi-fetch 0.17.0) and Swift (swift-openapi-generator 1.14.4) clients without hand edits.

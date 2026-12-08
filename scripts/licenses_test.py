@@ -1,4 +1,4 @@
-"""Checks for scripts/licenses.py; run by `make check-licenses`."""
+"""Checks for scripts/licenses.py; run by `task check-licenses`."""
 import os
 import tempfile
 import unittest

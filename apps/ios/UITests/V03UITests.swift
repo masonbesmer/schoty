@@ -1,14 +1,14 @@
 import XCTest
 
 /// v0.3 native journeys (docs/15-v0.3.md) against a disposable server and the fake Git
-/// host of deploy/compose.fakegit.yaml (`make test-ios-product`).
+/// host of deploy/compose.fakegit.yaml (`task test-ios-product`).
 final class V03UITests: XCTestCase {
     private var server: Server!
 
     override func setUp() async throws {
         continueAfterFailure = false
         let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 

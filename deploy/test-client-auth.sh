@@ -62,7 +62,7 @@ else
     roundtrip="$secrets_root/roundtrip"
     mkdir -p "$roundtrip"
     TEST_RUNNER_SCHOTY_PRODUCT_URL="$first" TEST_RUNNER_SCHOTY_PRODUCT_URL_B="$SCHOTY_BASE_URL" TEST_RUNNER_SCHOTY_FAKEGIT_URL="$fakegit" \
-        TEST_RUNNER_SCHOTY_ROUNDTRIP_DIR="$roundtrip" make test-ios
+        TEST_RUNNER_SCHOTY_ROUNDTRIP_DIR="$roundtrip" task test-ios
     # Documents the app saved must load unchanged into the web editor.
     for f in seed description comment; do test -s "$roundtrip/$f.json" || { echo "missing iOS round-trip output $f.json" >&2; exit 1; }; done
     SCHOTY_ROUNDTRIP_DIR="$roundtrip" pnpm --filter @schoty/editor exec vitest run test/roundtrip.test.ts

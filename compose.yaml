@@ -30,7 +30,7 @@ x-image: &image
   build:
     context: .
     dockerfile: deploy/Dockerfile
-    # Reported by /api/v1/health; keep in step with SCHOTY_VERSION in the Makefile.
+    # Reported by /api/v1/health; keep in step with SCHOTY_VERSION in Taskfile.yml.
     args: { VERSION: "${SCHOTY_VERSION:-1.2.0}" }
 services:
   db:

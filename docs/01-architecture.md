@@ -18,7 +18,7 @@ Pin supported stable versions and image digests/lockfiles after Phase 0, using t
   AGENTS.md
   CLAUDE.md                 # short pointer to AGENTS.md, not divergent instructions
   README.md LICENSE NOTICE
-  compose.yaml .env.example Makefile
+  compose.yaml .env.example Taskfile.yml
   go.work (if multiple Go modules are justified)
   apps/server/             # go.mod, cmd/server, cmd/admin, internal modules
   apps/web/                # Vite, TS, package.json, tests
