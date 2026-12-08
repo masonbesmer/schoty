@@ -16680,6 +16680,175 @@ public enum Operations {
             }
         }
     }
+    /// Agent protocol (ADR 0078). Issues a token for the Schoty MCP endpoint bound to the current claim: it works only while this fence holds the run, only in the run's project and only for the Schoty MCP tools the run's approved plan grants (mcp__schoty__<tool>). Writes made with it are audited with the run and the plan's hash. 409 plan_not_approved until the run's latest plan approval is approved. The secret is shown once; the REST API refuses it.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/run-token`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/run-token/post(issueAgentRunToken)`.
+    public enum IssueAgentRunToken {
+        public static let id: Swift.String = "issueAgentRunToken"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/orgs/{org}/agent-runs/{agentRun}/run-token/POST/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/agent-runs/{agentRun}/run-token/POST/path/org`.
+                public var org: Components.Parameters.Org
+                /// - Remark: Generated from `#/paths/orgs/{org}/agent-runs/{agentRun}/run-token/POST/path/agentRun`.
+                public var agentRun: Components.Parameters.AgentRunID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - org:
+                ///   - agentRun:
+                public init(
+                    org: Components.Parameters.Org,
+                    agentRun: Components.Parameters.AgentRunID
+                ) {
+                    self.org = org
+                    self.agentRun = agentRun
+                }
+            }
+            public var path: Operations.IssueAgentRunToken.Input.Path
+            /// - Remark: Generated from `#/paths/orgs/{org}/agent-runs/{agentRun}/run-token/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.IssueAgentRunToken.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.IssueAgentRunToken.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.IssueAgentRunToken.Input.Headers
+            /// - Remark: Generated from `#/paths/orgs/{org}/agent-runs/{agentRun}/run-token/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/agent-runs/{agentRun}/run-token/POST/requestBody/content/application\/json`.
+                case json(Components.Schemas.AgentLeaseProof)
+            }
+            public var body: Operations.IssueAgentRunToken.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.IssueAgentRunToken.Input.Path,
+                headers: Operations.IssueAgentRunToken.Input.Headers = .init(),
+                body: Operations.IssueAgentRunToken.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Created: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/orgs/{org}/agent-runs/{agentRun}/run-token/POST/responses/201/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/orgs/{org}/agent-runs/{agentRun}/run-token/POST/responses/201/content/application\/json`.
+                    case json(Components.Schemas.AgentRunToken)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.AgentRunToken {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.IssueAgentRunToken.Output.Created.Body
+                /// Creates a new `Created`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.IssueAgentRunToken.Output.Created.Body) {
+                    self.body = body
+                }
+            }
+            /// Token issued.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/run-token/post(issueAgentRunToken)/responses/201`.
+            ///
+            /// HTTP response code: `201 created`.
+            case created(Operations.IssueAgentRunToken.Output.Created)
+            /// The associated value of the enum case if `self` is `.created`.
+            ///
+            /// - Throws: An error if `self` is not `.created`.
+            /// - SeeAlso: `.created`.
+            public var created: Operations.IssueAgentRunToken.Output.Created {
+                get throws {
+                    switch self {
+                    case let .created(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "created",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/run-token/post(issueAgentRunToken)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// Agent protocol. Records usage once per usageId (a replay with the same numbers is a no-op, other numbers 409 usage_conflict). Unknown cost is stored as null. When an applicable budget is exceeded the run becomes cancel_requested, the breach is audited and the requester is notified.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/usage`.

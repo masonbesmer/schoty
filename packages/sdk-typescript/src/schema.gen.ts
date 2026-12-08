@@ -1472,6 +1472,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/agent-runs/{agentRun}/run-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Agent protocol (ADR 0078). Issues a token for the Schoty MCP endpoint bound to the current claim: it works only while this fence holds the run, only in the run's project and only for the Schoty MCP tools the run's approved plan grants (mcp__schoty__<tool>). Writes made with it are audited with the run and the plan's hash. 409 plan_not_approved until the run's latest plan approval is approved. The secret is shown once; the REST API refuses it. */
+        post: operations["issueAgentRunToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/agent-runs/{agentRun}/usage": {
         parameters: {
             query?: never;
@@ -7101,6 +7121,13 @@ export interface components {
             fence: number;
             leaseSecret: string;
         };
+        AgentRunToken: {
+            /** @description Shown once. */
+            token: string;
+            scopes: string[];
+            /** @description Schoty MCP tool names the token may call; "*" is every tool. */
+            tools: string[];
+        };
         AgentHeartbeat: {
             state: components["schemas"]["AgentRunState"];
             cancelRequested: boolean;
@@ -9960,6 +9987,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentHeartbeat"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issueAgentRunToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentLeaseProof"];
+            };
+        };
+        responses: {
+            /** @description Token issued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunToken"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -89,6 +89,8 @@ func agentCall[T any](h *handlers, ctx context.Context, who int, fn func(uuid.UU
 		return conflict("stage_not_running", "A question needs its stage running under the current claim.")
 	case errors.Is(err, tenancy.ErrPlanNotReady):
 		return conflict("plan_not_ready", "The plan stage has not succeeded yet.")
+	case errors.Is(err, tenancy.ErrPlanNotApproved):
+		return conflict("plan_not_approved", "The run's plan is not approved.")
 	case errors.Is(err, tenancy.ErrAnswerRequired):
 		return fail(422, h.prob(ctx, 422, "answer_required", "Approving a question needs an answer.")), nil
 	case errors.Is(err, tenancy.ErrAnswerNotAllowed):
@@ -360,6 +362,15 @@ func (h *handlers) HeartbeatAgentRun(ctx context.Context, req api.HeartbeatAgent
 		return api.HeartbeatAgentRun200JSONResponse(v), err
 	}, func(c int, pb api.Problem) api.HeartbeatAgentRunResponseObject {
 		return api.HeartbeatAgentRundefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
+	})
+}
+
+func (h *handlers) IssueAgentRunToken(ctx context.Context, req api.IssueAgentRunTokenRequestObject) (api.IssueAgentRunTokenResponseObject, error) {
+	return agentCall(h, ctx, agentOnly, func(user uuid.UUID) (api.IssueAgentRunTokenResponseObject, error) {
+		v, err := h.tenancy.IssueRunToken(ctx, user, req.Org, req.AgentRun, tenancyMeta(ctx), tenancy.LeaseProof{Fence: req.Body.Fence, Secret: req.Body.LeaseSecret})
+		return api.IssueAgentRunToken201JSONResponse(v), err
+	}, func(c int, pb api.Problem) api.IssueAgentRunTokenResponseObject {
+		return api.IssueAgentRunTokendefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
 }
 

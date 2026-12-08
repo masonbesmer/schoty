@@ -48,6 +48,7 @@ var tokenOperations = map[string]string{
 	"GET /api/v1/orgs/{org}/agent-runs/{agentRun}/pipeline":            tenancy.ScopeAgent,
 	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/claim":              tenancy.ScopeAgent,
 	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/heartbeat":          tenancy.ScopeAgent,
+	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/run-token":          tenancy.ScopeAgent,
 	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/events":             tenancy.ScopeAgent,
 	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/usage":              tenancy.ScopeAgent,
 	"POST /api/v1/orgs/{org}/agent-runs/{agentRun}/approval-requests":  tenancy.ScopeAgent,
@@ -76,7 +77,7 @@ func admitToken(next http.Handler) http.Handler {
 			return
 		}
 		scope, listed := tokenScope(r.Method, chi.RouteContext(r.Context()).RoutePattern())
-		if !listed {
+		if !listed || p.RunID != uuid.Nil { // run tokens are for the MCP endpoint only (ADR 0078)
 			problem(w, r, http.StatusForbidden, "token_not_allowed", "API tokens cannot use this operation.")
 			return
 		}

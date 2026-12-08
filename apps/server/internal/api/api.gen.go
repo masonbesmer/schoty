@@ -3278,6 +3278,17 @@ type AgentRunStageState string
 // AgentRunState defines model for AgentRunState.
 type AgentRunState string
 
+// AgentRunToken defines model for AgentRunToken.
+type AgentRunToken struct {
+	Scopes []string `json:"scopes"`
+
+	// Token Shown once.
+	Token string `json:"token"`
+
+	// Tools Schoty MCP tool names the token may call; "*" is every tool.
+	Tools []string `json:"tools"`
+}
+
 // AgentRunUsage defines model for AgentRunUsage.
 type AgentRunUsage struct {
 	// CostMinor Absent when any reported usage had an unknown cost.
@@ -7696,6 +7707,9 @@ type HeartbeatAgentRunJSONRequestBody = AgentLeaseProof
 // RegisterLiveActivityJSONRequestBody defines body for RegisterLiveActivity for application/json ContentType.
 type RegisterLiveActivityJSONRequestBody = PushTokenInput
 
+// IssueAgentRunTokenJSONRequestBody defines body for IssueAgentRunToken for application/json ContentType.
+type IssueAgentRunTokenJSONRequestBody = AgentLeaseProof
+
 // ReportAgentRunUsageJSONRequestBody defines body for ReportAgentRunUsage for application/json ContentType.
 type ReportAgentRunUsageJSONRequestBody = AgentUsageInput
 
@@ -8151,6 +8165,9 @@ type ServerInterface interface {
 
 	// (POST /orgs/{org}/agent-runs/{agentRun}/requeue)
 	RequeueAgentRun(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID)
+
+	// (POST /orgs/{org}/agent-runs/{agentRun}/run-token)
+	IssueAgentRunToken(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID)
 
 	// (POST /orgs/{org}/agent-runs/{agentRun}/usage)
 	ReportAgentRunUsage(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID)
@@ -9142,6 +9159,11 @@ func (_ Unimplemented) GetAgentRunPipeline(w http.ResponseWriter, r *http.Reques
 
 // (POST /orgs/{org}/agent-runs/{agentRun}/requeue)
 func (_ Unimplemented) RequeueAgentRun(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /orgs/{org}/agent-runs/{agentRun}/run-token)
+func (_ Unimplemented) IssueAgentRunToken(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -12032,6 +12054,41 @@ func (siw *ServerInterfaceWrapper) RequeueAgentRun(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RequeueAgentRun(w, r, org, agentRun)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// IssueAgentRunToken operation middleware
+func (siw *ServerInterfaceWrapper) IssueAgentRunToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "agentRun" -------------
+	var agentRun AgentRunID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agentRun", chi.URLParam(r, "agentRun"), &agentRun, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agentRun", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IssueAgentRunToken(w, r, org, agentRun)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -23880,6 +23937,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/orgs/{org}/agent-runs/{agentRun}/heartbeat", wrapper.HeartbeatAgentRun)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/agent-runs/{agentRun}/run-token", wrapper.IssueAgentRunToken)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/agent-runs/{agentRun}/usage", wrapper.ReportAgentRunUsage)
 	})
 	r.Group(func(r chi.Router) {
@@ -26891,6 +26951,47 @@ type RequeueAgentRundefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RequeueAgentRundefaultApplicationProblemPlusJSONResponse) VisitRequeueAgentRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueAgentRunTokenRequestObject struct {
+	Org      Org        `json:"org"`
+	AgentRun AgentRunID `json:"agentRun"`
+	Body     *IssueAgentRunTokenJSONRequestBody
+}
+
+type IssueAgentRunTokenResponseObject interface {
+	VisitIssueAgentRunTokenResponse(w http.ResponseWriter) error
+}
+
+type IssueAgentRunToken201JSONResponse AgentRunToken
+
+func (response IssueAgentRunToken201JSONResponse) VisitIssueAgentRunTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueAgentRunTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response IssueAgentRunTokendefaultApplicationProblemPlusJSONResponse) VisitIssueAgentRunTokenResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -38156,6 +38257,9 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/agent-runs/{agentRun}/requeue)
 	RequeueAgentRun(ctx context.Context, request RequeueAgentRunRequestObject) (RequeueAgentRunResponseObject, error)
 
+	// (POST /orgs/{org}/agent-runs/{agentRun}/run-token)
+	IssueAgentRunToken(ctx context.Context, request IssueAgentRunTokenRequestObject) (IssueAgentRunTokenResponseObject, error)
+
 	// (POST /orgs/{org}/agent-runs/{agentRun}/usage)
 	ReportAgentRunUsage(ctx context.Context, request ReportAgentRunUsageRequestObject) (ReportAgentRunUsageResponseObject, error)
 
@@ -40580,6 +40684,40 @@ func (sh *strictHandler) RequeueAgentRun(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RequeueAgentRunResponseObject); ok {
 		if err := validResponse.VisitRequeueAgentRunResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// IssueAgentRunToken operation middleware
+func (sh *strictHandler) IssueAgentRunToken(w http.ResponseWriter, r *http.Request, org Org, agentRun AgentRunID) {
+	var request IssueAgentRunTokenRequestObject
+
+	request.Org = org
+	request.AgentRun = agentRun
+
+	var body IssueAgentRunTokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.IssueAgentRunToken(ctx, request.(IssueAgentRunTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "IssueAgentRunToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(IssueAgentRunTokenResponseObject); ok {
+		if err := validResponse.VisitIssueAgentRunTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

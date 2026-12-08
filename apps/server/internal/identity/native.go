@@ -233,12 +233,16 @@ func (s *Service) AuthenticateAPIToken(ctx context.Context, token string) (Princ
 	}
 	var p Principal
 	var lastUsed *time.Time
-	err := s.pool.QueryRow(ctx, `SELECT id, org_id, user_id, scopes, last_used_at FROM api_token_principal($1)`, HashSecret(token)).
-		Scan(&p.TokenID, &p.TokenOrg, &p.UserID, &p.Scopes, &lastUsed)
+	var runID, runProject *uuid.UUID
+	err := s.pool.QueryRow(ctx, `SELECT id, org_id, user_id, scopes, last_used_at, run_id, run_project, run_tools, plan_hash FROM api_token_principal($1)`, HashSecret(token)).
+		Scan(&p.TokenID, &p.TokenOrg, &p.UserID, &p.Scopes, &lastUsed, &runID, &runProject, &p.RunTools, &p.PlanHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Principal{}, ErrUnauthenticated
 	} else if err != nil {
 		return Principal{}, err
+	}
+	if runID != nil {
+		p.RunID, p.RunProject = *runID, *runProject
 	}
 	if now := s.now(); lastUsed == nil || now.Sub(*lastUsed) > touchGranularity {
 		_ = db.InOrgTx(ctx, s.pool, p.TokenOrg, func(tx pgx.Tx) error {

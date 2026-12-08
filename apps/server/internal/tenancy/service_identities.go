@@ -249,7 +249,7 @@ const tokenColumns = `id, name, prefix, scopes, expires_at, last_used_at, revoke
 func (s *Service) ListAPITokens(ctx context.Context, actor, org, owner uuid.UUID, service bool) ([]APIToken, error) {
 	out := []APIToken{}
 	err := s.inTokenOwner(ctx, actor, org, owner, service, false, func(q *tenantTx, _ *ServiceIdentity) error {
-		rows, err := q.tx.Query(ctx, `SELECT `+tokenColumns+` FROM api_tokens WHERE org_id = $1 AND user_id = $2 ORDER BY id DESC LIMIT 200`, org, owner)
+		rows, err := q.tx.Query(ctx, `SELECT `+tokenColumns+` FROM api_tokens WHERE org_id = $1 AND user_id = $2 AND run_id IS NULL ORDER BY id DESC LIMIT 200`, org, owner)
 		if err != nil {
 			return err
 		}

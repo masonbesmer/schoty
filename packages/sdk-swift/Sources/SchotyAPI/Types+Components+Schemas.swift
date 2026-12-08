@@ -13756,6 +13756,39 @@ extension Components {
                 case leaseSecret
             }
         }
+        /// - Remark: Generated from `#/components/schemas/AgentRunToken`.
+        public struct AgentRunToken: Codable, Hashable, Sendable {
+            /// Shown once.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AgentRunToken/token`.
+            public var token: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AgentRunToken/scopes`.
+            public var scopes: [Swift.String]
+            /// Schoty MCP tool names the token may call; "*" is every tool.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AgentRunToken/tools`.
+            public var tools: [Swift.String]
+            /// Creates a new `AgentRunToken`.
+            ///
+            /// - Parameters:
+            ///   - token: Shown once.
+            ///   - scopes:
+            ///   - tools: Schoty MCP tool names the token may call; "*" is every tool.
+            public init(
+                token: Swift.String,
+                scopes: [Swift.String],
+                tools: [Swift.String]
+            ) {
+                self.token = token
+                self.scopes = scopes
+                self.tools = tools
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+                case scopes
+                case tools
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/AgentHeartbeat`.
         public struct AgentHeartbeat: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AgentHeartbeat/state`.

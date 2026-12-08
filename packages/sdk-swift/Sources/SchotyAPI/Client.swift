@@ -8735,6 +8735,95 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Agent protocol (ADR 0078). Issues a token for the Schoty MCP endpoint bound to the current claim: it works only while this fence holds the run, only in the run's project and only for the Schoty MCP tools the run's approved plan grants (mcp__schoty__<tool>). Writes made with it are audited with the run and the plan's hash. 409 plan_not_approved until the run's latest plan approval is approved. The secret is shown once; the REST API refuses it.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/run-token`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/run-token/post(issueAgentRunToken)`.
+    public func issueAgentRunToken(_ input: Operations.IssueAgentRunToken.Input) async throws -> Operations.IssueAgentRunToken.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.IssueAgentRunToken.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/orgs/{}/agent-runs/{}/run-token",
+                    parameters: [
+                        input.path.org,
+                        input.path.agentRun
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 201:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.IssueAgentRunToken.Output.Created.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.AgentRunToken.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .created(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
     /// Agent protocol. Records usage once per usageId (a replay with the same numbers is a no-op, other numbers 409 usage_conflict). Unknown cost is stored as null. When an applicable budget is exceeded the run becomes cancel_requested, the breach is audited and the requester is notified.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/usage`.

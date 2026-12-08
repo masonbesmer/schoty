@@ -11,7 +11,7 @@ import (
 // A Plan is what a person approves before a pipeline's later stages act without asking
 // (ADR 0078): what the agent will do and which tools it may use without a prompt.
 type Plan struct {
-	Summary string  `json:"summary"`
+	Summary string   `json:"summary"`
 	Steps   []string `json:"steps"`
 	Grants  []Grant  `json:"grants"`
 }

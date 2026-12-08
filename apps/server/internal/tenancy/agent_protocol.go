@@ -42,6 +42,7 @@ var (
 	ErrStagesIncomplete = errors.New("agent: not every stage succeeded")
 	ErrStageNotRunning  = errors.New("agent: a question needs its stage running")
 	ErrPlanNotReady     = errors.New("agent: the plan stage has not succeeded")
+	ErrPlanNotApproved  = errors.New("agent: the run's plan is not approved")
 )
 
 // SeqGapError reports the sequence number the server expects next.

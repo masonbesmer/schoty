@@ -3,6 +3,8 @@
 package httpserver_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"schoty/internal/httpserver"
@@ -11,12 +13,13 @@ import (
 // ADR 0078: a plan stage, a person's approval of the plan as the gate of the stages that
 // need it, and out-of-plan permission requests.
 func TestAgentPlanApproval(t *testing.T) {
-	_, owner, org, _, _ := bootServer(t, httpserver.Deps{})
+	d, owner, org, _, _ := bootServer(t, httpserver.Deps{})
 	team := createTeamFixture(t, owner, org, "ops", "Operations")
 	ops := createProjectFixture(t, owner, org, team, "ops", "OPS", "Operations")
 	dev, devID := registerOrgMember(t, owner, org, "dev@example.com", "member")
 	grantFixture(t, owner, ops, "userId", devID, "contributor")
-	botID, bot := agentToken(t, owner, org, "Triager", []string{"agent"}, ops)
+	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
+	botID, bot := agentToken(t, owner, org, "Triager", []string{"agent"}, ops, eng)
 	profile, _ := issueRequest(t, owner, 201, "POST", org+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Triager",
 		"avatarColor": "#336699", "capabilities": []string{"ops"}, "startApproval": false}, "", "")
 
@@ -40,7 +43,8 @@ func TestAgentPlanApproval(t *testing.T) {
 	runPath := org + "/agent-runs/" + runID
 	asks := runPath + "/approval-requests"
 	plan := fieldObject{"summary": "Label stale issues", "steps": []string{"List issues", "Label the stale ones"},
-		"grants": []fieldObject{{"tool": "mcp__schoty__update_issue", "why": "add labels"}, {"tool": "Bash", "why": "everything"}}}
+		"grants": []fieldObject{{"tool": "mcp__schoty__update_issue", "why": "add labels"}, {"tool": "mcp__schoty__get_issue", "why": "read"},
+			{"tool": "Bash", "why": "everything"}}}
 	ask := func(kind, stageID string, payload fieldObject) fieldObject {
 		return l.with(fieldObject{"kind": kind, "stageId": stageID, "summary": "Approve the plan", "payload": payload})
 	}
@@ -62,9 +66,39 @@ func TestAgentPlanApproval(t *testing.T) {
 	if asked["kind"] != "plan" || asked["payload"].(map[string]any)["summary"] != "Label stale issues" {
 		t.Fatalf("plan approval: %v", asked)
 	}
+	if out, _ := issueRequest(t, bot, 409, "POST", runPath+"/run-token", l.with(fieldObject{}), "", ""); out["code"] != "plan_not_approved" {
+		t.Fatalf("run token before the plan is approved: %v", out)
+	}
 	issueRequest(t, dev, 200, "POST", org+"/approvals/"+asked["id"].(string)+"/approve", fieldObject{}, "", "")
 	issueRequest(t, bot, 200, "POST", runPath+"/heartbeat", l.with(fieldObject{}), "", "")
 	issueRequest(t, bot, 200, "POST", runPath+"/events", l.with(fieldObject{"seq": 3, "stageId": "act", "stageState": "running"}), "", "")
+
+	// Run token: the plan's Schoty tools, in the run's project, while the claim holds.
+	issueRequest(t, bot, 409, "POST", runPath+"/run-token", fieldObject{"fence": l.fence, "leaseSecret": "wrong"}, "", "")
+	tok, _ := issueRequest(t, bot, 201, "POST", runPath+"/run-token", l.with(fieldObject{}), "", "")
+	token := tok["token"].(string)
+	if tools := tok["tools"].([]any); len(tools) != 2 || tools[0] != "get_issue" || tools[1] != "update_issue" ||
+		!strings.Contains(fmt.Sprint(tok["scopes"]), "issues:write") {
+		t.Fatalf("run token grants: %v", tok)
+	}
+	runClient := &client{t: t, srv: owner.srv, bearer: token}
+	if out, _ := issueRequest(t, runClient, 403, "GET", org+"/issues/"+issue["id"].(string), nil, "", ""); out["code"] != "token_not_allowed" {
+		t.Fatalf("a run token on the REST API: %v", out)
+	}
+	other, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Elsewhere"}, "", "e1")
+	cs := mcpConnect(t, owner.srv, token)
+	got, _ := mcpCall(t, cs, "get_issue", map[string]any{"issue": issue["id"]}, false)
+	mcpCall(t, cs, "update_issue", map[string]any{"issue": issue["id"], "expectedVersion": got["version"], "title": "Tidy the backlog (triaged)"}, false)
+	if _, text := mcpCall(t, cs, "add_comment", map[string]any{"issue": issue["id"], "body": "x", "expectedVersion": 2}, true); !strings.Contains(text, "tool_not_granted") {
+		t.Fatalf("an ungranted Schoty write: %s", text)
+	}
+	if _, text := mcpCall(t, cs, "get_issue", map[string]any{"issue": other["id"]}, true); !strings.Contains(text, "not_found") {
+		t.Fatalf("an issue outside the run's project: %s", text)
+	}
+	if count(t, d, `SELECT count(*) FROM audit_events WHERE target_id = $1 AND details->>'agentRunId' = $2 AND length(details->>'planHash') = 64`,
+		issue["id"], runID) == 0 {
+		t.Fatal("the run token's write is audited with the run and the plan's hash")
+	}
 
 	// Out of plan: the agent asks to use a tool while its stage runs.
 	issueRequest(t, bot, 422, "POST", asks, ask("permission", "act", fieldObject{"tool": "Bash"}), "", "")
@@ -76,5 +110,11 @@ func TestAgentPlanApproval(t *testing.T) {
 	beat, _ := issueRequest(t, bot, 200, "POST", runPath+"/heartbeat", l.with(fieldObject{}), "", "")
 	if a, _ := beat["approval"].(map[string]any); beat["state"] != "running" || a["kind"] != "permission" || a["state"] != "rejected" {
 		t.Fatalf("a rejected permission denies the call and the stage goes on: %v", beat)
+	}
+
+	// Ending the claim ends the run token.
+	issueRequest(t, dev, 200, "POST", runPath+"/cancel", nil, "", "")
+	if resp := mcpPost(t, owner.srv, token, nil); resp.StatusCode != 401 {
+		t.Fatalf("run token after the run was canceled: %d", resp.StatusCode)
 	}
 }

@@ -180,6 +180,10 @@ type ApiToken struct {
 	RevokedAt  *time.Time
 	CreatedBy  uuid.UUID
 	CreatedAt  time.Time
+	RunID      *uuid.UUID
+	RunFence   *int64
+	RunTools   []string
+	PlanHash   []byte
 }
 
 type AuditEvent struct {
