@@ -1,6 +1,6 @@
 # ADR 0078 — Plan-approved autonomy for non-code stages
 
-- Status — Proposed
+- Status — Accepted (operator, 2026-12-08)
 - Date — 2026-12-08
 
 ## Context

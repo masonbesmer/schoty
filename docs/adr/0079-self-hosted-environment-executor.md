@@ -1,6 +1,6 @@
 # ADR 0079 — Running stages in a Claude Code self-hosted environment
 
-- Status — Proposed
+- Status — Accepted (operator, 2026-12-08)
 - Date — 2026-12-08
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR 0080 — Opt-in auto-merge of agent pull requests
 
-- Status — Proposed
+- Status — Accepted (operator, 2026-12-08)
 - Date — 2026-12-08
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR 0077 — Agent questions and answers
 
-- Status — Proposed
+- Status — Accepted (operator, 2026-12-08)
 - Date — 2026-12-07
 
 ## Context
