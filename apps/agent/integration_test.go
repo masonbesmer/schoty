@@ -127,9 +127,11 @@ func stage(approval bool) map[string]any {
 		"approval": approval, "retries": 0, "inputs": []any{}, "outputs": []any{}}
 }
 
-func publish(name string, approval bool) string {
+func publish(name string, approval bool) string { return publishStages(name, stage(approval)) }
+
+func publishStages(name string, stages ...any) string {
 	path := "/orgs/" + env.org + "/projects/" + env.projectID + "/pipelines"
-	p, _ := call(env.owner, "POST", path, map[string]any{"name": name, "draft": map[string]any{"schemaVersion": 1, "stages": []any{stage(approval)}}}, 201)
+	p, _ := call(env.owner, "POST", path, map[string]any{"name": name, "draft": map[string]any{"schemaVersion": 1, "stages": stages}}, 201)
 	call(env.owner, "POST", path+"/"+p["id"].(string)+"/publish", nil, 200, "If-Match", fmt.Sprintf(`"%v"`, p["version"]))
 	return p["id"].(string)
 }
@@ -517,12 +519,14 @@ printf 'gitdir: %s\n' "$OUT/evil.git" > .git
 }
 
 // pendingQuestion waits for the run's question approval.
-func (j *journey) pendingQuestion() map[string]any {
+func (j *journey) pendingQuestion() map[string]any { return j.pending("question") }
+
+func (j *journey) pending(kind string) map[string]any {
 	var q map[string]any
-	eventually(j.t, 60*time.Second, "the question", func() bool {
+	eventually(j.t, 60*time.Second, "a pending "+kind, func() bool {
 		list, _ := call(env.owner, "GET", "/orgs/"+env.org+"/approvals?state=pending", nil, 200)
 		for _, a := range list["items"].([]any) {
-			if a := a.(map[string]any); a["runId"] == j.run && a["kind"] == "question" {
+			if a := a.(map[string]any); a["runId"] == j.run && a["kind"] == kind {
 				q = a
 			}
 		}
@@ -615,4 +619,132 @@ ln -s "$OUT/agent-token" .schoty/question.md
 			t.Fatalf("a question was asked: %v", a)
 		}
 	}
+}
+
+// mcpInitialize opens an MCP session with token and returns the HTTP status.
+func mcpInitialize(t *testing.T, url, token string) int {
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`
+	req, _ := http.NewRequest("POST", url, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := env.owner.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	return res.StatusCode
+}
+
+// ADR 0078: a read-only plan stage writes a plan, a person approves it, and the stage
+// without a repository runs with the grants inside the operator's ceiling and a run token
+// for the Schoty MCP server that ends with the run.
+func TestPlanApprovedAutonomousStage(t *testing.T) {
+	none := func(id string, needs []string, approval, plan bool) map[string]any {
+		s := map[string]any{"id": id, "name": id, "capability": "coding", "needs": needs, "timeoutSeconds": 600,
+			"approval": approval, "retries": 0, "inputs": []any{}, "outputs": []any{}, "workspace": "none"}
+		if plan {
+			s["plan"] = true
+		}
+		return s
+	}
+	pipeline := publishStages("Triage", none("plan", []string{}, false, true), none("act", []string{"plan"}, true, false))
+	j := newJourney(t, "Tidy the backlog", pipeline, `mode=$1
+if [ "$mode" = plan ]; then
+  shift 2
+  printf '%s\n' "$@" > "$OUT/plan-allowed.txt"
+  mkdir -p .schoty
+  cat > .schoty/plan.json <<'PLAN'
+{"summary": "Label stale issues", "steps": ["Find stale issues", "Label them"],
+ "grants": [{"tool": "mcp__schoty__update_issue", "why": "label"}, {"tool": "Bash", "pattern": "gh issue list:*", "why": "list"},
+            {"tool": "WebFetch", "why": "docs"}]}
+PLAN
+  exit 0
+fi
+if [ "$mode" = act ]; then
+  printf '%s' "$2" > "$OUT/mcp-path.txt"
+  prompt=$3
+  shift 3
+  printf '%s\n' "$@" > "$OUT/act-allowed.txt"
+  pwd > "$OUT/act-pwd.txt"
+  case "$prompt" in
+    *"Answer 1: Yes"*) printf '%s' "$prompt" > "$OUT/act-prompt.txt" ;;
+    *) mkdir -p .schoty; echo 'Label the old ones too?' > .schoty/question.md ;;
+  esac
+  exit 0
+fi
+exit 3
+`, func(cfg map[string]any) {
+		script := cfg["harness"].([]string)[0]
+		cfg["planHarness"] = []string{script, "plan", "{prompt}", "{allowed}"}
+		cfg["autonomousHarness"] = []string{script, "act", "{mcpConfig}", "{prompt}", "{allowed}"}
+		cfg["autonomy"] = map[string]any{"allow": []string{"mcp__schoty", "Bash(gh issue:*)"}}
+		delete(cfg, "repositories") // no stage needs one
+	})
+	pulls := len(env.gh.pulls)
+	j.start()
+	plan := j.pending("plan")
+	if p := plan["payload"].(map[string]any); plan["stageId"] != "act" || p["summary"] != "Label stale issues" || len(p["grants"].([]any)) != 3 {
+		t.Fatalf("plan approval: %v", plan)
+	}
+	call(env.owner, "POST", "/orgs/"+env.org+"/approvals/"+plan["id"].(string)+"/approve", map[string]any{}, 200)
+
+	// While the act stage waits for an answer, its run token is live.
+	q := j.pending("question")
+	raw, _ := os.ReadFile(filepath.Join(j.dir, "mcp-path.txt"))
+	mcpPath, pwdRaw := string(raw), must2(os.ReadFile(filepath.Join(j.dir, "act-pwd.txt")))
+	scratch := strings.TrimSpace(string(pwdRaw))
+	info, err := os.Stat(mcpPath)
+	if err != nil || info.Mode().Perm() != 0o600 || strings.HasPrefix(mcpPath, scratch) {
+		t.Fatalf("MCP config %q (scratch %q): %v %v", mcpPath, scratch, info, err)
+	}
+	var mcpCfg struct {
+		MCPServers map[string]struct {
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+	}
+	must(json.Unmarshal(must2(os.ReadFile(mcpPath)), &mcpCfg))
+	server := mcpCfg.MCPServers["schoty"]
+	token := strings.TrimPrefix(server.Headers["Authorization"], "Bearer ")
+	if server.URL != env.base+"/mcp" || token == "" || mcpInitialize(t, server.URL, token) != 200 {
+		t.Fatalf("run token MCP server: %+v", server)
+	}
+	call(env.owner, "POST", "/orgs/"+env.org+"/approvals/"+q["id"].(string)+"/approve", map[string]any{"answer": "Yes"}, 200)
+	j.wait(120 * time.Second)
+
+	if run := j.runState(); run["state"] != "succeeded" || len(env.gh.pulls) != pulls {
+		t.Fatalf("run: %v", run)
+	}
+	planAllowed, actAllowed := string(must2(os.ReadFile(filepath.Join(j.dir, "plan-allowed.txt")))), string(must2(os.ReadFile(filepath.Join(j.dir, "act-allowed.txt"))))
+	if !strings.Contains(planAllowed, "Edit(./.schoty/plan.json)\n") || strings.Contains(planAllowed, "mcp__schoty__update_issue") {
+		t.Fatalf("plan stage allow list: %s", planAllowed)
+	}
+	if actAllowed != "mcp__schoty__update_issue\nBash(gh issue list:*)\nEdit(./.schoty/question.md)\nWrite(./.schoty/question.md)\n" {
+		t.Fatalf("act stage allow list: %q", actAllowed)
+	}
+	if prompt := string(must2(os.ReadFile(filepath.Join(j.dir, "act-prompt.txt")))); !strings.Contains(prompt, "Plan: Label stale issues") || !strings.Contains(prompt, "2. Label them") {
+		t.Fatalf("act prompt: %s", prompt)
+	}
+	dropped := false
+	for _, e := range j.events() {
+		dropped = dropped || strings.Contains(fmt.Sprint(e["message"]), "grant WebFetch is outside the operator's ceiling")
+	}
+	if !dropped {
+		t.Fatal("the dropped grant is reported")
+	}
+	if _, err := os.Stat(mcpPath); !os.IsNotExist(err) {
+		t.Fatalf("MCP config left behind: %v", err)
+	}
+	if _, err := os.Stat(scratch); !os.IsNotExist(err) {
+		t.Fatalf("scratch directory left behind: %v", err)
+	}
+	if status := mcpInitialize(t, server.URL, token); status != 401 {
+		t.Fatalf("run token after the run: %d", status)
+	}
+}
+
+func must2[T any](v T, err error) T {
+	must(err)
+	return v
 }

@@ -46,6 +46,8 @@ type stageDef struct {
 	TimeoutSeconds int      `json:"timeoutSeconds"`
 	Approval       bool     `json:"approval"`
 	Retries        int      `json:"retries"`
+	Workspace      string   `json:"workspace"` // "none": no repository (ADR 0078)
+	Plan           bool     `json:"plan"`
 }
 
 type issueInput struct {

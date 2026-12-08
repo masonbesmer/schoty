@@ -26,51 +26,66 @@ const (
 
 var errQuestionFile = errors.New("the question file is not a regular file of at most 8 KiB of UTF-8 text")
 
-// takeQuestion reads and removes the harness's question, "" when there is none. The file
-// is written by the harness, so nothing in its path may be a symbolic link and it must be
-// a small regular file; it is removed so it never reaches a commit.
+// takeQuestion reads and removes the harness's question, "" when there is none.
 func takeQuestion(dir string) (string, error) {
+	b, err := takeFile(dir, questionFile, questionLimit)
+	if errors.Is(err, errFileSize) {
+		err = errQuestionFile
+	}
+	if err != nil || b == nil {
+		return "", err
+	}
+	q := strings.TrimSpace(string(b))
+	if !utf8.Valid(b) || strings.ContainsRune(q, 0) || q == "" {
+		return "", errQuestionFile
+	}
+	return q, nil
+}
+
+var errFileSize = errors.New("not a regular file within the size limit")
+
+// takeFile reads and removes a file the harness wrote in .schoty/ (nil when there is none).
+// The harness controls the directory, so nothing in the path may be a symbolic link and it
+// must be a regular file of at most limit bytes; it is removed so it never reaches a commit,
+// with .schoty/ when that leaves it empty.
+func takeFile(dir, name string, limit int64) ([]byte, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer root.Close()
 	di, err := root.Lstat(questionDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
+		return nil, nil
 	} else if err != nil {
-		return "", err
+		return nil, err
 	}
-	fi, err := root.Lstat(questionFile)
+	fi, err := root.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
+		return nil, nil
 	} else if err != nil {
-		return "", err
+		return nil, err
 	}
-	if !di.IsDir() || !fi.Mode().IsRegular() || fi.Size() > questionLimit {
-		return "", errQuestionFile
+	if !di.IsDir() || !fi.Mode().IsRegular() || fi.Size() > limit {
+		return nil, errFileSize
 	}
-	f, err := root.OpenFile(questionFile, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		return "", errQuestionFile
+		return nil, errFileSize
 	}
-	b, err := io.ReadAll(io.LimitReader(f, questionLimit+1))
+	b, err := io.ReadAll(io.LimitReader(f, limit+1))
 	f.Close()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if err := root.Remove(questionFile); err != nil {
-		return "", err
+	if err := root.Remove(name); err != nil {
+		return nil, err
 	}
 	_ = root.Remove(questionDir) // only when empty
-	q := strings.TrimSpace(string(b))
-	if len(b) > questionLimit || !utf8.Valid(b) || strings.ContainsRune(q, 0) {
-		return "", errQuestionFile
+	if int64(len(b)) > limit {
+		return nil, errFileSize
 	}
-	if q == "" {
-		return "", errQuestionFile
-	}
-	return q, nil
+	return b, nil
 }
 
 // questionSummary is the question's first line, bounded for the approval's summary.

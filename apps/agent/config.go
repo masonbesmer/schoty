@@ -23,6 +23,17 @@ var defaultHarness = []string{"claude", "-p", "{prompt}", "--permission-mode", "
 // defaultResumeHarness continues a Claude Code session with a person's answer (ADR 0077).
 var defaultResumeHarness = []string{"claude", "-p", "{prompt}", "--resume", "{session}", "--permission-mode", "acceptEdits", "--output-format", "json"}
 
+// defaultPlanHarness runs a plan stage (ADR 0078) in the default permission mode, where a
+// tool outside {allowed} is refused without a prompt.
+var defaultPlanHarness = []string{"claude", "-p", "{prompt}", "{resume}", "--allowedTools", "{allowed}", "--output-format", "json"}
+
+// defaultAutonomousHarness runs a stage without a repository after an approved plan, with
+// the plan's grants as {allowed} and the run's Schoty MCP server in {mcpConfig}.
+var defaultAutonomousHarness = []string{"claude", "-p", "{prompt}", "{resume}", "--allowedTools", "{allowed}", "--mcp-config", "{mcpConfig}", "--output-format", "json"}
+
+// Files a plan or autonomous stage may write in its working directory.
+var harnessFileRules = []string{"Edit(./" + questionFile + ")", "Write(./" + questionFile + ")"}
+
 // Config is the adapter's JSON configuration file. Secrets are only read from files.
 type Config struct {
 	Server              string       `json:"server"`
@@ -34,6 +45,9 @@ type Config struct {
 	MaxConcurrentRuns   int          `json:"maxConcurrentRuns,omitempty"`
 	Harness             []string     `json:"harness,omitempty"`
 	ResumeHarness       []string     `json:"resumeHarness,omitempty"`
+	PlanHarness         []string     `json:"planHarness,omitempty"`
+	AutonomousHarness   []string     `json:"autonomousHarness,omitempty"`
+	Autonomy            Autonomy     `json:"autonomy,omitzero"`
 	MaxQuestions        int          `json:"maxQuestions,omitempty"`
 	BranchTemplate      string       `json:"branchTemplate,omitempty"`
 	CommitEmail         string       `json:"commitEmail,omitempty"`
@@ -42,6 +56,15 @@ type Config struct {
 
 	token string
 	http  *http.Client
+}
+
+// Autonomy bounds plan-approved stages (ADR 0078). Allow is the ceiling, in Claude Code
+// permission-rule syntax, on what any plan may grant; PlanTools are the read-only tools
+// the plan stage may use besides WebSearch and WebFetch (e.g. read-only MCP tools).
+type Autonomy struct {
+	Allow     []string `json:"allow,omitempty"`
+	PlanTools []string `json:"planTools,omitempty"`
+	OutOfPlan string   `json:"outOfPlan,omitempty"`
 }
 
 // RepoConfig maps a Schoty repository (fullName from the run's pipeline snapshot: one the
@@ -121,9 +144,28 @@ func loadConfig(path string) (*Config, error) {
 		bad("pollIntervalSeconds/maxConcurrentRuns", errors.New("must be positive"))
 	}
 	if len(c.Harness) == 0 {
+		// The other harnesses run the same way only when this one is the default: a custom
+		// or containerized harness needs its own.
 		c.Harness = defaultHarness
 		if len(c.ResumeHarness) == 0 {
 			c.ResumeHarness = defaultResumeHarness
+		}
+		if len(c.PlanHarness) == 0 {
+			c.PlanHarness = defaultPlanHarness
+		}
+		if len(c.AutonomousHarness) == 0 {
+			c.AutonomousHarness = defaultAutonomousHarness
+		}
+	}
+	if c.Autonomy.OutOfPlan == "" {
+		c.Autonomy.OutOfPlan = "deny"
+	}
+	if c.Autonomy.OutOfPlan != "deny" {
+		bad("autonomy.outOfPlan", errors.New(`must be "deny"`))
+	}
+	for _, r := range append(c.Autonomy.Allow, c.Autonomy.PlanTools...) {
+		if strings.TrimSpace(r) == "" || strings.ContainsAny(r, "\x00\n") || strings.HasPrefix(r, "-") {
+			bad("autonomy", fmt.Errorf("invalid permission rule %q", r))
 		}
 	}
 	if c.MaxQuestions == 0 {
@@ -143,9 +185,6 @@ func loadConfig(path string) (*Config, error) {
 	}
 	if c.WorkDir == "" {
 		c.WorkDir = filepath.Join(os.TempDir(), "schoty-agent")
-	}
-	if len(c.Repositories) == 0 {
-		bad("repositories", errors.New("at least one is required"))
 	}
 	for i := range c.Repositories {
 		r := &c.Repositories[i]
