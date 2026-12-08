@@ -1,7 +1,7 @@
 import Synchronization
 import XCTest
 
-/// Cross-client live updates against a disposable Schoty server (`make test-ios-product`):
+/// Cross-client live updates against a disposable Schoty server (`task test-ios-product`):
 /// a second, invited user edits an issue the app has open, both see each other's
 /// presence, an unsaved local edit survives a remote save and is saved over only after
 /// review, and revoking the app's session from the web ends it through the stream.
@@ -11,7 +11,7 @@ final class RealtimeUITests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 

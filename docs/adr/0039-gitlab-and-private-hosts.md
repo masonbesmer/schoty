@@ -19,6 +19,6 @@ docs/08 and docs/10 (v0.3) call for a GitLab adapter implementing the same provi
 
 ## Consequences
 
-- GitLab is tested against a fake GitLab served over TLS from a private CA on a loopback address allowed by the test's host list (`TestGitLabIntegration`), plus unit tests of the client and webhook parsing. No live GitLab instance was available to this build; `make test-gitlab-live` is not implemented, and B01 records that gap.
+- GitLab is tested against a fake GitLab served over TLS from a private CA on a loopback address allowed by the test's host list (`TestGitLabIntegration`), plus unit tests of the client and webhook parsing. No live GitLab instance was available to this build; `task test-gitlab-live` is not implemented, and B01 records that gap.
 - Group webhooks (GitLab Premium) send the same events and work unchanged.
 - The UI and docs say "Git" where they said "GitHub".

@@ -142,5 +142,5 @@ Delivery is at least once, so deduplicate by `Schoty-Webhook-Id`. `ReplayGuard` 
 
 `examples/plugin-hello` serves its manifest at `/manifest.json` and verifies webhooks. It refuses unsigned, mis-signed, stale and replayed deliveries with 401, answers 503 to a delivery that is still being handled and 400 to a signed body that is not an event, and on `issue.created` comments "Hello from plugin-hello" through the API. It is configured through environment variables, listed at the top of `src/main.ts`; secrets come from `*_FILE` paths or variables and are never logged.
 
-- `make test-unit` runs this package's unit tests: the shared manifest, configuration and signature fixtures, the replay guard and the client.
-- `make test-plugin` starts a disposable server stack, installs the example through the real review and install API behind a throwaway CA, and checks the comment. It also checks that unsigned, mis-signed, stale and replayed webhooks get 401, a signed malformed body gets 400, and that the token gets 401 after uninstall.
+- `task test-unit` runs this package's unit tests: the shared manifest, configuration and signature fixtures, the replay guard and the client.
+- `task test-plugin` starts a disposable server stack, installs the example through the real review and install API behind a throwaway CA, and checks the comment. It also checks that unsigned, mis-signed, stale and replayed webhooks get 401, a signed malformed body gets 400, and that the token gets 401 after uninstall.

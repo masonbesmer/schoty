@@ -11,7 +11,7 @@ ADR 0000 fixes the stack; versions and identity were open. Installed toolchain r
 - **TypeScript 5.9.3, not 7.0.2.** typescript-eslint 8.74 peer range is `<6.1.0` and openapi-typescript 7.13 requires `^5.x`. Revisit when both support TS 7.
 - Swift tools 6.2 (needed for `.iOS(.v26)`); swift-openapi-generator 1.14.4 in a separate `Generator` package so app builds never resolve it; runtime 1.13.4, urlsession 1.4.0, http-types 1.8.0 pinned `exact`.
 - GitHub Actions pinned by commit SHA.
-- Makefile targets that are not implemented yet exit 1 with the owning task ID; they are never stubbed to succeed.
+- Developer targets (a Makefile until v1.2; `Taskfile.yml` since ADR 0076) that are not implemented yet exit 1 with the owning task ID; they are never stubbed to succeed.
 
 ## Consequences
 Upgrades are explicit diffs to these pins. TS 7 benefits deferred.

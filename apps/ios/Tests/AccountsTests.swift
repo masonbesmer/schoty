@@ -267,11 +267,11 @@ extension DeviceStateTests {
     #expect(try store.profiles().count == 2)
 }
 
-/// Live tests against disposable Schoty servers started by `make test-ios-product`.
+/// Live tests against disposable Schoty servers started by `task test-ios-product`.
 final class ProductSessionTests: XCTestCase {
     private func configured(_ name: String) throws -> URL {
         let address = ProcessInfo.processInfo.environment[name] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start disposable Schoty instances.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start disposable Schoty instances.")
         return try normalizeServerURL(address)
     }
 

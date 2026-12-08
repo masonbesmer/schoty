@@ -1,13 +1,13 @@
 import XCTest
 
-/// v0.2 native journeys (docs/14-v0.2.md) against a disposable server (`make test-ios-product`).
+/// v0.2 native journeys (docs/14-v0.2.md) against a disposable server (`task test-ios-product`).
 final class V02UITests: XCTestCase {
     private var server: Server!
 
     override func setUp() async throws {
         continueAfterFailure = false
         let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 

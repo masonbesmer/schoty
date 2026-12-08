@@ -4,17 +4,17 @@ What Schoty keeps working across versions, and what it does not. Written for v0.
 
 ## Server upgrades
 
-- **Supported paths.** Any release upgrades directly to any later release, including to v1.2.0: v0.1.0 as renamed on `main` (`3d15abf`), the v0.2 release state (`852bc16`; v0.2 was never tagged), v0.3.0 … v0.9.0, v1.0.0, v1.0.1, v1.1.0, and on. `make test-upgrade-matrix` checks every one of them against the current tree. Installs built from the Atlas-named `v0.1.0` tag run `schoty admin migrate-atlas` once first (INSTALL, "Upgrades").
+- **Supported paths.** Any release upgrades directly to any later release, including to v1.2.0: v0.1.0 as renamed on `main` (`3d15abf`), the v0.2 release state (`852bc16`; v0.2 was never tagged), v0.3.0 … v0.9.0, v1.0.0, v1.0.1, v1.1.0, and on. `task test-upgrade-matrix` checks every one of them against the current tree. Installs built from the Atlas-named `v0.1.0` tag run `schoty admin migrate-atlas` once first (INSTALL, "Upgrades").
 - **Compose layout from v1.0.** Migrations run in a one-shot `migrate` service and backups in a `backup` service; the `app` service no longer holds the owner role (ADR 0069). An install on the single-`app` layout of v0.9 or earlier moves to it with the usual `docker compose up -d` after updating the checkout; owner-role commands then run in `migrate` (`migrate`, `admin migrate-atlas`) or `backup` (`admin upgrade check`, `admin backup`) instead of `app`. A `compose.override.yaml` that gave `app` the S3 secret, other backup settings or the owner role moves them to `backup` (and database connection settings to `migrate`, `app` and `backup`) before the upgrade (INSTALL, "Upgrades").
 - **Refused jumps.** The server refuses to start, changing nothing, on a schema newer than itself, applied migrations it does not know, a gap in applied migrations, a schema older than v0.1.0, or an Atlas-named database. The message names the cause and the next step. `schoty admin upgrade check` reports the same before an upgrade.
-- **No downgrades.** Migrations only move forward; an older image refuses an upgraded database. Roll back by restoring the pre-upgrade backup onto a clean installation of the older version (`make test-rollback` exercises this).
+- **No downgrades.** Migrations only move forward; an older image refuses an upgraded database. Roll back by restoring the pre-upgrade backup onto a clean installation of the older version (`task test-rollback` exercises this).
 - **Migrations that rewrite tables.** A release report names migrations that rewrite large tables or hold long locks (for example v0.8's `00049` on `issues`), so operators can plan the maintenance window.
 
 ## Backups and exports
 
 - **Backups** restore into the same or any newer version: restore loads the archive's schema and then applies the newer migrations. They do not restore into an older version. Archives made by the Atlas build restore only with the Atlas image.
 - **Organization archives** (`format=archive`, ADR 0038) import only into a server at the same schema version; the response says which version the archive needs. Markdown and CSV exports are for people and other tools, not for import into Schoty (CSV import maps columns explicitly, ADR 0058).
-- **Architectures.** Images exist for `linux/amd64` and `linux/arm64`; a backup made on one restores on the other (`make test-restore-cross-arch`).
+- **Architectures.** Images exist for `linux/amd64` and `linux/arm64`; a backup made on one restores on the other (`task test-restore-cross-arch`).
 
 ## HTTP API
 

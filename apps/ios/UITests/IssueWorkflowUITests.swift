@@ -2,7 +2,7 @@ import CryptoKit
 import XCTest
 
 /// Daily issue work in the real app against a disposable Schoty server
-/// (`make test-ios-product`). The runner signs in through the product consent API
+/// (`task test-ios-product`). The runner signs in through the product consent API
 /// and hands the app a one-time code; the app performs the real PKCE exchange.
 final class IssueWorkflowUITests: XCTestCase {
     private var server: Server!
@@ -10,7 +10,7 @@ final class IssueWorkflowUITests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 

@@ -66,7 +66,7 @@ Review notes (fill in the bracketed values):
 
 ## Screenshots
 
-Taken on simulators against a disposable local server seeded with a fictional demo organization: `make app-store-screenshots` (V10-5; `docs/evidence/v1.0/app-store/README.md`). Per Apple's screenshot specifications (checked 2026-12-05): PNG or JPEG without alpha, 1–10 per size, portrait. Attach the PNGs of `docs/evidence/v1.0/app-store/6.3/` and `6.9/` in App Store Connect (five each: My work, board, issue, approvals, inbox).
+Taken on simulators against a disposable local server seeded with a fictional demo organization: `task app-store-screenshots` (V10-5; `docs/evidence/v1.0/app-store/README.md`). Per Apple's screenshot specifications (checked 2026-12-05): PNG or JPEG without alpha, 1–10 per size, portrait. Attach the PNGs of `docs/evidence/v1.0/app-store/6.3/` and `6.9/` in App Store Connect (five each: My work, board, issue, approvals, inbox).
 
 | Size group | Pixels (portrait) | Simulator | Required |
 |---|---|---|---|

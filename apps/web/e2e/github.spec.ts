@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { login, requiredEnv } from "./helpers.ts";
 
-// Opt-in (make test-e2e-github): real GitHub, fine-grained read-only token for the
+// Opt-in (task test-e2e-github): real GitHub, fine-grained read-only token for the
 // fixture repository, whose pull request #1 has a successful commit status.
 const tokenFile = requiredEnv("SCHOTY_E2E_GITHUB_TOKEN_FILE");
 const repo = requiredEnv("SCHOTY_E2E_GITHUB_REPO");

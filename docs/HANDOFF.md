@@ -17,12 +17,12 @@ You are picking up the Schoty build as lead implementation agent. This file tell
 
 | Area | State | Evidence |
 |---|---|---|
-| OpenAPI → Go/TS/Swift clients | Includes scoped discovery, issue listing, and saved views | ADRs 0002 and 0019, `make test-contract` |
+| OpenAPI → Go/TS/Swift clients | Includes scoped discovery, issue listing, and saved views | ADRs 0002 and 0019, `task test-contract` |
 | iOS project, Duo layout | Done on simulator **and physical Duo** (closed/partial/open, draft kept) | ADR 0003, `docs/evidence/p0-4*` |
 | Rich-text editor + WKWebView bridge | Done (lossless round trip on device) | ADR 0005 |
 | Tenancy (composite FKs + RLS), River outbox, rank keys | Done | ADR 0004 |
 | LAN TLS + passkey + native PKCE on hardware | Product password and passkey sign-in passed on the physical Duo | `docs/evidence/g1/` |
-| Server/Compose/metrics/readiness | Done, `make compose-smoke` PASS | STATUS P1-1 |
+| Server/Compose/metrics/readiness | Done, `task compose-smoke` PASS | STATUS P1-1 |
 | Identity API (setup, passwords, invites, reset, sessions, TOTP, passkeys, native code flow, OIDC) | Done at API level | ADR 0008, STATUS P1-2 |
 | Org access foundation | Membership schema and scoped discovery, organization API, policy matrix, first workspace/team/private project at setup | ADR 0009, STATUS P1-3A |
 | Organization membership and invitations | Scoped issuance, listing, revocation, same-account redemption, versioned role changes, removal, and last-owner protection | ADR 0010, STATUS P1-3B |
@@ -34,20 +34,20 @@ You are picking up the Schoty build as lead implementation agent. This file tell
 | Web UX and accessibility | Themes, resizable panes, mobile menu, command palette, axe WCAG AA checks, keyboard and 200% text tests | ADR 0024, STATUS P3-5 |
 | Real-time events and presence | WebSocket `/api/v1/events`, sealed resume cursors, access-change resync, revocation, issue presence, web and iOS stream clients | ADRs 0023 and 0028, STATUS P3-4/P4-4 |
 | Board columns, ranks, and moves | Status columns per view, multi-project mappings with defaults, per-column ranks, atomic transition and rank moves, publication remapping | ADR 0020, STATUS P3-1 |
-| Backup and restore | Daily River job and `schoty admin backup create/list/verify/restore`, local or S3 target, optional age encryption, retention, offline clean-installation restore | ADR 0029, STATUS P5-3, `make test-restore` |
+| Backup and restore | Daily River job and `schoty admin backup create/list/verify/restore`, local or S3 target, optional age encryption, retention, offline clean-installation restore | ADR 0029, STATUS P5-3, `task test-restore` |
 
 ## 3. Verify the checkpoint (run before changing anything)
 Prereqs are in `docs/STATUS.md` P0-1 (Go 1.27.4, Node 26 + pnpm 11.10.0, Docker Desktop running, Xcode 27.2, XcodeGen). Start Docker Desktop first if `docker info` fails.
 
 ```sh
-make bootstrap                 # pnpm install --frozen-lockfile, go mod download
-make check-generated           # regenerates Go/sqlc/TS/Swift/editor bundle; must leave no diff
-make lint test-unit test-contract
-make test-integration          # real PostgreSQL 18 in disposable compose project "schoty-test"
-make compose-smoke             # fresh install of the 2 services, ~2–4 min
-make test-ios                  # optional, macOS: regen-diff + device/sim build + tests on "iPhone Duo" simulator
+task bootstrap                 # pnpm install --frozen-lockfile, go mod download
+task check-generated           # regenerates Go/sqlc/TS/Swift/editor bundle; must leave no diff
+task lint test-unit test-contract
+task test-integration          # real PostgreSQL 18 in disposable compose project "schoty-test"
+task compose-smoke             # fresh install of the 2 services, ~2–4 min
+task test-ios                  # optional, macOS: regen-diff + device/sim build + tests on "iPhone Duo" simulator
 ```
-See the STATUS G1 review for the latest results. `make test-e2e` runs browser auth. `make test-ios-product` adds a product-server simulator test. `make test-restore` runs the clean-installation backup and restore drill on two disposable Compose projects (~2 min).
+See the STATUS G1 review for the latest results. `task test-e2e` runs browser auth. `task test-ios-product` adds a product-server simulator test. `task test-restore` runs the clean-installation backup and restore drill on two disposable Compose projects (~2 min).
 
 ## 4. Code map
 ```
@@ -59,7 +59,7 @@ apps/server/
   internal/db/migrations/            goose SQL, embedded (deviation from docs/01 layout, ADR 0004)
   internal/db/queries/*.sql          sqlc input → internal/db/sqlcdb (GENERATED)
   internal/db/db.go                  Migrate, Connect, InOrgTx (RLS scope), SetAppRolePassword
-  internal/db/dbtest/                per-test fresh DB (needs SCHOTY_TEST_DATABASE_URL; make target sets it)
+  internal/db/dbtest/                per-test fresh DB (needs SCHOTY_TEST_DATABASE_URL; task sets it)
   internal/httpserver/               router, middleware (request id, log, recover, CSRF/Origin, auth), handlers
   internal/identity/                 all account/session/MFA/passkey/native/OIDC logic + audit
   internal/access/                   pure organization and project permission decisions
@@ -81,13 +81,13 @@ deploy/                              Dockerfile, compose.test.yaml, init-secrets
 ```
 
 ## 5. How to add a feature here (conventions that tests and reviews rely on)
-1. **Contract first**: edit `openapi.yaml` (follow ADR 0002: nullable PATCH fields use wrapper objects; header values with quotes need the Swift middleware), then `make generate`. Never hand-edit generated files.
+1. **Contract first**: edit `openapi.yaml` (follow ADR 0002: nullable PATCH fields use wrapper objects; header values with quotes need the Swift middleware), then `task generate`. Never hand-edit generated files.
 2. **Schema**: add a *new* migration `0000N_name.sql` (goose `-- +goose Up/Down`). **Never edit a committed migration** (00003 exists because of this rule). Tenant tables: `org_id` + composite `(org_id, id)` FKs + `ENABLE/FORCE ROW LEVEL SECURITY` + `tenant_isolation` policy + grants to `schoty_app` — copy the DO-block pattern from 00001.
-3. **Queries**: write SQL in `internal/db/queries/*.sql`, run `go tool sqlc generate` (or `make generate-sqlc`). Tenant reads/writes go through `db.InOrgTx(ctx, pool, orgID, fn)`; never query tenant tables outside it.
+3. **Queries**: write SQL in `internal/db/queries/*.sql`, run `go tool sqlc generate` (or `task generate-sqlc`). Tenant reads/writes go through `db.InOrgTx(ctx, pool, orgID, fn)`; never query tenant tables outside it.
 4. **Service**: domain logic in a service package with explicit transactions (`s.tx`), audit in the same transaction, safe sentinel errors (`ErrNotFound`, `ErrForbidden`, ...).
 5. **Handler**: implement the generated strict method in `internal/httpserver`; use `h.signedIn(ctx)` (refuses MFA-pending), map errors to problem+json via a `*Problem` helper (`identityProblem`, `mfaProblem`, `passkeyProblem` show the pattern). Return 404 for inaccessible objects, 403 only for known-scope denials (docs/03).
 6. **Tests**: `//go:build integration` + `dbtest.New(t)` for anything touching the DB; include negative/authz cases; for concurrency use `sync.WaitGroup.Go`. HTTP tests use the `client` helper in `internal/httpserver/auth_integration_test.go` (send `sameOrigin` header on unsafe methods).
-7. **Gates before every commit**: `make check-generated lint test-unit test-contract test-integration` (+ `test-ios` if Swift/editor touched). Update `docs/STATUS.md` with commands and outcomes; ADR when security/schema/contract decisions change. Commit messages end with the attribution line used in history.
+7. **Gates before every commit**: `task check-generated lint test-unit test-contract test-integration` (+ `test-ios` if Swift/editor touched). Update `docs/STATUS.md` with commands and outcomes; ADR when security/schema/contract decisions change. Commit messages end with the attribution line used in history.
 
 Security invariants already relied on (keep them true):
 - Unsafe `/api` requests without a Bearer token must carry the exact instance Origin (`authenticate` middleware). New CSRF exemptions go in `csrfExempt` with a justification.
@@ -141,13 +141,13 @@ Themes (system/light/dark, stored per device), rem-based type at the browser's t
 Open web gaps (track them, do not drop): pixel-diff visual regression baselines, assignee and label pickers, person-field picker (needs a scoped user lookup), organization role refresh without reload, LAN event latency measurement (M20). Native: no UI test drives the photo/file pickers or `IssueAPI.attach`; comment authors show as You/Member; `AccountsTests.revokedSessionClearsContentAndOnlyThatAccount` flaked once.
 
 ### P4-1 checkpoint
-`AccountScreenModel.session` is the open `APISession` for the active account. Feature models must take it from there and call the generated client through `session.run { … }`. Never build another client or hold a session past a switch. Closing a session makes late responses throw `CancellationError`. `make test-ios-product` starts two disposable instances. See [ADR 0025](adr/0025-native-api-sessions.md).
+`AccountScreenModel.session` is the open `APISession` for the active account. Feature models must take it from there and call the generated client through `session.run { … }`. Never build another client or hold a session past a switch. Closing a session makes late responses throw `CancellationError`. `task test-ios-product` starts two disposable instances. See [ADR 0025](adr/0025-native-api-sessions.md).
 
 ### P4-2 checkpoint
 `SchotyRoot` shows `WorkspaceView` (projects, boards, search → list/board/search → issue detail) keyed by session and organization. `WorkspaceStore` holds `IssueAPI` and the type cache; call `changed()` after a mutation to reload screens. The description is read-only plain text until the P4-3 editor. `IssueWorkflowUITests` is the real-API E2E; the Debug-only `SCHOTY_UITEST_*` launch hook signs it in. See [ADR 0026](adr/0026-native-issue-screens.md).
 
 ### P4-3 checkpoint
-`IssueDetailView` owns two `EditorController`s per opened issue (description, comment composer), created in `load()`. The description edit lives in `IssueDraft.description` and saves with the issue. `EditorToolbar` sits above the keyboard for the focused editor (bridge `focus` event). `CommentsSection` and `AttachmentsSection` use `CollaborationAPI.swift`. Attachment images are served by `AttachmentSchemeHandler` through the session. `CollaborationUITests` plus `packages/editor/test/roundtrip.test.ts` (run by `make test-ios-product`) prove the web↔iOS round trip. See [ADR 0027](adr/0027-native-editor-comments-attachments.md).
+`IssueDetailView` owns two `EditorController`s per opened issue (description, comment composer), created in `load()`. The description edit lives in `IssueDraft.description` and saves with the issue. `EditorToolbar` sits above the keyboard for the focused editor (bridge `focus` event). `CommentsSection` and `AttachmentsSection` use `CollaborationAPI.swift`. Attachment images are served by `AttachmentSchemeHandler` through the session. `CollaborationUITests` plus `packages/editor/test/roundtrip.test.ts` (run by `task test-ios-product`) prove the web↔iOS round trip. See [ADR 0027](adr/0027-native-editor-comments-attachments.md).
 
 ### P4-4 checkpoint
 `WorkspaceStore.stream` (`EventStream`) runs for the life of `WorkspaceView` and closes with the `APISession` (`onClose`). Events bump `store.revision`; screens reload canonical state. `IssueDetailView` keeps edited drafts across reloads, shows remote-update and conflict notices at the top, and announces presence through `store.stream.watch`. `RealtimeUITests` is the two-user E2E (the runner invites "Realtime Peer"). The editor bridge's `setEditable` no longer emits a change. See [ADR 0028](adr/0028-native-event-stream.md).
@@ -158,18 +158,18 @@ Continue with P4-5 (Duo layouts, rotation, partial fold, physical device check; 
 `internal/backup` writes one tar.gz (optionally age-encrypted) stream: COPY text per table in foreign-key order, attachment objects, and a trailing checksummed manifest. `Create` reads a repeatable-read snapshot while holding `db.BackupBarrier`. Any code that deletes an object a committed row may reference must first call `db.TryHoldBackupBarrier` in its transaction (the attachment cleanup job does). New tables are picked up automatically. A new FK cycle between tables makes backup fail, so keep FKs acyclic or extend the ordering. Migration seed rows are fine (restore truncates them first), and user triggers are off during the load because their effects are already in the archived rows. River queue hooks now take `*river.Config` so packages can add periodic jobs. When P5-1 adds GitHub polling, restore must leave it paused until the operator confirms (ADR 0029). P5-4 adds the admin UI, status, and metrics on top of `backup.Job`.
 
 ### P5-4 checkpoint
-Backups are run by `backup.Scheduler.Tick` (River periodic `schoty_backup_tick`, every minute): it closes stale `running` rows (heartbeat older than 3 minutes), claims a queued manual run or the due daily slot, and records the result in `backup_runs`. Schedule and retention live in `instance_settings.backup_*` once an admin saves them; NULL means the `SCHOTY_BACKUP_*` defaults. `backup.Admin` (nil `Job` = unavailable, with `Reason`) serves `/admin/backups*` for instance admins. Restore marks restored active runs `interrupted`, only when the archive has the table. Org export is `tenancy.BeginExport` (NDJSON, explicit table allowlist in `exportTables`; add new org tables there deliberately). `/metrics` gains a scrape-time `opsCollector`; keep its labels to fixed kinds/states. `make test-upgrade` builds the commit before the newest migration and checks in-place upgrade, downgrade refusal, and old-archive restore; `make test-perf` runs the M20 fixture under 2 vCPU/1 GB. See ADRs 0030 and 0031.
+Backups are run by `backup.Scheduler.Tick` (River periodic `schoty_backup_tick`, every minute): it closes stale `running` rows (heartbeat older than 3 minutes), claims a queued manual run or the due daily slot, and records the result in `backup_runs`. Schedule and retention live in `instance_settings.backup_*` once an admin saves them; NULL means the `SCHOTY_BACKUP_*` defaults. `backup.Admin` (nil `Job` = unavailable, with `Reason`) serves `/admin/backups*` for instance admins. Restore marks restored active runs `interrupted`, only when the archive has the table. Org export is `tenancy.BeginExport` (NDJSON, explicit table allowlist in `exportTables`; add new org tables there deliberately). `/metrics` gains a scrape-time `opsCollector`; keep its labels to fixed kinds/states. `task test-upgrade` builds the commit before the newest migration and checks in-place upgrade, downgrade refusal, and old-archive restore; `task test-perf` runs the M20 fixture under 2 vCPU/1 GB. See ADRs 0030 and 0031.
 
 ### P5-1 checkpoint
 GitHub lives in `internal/git/github` (REST client with the SSRF-guarded `HTTPClient`, PAT and App token sources, webhook verify/normalize) and `internal/tenancy/git.go`/`git_sync.go` (connections, repositories, mappings, links, webhook processing, poller). `tenancy.Service.EnableGit` turns it on; serve enables it whenever a master key is configured. Links are written only through `applyLink`/`upsertLink` (freshness rule, key resolution limited to mapped projects). The webhook route is a plain chi route registered next to `/api/v1/events` and is matched by `isGitWebhook` for the CSRF exemption. P5-2 builds the web/iOS screens on these endpoints and on `issue.git_links_changed` events. See ADR 0032.
 
 ### P5-2 checkpoint
-Web: `apps/web/src/admin/GitHub.tsx` (Settings › GitHub) and `apps/web/src/GitLinks.tsx` (issue panel; query key `["issue", id, "git-links"]`, so issue events refresh it). iOS: `Sources/Issues/GitLinksSection.swift` (read-only, always present in the form so its `.task` runs). Real-GitHub client tests are opt-in: `make test-e2e-github` and `make test-ios-github` use the fixture token and repository (defaults `GITHUB_TOKEN_FILE`, `GITHUB_FIXTURE_REPO` in the Makefile); without them the GitHub Playwright project is omitted and `GitHubUITests` skips.
+Web: `apps/web/src/admin/GitHub.tsx` (Settings › GitHub) and `apps/web/src/GitLinks.tsx` (issue panel; query key `["issue", id, "git-links"]`, so issue events refresh it). iOS: `Sources/Issues/GitLinksSection.swift` (read-only, always present in the form so its `.task` runs). Real-GitHub client tests are opt-in: `task test-e2e-github` and `task test-ios-github` use the fixture token and repository (defaults `GITHUB_TOKEN_FILE`, `GITHUB_FIXTURE_REPO` in Taskfile.yml); without them the GitHub Playwright project is omitted and `GitHubUITests` skips.
 
 ## 7. Open blockers and operator decisions
 | Item | Blocks | What is needed |
 |---|---|---|
-| ~~Registered GitHub App; public HTTPS endpoint for real webhooks~~ Done 2026-12-02 | M13 passes; App credentials in `~/.schoty-dev-github-app/` (0600), `make test-github-app-live` | Fixture repo `masonbesmer/schoty-github-fixture` (private, PR #1 "START-1 …", `fixture-ci` success status) and a fine-grained read-only token for it only in `~/.schoty-dev-github-token` (0600, expires 2027-01-01) exist; `make test-github-live` uses them |
+| ~~Registered GitHub App; public HTTPS endpoint for real webhooks~~ Done 2026-12-02 | M13 passes; App credentials in `~/.schoty-dev-github-app/` (0600), `task test-github-app-live` | Fixture repo `masonbesmer/schoty-github-fixture` (private, PR #1 "START-1 …", `fixture-ci` success status) and a fine-grained read-only token for it only in `~/.schoty-dev-github-token` (0600, expires 2027-01-01) exist; `task test-github-live` uses them |
 | GitHub Actions never runs on the private repo | CI evidence, AMD64 evidence (M17) | Operator checks Actions settings/billing on github.com |
 | iOS 26 simulator runtime not installed | M14 "iOS 26 fallback" (compile-only today) | Operator installs runtime in Xcode › Settings › Components |
 | AMD64 image never run on AMD64 hardware | M17 | AMD64 host or CI run |
@@ -194,7 +194,7 @@ Operator has already authorized (this session only — re-confirm before reuse i
 - Node 26 images have no `corepack`; the Dockerfile installs pnpm with npm.
 - Roles are cluster-wide in PostgreSQL: parallel test packages altering `schoty_app` race; `dbtest` serializes with an advisory lock.
 - TypeScript is pinned to 5.9.3 (typescript-eslint/openapi-typescript peers), not 7.x.
-- `gofmt` is enforced by `make lint`; zsh does not word-split `$VAR` in commands (quote or inline options).
+- `gofmt` is enforced by `task lint`; zsh does not word-split `$VAR` in commands (quote or inline options).
 
 ## 10. Rules recap
 Do not push, publish images, create paid resources, merge, or sign/install on hardware without fresh operator authorization. Never mark a test passed that was not run; record exact commands and exit codes in STATUS. If you stop mid-task, update this file and STATUS so the next agent can resume.

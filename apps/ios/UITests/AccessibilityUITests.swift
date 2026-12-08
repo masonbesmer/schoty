@@ -1,7 +1,7 @@
 import XCTest
 
 /// Accessibility audits of the main screens (docs/18-v0.6.md V6-6). Sign-in needs no server;
-/// the others run against a disposable server (`make test-ios-product`).
+/// the others run against a disposable server (`task test-ios-product`).
 final class AccessibilityUITests: XCTestCase {
     private var server: Server?
     /// What a test created, removed afterwards so later suites see the sidebar and lists they expect.
@@ -137,7 +137,7 @@ final class AccessibilityUITests: XCTestCase {
     @MainActor
     private func product() async throws -> Server {
         let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start a disposable Schoty instance.")
         let server = try await Server(address)
         self.server = server
         return server

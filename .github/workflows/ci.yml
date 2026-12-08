@@ -19,20 +19,21 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: "26.13.1", cache: pnpm }
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.55.0 # go-task, ADR 0076
       - run: pnpm install --frozen-lockfile
       - run: mkdir -p .build
-      - run: make generate-go generate-sqlc generate-ts generate-editor
+      - run: task generate-go generate-sqlc generate-ts generate-editor
       - run: git diff --exit-code -- apps/server/internal/api apps/server/internal/db/sqlcdb packages/sdk-typescript/src apps/ios/Resources/Editor
       - run: test -z "$(git status --porcelain -- apps/ios/Resources/Editor)"
-      - run: make lint test-unit build
-      - run: make check-licenses
+      - run: task lint test-unit build
+      - run: task check-licenses
       - run: cd apps/server && go test ./internal/api/...
       # Real PostgreSQL (and the S3 test gateway) in Docker on the runner.
-      - run: make test-integration
+      - run: task test-integration
       # Builds the image natively on this amd64 runner and runs the two-service install.
-      - run: make compose-smoke
-      - run: make test-restore
-      - run: make scan
+      - run: task compose-smoke
+      - run: task test-restore
+      - run: task scan
 
   apple:
     runs-on: macos-26
@@ -44,5 +45,8 @@ jobs:
           ls -d /Applications/Xcode*.app
           sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           xcodebuild -version
-      - run: make generate-swift && git diff --exit-code -- packages/sdk-swift/Sources
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: "1.27.4", cache: false }
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.55.0 # go-task, ADR 0076
+      - run: task generate-swift && git diff --exit-code -- packages/sdk-swift/Sources
       - run: cd packages/sdk-swift && swift test

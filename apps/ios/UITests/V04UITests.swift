@@ -1,7 +1,7 @@
 import XCTest
 
 /// v0.4 native journeys (docs/16-v0.4.md V4-7, C08) against a disposable server and the fake
-/// OpenAI-compatible model of deploy/compose.fakegit.yaml (`make test-ios-product`). The agent
+/// OpenAI-compatible model of deploy/compose.fakegit.yaml (`task test-ios-product`). The agent
 /// side of each run is driven through the agent protocol with an agent-scoped token.
 final class V04UITests: XCTestCase {
     private var server: Server!
@@ -9,7 +9,7 @@ final class V04UITests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 

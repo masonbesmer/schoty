@@ -2,12 +2,12 @@ import XCTest
 
 /// App Store screenshots (V10-5) of the seeded demo organization (deploy/app-store-seed.py).
 /// Opt-in: runs only with `TEST_RUNNER_SCHOTY_SCREENSHOT_DIR` and `TEST_RUNNER_SCHOTY_PRODUCT_URL`
-/// (`make app-store-screenshots`). Writes `<n>-<screen>.png` into that directory.
+/// (`task app-store-screenshots`). Writes `<n>-<screen>.png` into that directory.
 final class AppStoreScreenshotUITests: XCTestCase {
     @MainActor
     func testAppStoreScreenshots() async throws {
         let env = ProcessInfo.processInfo.environment
-        try XCTSkipUnless(env["SCHOTY_SCREENSHOT_DIR"] != nil, "App Store screenshots: make app-store-screenshots")
+        try XCTSkipUnless(env["SCHOTY_SCREENSHOT_DIR"] != nil, "App Store screenshots: task app-store-screenshots")
         let directory = URL(fileURLWithPath: try XCTUnwrap(env["SCHOTY_SCREENSHOT_DIR"]))
         let issueKey = try XCTUnwrap(env["SCHOTY_SCREENSHOT_ISSUE"])
         let server = try await Server(try XCTUnwrap(env["SCHOTY_PRODUCT_URL"]))

@@ -1872,3 +1872,20 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - iOS parity with the v1.2 web app.
 - v1.2.0 released.
 - TestFlight (operator request, 2026-12-07): iOS 1.2.0 (build 102) was archived from a clean worktree at the signed tag `v1.2.0` (2f81760), signed for distribution and uploaded with `xcodebuild -exportArchive` (destination `upload`). Both commands exited 0 ("Upload succeeded"), and the build is processing in App Store Connect. It has not been submitted for App Store review. The next 1.2.x build needs a number above 102.
+
+### TF-1 — Makefile → Taskfile (2026-12-07, Claude Code)
+
+- Request: the operator asked to switch the build tool from Make to go-task. ADR 0076.
+- `Taskfile.yml` replaces the deleted `Makefile`. All 38 targets keep their names (`make X` → `task X`), and `task` alone runs `verify`. Overridable variables keep `?=` semantics (environment or `task X VAR=…`). `test-integration` and `test-github-live` now tear down their Compose project when tests fail.
+- CI (`ci.yml` both jobs, `image.yml`): `go install github.com/go-task/task/v3/cmd/task@v3.55.0` after the SHA-pinned `actions/setup-go`. Local check: that `go install` exits 0 and reports 3.55.0.
+- Callers now say `task`: live docs (README has none), ADRs, release specs `docs/14`–`26`, HANDOFF, INSTALL, CONTRIBUTING, deploy scripts (`test-client-auth.sh` calls `task test-ios`), test comments and messages, and `scripts/licenses.py` (THIRD_PARTY_LICENSES.md header). `docs/evidence/` and earlier STATUS entries are unchanged: they record what was run. The editor fixture text "make verify" (`packages/editor/fixtures/rich.json`) is test data and stays.
+- Commands (go-task 3.55.0, this Mac), all exit 0:
+  - `task --list`: 38 tasks, the same set as the Makefile targets;
+  - `task build`;
+  - `task test-unit`;
+  - `task lint`;
+  - `task test-contract`;
+  - `task check-licenses`. Its first run exited 201 because `git diff --exit-code` saw the intended header change before it was staged. After staging, it exited 0.
+  - `task generate-go generate-sqlc generate-ts generate-editor`, then the CI `git diff --exit-code` over the generated paths.
+- Not run: `test-integration`, `test-agent`, `test-e2e`, `test-ios`, `generate-swift` and the CI workflows. They are untouched apart from the Taskfile wrapper; CI runs on push.
+- Next: operator approval to push the branch `task/taskfile` and open a PR into `develop`.

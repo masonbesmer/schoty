@@ -4,7 +4,7 @@ package main
 
 // End-to-end issue-to-PR (V4-5, C07): the real Schoty server (bin/schoty) on a disposable
 // PostgreSQL, the built schoty-agent, a scripted harness, a local bare repository as the
-// remote and a fake GitHub API over TLS. `make test-agent` provides the database and binary.
+// remote and a fake GitHub API over TLS. `task test-agent` provides the database and binary.
 
 import (
 	"bytes"
@@ -137,7 +137,7 @@ func publish(name string, approval bool) string {
 func TestMain(m *testing.M) {
 	serverBin, dbPort := os.Getenv("SCHOTY_AGENT_TEST_SERVER_BIN"), os.Getenv("SCHOTY_AGENT_TEST_DB_PORT")
 	if serverBin == "" || dbPort == "" {
-		fmt.Fprintln(os.Stderr, "set SCHOTY_AGENT_TEST_SERVER_BIN and SCHOTY_AGENT_TEST_DB_PORT (make test-agent does)")
+		fmt.Fprintln(os.Stderr, "set SCHOTY_AGENT_TEST_SERVER_BIN and SCHOTY_AGENT_TEST_DB_PORT (task test-agent does)")
 		os.Exit(1)
 	}
 	tmp, err := os.MkdirTemp("", "schoty-agent-it-")

@@ -20,9 +20,9 @@ export default defineConfig({
     { name: "realtime", testMatch: "realtime.spec.ts", dependencies: ["admin"] },
     { name: "ux", testMatch: "ux.spec.ts", dependencies: ["realtime"] },
     { name: "backups", testMatch: "backups.spec.ts", dependencies: ["ux"] },
-    // Screenshot baselines (docs/06): macOS Chromium, refresh with PLAYWRIGHT_ARGS=--update-snapshots make test-e2e.
+    // Screenshot baselines (docs/06): macOS Chromium, refresh with PLAYWRIGHT_ARGS=--update-snapshots task test-e2e.
     { name: "visual", testMatch: "visual.spec.ts", dependencies: ["backups"] },
-    // Real GitHub only when a fixture token is provided (make test-e2e-github).
+    // Real GitHub only when a fixture token is provided (task test-e2e-github).
     // v0.2 journeys run after the baselines so their data cannot change them.
     { name: "v02", testMatch: "v02.spec.ts", dependencies: ["visual"] },
     { name: "v03", testMatch: "v03.spec.ts", dependencies: ["v02"] },

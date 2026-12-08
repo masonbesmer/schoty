@@ -1,4 +1,4 @@
-# Test-only overlay for make test-plugin (V6-4): runs examples/plugin-hello on a private
+# Test-only overlay for task test-plugin (V6-4): runs examples/plugin-hello on a private
 # address behind a throwaway CA, trusted by the app through SCHOTY_PLUGIN_PRIVATE_HOSTS and
 # SCHOTY_GIT_CA_FILE (TLS stays verified). Used by deploy/test-plugin.sh; never for production.
 services:

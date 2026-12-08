@@ -1,5 +1,5 @@
 # ADR 0008 — accounts, sessions and second factors
-Status: accepted (2026-11-29). Evidence: `make test-integration` (internal/identity, internal/httpserver), P1-2 entries in docs/STATUS.md.
+Status: accepted (2026-11-29). Evidence: `task test-integration` (internal/identity, internal/httpserver), P1-2 entries in docs/STATUS.md.
 
 ## Decisions
 - **Bootstrap**: setup tokens come only from the operator CLI (`schoty admin setup-token`, 1 h, single use, hashed). `POST /setup` locks the `instance_settings` row; exactly one first admin.

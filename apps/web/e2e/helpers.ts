@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 export function requiredEnv(name: string) {
   const value = process.env[name];
-  if (!value) throw new Error("Use make test-e2e to start the Schoty browser test instance.");
+  if (!value) throw new Error("Use task test-e2e to start the Schoty browser test instance.");
   return value;
 }
 

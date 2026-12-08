@@ -1,5 +1,5 @@
 # ADR 0006 — GitHub integration contract
-Status: accepted (2026-11-29). Implemented in P5-1, see ADR 0032. Live polling verified against a real repository on 2026-12-02 (`make test-github-live`); real webhook delivery and a registered GitHub App remain unverified.
+Status: accepted (2026-11-29). Implemented in P5-1, see ADR 0032. Live polling verified against a real repository on 2026-12-02 (`task test-github-live`); real webhook delivery and a registered GitHub App remain unverified.
 
 ## Decision
 - **Connection types**: GitHub App per Schoty instance (preferred: installation tokens, webhooks) and fine-grained PAT fallback (polling). Both support github.com and GitHub Enterprise Server via an administrator-configured base URL.
