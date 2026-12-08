@@ -118,6 +118,36 @@ extension Approval {
         guard kind == .question else { return nil }
         return (payload.additionalProperties.value["question"] as? String) ?? summary
     }
+
+    /// A plan approval's plan (ADR 0078); the server checked its shape.
+    var plan: AgentPlan? {
+        let value = payload.additionalProperties.value
+        guard kind == .plan, let summary = value["summary"] as? String,
+              let steps = (value["steps"] as? [(any Sendable)?])?.compactMap({ $0 as? String }) else { return nil }
+        let grants = ((value["grants"] as? [(any Sendable)?]) ?? []).compactMap { item -> AgentPlan.Grant? in
+            guard let g = item as? [String: (any Sendable)?], let tool = g["tool"] as? String else { return nil }
+            return AgentPlan.Grant(tool: tool, pattern: g["pattern"] as? String, why: g["why"] as? String ?? "")
+        }
+        return AgentPlan(summary: summary, steps: steps, grants: grants)
+    }
+}
+
+struct AgentPlan {
+    struct Grant {
+        let tool: String
+        let pattern: String?
+        let why: String
+
+        /// Full autonomy for its tool: Bash without a narrowing pattern, or every tool of an MCP server.
+        var broad: Bool {
+            let p = (pattern ?? "").trimmingCharacters(in: .whitespaces)
+            return tool == "Bash" && (p.isEmpty || p == "*" || p == ":*") || tool.hasSuffix("__*")
+        }
+    }
+
+    let summary: String
+    let steps: [String]
+    let grants: [Grant]
 }
 
 extension AssistField {

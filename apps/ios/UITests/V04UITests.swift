@@ -25,7 +25,7 @@ final class V04UITests: XCTestCase {
         let token: String
     }
 
-    @MainActor private func queueRun(_ tag: Substring) async throws -> Fixture {
+    @MainActor private func queueRun(_ tag: Substring, stages: [[String: Any]]? = nil) async throws -> Fixture {
         let server = try XCTUnwrap(self.server)
         let org = try await server.organization()
         let project = try await server.project(org, key: "START")
@@ -49,7 +49,7 @@ final class V04UITests: XCTestCase {
             "retries": 0, "inputs": [], "outputs": [["name": "pr", "type": "pull_request"]],
         ]
         let (pipeline, created) = try await server.send("POST", "orgs/\(org)/projects/\(project)/pipelines",
-                                                        ["name": "Fix \(tag)", "draft": ["schemaVersion": 1, "stages": [stage]]])
+                                                        ["name": "Fix \(tag)", "draft": ["schemaVersion": 1, "stages": stages ?? [stage]]])
         XCTAssertEqual(created, 201, "\(pipeline)")
         let pipelineID = try XCTUnwrap(pipeline["id"] as? String)
         let (_, published) = try await server.send("POST", "orgs/\(org)/projects/\(project)/pipelines/\(pipelineID)/publish",
@@ -186,6 +186,60 @@ final class V04UITests: XCTestCase {
         let approval = try XCTUnwrap(beat["approval"] as? [String: Any])
         XCTAssertEqual(approval["answer"] as? String, "eu-west")
         XCTAssertEqual(beat["state"] as? String, "running")
+    }
+
+    /// ADR 0078: a plan approval shows steps and grants, marking broad ones; a call outside the
+    /// plan is denied once and the stage goes on.
+    @MainActor
+    func testApprovePlanAndDenyPermission() async throws {
+        let none: (String, [String], Bool, Bool) -> [String: Any] = { id, needs, approval, plan in
+            ["id": id, "name": id, "capability": "coding", "needs": needs, "timeoutSeconds": 600, "approval": approval,
+             "retries": 0, "inputs": [], "outputs": [], "workspace": "none", "plan": plan]
+        }
+        let f = try await queueRun(UUID().uuidString.prefix(6), stages: [none("plan", [], false, true), none("act", ["plan"], true, false)])
+        let proof = try await claim(f)
+        for (seq, state) in [(1, "running"), (2, "succeeded")] {
+            let (_, status) = try await agent(f, "events", proof.merging(["seq": seq, "stageId": "plan", "stageState": state]) { a, _ in a })
+            XCTAssertEqual(status, 200)
+        }
+        let (asked, askedStatus) = try await agent(f, "approval-requests", proof.merging([
+            "kind": "plan", "stageId": "act", "summary": "Approve the plan",
+            "payload": ["summary": "Label stale issues", "steps": ["Find them", "Label them"],
+                        "grants": [["tool": "mcp__schoty__update_issue", "why": "labels"], ["tool": "Bash", "why": "anything"]]],
+        ]) { a, _ in a })
+        XCTAssertEqual(askedStatus, 201, "\(asked)")
+        let plan = try XCTUnwrap(asked["id"] as? String)
+
+        let app = try await launch()
+        let section = app.buttons["approvalsSection"]
+        XCTAssertTrue(section.waitForExistence(timeout: 20), "workspace did not open")
+        section.tap()
+        XCTAssertEqual(element("approvalPlan-\(plan)", in: app).label, "Label stale issues")
+        XCTAssertFalse(element("approvalGrant-\(plan)-0", in: app).label.contains("Broad"))
+        XCTAssertTrue(element("approvalGrant-\(plan)-1", in: app).label.contains("Broad"))
+        let approve = element("approve-\(plan)", in: app)
+        approve.tap()
+        XCTAssertTrue(approve.waitForNonExistence(timeout: 15), "plan still listed")
+
+        var (_, status) = try await agent(f, "heartbeat", proof)
+        XCTAssertEqual(status, 200)
+        (_, status) = try await agent(f, "events", proof.merging(["seq": 3, "stageId": "act", "stageState": "running"]) { a, _ in a })
+        XCTAssertEqual(status, 200)
+        let (perm, permStatus) = try await agent(f, "approval-requests", proof.merging([
+            "kind": "permission", "stageId": "act", "summary": "Allow Bash outside the plan",
+            "payload": ["tool": "Bash", "input": ["command": "rm -rf build"]],
+        ]) { a, _ in a })
+        XCTAssertEqual(permStatus, 201, "\(perm)")
+        let permission = try XCTUnwrap(perm["id"] as? String)
+        let deny = element("reject-\(permission)", in: app)
+        XCTAssertTrue(element("approve-\(permission)", in: app).label.hasPrefix("Allow once"), element("approve-\(permission)", in: app).label)
+        deny.tap()
+        XCTAssertTrue(deny.waitForNonExistence(timeout: 15), "permission still listed")
+        var beat: [String: Any] = [:]
+        (beat, status) = try await agent(f, "heartbeat", proof)
+        XCTAssertEqual(status, 200)
+        XCTAssertEqual(beat["state"] as? String, "running")
+        XCTAssertEqual((beat["approval"] as? [String: Any])?["state"] as? String, "rejected")
     }
 
     /// C08: a run the agent finished with a pull request shows its state, stage and https link.

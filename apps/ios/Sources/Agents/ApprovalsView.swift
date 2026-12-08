@@ -75,8 +75,18 @@ private struct ApprovalRow: View {
                     // Verbatim: agent-supplied text is never interpreted as Markdown.
                     Text(verbatim: question).font(.headline).textSelection(.enabled)
                         .accessibilityIdentifier("approvalQuestion-\(approval.id)")
+                } else if let plan = approval.plan {
+                    Text("The agent's plan:").font(.caption).foregroundStyle(.readableSecondary)
+                    // Verbatim: agent-supplied text is never interpreted as Markdown.
+                    Text(verbatim: plan.summary).font(.headline).accessibilityIdentifier("approvalPlan-\(approval.id)")
+                    ForEach(Array(plan.steps.enumerated()), id: \.offset) { index, step in
+                        Text(verbatim: "\(index + 1). \(step)").font(.subheadline)
+                    }
                 } else {
                     Text(verbatim: approval.summary).font(.headline)
+                }
+                if approval.kind == .permission {
+                    Text("Rejecting denies only this call; the stage goes on.").font(.caption).foregroundStyle(.readableSecondary)
                 }
                 Button {
                     selection = approval.issueKey
@@ -112,6 +122,20 @@ private struct ApprovalRow: View {
                 }
                 .disabled(busy)
             } else {
+                if let plan = approval.plan {
+                    ForEach(Array(plan.grants.enumerated()), id: \.offset) { index, grant in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: grant.pattern.map { "\(grant.tool)(\($0))" } ?? grant.tool).font(.footnote.monospaced())
+                            if grant.broad {
+                                Label("Broad: full autonomy for this tool", systemImage: "exclamationmark.triangle")
+                                    .font(.caption).foregroundStyle(.readableRed)
+                            }
+                            Text(verbatim: grant.why).font(.caption).foregroundStyle(.readableSecondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("approvalGrant-\(approval.id)-\(index)")
+                    }
+                }
                 decision
             }
         } header: {
@@ -131,14 +155,16 @@ private struct ApprovalRow: View {
         TextField("Comment (optional)", text: $comment, axis: .vertical)
             .accessibilityIdentifier("approvalComment-\(approval.id)")
         HStack {
-            Button("Approve", systemImage: "checkmark") { decide(true) }
+            Button(approval.kind == .permission ? "Allow once" : "Approve", systemImage: "checkmark") { decide(true) }
                 .buttonStyle(.borderedProminent)
                 .foregroundStyle(.onAccent)
-                .accessibilityLabel("Approve \(approval.kind.label.lowercased()) for \(approval.issueKey)")
+                .accessibilityLabel(approval.kind == .permission ? "Allow once: tool outside the plan for \(approval.issueKey)"
+                    : "Approve \(approval.kind.label.lowercased()) for \(approval.issueKey)")
                 .accessibilityIdentifier("approve-\(approval.id)")
-            Button("Reject", systemImage: "xmark", role: .destructive) { decide(false) }
+            Button(approval.kind == .permission ? "Deny" : "Reject", systemImage: "xmark", role: .destructive) { decide(false) }
                 .buttonStyle(.bordered)
-                .accessibilityLabel("Reject \(approval.kind.label.lowercased()) for \(approval.issueKey)")
+                .accessibilityLabel(approval.kind == .permission ? "Deny tool outside the plan for \(approval.issueKey)"
+                    : "Reject \(approval.kind.label.lowercased()) for \(approval.issueKey)")
                 .accessibilityIdentifier("reject-\(approval.id)")
         }
         .disabled(busy)

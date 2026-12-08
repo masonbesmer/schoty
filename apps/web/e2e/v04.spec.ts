@@ -412,4 +412,47 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await page.getByRole("row", { name: new RegExp(other.key, "u") }).getByRole("link", { name: /Releaser/u }).click();
   await page.getByRole("button", { name: "Cancel run of Review and ship" }).click();
   await expect(page.locator("#main-content p .run-state")).toHaveText("Canceled");
+
+  // ADR 0078: a plan approval lists steps and grants, marking broad ones; a call outside the
+  // plan is allowed or denied once.
+  const planStage = (id: string, needs: string[], approval: boolean, plan: boolean) => ({ id, name: id, capability: "coding", needs,
+    timeoutSeconds: 600, approval, retries: 0, inputs: [], outputs: [], workspace: "none", plan });
+  const pipelinesPath = `/api/v1/orgs/${org}/projects/${project}/pipelines`;
+  const triage = await json<{ id: string; version: number }>(await page.request.post(pipelinesPath, { headers: { Origin: base },
+    data: { name: "Triage", draft: { schemaVersion: 1, stages: [planStage("plan", [], false, true), planStage("act", ["plan"], true, false)] } } }));
+  await page.request.post(`${pipelinesPath}/${triage.id}/publish`, { headers: { Origin: base, "If-Match": `"${String(triage.version)}"` } });
+  const third = await newIssue("Backlog needs labels");
+  const triageRun = await json<{ id: string; approvals: { id: string }[] }>(await post(page, `/orgs/${org}/issues/${third.id}/agent-runs`, { agentProfileId: profile.id, pipelineId: triage.id }));
+  await post(page, `/orgs/${org}/approvals/${triageRun.approvals[0]?.id ?? ""}/approve`, {}, 200);
+  const act = async (path: string, body: object) => json<Record<string, unknown>>(await page.request.post(`/api/v1/orgs/${org}/agent-runs/${triageRun.id}/${path}`, { ...agent, data: body }));
+  const lease2 = await act("claim", {}) as { fence: number; leaseSecret: string };
+  const proof2 = { fence: lease2.fence, leaseSecret: lease2.leaseSecret };
+  await act("events", { ...proof2, seq: 1, stageId: "plan", stageState: "running" });
+  await act("events", { ...proof2, seq: 2, stageId: "plan", stageState: "succeeded" });
+  await act("approval-requests", { ...proof2, kind: "plan", stageId: "act", summary: `Approve the plan for ${third.key}`,
+    payload: { summary: "Label stale issues <b>now</b>", steps: ["Find stale issues", "Label them"],
+      grants: [{ tool: "mcp__schoty__update_issue", why: "add labels" }, { tool: "Bash", why: "anything" }] } });
+  await page.getByRole("link", { name: /^Approvals/u }).click();
+  const planApproval = page.getByRole("article", { name: `Plan approval for ${third.key}` });
+  await expect(planApproval).toBeVisible({ timeout: 15_000 });
+  await expect(planApproval).toContainText("Label stale issues <b>now</b>");
+  await expect(planApproval.getByRole("list", { name: `Plan steps for ${third.key}` }).getByRole("listitem")).toHaveCount(2);
+  const grants = planApproval.getByRole("table", { name: `Tools granted by the plan for ${third.key}` });
+  await expect(grants.getByRole("row", { name: /^Bash/u })).toContainText("Broad: full autonomy for this tool");
+  await expect(grants.getByRole("row", { name: /update_issue/u })).not.toContainText("Broad");
+  await axe("#main-content");
+  await planApproval.getByRole("button", { name: /^Approve/u }).click();
+  await expect(planApproval).toHaveCount(0);
+  await act("heartbeat", proof2);
+  await act("events", { ...proof2, seq: 3, stageId: "act", stageState: "running" });
+  await act("approval-requests", { ...proof2, kind: "permission", stageId: "act", summary: "Allow Bash outside the plan",
+    payload: { tool: "Bash", input: { command: "rm -rf build" } } });
+  await page.reload();
+  const permission = page.getByRole("article", { name: `Tool outside the plan approval for ${third.key}` });
+  await expect(permission).toBeVisible({ timeout: 15_000 });
+  await expect(permission).toContainText("Rejecting denies only this call");
+  await permission.getByRole("button", { name: /^Deny/u }).click();
+  await expect(permission).toHaveCount(0);
+  const denied = await act("heartbeat", proof2) as { state: string; approval?: { kind: string; state: string } };
+  expect(denied).toMatchObject({ state: "running", approval: { kind: "permission", state: "rejected" } });
 });
