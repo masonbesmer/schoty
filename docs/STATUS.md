@@ -1889,3 +1889,9 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - `task generate-go generate-sqlc generate-ts generate-editor`, then the CI `git diff --exit-code` over the generated paths.
 - Not run: `test-integration`, `test-agent`, `test-e2e`, `test-ios`, `generate-swift` and the CI workflows. They are untouched apart from the Taskfile wrapper; CI runs on push.
 - Next: operator approval to push the branch `task/taskfile` and open a PR into `develop`.
+
+### AQ-0 — Agent questions ADR (2026-12-07, Claude Code)
+
+- Operator request: free-text back and forth between an agent run and people.
+- ADR 0077 (Proposed): a `question` approval kind carries the agent's question; approving it requires an `answer` that the agent reads from its heartbeat; the reference adapter keeps the worktree while waiting and resumes the Claude Code session (`--resume`), or reruns with the conversation so far. No new run state.
+- Docs only; no code, contract or migration changes yet. Next: operator accepts or amends ADR 0077, then contract + migration + server (AQ-1), adapter (AQ-2), web and iOS (AQ-3).
