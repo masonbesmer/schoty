@@ -34,11 +34,14 @@ var (
 	// A built-in tool name, or mcp__<server>__<tool> where the tool may be * (every tool of
 	// that server).
 	grantTool = regexp.MustCompile(`^([A-Z][A-Za-z]{1,40}|mcp__[A-Za-z0-9_-]{1,64}__([A-Za-z0-9_-]{1,64}|\*))$`)
+	// A pattern is one permission-rule argument: it cannot close the rule, start another,
+	// or chain shell commands.
+	patternForbidden = "\x00(),;&|`$<>\n\r"
 )
 
 // ParsePlan reads and checks a plan payload: a summary of 1–2,000 characters, 1–50 steps
-// of at most 1,000, and at most 50 grants with a tool, an optional pattern (at most 500)
-// and a reason (1–500).
+// of at most 1,000, and at most 50 grants with a tool, an optional pattern (at most 500,
+// none of patternForbidden) and a reason (1–500).
 func ParsePlan(payload map[string]any) (Plan, error) {
 	var p Plan
 	raw, err := json.Marshal(payload)
@@ -63,7 +66,7 @@ func ParsePlan(payload map[string]any) (Plan, error) {
 		}
 	}
 	for _, g := range p.Grants {
-		if !grantTool.MatchString(g.Tool) || !text(g.Why, 500) || utf8.RuneCountInString(g.Pattern) > 500 || strings.ContainsAny(g.Pattern, "\x00()") {
+		if !grantTool.MatchString(g.Tool) || !text(g.Why, 500) || utf8.RuneCountInString(g.Pattern) > 500 || strings.ContainsAny(g.Pattern, patternForbidden) {
 			return p, ErrPlan
 		}
 	}

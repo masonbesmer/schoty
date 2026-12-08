@@ -337,10 +337,11 @@ func TestPlanGrantsWithinCeiling(t *testing.T) {
 	p := &agentPlan{Grants: []agentGrant{
 		{Tool: "mcp__schoty__update_issue"}, {Tool: "mcp__mail__send"}, {Tool: "Bash", Pattern: "gh issue list:*"},
 		{Tool: "Bash", Pattern: "gh issues:*"}, {Tool: "Bash"}, {Tool: "WebFetch"}, {Tool: "mcp__deploy__*"},
+		{Tool: "Bash", Pattern: "gh issue list; rm -rf /:*"}, {Tool: "Bash", Pattern: "gh issue x),Bash(rm:*"}, {Tool: "bash"},
 	}}
 	rules, dropped := allowedRules(p, []string{"mcp__schoty__*", "Bash(gh issue:*)", "WebFetch", "mcp__deploy"})
 	want := []string{"mcp__schoty__update_issue", "Bash(gh issue list:*)", "WebFetch", "mcp__deploy__*"}
-	if fmt.Sprint(rules) != fmt.Sprint(want) || fmt.Sprint(dropped) != "[mcp__mail__send Bash(gh issues:*) Bash]" {
+	if fmt.Sprint(rules) != fmt.Sprint(want) || fmt.Sprint(dropped) != "[mcp__mail__send Bash(gh issues:*) Bash Bash(gh issue list; rm -rf /:*) Bash(gh issue x),Bash(rm:*) bash]" {
 		t.Fatalf("rules %v, dropped %v", rules, dropped)
 	}
 }

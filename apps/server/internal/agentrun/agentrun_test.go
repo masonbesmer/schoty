@@ -225,6 +225,9 @@ func TestParsePlan(t *testing.T) {
 		{"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"tool": "rm -rf", "why": "no"}}},
 		{"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"tool": "Bash", "pattern": "ls) && (rm", "why": "no"}}},
 		{"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"tool": "Read"}}},
+		{"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"tool": "Bash", "pattern": "gh issue list; rm -rf /:*", "why": "no"}}},
+		{"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"tool": "Bash", "pattern": "gh,Bash", "why": "no"}}},
+		{"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"tool": "Bash", "pattern": "echo $(id):*", "why": "no"}}},
 	}
 	for i, b := range bad {
 		if _, err := ParsePlan(b); err == nil {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 )
 
@@ -25,6 +26,18 @@ type agentGrant struct {
 	Tool    string `json:"tool"`
 	Pattern string `json:"pattern,omitempty"`
 	Why     string `json:"why"`
+}
+
+var (
+	// The server's rules for a grant (agentrun.ParsePlan), checked again before a grant
+	// becomes a permission rule.
+	grantTool        = regexp.MustCompile(`^([A-Z][A-Za-z]{1,40}|mcp__[A-Za-z0-9_-]{1,64}__([A-Za-z0-9_-]{1,64}|\*))$`)
+	patternForbidden = "\x00(),;&|`$<>\n\r"
+)
+
+// valid reports a grant that is exactly one permission rule.
+func (g agentGrant) valid() bool {
+	return grantTool.MatchString(g.Tool) && len(g.Pattern) <= 2000 && !strings.ContainsAny(g.Pattern, patternForbidden)
 }
 
 var errPlanFile = errors.New("the plan file is not a regular file of at most 32 KiB holding a plan")
@@ -77,12 +90,12 @@ func (g agentGrant) within(ceiling string) bool {
 }
 
 // allowedRules returns the plan's grants as rules within the ceiling, and the grants
-// dropped because no ceiling rule allows them.
+// dropped because they are malformed or no ceiling rule allows them.
 func allowedRules(p *agentPlan, ceiling []string) (rules, dropped []string) {
 	for _, g := range p.Grants {
 		ok := false
 		for _, c := range ceiling {
-			ok = ok || g.within(c)
+			ok = ok || g.valid() && g.within(c)
 		}
 		if ok {
 			rules = append(rules, g.rule())
