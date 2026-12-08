@@ -5,6 +5,7 @@
 // never merges: the merge gate is the repository's branch protection and a person's review.
 //
 //	schoty-agent -config /etc/schoty-agent.json [-once]
+//	schoty-agent permission-prompt <socket>   (started by Claude Code, ADR 0078)
 package main
 
 import (
@@ -17,6 +18,13 @@ import (
 )
 
 func main() {
+	// Started by Claude Code from a run's MCP config (ADR 0078).
+	if len(os.Args) == 3 && os.Args[1] == "permission-prompt" {
+		if err := permissionPrompt(os.Args[2], os.Stdin, os.Stdout); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	configPath := flag.String("config", os.Getenv("SCHOTY_AGENT_CONFIG"), "JSON configuration file (default $SCHOTY_AGENT_CONFIG)")
 	once := flag.Bool("once", false, "handle the runs that are ready now, then exit")
 	flag.Parse()

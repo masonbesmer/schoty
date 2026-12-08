@@ -748,3 +748,75 @@ func must2[T any](v T, err error) T {
 	must(err)
 	return v
 }
+
+// ADR 0078, outOfPlan "ask": a call outside the plan goes to people through the adapter's
+// permission-prompt MCP tool; approval allows that one call, rejection denies it and the
+// stage goes on.
+func TestOutOfPlanCallsAreAsked(t *testing.T) {
+	none := func(id string, needs []string, approval bool) map[string]any {
+		return map[string]any{"id": id, "name": id, "capability": "coding", "needs": needs, "timeoutSeconds": 600,
+			"approval": approval, "retries": 0, "inputs": []any{}, "outputs": []any{}, "workspace": "none", "plan": id == "plan"}
+	}
+	pipeline := publishStages("Ask outside the plan", none("plan", []string{}, false), none("act", []string{"plan"}, true))
+	j := newJourney(t, "Clean the build", pipeline, `if [ "$1" = plan ]; then
+  mkdir -p .schoty
+  echo '{"summary": "Clean up", "steps": ["Remove the build directory"], "grants": []}' > .schoty/plan.json
+  exit 0
+fi
+shift
+printf '%s\n' "$@" > "$OUT/act-args.txt"
+cmd=$(sed -n 's/.*"command":"\([^"]*\)".*/\1/p' "$1")
+sock=$(sed -n 's/.*"args":\["permission-prompt","\([^"]*\)"\].*/\1/p' "$1")
+for n in 1 2; do
+  printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"fake","version":"1"}}}' \
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"permission","arguments":{"tool_name":"Bash","input":{"command":"rm -rf build"}}}}' \
+    | "$cmd" permission-prompt "$sock" > "$OUT/perm-$n.txt"
+done
+`, func(cfg map[string]any) {
+		script := cfg["harness"].([]string)[0]
+		cfg["planHarness"] = []string{script, "plan", "{prompt}"}
+		cfg["autonomousHarness"] = []string{script, "act", "{mcpConfig}", "{permissionPrompt}"}
+		cfg["autonomy"] = map[string]any{"outOfPlan": "ask"}
+		delete(cfg, "repositories")
+	})
+	j.start()
+	plan := j.pending("plan")
+	call(env.owner, "POST", "/orgs/"+env.org+"/approvals/"+plan["id"].(string)+"/approve", map[string]any{}, 200)
+	first := j.pending("permission")
+	if p := first["payload"].(map[string]any); first["stageId"] != "act" || p["tool"] != "Bash" || p["input"].(map[string]any)["command"] != "rm -rf build" {
+		t.Fatalf("permission: %v", first)
+	}
+	call(env.owner, "POST", "/orgs/"+env.org+"/approvals/"+first["id"].(string)+"/approve", map[string]any{}, 200)
+	second := j.pending("permission")
+	call(env.owner, "POST", "/orgs/"+env.org+"/approvals/"+second["id"].(string)+"/reject", map[string]any{"comment": "Not now"}, 200)
+	j.wait(120 * time.Second)
+
+	if run := j.runState(); run["state"] != "succeeded" {
+		t.Fatalf("a denied call does not fail the run: %v", run)
+	}
+	decision := func(n string) map[string]any {
+		var lines []map[string]any
+		for _, l := range strings.Split(strings.TrimSpace(string(must2(os.ReadFile(filepath.Join(j.dir, "perm-"+n+".txt"))))), "\n") {
+			var m map[string]any
+			must(json.Unmarshal([]byte(l), &m))
+			lines = append(lines, m)
+		}
+		if len(lines) != 2 || lines[0]["result"].(map[string]any)["serverInfo"] == nil {
+			t.Fatalf("permission-prompt replies: %v", lines)
+		}
+		var out map[string]any
+		text := lines[1]["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+		must(json.Unmarshal([]byte(text), &out))
+		return out
+	}
+	if d := decision("1"); d["behavior"] != "allow" || d["updatedInput"].(map[string]any)["command"] != "rm -rf build" {
+		t.Fatalf("approved call: %v", d)
+	}
+	if d := decision("2"); d["behavior"] != "deny" {
+		t.Fatalf("rejected call: %v", d)
+	}
+	if args := string(must2(os.ReadFile(filepath.Join(j.dir, "act-args.txt")))); !strings.Contains(args, "--permission-prompt-tool\nmcp__schoty_agent__permission\n") {
+		t.Fatalf("act args: %s", args)
+	}
+}

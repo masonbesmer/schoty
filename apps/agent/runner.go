@@ -87,6 +87,8 @@ type execution struct {
 	plan      *agentPlan // the plan stage's plan, once written
 	mcpConfig string     // the run token's MCP config file (ADR 0078)
 	allowed   []string   // the approved grants within the ceiling
+	perms     *permissions
+	stage     string // the running stage
 }
 
 func (a *agent) execute(parent context.Context, r runSummary, l leaseInfo) {
@@ -128,6 +130,9 @@ func (x *execution) cleanup() {
 	}
 	if x.mcpConfig != "" {
 		_ = os.Remove(x.mcpConfig)
+	}
+	if x.perms != nil {
+		x.perms.close()
 	}
 }
 
@@ -437,19 +442,33 @@ func (x *execution) prepareAutonomy(ctx context.Context, st stageDef) error {
 		}
 	}
 	x.allowed = append(rules, harnessFileRules...)
-	if x.mcpConfig != "" || !slices.ContainsFunc(rules, func(r string) bool { return strings.HasPrefix(r, "mcp__schoty__") }) {
+	if x.mcpConfig != "" {
 		return nil
 	}
-	var tok struct {
-		Token string `json:"token"`
+	servers := map[string]any{}
+	if slices.ContainsFunc(rules, func(r string) bool { return strings.HasPrefix(r, "mcp__schoty__") }) {
+		var tok struct {
+			Token string `json:"token"`
+		}
+		if err := x.api.post(ctx, x.run.ID, "run-token", x.proof(), &tok); err != nil {
+			x.lost(err)
+			return fmt.Errorf("run token: %w", err)
+		}
+		x.red.add(tok.Token)
+		servers["schoty"] = map[string]any{"type": "http", "url": x.cfg.Server + "/mcp", "headers": map[string]string{"Authorization": "Bearer " + tok.Token}}
 	}
-	if err := x.api.post(ctx, x.run.ID, "run-token", x.proof(), &tok); err != nil {
-		x.lost(err)
-		return fmt.Errorf("run token: %w", err)
+	if x.cfg.Autonomy.OutOfPlan == "ask" {
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		sock, err := x.startPermissions(ctx)
+		if err != nil {
+			return fmt.Errorf("permission prompts: %w", err)
+		}
+		servers[permissionServer] = map[string]any{"type": "stdio", "command": exe, "args": []string{"permission-prompt", sock}}
 	}
-	x.red.add(tok.Token)
-	cfg, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"schoty": map[string]any{
-		"type": "http", "url": x.cfg.Server + "/mcp", "headers": map[string]string{"Authorization": "Bearer " + tok.Token}}}})
+	cfg, _ := json.Marshal(map[string]any{"mcpServers": servers})
 	if err := os.MkdirAll(x.cfg.WorkDir, 0o700); err != nil {
 		return err
 	}
@@ -516,6 +535,9 @@ type stageHarness struct {
 	prompt       string
 	allowed      []string
 	mcpConfig    string
+	// permissionTool asks people about calls outside allowed; waiting counts toward the
+	// stage's timeout, which also bounds Claude Code's MCP tool timeout.
+	permissionTool string
 }
 
 func (x *execution) harnessFor(st stageDef, snap *snapshot, repo *RepoConfig, needsPlan bool) (stageHarness, error) {
@@ -538,8 +560,12 @@ func (x *execution) harnessFor(st stageDef, snap *snapshot, repo *RepoConfig, ne
 		return stageHarness{argv: x.cfg.PlanHarness, resume: resumable(x.cfg.PlanHarness), prompt: planPrompt(st, snap.Issue, name, x.red),
 			allowed: append(allowed, x.cfg.Autonomy.PlanTools...)}, nil
 	case st.Workspace == workspaceNone && needsPlan:
-		return stageHarness{argv: x.cfg.AutonomousHarness, resume: resumable(x.cfg.AutonomousHarness), prompt: actPrompt(st, snap.Issue, x.plan, x.red),
-			allowed: x.allowed, mcpConfig: x.mcpConfig}, nil
+		h := stageHarness{argv: x.cfg.AutonomousHarness, resume: resumable(x.cfg.AutonomousHarness), prompt: actPrompt(st, snap.Issue, x.plan, x.red),
+			allowed: x.allowed, mcpConfig: x.mcpConfig}
+		if x.perms != nil {
+			h.permissionTool = permissionTool
+		}
+		return h, nil
 	case st.Workspace == workspaceNone:
 		return stageHarness{argv: x.cfg.Harness, resume: x.cfg.ResumeHarness, prompt: actPrompt(st, snap.Issue, nil, x.red)}, nil
 	}
@@ -570,11 +596,16 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 		defer w.remove(context.WithoutCancel(ctx))
 		dir = w.dir
 	}
-	argv, vars := h.argv, harnessVars{Prompt: h.prompt, Dir: dir, Allowed: h.allowed, MCPConfig: h.mcpConfig}
+	x.stage = st.ID
+	argv, vars := h.argv, harnessVars{Prompt: h.prompt, Dir: dir, Allowed: h.allowed, MCPConfig: h.mcpConfig, PermissionTool: h.permissionTool}
+	env := harnessEnv(os.Environ(), x.cfg.secrets())
+	if h.permissionTool != "" {
+		env = append(env, fmt.Sprintf("MCP_TOOL_TIMEOUT=%d", st.TimeoutSeconds*1000))
+	}
 	var asked []exchange
 	for turn := 0; ; turn++ {
 		// Each call gets the stage's timeout; waiting for an answer does not count.
-		stdout, stderr, err := runHarness(ctx, argv, vars, harnessEnv(os.Environ(), x.cfg.secrets()), time.Duration(st.TimeoutSeconds)*time.Second)
+		stdout, stderr, err := runHarness(ctx, argv, vars, env, time.Duration(st.TimeoutSeconds)*time.Second)
 		u := parseClaudeUsage(stdout)
 		if u != nil {
 			id := fmt.Sprintf("%s:%d:%d", st.ID, x.lease.Fence, attempt)

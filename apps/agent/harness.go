@@ -119,13 +119,15 @@ var errTimeout = errors.New("stage timed out")
 type harnessVars struct {
 	Prompt, Session, Dir, MCPConfig string
 	Allowed                         []string // permission rules (ADR 0078)
+	PermissionTool                  string   // the MCP tool for prompts outside Allowed
 }
 
 // expand fills argv in one pass, so the prompt cannot inject a placeholder: {prompt},
 // {session} (a resumed session id, ADR 0077), {worktree} (the working directory, e.g. for a
 // container bind mount) and {mcpConfig} within arguments; an argument that is exactly
 // {allowed} becomes one argument per rule, and {resume} becomes --resume <session>, or
-// nothing for a new session.
+// nothing for a new session; {permissionPrompt} becomes --permission-prompt-tool <tool>
+// when out-of-plan calls are asked about, or nothing.
 func (v harnessVars) expand(argv []string) []string {
 	subst := strings.NewReplacer("{prompt}", v.Prompt, "{session}", v.Session, "{worktree}", v.Dir, "{mcpConfig}", v.MCPConfig)
 	var args []string
@@ -136,6 +138,9 @@ func (v harnessVars) expand(argv []string) []string {
 		case a == "{resume}" && v.Session != "":
 			args = append(args, "--resume", v.Session)
 		case a == "{resume}":
+		case a == "{permissionPrompt}" && v.PermissionTool != "":
+			args = append(args, "--permission-prompt-tool", v.PermissionTool)
+		case a == "{permissionPrompt}":
 		default:
 			args = append(args, subst.Replace(a))
 		}

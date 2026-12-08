@@ -29,7 +29,7 @@ var defaultPlanHarness = []string{"claude", "-p", "{prompt}", "{resume}", "--all
 
 // defaultAutonomousHarness runs a stage without a repository after an approved plan, with
 // the plan's grants as {allowed} and the run's Schoty MCP server in {mcpConfig}.
-var defaultAutonomousHarness = []string{"claude", "-p", "{prompt}", "{resume}", "--allowedTools", "{allowed}", "--mcp-config", "{mcpConfig}", "--output-format", "json"}
+var defaultAutonomousHarness = []string{"claude", "-p", "{prompt}", "{resume}", "--allowedTools", "{allowed}", "--mcp-config", "{mcpConfig}", "{permissionPrompt}", "--output-format", "json"}
 
 // Files a plan or autonomous stage may write in its working directory.
 var harnessFileRules = []string{"Edit(./" + questionFile + ")", "Write(./" + questionFile + ")"}
@@ -160,8 +160,8 @@ func loadConfig(path string) (*Config, error) {
 	if c.Autonomy.OutOfPlan == "" {
 		c.Autonomy.OutOfPlan = "deny"
 	}
-	if c.Autonomy.OutOfPlan != "deny" {
-		bad("autonomy.outOfPlan", errors.New(`must be "deny"`))
+	if c.Autonomy.OutOfPlan != "deny" && c.Autonomy.OutOfPlan != "ask" {
+		bad("autonomy.outOfPlan", errors.New(`must be "deny" or "ask"`))
 	}
 	for _, r := range append(c.Autonomy.Allow, c.Autonomy.PlanTools...) {
 		if strings.TrimSpace(r) == "" || strings.ContainsAny(r, "\x00\n") || strings.HasPrefix(r, "-") {
