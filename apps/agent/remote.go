@@ -90,15 +90,27 @@ func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, 
 	if err := x.event(ctx, ev); err != nil {
 		return nil, err
 	}
+	// A session whose runner setup fails never starts, and nothing reports that: give it
+	// startTimeout to ask for its settings. Follow-ups may resume a process that is running.
+	startTimeout := time.Duration(sh.StartTimeoutSeconds) * time.Second
+	started, startBy := sess.started, time.After(startTimeout)
 	for turn := 0; ; turn++ {
 		x.reportUsage(ctx, usageID(st.ID, x.lease.Fence, attempt, turn), &usage{}) // charged to the Claude organization; unknown here
 		var stop stopResult
-		select {
-		case stop = <-sess.stops:
-		case <-ctx.Done():
-			return nil, fmt.Errorf("%w; the session may still be running: %s", context.Cause(ctx), res.URL)
-		case <-time.After(timeout):
-			return nil, fmt.Errorf("no result from the self-hosted session within %s; it may still be running: %s", timeout, res.URL)
+		wait := time.After(timeout)
+		for got := false; !got; {
+			select {
+			case stop = <-sess.stops:
+				got = true
+			case <-started:
+				started, startBy = nil, nil
+			case <-startBy:
+				return nil, fmt.Errorf("the self-hosted session did not start within %s: no runner took it, or the runner's setup failed (such as cloning the repository; see the runner's log): %s", startTimeout, res.URL)
+			case <-ctx.Done():
+				return nil, fmt.Errorf("%w; the session may still be running: %s", context.Cause(ctx), res.URL)
+			case <-wait:
+				return nil, fmt.Errorf("no result from the self-hosted session within %s; it may still be running: %s", timeout, res.URL)
+			}
 		}
 		if stop.Error != "" {
 			return nil, errors.New(truncate(x.red.redact(stop.Error), 500))

@@ -124,6 +124,9 @@ func execWrapper(args []string, stderr io.Writer) int {
 			}
 			argv, env = append(argv, extra...), append(env, sessionMark+"=1")
 		case status == http.StatusNotFound: // not a session of the adapter
+		case status == http.StatusGone: // the adapter failed its stage; running it would act on its own
+			fmt.Fprintln(stderr, "schoty-agent exec-wrapper: refusing the session:", err)
+			return 1
 		case *strict:
 			fmt.Fprintln(stderr, "schoty-agent exec-wrapper:", err)
 			return 1

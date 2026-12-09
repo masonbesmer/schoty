@@ -154,6 +154,12 @@ func TestCallbackServer(t *testing.T) {
 	if res.StatusCode != 200 || got.Model != "claude-opus-5-5" || got.AllowedTools[0] != "Bash(gh issue list:*)" {
 		t.Fatalf("settings: %d %+v", res.StatusCode, got)
 	}
+	select {
+	case <-sess.started:
+	default:
+		t.Fatal("asking for the settings starts the session")
+	}
+	req("GET", "/v1/session/settings", tok, "") // a second process of the same session
 	if res := req("POST", "/v1/session/stop", tok, `{"lastAssistantMessage":"done","branch":"claude/x","head":"a","upstream":"a","extra":1}`); res.StatusCode != 400 {
 		t.Fatalf("unknown field: %d", res.StatusCode)
 	}
@@ -166,8 +172,11 @@ func TestCallbackServer(t *testing.T) {
 		t.Fatalf("stop result: %+v, %d more", stop, len(sess.stops))
 	}
 	a.sessions.forget("session_01ABC")
-	if res := req("POST", "/v1/session/stop", tok, `{}`); res.StatusCode != 404 {
-		t.Fatalf("finished session: %d", res.StatusCode)
+	for _, path := range []string{"/v1/session/settings", "/v1/session/stop"} {
+		method := map[bool]string{true: "GET", false: "POST"}[strings.HasSuffix(path, "settings")]
+		if res := req(method, path, tok, `{}`); res.StatusCode != 410 {
+			t.Fatalf("finished session %s: %d", path, res.StatusCode)
+		}
 	}
 }
 
@@ -203,6 +212,18 @@ func TestExecWrapperAndStopHook(t *testing.T) {
 	if _, err := os.Stat(lines[7]); !os.IsNotExist(err) {
 		t.Fatal("the MCP config holding the run token is removed after the session")
 	}
+	// A session the adapter gave up on is refused, not run unchanged.
+	a.sessions.dispatching(sessionSettings{Model: "claude-opus-5-5"})("session_01LATE")
+	a.sessions.forget("session_01LATE")
+	_ = os.Remove(filepath.Join(dir, "args"))
+	t.Setenv("CLAUDE_CODE_SESSION_ACCESS_TOKEN", is.token(sessionClaims("cse_01LATE")))
+	if code := execWrapper([]string{"-callback", srv.URL, "-claude", claude, "--", "-p", "hi"}, io.Discard); code != 1 {
+		t.Fatalf("late session: %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "args")); !os.IsNotExist(err) {
+		t.Fatal("a late session must not run")
+	}
+	t.Setenv("CLAUDE_CODE_SESSION_ACCESS_TOKEN", is.token(sessionClaims("cse_01ABC")))
 	// Unreachable adapter: strict fails, otherwise the session runs unchanged.
 	if code := execWrapper([]string{"-callback", "http://127.0.0.1:1", "-claude", claude, "-strict", "--", "-p"}, io.Discard); code != 1 {
 		t.Fatalf("strict: %d", code)

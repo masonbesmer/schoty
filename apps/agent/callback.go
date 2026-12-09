@@ -41,7 +41,8 @@ type stopResult struct {
 type remoteSession struct {
 	settings sessionSettings
 	stops    chan stopResult
-	lastStop string // ID of the last stop taken, guarded by sessions.mu
+	started  chan struct{} // closed when its exec wrapper first asks for the settings
+	lastStop string        // ID of the last stop taken, guarded by sessions.mu
 }
 
 // sessions are the sessions this adapter dispatched and has not finished with, by key.
@@ -50,10 +51,13 @@ type sessions struct {
 	byKey    map[string]*remoteSession
 	inFlight int           // dispatches whose session id is not known yet
 	changed  chan struct{} // closed and replaced on every change
+	// gone are the sessions this adapter gave up on, and when: a session that starts
+	// late is refused instead of running unchanged. Kept for the token's lifetime.
+	gone map[string]time.Time
 }
 
 func newSessions() *sessions {
-	return &sessions{byKey: map[string]*remoteSession{}, changed: make(chan struct{})}
+	return &sessions{byKey: map[string]*remoteSession{}, changed: make(chan struct{}), gone: map[string]time.Time{}}
 }
 
 func (s *sessions) notify() {
@@ -73,7 +77,7 @@ func (s *sessions) dispatching(settings sessionSettings) (done func(id string) *
 		s.inFlight--
 		var r *remoteSession
 		if k := sessionKey(id); k != "" {
-			r = &remoteSession{settings: settings, stops: make(chan stopResult, 4)}
+			r = &remoteSession{settings: settings, stops: make(chan stopResult, 4), started: make(chan struct{})}
 			s.byKey[k] = r
 		}
 		s.notify()
@@ -81,29 +85,53 @@ func (s *sessions) dispatching(settings sessionSettings) (done func(id string) *
 	}
 }
 
+// forget ends the adapter's interest in a session; its later callbacks are refused.
 func (s *sessions) forget(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.byKey, sessionKey(id))
+	now := time.Now()
+	for k, t := range s.gone {
+		if now.Sub(t) > maxRemoteTimeout*time.Second {
+			delete(s.gone, k)
+		}
+	}
+	if k := sessionKey(id); k != "" {
+		delete(s.byKey, k)
+		s.gone[k] = now
+	}
+}
+
+// start records that the session's exec wrapper asked for the settings.
+func (s *sessions) start(r *remoteSession) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	select {
+	case <-r.started:
+	default:
+		close(r.started)
+	}
 }
 
 // lookup finds a session, waiting up to 15 seconds while a dispatch is in flight; busy
-// reports that a dispatch was still in flight when it gave up.
-func (s *sessions) lookup(ctx context.Context, id string) (r *remoteSession, busy bool) {
+// reports that a dispatch was still in flight when it gave up, gone that the adapter gave
+// up on the session.
+func (s *sessions) lookup(ctx context.Context, id string) (r *remoteSession, busy, gone bool) {
 	deadline := time.After(15 * time.Second)
 	for {
 		s.mu.Lock()
-		r, waiting, changed := s.byKey[sessionKey(id)], s.inFlight > 0, s.changed
+		k := sessionKey(id)
+		r, waiting, changed := s.byKey[k], s.inFlight > 0, s.changed
+		_, gone = s.gone[k]
 		s.mu.Unlock()
-		if r != nil || !waiting {
-			return r, false
+		if r != nil || gone || !waiting {
+			return r, false, gone
 		}
 		select {
 		case <-changed:
 		case <-deadline:
-			return nil, true
+			return nil, true, false
 		case <-ctx.Done():
-			return nil, true
+			return nil, true, false
 		}
 	}
 }
@@ -128,10 +156,12 @@ func (a *agent) callbackHandler(v *tokenVerifier) http.Handler {
 			http.Error(w, "invalid session token", http.StatusUnauthorized)
 			return nil
 		}
-		s, busy := a.sessions.lookup(r.Context(), id)
+		s, busy, gone := a.sessions.lookup(r.Context(), id)
 		switch {
 		case busy:
 			http.Error(w, "a dispatch is in progress; retry", http.StatusServiceUnavailable)
+		case gone:
+			http.Error(w, "this adapter gave up on the session", http.StatusGone)
 		case s == nil:
 			http.Error(w, "not a session of this adapter", http.StatusNotFound)
 		}
@@ -140,6 +170,7 @@ func (a *agent) callbackHandler(v *tokenVerifier) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/session/settings", func(w http.ResponseWriter, r *http.Request) {
 		if s := auth(w, r); s != nil {
+			a.sessions.start(s)
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(s.settings)
 		}

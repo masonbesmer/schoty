@@ -1973,3 +1973,13 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - Review: an independent review found no way past the token checks; fixed from it: a later code stage continues the run's branch instead of a new one, a callback server that cannot start stops the adapter, key fetches no longer block or fail closed during an outage, 503 instead of 404 while a dispatch returns, duplicate stops, unpushed work, the pushed branch checked with `git ls-remote`, the project directory for the hook, signal and temp-file handling in the wrapper.
 - Not run: a live stage on the operator's environment with the wrapper and hook installed (needs the runner reconfigured and restarted), CI. Unverified: where the runner puts its own arguments relative to the wrapper's added flags; a second code stage continuing the run's branch (no test covers it).
 - Next: install the wrapper and hook on claudebox and run one live stage.
+
+### SH-2 — ADR 0079 live stage and start timeout (2026-12-09, Claude Code)
+
+- Authorization: operator asked to install the wrapper and hook on claudebox (2026-12-09), chose a disposable server on claudebox and the fixture repository `masonbesmer/atlas-github-fixture`, approved the live run (billed to the organization) and runner Git credentials through `gh auth setup-git`; the operator restarted the runner.
+- On claudebox: `/usr/local/bin/schoty-agent` and `schoty-claude`, the Stop hook in `~/.claude/settings.json`, a `claude-runner.service.d/schoty.conf` drop-in adding `--exec-path`; a disposable server (`~/schoty-sh`, Compose project `schoty-sh`, loopback port 18090) and the adapter as `schoty-agent-sh.service` with a loopback callback.
+- Live results (ADR 0079, "Live stage"): START-1 failed runner setup (no https Git credentials) and waited for its stage timeout; START-2 refused after the Git configuration changed; START-3 opened atlas-github-fixture#2 through the wrapper and hook.
+- Adapter: `selfHosted.startTimeoutSeconds` (default 900) fails a stage whose session never asks for its settings; sessions of ended stages get 410 and the wrapper refuses to start them. Tests: `TestCallbackServer`, `TestExecWrapperAndStopHook` (410, late session not run), `TestSelfHostedSessionThatNeverStarts`.
+- Commands (exit codes): `task test-agent`: 0 (new `TestSelfHostedSessionThatNeverStarts` included); `task lint`: 0.
+- Not exercised live: a question, a plan stage, a second code stage. The adapter's memory of given-up sessions does not survive its restart.
+

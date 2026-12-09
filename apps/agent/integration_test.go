@@ -1031,3 +1031,31 @@ printf '{"cwd":"%s","last_assistant_message":"done","session_id":"local-1"}' "$P
 		t.Fatalf("events: %v", j.events())
 	}
 }
+
+// A session whose runner setup fails never asks for its settings: the stage fails at the
+// start timeout instead of the stage timeout (TestExecWrapperAndStopHook: a late start is refused).
+func TestSelfHostedSessionThatNeverStarts(t *testing.T) {
+	is := newTestIssuer(t)
+	callback := fmt.Sprintf("127.0.0.1:%d", freePort())
+	j := newJourney(t, "Never starts", env.plainPipeline, "exit 1\n", func(cfg map[string]any) {
+		dispatcher := filepath.Join(filepath.Dir(cfg["tokenFile"].(string)), "claude")
+		must(os.WriteFile(dispatcher, []byte(`#!/bin/sh
+echo '{"ok":true,"session_id":"session_01NS","url":"https://claude.ai/code/session_01NS"}'
+`), 0o755))
+		cfg["executor"] = "self_hosted"
+		cfg["selfHosted"] = map[string]any{"environment": testPool, "organization": testOrg, "model": "claude-opus-5-5", "claude": dispatcher,
+			"callbackListen": callback, "jwksUrl": is.srv.URL, "startTimeoutSeconds": 60}
+	})
+	j.start()
+	j.wait(150 * time.Second)
+	if r := j.runState(); r["state"] != "failed" {
+		t.Fatalf("run: %v", r)
+	}
+	var saw bool
+	for _, e := range j.events() {
+		saw = saw || strings.Contains(fmt.Sprint(e["message"]), "did not start within 1m0s")
+	}
+	if !saw {
+		t.Fatalf("events: %v", j.events())
+	}
+}

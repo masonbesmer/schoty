@@ -92,6 +92,11 @@ type SelfHosted struct {
 	CallbackCertFile string   `json:"callbackCertFile,omitempty"`
 	CallbackKeyFile  string   `json:"callbackKeyFile,omitempty"`
 	JWKSURL          string   `json:"jwksUrl,omitempty"`
+	// StartTimeoutSeconds is how long a dispatched session may take to start (its exec
+	// wrapper asks for the settings) before the stage fails: a session whose runner setup
+	// fails, such as cloning the repository, never reports back (default 900, the runner's
+	// own startup timeout).
+	StartTimeoutSeconds int `json:"startTimeoutSeconds,omitempty"`
 
 	tls *tls.Config // the callback certificate, loaded at start
 }
@@ -168,6 +173,12 @@ func (c *Config) checkSelfHosted(bad func(string, error)) {
 		} else {
 			sh.tls = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 		}
+	}
+	if sh.StartTimeoutSeconds == 0 {
+		sh.StartTimeoutSeconds = 900
+	}
+	if sh.StartTimeoutSeconds < 60 || sh.StartTimeoutSeconds > maxRemoteTimeout {
+		bad("selfHosted.startTimeoutSeconds", fmt.Errorf("between 60 and %d", maxRemoteTimeout))
 	}
 	if sh.JWKSURL == "" {
 		sh.JWKSURL = defaultJWKSURL
