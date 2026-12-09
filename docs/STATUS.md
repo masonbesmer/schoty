@@ -1951,3 +1951,12 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - `SCHOTY_FAKEGIT_PORT=18190 IOS_TEST_ARGS=-only-testing:SchotyUITests/V04UITests task test-ios-product`: 7 V04 UI tests passed (plan test on an auto profile checks the warning); exit 201 at the editor round-trip check, as before.
 - Not run: the full browser and iOS suites, `test-upgrade`, CI; no live GitHub or GitLab auto-merge (fake provider APIs only).
 - Next: ADR 0079 (self-hosted environment), after a live check on the operator's Team environment, which needs the operator's go-ahead.
+
+### SH-0 — ADR 0079 live check (2026-12-08, Claude Code)
+
+- Authorization: operator approved the live check on their Team self-hosted environment (2026-12-08), which bills the organization.
+- Ran: one session dispatched from the adapter host to the operator's environment (two turns; default model Fable 5.2, `--model` on the follow-up was ignored). Temporary Stop and `post-session` hooks on the runner host posted to a throwaway listener that verified the session token against the JWKS and logged only claims. The hooks, the runner drop-in and the settings change were removed and the runner restarted; the throwaway listener ran from a scratch directory and is stopped.
+- Results (detail in ADR 0079, "Live check"): dispatch works (`session_…` ↔ `cse_…`); the Stop hook's token verifies with the expected `iss`, `aud`, role, session and dispatcher, 4 h per runner assignment, fresh on resume; the session names its own `claude/…` branch; `post-session` fires on idle release, not only at the end; `--cloud` resumes a released session on a fresh runner; host MCP servers are delivered.
+- Finding outside Schoty: the runner service inherits the systemd user manager's environment, so hooks (and possibly sessions) see a password manager's unlock key; reported to the operator, not changed.
+- ADR 0079 amended: branch taken from the callback, outermost `act.sub`, required `model` pinned by the wrapper, post-session as a release notice.
+- Next: implement ADR 0079.
