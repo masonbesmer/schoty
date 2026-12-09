@@ -1,3 +1,4 @@
+import { Organizations } from "./Organizations.tsx";
 import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -396,7 +397,7 @@ export function Workspace({ user }: { user: Me }) {
           <Alert>{error}</Alert>
           {error ? <button onClick={() => void orgList.refetch()}>Retry</button> :
             !orgs ? <p role="status">Loading organizations…</p> :
-            orgs.length === 0 ? <p>You haven’t joined an organization. <a href="/invite">Accept an invitation</a></p> :
+            orgs.length === 0 ? <><p>You haven’t joined an organization. Create one below, or <a href="/invite">accept an invitation</a>.</p><Organizations user={user} /></> :
               <p>This organization is unavailable. Choose another organization to continue.</p>}
         </article>}
     </div>

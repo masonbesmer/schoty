@@ -2916,6 +2916,17 @@ type APITokenScope string
 // Accent Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
 type Accent string
 
+// AdminOrganizationPage defines model for AdminOrganizationPage.
+type AdminOrganizationPage struct {
+	Items []struct {
+		Id       openapi_types.UUID `json:"id"`
+		IsMember bool               `json:"isMember"`
+		Name     string             `json:"name"`
+		Slug     string             `json:"slug"`
+	} `json:"items"`
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
 // AgentApprovalRequest defines model for AgentApprovalRequest.
 type AgentApprovalRequest struct {
 	Fence       int64                    `json:"fence"`
@@ -6689,6 +6700,12 @@ type ListInstanceAuditEventsParams struct {
 	Limit  *AuditLimit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListAllOrganizationsParams defines parameters for ListAllOrganizations.
+type ListAllOrganizationsParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // AuthorizeNativeParams defines parameters for AuthorizeNative.
 type AuthorizeNativeParams struct {
 	ClientId            string                                   `form:"client_id" json:"client_id"`
@@ -7929,6 +7946,12 @@ type ServerInterface interface {
 	// (DELETE /admin/invites/{invite})
 	RevokeInvite(w http.ResponseWriter, r *http.Request, invite openapi_types.UUID)
 
+	// (GET /admin/orgs)
+	ListAllOrganizations(w http.ResponseWriter, r *http.Request, params ListAllOrganizationsParams)
+
+	// (POST /admin/orgs/{org}/join)
+	JoinOrganizationAsAdmin(w http.ResponseWriter, r *http.Request, org Org)
+
 	// (POST /admin/users/{user}/password-reset)
 	CreatePasswordReset(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 
@@ -8811,6 +8834,16 @@ func (_ Unimplemented) CreateInvite(w http.ResponseWriter, r *http.Request) {
 
 // (DELETE /admin/invites/{invite})
 func (_ Unimplemented) RevokeInvite(w http.ResponseWriter, r *http.Request, invite openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /admin/orgs)
+func (_ Unimplemented) ListAllOrganizations(w http.ResponseWriter, r *http.Request, params ListAllOrganizationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /admin/orgs/{org}/join)
+func (_ Unimplemented) JoinOrganizationAsAdmin(w http.ResponseWriter, r *http.Request, org Org) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10431,6 +10464,78 @@ func (siw *ServerInterfaceWrapper) RevokeInvite(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeInvite(w, r, invite)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAllOrganizations operation middleware
+func (siw *ServerInterfaceWrapper) ListAllOrganizations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAllOrganizationsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAllOrganizations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// JoinOrganizationAsAdmin operation middleware
+func (siw *ServerInterfaceWrapper) JoinOrganizationAsAdmin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JoinOrganizationAsAdmin(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -23570,6 +23675,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/admin/audit-events", wrapper.ListInstanceAuditEvents)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/admin/orgs", wrapper.ListAllOrganizations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/orgs/{org}/join", wrapper.JoinOrganizationAsAdmin)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/invites/redeem", wrapper.RedeemInvite)
 	})
 	r.Group(func(r chi.Router) {
@@ -24626,6 +24737,78 @@ type RevokeInvitedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeInvitedefaultApplicationProblemPlusJSONResponse) VisitRevokeInviteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAllOrganizationsRequestObject struct {
+	Params ListAllOrganizationsParams
+}
+
+type ListAllOrganizationsResponseObject interface {
+	VisitListAllOrganizationsResponse(w http.ResponseWriter) error
+}
+
+type ListAllOrganizations200JSONResponse AdminOrganizationPage
+
+func (response ListAllOrganizations200JSONResponse) VisitListAllOrganizationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAllOrganizationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListAllOrganizationsdefaultApplicationProblemPlusJSONResponse) VisitListAllOrganizationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type JoinOrganizationAsAdminRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type JoinOrganizationAsAdminResponseObject interface {
+	VisitJoinOrganizationAsAdminResponse(w http.ResponseWriter) error
+}
+
+type JoinOrganizationAsAdmin204Response struct {
+}
+
+func (response JoinOrganizationAsAdmin204Response) VisitJoinOrganizationAsAdminResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type JoinOrganizationAsAdmindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response JoinOrganizationAsAdmindefaultApplicationProblemPlusJSONResponse) VisitJoinOrganizationAsAdminResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -37933,6 +38116,12 @@ type StrictServerInterface interface {
 	// (DELETE /admin/invites/{invite})
 	RevokeInvite(ctx context.Context, request RevokeInviteRequestObject) (RevokeInviteResponseObject, error)
 
+	// (GET /admin/orgs)
+	ListAllOrganizations(ctx context.Context, request ListAllOrganizationsRequestObject) (ListAllOrganizationsResponseObject, error)
+
+	// (POST /admin/orgs/{org}/join)
+	JoinOrganizationAsAdmin(ctx context.Context, request JoinOrganizationAsAdminRequestObject) (JoinOrganizationAsAdminResponseObject, error)
+
 	// (POST /admin/users/{user}/password-reset)
 	CreatePasswordReset(ctx context.Context, request CreatePasswordResetRequestObject) (CreatePasswordResetResponseObject, error)
 
@@ -39001,6 +39190,58 @@ func (sh *strictHandler) RevokeInvite(w http.ResponseWriter, r *http.Request, in
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeInviteResponseObject); ok {
 		if err := validResponse.VisitRevokeInviteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAllOrganizations operation middleware
+func (sh *strictHandler) ListAllOrganizations(w http.ResponseWriter, r *http.Request, params ListAllOrganizationsParams) {
+	var request ListAllOrganizationsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAllOrganizations(ctx, request.(ListAllOrganizationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAllOrganizations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAllOrganizationsResponseObject); ok {
+		if err := validResponse.VisitListAllOrganizationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// JoinOrganizationAsAdmin operation middleware
+func (sh *strictHandler) JoinOrganizationAsAdmin(w http.ResponseWriter, r *http.Request, org Org) {
+	var request JoinOrganizationAsAdminRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.JoinOrganizationAsAdmin(ctx, request.(JoinOrganizationAsAdminRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "JoinOrganizationAsAdmin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(JoinOrganizationAsAdminResponseObject); ok {
+		if err := validResponse.VisitJoinOrganizationAsAdminResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

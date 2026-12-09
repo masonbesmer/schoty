@@ -339,6 +339,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/orgs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every organization on the instance, with whether the caller is a member. Instance administrators only; others get 403. */
+        get: operations["listAllOrganizations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/orgs/{org}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Adds the calling instance administrator to the organization as an owner, with recent authentication. Recorded in the organization's audit log as organization.admin_joined. A caller who is already a member is unchanged. 204 either way; 404 for an unknown organization. */
+        post: operations["joinOrganizationAsAdmin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invites/redeem": {
         parameters: {
             query?: never;
@@ -614,7 +650,7 @@ export interface paths {
         /** @description Lists only organizations in which the signed-in account has a membership. */
         get: operations["listOrganizations"];
         put?: never;
-        /** @description Requires an instance administrator with recent authentication. The caller becomes the organization's first owner. The unique slug prevents duplicate creation. */
+        /** @description Any signed-in person with recent authentication may create an organization and becomes its first owner. The unique slug prevents duplicate creation. */
         post: operations["createOrganization"];
         delete?: never;
         options?: never;
@@ -4168,6 +4204,16 @@ export interface components {
         };
         OrganizationPage: {
             items: components["schemas"]["Organization"][];
+            nextCursor?: string;
+        };
+        AdminOrganizationPage: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                slug: string;
+                name: string;
+                isMember: boolean;
+            }[];
             nextCursor?: string;
         };
         OrganizationCreate: {
@@ -7831,6 +7877,51 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuditEventPage"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAllOrganizations: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organizations, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOrganizationPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    joinOrganizationAsAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller is a member of the organization. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

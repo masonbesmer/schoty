@@ -1814,6 +1814,156 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Every organization on the instance, with whether the caller is a member. Instance administrators only; others get 403.
+    ///
+    /// - Remark: HTTP `GET /admin/orgs`.
+    /// - Remark: Generated from `#/paths//admin/orgs/get(listAllOrganizations)`.
+    public func listAllOrganizations(_ input: Operations.ListAllOrganizations.Input) async throws -> Operations.ListAllOrganizations.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.ListAllOrganizations.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/admin/orgs",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "cursor",
+                    value: input.query.cursor
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "limit",
+                    value: input.query.limit
+                )
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.ListAllOrganizations.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.AdminOrganizationPage.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Adds the calling instance administrator to the organization as an owner, with recent authentication. Recorded in the organization's audit log as organization.admin_joined. A caller who is already a member is unchanged. 204 either way; 404 for an unknown organization.
+    ///
+    /// - Remark: HTTP `POST /admin/orgs/{org}/join`.
+    /// - Remark: Generated from `#/paths//admin/orgs/{org}/join/post(joinOrganizationAsAdmin)`.
+    public func joinOrganizationAsAdmin(_ input: Operations.JoinOrganizationAsAdmin.Input) async throws -> Operations.JoinOrganizationAsAdmin.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.JoinOrganizationAsAdmin.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/admin/orgs/{}/join",
+                    parameters: [
+                        input.path.org
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
     /// - Remark: HTTP `POST /invites/redeem`.
     /// - Remark: Generated from `#/paths//invites/redeem/post(redeemInvite)`.
     public func redeemInvite(_ input: Operations.RedeemInvite.Input) async throws -> Operations.RedeemInvite.Output {
@@ -3444,7 +3594,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Requires an instance administrator with recent authentication. The caller becomes the organization's first owner. The unique slug prevents duplicate creation.
+    /// Any signed-in person with recent authentication may create an organization and becomes its first owner. The unique slug prevents duplicate creation.
     ///
     /// - Remark: HTTP `POST /orgs`.
     /// - Remark: Generated from `#/paths//orgs/post(createOrganization)`.

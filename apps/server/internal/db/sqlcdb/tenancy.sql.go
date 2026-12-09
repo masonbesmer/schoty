@@ -347,6 +347,22 @@ func (q *Queries) GetOrgMember(ctx context.Context, arg GetOrgMemberParams) (Get
 	return i, err
 }
 
+const hasOrgMembership = `-- name: HasOrgMembership :one
+SELECT EXISTS (SELECT FROM org_memberships WHERE org_id = $1 AND user_id = $2)
+`
+
+type HasOrgMembershipParams struct {
+	OrgID  uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) HasOrgMembership(ctx context.Context, arg HasOrgMembershipParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasOrgMembership, arg.OrgID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const hasOtherActiveOwner = `-- name: HasOtherActiveOwner :one
 SELECT EXISTS (
   SELECT FROM org_memberships m JOIN users u ON u.id = m.user_id
@@ -426,6 +442,52 @@ func (q *Queries) IsOrgMemberByEmail(ctx context.Context, arg IsOrgMemberByEmail
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const listAllOrganizations = `-- name: ListAllOrganizations :many
+SELECT o.id, o.slug, o.name, EXISTS (SELECT FROM org_memberships m WHERE m.org_id = o.id AND m.user_id = $1) AS is_member
+FROM organizations o
+WHERE o.id > $2
+ORDER BY o.id
+LIMIT $3
+`
+
+type ListAllOrganizationsParams struct {
+	UserID   uuid.UUID
+	AfterID  uuid.UUID
+	PageSize int32
+}
+
+type ListAllOrganizationsRow struct {
+	ID       uuid.UUID
+	Slug     string
+	Name     string
+	IsMember bool
+}
+
+func (q *Queries) ListAllOrganizations(ctx context.Context, arg ListAllOrganizationsParams) ([]ListAllOrganizationsRow, error) {
+	rows, err := q.db.Query(ctx, listAllOrganizations, arg.UserID, arg.AfterID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAllOrganizationsRow
+	for rows.Next() {
+		var i ListAllOrganizationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.IsMember,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listMyOrganizations = `-- name: ListMyOrganizations :many
@@ -580,6 +642,17 @@ func (q *Queries) ListOrgMembers(ctx context.Context, arg ListOrgMembersParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockActivePerson = `-- name: LockActivePerson :one
+SELECT id FROM users WHERE id = $1 AND status = 'active' AND kind = 'person' FOR SHARE
+`
+
+func (q *Queries) LockActivePerson(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockActivePerson, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const lockInstanceAdministrator = `-- name: LockInstanceAdministrator :one

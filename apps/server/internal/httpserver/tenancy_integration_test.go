@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"schoty/internal/db/dbtest"
 	"schoty/internal/httpserver"
 	"schoty/internal/identity"
@@ -94,18 +96,25 @@ func TestOrganizationRoutesRequireCurrentMembership(t *testing.T) {
 	peer.cookie = strings.SplitN(res.Header.Get("Set-Cookie"), ";", 2)[0]
 	list(peer, root)
 	request(peer, 404, "GET", a, "", nil)
-	request(peer, 403, "POST", root, `{"slug":"third-org","name":"Third"}`, sameOrigin)
+	request(peer, 403, "GET", "/api/v1/admin/orgs", "", nil)
+	request(peer, 403, "POST", "/api/v1/admin/orgs/"+first["id"].(string)+"/join", "", sameOrigin)
+	// Any person may create their own organization and owns it.
+	own := request(peer, 201, "POST", root, `{"slug":"peer-org","name":"Peer"}`, sameOrigin)
+	if own["role"] != "owner" {
+		t.Fatalf("creator role %v", own["role"])
+	}
+	request(peer, 404, "GET", a, "", nil)
 
 	if _, err := db.Owner.Exec(ctx, `UPDATE users SET is_instance_admin = true WHERE id = $1`, peerUser["id"]); err != nil {
 		t.Fatal(err)
 	}
-	list(peer, root)
+	list(peer, root, "peer-org")
 	request(peer, 404, "GET", b, "", nil)
 
 	if _, err := db.Owner.Exec(ctx, `INSERT INTO org_memberships (org_id, user_id, role) VALUES ($1, $2, 'member')`, first["id"], peerUser["id"]); err != nil {
 		t.Fatal(err)
 	}
-	list(peer, root, "workspace")
+	list(peer, root, "workspace", "peer-org")
 	request(peer, 404, "GET", b, "", nil)
 	request(peer, 403, "PATCH", a, `{"name":"Forbidden"}`, sameOrigin)
 	request(peer, 404, "PATCH", b, `{"name":"Invisible"}`, sameOrigin)
@@ -129,6 +138,27 @@ func TestOrganizationRoutesRequireCurrentMembership(t *testing.T) {
 	}
 	list(peer, root)
 	request(peer, 404, "GET", a, "", nil)
+
+	// An instance administrator sees every organization and can join one as an owner (audited).
+	all := request(peer, 200, "GET", "/api/v1/admin/orgs", "", nil)["items"].([]any)
+	if len(all) != 3 {
+		t.Fatalf("admin sees %d organizations, want 3", len(all))
+	}
+	for _, row := range all {
+		if row.(map[string]any)["isMember"] != false {
+			t.Fatalf("membership flag %v", row)
+		}
+	}
+	request(peer, 404, "POST", "/api/v1/admin/orgs/"+uuid.NewString()+"/join", "", sameOrigin)
+	request(peer, 204, "POST", "/api/v1/admin/orgs/"+second["id"].(string)+"/join", "", sameOrigin)
+	request(peer, 204, "POST", "/api/v1/admin/orgs/"+second["id"].(string)+"/join", "", sameOrigin)
+	if got := request(peer, 200, "GET", b, "", nil); got["role"] != "owner" {
+		t.Fatalf("joined role %v", got["role"])
+	}
+	var joins int
+	if err := db.Owner.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'organization.admin_joined' AND actor_user_id = $1`, peerUser["id"]).Scan(&joins); err != nil || joins != 1 {
+		t.Fatalf("audit rows %d err %v", joins, err)
+	}
 
 	if _, err := db.Owner.Exec(ctx, `UPDATE sessions SET recent_auth_at = now() - interval '1 hour' WHERE user_id = $1`, adminUser["id"]); err != nil {
 		t.Fatal(err)

@@ -129,3 +129,16 @@ SELECT id FROM organizations WHERE id = $1 FOR SHARE;
 
 -- name: LockInvitedAccount :one
 SELECT id FROM users WHERE id = $1 AND email_normalized = $2 AND status = 'active' FOR SHARE;
+
+-- name: LockActivePerson :one
+SELECT id FROM users WHERE id = $1 AND status = 'active' AND kind = 'person' FOR SHARE;
+
+-- name: ListAllOrganizations :many
+SELECT o.id, o.slug, o.name, EXISTS (SELECT FROM org_memberships m WHERE m.org_id = o.id AND m.user_id = sqlc.arg(user_id)) AS is_member
+FROM organizations o
+WHERE o.id > sqlc.arg(after_id)
+ORDER BY o.id
+LIMIT sqlc.arg(page_size);
+
+-- name: HasOrgMembership :one
+SELECT EXISTS (SELECT FROM org_memberships WHERE org_id = $1 AND user_id = $2);

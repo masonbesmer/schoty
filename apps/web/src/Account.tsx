@@ -4,6 +4,7 @@ import type { Instance, Me } from "./Auth.tsx";
 import { api, check, data, message, pages, safeNext } from "./api.ts";
 import { Alert, Field, Form, useAction, val } from "./forms.tsx";
 import { registerPasskey, supportsPasskeys } from "./passkeys.ts";
+import { Organizations } from "./Organizations.tsx";
 import { Tokens, type TokenInput } from "./Tokens.tsx";
 import { accents, showAccent, type Accent } from "./accent.ts";
 
@@ -159,6 +160,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
       </section>
       <APITokens />
     </>}
+    <Organizations user={user} />
     <Appearance />
   </main>;
 }

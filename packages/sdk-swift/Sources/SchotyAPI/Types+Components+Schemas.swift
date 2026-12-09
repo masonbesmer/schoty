@@ -810,6 +810,66 @@ extension Components {
                 case nextCursor
             }
         }
+        /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage`.
+        public struct AdminOrganizationPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload`.
+            public struct ItemsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload/id`.
+                public var id: Swift.String
+                /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload/slug`.
+                public var slug: Swift.String
+                /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload/name`.
+                public var name: Swift.String
+                /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload/isMember`.
+                public var isMember: Swift.Bool
+                /// Creates a new `ItemsPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                ///   - slug:
+                ///   - name:
+                ///   - isMember:
+                public init(
+                    id: Swift.String,
+                    slug: Swift.String,
+                    name: Swift.String,
+                    isMember: Swift.Bool
+                ) {
+                    self.id = id
+                    self.slug = slug
+                    self.name = name
+                    self.isMember = isMember
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case id
+                    case slug
+                    case name
+                    case isMember
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/items`.
+            public typealias ItemsPayload = [Components.Schemas.AdminOrganizationPage.ItemsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/items`.
+            public var items: Components.Schemas.AdminOrganizationPage.ItemsPayload
+            /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `AdminOrganizationPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: Components.Schemas.AdminOrganizationPage.ItemsPayload,
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/OrganizationCreate`.
         public struct OrganizationCreate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/OrganizationCreate/slug`.

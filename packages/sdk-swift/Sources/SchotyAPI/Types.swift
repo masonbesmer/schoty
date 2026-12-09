@@ -100,6 +100,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /admin/audit-events`.
     /// - Remark: Generated from `#/paths//admin/audit-events/get(listInstanceAuditEvents)`.
     func listInstanceAuditEvents(_ input: Operations.ListInstanceAuditEvents.Input) async throws -> Operations.ListInstanceAuditEvents.Output
+    /// Every organization on the instance, with whether the caller is a member. Instance administrators only; others get 403.
+    ///
+    /// - Remark: HTTP `GET /admin/orgs`.
+    /// - Remark: Generated from `#/paths//admin/orgs/get(listAllOrganizations)`.
+    func listAllOrganizations(_ input: Operations.ListAllOrganizations.Input) async throws -> Operations.ListAllOrganizations.Output
+    /// Adds the calling instance administrator to the organization as an owner, with recent authentication. Recorded in the organization's audit log as organization.admin_joined. A caller who is already a member is unchanged. 204 either way; 404 for an unknown organization.
+    ///
+    /// - Remark: HTTP `POST /admin/orgs/{org}/join`.
+    /// - Remark: Generated from `#/paths//admin/orgs/{org}/join/post(joinOrganizationAsAdmin)`.
+    func joinOrganizationAsAdmin(_ input: Operations.JoinOrganizationAsAdmin.Input) async throws -> Operations.JoinOrganizationAsAdmin.Output
     /// - Remark: HTTP `POST /invites/redeem`.
     /// - Remark: Generated from `#/paths//invites/redeem/post(redeemInvite)`.
     func redeemInvite(_ input: Operations.RedeemInvite.Input) async throws -> Operations.RedeemInvite.Output
@@ -183,7 +193,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs`.
     /// - Remark: Generated from `#/paths//orgs/get(listOrganizations)`.
     func listOrganizations(_ input: Operations.ListOrganizations.Input) async throws -> Operations.ListOrganizations.Output
-    /// Requires an instance administrator with recent authentication. The caller becomes the organization's first owner. The unique slug prevents duplicate creation.
+    /// Any signed-in person with recent authentication may create an organization and becomes its first owner. The unique slug prevents duplicate creation.
     ///
     /// - Remark: HTTP `POST /orgs`.
     /// - Remark: Generated from `#/paths//orgs/post(createOrganization)`.
@@ -1475,6 +1485,32 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Every organization on the instance, with whether the caller is a member. Instance administrators only; others get 403.
+    ///
+    /// - Remark: HTTP `GET /admin/orgs`.
+    /// - Remark: Generated from `#/paths//admin/orgs/get(listAllOrganizations)`.
+    public func listAllOrganizations(
+        query: Operations.ListAllOrganizations.Input.Query = .init(),
+        headers: Operations.ListAllOrganizations.Input.Headers = .init()
+    ) async throws -> Operations.ListAllOrganizations.Output {
+        try await listAllOrganizations(Operations.ListAllOrganizations.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Adds the calling instance administrator to the organization as an owner, with recent authentication. Recorded in the organization's audit log as organization.admin_joined. A caller who is already a member is unchanged. 204 either way; 404 for an unknown organization.
+    ///
+    /// - Remark: HTTP `POST /admin/orgs/{org}/join`.
+    /// - Remark: Generated from `#/paths//admin/orgs/{org}/join/post(joinOrganizationAsAdmin)`.
+    public func joinOrganizationAsAdmin(
+        path: Operations.JoinOrganizationAsAdmin.Input.Path,
+        headers: Operations.JoinOrganizationAsAdmin.Input.Headers = .init()
+    ) async throws -> Operations.JoinOrganizationAsAdmin.Output {
+        try await joinOrganizationAsAdmin(Operations.JoinOrganizationAsAdmin.Input(
+            path: path,
+            headers: headers
+        ))
+    }
     /// - Remark: HTTP `POST /invites/redeem`.
     /// - Remark: Generated from `#/paths//invites/redeem/post(redeemInvite)`.
     public func redeemInvite(
@@ -1678,7 +1714,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Requires an instance administrator with recent authentication. The caller becomes the organization's first owner. The unique slug prevents duplicate creation.
+    /// Any signed-in person with recent authentication may create an organization and becomes its first owner. The unique slug prevents duplicate creation.
     ///
     /// - Remark: HTTP `POST /orgs`.
     /// - Remark: Generated from `#/paths//orgs/post(createOrganization)`.

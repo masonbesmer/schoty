@@ -339,6 +339,31 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AuditEventPage" }
         default: { $ref: "#/components/responses/Problem" }
+  /admin/orgs:
+    get:
+      operationId: listAllOrganizations
+      tags: [admin]
+      description: Every organization on the instance, with whether the caller is a member. Instance administrators only; others get 403.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Organizations, oldest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminOrganizationPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /admin/orgs/{org}/join:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+    post:
+      operationId: joinOrganizationAsAdmin
+      tags: [admin]
+      description: Adds the calling instance administrator to the organization as an owner, with recent authentication. Recorded in the organization's audit log as organization.admin_joined. A caller who is already a member is unchanged. 204 either way; 404 for an unknown organization.
+      responses:
+        "204": { description: The caller is a member of the organization. }
+        default: { $ref: "#/components/responses/Problem" }
   /invites/redeem:
     post:
       operationId: redeemInvite
@@ -662,7 +687,7 @@ paths:
     post:
       operationId: createOrganization
       tags: [organizations]
-      description: Requires an instance administrator with recent authentication. The caller becomes the organization's first owner. The unique slug prevents duplicate creation.
+      description: Any signed-in person with recent authentication may create an organization and becomes its first owner. The unique slug prevents duplicate creation.
       requestBody:
         required: true
         content:
@@ -5691,6 +5716,21 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/Organization" }
+        nextCursor: { type: string }
+    AdminOrganizationPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, slug, name, isMember]
+            properties:
+              id: { type: string, format: uuid }
+              slug: { type: string }
+              name: { type: string }
+              isMember: { type: boolean }
         nextCursor: { type: string }
     OrganizationCreate:
       type: object

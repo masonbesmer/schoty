@@ -219,11 +219,12 @@ func getOrganization(ctx context.Context, q *tenantTx, user, org uuid.UUID) (Org
 	return Organization(row), err
 }
 
+// CreateOrganization lets any active person create an organization; they become its first owner.
 func (s *Service) CreateOrganization(ctx context.Context, user uuid.UUID, meta AuditMeta, slug, name string) (Organization, error) {
 	var result Organization
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
-		if _, err := q.LockInstanceAdministrator(ctx, user); errors.Is(err, pgx.ErrNoRows) {
+		if _, err := q.LockActivePerson(ctx, user); errors.Is(err, pgx.ErrNoRows) {
 			return ErrForbidden
 		} else if err != nil {
 			return err
@@ -425,4 +426,78 @@ func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMet
 		return matchAutomations(ctx, q, org, &user, action, id, "")
 	}
 	return nil
+}
+
+// AdminOrganization is one row of an instance administrator's list of every organization.
+type AdminOrganization struct {
+	ID       uuid.UUID
+	Slug     string
+	Name     string
+	IsMember bool
+}
+
+// ListAllOrganizations lists every organization for an active instance administrator.
+func (s *Service) ListAllOrganizations(ctx context.Context, admin uuid.UUID, cursor *string, limit int32) ([]AdminOrganization, *string, error) {
+	after, err := pageStart(cursor, limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	var out []AdminOrganization
+	var next *string
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('schoty.user_id', $1, true)`, admin.String()); err != nil {
+			return err
+		}
+		q := s.tenantTx(tx)
+		if _, err := q.LockInstanceAdministrator(ctx, admin); errors.Is(err, pgx.ErrNoRows) {
+			return ErrForbidden
+		} else if err != nil {
+			return err
+		}
+		rows, err := q.ListAllOrganizations(ctx, sqlcdb.ListAllOrganizationsParams{UserID: admin, AfterID: after, PageSize: limit + 1})
+		if err != nil {
+			return err
+		}
+		if len(rows) > int(limit) {
+			rows = rows[:limit]
+			next = encodeCursor(rows[limit-1].ID)
+		}
+		for _, r := range rows {
+			out = append(out, AdminOrganization{ID: r.ID, Slug: r.Slug, Name: r.Name, IsMember: r.IsMember})
+		}
+		return nil
+	})
+	return out, next, err
+}
+
+// JoinOrganization adds an active instance administrator to any organization as an owner. It is the
+// administrator's route into an organization they were not invited to, and is recorded in that
+// organization's audit log as organization.admin_joined. An existing member is left unchanged.
+func (s *Service) JoinOrganization(ctx context.Context, admin, org uuid.UUID, meta AuditMeta) error {
+	if org == uuid.Nil {
+		return ErrNotFound
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.tenantTx(tx)
+		if _, err := q.LockInstanceAdministrator(ctx, admin); errors.Is(err, pgx.ErrNoRows) {
+			return ErrForbidden
+		} else if err != nil {
+			return err
+		}
+		if err := db.ScopeOrg(ctx, tx, org); err != nil {
+			return err
+		}
+		if _, err := q.LockOrganization(ctx, org); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if member, err := q.HasOrgMembership(ctx, sqlcdb.HasOrgMembershipParams{OrgID: org, UserID: admin}); err != nil || member {
+			return err
+		}
+		if err := q.CreateOrgMembership(ctx, sqlcdb.CreateOrgMembershipParams{OrgID: org, UserID: admin, Role: string(access.Owner)}); err != nil {
+			return err
+		}
+		return recordEvent(ctx, q, admin, meta, org, "organization.admin_joined", "organization", org, nil)
+	})
 }
