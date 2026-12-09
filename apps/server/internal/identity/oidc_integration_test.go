@@ -278,7 +278,7 @@ func TestOIDCProvisioningLinkingAndGroups(t *testing.T) {
 		t.Fatalf("outside the user group: %v", err)
 	}
 	// Before setup only a member of the admin group can claim the instance.
-	if _, err := login("early", map[string]any{"groups": users}); !errors.Is(err, identity.ErrOIDCNotAllowed) {
+	if _, err := login("early", map[string]any{"groups": users, "email_verified": true}); !errors.Is(err, identity.ErrOIDCNotAllowed) {
 		t.Fatalf("non-admin claimed the instance: %v", err)
 	}
 	root, err := login("root", map[string]any{"groups": admins, "email": "root@corp.example", "email_verified": true, "name": "Root"})
@@ -288,7 +288,11 @@ func TestOIDCProvisioningLinkingAndGroups(t *testing.T) {
 	if required, _ := s.SetupRequired(ctx); required {
 		t.Fatal("first sign-on must complete setup")
 	}
-	carol, err := login("carol", map[string]any{"groups": users})
+	// An unverified email is neither linked nor used for a new account.
+	if _, err := login("carol", map[string]any{"groups": users}); !errors.Is(err, identity.ErrOIDCNotLinked) {
+		t.Fatalf("provisioned with an unverified email: %v", err)
+	}
+	carol, err := login("carol", map[string]any{"groups": users, "email_verified": true})
 	if err != nil || isAdmin(carol.Session.User.ID) {
 		t.Fatalf("provisioned member: %v", err)
 	}

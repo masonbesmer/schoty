@@ -297,8 +297,8 @@ func (c *oidcClaims) in(group string) bool { return c.groups[group] }
 
 // oidcAccount returns the account for (issuer, subject): the linked one; else an account
 // with the same verified email, which it links; else a new account, which it provisions.
-// The first account provisioned before setup becomes the instance administrator; with an
-// admin group configured, only a member of it can claim the instance.
+// Both need an email the provider marks verified. Before setup, only a member of the
+// configured admin group can be provisioned, and becomes the instance administrator.
 func (s *Service) oidcAccount(ctx context.Context, tx pgx.Tx, q *sqlcdb.Queries, m Meta, issuer, subject string, c oidcClaims, admin bool) (sqlcdb.User, error) {
 	id, err := q.GetOIDCIdentity(ctx, sqlcdb.GetOIDCIdentityParams{Issuer: issuer, Subject: subject})
 	if err == nil {
@@ -310,8 +310,10 @@ func (s *Service) oidcAccount(ctx context.Context, tx pgx.Tx, q *sqlcdb.Queries,
 		return sqlcdb.User{}, err
 	}
 	display, normalized, err := NormalizeEmail(c.email)
-	if err != nil {
-		return sqlcdb.User{}, ErrOIDCNotLinked // no usable email: nothing to link or provision
+	if err != nil || !c.emailVerified {
+		// No usable, provider-verified email: nothing to link or provision, so nobody can
+		// claim an address they do not own (account pre-hijacking).
+		return sqlcdb.User{}, ErrOIDCNotLinked
 	}
 	link := func(u sqlcdb.User, how string) (sqlcdb.User, error) {
 		err := q.InsertOIDCIdentity(ctx, sqlcdb.InsertOIDCIdentityParams{Issuer: issuer, Subject: subject, UserID: u.ID})
@@ -325,7 +327,7 @@ func (s *Service) oidcAccount(ctx context.Context, tx pgx.Tx, q *sqlcdb.Queries,
 	}
 	existing, err := q.GetUserByEmail(ctx, normalized)
 	if err == nil {
-		if !c.emailVerified || existing.Status != "active" || existing.Kind != "person" {
+		if existing.Status != "active" || existing.Kind != "person" {
 			return sqlcdb.User{}, ErrOIDCNotLinked
 		}
 		return link(existing, "verified_email")
@@ -338,7 +340,8 @@ func (s *Service) oidcAccount(ctx context.Context, tx pgx.Tx, q *sqlcdb.Queries,
 		return sqlcdb.User{}, err
 	}
 	first := !done
-	if first && s.oidc.cfg.AdminGroup != "" && !admin {
+	// Claiming the instance without a setup token needs a configured admin group and membership of it.
+	if first && !admin {
 		return sqlcdb.User{}, ErrOIDCNotAllowed
 	}
 	name := c.name

@@ -128,7 +128,7 @@ Restore verifies every checksum, the master key, and the manifest's authenticati
 
 ## Single sign-on (OIDC)
 
-Schoty can use one OpenID Connect provider, such as Authentik, alongside passwords and passkeys (ADR 0081). **Continue with <provider>** signs in the linked account, links an existing account whose email matches exactly when the provider marks the email verified, or else creates a new account without a password, which its owner can set later under **Account › Password**. Before setup, the first person to sign in this way becomes the administrator; set an admin group so only its members can. People can also link the provider by hand under **Account › Single sign-on**.
+Schoty can use one OpenID Connect provider, such as Authentik, alongside passwords and passkeys (ADR 0081). **Continue with <provider>** signs in the linked account, links an existing account whose email matches exactly, or else creates a new account without a password, which its owner can set later under **Account › Password**. Both need the provider to mark the email verified (`email_verified` in the ID token); otherwise the sign-in is refused. Before setup, a member of `SCHOTY_OIDC_ADMIN_GROUP` can set up the instance by signing in this way and becomes the administrator; without an admin group, setup needs the setup token. People can also link the provider by hand under **Account › Single sign-on**.
 
 Optional groups, read from the ID token claim `SCHOTY_OIDC_GROUPS_CLAIM` (default `groups`, which Authentik includes in the `profile` scope):
 

@@ -99,7 +99,7 @@ export function Setup({ instance }: { instance: Instance }) {
     <p>Create the first administrator.</p>
     {instance.oidcProvider && <p><button className="secondary" onClick={() => {
       location.assign("/api/v1/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: "/" }).toString());
-    }}>Set up with {instance.oidcProvider}</button> <span className="muted">The first person to sign in becomes the administrator.</span></p>}
+    }}>Set up with {instance.oidcProvider}</button> <span className="muted">Only members of the configured admin group can set up Schoty this way.</span></p>}
     <p className="instruction">Generate the setup token with <code>schoty admin setup-token</code>.</p>
     <Alert>{action.error}</Alert>
     <Form busy={action.busy} submit={(fields) => void action.run(async () => {
