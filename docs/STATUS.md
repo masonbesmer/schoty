@@ -1987,3 +1987,11 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - Cleanup on claudebox (2026-12-09): disposable server, its volumes and image, `~/schoty-sh`, the adapter unit and `~/.config/schoty-agent` (tokens) removed; Stop hook removed from `~/.claude/settings.json` (identical to its backup otherwise); `~/.gitconfig` restored (gh credential helper removed); `/usr/local/bin/schoty-agent` removed; the runner drop-in removed and systemd reloaded. `/usr/local/bin/schoty-claude` is a passthrough to `claude` until the operator restarts the runner, then delete it. Fixture repository: test pull requests #2 and #3 closed with their branches; no `claude/…` branches left; the fixture clone removed. The `model`/`effortLevel` settings from SH-1 stay (operator's request).
 - Not exercised live: a question, a plan stage, a second code stage. Open: the adapter's memory of given-up sessions does not survive its restart.
 
+### SH-3 — Self-hosted sessions survive an adapter restart; claudebox runner restored (2026-12-09, Claude Code)
+
+- Authorization: operator asked for the fix, and to restart the runner and delete the passthrough wrapper (2026-12-09).
+- claudebox: runner restarted at 17:59 without `--exec-path` (idle, 0/15 slots before); `/usr/local/bin/schoty-claude` deleted. No Schoty files, units or settings remain on the host.
+- Adapter: every dispatched session is kept in `<workDir>/self-hosted-sessions.json` (0600) until 8 hours after its last change; at start all of them are treated as given up (410), so a restarted or crashed adapter no longer lets a retried session run unchanged (seen live with START-4 in SH-2). Test: `TestSessionsSurviveRestart` (running and ended sessions refused after a restart, expired and unknown ones not, file mode, corrupt and missing file).
+- Commands (exit codes): `go test` (unit): 0; `task test-agent`: 0; `task lint`: 0.
+- INSTALL: set `workDir` to a directory that survives reboots.
+

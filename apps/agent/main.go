@@ -17,6 +17,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 )
 
@@ -59,7 +60,10 @@ func main() {
 			logger.Printf("callback listener: %v", err)
 			os.Exit(2)
 		}
-		a.sessions = newSessions()
+		if a.sessions, err = newSessions(filepath.Join(cfg.WorkDir, "self-hosted-sessions.json"), logger); err != nil {
+			logger.Printf("self-hosted sessions: %v", err)
+			os.Exit(2)
+		}
 		go func() {
 			if err := a.serveCallbacks(ctx, ln); err != nil {
 				logger.Printf("callback server failed, shutting down: %v", err)

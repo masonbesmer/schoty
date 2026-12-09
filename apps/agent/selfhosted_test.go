@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -125,7 +126,7 @@ func TestSessionTokenVerify(t *testing.T) {
 
 func TestCallbackServer(t *testing.T) {
 	is := newTestIssuer(t)
-	a := &agent{sessions: newSessions(), log: log.New(io.Discard, "", 0)}
+	a := &agent{sessions: memSessions(), log: log.New(io.Discard, "", 0)}
 	srv := httptest.NewServer(a.callbackHandler(is.verifier()))
 	defer srv.Close()
 	req := func(method, path, token, body string) *http.Response {
@@ -182,7 +183,7 @@ func TestCallbackServer(t *testing.T) {
 
 func TestExecWrapperAndStopHook(t *testing.T) {
 	is := newTestIssuer(t)
-	a := &agent{sessions: newSessions(), log: log.New(io.Discard, "", 0)}
+	a := &agent{sessions: memSessions(), log: log.New(io.Discard, "", 0)}
 	srv := httptest.NewServer(a.callbackHandler(is.verifier()))
 	defer srv.Close()
 	dir := t.TempDir()
@@ -271,5 +272,60 @@ func TestStripRunnerPermissions(t *testing.T) {
 	want := "--print --sdk-url https://api.anthropic.com/v1/code/sessions/cse_01 --mcp-config /r/mcp.json --prompt-suggestions true --tools preset:default,Bash -p hi"
 	if got != want {
 		t.Fatalf("stripped:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func memSessions() *sessions {
+	s, _ := newSessions("", nil)
+	return s
+}
+
+// A restarted adapter refuses every session an earlier run dispatched: those it gave up on
+// and those whose stage it was running when it stopped (seen live on 2026-12-09: an adapter
+// restart let a retried session run unchanged).
+func TestSessionsSurviveRestart(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "work", "self-hosted-sessions.json")
+	s1, err := newSessions(file, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s1.dispatching(sessionSettings{})("session_01RUNNING")
+	s1.dispatching(sessionSettings{})("session_01ENDED")
+	s1.forget("session_01ENDED")
+	if st, err := os.Stat(file); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("sessions file: %v %v", st, err)
+	}
+	old, _ := json.Marshal(map[string]time.Time{"01OLD": time.Now().Add(-goneFor - time.Minute)})
+	var all map[string]time.Time
+	b, _ := os.ReadFile(file)
+	_ = json.Unmarshal(b, &all)
+	_ = json.Unmarshal(old, &all)
+	b, _ = json.Marshal(all)
+	_ = os.WriteFile(file, b, 0o600)
+
+	s2, err := newSessions(file, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, id := range []string{"cse_01RUNNING", "cse_01ENDED"} {
+		if r, busy, gone := s2.lookup(ctx, id); r != nil || busy || !gone {
+			t.Fatalf("%s after restart: %v %v %v", id, r, busy, gone)
+		}
+	}
+	for _, id := range []string{"cse_01OLD", "cse_01OTHER"} {
+		if _, _, gone := s2.lookup(ctx, id); gone {
+			t.Fatalf("%s is not refused", id)
+		}
+	}
+	if b, _ := os.ReadFile(file); strings.Contains(string(b), "01OLD") {
+		t.Fatal("expired sessions are pruned from the file")
+	}
+	_ = os.WriteFile(file, []byte("{not json"), 0o600)
+	if _, err := newSessions(file, nil); err == nil {
+		t.Fatal("a corrupt sessions file stops the adapter")
+	}
+	if _, err := newSessions(filepath.Join(t.TempDir(), "missing.json"), nil); err != nil {
+		t.Fatalf("no file yet: %v", err)
 	}
 }
