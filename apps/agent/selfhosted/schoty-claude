@@ -1,0 +1,10 @@
+#!/bin/sh
+# Example --exec-path for a Claude Code self-hosted runner that serves Schoty (ADR 0079).
+# Copy to the runner host, set the three paths and the URL, make it executable, and start
+# the runner with --exec-path /usr/local/bin/schoty-claude. Sessions that Schoty did not
+# dispatch run unchanged; add -strict to refuse every session while the adapter is down.
+exec /usr/local/bin/schoty-agent exec-wrapper \
+  -callback https://schoty-adapter.example:8443 \
+  -ca /etc/schoty/callback-ca.pem \
+  -claude /home/runner/.local/bin/claude \
+  -- "$@"

@@ -52,6 +52,11 @@ func takePlan(dir string) (*agentPlan, error) {
 	if err != nil || b == nil {
 		return nil, err
 	}
+	return parsePlan(b)
+}
+
+// parsePlan reads a plan file's contents.
+func parsePlan(b []byte) (*agentPlan, error) {
 	var p agentPlan
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()

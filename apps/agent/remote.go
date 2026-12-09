@@ -1,0 +1,193 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Running a stage in a Claude Code self-hosted environment (ADR 0079). The adapter keeps
+// every Schoty duty and the provider token; only the harness moves to a runner.
+
+// maxRemoteTimeout is the session token's lifetime per runner assignment: a stop after it
+// could not be verified.
+const maxRemoteTimeout = 4 * 60 * 60
+
+// Code stages always may commit and push their working branch.
+var remoteGitRules = []string{"Bash(git status:*)", "Bash(git diff:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git push:*)"}
+
+var remoteBranch = regexp.MustCompile(`^claude/[A-Za-z0-9._/-]{1,200}$`)
+
+// remoteSettings are the claude flags the exec wrapper pins for the stage.
+func (x *execution) remoteSettings(st stageDef, h stageHarness) sessionSettings {
+	sh := x.cfg.SelfHosted
+	s := sessionSettings{Model: sh.Model, PermissionMode: "dontAsk", AllowedTools: h.allowed}
+	if st.Workspace != workspaceNone && !st.Plan {
+		s.PermissionMode = sh.PermissionMode
+		s.AllowedTools = append(append(append([]string{}, remoteGitRules...), harnessFileRules...), sh.Allow...)
+	}
+	if st.Workspace == workspaceNone && x.mcpServers != nil && len(h.allowed) > 0 {
+		s.MCPServers = x.mcpServers
+	}
+	return s
+}
+
+// remotePrompt tells the session what to do with its branch: its own claude/… branch, or
+// the run's branch from an earlier stage.
+func remotePrompt(st stageDef, base, runBranch string) string {
+	switch {
+	case st.Plan || st.Workspace == workspaceNone:
+		return base + "\nYou run in a session of a self-hosted environment. Do not commit or push anything.\n"
+	case runBranch != "":
+		return base + fmt.Sprintf("\nYou run in a session of a self-hosted environment, unlike the note above: first check out the existing branch %s (git checkout %s) and work there; when you are done, commit your changes and push that branch to origin. Push no other branch and open no pull request.\n", runBranch, runBranch)
+	}
+	return base + "\nYou run in a session of a self-hosted environment, unlike the note above: when you are done, commit your changes and push your current working branch (claude/…) to origin. Push no other branch and open no pull request: Schoty opens it for review.\n"
+}
+
+type dispatchResult struct {
+	OK        bool   `json:"ok"`
+	SessionID string `json:"session_id"`
+	URL       string `json:"url"`
+	Error     string `json:"error"`
+}
+
+func (x *execution) runRemote(ctx context.Context, st stageDef, snap *snapshot, repo *RepoConfig, base string, attempt int, h stageHarness) (*pullRequest, error) {
+	sh := x.cfg.SelfHosted
+	if st.TimeoutSeconds > maxRemoteTimeout {
+		return nil, fmt.Errorf("the self-hosted executor allows stage timeouts of at most %d seconds (the session token's lifetime)", maxRemoteTimeout)
+	}
+	dir, ref := sh.WorkspaceRepository, ""
+	if st.Workspace != workspaceNone {
+		dir, ref = repo.Path, cmp.Or(x.remoteBranch, base)
+	}
+	if dir == "" {
+		return nil, errors.New("selfHosted.workspaceRepository is required for stages without a repository")
+	}
+	x.stage = st.ID
+	timeout := time.Duration(st.TimeoutSeconds) * time.Second
+	args := []string{"--environment", sh.Environment}
+	if ref != "" {
+		args = append(args, "--ref", ref)
+	}
+	done := x.sessions.dispatching(x.remoteSettings(st, h))
+	res, err := x.dispatch(ctx, dir, remotePrompt(st, h.prompt, x.remoteBranch), "", args)
+	if err != nil {
+		done("")
+		return nil, err
+	}
+	sess := done(res.SessionID)
+	defer x.sessions.forget(res.SessionID)
+	ev := event{Message: "Stage " + st.ID + " runs in a self-hosted session: " + truncate(res.URL, 500)}
+	if strings.HasPrefix(res.URL, "https://") && len(res.URL) <= 2000 {
+		ev.Artifacts = []artifact{{Kind: "session", URL: res.URL, Label: "Claude Code session"}}
+	}
+	if err := x.event(ctx, ev); err != nil {
+		return nil, err
+	}
+	for turn := 0; ; turn++ {
+		x.reportUsage(ctx, usageID(st.ID, x.lease.Fence, attempt, turn), &usage{}) // charged to the Claude organization; unknown here
+		var stop stopResult
+		select {
+		case stop = <-sess.stops:
+		case <-ctx.Done():
+			return nil, fmt.Errorf("%w; the session may still be running: %s", context.Cause(ctx), res.URL)
+		case <-time.After(timeout):
+			return nil, fmt.Errorf("no result from the self-hosted session within %s; it may still be running: %s", timeout, res.URL)
+		}
+		if stop.Error != "" {
+			return nil, errors.New(truncate(x.red.redact(stop.Error), 500))
+		}
+		if stop.Question == "" {
+			return x.finishRemote(ctx, st, snap, repo, base, stop)
+		}
+		if turn >= x.cfg.MaxQuestions {
+			return nil, errors.New("too many questions")
+		}
+		answer, err := x.ask(ctx, st, stop.Question)
+		if err != nil {
+			return nil, err
+		}
+		for len(sess.stops) > 0 { // late duplicates of the stop just answered
+			<-sess.stops
+		}
+		if _, err := x.dispatch(ctx, dir, answerPrompt(answer, x.red), res.SessionID, []string{"--cloud", "{session}"}); err != nil {
+			return nil, err
+		}
+	}
+}
+
+func usageID(stage string, fence int64, attempt, turn int) string {
+	id := fmt.Sprintf("%s:%d:%d", stage, fence, attempt)
+	if turn > 0 {
+		id += fmt.Sprintf(":%d", turn)
+	}
+	return id
+}
+
+// dispatch starts a session (or, with session, sends it a follow-up) with the claude CLI.
+func (x *execution) dispatch(ctx context.Context, dir, prompt, session string, args []string) (dispatchResult, error) {
+	argv := append(append([]string{x.cfg.SelfHosted.Claude, "-p", "{prompt}"}, args...), "--output-format", "json")
+	stdout, stderr, err := runHarness(ctx, argv, harnessVars{Prompt: prompt, Session: session, Dir: dir},
+		harnessEnv(os.Environ(), x.cfg.secrets()), 2*time.Minute)
+	var res dispatchResult
+	if json.Unmarshal([]byte(strings.TrimSpace(stdout)), &res) == nil && res.OK && sessionKey(res.SessionID) != "" {
+		return res, nil
+	}
+	detail := strings.TrimSpace(x.red.redact(tail(res.Error+" "+stdout+" "+stderr, 500)))
+	x.log.Printf("run %s: dispatch: %v: %s", x.run.ID, err, detail)
+	lower := strings.ToLower(detail)
+	if strings.Contains(lower, "log in") || strings.Contains(lower, "login") || strings.Contains(lower, "authenticat") {
+		return res, errors.New("the dispatcher's Claude login expired or is missing: run `claude /login` as the adapter's user")
+	}
+	return res, fmt.Errorf("dispatch to the self-hosted environment failed: %s", detail)
+}
+
+// finishRemote takes the stage's result: the plan, or the pushed branch for a pull request.
+func (x *execution) finishRemote(ctx context.Context, st stageDef, snap *snapshot, repo *RepoConfig, base string, stop stopResult) (*pullRequest, error) {
+	if st.Plan {
+		if len(stop.Plan) == 0 {
+			return nil, errors.New("the plan stage wrote no plan")
+		}
+		p, err := parsePlan(stop.Plan)
+		x.plan = p
+		return nil, err
+	}
+	if st.Workspace == workspaceNone {
+		return nil, nil
+	}
+	if stop.Upstream == "" {
+		if stop.Unpushed {
+			return nil, errors.New("the session left commits or changes it did not push")
+		}
+		return nil, nil
+	}
+	if !remoteBranch.MatchString(stop.Branch) || strings.Contains(stop.Branch, "..") {
+		return nil, fmt.Errorf("the session pushed a branch outside claude/: %q", truncate(stop.Branch, 100))
+	}
+	if x.remoteBranch != "" && stop.Branch != x.remoteBranch {
+		return nil, fmt.Errorf("the session pushed %s instead of the run's branch %s", stop.Branch, x.remoteBranch)
+	}
+	if stop.Head != stop.Upstream || stop.Unpushed {
+		return nil, fmt.Errorf("the session did not push its last changes on %s", stop.Branch)
+	}
+	// The session's report is not trusted for what the pull request will hold.
+	out, err := repo.git(ctx, "ls-remote", repo.Remote, "refs/heads/"+stop.Branch)
+	if err != nil {
+		return nil, err
+	}
+	if sha, _, _ := strings.Cut(out, "\t"); sha != stop.Head {
+		return nil, fmt.Errorf("%s on %s is not the commit the session reported", stop.Branch, repo.Remote)
+	}
+	x.remoteBranch = stop.Branch
+	pr, err := x.openPR(ctx, repo, stop.Branch, base, snap.Issue.Key, snap.Issue.Title)
+	if pr != nil && pr.branch == "" {
+		pr.branch = stop.Branch
+	}
+	return pr, err
+}

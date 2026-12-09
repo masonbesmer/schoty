@@ -8,6 +8,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -922,4 +924,110 @@ echo hello > GREETING.md
 			t.Fatalf("a manual profile requested auto-merge: %d calls, body %q", calls, pr["body"])
 		}
 	})
+}
+
+// ADR 0079: a stage in a self-hosted environment. A fake claude CLI records each dispatch;
+// the test plays the runner: it runs the exec wrapper with a signed session token around a
+// scripted session, which asks a question, then commits, pushes a claude/ branch and calls
+// the Stop hook as Claude Code would.
+func TestSelfHostedStage(t *testing.T) {
+	is := newTestIssuer(t)
+	callback := fmt.Sprintf("127.0.0.1:%d", freePort())
+	var j *journey
+	j = newJourney(t, "Paint it remotely", env.plainPipeline, "exit 1\n", func(cfg map[string]any) {
+		dir := filepath.Dir(cfg["tokenFile"].(string))
+		dispatcher := filepath.Join(dir, "claude")
+		must(os.WriteFile(dispatcher, []byte(`#!/bin/sh
+n=$(ls "`+dir+`" | grep -c '^dispatch-.*args$')
+printf '%s' "$2" > "`+dir+`/dispatch-$n.prompt"
+printf '%s\n' "$@" > "`+dir+`/dispatch-$n.args"
+echo '{"ok":true,"session_id":"session_01T1","title":"Paint","url":"https://claude.ai/code/session_01T1","pool_id":"`+testPool+`"}'
+`), 0o755))
+		cfg["executor"] = "self_hosted"
+		cfg["selfHosted"] = map[string]any{"environment": testPool, "organization": testOrg, "model": "claude-opus-5-5", "claude": dispatcher,
+			"callbackListen": callback, "jwksUrl": is.srv.URL, "allow": []string{"Bash(go test:*)"}}
+	})
+	session := filepath.Join(j.dir, "session")
+	runGit(t, j.dir, "clone", "--quiet", j.bare, session)
+	runGit(t, session, "checkout", "-q", "-b", "claude/paint-it-x1")
+	script := filepath.Join(j.dir, "session.sh")
+	must(os.WriteFile(script, []byte(`#!/bin/sh
+set -e
+n=$(ls "`+j.dir+`" | grep -c '^session-' || true)
+printf '%s\n' "$@" > "`+j.dir+`/session-$n.args"
+case "$2" in
+*UNTRUSTED_ANSWER*)
+  echo blue > COLOUR.md
+  git add COLOUR.md
+  git -c user.name=Claude -c user.email=claude@example.test commit -q -m "Paint it blue"
+  git push -q origin HEAD ;;
+*)
+  mkdir -p .schoty
+  printf 'Which colour?' > .schoty/question.md ;;
+esac
+printf '{"cwd":"%s","last_assistant_message":"done","session_id":"local-1"}' "$PWD" | "$AGENT" hook stop -callback "$CALLBACK"
+`), 0o755))
+	token := is.token(sessionClaims("cse_01T1"))
+	runner := func(n int) {
+		eventually(t, 60*time.Second, fmt.Sprintf("dispatch %d", n), func() bool {
+			_, err := os.Stat(filepath.Join(j.dir, fmt.Sprintf("dispatch-%d.args", n)))
+			return err == nil
+		})
+		prompt, _ := os.ReadFile(filepath.Join(j.dir, fmt.Sprintf("dispatch-%d.prompt", n)))
+		cmd := exec.Command(env.agentBin, "exec-wrapper", "-callback", "http://"+callback, "-claude", script, "-strict", "--", "-p", string(prompt))
+		cmd.Dir = session
+		cmd.Env = append(os.Environ(), "CLAUDE_CODE_SESSION_ACCESS_TOKEN="+token, "CLAUDE_PROJECT_DIR="+session, "AGENT="+env.agentBin, "CALLBACK=http://"+callback)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("session %d: %v: %s", n, err, out)
+		}
+	}
+	j.start()
+	runner(0)
+	q := j.pendingQuestion()
+	if q["payload"].(map[string]any)["question"] != "Which colour?" {
+		t.Fatalf("question: %v", q)
+	}
+	// A forged token is refused.
+	other, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	forger := &testIssuer{key: other, kid: is.kid}
+	req, _ := http.NewRequest("GET", "http://"+callback+"/v1/session/settings", nil)
+	req.Header.Set("Authorization", "Bearer "+forger.token(sessionClaims("cse_01T1")))
+	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != 401 {
+		t.Fatalf("forged token: %v %v", res, err)
+	}
+	call(env.owner, "POST", "/orgs/"+env.org+"/approvals/"+q["id"].(string)+"/approve", map[string]any{"answer": "Blue."}, 200)
+	runner(1)
+	j.wait(120 * time.Second)
+	if r := j.runState(); r["state"] != "succeeded" {
+		t.Fatalf("run: %v", r)
+	}
+	first, _ := os.ReadFile(filepath.Join(j.dir, "dispatch-0.args"))
+	second, _ := os.ReadFile(filepath.Join(j.dir, "dispatch-1.args"))
+	if !strings.Contains(string(first), "--environment\n"+testPool+"\n--ref\nmain\n") || !strings.Contains(string(first), "push your current working branch") ||
+		!strings.Contains(string(second), "--cloud\nsession_01T1\n") || !strings.Contains(string(second), "Blue.") {
+		t.Fatalf("dispatches:\n%s\n---\n%s", first, second)
+	}
+	wrapped, _ := os.ReadFile(filepath.Join(j.dir, "session-0.args"))
+	if !strings.Contains(string(wrapped), "--model\nclaude-opus-5-5\n--permission-mode\nacceptEdits\n--allowedTools\nBash(git status:*)\n") ||
+		!strings.Contains(string(wrapped), "Bash(git push:*)\n") || !strings.Contains(string(wrapped), "Bash(go test:*)\n") {
+		t.Fatalf("wrapped session args:\n%s", wrapped)
+	}
+	env.gh.mu.Lock()
+	pr := env.gh.pulls[len(env.gh.pulls)-1]
+	env.gh.mu.Unlock()
+	if pr["head"] != "claude/paint-it-x1" || pr["base"] != "main" {
+		t.Fatalf("pull request: %v", pr)
+	}
+	if got := runGit(t, j.bare, "show", "claude/paint-it-x1:COLOUR.md"); got != "blue" {
+		t.Fatalf("pushed file: %q", got)
+	}
+	var sawSession, sawPR bool
+	for _, e := range j.events() {
+		m := fmt.Sprint(e["message"])
+		sawSession = sawSession || strings.Contains(m, "runs in a self-hosted session: https://claude.ai/code/session_01T1")
+		sawPR = sawPR || strings.Contains(m, "pushed branch claude/paint-it-x1")
+	}
+	if !sawSession || !sawPR {
+		t.Fatalf("events: %v", j.events())
+	}
 }

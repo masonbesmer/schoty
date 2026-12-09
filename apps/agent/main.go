@@ -6,12 +6,15 @@
 //
 //	schoty-agent -config /etc/schoty-agent.json [-once]
 //	schoty-agent permission-prompt <socket>   (started by Claude Code, ADR 0078)
+//	schoty-agent exec-wrapper …               (on self-hosted runners, ADR 0079)
+//	schoty-agent hook stop …                  (on self-hosted runners, ADR 0079)
 package main
 
 import (
 	"context"
 	"flag"
 	"log"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -24,6 +27,13 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+	// On self-hosted runners (ADR 0079).
+	if len(os.Args) > 1 && os.Args[1] == "exec-wrapper" {
+		os.Exit(execWrapper(os.Args[2:], os.Stderr))
+	}
+	if len(os.Args) > 2 && os.Args[1] == "hook" && os.Args[2] == "stop" {
+		os.Exit(hookStop(os.Args[3:], os.Stdin, os.Stderr))
 	}
 	configPath := flag.String("config", os.Getenv("SCHOTY_AGENT_CONFIG"), "JSON configuration file (default $SCHOTY_AGENT_CONFIG)")
 	once := flag.Bool("once", false, "handle the runs that are ready now, then exit")
@@ -43,5 +53,19 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	a := &agent{cfg: cfg, api: &client{base: cfg.Server, org: cfg.OrgID, token: cfg.token, http: cfg.http}, red: red, log: logger}
+	if cfg.Executor == "self_hosted" {
+		ln, err := net.Listen("tcp", cfg.SelfHosted.CallbackListen)
+		if err != nil {
+			logger.Printf("callback listener: %v", err)
+			os.Exit(2)
+		}
+		a.sessions = newSessions()
+		go func() {
+			if err := a.serveCallbacks(ctx, ln); err != nil {
+				logger.Printf("callback server failed, shutting down: %v", err)
+				stop() // runs end as failed by shutdown; nothing new is claimed
+			}
+		}()
+	}
 	a.serve(ctx, *once)
 }

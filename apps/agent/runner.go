@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,6 +29,8 @@ type agent struct {
 	api *client
 	red *redactor
 	log *log.Logger
+	// sessions are the self-hosted sessions in progress (ADR 0079); nil with the local executor.
+	sessions *sessions
 }
 
 // serve polls for ready runs and executes up to MaxConcurrentRuns at once. When ctx ends it
@@ -86,11 +89,15 @@ type execution struct {
 	scratch   string     // working directory of stages without a repository, per run
 	plan      *agentPlan // the plan stage's plan, once written
 	mcpConfig string     // the run token's MCP config file (ADR 0078)
-	allowed   []string   // the approved grants within the ceiling
-	perms     *permissions
-	stage     string // the running stage
+	// mcpServers is that config's servers, which the exec wrapper gets (ADR 0079).
+	mcpServers map[string]any
+	allowed    []string // the approved grants within the ceiling
+	perms      *permissions
+	stage      string // the running stage
 
 	planApproved bool // a person approved the plan under this claim
+
+	remoteBranch string // the claude/… branch of the run's pull request (ADR 0079)
 }
 
 func (a *agent) execute(parent context.Context, r runSummary, l leaseInfo) {
@@ -367,8 +374,9 @@ func (x *execution) stages(ctx context.Context) error {
 				case st.Workspace == workspaceNone:
 					ev.Message = "Stage " + st.ID + " finished."
 				case pr != nil:
-					ev.Message = fmt.Sprintf("Stage %s pushed branch %s; pull request #%d is open for review.", st.ID, branch, pr.Number)
-					ev.PullRequest, ev.Artifacts = pr, []artifact{{Kind: "pull_request", URL: pr.URL, Label: branch}}
+					b := cmp.Or(pr.branch, branch)
+					ev.Message = fmt.Sprintf("Stage %s pushed branch %s; pull request #%d is open for review.", st.ID, b, pr.Number)
+					ev.PullRequest, ev.Artifacts = pr, []artifact{{Kind: "pull_request", URL: pr.URL, Label: b}}
 				}
 				if err := x.event(ctx, ev); err != nil {
 					return err
@@ -460,7 +468,7 @@ func (x *execution) prepareAutonomy(ctx context.Context, st stageDef) error {
 		}
 	}
 	x.allowed = append(rules, harnessFileRules...)
-	if x.mcpConfig != "" {
+	if x.mcpConfig != "" || x.mcpServers != nil {
 		return nil
 	}
 	servers := map[string]any{}
@@ -485,6 +493,9 @@ func (x *execution) prepareAutonomy(ctx context.Context, st stageDef) error {
 			return fmt.Errorf("permission prompts: %w", err)
 		}
 		servers[permissionServer] = map[string]any{"type": "stdio", "command": exe, "args": []string{"permission-prompt", sock}}
+	}
+	if x.mcpServers = servers; x.sessions != nil {
+		return nil // the exec wrapper writes it on the runner
 	}
 	cfg, _ := json.Marshal(map[string]any{"mcpServers": servers})
 	if err := os.MkdirAll(x.cfg.WorkDir, 0o700); err != nil {
@@ -595,6 +606,9 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 	if err != nil {
 		return nil, err
 	}
+	if x.sessions != nil {
+		return x.runRemote(ctx, st, snap, repo, base, attempt, h)
+	}
 	var w *worktree
 	dir := ""
 	if st.Workspace == workspaceNone {
@@ -626,11 +640,7 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 		stdout, stderr, err := runHarness(ctx, argv, vars, env, time.Duration(st.TimeoutSeconds)*time.Second)
 		u := parseClaudeUsage(stdout)
 		if u != nil {
-			id := fmt.Sprintf("%s:%d:%d", st.ID, x.lease.Fence, attempt)
-			if turn > 0 {
-				id += fmt.Sprintf(":%d", turn)
-			}
-			x.reportUsage(ctx, id, u)
+			x.reportUsage(ctx, usageID(st.ID, x.lease.Fence, attempt, turn), u)
 		}
 		if err != nil {
 			x.log.Printf("run %s: stage %s harness: %v; stderr tail: %s", x.run.ID, st.ID, err, tail(stderr, 2000))
@@ -677,6 +687,12 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 	if err := w.push(ctx, repo.Remote); err != nil {
 		return nil, err
 	}
+	return x.openPR(ctx, repo, branch, base, key, title)
+}
+
+// openPR opens the run's pull request once, with auto-merge when it applies (ADR 0080).
+func (x *execution) openPR(ctx context.Context, repo *RepoConfig, branch, base, key, title string) (*pullRequest, error) {
+	var err error
 	if x.pr == nil {
 		auto := x.wantsAutoMerge(ctx, repo)
 		gate := "The agent never merges: merging needs a person's review under the repository's branch protection."

@@ -1960,3 +1960,16 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - Finding outside Schoty: the runner service inherits the systemd user manager's environment, so hooks (and possibly sessions) see a password manager's unlock key; reported to the operator, not changed.
 - ADR 0079 amended: branch taken from the callback, outermost `act.sub`, required `model` pinned by the wrapper, post-session as a release notice.
 - Next: implement ADR 0079.
+
+### SH-1 — Self-hosted executor, ADR 0079 (2026-12-08, Claude Code)
+
+- Authorization: operator asked to implement ADR 0079 locally after the live check (2026-12-08). Separately, at the operator's request, claudebox's `~/.claude/settings.json` now sets `model` `claude-opus-5-5` and `effortLevel` `high` (backup `settings.json.bak-model-20261208`); the operator restarts the runner.
+- Adapter: `executor: "self_hosted"` with `selfHosted` (environment, organization, model, claude, workspaceRepository, permissionMode, allow, callback listener and TLS files, jwksUrl). Stages dispatch with `claude -p … --environment … [--ref base]`; answers go back with `--cloud`. A callback server verifies session tokens (ES256 against the JWKS, `iss`, environment audience, `session_worker`, organization, expiry, a session this adapter dispatched) and serves `GET /v1/session/settings` and `POST /v1/session/stop`. Questions, plans, pushed `claude/…` branches and pull requests map onto ADR 0077, 0078 and 0080 as with the local executor; usage is reported with unknown cost.
+- Runner side, in the same binary: `schoty-agent exec-wrapper` (behind `--exec-path`, example `apps/agent/selfhosted/schoty-claude`) pins model, permission mode, allowed tools and the run's MCP config for Schoty's sessions only; `schoty-agent hook stop` (example `apps/agent/selfhosted/settings.json`) reports stops of marked sessions.
+- Docs: ADR 0079 "Implementation" section (organization claim instead of `act.sub`, no `post-session` hook, `dontAsk` for plan stages, TLS for callbacks), INSTALL "Self-hosted environment".
+- Commands (exit codes):
+  - `task lint`, `task test-unit`: 0.
+  - `task test-agent`: 0 (new `TestSelfHostedStage`: dispatch, wrapped session args, question, `--cloud` answer, pushed branch, pull request, forged token refused; unit `TestSessionTokenVerify`, `TestCallbackServer`, `TestExecWrapperAndStopHook`).
+- Review: an independent review found no way past the token checks; fixed from it: a later code stage continues the run's branch instead of a new one, a callback server that cannot start stops the adapter, key fetches no longer block or fail closed during an outage, 503 instead of 404 while a dispatch returns, duplicate stops, unpushed work, the pushed branch checked with `git ls-remote`, the project directory for the hook, signal and temp-file handling in the wrapper.
+- Not run: a live stage on the operator's environment with the wrapper and hook installed (needs the runner reconfigured and restarted), CI. Unverified: where the runner puts its own arguments relative to the wrapper's added flags; a second code stage continuing the run's branch (no test covers it).
+- Next: install the wrapper and hook on claudebox and run one live stage.

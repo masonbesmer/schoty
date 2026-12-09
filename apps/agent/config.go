@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -53,6 +54,10 @@ type Config struct {
 	CommitEmail         string       `json:"commitEmail,omitempty"`
 	WorkDir             string       `json:"workDir,omitempty"`
 	Repositories        []RepoConfig `json:"repositories"`
+	// Executor is where stages run: local (the harness on this host) or self_hosted (a
+	// Claude Code self-hosted environment, ADR 0079).
+	Executor   string      `json:"executor,omitempty"`
+	SelfHosted *SelfHosted `json:"selfHosted,omitempty"`
 
 	token string
 	http  *http.Client
@@ -65,6 +70,116 @@ type Autonomy struct {
 	Allow     []string `json:"allow,omitempty"`
 	PlanTools []string `json:"planTools,omitempty"`
 	OutOfPlan string   `json:"outOfPlan,omitempty"`
+}
+
+// SelfHosted runs stages in a Claude Code self-hosted environment (ADR 0079). The adapter
+// dispatches sessions with the claude CLI, logged in on this host, from a clone; the
+// runners' Stop hook and exec wrapper (schoty-agent hook stop, schoty-agent exec-wrapper)
+// call back to CallbackListen with the session's identity token.
+type SelfHosted struct {
+	Environment  string `json:"environment"`  // ccpool_…
+	Organization string `json:"organization"` // orgId of `claude auth status` on this host
+	Model        string `json:"model"`        // pinned by the exec wrapper
+	// Claude is the claude CLI that dispatches (default "claude").
+	Claude string `json:"claude,omitempty"`
+	// WorkspaceRepository is a clone to dispatch stages without a repository from.
+	WorkspaceRepository string `json:"workspaceRepository,omitempty"`
+	// PermissionMode is the mode of code stages: acceptEdits (default) or auto. Allow adds
+	// rules to their allow list, which always has the git commands to commit and push.
+	PermissionMode   string   `json:"permissionMode,omitempty"`
+	Allow            []string `json:"allow,omitempty"`
+	CallbackListen   string   `json:"callbackListen"`
+	CallbackCertFile string   `json:"callbackCertFile,omitempty"`
+	CallbackKeyFile  string   `json:"callbackKeyFile,omitempty"`
+	JWKSURL          string   `json:"jwksUrl,omitempty"`
+
+	tls *tls.Config // the callback certificate, loaded at start
+}
+
+var (
+	poolPattern  = regexp.MustCompile(`^ccpool_[A-Za-z0-9]{1,100}$`)
+	modelPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.\[\]-]{0,99}$`)
+	orgPattern   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+)
+
+func (c *Config) checkSelfHosted(bad func(string, error)) {
+	switch c.Executor {
+	case "", "local":
+		c.Executor = "local"
+		if c.SelfHosted != nil {
+			bad("selfHosted", errors.New(`only with executor "self_hosted"`))
+		}
+		return
+	case "self_hosted":
+	default:
+		bad("executor", errors.New(`"local" or "self_hosted"`))
+		return
+	}
+	sh := c.SelfHosted
+	if sh == nil {
+		bad("selfHosted", errors.New("required with executor self_hosted"))
+		return
+	}
+	if !poolPattern.MatchString(sh.Environment) {
+		bad("selfHosted.environment", errors.New("a ccpool_… id"))
+	}
+	if !orgPattern.MatchString(sh.Organization) {
+		bad("selfHosted.organization", errors.New("the orgId that `claude auth status` prints"))
+	}
+	if !modelPattern.MatchString(sh.Model) {
+		bad("selfHosted.model", errors.New("a model id such as claude-opus-5-5"))
+	}
+	if sh.Claude == "" {
+		sh.Claude = "claude"
+	}
+	if sh.PermissionMode == "" {
+		sh.PermissionMode = "acceptEdits"
+	}
+	if sh.PermissionMode != "acceptEdits" && sh.PermissionMode != "auto" {
+		bad("selfHosted.permissionMode", errors.New(`"acceptEdits" or "auto"`))
+	}
+	for _, r := range sh.Allow {
+		if strings.TrimSpace(r) == "" || strings.ContainsAny(r, "\x00\n") || strings.HasPrefix(r, "-") {
+			bad("selfHosted.allow", fmt.Errorf("invalid permission rule %q", r))
+		}
+	}
+	if c.Autonomy.OutOfPlan == "ask" {
+		bad("autonomy.outOfPlan", errors.New(`"ask" needs the local executor: the permission tool runs on this host`))
+	}
+	if sh.WorkspaceRepository != "" {
+		if abs, err := filepath.Abs(sh.WorkspaceRepository); err != nil || !isDir(filepath.Join(abs, ".git")) {
+			bad("selfHosted.workspaceRepository", errors.New("must be a git clone"))
+		} else {
+			sh.WorkspaceRepository = abs
+		}
+	}
+	host, _, err := net.SplitHostPort(sh.CallbackListen)
+	if err != nil {
+		bad("selfHosted.callbackListen", errors.New("host:port"))
+	}
+	ip := net.ParseIP(host)
+	if (sh.CallbackCertFile == "") != (sh.CallbackKeyFile == "") || sh.CallbackCertFile == "" && (ip == nil || !ip.IsLoopback()) {
+		// The callbacks carry session tokens: plain http only on loopback.
+		bad("selfHosted.callbackCertFile", errors.New("callbackCertFile and callbackKeyFile are required unless callbackListen is a loopback address"))
+	}
+	if sh.CallbackCertFile != "" {
+		if cert, err := tls.LoadX509KeyPair(sh.CallbackCertFile, sh.CallbackKeyFile); err != nil {
+			bad("selfHosted.callbackCertFile", err)
+		} else {
+			sh.tls = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+		}
+	}
+	if sh.JWKSURL == "" {
+		sh.JWKSURL = defaultJWKSURL
+	}
+	if err := checkURL(sh.JWKSURL); err != nil {
+		bad("selfHosted.jwksUrl", err)
+	}
+}
+
+func isDir(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
 }
 
 // AutoMerge is the merge method the provider uses: squash, merge or rebase (GitHub only).
@@ -176,6 +291,7 @@ func loadConfig(path string) (*Config, error) {
 			bad("autonomy", fmt.Errorf("invalid permission rule %q", r))
 		}
 	}
+	c.checkSelfHosted(bad)
 	if c.MaxQuestions == 0 {
 		c.MaxQuestions = 3
 	}

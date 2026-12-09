@@ -91,6 +91,7 @@ type pullRequest struct {
 	URL    string `json:"url"`
 	Number int    `json:"number"`
 	nodeID string // GitHub's GraphQL id, for auto-merge (ADR 0080)
+	branch string // the branch, when the session chose it (ADR 0079)
 }
 
 type artifact struct {
