@@ -1008,7 +1008,7 @@ printf '{"cwd":"%s","last_assistant_message":"done","session_id":"local-1"}' "$P
 		t.Fatalf("dispatches:\n%s\n---\n%s", first, second)
 	}
 	wrapped, _ := os.ReadFile(filepath.Join(j.dir, "session-0.args"))
-	if !strings.Contains(string(wrapped), "--model\nclaude-opus-5-5\n--permission-mode\nacceptEdits\n--allowedTools\nBash(git status:*)\n") ||
+	if !strings.Contains(string(wrapped), "--model\nclaude-opus-5-5\n--permission-mode\ndontAsk\n--allowedTools\nEdit(./**)\nWrite(./**)\nNotebookEdit(./**)\nBash(git status:*)\n") ||
 		!strings.Contains(string(wrapped), "Bash(git push:*)\n") || !strings.Contains(string(wrapped), "Bash(go test:*)\n") {
 		t.Fatalf("wrapped session args:\n%s", wrapped)
 	}

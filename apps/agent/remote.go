@@ -22,6 +22,9 @@ const maxRemoteTimeout = 4 * 60 * 60
 // Code stages always may commit and push their working branch.
 var remoteGitRules = []string{"Bash(git status:*)", "Bash(git diff:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git push:*)"}
 
+// remoteEditRules are acceptEdits' edits for a session in dontAsk: the session's clone.
+var remoteEditRules = []string{"Edit(./**)", "Write(./**)", "NotebookEdit(./**)"}
+
 var remoteBranch = regexp.MustCompile(`^claude/[A-Za-z0-9._/-]{1,200}$`)
 
 // remoteSettings are the claude flags the exec wrapper pins for the stage.
@@ -31,6 +34,13 @@ func (x *execution) remoteSettings(st stageDef, h stageHarness) sessionSettings 
 	if st.Workspace != workspaceNone && !st.Plan {
 		s.PermissionMode = sh.PermissionMode
 		s.AllowedTools = append(append(append([]string{}, remoteGitRules...), harnessFileRules...), sh.Allow...)
+		if sh.PermissionMode == "acceptEdits" {
+			// In a remote session a permission prompt waits for a person in claude.ai, and
+			// the stage stalls until its timeout (seen live: a stray `xxd`). As `claude -p`
+			// does on this host, deny what is not allowed; edits in the clone are allowed.
+			s.PermissionMode = "dontAsk"
+			s.AllowedTools = append(append([]string{}, remoteEditRules...), s.AllowedTools...)
+		}
 	}
 	if st.Workspace == workspaceNone && x.mcpServers != nil && len(h.allowed) > 0 {
 		s.MCPServers = x.mcpServers
