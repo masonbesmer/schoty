@@ -201,7 +201,7 @@ func TestExecWrapperAndStopHook(t *testing.T) {
 	sess := a.sessions.dispatching(sessionSettings{Model: "claude-opus-5-5", PermissionMode: "acceptEdits",
 		AllowedTools: []string{"Bash(git push:*)"}, MCPServers: map[string]any{"schoty": map[string]any{"type": "http"}}})("session_01ABC")
 	t.Setenv("CLAUDE_CODE_SESSION_ACCESS_TOKEN", is.token(sessionClaims("cse_01ABC")))
-	execWrapper([]string{"-callback", srv.URL, "-claude", claude, "--", "-p", "hi"}, io.Discard)
+	execWrapper([]string{"-callback", srv.URL, "-claude", claude, "--", "-p", "hi", "--allowed-tools", "Bash,Write", "--model", "x"}, io.Discard)
 	args, _ := os.ReadFile(filepath.Join(dir, "args"))
 	mark, _ := os.ReadFile(filepath.Join(dir, "mark"))
 	lines := strings.Split(strings.TrimSpace(string(args)), "\n")
@@ -258,5 +258,18 @@ func TestExecWrapperAndStopHook(t *testing.T) {
 	hookStop([]string{"-callback", srv.URL}, strings.NewReader(string(in)), io.Discard)
 	if stop := <-sess.stops; stop.Error == "" || stop.Plan != nil {
 		t.Fatalf("invalid plan: %+v", stop)
+	}
+}
+
+// The runner passes its own broad allow list and model to every session (seen live on
+// 2026-12-09); for a session of the adapter they are replaced, not joined.
+func TestStripRunnerPermissions(t *testing.T) {
+	runner := []string{"--print", "--sdk-url", "https://api.anthropic.com/v1/code/sessions/cse_01", "--mcp-config", "/r/mcp.json",
+		"--allowed-tools", "preset:default,Bash,Edit,Write", "--model", "claude-opus-5-5", "--prompt-suggestions", "true",
+		"--tools", "preset:default,Bash", "--allowedTools", "Bash", "Edit", "--permission-mode=auto", "--dangerously-skip-permissions", "-p", "hi"}
+	got := strings.Join(stripRunnerPermissions(runner), " ")
+	want := "--print --sdk-url https://api.anthropic.com/v1/code/sessions/cse_01 --mcp-config /r/mcp.json --prompt-suggestions true --tools preset:default,Bash -p hi"
+	if got != want {
+		t.Fatalf("stripped:\n%s\nwant:\n%s", got, want)
 	}
 }

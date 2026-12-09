@@ -122,7 +122,7 @@ func execWrapper(args []string, stderr io.Writer) int {
 			if len(s.AllowedTools) > 0 {
 				extra = append(append(extra, "--allowedTools"), s.AllowedTools...)
 			}
-			argv, env = append(argv, extra...), append(env, sessionMark+"=1")
+			argv, env = append(stripRunnerPermissions(argv), extra...), append(env, sessionMark+"=1")
 		case status == http.StatusNotFound: // not a session of the adapter
 		case status == http.StatusGone: // the adapter failed its stage; running it would act on its own
 			fmt.Fprintln(stderr, "schoty-agent exec-wrapper: refusing the session:", err)
@@ -156,6 +156,36 @@ func execWrapper(args []string, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// runnerPermissionFlags are the runner's own flags that would widen or replace the stage's
+// settings: the runner passes a broad --allowed-tools (Bash, Edit, Write, …) to every
+// session, and allow lists add up, so the stage's list must replace it, not join it. The
+// value says how many arguments follow (-1: every argument up to the next flag).
+var runnerPermissionFlags = map[string]int{
+	"--allowed-tools": -1, "--allowedTools": -1, "--permission-mode": 1, "--model": 1,
+	"--dangerously-skip-permissions": 0, "--allow-dangerously-skip-permissions": 0,
+}
+
+// stripRunnerPermissions removes runnerPermissionFlags from the runner's arguments.
+func stripRunnerPermissions(argv []string) []string {
+	out := make([]string, 0, len(argv))
+	for i := 0; i < len(argv); i++ {
+		name, _, inline := strings.Cut(argv[i], "=")
+		n, ok := runnerPermissionFlags[name]
+		switch {
+		case !ok:
+			out = append(out, argv[i])
+		case inline:
+		case n >= 0:
+			i += n
+		default:
+			for i+1 < len(argv) && !strings.HasPrefix(argv[i+1], "-") {
+				i++
+			}
+		}
+	}
+	return out
 }
 
 // writeMCPConfig writes the session's MCP config, which holds the run token, in a 0700
