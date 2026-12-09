@@ -814,6 +814,8 @@ extension Components {
         public struct AdminOrganizationPage: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload`.
             public struct ItemsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload/deletedAt`.
+                public var deletedAt: Foundation.Date?
                 /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload/id`.
                 public var id: Swift.String
                 /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload/slug`.
@@ -825,22 +827,26 @@ extension Components {
                 /// Creates a new `ItemsPayloadPayload`.
                 ///
                 /// - Parameters:
+                ///   - deletedAt:
                 ///   - id:
                 ///   - slug:
                 ///   - name:
                 ///   - isMember:
                 public init(
+                    deletedAt: Foundation.Date? = nil,
                     id: Swift.String,
                     slug: Swift.String,
                     name: Swift.String,
                     isMember: Swift.Bool
                 ) {
+                    self.deletedAt = deletedAt
                     self.id = id
                     self.slug = slug
                     self.name = name
                     self.isMember = isMember
                 }
                 public enum CodingKeys: String, CodingKey {
+                    case deletedAt
                     case id
                     case slug
                     case name
@@ -868,6 +874,145 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case items
                 case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AdminUserPage`.
+        public struct AdminUserPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AdminUserPage/items`.
+            public var items: [Components.Schemas.AdminUser]
+            /// - Remark: Generated from `#/components/schemas/AdminUserPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `AdminUserPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.AdminUser],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AdminUser`.
+        public struct AdminUser: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AdminUser/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AdminUser/email`.
+            public var email: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AdminUser/displayName`.
+            public var displayName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AdminUser/status`.
+            @frozen public enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case active = "active"
+                case disabled = "disabled"
+            }
+            /// - Remark: Generated from `#/components/schemas/AdminUser/status`.
+            public var status: Components.Schemas.AdminUser.StatusPayload
+            /// - Remark: Generated from `#/components/schemas/AdminUser/isInstanceAdmin`.
+            public var isInstanceAdmin: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/AdminUser/hasPassword`.
+            public var hasPassword: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/AdminUser/ssoLinked`.
+            public var ssoLinked: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/AdminUser/totp`.
+            public var totp: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/AdminUser/passkeys`.
+            public var passkeys: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/AdminUser/createdAt`.
+            public var createdAt: Foundation.Date
+            /// Creates a new `AdminUser`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - email:
+            ///   - displayName:
+            ///   - status:
+            ///   - isInstanceAdmin:
+            ///   - hasPassword:
+            ///   - ssoLinked:
+            ///   - totp:
+            ///   - passkeys:
+            ///   - createdAt:
+            public init(
+                id: Swift.String,
+                email: Swift.String,
+                displayName: Swift.String,
+                status: Components.Schemas.AdminUser.StatusPayload,
+                isInstanceAdmin: Swift.Bool,
+                hasPassword: Swift.Bool,
+                ssoLinked: Swift.Bool,
+                totp: Swift.Bool,
+                passkeys: Swift.Int64,
+                createdAt: Foundation.Date
+            ) {
+                self.id = id
+                self.email = email
+                self.displayName = displayName
+                self.status = status
+                self.isInstanceAdmin = isInstanceAdmin
+                self.hasPassword = hasPassword
+                self.ssoLinked = ssoLinked
+                self.totp = totp
+                self.passkeys = passkeys
+                self.createdAt = createdAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case email
+                case displayName
+                case status
+                case isInstanceAdmin
+                case hasPassword
+                case ssoLinked
+                case totp
+                case passkeys
+                case createdAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/AdminUserUpdate`.
+        public struct AdminUserUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AdminUserUpdate/displayName`.
+            public var displayName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AdminUserUpdate/email`.
+            public var email: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/AdminUserUpdate/status`.
+            @frozen public enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case active = "active"
+                case disabled = "disabled"
+            }
+            /// - Remark: Generated from `#/components/schemas/AdminUserUpdate/status`.
+            public var status: Components.Schemas.AdminUserUpdate.StatusPayload?
+            /// - Remark: Generated from `#/components/schemas/AdminUserUpdate/isInstanceAdmin`.
+            public var isInstanceAdmin: Swift.Bool?
+            /// Creates a new `AdminUserUpdate`.
+            ///
+            /// - Parameters:
+            ///   - displayName:
+            ///   - email:
+            ///   - status:
+            ///   - isInstanceAdmin:
+            public init(
+                displayName: Swift.String? = nil,
+                email: Swift.String? = nil,
+                status: Components.Schemas.AdminUserUpdate.StatusPayload? = nil,
+                isInstanceAdmin: Swift.Bool? = nil
+            ) {
+                self.displayName = displayName
+                self.email = email
+                self.status = status
+                self.isInstanceAdmin = isInstanceAdmin
+            }
+            public enum CodingKeys: String, CodingKey {
+                case displayName
+                case email
+                case status
+                case isInstanceAdmin
             }
         }
         /// - Remark: Generated from `#/components/schemas/OrganizationCreate`.
@@ -3451,6 +3596,10 @@ extension Components {
             public var displayName: Swift.String
             /// - Remark: Generated from `#/components/schemas/Me/isInstanceAdmin`.
             public var isInstanceAdmin: Swift.Bool
+            /// The account can sign in with a password (false for one made through single sign-on until a password is set).
+            ///
+            /// - Remark: Generated from `#/components/schemas/Me/hasPassword`.
+            public var hasPassword: Swift.Bool?
             /// Creates a new `Me`.
             ///
             /// - Parameters:
@@ -3458,22 +3607,26 @@ extension Components {
             ///   - email:
             ///   - displayName:
             ///   - isInstanceAdmin:
+            ///   - hasPassword: The account can sign in with a password (false for one made through single sign-on until a password is set).
             public init(
                 id: Swift.String,
                 email: Swift.String,
                 displayName: Swift.String,
-                isInstanceAdmin: Swift.Bool
+                isInstanceAdmin: Swift.Bool,
+                hasPassword: Swift.Bool? = nil
             ) {
                 self.id = id
                 self.email = email
                 self.displayName = displayName
                 self.isInstanceAdmin = isInstanceAdmin
+                self.hasPassword = hasPassword
             }
             public enum CodingKeys: String, CodingKey {
                 case id
                 case email
                 case displayName
                 case isInstanceAdmin
+                case hasPassword
             }
         }
         /// Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.

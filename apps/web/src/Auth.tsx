@@ -32,7 +32,8 @@ const ssoErrors: Record<string, string> = {
   sso_cancelled: "Single sign-on was cancelled.",
   sso_unavailable: "Single sign-on is currently unavailable.",
   sso_failed: "Single sign-on could not be verified.",
-  sso_not_linked: "Sign in to Schoty first, then link your single sign-on account in Account settings.",
+  sso_not_linked: "No Schoty account matches this single sign-on account. Ask an administrator, or sign in with your password and link it in Account settings.",
+  sso_not_allowed: "Your single sign-on account is not in the group allowed to use Schoty. Ask your identity administrator.",
   sso_linked_elsewhere: "This single sign-on account is already linked.",
   sso_account_has_link: "Your account already has a single sign-on link. Unlink it in Account settings first.",
   recent_auth_required: "Confirm your password before linking single sign-on.",
@@ -92,10 +93,13 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
   </AuthFrame>;
 }
 
-export function Setup() {
+export function Setup({ instance }: { instance: Instance }) {
   const action = useAction();
   return <AuthFrame title="Set up Schoty">
-    <p>Create the first administrator. Schoty will create your workspace and starter project.</p>
+    <p>Create the first administrator.</p>
+    {instance.oidcProvider && <p><button className="secondary" onClick={() => {
+      location.assign("/api/v1/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: "/" }).toString());
+    }}>Set up with {instance.oidcProvider}</button> <span className="muted">The first person to sign in becomes the administrator.</span></p>}
     <p className="instruction">Generate the setup token with <code>schoty admin setup-token</code>.</p>
     <Alert>{action.error}</Alert>
     <Form busy={action.busy} submit={(fields) => void action.run(async () => {

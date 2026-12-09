@@ -52,6 +52,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PATCH /me/preferences`.
     /// - Remark: Generated from `#/paths//me/preferences/patch(updateMyPreferences)`.
     func updateMyPreferences(_ input: Operations.UpdateMyPreferences.Input) async throws -> Operations.UpdateMyPreferences.Output
+    /// Sets the caller's password without email. With a password already set, currentPassword is required; an account made through single sign-on without one needs a recent sign-in instead (sign in again with single sign-on). Other sessions are signed out. Sessions only.
+    ///
+    /// - Remark: HTTP `PUT /me/password`.
+    /// - Remark: Generated from `#/paths//me/password/put(changeMyPassword)`.
+    func changeMyPassword(_ input: Operations.ChangeMyPassword.Input) async throws -> Operations.ChangeMyPassword.Output
     /// The signed-in account's single sign-on link, if any.
     ///
     /// - Remark: HTTP `GET /me/sso`.
@@ -77,6 +82,41 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /admin/invites/{invite}`.
     /// - Remark: Generated from `#/paths//admin/invites/{invite}/delete(revokeInvite)`.
     func revokeInvite(_ input: Operations.RevokeInvite.Input) async throws -> Operations.RevokeInvite.Output
+    /// Every person on the instance with their account and security state. Instance administrators with a session only.
+    ///
+    /// - Remark: HTTP `GET /admin/users`.
+    /// - Remark: Generated from `#/paths//admin/users/get(listUsers)`.
+    func listUsers(_ input: Operations.ListUsers.Input) async throws -> Operations.ListUsers.Output
+    /// Changes a person's name, email, status or instance-administrator flag; absent fields stay. Requires recent authentication. Disabling signs them out everywhere, API tokens included. 409 email_taken; 422 last_admin when it would leave no active instance administrator; 422 self_management for disabling or demoting yourself.
+    ///
+    /// - Remark: HTTP `PATCH /admin/users/{user}`.
+    /// - Remark: Generated from `#/paths//admin/users/{user}/patch(updateUser)`.
+    func updateUser(_ input: Operations.UpdateUser.Input) async throws -> Operations.UpdateUser.Output
+    /// Sets a person's password without email and signs them out everywhere. Requires recent authentication.
+    ///
+    /// - Remark: HTTP `PUT /admin/users/{user}/password`.
+    /// - Remark: Generated from `#/paths//admin/users/{user}/password/put(setUserPassword)`.
+    func setUserPassword(_ input: Operations.SetUserPassword.Input) async throws -> Operations.SetUserPassword.Output
+    /// Ends all of a person's sessions and API tokens. Requires recent authentication.
+    ///
+    /// - Remark: HTTP `POST /admin/users/{user}/sign-out`.
+    /// - Remark: Generated from `#/paths//admin/users/{user}/sign-out/post(signOutUser)`.
+    func signOutUser(_ input: Operations.SignOutUser.Input) async throws -> Operations.SignOutUser.Output
+    /// Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication.
+    ///
+    /// - Remark: HTTP `DELETE /admin/users/{user}/two-factor`.
+    /// - Remark: Generated from `#/paths//admin/users/{user}/two-factor/delete(resetUserTwoFactor)`.
+    func resetUserTwoFactor(_ input: Operations.ResetUserTwoFactor.Input) async throws -> Operations.ResetUserTwoFactor.Output
+    /// Removes a person's single sign-on link. Requires recent authentication.
+    ///
+    /// - Remark: HTTP `DELETE /admin/users/{user}/sso`.
+    /// - Remark: Generated from `#/paths//admin/users/{user}/sso/delete(unlinkUserSSO)`.
+    func unlinkUserSSO(_ input: Operations.UnlinkUserSSO.Input) async throws -> Operations.UnlinkUserSSO.Output
+    /// Restores a deleted organization (ADR 0081). Instance administrators with recent authentication.
+    ///
+    /// - Remark: HTTP `POST /admin/orgs/{org}/restore`.
+    /// - Remark: Generated from `#/paths//admin/orgs/{org}/restore/post(restoreOrganization)`.
+    func restoreOrganization(_ input: Operations.RestoreOrganization.Input) async throws -> Operations.RestoreOrganization.Output
     /// - Remark: HTTP `POST /admin/users/{user}/password-reset`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/password-reset/post(createPasswordReset)`.
     func createPasswordReset(_ input: Operations.CreatePasswordReset.Input) async throws -> Operations.CreatePasswordReset.Output
@@ -198,6 +238,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs`.
     /// - Remark: Generated from `#/paths//orgs/post(createOrganization)`.
     func createOrganization(_ input: Operations.CreateOrganization.Input) async throws -> Operations.CreateOrganization.Output
+    /// Deleted projects awaiting restore. Organization owners and admins, or instance administrators.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/deleted-projects`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/deleted-projects/get(listDeletedProjects)`.
+    func listDeletedProjects(_ input: Operations.ListDeletedProjects.Input) async throws -> Operations.ListDeletedProjects.Output
+    /// Restores a deleted project. Organization owners and admins, or instance administrators, with recent authentication.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/undelete`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/undelete/post(undeleteProject)`.
+    func undeleteProject(_ input: Operations.UndeleteProject.Input) async throws -> Operations.UndeleteProject.Output
     /// Requires a current organization membership. Open to a person refused by the two-factor policy (`requireTwoFactor` true, `callerCompliant` false), like listing and revoking their API tokens, removing their push and Live Activity tokens, and leaving the organization; every other organization route answers 403 `two_factor_required` (ADR 0057).
     ///
     /// - Remark: HTTP `GET /orgs/{org}`.
@@ -208,6 +258,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PATCH /orgs/{org}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/patch(updateOrganization)`.
     func updateOrganization(_ input: Operations.UpdateOrganization.Input) async throws -> Operations.UpdateOrganization.Output
+    /// Deletes the organization for everyone at once (soft delete, ADR 0081): its owners or an instance administrator, with recent authentication. Data is kept; an instance administrator can restore it.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/delete(deleteOrganization)`.
+    func deleteOrganization(_ input: Operations.DeleteOrganization.Input) async throws -> Operations.DeleteOrganization.Output
     /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038).
     ///
     /// - Remark: HTTP `GET /orgs/{org}/export`.
@@ -651,6 +706,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PATCH /orgs/{org}/projects/{project}`.
     /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/patch(updateProject)`.
     func updateProject(_ input: Operations.UpdateProject.Input) async throws -> Operations.UpdateProject.Output
+    /// Deletes the project for everyone at once (soft delete, ADR 0081): organization owners and admins, or an instance administrator, with recent authentication. Restore with POST .../undelete.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/delete(deleteProject)`.
+    func deleteProject(_ input: Operations.DeleteProject.Input) async throws -> Operations.DeleteProject.Output
     /// Changes the archive state as a project manager using the project ETag.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/archive`.
@@ -1377,6 +1437,19 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// Sets the caller's password without email. With a password already set, currentPassword is required; an account made through single sign-on without one needs a recent sign-in instead (sign in again with single sign-on). Other sessions are signed out. Sessions only.
+    ///
+    /// - Remark: HTTP `PUT /me/password`.
+    /// - Remark: Generated from `#/paths//me/password/put(changeMyPassword)`.
+    public func changeMyPassword(
+        headers: Operations.ChangeMyPassword.Input.Headers = .init(),
+        body: Operations.ChangeMyPassword.Input.Body
+    ) async throws -> Operations.ChangeMyPassword.Output {
+        try await changeMyPassword(Operations.ChangeMyPassword.Input(
+            headers: headers,
+            body: body
+        ))
+    }
     /// The signed-in account's single sign-on link, if any.
     ///
     /// - Remark: HTTP `GET /me/sso`.
@@ -1430,6 +1503,101 @@ extension APIProtocol {
         headers: Operations.RevokeInvite.Input.Headers = .init()
     ) async throws -> Operations.RevokeInvite.Output {
         try await revokeInvite(Operations.RevokeInvite.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Every person on the instance with their account and security state. Instance administrators with a session only.
+    ///
+    /// - Remark: HTTP `GET /admin/users`.
+    /// - Remark: Generated from `#/paths//admin/users/get(listUsers)`.
+    public func listUsers(
+        query: Operations.ListUsers.Input.Query = .init(),
+        headers: Operations.ListUsers.Input.Headers = .init()
+    ) async throws -> Operations.ListUsers.Output {
+        try await listUsers(Operations.ListUsers.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Changes a person's name, email, status or instance-administrator flag; absent fields stay. Requires recent authentication. Disabling signs them out everywhere, API tokens included. 409 email_taken; 422 last_admin when it would leave no active instance administrator; 422 self_management for disabling or demoting yourself.
+    ///
+    /// - Remark: HTTP `PATCH /admin/users/{user}`.
+    /// - Remark: Generated from `#/paths//admin/users/{user}/patch(updateUser)`.
+    public func updateUser(
+        path: Operations.UpdateUser.Input.Path,
+        headers: Operations.UpdateUser.Input.Headers = .init(),
+        body: Operations.UpdateUser.Input.Body
+    ) async throws -> Operations.UpdateUser.Output {
+        try await updateUser(Operations.UpdateUser.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Sets a person's password without email and signs them out everywhere. Requires recent authentication.
+    ///
+    /// - Remark: HTTP `PUT /admin/users/{user}/password`.
+    /// - Remark: Generated from `#/paths//admin/users/{user}/password/put(setUserPassword)`.
+    public func setUserPassword(
+        path: Operations.SetUserPassword.Input.Path,
+        headers: Operations.SetUserPassword.Input.Headers = .init(),
+        body: Operations.SetUserPassword.Input.Body
+    ) async throws -> Operations.SetUserPassword.Output {
+        try await setUserPassword(Operations.SetUserPassword.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Ends all of a person's sessions and API tokens. Requires recent authentication.
+    ///
+    /// - Remark: HTTP `POST /admin/users/{user}/sign-out`.
+    /// - Remark: Generated from `#/paths//admin/users/{user}/sign-out/post(signOutUser)`.
+    public func signOutUser(
+        path: Operations.SignOutUser.Input.Path,
+        headers: Operations.SignOutUser.Input.Headers = .init()
+    ) async throws -> Operations.SignOutUser.Output {
+        try await signOutUser(Operations.SignOutUser.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication.
+    ///
+    /// - Remark: HTTP `DELETE /admin/users/{user}/two-factor`.
+    /// - Remark: Generated from `#/paths//admin/users/{user}/two-factor/delete(resetUserTwoFactor)`.
+    public func resetUserTwoFactor(
+        path: Operations.ResetUserTwoFactor.Input.Path,
+        headers: Operations.ResetUserTwoFactor.Input.Headers = .init()
+    ) async throws -> Operations.ResetUserTwoFactor.Output {
+        try await resetUserTwoFactor(Operations.ResetUserTwoFactor.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Removes a person's single sign-on link. Requires recent authentication.
+    ///
+    /// - Remark: HTTP `DELETE /admin/users/{user}/sso`.
+    /// - Remark: Generated from `#/paths//admin/users/{user}/sso/delete(unlinkUserSSO)`.
+    public func unlinkUserSSO(
+        path: Operations.UnlinkUserSSO.Input.Path,
+        headers: Operations.UnlinkUserSSO.Input.Headers = .init()
+    ) async throws -> Operations.UnlinkUserSSO.Output {
+        try await unlinkUserSSO(Operations.UnlinkUserSSO.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Restores a deleted organization (ADR 0081). Instance administrators with recent authentication.
+    ///
+    /// - Remark: HTTP `POST /admin/orgs/{org}/restore`.
+    /// - Remark: Generated from `#/paths//admin/orgs/{org}/restore/post(restoreOrganization)`.
+    public func restoreOrganization(
+        path: Operations.RestoreOrganization.Input.Path,
+        headers: Operations.RestoreOrganization.Input.Headers = .init()
+    ) async throws -> Operations.RestoreOrganization.Output {
+        try await restoreOrganization(Operations.RestoreOrganization.Input(
             path: path,
             headers: headers
         ))
@@ -1727,6 +1895,32 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// Deleted projects awaiting restore. Organization owners and admins, or instance administrators.
+    ///
+    /// - Remark: HTTP `GET /orgs/{org}/deleted-projects`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/deleted-projects/get(listDeletedProjects)`.
+    public func listDeletedProjects(
+        path: Operations.ListDeletedProjects.Input.Path,
+        headers: Operations.ListDeletedProjects.Input.Headers = .init()
+    ) async throws -> Operations.ListDeletedProjects.Output {
+        try await listDeletedProjects(Operations.ListDeletedProjects.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Restores a deleted project. Organization owners and admins, or instance administrators, with recent authentication.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/undelete`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/undelete/post(undeleteProject)`.
+    public func undeleteProject(
+        path: Operations.UndeleteProject.Input.Path,
+        headers: Operations.UndeleteProject.Input.Headers = .init()
+    ) async throws -> Operations.UndeleteProject.Output {
+        try await undeleteProject(Operations.UndeleteProject.Input(
+            path: path,
+            headers: headers
+        ))
+    }
     /// Requires a current organization membership. Open to a person refused by the two-factor policy (`requireTwoFactor` true, `callerCompliant` false), like listing and revoking their API tokens, removing their push and Live Activity tokens, and leaving the organization; every other organization route answers 403 `two_factor_required` (ADR 0057).
     ///
     /// - Remark: HTTP `GET /orgs/{org}`.
@@ -1753,6 +1947,19 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// Deletes the organization for everyone at once (soft delete, ADR 0081): its owners or an instance administrator, with recent authentication. Data is kept; an instance administrator can restore it.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/delete(deleteOrganization)`.
+    public func deleteOrganization(
+        path: Operations.DeleteOrganization.Input.Path,
+        headers: Operations.DeleteOrganization.Input.Headers = .init()
+    ) async throws -> Operations.DeleteOrganization.Output {
+        try await deleteOrganization(Operations.DeleteOrganization.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038).
@@ -3020,6 +3227,19 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// Deletes the project for everyone at once (soft delete, ADR 0081): organization owners and admins, or an instance administrator, with recent authentication. Restore with POST .../undelete.
+    ///
+    /// - Remark: HTTP `DELETE /orgs/{org}/projects/{project}`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/delete(deleteProject)`.
+    public func deleteProject(
+        path: Operations.DeleteProject.Input.Path,
+        headers: Operations.DeleteProject.Input.Headers = .init()
+    ) async throws -> Operations.DeleteProject.Output {
+        try await deleteProject(Operations.DeleteProject.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// Changes the archive state as a project manager using the project ETag.

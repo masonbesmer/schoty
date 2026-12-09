@@ -80,15 +80,15 @@ curl -fsS "http://127.0.0.1:$port/api/v1/instance" | grep '"oidcProvider":"Authe
 
 [ -n "${SCHOTY_OIDC_KEEP:-}" ] && printf 'export SCHOTY_E2E_URL=%q SCHOTY_OIDC_SPKI=%q SCHOTY_OIDC_SCHOTY_EMAIL=owner@example.test SCHOTY_OIDC_SCHOTY_PASSWORD=%q SCHOTY_OIDC_USERNAME=schoty-oidc-tester SCHOTY_OIDC_PASSWORD=%q\n' \
   "$SCHOTY_BASE_URL" "$spki" "$schoty_password" "$SCHOTY_OIDC_TEST_PASSWORD" > "$work/rerun.env"
-step "browser: unlinked refusal, link, sign-in with Authentik"
+step "browser: provisioning on first sign-in, password set, sign-in with Authentik"
 SCHOTY_E2E_URL="$SCHOTY_BASE_URL" SCHOTY_OIDC_SPKI="$spki" SCHOTY_OIDC_SCHOTY_EMAIL=owner@example.test SCHOTY_OIDC_SCHOTY_PASSWORD="$schoty_password" \
   SCHOTY_OIDC_USERNAME=schoty-oidc-tester SCHOTY_OIDC_PASSWORD="$SCHOTY_OIDC_TEST_PASSWORD" \
   pnpm --filter @schoty/web exec playwright test -c playwright.oidc.config.ts
 
-step "server records: one link, refusals audited, no email-based linking"
+step "server records: one provisioned account linked to Authentik"
 q() { app exec -T db psql -U schoty_owner -d schoty -tAc "$1"; }
 test "$(q "SELECT count(*) FROM oidc_identities WHERE issuer = '$issuer'")" = 1
 test "$(q "SELECT count(*) FROM audit_events WHERE action = 'auth.oidc_linked'")" = 1
-test "$(q "SELECT count(*) FROM audit_events WHERE action = 'auth.oidc_not_linked'")" -ge 1
-test "$(q "SELECT count(*) FROM users")" = 1
+test "$(q "SELECT count(*) FROM audit_events WHERE action = 'user.provisioned'")" = 1
+test "$(q "SELECT count(*) FROM users")" = 2
 step "test-oidc: PASS"

@@ -5,6 +5,7 @@ import { api, check, data, message, pages, safeNext } from "./api.ts";
 import { Alert, Field, Form, useAction, val } from "./forms.tsx";
 import { registerPasskey, supportsPasskeys } from "./passkeys.ts";
 import { Organizations } from "./Organizations.tsx";
+import { Password } from "./Password.tsx";
 import { Tokens, type TokenInput } from "./Tokens.tsx";
 import { accents, showAccent, type Accent } from "./accent.ts";
 
@@ -51,7 +52,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
   return <main className="account-page" id="main-content">
     <a href={safeNext(new URLSearchParams(location.search).get("next"))} className="back">← Workspace</a>
     <h1>Account</h1>
-    <p>{user.displayName} · {user.email}</p>
+    <p>{user.displayName} · {user.email}{user.isInstanceAdmin && <> · <a href="/admin">Instance administration</a></>}</p>
     <Alert>{action.error || loadError}</Alert>
     {notice && <p role="status" className="notice">{notice}</p>}
     {!security && (loadError
@@ -160,6 +161,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
       </section>
       <APITokens />
     </>}
+    {security && <Password user={user} />}
     <Organizations user={user} />
     <Appearance />
   </main>;

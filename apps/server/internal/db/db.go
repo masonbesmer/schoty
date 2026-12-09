@@ -164,6 +164,13 @@ func ConnectApp(ctx context.Context, app, host, port, name, sslmode, user, passw
 // ErrNoOrg is returned when a tenant transaction is requested without an organization.
 var ErrNoOrg = errors.New("db: organization scope required")
 
+// ErrNotFound is tenancy.ErrNotFound: an organization that is missing or soft-deleted.
+var ErrNotFound = errors.New("tenancy: not found")
+
+// ErrOrgDeleted is returned when scoping to a soft-deleted organization; it is ErrNotFound,
+// so every caller answers 404 as for an organization the caller cannot see.
+var ErrOrgDeleted = fmt.Errorf("%w (organization deleted)", ErrNotFound)
+
 // Beginner starts transactions: a pool, or one connection a caller holds.
 type Beginner interface {
 	Begin(context.Context) (pgx.Tx, error)
@@ -186,6 +193,28 @@ func InOrgTx(ctx context.Context, pool Beginner, org uuid.UUID, fn func(pgx.Tx) 
 
 // ScopeOrg applies a tenant scope to an existing transaction, such as instance setup.
 func ScopeOrg(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
+	if org == uuid.Nil {
+		return ErrNoOrg
+	}
+	// A soft-deleted organization (ADR 0081) cannot be scoped, so none of its rows are visible.
+	if _, err := tx.Exec(ctx, `SELECT set_config('schoty.org_id', $1, true)`, org.String()); err != nil {
+		return err
+	}
+	var deleted bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM organizations WHERE id = $1 AND deleted_at IS NOT NULL)`, org).Scan(&deleted); err != nil {
+		return err
+	}
+	if deleted {
+		if _, err := tx.Exec(ctx, `SELECT set_config('schoty.org_id', '', true)`); err != nil {
+			return err
+		}
+		return ErrOrgDeleted
+	}
+	return nil
+}
+
+// ScopeAnyOrg scopes to an organization even when it is soft-deleted: only for restoring it.
+func ScopeAnyOrg(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
 	if org == uuid.Nil {
 		return ErrNoOrg
 	}

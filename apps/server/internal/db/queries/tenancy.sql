@@ -4,7 +4,7 @@ SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards, o.require_two_f
 FROM organizations o
 JOIN org_memberships m ON m.org_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
-WHERE m.user_id = sqlc.arg(user_id) AND o.id > sqlc.arg(after_id)
+WHERE m.user_id = sqlc.arg(user_id) AND o.id > sqlc.arg(after_id) AND o.deleted_at IS NULL
 ORDER BY o.id
 LIMIT sqlc.arg(page_size);
 
@@ -14,7 +14,7 @@ SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards, o.require_two_f
 FROM organizations o
 JOIN org_memberships m ON m.org_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
-WHERE o.id = sqlc.arg(org_id) AND m.user_id = sqlc.arg(user_id);
+WHERE o.id = sqlc.arg(org_id) AND m.user_id = sqlc.arg(user_id) AND o.deleted_at IS NULL;
 
 -- name: LockOrganization :one
 SELECT id FROM organizations WHERE id = $1 FOR UPDATE;
@@ -134,7 +134,7 @@ SELECT id FROM users WHERE id = $1 AND email_normalized = $2 AND status = 'activ
 SELECT id FROM users WHERE id = $1 AND status = 'active' AND kind = 'person' FOR SHARE;
 
 -- name: ListAllOrganizations :many
-SELECT o.id, o.slug, o.name, EXISTS (SELECT FROM org_memberships m WHERE m.org_id = o.id AND m.user_id = sqlc.arg(user_id)) AS is_member
+SELECT o.id, o.slug, o.name, o.deleted_at, EXISTS (SELECT FROM org_memberships m WHERE m.org_id = o.id AND m.user_id = sqlc.arg(user_id)) AS is_member
 FROM organizations o
 WHERE o.id > sqlc.arg(after_id)
 ORDER BY o.id
@@ -142,3 +142,9 @@ LIMIT sqlc.arg(page_size);
 
 -- name: HasOrgMembership :one
 SELECT EXISTS (SELECT FROM org_memberships WHERE org_id = $1 AND user_id = $2);
+
+-- name: SoftDeleteOrganization :one
+UPDATE organizations SET deleted_at = statement_timestamp(), version = version + 1 WHERE id = $1 AND deleted_at IS NULL RETURNING version;
+
+-- name: RestoreOrganization :one
+UPDATE organizations SET deleted_at = NULL, version = version + 1 WHERE id = $1 AND deleted_at IS NOT NULL RETURNING version;

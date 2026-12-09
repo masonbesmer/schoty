@@ -36,7 +36,7 @@ function useEverythingRefresh() {
 }
 
 function ProjectSettings({ project }: { project: Project }) {
-  const { org, role } = useScope();
+  const { org, role, instanceAdmin } = useScope();
   const teams = useTeams();
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
@@ -87,6 +87,15 @@ function ProjectSettings({ project }: { project: Project }) {
             });
           });
         }}>Archive project</button>}
+      {(isOrgAdmin(role) || instanceAdmin) && <button className="secondary danger" disabled={action.busy} onClick={() => {
+        ask({ title: `Delete ${project.name}?`, detail: "It disappears for everyone at once. Owners and admins can restore it under Deleted projects.", action: "Delete" }, () => {
+          action.run(async () => {
+            check(await api.DELETE("/orgs/{org}/projects/{project}", { params: { path: { org, project: project.id } } }));
+            await refresh();
+            navigate({ org, settings: "projects" });
+          });
+        });
+      }}>Delete project</button>}
     </div>
   </section>;
 }
@@ -236,7 +245,7 @@ function ProjectTypes({ project }: { project: Project }) {
 }
 
 export function Projects() {
-  const { org, role } = useScope();
+  const { org, role, instanceAdmin } = useScope();
   const route = useRoute();
   const projects = useAdminProjects();
   const teams = useTeams();
@@ -277,6 +286,7 @@ export function Projects() {
       <Alert>{action.error}</Alert>
       {action.dialog}
     </section>
+    {(isOrgAdmin(role) || instanceAdmin) && <DeletedProjects />}
     {selected && <div key={`${selected.id}:${String(selected.version)}`}>
       <h2><code>{selected.key}</code> {selected.name}</h2>
       <ProjectSettings project={selected} />
@@ -291,4 +301,31 @@ export function Projects() {
     {/* Keyed by project only: a project refetch must not drop a public URL shown once. */}
     {selected && <Publications key={selected.id} project={selected} />}
   </>;
+}
+
+/** Soft-deleted projects (ADR 0081), restorable by organization owners and admins. */
+function DeletedProjects() {
+  const { org } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const refresh = useEverythingRefresh();
+  const action = useAdminAction();
+  const deleted = useQuery({
+    queryKey: key("admin", "deleted-projects"),
+    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/deleted-projects", { params: { path: { org } }, signal })).items,
+  });
+  if (!deleted.data?.length) return null;
+  return <section className="panel" aria-labelledby="deleted-projects-title">
+    {action.dialog}
+    <h2 id="deleted-projects-title">Deleted projects</h2>
+    <ul>{deleted.data.map((p) => <li key={p.id}><code>{p.key}</code> {p.name} <span className="muted">deleted {new Date(p.deletedAt).toLocaleString()}</span>{" "}
+      <button className="secondary" disabled={action.busy} onClick={() => {
+        action.run(async () => {
+          check(await api.POST("/orgs/{org}/projects/{project}/undelete", { params: { path: { org, project: p.id } } }));
+          await client.invalidateQueries({ queryKey: key("admin", "deleted-projects") });
+          await refresh();
+        });
+      }}>Restore</button></li>)}</ul>
+    <Alert>{action.error}</Alert>
+  </section>;
 }

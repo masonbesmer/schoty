@@ -29,7 +29,7 @@ import (
 )
 
 var (
-	ErrNotFound       = errors.New("tenancy: not found")
+	ErrNotFound       = db.ErrNotFound
 	ErrForbidden      = errors.New("tenancy: forbidden")
 	ErrInvalidPage    = errors.New("tenancy: invalid page")
 	ErrInvalidName    = errors.New("tenancy: invalid name")
@@ -430,10 +430,11 @@ func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMet
 
 // AdminOrganization is one row of an instance administrator's list of every organization.
 type AdminOrganization struct {
-	ID       uuid.UUID
-	Slug     string
-	Name     string
-	IsMember bool
+	ID        uuid.UUID
+	Slug      string
+	Name      string
+	IsMember  bool
+	DeletedAt *time.Time
 }
 
 // ListAllOrganizations lists every organization for an active instance administrator.
@@ -463,7 +464,7 @@ func (s *Service) ListAllOrganizations(ctx context.Context, admin uuid.UUID, cur
 			next = encodeCursor(rows[limit-1].ID)
 		}
 		for _, r := range rows {
-			out = append(out, AdminOrganization{ID: r.ID, Slug: r.Slug, Name: r.Name, IsMember: r.IsMember})
+			out = append(out, AdminOrganization{ID: r.ID, Slug: r.Slug, Name: r.Name, IsMember: r.IsMember, DeletedAt: r.DeletedAt})
 		}
 		return nil
 	})

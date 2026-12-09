@@ -93,7 +93,7 @@ func (s *Service) sendNotificationEmail(ctx context.Context, org, id uuid.UUID) 
 			JOIN users u ON u.id = n.recipient_id
 			JOIN users a ON a.id = n.actor_id
 			JOIN issues i ON (i.org_id, i.id) = (n.org_id, n.issue_id)
-			JOIN projects pr ON (pr.org_id, pr.id) = (i.org_id, i.project_id)
+			JOIN projects pr ON (pr.org_id, pr.id) = (i.org_id, i.project_id) AND pr.deleted_at IS NULL
 			WHERE n.org_id = $1 AND n.id = $2 AND n.email_state = 'pending' FOR UPDATE OF n`, org, id).
 			Scan(&recipient, &p.kind, &p.attempts, &address, &name, &deliver, &project, &p.key, &p.title, &trashed, &p.actor)
 		if errors.Is(err, pgx.ErrNoRows) {

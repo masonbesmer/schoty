@@ -1,0 +1,221 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"schoty/internal/db/sqlcdb"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// Instance administrators manage every person's account and security settings (ADR 0081).
+// Every change needs recent authentication and is recorded in the instance audit log.
+
+var (
+	ErrLastAdmin      = errors.New("identity: the last active instance administrator cannot be removed")
+	ErrInvalidStatus  = errors.New("identity: status must be active or disabled")
+	ErrSelfManagement = errors.New("identity: you cannot disable yourself or remove your own administrator rights")
+)
+
+// AdminUser is one person as an instance administrator sees them.
+type AdminUser struct {
+	ID              uuid.UUID
+	Email, Name     string
+	Status          string
+	IsInstanceAdmin bool
+	HasPassword     bool
+	SSOLinked       bool
+	TOTP            bool
+	Passkeys        int64
+	CreatedAt       time.Time
+}
+
+func (s *Service) adminCheck(ctx context.Context, p Principal) error {
+	if p.TokenID != uuid.Nil {
+		return ErrForbidden
+	}
+	if err := s.requireAdmin(ctx, p); err != nil {
+		return err
+	}
+	return nil
+}
+
+// AdminUsers lists people (not service identities), oldest first.
+func (s *Service) AdminUsers(ctx context.Context, p Principal, after uuid.UUID, limit int32) ([]AdminUser, error) {
+	if err := s.adminCheck(ctx, p); err != nil {
+		return nil, err
+	}
+	rows, err := s.q.AdminListUsers(ctx, sqlcdb.AdminListUsersParams{AfterID: after, PageSize: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]AdminUser, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, AdminUser{ID: r.ID, Email: r.Email, Name: r.DisplayName, Status: r.Status, IsInstanceAdmin: r.IsInstanceAdmin,
+			HasPassword: r.HasPassword, SSOLinked: r.SsoLinked, TOTP: r.Totp, Passkeys: r.Passkeys, CreatedAt: r.CreatedAt})
+	}
+	return out, nil
+}
+
+// AdminUserUpdate holds the fields to change; nil leaves a field as it is.
+type AdminUserUpdate struct {
+	DisplayName, Email, Status *string
+	IsInstanceAdmin            *bool
+}
+
+// AdminUpdateUser changes a person's name, email, status or administrator flag. Disabling
+// signs them out everywhere, API tokens included. The last active administrator stays.
+func (s *Service) AdminUpdateUser(ctx context.Context, m Meta, p Principal, target uuid.UUID, in AdminUserUpdate) error {
+	return s.adminTx(ctx, p, func(q *sqlcdb.Queries) error {
+		u, err := q.GetUser(ctx, target)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && u.Kind != "person") {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		name, email, normalized, status, admin := u.DisplayName, u.Email, u.EmailNormalized, u.Status, u.IsInstanceAdmin
+		if in.DisplayName != nil {
+			name = strings.TrimSpace(*in.DisplayName)
+			if name == "" || len([]rune(name)) > 200 {
+				return ErrInvalidName
+			}
+		}
+		if in.Email != nil {
+			if email, normalized, err = NormalizeEmail(*in.Email); err != nil {
+				return err
+			}
+		}
+		if in.Status != nil {
+			if status = *in.Status; status != "active" && status != "disabled" {
+				return ErrInvalidStatus
+			}
+		}
+		if in.IsInstanceAdmin != nil {
+			admin = *in.IsInstanceAdmin
+		}
+		losesAdmin := u.IsInstanceAdmin && u.Status == "active" && (!admin || status != "active")
+		if losesAdmin && target == p.UserID {
+			return ErrSelfManagement
+		}
+		if losesAdmin {
+			if n, err := q.CountOtherActiveAdmins(ctx, target); err != nil {
+				return err
+			} else if n == 0 {
+				return ErrLastAdmin
+			}
+		}
+		_, err = q.AdminUpdateUser(ctx, sqlcdb.AdminUpdateUserParams{ID: target, DisplayName: name, Email: email, EmailNormalized: normalized, Status: status, IsInstanceAdmin: admin})
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23505" {
+			return ErrEmailTaken
+		} else if err != nil {
+			return err
+		}
+		if status == "disabled" && u.Status != "disabled" {
+			if err := s.signOutEverywhere(ctx, q, m, p, target, "disabled"); err != nil {
+				return err
+			}
+		}
+		return s.audit(ctx, q, m, &p.UserID, "admin.user_updated", "user", target.String(), map[string]any{
+			"name": name != u.DisplayName, "email": normalized != u.EmailNormalized, "status": status, "instance_admin": admin})
+	})
+}
+
+// AdminSetPassword sets a person's password without email and signs them out everywhere.
+func (s *Service) AdminSetPassword(ctx context.Context, m Meta, p Principal, target uuid.UUID, password string) error {
+	if err := ValidatePassword(password); err != nil {
+		return err
+	}
+	hash, err := hashPassword(ctx, password)
+	if err != nil {
+		return err
+	}
+	return s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
+		if err := q.UpsertPassword(ctx, sqlcdb.UpsertPasswordParams{UserID: target, Hash: hash}); err != nil {
+			return err
+		}
+		if err := q.DeleteUserPasswordResets(ctx, target); err != nil {
+			return err
+		}
+		if target != p.UserID {
+			if err := s.signOutEverywhere(ctx, q, m, p, target, "admin_password"); err != nil {
+				return err
+			}
+		}
+		return s.audit(ctx, q, m, &p.UserID, "admin.user_password_set", "user", target.String(), nil)
+	})
+}
+
+// AdminResetTwoFactor removes a person's authenticator, recovery codes and passkeys.
+func (s *Service) AdminResetTwoFactor(ctx context.Context, m Meta, p Principal, target uuid.UUID) error {
+	return s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
+		for _, del := range []func(context.Context, uuid.UUID) error{q.DeleteTOTP, q.DeleteRecoveryCodes, q.DeleteUserPasskeys} {
+			if err := del(ctx, target); err != nil {
+				return err
+			}
+		}
+		return s.audit(ctx, q, m, &p.UserID, "admin.user_two_factor_reset", "user", target.String(), nil)
+	})
+}
+
+// AdminSignOut ends all of a person's sessions and API tokens.
+func (s *Service) AdminSignOut(ctx context.Context, m Meta, p Principal, target uuid.UUID) error {
+	return s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
+		return s.signOutEverywhere(ctx, q, m, p, target, "admin")
+	})
+}
+
+// AdminUnlinkSSO removes a person's single sign-on link.
+func (s *Service) AdminUnlinkSSO(ctx context.Context, m Meta, p Principal, target uuid.UUID) error {
+	return s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
+		n, err := q.DeleteUserOIDCIdentities(ctx, target)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrNotFound
+		}
+		return s.audit(ctx, q, m, &p.UserID, "admin.user_sso_unlinked", "user", target.String(), nil)
+	})
+}
+
+func (s *Service) signOutEverywhere(ctx context.Context, q *sqlcdb.Queries, m Meta, p Principal, target uuid.UUID, reason string) error {
+	if err := q.RevokeAllUserSessions(ctx, target); err != nil {
+		return err
+	}
+	if err := q.DeleteUserAuthCodes(ctx, target); err != nil {
+		return err
+	}
+	revoked, err := q.RevokeUserAPITokens(ctx, target)
+	if err != nil {
+		return err
+	}
+	return s.audit(ctx, q, m, &p.UserID, "admin.user_signed_out", "user", target.String(), map[string]any{"reason": reason, "api_tokens": revoked})
+}
+
+func (s *Service) adminTx(ctx context.Context, p Principal, fn func(*sqlcdb.Queries) error) error {
+	if err := s.adminCheck(ctx, p); err != nil {
+		return err
+	}
+	if err := s.RequireRecentAuth(p); err != nil {
+		return err
+	}
+	return s.tx(ctx, fn)
+}
+
+func (s *Service) adminPerson(ctx context.Context, p Principal, target uuid.UUID, fn func(*sqlcdb.Queries) error) error {
+	return s.adminTx(ctx, p, func(q *sqlcdb.Queries) error {
+		u, err := q.GetUser(ctx, target)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && u.Kind != "person") {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		return fn(q)
+	})
+}

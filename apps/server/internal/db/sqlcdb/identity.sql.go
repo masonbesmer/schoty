@@ -13,6 +13,105 @@ import (
 	"github.com/google/uuid"
 )
 
+const adminListUsers = `-- name: AdminListUsers :many
+SELECT u.id, u.email, u.display_name, u.status, u.is_instance_admin, u.created_at,
+  EXISTS (SELECT FROM password_credentials p WHERE p.user_id = u.id) AS has_password,
+  EXISTS (SELECT FROM oidc_identities o WHERE o.user_id = u.id) AS sso_linked,
+  EXISTS (SELECT FROM totp_factors t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS totp,
+  (SELECT count(*) FROM passkey_credentials k WHERE k.user_id = u.id) AS passkeys
+FROM users u
+WHERE u.kind = 'person' AND u.id > $1
+ORDER BY u.id LIMIT $2
+`
+
+type AdminListUsersParams struct {
+	AfterID  uuid.UUID
+	PageSize int32
+}
+
+type AdminListUsersRow struct {
+	ID              uuid.UUID
+	Email           string
+	DisplayName     string
+	Status          string
+	IsInstanceAdmin bool
+	CreatedAt       time.Time
+	HasPassword     bool
+	SsoLinked       bool
+	Totp            bool
+	Passkeys        int64
+}
+
+func (q *Queries) AdminListUsers(ctx context.Context, arg AdminListUsersParams) ([]AdminListUsersRow, error) {
+	rows, err := q.db.Query(ctx, adminListUsers, arg.AfterID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AdminListUsersRow
+	for rows.Next() {
+		var i AdminListUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.DisplayName,
+			&i.Status,
+			&i.IsInstanceAdmin,
+			&i.CreatedAt,
+			&i.HasPassword,
+			&i.SsoLinked,
+			&i.Totp,
+			&i.Passkeys,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminUpdateUser = `-- name: AdminUpdateUser :one
+UPDATE users SET display_name = $2, email = $3, email_normalized = $4, status = $5, is_instance_admin = $6, updated_at = now()
+WHERE id = $1 AND kind = 'person' RETURNING id, email, email_normalized, display_name, status, is_instance_admin, webauthn_handle, created_at, updated_at, kind
+`
+
+type AdminUpdateUserParams struct {
+	ID              uuid.UUID
+	DisplayName     string
+	Email           string
+	EmailNormalized string
+	Status          string
+	IsInstanceAdmin bool
+}
+
+func (q *Queries) AdminUpdateUser(ctx context.Context, arg AdminUpdateUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, adminUpdateUser,
+		arg.ID,
+		arg.DisplayName,
+		arg.Email,
+		arg.EmailNormalized,
+		arg.Status,
+		arg.IsInstanceAdmin,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.EmailNormalized,
+		&i.DisplayName,
+		&i.Status,
+		&i.IsInstanceAdmin,
+		&i.WebauthnHandle,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Kind,
+	)
+	return i, err
+}
+
 const claimInvite = `-- name: ClaimInvite :one
 UPDATE invites SET redeemed_at = now() WHERE token_hash = $1 AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now() RETURNING id, token_hash, email_normalized, created_by, expires_at, redeemed_at, redeemed_user_id, revoked_at, created_at
 `
@@ -97,6 +196,17 @@ func (q *Queries) ConsumeSetupToken(ctx context.Context, tokenHash []byte) ([]by
 	return token_hash, err
 }
 
+const countOtherActiveAdmins = `-- name: CountOtherActiveAdmins :one
+SELECT count(*) FROM users WHERE is_instance_admin AND status = 'active' AND kind = 'person' AND id <> $1
+`
+
+func (q *Queries) CountOtherActiveAdmins(ctx context.Context, id uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countOtherActiveAdmins, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteAllSetupTokens = `-- name: DeleteAllSetupTokens :exec
 DELETE FROM setup_tokens
 `
@@ -178,6 +288,15 @@ func (q *Queries) DeleteUserOIDCIdentities(ctx context.Context, userID uuid.UUID
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteUserPasskeys = `-- name: DeleteUserPasskeys :exec
+DELETE FROM passkey_credentials WHERE user_id = $1
+`
+
+func (q *Queries) DeleteUserPasskeys(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteUserPasskeys, userID)
+	return err
 }
 
 const deleteUserPasswordResets = `-- name: DeleteUserPasswordResets :exec
@@ -969,6 +1088,20 @@ func (q *Queries) RevokeInvite(ctx context.Context, id uuid.UUID) (int64, error)
 	return result.RowsAffected(), nil
 }
 
+const revokeOtherUserSessions = `-- name: RevokeOtherUserSessions :exec
+UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
+`
+
+type RevokeOtherUserSessionsParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) RevokeOtherUserSessions(ctx context.Context, arg RevokeOtherUserSessionsParams) error {
+	_, err := q.db.Exec(ctx, revokeOtherUserSessions, arg.UserID, arg.ID)
+	return err
+}
+
 const revokeSession = `-- name: RevokeSession :execrows
 UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
 `
@@ -1064,6 +1197,20 @@ func (q *Queries) SetUserAccent(ctx context.Context, arg SetUserAccentParams) (U
 	var i UserPreference
 	err := row.Scan(&i.UserID, &i.Accent, &i.UpdatedAt)
 	return i, err
+}
+
+const setUserInstanceAdmin = `-- name: SetUserInstanceAdmin :exec
+UPDATE users SET is_instance_admin = $2 WHERE id = $1
+`
+
+type SetUserInstanceAdminParams struct {
+	ID              uuid.UUID
+	IsInstanceAdmin bool
+}
+
+func (q *Queries) SetUserInstanceAdmin(ctx context.Context, arg SetUserInstanceAdminParams) error {
+	_, err := q.db.Exec(ctx, setUserInstanceAdmin, arg.ID, arg.IsInstanceAdmin)
+	return err
 }
 
 const takeAuthCode = `-- name: TakeAuthCode :one

@@ -217,6 +217,14 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 		return 409, h.prob(ctx, 409, "email_taken", "An account with this email already exists.")
 	case errors.Is(err, identity.ErrNotFound):
 		return 404, h.prob(ctx, 404, "not_found", "Not found.")
+	case errors.Is(err, identity.ErrPasswordRequired):
+		return 422, h.prob(ctx, 422, "password_required", "Set a password first, so you can still sign in.")
+	case errors.Is(err, identity.ErrLastAdmin):
+		return 422, h.prob(ctx, 422, "last_admin", "Keep at least one active instance administrator.")
+	case errors.Is(err, identity.ErrSelfManagement):
+		return 422, h.prob(ctx, 422, "self_management", "You can't disable yourself or remove your own administrator rights.")
+	case errors.Is(err, identity.ErrInvalidStatus):
+		return 422, h.prob(ctx, 422, "validation_failed", "Status must be active or disabled.")
 	default:
 		return 0, api.Problem{}
 	}
@@ -307,7 +315,13 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 	if err != nil {
 		return nil, err
 	}
-	return api.GetMe200JSONResponse(me(identity.SessionResult{User: u})), nil
+	out := me(identity.SessionResult{User: u})
+	has, err := h.Identity.HasPassword(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	out.HasPassword = &has
+	return api.GetMe200JSONResponse(out), nil
 }
 
 func (h *handlers) ListMySessions(ctx context.Context, _ api.ListMySessionsRequestObject) (api.ListMySessionsResponseObject, error) {

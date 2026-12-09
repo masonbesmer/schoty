@@ -74,6 +74,10 @@ type Config struct {
 // administrator configured them explicitly (docs/03 SSRF policy).
 type OIDC struct {
 	Issuer, ClientID, ClientSecret, DisplayName string
+	// UserGroup, when set, is the group a person must have (GroupsClaim) to sign in or be
+	// provisioned through single sign-on. AdminGroup members are instance administrators,
+	// synced at each single sign-on (SCHOTY_OIDC_USER_GROUP, SCHOTY_OIDC_ADMIN_GROUP).
+	UserGroup, AdminGroup, GroupsClaim string
 }
 
 func (o OIDC) Enabled() bool { return o.Issuer != "" }
@@ -311,7 +315,8 @@ func Load(env Getenv) (*Config, error) {
 			bad("SCHOTY_OIDC_ISSUER", "must be an https URL")
 		}
 		c.OIDC = OIDC{Issuer: iss, ClientID: get("SCHOTY_OIDC_CLIENT_ID", ""), ClientSecret: secret("SCHOTY_OIDC_CLIENT_SECRET_FILE", true),
-			DisplayName: get("SCHOTY_OIDC_DISPLAY_NAME", "Single sign-on")}
+			DisplayName: get("SCHOTY_OIDC_DISPLAY_NAME", "Single sign-on"),
+			UserGroup:   get("SCHOTY_OIDC_USER_GROUP", ""), AdminGroup: get("SCHOTY_OIDC_ADMIN_GROUP", ""), GroupsClaim: get("SCHOTY_OIDC_GROUPS_CLAIM", "groups")}
 		if c.OIDC.ClientID == "" {
 			bad("SCHOTY_OIDC_CLIENT_ID", "required when SCHOTY_OIDC_ISSUER is set")
 		}
@@ -464,7 +469,7 @@ func (c *Config) Redacted() map[string]string {
 		"db":              fmt.Sprintf("%s@%s:%s/%s sslmode=%s", c.DB.AppUser, c.DB.Host, c.DB.Port, c.DB.Name, c.DB.SSLMode),
 		"db_app_password": set(c.DB.AppPassword), "db_max_conns": strconv.Itoa(int(c.DB.MaxConns)), "migrate_on_start": strconv.FormatBool(c.DB.OwnerUser != ""),
 		"master_key": set(string(c.MasterKey)), "metrics": set(c.MetricsToken),
-		"oidc_issuer": c.OIDC.Issuer, "oidc_client_secret": set(c.OIDC.ClientSecret),
+		"oidc_issuer": c.OIDC.Issuer, "oidc_user_group": c.OIDC.UserGroup, "oidc_admin_group": c.OIDC.AdminGroup, "oidc_client_secret": set(c.OIDC.ClientSecret),
 		"backup_target": c.Backup.Target, "backup_schedule": backupSchedule(c.Backup),
 		"backup_keep":       fmt.Sprintf("%d daily, %d weekly", c.Backup.KeepDaily, c.Backup.KeepWeekly),
 		"backup_encryption": fmt.Sprintf("%d age recipients", len(c.Backup.Recipients)), "backup_runner": c.Backup.Runner,

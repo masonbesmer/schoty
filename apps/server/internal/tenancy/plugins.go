@@ -75,7 +75,7 @@ func (s *Service) pluginManifest(in map[string]any) (plugin.Manifest, []byte, er
 }
 
 func grantableProjects(ctx context.Context, q *tenantTx, org uuid.UUID) ([]api.PluginProject, error) {
-	rows, err := q.tx.Query(ctx, `SELECT id, key, name FROM projects WHERE org_id = $1 AND archived_at IS NULL ORDER BY key LIMIT 1000`, org)
+	rows, err := q.tx.Query(ctx, `SELECT id, key, name FROM projects WHERE org_id = $1 AND archived_at IS NULL AND deleted_at IS NULL ORDER BY key LIMIT 1000`, org)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +211,7 @@ func checkPluginProjects(ctx context.Context, q *tenantTx, org uuid.UUID, projec
 		return &plugin.FieldError{Field: "projects", Code: "invalid"}
 	}
 	var n int
-	if err := q.tx.QueryRow(ctx, `SELECT count(*) FROM projects WHERE org_id = $1 AND id = ANY ($2) AND archived_at IS NULL`, org, projects).Scan(&n); err != nil {
+	if err := q.tx.QueryRow(ctx, `SELECT count(*) FROM projects WHERE org_id = $1 AND id = ANY ($2) AND archived_at IS NULL AND deleted_at IS NULL`, org, projects).Scan(&n); err != nil {
 		return err
 	}
 	if n != len(projects) {

@@ -128,10 +128,15 @@ Restore verifies every checksum, the master key, and the manifest's authenticati
 
 ## Single sign-on (OIDC)
 
-Schoty can use one OpenID Connect provider, such as Authentik, alongside passwords and passkeys. It never creates accounts or matches them by email: each person signs in to Schoty first and links the provider under **Account › Single sign-on** (this needs their password again). After that, **Continue with <provider>** on the sign-in page works.
+Schoty can use one OpenID Connect provider, such as Authentik, alongside passwords and passkeys (ADR 0081). **Continue with <provider>** signs in the linked account, links an existing account whose email matches exactly when the provider marks the email verified, or else creates a new account without a password, which its owner can set later under **Account › Password**. Before setup, the first person to sign in this way becomes the administrator; set an admin group so only its members can. People can also link the provider by hand under **Account › Single sign-on**.
+
+Optional groups, read from the ID token claim `SCHOTY_OIDC_GROUPS_CLAIM` (default `groups`, which Authentik includes in the `profile` scope):
+
+- `SCHOTY_OIDC_USER_GROUP`: only members can sign in or be provisioned through single sign-on.
+- `SCHOTY_OIDC_ADMIN_GROUP`: members are instance administrators. This is synced at each single sign-on, granting and revoking, but never removes the last active administrator.
 
 1. In the provider, create a confidential OAuth2/OpenID client using the authorization code grant (Authentik 2026.8 and later: allow the `authorization_code` grant type), RS256-signed ID tokens, the scopes `openid`, `profile`, and `email`, and the redirect URI `<SCHOTY_BASE_URL>/api/v1/auth/oidc/callback` with exact matching.
-2. Put the client secret in a file and mount it (for example a `compose.override.yaml` `secrets:` entry), then set `SCHOTY_OIDC_ISSUER` (the provider's https issuer URL, e.g. `https://auth.example.lan/application/o/schoty/`), `SCHOTY_OIDC_CLIENT_ID`, `SCHOTY_OIDC_CLIENT_SECRET_FILE`, and optionally `SCHOTY_OIDC_DISPLAY_NAME`.
+2. Put the client secret in a file and mount it (for example a `compose.override.yaml` `secrets:` entry), then set `SCHOTY_OIDC_ISSUER` (the provider's https issuer URL, e.g. `https://auth.example.lan/application/o/schoty/`), `SCHOTY_OIDC_CLIENT_ID`, `SCHOTY_OIDC_CLIENT_SECRET_FILE`, and optionally `SCHOTY_OIDC_DISPLAY_NAME`, `SCHOTY_OIDC_USER_GROUP`, `SCHOTY_OIDC_ADMIN_GROUP` and `SCHOTY_OIDC_GROUPS_CLAIM`.
 3. The Schoty container must trust the provider's certificate. For a private CA, mount a bundle containing the public roots plus your CA and set `SSL_CERT_FILE` to it (the variable replaces the image's bundle, and GitHub still needs the public roots).
 
 `task test-oidc` runs this whole setup against a disposable Authentik (deploy/oidc/).

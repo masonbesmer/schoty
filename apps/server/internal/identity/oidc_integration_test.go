@@ -32,13 +32,14 @@ type fakeIdP struct {
 	codes map[string]grant
 	// tampering
 	audience, issuer, nonceOverride string
+	claims                          map[string]map[string]any // extra ID-token claims per subject; a nil value removes one
 }
 
 type grant struct{ sub, nonce, challenge string }
 
 func newIdP(t *testing.T) *fakeIdP {
 	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-	f := &fakeIdP{key: key, codes: map[string]grant{}}
+	f := &fakeIdP{key: key, codes: map[string]grant{}, claims: map[string]map[string]any{}}
 	mux := http.NewServeMux()
 	f.srv = httptest.NewTLSServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -71,8 +72,18 @@ func newIdP(t *testing.T) *fakeIdP {
 		if f.nonceOverride != "" {
 			nonce = f.nonceOverride
 		}
-		claims, _ := json.Marshal(map[string]any{"iss": iss, "sub": g.sub, "aud": aud, "nonce": nonce,
-			"iat": time.Now().Unix(), "exp": time.Now().Add(5 * time.Minute).Unix(), "email": g.sub + "@idp.example"})
+		all := map[string]any{"iss": iss, "sub": g.sub, "aud": aud, "nonce": nonce,
+			"iat": time.Now().Unix(), "exp": time.Now().Add(5 * time.Minute).Unix(), "email": g.sub + "@idp.example"}
+		f.mu.Lock()
+		for k, v := range f.claims[g.sub] {
+			if v == nil {
+				delete(all, k)
+			} else {
+				all[k] = v
+			}
+		}
+		f.mu.Unlock()
+		claims, _ := json.Marshal(all)
 		signer, _ := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: f.key}, (&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", "k1"))
 		jws, _ := signer.Sign(claims)
 		idt, _ := jws.CompactSerialize()
@@ -113,19 +124,20 @@ func TestOIDCExplicitLinkingAndLogin(t *testing.T) {
 	admin := setupAdmin(t, s)
 	ap, _ := s.Authenticate(ctx, admin.Secret)
 
-	// Unlinked identity: no account is created, no sign-in.
+	// An identity without an email can be neither linked nor provisioned.
+	idp.claims["nomail"] = map[string]any{"email": nil}
 	authURL, bind, err := s.OIDCStart(ctx, nil, "login", "/board")
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, state := idp.approve(t, authURL, "alice")
+	code, state := idp.approve(t, authURL, "nomail")
 	if _, err := s.OIDCCallback(ctx, meta("10.0.0.1"), code, state, bind, nil); !errors.Is(err, identity.ErrOIDCNotLinked) {
 		t.Fatalf("unlinked login: %v", err)
 	}
 	var users int
 	_ = d.Owner.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&users)
 	if users != 1 {
-		t.Fatal("OIDC login must never create accounts")
+		t.Fatal("an identity without an email must not create an account")
 	}
 
 	// Identity-link CSRF: the attacker starts a link flow in their own browser and lures the
@@ -233,5 +245,107 @@ func TestSafeNext(t *testing.T) {
 		if got := identity.SafeNext(in); got != want {
 			t.Errorf("SafeNext(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestOIDCProvisioningLinkingAndGroups(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+	idp := newIdP(t)
+	s := identity.New(d.App, identity.WithOIDC(identity.OIDCConfig{Issuer: idp.srv.URL, ClientID: "schoty-test", ClientSecret: "s",
+		RedirectURL: "https://schoty.test/api/v1/auth/oidc/callback", HTTPClient: idp.srv.Client(),
+		UserGroup: "schoty-users", AdminGroup: "schoty-admins"}))
+	users, admins := []any{"schoty-users"}, []any{"schoty-users", "schoty-admins"}
+	login := func(sub string, claims map[string]any) (identity.OIDCResult, error) {
+		t.Helper()
+		idp.claims[sub] = claims
+		authURL, bind, err := s.OIDCStart(ctx, nil, "login", "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, state := idp.approve(t, authURL, sub)
+		return s.OIDCCallback(ctx, meta("10.0.0.1"), code, state, bind, nil)
+	}
+	isAdmin := func(id any) (admin bool) {
+		t.Helper()
+		if err := d.Owner.QueryRow(ctx, `SELECT is_instance_admin FROM users WHERE id = $1`, id).Scan(&admin); err != nil {
+			t.Fatal(err)
+		}
+		return admin
+	}
+
+	if _, err := login("outsider", map[string]any{"groups": []any{"other"}}); !errors.Is(err, identity.ErrOIDCNotAllowed) {
+		t.Fatalf("outside the user group: %v", err)
+	}
+	// Before setup only a member of the admin group can claim the instance.
+	if _, err := login("early", map[string]any{"groups": users}); !errors.Is(err, identity.ErrOIDCNotAllowed) {
+		t.Fatalf("non-admin claimed the instance: %v", err)
+	}
+	root, err := login("root", map[string]any{"groups": admins, "email": "root@corp.example", "email_verified": true, "name": "Root"})
+	if err != nil || root.Session == nil || !isAdmin(root.Session.User.ID) || root.Session.User.DisplayName != "Root" {
+		t.Fatalf("first sign-on: %v %+v", err, root)
+	}
+	if required, _ := s.SetupRequired(ctx); required {
+		t.Fatal("first sign-on must complete setup")
+	}
+	carol, err := login("carol", map[string]any{"groups": users})
+	if err != nil || isAdmin(carol.Session.User.ID) {
+		t.Fatalf("provisioned member: %v", err)
+	}
+	if again, err := login("carol", map[string]any{"groups": users}); err != nil || again.Session.User.ID != carol.Session.User.ID {
+		t.Fatalf("second sign-on must reuse the account: %v", err)
+	}
+
+	// A local account links by verified email only.
+	rp, _ := s.Authenticate(ctx, root.Session.Secret)
+	inv, err := s.CreateInvite(ctx, meta("10.0.0.1"), rp, "dave@corp.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dave, err := s.RedeemInvite(ctx, meta("10.0.0.2"), inv.Token, "Dave", pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := login("dave-sso", map[string]any{"groups": users, "email": "Dave@corp.example", "email_verified": false}); !errors.Is(err, identity.ErrOIDCNotLinked) {
+		t.Fatalf("unverified email linked: %v", err)
+	}
+	if res, err := login("dave-sso", map[string]any{"groups": users, "email": "Dave@corp.example", "email_verified": true}); err != nil || res.Session.User.ID != dave.User.ID {
+		t.Fatalf("verified email link: %v", err)
+	}
+
+	// The admin group is synced at each sign-on, never removing the last administrator.
+	if _, err := login("carol", map[string]any{"groups": admins}); err != nil || !isAdmin(carol.Session.User.ID) {
+		t.Fatalf("grant: %v", err)
+	}
+	if _, err := login("root", map[string]any{"groups": users, "email": "root@corp.example"}); err != nil || isAdmin(root.Session.User.ID) {
+		t.Fatalf("revoke: %v", err)
+	}
+	if _, err := login("carol", map[string]any{"groups": users}); err != nil || !isAdmin(carol.Session.User.ID) {
+		t.Fatalf("last administrator removed: %v", err)
+	}
+
+	// An account made through sign-on sets a password with its recent sign-in, then changes it with the old one.
+	fresh, err := login("carol", map[string]any{"groups": users})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp, _ := s.Authenticate(ctx, fresh.Session.Secret)
+	if has, _ := s.HasPassword(ctx, cp.UserID); has {
+		t.Fatal("provisioned account has a password")
+	}
+	if err := s.UnlinkSSO(ctx, meta("10.0.0.1"), cp); !errors.Is(err, identity.ErrPasswordRequired) {
+		t.Fatalf("unlink without a password: %v", err)
+	}
+	if err := s.ChangePassword(ctx, meta("10.0.0.1"), cp, "", pw); err != nil {
+		t.Fatalf("set password: %v", err)
+	}
+	if err := s.ChangePassword(ctx, meta("10.0.0.1"), cp, "", pw+"x"); !errors.Is(err, identity.ErrInvalidLogin) {
+		t.Fatalf("change without the current password: %v", err)
+	}
+	if err := s.ChangePassword(ctx, meta("10.0.0.1"), cp, pw, pw+"x"); err != nil {
+		t.Fatalf("change: %v", err)
+	}
+	if _, err := s.Login(ctx, meta("10.0.0.3"), "carol@idp.example", pw+"x"); err != nil {
+		t.Fatalf("password sign-in: %v", err)
 	}
 }

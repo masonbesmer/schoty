@@ -7,6 +7,8 @@ import { Plugins } from "./Plugins.tsx";
 import { OrganizationSettings } from "./Publications.tsx";
 import { Members, Teams } from "./Access.tsx";
 import { Backups } from "./Backups.tsx";
+import { DeleteOrganization } from "../Organizations.tsx";
+import { useOrganization } from "./Publications.tsx";
 import { Export, Import, Storage } from "./Export.tsx";
 import { GitHub } from "./GitHub.tsx";
 import { TypesAndFields } from "./Config.tsx";
@@ -41,7 +43,7 @@ export function Settings({ section }: { section: string }) {
   const visible = sections.filter((item) => !item.admin && !("instance" in item) || item.admin && isOrgAdmin(role) || "instance" in item && instanceAdmin);
   let content;
   switch (section) {
-    case "organization": content = <><OrganizationSettings /><TwoFactorPolicy /></>; break;
+    case "organization": content = <><OrganizationSettings /><TwoFactorPolicy />{role === "owner" && <OrganizationDeletion />}</>; break;
     case "plugins": content = <Plugins />; break;
     case "audit": content = <AuditLog />; break;
     case "members": content = <Members />; break;
@@ -65,4 +67,10 @@ export function Settings({ section }: { section: string }) {
         onClick={(event) => { event.preventDefault(); navigate({ org, settings: item.id }); }}>{item.label}</a>)}</nav>
     {content}
   </section>;
+}
+
+function OrganizationDeletion() {
+  const { org } = useScope();
+  const organization = useOrganization();
+  return organization.data ? <DeleteOrganization org={org} name={organization.data.name} /> : null;
 }

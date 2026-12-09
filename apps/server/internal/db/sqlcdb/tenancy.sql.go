@@ -59,7 +59,7 @@ func (q *Queries) CreateOrgMembership(ctx context.Context, arg CreateOrgMembersh
 }
 
 const createOrganization = `-- name: CreateOrganization :one
-INSERT INTO organizations (id, slug, name) VALUES ($1, $2, $3) RETURNING id, slug, name, created_at, version, public_boards, require_two_factor
+INSERT INTO organizations (id, slug, name) VALUES ($1, $2, $3) RETURNING id, slug, name, created_at, version, public_boards, require_two_factor, deleted_at
 `
 
 type CreateOrganizationParams struct {
@@ -79,13 +79,14 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 		&i.Version,
 		&i.PublicBoards,
 		&i.RequireTwoFactor,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const createProject = `-- name: CreateProject :one
 INSERT INTO projects (org_id, owning_team_id, slug, key, name, visibility)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING org_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING org_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version, deleted_at
 `
 
 type CreateProjectParams struct {
@@ -118,6 +119,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.Visibility,
 		&i.ArchivedAt,
 		&i.Version,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -229,7 +231,7 @@ SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards, o.require_two_f
 FROM organizations o
 JOIN org_memberships m ON m.org_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
-WHERE o.id = $1 AND m.user_id = $2
+WHERE o.id = $1 AND m.user_id = $2 AND o.deleted_at IS NULL
 `
 
 type GetMyOrganizationParams struct {
@@ -445,7 +447,7 @@ func (q *Queries) IsOrgMemberByEmail(ctx context.Context, arg IsOrgMemberByEmail
 }
 
 const listAllOrganizations = `-- name: ListAllOrganizations :many
-SELECT o.id, o.slug, o.name, EXISTS (SELECT FROM org_memberships m WHERE m.org_id = o.id AND m.user_id = $1) AS is_member
+SELECT o.id, o.slug, o.name, o.deleted_at, EXISTS (SELECT FROM org_memberships m WHERE m.org_id = o.id AND m.user_id = $1) AS is_member
 FROM organizations o
 WHERE o.id > $2
 ORDER BY o.id
@@ -459,10 +461,11 @@ type ListAllOrganizationsParams struct {
 }
 
 type ListAllOrganizationsRow struct {
-	ID       uuid.UUID
-	Slug     string
-	Name     string
-	IsMember bool
+	ID        uuid.UUID
+	Slug      string
+	Name      string
+	DeletedAt *time.Time
+	IsMember  bool
 }
 
 func (q *Queries) ListAllOrganizations(ctx context.Context, arg ListAllOrganizationsParams) ([]ListAllOrganizationsRow, error) {
@@ -478,6 +481,7 @@ func (q *Queries) ListAllOrganizations(ctx context.Context, arg ListAllOrganizat
 			&i.ID,
 			&i.Slug,
 			&i.Name,
+			&i.DeletedAt,
 			&i.IsMember,
 		); err != nil {
 			return nil, err
@@ -496,7 +500,7 @@ SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards, o.require_two_f
 FROM organizations o
 JOIN org_memberships m ON m.org_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
-WHERE m.user_id = $1 AND o.id > $2
+WHERE m.user_id = $1 AND o.id > $2 AND o.deleted_at IS NULL
 ORDER BY o.id
 LIMIT $3
 `
@@ -693,6 +697,17 @@ func (q *Queries) LockOrganization(ctx context.Context, id uuid.UUID) (uuid.UUID
 	return id_2, err
 }
 
+const restoreOrganization = `-- name: RestoreOrganization :one
+UPDATE organizations SET deleted_at = NULL, version = version + 1 WHERE id = $1 AND deleted_at IS NOT NULL RETURNING version
+`
+
+func (q *Queries) RestoreOrganization(ctx context.Context, id uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, restoreOrganization, id)
+	var version int64
+	err := row.Scan(&version)
+	return version, err
+}
+
 const retireExpiredOrgInvites = `-- name: RetireExpiredOrgInvites :exec
 UPDATE org_invites SET revoked_at = statement_timestamp()
 WHERE org_id = $1 AND email_normalized = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
@@ -754,6 +769,17 @@ func (q *Queries) ShareOrganizationLock(ctx context.Context, id uuid.UUID) (uuid
 	return id_2, err
 }
 
+const softDeleteOrganization = `-- name: SoftDeleteOrganization :one
+UPDATE organizations SET deleted_at = statement_timestamp(), version = version + 1 WHERE id = $1 AND deleted_at IS NULL RETURNING version
+`
+
+func (q *Queries) SoftDeleteOrganization(ctx context.Context, id uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, softDeleteOrganization, id)
+	var version int64
+	err := row.Scan(&version)
+	return version, err
+}
+
 const updateOrgMemberRole = `-- name: UpdateOrgMemberRole :exec
 UPDATE org_memberships SET role = $3 WHERE org_id = $1 AND user_id = $2
 `
@@ -770,7 +796,7 @@ func (q *Queries) UpdateOrgMemberRole(ctx context.Context, arg UpdateOrgMemberRo
 }
 
 const updateOrganization = `-- name: UpdateOrganization :one
-UPDATE organizations SET name = $2, public_boards = $3, require_two_factor = $4, version = version + 1 WHERE id = $1 RETURNING id, slug, name, created_at, version, public_boards, require_two_factor
+UPDATE organizations SET name = $2, public_boards = $3, require_two_factor = $4, version = version + 1 WHERE id = $1 RETURNING id, slug, name, created_at, version, public_boards, require_two_factor, deleted_at
 `
 
 type UpdateOrganizationParams struct {
@@ -796,6 +822,7 @@ func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganization
 		&i.Version,
 		&i.PublicBoards,
 		&i.RequireTwoFactor,
+		&i.DeletedAt,
 	)
 	return i, err
 }

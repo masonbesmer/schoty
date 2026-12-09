@@ -14,7 +14,7 @@ LEFT JOIN project_grants direct ON direct.org_id = p.org_id AND direct.project_i
   AND direct.user_id = sqlc.arg(actor_id)
 WHERE p.org_id = sqlc.arg(org_id) AND p.id > sqlc.arg(after_id)
   AND (sqlc.narg(project_id)::uuid IS NULL OR p.id = sqlc.narg(project_id)::uuid)
-  AND (sqlc.arg(include_archived)::boolean OR p.archived_at IS NULL)
+  AND (sqlc.arg(include_archived)::boolean OR p.archived_at IS NULL) AND p.deleted_at IS NULL
 ORDER BY p.id LIMIT sqlc.arg(page_size);
 
 -- name: ListNotificationRecipients :many
@@ -33,7 +33,7 @@ SELECT m.user_id, m.role, u.status = 'active' AS active, u.kind = 'person' AS pe
 FROM org_memberships m
 JOIN organizations o ON o.id = m.org_id
 JOIN users u ON u.id = m.user_id
-JOIN projects p ON p.org_id = m.org_id AND p.id = sqlc.arg(project_id)
+JOIN projects p ON p.org_id = m.org_id AND p.id = sqlc.arg(project_id) AND p.deleted_at IS NULL
 LEFT JOIN team_memberships own ON own.org_id = p.org_id AND own.team_id = p.owning_team_id
   AND own.user_id = m.user_id
 LEFT JOIN project_grants direct ON direct.org_id = p.org_id AND direct.project_id = p.id
@@ -85,7 +85,7 @@ SELECT m.user_id, u.display_name, m.role, sqlc.embed(p),
         WHERE g.org_id = p.org_id AND g.project_id = p.id AND tm.user_id = m.user_id)::text[] AS team_grants
 FROM org_memberships m
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
-JOIN projects p ON p.org_id = m.org_id AND p.id = sqlc.arg(project_id)
+JOIN projects p ON p.org_id = m.org_id AND p.id = sqlc.arg(project_id) AND p.deleted_at IS NULL
 LEFT JOIN team_memberships own ON own.org_id = p.org_id AND own.team_id = p.owning_team_id
   AND own.user_id = m.user_id
 LEFT JOIN project_grants direct ON direct.org_id = p.org_id AND direct.project_id = p.id
@@ -94,3 +94,12 @@ WHERE m.org_id = sqlc.arg(org_id) AND m.role <> 'guest' AND m.user_id > sqlc.arg
   AND (sqlc.narg(user_ids)::uuid[] IS NULL OR m.user_id = ANY(sqlc.narg(user_ids)::uuid[]))
   AND NOT EXISTS (SELECT FROM plugin_installs pi WHERE pi.org_id = m.org_id AND pi.user_id = m.user_id)
 ORDER BY m.user_id LIMIT sqlc.arg(page_size);
+
+-- name: SoftDeleteProject :one
+UPDATE projects SET deleted_at = statement_timestamp(), version = version + 1 WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL RETURNING version;
+
+-- name: RestoreProject :one
+UPDATE projects SET deleted_at = NULL, version = version + 1 WHERE org_id = $1 AND id = $2 AND deleted_at IS NOT NULL RETURNING version;
+
+-- name: ListDeletedProjects :many
+SELECT id, key, name, deleted_at FROM projects WHERE org_id = $1 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 200;

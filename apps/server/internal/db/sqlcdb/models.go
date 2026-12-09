@@ -830,6 +830,7 @@ type Organization struct {
 	Version          int64
 	PublicBoards     string
 	RequireTwoFactor bool
+	DeletedAt        *time.Time
 }
 
 type OutboxDispatch struct {
@@ -946,6 +947,7 @@ type Project struct {
 	Visibility   string
 	ArchivedAt   *time.Time
 	Version      int64
+	DeletedAt    *time.Time
 }
 
 type ProjectCounter struct {

@@ -33,6 +33,7 @@ export function useAdminAction() {
     }}>
       <fieldset disabled={action.busy}>
         <p>This change needs a recent sign-in.</p>
+        <p className="muted">No password? <a href={"/api/v1/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: location.pathname + location.search }).toString()}>Sign in again with single sign-on</a>.</p>
         <label className="field"><span>Password</span><input name="password" type="password" required autoComplete="current-password" data-autofocus /></label>
         <Alert>{action.error}</Alert>
         <button type="submit">Confirm and continue</button>
