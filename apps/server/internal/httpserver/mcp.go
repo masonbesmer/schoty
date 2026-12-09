@@ -238,6 +238,10 @@ func (t *mcpTools) begin(ctx context.Context, req *mcp.CallToolRequest, scope st
 	if !slices.Contains(c.p.Scopes, scope) {
 		return ctx, c.p, fmt.Errorf("This token lacks the %s scope. (insufficient_scope, 403)", scope)
 	}
+	// A run token calls only the tools its approved plan grants (ADR 0078).
+	if c.p.RunID != uuid.Nil && !slices.Contains(c.p.RunTools, "*") && !slices.Contains(c.p.RunTools, req.Params.Name) {
+		return ctx, c.p, fmt.Errorf("The approved plan does not grant %s. (tool_not_granted, 403)", req.Params.Name)
+	}
 	ctx = context.WithValue(ctx, metaKey{}, c.meta)
 	ctx = context.WithValue(ctx, ctxKey{}, c.meta.RequestID)
 	return context.WithValue(ctx, principalKey{}, c.p), c.p, nil
@@ -336,10 +340,23 @@ func parseDate(s string) (*pgtype.Date, error) {
 }
 
 func (t *mcpTools) issue(ctx context.Context, p identity.Principal, ref string) (tenancy.Issue, error) {
-	if id, err := uuid.Parse(ref); err == nil {
-		return t.h.tenancy.GetIssue(ctx, p.UserID, p.TokenOrg, id)
+	var row tenancy.Issue
+	var err error
+	if id, perr := uuid.Parse(ref); perr == nil {
+		row, err = t.h.tenancy.GetIssue(ctx, p.UserID, p.TokenOrg, id)
+	} else {
+		row, err = t.h.tenancy.GetIssueByKey(ctx, p.UserID, p.TokenOrg, strings.ToUpper(strings.TrimSpace(ref)))
 	}
-	return t.h.tenancy.GetIssueByKey(ctx, p.UserID, p.TokenOrg, strings.ToUpper(strings.TrimSpace(ref)))
+	if err == nil && !inRunProject(p, row.ProjectID) {
+		return tenancy.Issue{}, tenancy.ErrNotFound
+	}
+	return row, err
+}
+
+// inRunProject reports whether a run token may reach the project; other tokens may reach
+// every project their user can.
+func inRunProject(p identity.Principal, project uuid.UUID) bool {
+	return p.RunID == uuid.Nil || project == p.RunProject
 }
 
 func version(v int64) *string { return versionTag(v) }
@@ -566,6 +583,9 @@ func (t *mcpTools) register(s *mcp.Server) {
 					return nil, out, t.fail(ctx, err, t.h.fieldProblem)
 				}
 				for _, row := range page.Items {
+					if !inRunProject(p, row.ID) {
+						continue
+					}
 					out.Projects = append(out.Projects, mcpProject{ID: row.ID, Key: row.Key, Name: row.Name, Archived: row.ArchivedAt != nil})
 				}
 				if cursor = page.NextCursor; cursor == nil {
@@ -583,6 +603,12 @@ func (t *mcpTools) register(s *mcp.Server) {
 			ctx, p, err := t.begin(ctx, req, tenancy.ScopeIssuesRead, false)
 			if err != nil {
 				return nil, out, err
+			}
+			if p.RunID != uuid.Nil {
+				if in.ProjectID != nil && *in.ProjectID != p.RunProject {
+					return nil, out, nil
+				}
+				in.ProjectID = &p.RunProject
 			}
 			limit := limitOr20(in.Limit)
 			var assignee *uuid.UUID
@@ -691,6 +717,9 @@ func (t *mcpTools) register(s *mcp.Server) {
 			ctx, p, err := t.begin(ctx, req, tenancy.ScopeIssuesWrite, true)
 			if err != nil {
 				return nil, mcpIssue{}, err
+			}
+			if !inRunProject(p, in.ProjectID) {
+				return nil, mcpIssue{}, t.fail(ctx, tenancy.ErrNotFound, t.h.fieldProblem)
 			}
 			input := tenancy.IssueCreate{ProjectID: in.ProjectID, Changes: tenancy.IssueChanges{Title: &in.Title}}
 			if in.Type != "" {

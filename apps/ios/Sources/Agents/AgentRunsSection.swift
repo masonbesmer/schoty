@@ -136,6 +136,15 @@ struct AgentRunDetailView: View {
             Section(titled: "Approvals") {
                 ForEach(approvals, id: \.id) { a in
                     LabeledContent(a.kind.label, value: a.state.rawValue.capitalized).accessibilityElement(children: .combine)
+                    if let question = a.questionText {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: question)
+                            if let answer = a.answer { Text(verbatim: answer).foregroundStyle(.readableSecondary) }
+                        }
+                        .font(.callout)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("runQuestion-\(a.id)")
+                    }
                 }
             }
         }

@@ -43,13 +43,14 @@ export function AgentProfiles() {
     {profiles.error && <Alert>{message(profiles.error)}</Alert>}
     {profiles.data && profiles.data.length > 0 && <table className="issues">
       <thead><tr><th scope="col">Agent</th><th scope="col">Service identity</th><th scope="col">Capabilities</th><th scope="col">Concurrency</th>
-        <th scope="col">Start approval</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+        <th scope="col">Start approval</th><th scope="col">Merge</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{profiles.data.map((p) => <tr key={p.id}>
         <td><span className="avatar-dot" style={{ background: p.avatarColor }} aria-hidden="true" /> {p.displayName}{p.harness && <> <span className="muted">({p.harness})</span></>}</td>
         <td>{p.serviceIdentityName}{!p.serviceIdentityActive && " (disabled)"}</td>
         <td>{p.capabilities.join(", ") || "None"}</td>
         <td>{p.concurrency}</td>
         <td>{p.startApproval ? "Required" : "Not required"}</td>
+        <td>{p.mergePolicy === "auto" ? "Automatic after an approved plan" : "Manual review"}</td>
         <td>{p.enabled ? "Enabled" : "Disabled"}</td>
         <td className="actions">
           <button className="secondary" onClick={() => { setEditing(p); }}>Edit<span className="visually-hidden"> {p.displayName}</span></button>
@@ -98,6 +99,7 @@ function ProfileForm({ profile, identities, repositories, busy, onSubmit, onCanc
       capabilities: val(f, "capabilities").split(",").map((c) => c.trim().toLowerCase()).filter(Boolean),
       repositoryIds: f.getAll("repository").filter((x): x is string => typeof x === "string"),
       concurrency: Number(val(f, "concurrency")), startApproval: f.get("startApproval") === "on", enabled: f.get("enabled") === "on",
+      mergePolicy: val(f, "mergePolicy") === "auto" ? "auto" : "manual",
     };
     if (!profile) body.serviceIdentityId = val(f, "serviceIdentityId");
     onSubmit(body);
@@ -120,6 +122,11 @@ function ProfileForm({ profile, identities, repositories, busy, onSubmit, onCanc
           defaultChecked={profile?.repositoryIds.includes(r.id)} /> {r.fullName}</label>)}
       </fieldset>}
       <label className="check"><input type="checkbox" name="startApproval" defaultChecked={profile?.startApproval ?? true} /> Runs need a start approval</label>
+      <label className="field"><span>Pull requests</span><select name="mergePolicy" defaultValue={profile?.mergePolicy ?? "manual"} aria-describedby="merge-policy-help">
+        <option value="manual">Wait for a person's review</option>
+        <option value="auto">Merge automatically after an approved plan</option>
+      </select></label>
+      <p id="merge-policy-help" className="muted">Automatic merging also needs autoMerge on the repository in the adapter's configuration. The Git provider merges only when branch protection allows; without a required review, code from an approved plan lands once checks pass, without anyone reading the diff.</p>
       <label className="check"><input type="checkbox" name="enabled" defaultChecked={profile?.enabled ?? true} /> Enabled</label>
       <div className="actions">
         <button type="submit">{profile ? "Save agent profile" : "Create agent profile"}</button>

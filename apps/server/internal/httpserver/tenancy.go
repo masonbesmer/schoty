@@ -32,6 +32,9 @@ func tenancyMeta(ctx context.Context) tenancy.AuditMeta {
 	meta := tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID}
 	if p, ok := principalFrom(ctx); ok && p.TokenID != uuid.Nil {
 		meta.TokenID = &p.TokenID
+		if p.RunID != uuid.Nil {
+			meta.RunID, meta.PlanHash = &p.RunID, p.PlanHash
+		}
 	}
 	return meta
 }

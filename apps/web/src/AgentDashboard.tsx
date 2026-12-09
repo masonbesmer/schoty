@@ -1,8 +1,8 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ApprovalItem, RunControls, RunState, usePoll } from "./AgentRuns.tsx";
+import { ApprovalItem, PlanView, planOf, questionText, RunControls, RunState, usePoll } from "./AgentRuns.tsx";
 import { StageGraph } from "./StageGraph.tsx";
-import { approvalKindLabel, isHttps, runStateLabel, stageStateLabel, useAgentProfiles, type AgentRun } from "./agents.ts";
+import { approvalKindLabel, isHttps, runStateLabel, stageStateLabel, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
 import { money } from "./admin/AI.tsx";
 import { api, data, message, pages } from "./api.ts";
 import { Alert } from "./forms.tsx";
@@ -148,6 +148,12 @@ function RunDetail({ id }: { id: string }) {
       {decided.length > 0 && <ul aria-label="Decided approvals">{decided.map((a) => <li key={a.id}>
         {approvalKindLabel[a.kind]}{a.stageId && <> · stage <code>{a.stageId}</code></>}: {a.state} {a.decidedAt && <>{when(a.decidedAt)}</>}
         {a.comment && <> — “{a.comment}”</>}
+        {a.kind === "question" && <dl className="run-facts">
+          <dt>Question</dt><dd><pre className="release-notes" tabIndex={0}>{questionText(a)}</pre></dd>
+          {a.answer !== undefined && <><dt>Answer</dt><dd><pre className="release-notes" tabIndex={0}>{a.answer}</pre></dd></>}
+        </dl>}
+        {a.kind === "plan" && <PlanDetails approval={a} label={run.issueKey} />}
+        {a.kind === "permission" && <pre className="release-notes" tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre>}
       </li>)}</ul>}
     </section>
 
@@ -197,4 +203,9 @@ function EventLog({ run, poll }: { run: AgentRun; poll: number | false }) {
     </table></div>}
     {events.hasNextPage && <button className="secondary" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Load more events</button>}
   </section>;
+}
+
+function PlanDetails({ approval, label }: { approval: Approval; label: string }) {
+  const plan = planOf(approval);
+  return plan && <details><summary>Plan<span className="visually-hidden"> for {label}</span></summary><PlanView plan={plan} label={label} /></details>;
 }

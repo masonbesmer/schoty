@@ -126,28 +126,80 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
   const refresh = useRefresh();
   const action = useAction();
   const [comment, setComment] = useState("");
+  const [answer, setAnswer] = useState("");
+  const question = a.kind === "question" ? questionText(a) : undefined;
   const decide = (approve: boolean) => {
     void action.run(async () => {
       const params = { path: { org, approval: a.id } };
-      const body = comment.trim() ? { comment: comment.trim() } : {};
+      const body = { ...(comment.trim() ? { comment: comment.trim() } : {}), ...(question !== undefined && approve ? { answer: answer.trim() } : {}) };
       data(approve ? await api.POST("/orgs/{org}/approvals/{approval}/approve", { params, body })
         : await api.POST("/orgs/{org}/approvals/{approval}/reject", { params, body }));
       await refresh();
     });
   };
-  const label = `${approvalKindLabel[a.kind]} approval for ${a.issueKey}`;
+  const plan = a.kind === "plan" ? planOf(a) : undefined;
+  const permission = a.kind === "permission";
+  const label = question !== undefined ? `Question for ${a.issueKey}` : `${approvalKindLabel[a.kind]} approval for ${a.issueKey}`;
   return <li className="panel">
     <article aria-label={label}>
       <h3>{approvalKindLabel[a.kind]}{a.stageId && <> · stage <code>{a.stageId}</code></>} · <code>{a.issueKey}</code>{a.agentName && <> · {a.agentName}</>}</h3>
-      <p>{a.summary}</p>
-      {Object.keys(a.payload).length > 0 && <details><summary>Payload<span className="visually-hidden"> of {label}</span></summary><pre tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre></details>}
+      {question !== undefined ? <>
+        <p className="muted">The agent asks (its text is untrusted):</p>
+        <pre className="release-notes" tabIndex={0} aria-label={`Question text for ${a.issueKey}`}>{question}</pre>
+      </> : plan ? <PlanView plan={plan} label={a.issueKey} /> : <p>{a.summary}</p>}
+      {plan && a.mergePolicy === "auto" && <p className="notice" role="note">This agent's pull requests merge automatically once the repository's checks and branch protection allow: approving the plan may let its code land without anyone reading the diff.</p>}
+      {permission && <p className="muted">The agent asks to make this one call outside its approved plan. Rejecting denies only this call; the stage goes on.</p>}
+      {question === undefined && !plan && Object.keys(a.payload).length > 0 && <details><summary>Payload<span className="visually-hidden"> of {label}</span></summary><pre tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre></details>}
       <p className="muted">Payload hash <code>{a.payloadHash.slice(0, 16)}</code> · expires <time dateTime={a.expiresAt}>{new Date(a.expiresAt).toLocaleString()}</time></p>
-      <label className="field"><span>Comment</span><input value={comment} maxLength={1000} onChange={(e) => { setComment(e.target.value); }} /></label>
+      {question !== undefined
+        ? <label className="field"><span>Answer</span><textarea value={answer} maxLength={8000} rows={4} required onChange={(e) => { setAnswer(e.target.value); }} /></label>
+        : <label className="field"><span>Comment</span><input value={comment} maxLength={1000} onChange={(e) => { setComment(e.target.value); }} /></label>}
       <Alert>{action.error}</Alert>
       <div className="actions">
-        <button disabled={action.busy} onClick={() => { decide(true); }}>Approve<span className="visually-hidden"> {label}</span></button>
-        <button className="secondary danger" disabled={action.busy} onClick={() => { decide(false); }}>Reject<span className="visually-hidden"> {label}</span></button>
+        {question !== undefined
+          ? <button disabled={action.busy || answer.trim() === ""} onClick={() => { decide(true); }}>Send answer<span className="visually-hidden"> to {label}</span></button>
+          : <button disabled={action.busy} onClick={() => { decide(true); }}>{permission ? "Allow once" : "Approve"}<span className="visually-hidden"> {label}</span></button>}
+        <button className="secondary danger" disabled={action.busy} onClick={() => { decide(false); }}>{question !== undefined ? "Stop the run" : permission ? "Deny" : "Reject"}<span className="visually-hidden"> {label}</span></button>
       </div>
     </article>
   </li>;
+}
+
+export interface PlanGrant { tool: string; pattern?: string; why: string }
+export interface Plan { summary: string; steps: string[]; grants: PlanGrant[] }
+
+/** A plan approval's plan (ADR 0078); the server checked its shape. */
+export function planOf(a: Approval): Plan | undefined {
+  const p = a.payload as Partial<Plan>;
+  return typeof p.summary === "string" && Array.isArray(p.steps) ? { summary: p.summary, steps: p.steps, grants: p.grants ?? [] } : undefined;
+}
+
+/** A grant that amounts to full autonomy for its tool: Bash without a narrowing pattern, or every tool of an MCP server. */
+export function broadGrant(g: PlanGrant): boolean {
+  const p = (g.pattern ?? "").trim();
+  return (g.tool === "Bash" && (p === "" || p === "*" || p === ":*")) || g.tool.endsWith("__*");
+}
+
+/** The plan as text: it was written by the agent, so it is never rendered as Markdown. */
+export function PlanView({ plan, label }: { plan: Plan; label: string }) {
+  return <>
+    <p className="muted">The agent's plan (its text is untrusted). Approving lets the next stages use the tools below without asking.</p>
+    <p>{plan.summary}</p>
+    <ol aria-label={`Plan steps for ${label}`}>{plan.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+    {plan.grants.length === 0 ? <p className="muted">No tools granted.</p>
+      : <table className="data-table" aria-label={`Tools granted by the plan for ${label}`}>
+        <thead><tr><th scope="col">Tool</th><th scope="col">Only</th><th scope="col">Why</th></tr></thead>
+        <tbody>{plan.grants.map((g, i) => <tr key={i}>
+          <td><code>{g.tool}</code>{broadGrant(g) && <> <strong className="badge danger">Broad: full autonomy for this tool</strong></>}</td>
+          <td>{g.pattern ? <code>{g.pattern}</code> : "any use"}</td>
+          <td>{g.why}</td>
+        </tr>)}</tbody>
+      </table>}
+  </>;
+}
+
+/** A question's text from its payload (ADR 0077), falling back to the summary. */
+export function questionText(a: Approval): string {
+  const q = a.payload["question"];
+  return typeof q === "string" ? q : a.summary;
 }

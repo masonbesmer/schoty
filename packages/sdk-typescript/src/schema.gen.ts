@@ -1472,6 +1472,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orgs/{org}/agent-runs/{agentRun}/run-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Agent protocol (ADR 0078). Issues a token for the Schoty MCP endpoint bound to the current claim: it works only while this fence holds the run, only in the run's project and only for the Schoty MCP tools the run's approved plan grants (mcp__schoty__<tool>). Writes made with it are audited with the run and the plan's hash. 409 plan_not_approved until the run's latest plan approval is approved. The secret is shown once; the REST API refuses it. */
+        post: operations["issueAgentRunToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orgs/{org}/agent-runs/{agentRun}/usage": {
         parameters: {
             query?: never;
@@ -1504,7 +1524,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Agent protocol. Asks people with project access to approve a stage, a merge or another step. The payload is immutable and the approval expires (24 hours). The run waits in waiting_approval. */
+        /** @description Agent protocol. Asks people with project access to approve a stage, a merge or another step, or asks them a question (kind question, ADR 0077) whose answer the agent reads from its heartbeat. The payload is immutable and the approval expires (24 hours). The run waits in waiting_approval. A question for a stage that is not running is 409 stage_not_running. */
         post: operations["requestAgentApproval"];
         delete?: never;
         options?: never;
@@ -1563,7 +1583,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description A person who contributes to the run's project approves (never a service identity or an API token). Decided approvals 409 approval_decided, expired ones 409 approval_expired. A start approval makes the run ready; other approvals return it to running. */
+        /** @description A person who contributes to the run's project approves (never a service identity or an API token). Decided approvals 409 approval_decided, expired ones 409 approval_expired. A start approval makes the run ready; other approvals return it to running. Approving a question needs an answer, which the agent reads from its heartbeat. */
         post: operations["approveApproval"];
         delete?: never;
         options?: never;
@@ -6775,6 +6795,7 @@ export interface components {
             concurrency: number;
             /** @description Runs wait for a person to approve the start. */
             startApproval: boolean;
+            mergePolicy: components["schemas"]["AgentMergePolicy"];
             enabled: boolean;
             /** Format: date-time */
             createdAt: string;
@@ -6801,6 +6822,7 @@ export interface components {
             concurrency: number;
             /** @default true */
             startApproval: boolean;
+            mergePolicy?: components["schemas"]["AgentMergePolicy"];
             /** @default true */
             enabled: boolean;
         };
@@ -6813,8 +6835,14 @@ export interface components {
             /** Format: int32 */
             concurrency?: number;
             startApproval?: boolean;
+            mergePolicy?: components["schemas"]["AgentMergePolicy"];
             enabled?: boolean;
         };
+        /**
+         * @description ADR 0080. auto lets the adapter ask the Git provider to merge the agent's pull request on its own once branch protection allows, for runs in which a person approved a plan, when the adapter's repository configuration also enables it. Default manual.
+         * @enum {string}
+         */
+        AgentMergePolicy: "manual" | "auto";
         PipelineDefinition: {
             /**
              * Format: int32
@@ -6836,6 +6864,13 @@ export interface components {
             approval: boolean;
             /** Format: int32 */
             retries: number;
+            /**
+             * @description Where the stage works; none is a non-code stage without a repository (ADR 0078). Default repository.
+             * @enum {string}
+             */
+            workspace?: "repository" | "none";
+            /** @description The read-only plan stage (at most one; no needs, no approval). Stages that need it must be gated, and their gate is a person's approval of the plan (ADR 0078). */
+            plan?: boolean;
             inputs: components["schemas"]["PipelineStageInput"][];
             outputs: components["schemas"]["PipelineStageOutput"][];
         };
@@ -7039,6 +7074,7 @@ export interface components {
         AgentRunPipeline: {
             /** Format: uuid */
             runId: string;
+            mergePolicy: components["schemas"]["AgentMergePolicy"];
             /** @description The run's budget currency; report costMinor in it. */
             currency: string;
             state: components["schemas"]["AgentRunState"];
@@ -7094,6 +7130,13 @@ export interface components {
             fence: number;
             leaseSecret: string;
         };
+        AgentRunToken: {
+            /** @description Shown once. */
+            token: string;
+            scopes: string[];
+            /** @description Schoty MCP tool names the token may call; "*" is every tool. */
+            tools: string[];
+        };
         AgentHeartbeat: {
             state: components["schemas"]["AgentRunState"];
             cancelRequested: boolean;
@@ -7106,10 +7149,12 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "start" | "stage" | "merge" | "custom";
+            kind: "start" | "stage" | "merge" | "custom" | "question" | "plan" | "permission";
             /** @enum {string} */
             state: "pending" | "approved" | "rejected" | "expired" | "canceled";
             stageId?: string;
+            /** @description The person's answer; present only for an approved question. */
+            answer?: string;
         };
         AgentEventInput: {
             /** Format: int64 */
@@ -7151,11 +7196,11 @@ export interface components {
             fence: number;
             leaseSecret: string;
             /** @enum {string} */
-            kind: "stage" | "merge" | "custom";
-            /** @description Required for kind stage. */
+            kind: "stage" | "merge" | "custom" | "question" | "plan" | "permission";
+            /** @description Required for kinds stage, question, plan and permission. A question's or permission's stage must be running; a plan approval names the gated stage that needs the plan stage, which must have succeeded (409 plan_not_ready). Such a stage takes a plan approval, not a stage approval. */
             stageId?: string;
             summary: string;
-            /** @description At most 16 KiB of JSON; immutable once requested. */
+            /** @description At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan. */
             payload?: {
                 [key: string]: unknown;
             };
@@ -7175,6 +7220,7 @@ export interface components {
         Approval: {
             /** Format: uuid */
             id: string;
+            mergePolicy?: components["schemas"]["AgentMergePolicy"];
             /** Format: uuid */
             runId: string;
             /** Format: uuid */
@@ -7185,7 +7231,7 @@ export interface components {
             agentName?: string;
             stageId?: string;
             /** @enum {string} */
-            kind: "start" | "stage" | "merge" | "custom";
+            kind: "start" | "stage" | "merge" | "custom" | "question" | "plan" | "permission";
             summary: string;
             payload: {
                 [key: string]: unknown;
@@ -7203,6 +7249,8 @@ export interface components {
             /** Format: date-time */
             decidedAt?: string;
             comment?: string;
+            /** @description The answer to an approved question. */
+            answer?: string;
             /** Format: date-time */
             createdAt: string;
         };
@@ -7211,6 +7259,8 @@ export interface components {
         };
         ApprovalDecision: {
             comment?: string;
+            /** @description Required to approve a question (422 answer_required) and refused otherwise (422 answer_not_allowed). Immutable once decided. */
+            answer?: string;
         };
     };
     responses: {
@@ -9947,6 +9997,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentHeartbeat"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issueAgentRunToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentLeaseProof"];
+            };
+        };
+        responses: {
+            /** @description Token issued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunToken"];
                 };
             };
             default: components["responses"]["Problem"];

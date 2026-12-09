@@ -1,16 +1,22 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"net/url"
 	"os"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 )
+
+const workspaceNone = "none"
 
 var (
 	errCanceled  = errors.New("cancellation was requested")
@@ -23,6 +29,8 @@ type agent struct {
 	api *client
 	red *redactor
 	log *log.Logger
+	// sessions are the self-hosted sessions in progress (ADR 0079); nil with the local executor.
+	sessions *sessions
 }
 
 // serve polls for ready runs and executes up to MaxConcurrentRuns at once. When ctx ends it
@@ -77,6 +85,19 @@ type execution struct {
 	seq    int64
 	cancel context.CancelCauseFunc
 	pr     *pullRequest
+
+	scratch   string     // working directory of stages without a repository, per run
+	plan      *agentPlan // the plan stage's plan, once written
+	mcpConfig string     // the run token's MCP config file (ADR 0078)
+	// mcpServers is that config's servers, which the exec wrapper gets (ADR 0079).
+	mcpServers map[string]any
+	allowed    []string // the approved grants within the ceiling
+	perms      *permissions
+	stage      string // the running stage
+
+	planApproved bool // a person approved the plan under this claim
+
+	remoteBranch string // the claude/… branch of the run's pull request (ADR 0079)
 }
 
 func (a *agent) execute(parent context.Context, r runSummary, l leaseInfo) {
@@ -88,6 +109,7 @@ func (a *agent) execute(parent context.Context, r runSummary, l leaseInfo) {
 	hbDone := make(chan struct{})
 	go func() { defer close(hbDone); x.heartbeats(hbCtx) }()
 	defer func() { hbStop(); <-hbDone }()
+	defer x.cleanup()
 
 	err := x.stages(ctx)
 	cause := context.Cause(ctx)
@@ -107,6 +129,19 @@ func (a *agent) execute(parent context.Context, r runSummary, l leaseInfo) {
 			outputs["pullRequest"] = x.pr.URL
 		}
 		x.complete(ctx, "succeeded", outputs, "")
+	}
+}
+
+// cleanup removes the run's scratch directory and MCP config.
+func (x *execution) cleanup() {
+	if x.scratch != "" {
+		_ = os.RemoveAll(x.scratch)
+	}
+	if x.mcpConfig != "" {
+		_ = os.Remove(x.mcpConfig)
+	}
+	if x.perms != nil {
+		x.perms.close()
 	}
 }
 
@@ -279,21 +314,28 @@ func (x *execution) stages(ctx context.Context) error {
 		x.lost(err)
 		return fmt.Errorf("pipeline: %w", err)
 	}
-	repo, err := x.cfg.selectRepo(snap)
-	if err != nil {
-		return err
-	}
 	order, err := topoOrder(snap.Definition.Stages)
 	if err != nil {
 		return err
 	}
-	branch, err := renderBranch(x.cfg.BranchTemplate, snap.Issue.Key, snap.Issue.Title, "")
-	if err != nil {
-		return fmt.Errorf("branch name: %w", err)
+	var repo *RepoConfig
+	var branch, base string
+	if slices.ContainsFunc(order, func(st stageDef) bool { return st.Workspace != workspaceNone }) {
+		if repo, err = x.cfg.selectRepo(snap); err != nil {
+			return err
+		}
+		if branch, err = renderBranch(x.cfg.BranchTemplate, snap.Issue.Key, snap.Issue.Title, ""); err != nil {
+			return fmt.Errorf("branch name: %w", err)
+		}
+		if base, err = defaultBranch(ctx, repo); err != nil {
+			return err
+		}
 	}
-	base, err := defaultBranch(ctx, repo)
-	if err != nil {
-		return err
+	planStage := ""
+	for _, st := range order {
+		if st.Plan {
+			planStage = st.ID
+		}
 	}
 	succeeded := map[string]bool{}
 	for _, s := range snap.Stages {
@@ -303,8 +345,19 @@ func (x *execution) stages(ctx context.Context) error {
 		if succeeded[st.ID] {
 			continue
 		}
-		if st.Approval {
+		needsPlan := planStage != "" && slices.Contains(st.Needs, planStage)
+		switch {
+		case needsPlan:
+			if err := x.awaitPlan(ctx, st, snap.Issue.Key); err != nil {
+				return err
+			}
+		case st.Approval:
 			if err := x.awaitApproval(ctx, st, snap.Issue.Key, repo, branch); err != nil {
+				return err
+			}
+		}
+		if needsPlan && st.Workspace == workspaceNone {
+			if err := x.prepareAutonomy(ctx, st); err != nil {
 				return err
 			}
 		}
@@ -312,12 +365,18 @@ func (x *execution) stages(ctx context.Context) error {
 			if err := x.event(ctx, event{StageID: st.ID, StageState: "running", Message: fmt.Sprintf("Stage %s started (attempt %d).", st.ID, attempt+1)}); err != nil {
 				return err
 			}
-			pr, err := x.runStage(ctx, st, snap, repo, branch, base, attempt)
+			pr, err := x.runStage(ctx, st, snap, repo, branch, base, attempt, needsPlan)
 			if err == nil {
 				ev := event{StageID: st.ID, StageState: "succeeded", Message: "Stage " + st.ID + " finished without changes."}
-				if pr != nil {
-					ev.Message = fmt.Sprintf("Stage %s pushed branch %s; pull request #%d is open for review.", st.ID, branch, pr.Number)
-					ev.PullRequest, ev.Artifacts = pr, []artifact{{Kind: "pull_request", URL: pr.URL, Label: branch}}
+				switch {
+				case st.Plan:
+					ev.Message = fmt.Sprintf("Stage %s wrote a plan of %d steps and %d grants.", st.ID, len(x.plan.Steps), len(x.plan.Grants))
+				case st.Workspace == workspaceNone:
+					ev.Message = "Stage " + st.ID + " finished."
+				case pr != nil:
+					b := cmp.Or(pr.branch, branch)
+					ev.Message = fmt.Sprintf("Stage %s pushed branch %s; pull request #%d is open for review.", st.ID, b, pr.Number)
+					ev.PullRequest, ev.Artifacts = pr, []artifact{{Kind: "pull_request", URL: pr.URL, Label: b}}
 				}
 				if err := x.event(ctx, ev); err != nil {
 					return err
@@ -348,58 +407,277 @@ func (x *execution) stages(ctx context.Context) error {
 func (x *execution) awaitApproval(ctx context.Context, st stageDef, key string, repo *RepoConfig, branch string) error {
 	in := x.proof()
 	in["kind"], in["stageId"] = "stage", st.ID
-	in["summary"] = fmt.Sprintf("Start stage %q for %s in %s.", st.Name, key, repo.ProviderRepo)
-	in["payload"] = map[string]any{"stageId": st.ID, "repository": repo.ProviderRepo, "branch": branch}
+	in["summary"] = fmt.Sprintf("Start stage %q for %s.", st.Name, key)
+	in["payload"] = map[string]any{"stageId": st.ID}
+	if repo != nil && st.Workspace != workspaceNone {
+		in["summary"] = fmt.Sprintf("Start stage %q for %s in %s.", st.Name, key, repo.ProviderRepo)
+		in["payload"] = map[string]any{"stageId": st.ID, "repository": repo.ProviderRepo, "branch": branch}
+	}
+	x.log.Printf("run %s: waiting for approval of stage %s", x.run.ID, st.ID)
+	_, err := x.awaitDecision(ctx, in, "stage "+st.ID+" approval")
+	return err
+}
+
+// awaitPlan asks people to approve the plan as the gate of a stage that needs it (ADR 0078).
+func (x *execution) awaitPlan(ctx context.Context, st stageDef, key string) error {
+	if x.plan == nil {
+		return errors.New("the plan was written under an earlier claim and is not available; requeue the run")
+	}
+	in := x.proof()
+	in["kind"], in["stageId"] = "plan", st.ID
+	in["summary"] = truncate(x.red.redact(fmt.Sprintf("Approve the plan for %s: %s", key, questionSummary(x.plan.Summary))), 1000)
+	// The redacted plan is both what people approve and what the stage then runs with.
+	raw, _ := json.Marshal(x.plan)
+	raw = []byte(x.red.redact(string(raw)))
+	payload, redacted := map[string]any{}, &agentPlan{}
+	if json.Unmarshal(raw, &payload) != nil || json.Unmarshal(raw, redacted) != nil {
+		return errPlanFile
+	}
+	x.plan, in["payload"] = redacted, payload
+	x.log.Printf("run %s: waiting for approval of the plan for stage %s", x.run.ID, st.ID)
+	_, err := x.awaitDecision(ctx, in, "the plan")
+	x.planApproved = err == nil
+	return err
+}
+
+// wantsAutoMerge reports whether the run's pull request should merge on its own (ADR 0080):
+// the repository's autoMerge, a person's approval of the plan under this claim, and the
+// profile's mergePolicy auto, read again now so an admin's switch back to manual applies.
+func (x *execution) wantsAutoMerge(ctx context.Context, repo *RepoConfig) bool {
+	if repo.AutoMerge == nil || !x.planApproved {
+		return false
+	}
+	snap, err := x.api.pipeline(ctx, x.run.ID)
+	if err != nil {
+		x.lost(err)
+		return false
+	}
+	return snap.MergePolicy == "auto" && slices.ContainsFunc(snap.Approvals, func(a runApproval) bool { return a.Kind == "plan" && a.State == "approved" })
+}
+
+// prepareAutonomy builds the allow list from the approved grants within the ceiling and,
+// once per run, gets a run token for the Schoty MCP server when the plan grants Schoty tools.
+func (x *execution) prepareAutonomy(ctx context.Context, st stageDef) error {
+	if len(x.cfg.AutonomousHarness) == 0 {
+		return errors.New("autonomousHarness is not configured (needed with a custom harness)")
+	}
+	rules, dropped := allowedRules(x.plan, x.cfg.Autonomy.Allow)
+	for _, d := range dropped {
+		if err := x.event(ctx, event{Message: fmt.Sprintf("Stage %s: grant %s is outside the operator's ceiling and was dropped.", st.ID, d)}); err != nil {
+			return err
+		}
+	}
+	x.allowed = append(rules, harnessFileRules...)
+	if x.mcpConfig != "" || x.mcpServers != nil {
+		return nil
+	}
+	servers := map[string]any{}
+	if slices.ContainsFunc(rules, func(r string) bool { return strings.HasPrefix(r, "mcp__schoty__") }) {
+		var tok struct {
+			Token string `json:"token"`
+		}
+		if err := x.api.post(ctx, x.run.ID, "run-token", x.proof(), &tok); err != nil {
+			x.lost(err)
+			return fmt.Errorf("run token: %w", err)
+		}
+		x.red.add(tok.Token)
+		servers["schoty"] = map[string]any{"type": "http", "url": x.cfg.Server + "/mcp", "headers": map[string]string{"Authorization": "Bearer " + tok.Token}}
+	}
+	if x.cfg.Autonomy.OutOfPlan == "ask" {
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		sock, err := x.startPermissions(ctx)
+		if err != nil {
+			return fmt.Errorf("permission prompts: %w", err)
+		}
+		servers[permissionServer] = map[string]any{"type": "stdio", "command": exe, "args": []string{"permission-prompt", sock}}
+	}
+	if x.mcpServers = servers; x.sessions != nil {
+		return nil // the exec wrapper writes it on the runner
+	}
+	cfg, _ := json.Marshal(map[string]any{"mcpServers": servers})
+	if err := os.MkdirAll(x.cfg.WorkDir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(x.cfg.WorkDir, "run-*.mcp.json") // mode 0600
+	if err != nil {
+		return err
+	}
+	x.mcpConfig = f.Name()
+	_, err = f.Write(cfg)
+	return errors.Join(err, f.Close())
+}
+
+// ask puts the harness's question to people (ADR 0077) and returns their answer.
+func (x *execution) ask(ctx context.Context, st stageDef, question string) (string, error) {
+	if err := x.event(ctx, event{Message: "Stage " + st.ID + " asked a question."}); err != nil {
+		return "", err
+	}
+	in := x.proof()
+	in["kind"], in["stageId"] = "question", st.ID
+	in["summary"] = x.red.redact(questionSummary(question))
+	in["payload"] = map[string]any{"question": x.red.redact(question)}
+	x.log.Printf("run %s: stage %s waits for an answer", x.run.ID, st.ID)
+	return x.awaitDecision(ctx, in, "stage "+st.ID+" question")
+}
+
+// awaitDecision requests the approval and heartbeats (at most every 5 s) until a person
+// approves it, returning the answer of a question.
+func (x *execution) awaitDecision(ctx context.Context, in map[string]any, what string) (string, error) {
 	var approval struct {
 		ID string `json:"id"`
 	}
 	if err := x.api.post(ctx, x.run.ID, "approval-requests", in, &approval); err != nil {
 		x.lost(err)
-		return fmt.Errorf("approval request: %w", err)
+		return "", fmt.Errorf("approval request: %w", err)
 	}
-	x.log.Printf("run %s: waiting for approval of stage %s", x.run.ID, st.ID)
 	t := time.NewTicker(time.Duration(min(5, max(1, x.lease.HeartbeatIntervalSeconds))) * time.Second)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			return context.Cause(ctx)
+			return "", context.Cause(ctx)
 		case <-t.C:
 		}
 		hb, err := x.heartbeat(ctx)
 		if errors.Is(err, errLeaseLost) {
-			return context.Cause(ctx)
+			return "", context.Cause(ctx)
 		} else if err != nil || hb.Approval == nil || hb.Approval.ID != approval.ID {
 			continue
 		}
 		switch hb.Approval.State {
 		case "approved":
-			return nil
+			return hb.Approval.Answer, nil
 		case "pending":
 		default:
-			return fmt.Errorf("stage %s approval was %s", st.ID, hb.Approval.State)
+			return "", fmt.Errorf("%s was %s", what, hb.Approval.State)
 		}
 	}
 }
 
-func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, repo *RepoConfig, branch, base string, attempt int) (*pullRequest, error) {
-	w, err := newWorktree(ctx, repo, x.cfg.WorkDir, branch, base)
+// stageHarness is how a stage's harness runs: its command, the command that resumes a
+// session (nil: rerun with the conversation so far), its prompt and allow list.
+type stageHarness struct {
+	argv, resume []string
+	prompt       string
+	allowed      []string
+	mcpConfig    string
+	// permissionTool asks people about calls outside allowed; waiting counts toward the
+	// stage's timeout, which also bounds Claude Code's MCP tool timeout.
+	permissionTool string
+}
+
+func (x *execution) harnessFor(st stageDef, snap *snapshot, repo *RepoConfig, needsPlan bool) (stageHarness, error) {
+	resumable := func(argv []string) []string {
+		if slices.Contains(argv, "{resume}") {
+			return argv
+		}
+		return nil
+	}
+	switch {
+	case st.Plan:
+		if len(x.cfg.PlanHarness) == 0 {
+			return stageHarness{}, errors.New("planHarness is not configured (needed with a custom harness)")
+		}
+		name := ""
+		if repo != nil && st.Workspace != workspaceNone {
+			name = repo.ProviderRepo
+		}
+		allowed := append([]string{"WebSearch", "WebFetch", "Edit(./" + planFile + ")", "Write(./" + planFile + ")"}, harnessFileRules...)
+		return stageHarness{argv: x.cfg.PlanHarness, resume: resumable(x.cfg.PlanHarness), prompt: planPrompt(st, snap.Issue, name, x.red),
+			allowed: append(allowed, x.cfg.Autonomy.PlanTools...)}, nil
+	case st.Workspace == workspaceNone && needsPlan:
+		h := stageHarness{argv: x.cfg.AutonomousHarness, resume: resumable(x.cfg.AutonomousHarness), prompt: actPrompt(st, snap.Issue, x.plan, x.red),
+			allowed: x.allowed, mcpConfig: x.mcpConfig}
+		if x.perms != nil {
+			h.permissionTool = permissionTool
+		}
+		return h, nil
+	case st.Workspace == workspaceNone:
+		return stageHarness{argv: x.cfg.Harness, resume: x.cfg.ResumeHarness, prompt: actPrompt(st, snap.Issue, nil, x.red)}, nil
+	}
+	return stageHarness{argv: x.cfg.Harness, resume: x.cfg.ResumeHarness, prompt: buildPrompt(st, snap.Issue, repo.ProviderRepo, x.red)}, nil
+}
+
+func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, repo *RepoConfig, branch, base string, attempt int, needsPlan bool) (*pullRequest, error) {
+	h, err := x.harnessFor(st, snap, repo, needsPlan)
 	if err != nil {
 		return nil, err
 	}
-	defer w.remove(context.WithoutCancel(ctx))
-	prompt := buildPrompt(st, snap.Issue, repo.ProviderRepo, x.red)
-	stdout, stderr, err := runHarness(ctx, x.cfg.Harness, prompt, w.dir, harnessEnv(os.Environ(), x.cfg.secrets()), time.Duration(st.TimeoutSeconds)*time.Second)
-	u := parseClaudeUsage(stdout)
-	if u != nil {
-		x.reportUsage(ctx, fmt.Sprintf("%s:%d:%d", st.ID, x.lease.Fence, attempt), u)
+	if x.sessions != nil {
+		return x.runRemote(ctx, st, snap, repo, base, attempt, h)
 	}
-	if err != nil {
-		x.log.Printf("run %s: stage %s harness: %v; stderr tail: %s", x.run.ID, st.ID, err, tail(stderr, 2000))
-		return nil, fmt.Errorf("harness: %w", err)
+	var w *worktree
+	dir := ""
+	if st.Workspace == workspaceNone {
+		if x.scratch == "" {
+			if err := os.MkdirAll(x.cfg.WorkDir, 0o700); err != nil {
+				return nil, err
+			}
+			if x.scratch, err = os.MkdirTemp(x.cfg.WorkDir, "scratch-"); err != nil {
+				return nil, err
+			}
+		}
+		dir = x.scratch
+	} else {
+		if w, err = newWorktree(ctx, repo, x.cfg.WorkDir, branch, base); err != nil {
+			return nil, err
+		}
+		defer w.remove(context.WithoutCancel(ctx))
+		dir = w.dir
 	}
-	if u != nil && u.IsError {
-		return nil, errors.New("harness reported an error")
+	x.stage = st.ID
+	argv, vars := h.argv, harnessVars{Prompt: h.prompt, Dir: dir, Allowed: h.allowed, MCPConfig: h.mcpConfig, PermissionTool: h.permissionTool}
+	env := harnessEnv(os.Environ(), x.cfg.secrets())
+	if h.permissionTool != "" {
+		env = append(env, fmt.Sprintf("MCP_TOOL_TIMEOUT=%d", st.TimeoutSeconds*1000))
+	}
+	var asked []exchange
+	for turn := 0; ; turn++ {
+		// Each call gets the stage's timeout; waiting for an answer does not count.
+		stdout, stderr, err := runHarness(ctx, argv, vars, env, time.Duration(st.TimeoutSeconds)*time.Second)
+		u := parseClaudeUsage(stdout)
+		if u != nil {
+			x.reportUsage(ctx, usageID(st.ID, x.lease.Fence, attempt, turn), u)
+		}
+		if err != nil {
+			x.log.Printf("run %s: stage %s harness: %v; stderr tail: %s", x.run.ID, st.ID, err, tail(stderr, 2000))
+			return nil, fmt.Errorf("harness: %w", err)
+		}
+		if u != nil && u.IsError {
+			return nil, errors.New("harness reported an error")
+		}
+		question, err := takeQuestion(dir)
+		if err != nil {
+			return nil, err
+		}
+		if question == "" {
+			break
+		}
+		if turn >= x.cfg.MaxQuestions {
+			return nil, errors.New("too many questions")
+		}
+		answer, err := x.ask(ctx, st, question)
+		if err != nil {
+			return nil, err
+		}
+		asked = append(asked, exchange{question, answer})
+		if id := parseSessionID(stdout); id != "" && len(h.resume) > 0 {
+			argv, vars.Prompt, vars.Session = h.resume, answerPrompt(answer, x.red), id
+		} else {
+			argv, vars.Prompt, vars.Session = h.argv, conversationPrompt(h.prompt, asked, x.red), ""
+		}
+	}
+	if st.Plan {
+		if x.plan, err = takePlan(dir); err == nil && x.plan == nil {
+			err = errors.New("the plan stage wrote no plan")
+		}
+		return nil, err
+	}
+	if w == nil {
+		return nil, nil
 	}
 	key, title := snap.Issue.Key, snap.Issue.Title
 	changed, err := w.commit(ctx, x.run.AgentName, x.cfg.CommitEmail, fmt.Sprintf("%s: %s\n\nSchoty agent run %s, stage %s.", key, title, x.run.ID, st.ID))
@@ -409,11 +687,31 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 	if err := w.push(ctx, repo.Remote); err != nil {
 		return nil, err
 	}
+	return x.openPR(ctx, repo, branch, base, key, title)
+}
+
+// openPR opens the run's pull request once, with auto-merge when it applies (ADR 0080).
+func (x *execution) openPR(ctx context.Context, repo *RepoConfig, branch, base, key, title string) (*pullRequest, error) {
+	var err error
 	if x.pr == nil {
-		body := fmt.Sprintf("Opened by the Schoty agent %q for issue %s: %s/?org=%s&issue=%s\n\nRun %s. The agent never merges: merging needs a person's review under the repository's branch protection.",
-			x.run.AgentName, key, x.cfg.Server, url.QueryEscape(x.cfg.OrgID), url.QueryEscape(key), x.run.ID)
+		auto := x.wantsAutoMerge(ctx, repo)
+		gate := "The agent never merges: merging needs a person's review under the repository's branch protection."
+		if auto {
+			gate = "A person approved the agent's plan in Schoty (see the run), so this pull request is set to merge automatically once the repository's branch protection allows; the agent itself never merges."
+		}
+		body := fmt.Sprintf("Opened by the Schoty agent %q for issue %s: %s/?org=%s&issue=%s\n\nRun %s. %s",
+			x.run.AgentName, key, x.cfg.Server, url.QueryEscape(x.cfg.OrgID), url.QueryEscape(key), x.run.ID, gate)
 		if x.pr, err = openPullRequest(ctx, x.cfg.http, repo, branch, base, truncate(key+": "+title, 250), body); err != nil {
 			return nil, err
+		}
+		if auto {
+			msg := fmt.Sprintf("Auto-merge (%s) enabled for pull request #%d; the provider merges it once branch protection allows.", repo.AutoMerge.Method, x.pr.Number)
+			if err := enableAutoMerge(ctx, x.cfg.http, repo, x.pr); err != nil {
+				msg = fmt.Sprintf("Auto-merge was not enabled for pull request #%d: %v. It waits for review.", x.pr.Number, err)
+			}
+			if err := x.event(ctx, event{Message: msg}); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return x.pr, nil

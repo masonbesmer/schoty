@@ -1889,3 +1889,109 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - `task generate-go generate-sqlc generate-ts generate-editor`, then the CI `git diff --exit-code` over the generated paths.
 - Not run: `test-integration`, `test-agent`, `test-e2e`, `test-ios`, `generate-swift` and the CI workflows. They are untouched apart from the Taskfile wrapper; CI runs on push.
 - Next: operator approval to push the branch `task/taskfile` and open a PR into `develop`.
+
+### AQ-0 — Agent questions ADR (2026-12-07, Claude Code)
+
+- Operator request: free-text back and forth between an agent run and people.
+- ADR 0077 (Accepted 2026-12-08): a `question` approval kind carries the agent's question; approving it requires an `answer` that the agent reads from its heartbeat; the reference adapter keeps the worktree while waiting and resumes the Claude Code session (`--resume`), or reruns with the conversation so far. No new run state.
+- Docs only; no code, contract or migration changes yet. Next: operator accepts or amends ADR 0077, then contract + migration + server (AQ-1), adapter (AQ-2), web and iOS (AQ-3).
+- ADR 0078 (Accepted 2026-12-08, operator requirement: non-code changes run autonomously after a manually approved plan): stage `workspace: none`, a read-only plan stage whose grants a person approves (approval kind `plan`), then prompt-free execution limited to the approved grants within the operator's ceiling; Schoty writes go through a run token the server limits to the plan; out-of-plan calls denied or, by config, raised as `permission` approvals. Builds on ADR 0077.
+- ADR 0079 (Accepted 2026-12-08): `executor: self_hosted` dispatches stages to a Claude Code self-hosted environment with `claude -p … --environment ccpool_…`, gets results back through runner hooks to the adapter's callback listener, and answers questions with `--cloud`. Needs a Team or Enterprise organization; a personal Max plan stays on `local`. Callback auth settled from the docs (session JWT, ES256, JWKS); still to confirm on the operator's Team environment: dispatch, hooks reaching the callback, `--cloud` after an idle release.
+- ADR 0080 (Accepted 2026-12-08): opt-in auto-merge. Both profile `mergePolicy: auto` and adapter `autoMerge` must be on, and the run must have an approved plan; the adapter enables the provider's native auto-merge, so branch protection still decides.
+
+### AQ-1 to AQ-3 — Agent questions and answers, ADR 0077 (2026-12-08, Claude Code)
+
+- Authorization: operator accepted ADRs 0077–0080 and asked to build them (2026-12-08); this entry covers ADR 0077.
+- Contract: approval kind `question` (request, approval, heartbeat), `answer` on `ApprovalDecision`, `Approval` and `AgentHeartbeatApproval`; Go, TypeScript and Swift clients regenerated.
+- Migration 00053: kind check adds `question`; the stage check covers questions; `answer` column (1–8,000 characters, only on an approved question) with an update grant.
+- Server: a question needs its stage running (409 `stage_not_running`) and `payload.question` (1–8,000 characters); approving a question needs an answer (422 `answer_required`), anything else refuses one (422 `answer_not_allowed`); the heartbeat carries the answer; the audit records the answer's length, not its text.
+- Adapter: the prompt explains `.schoty/question.md`; the file is read through `os.Root`, never via a symbolic link, at most 8 KiB of UTF-8, and removed before any commit; the question is asked as an approval and the run waits by heartbeat; the answer resumes the Claude Code session (`resumeHarness`, `{session}`; defaulted only with the default harness) or reruns `harness` with every question and answer; answers are untrusted-delimited and redacted; `maxQuestions` (default 3, at most 10); per-turn usage ids `<stage>:<fence>:<attempt>:<turn>`.
+- Web: Approvals and the run page show a question as plain text, with Answer / Send answer / Stop the run, and the questions and answers of a run. iOS: the same on the Approvals screen and the run detail.
+- Commands (exit codes):
+  - `task test-unit`, `task lint`, `task test-contract`: 0; `task check-generated`: 0 after staging (201 before, the intended regenerated files).
+  - `task test-integration`: 0 (all packages; new question cases in `TestAgentProfilesPipelinesRunsAndApprovals`).
+  - `task test-agent`: 0 (30 tests; new `TestQuestionAnsweredResumesTheSession`, `TestQuestionsWithoutSessionAndLimit`, `TestSymlinkedQuestionFailsTheStage`, unit `TestTakeQuestion`, `TestParseSessionIDAndConversation`).
+  - `SCHOTY_FAKEGIT_PORT=18190 PLAYWRIGHT_ARGS="e2e/auth.spec.ts e2e/v04.spec.ts" task test-e2e`: 0, 29 passed (the default fake Git port 18090 was held by a local instance).
+  - `SCHOTY_FAKEGIT_PORT=18190 IOS_TEST_ARGS=-only-testing:SchotyUITests/V04UITests task test-ios-product`: the 6 V04 UI tests passed (new `testAnswerAgentQuestion`); the task then exited 201 at its editor round-trip check, whose files only the skipped editor tests write.
+- Not run: the full browser and iOS suites, `test-upgrade`, CI. No live Claude Code run.
+- Next (done in AP-1 to AP-5): ADR 0078 (plan-approved autonomy), then ADR 0080 (auto-merge), then ADR 0079 (self-hosted environment, after a live check on the operator's environment).
+
+### AP-1 to AP-5 — Plan-approved autonomy, ADR 0078 (2026-12-08, Claude Code)
+
+- Authorization: operator accepted ADRs 0077–0080 and asked to build them (2026-12-08); this entry covers ADR 0078.
+- Contract: pipeline stage `workspace` (`repository` | `none`) and `plan`; approval kinds `plan` and `permission`; `POST /orgs/{org}/agent-runs/{run}/run-token` (`AgentRunToken`); clients regenerated.
+- Migrations: 00054 (approval kinds; plan and permission name a stage), 00055 (`api_tokens.run_id`, `run_fence`, `run_tools`, `plan_hash`; `api_token_principal` admits a run token only while its run is leased, running or waiting for approval under the same fence with an unexpired lease).
+- Server: one plan stage per pipeline, with no needs and no approval; its direct dependents must be gated, and their gate is a `plan` approval whose payload is the plan (summary, 1–50 steps, at most 50 grants; tool names checked; patterns may not contain `( ) , ; & | $ < >`, backticks, line breaks or NUL). 409 `plan_not_ready` before the plan stage succeeds. A `permission` approval needs the stage running; rejecting it denies one call and the run keeps running. Run tokens: 409 `plan_not_approved` until the latest plan approval is approved; scopes `mcp` + `issues:read` (+ `issues:write` for a granted write tool); MCP calls are limited to the granted `mcp__schoty__<tool>` tools (403 `tool_not_granted`) and the run's project; the REST API refuses them (403 `token_not_allowed`); writes are audited with `agentRunId` and `planHash`; run tokens are hidden from token lists.
+- Adapter: `workspace: none` stages run in a per-run scratch directory (no git, push or pull request; no repository needed). The plan stage runs `planHarness` and reads `.schoty/plan.json` under the ADR 0077 file rules (32 KiB). Its allow list is `WebSearch`, `WebFetch`, the plan and question files and `autonomy.planTools`; plan mode is not used because it cannot write the file. The plan is requested as the gate's approval. An autonomous stage runs `autonomousHarness` with the grants inside the `autonomy.allow` ceiling (a dropped grant is reported as an event) and a run token in a per-run 0600 MCP config. `autonomy.outOfPlan: "ask"` serves `--permission-prompt-tool mcp__schoty_agent__permission` through `schoty-agent permission-prompt <socket>`. New placeholders: `{allowed}`, `{resume}`, `{mcpConfig}`, `{permissionPrompt}`. The adapter checks grants again before they become rules.
+- Web: the plan approval shows the summary, steps and a grants table with broad grants marked; the run page shows the plan; a permission approval offers Allow once / Deny. The pipeline editor sets Workspace and Plan stage. iOS: the same on the Approvals screen.
+- Also: the reference adapter binary had been committed by mistake in an unpushed commit; history was rewritten before pushing and `/apps/agent/schoty-agent` is now ignored.
+- Commands (exit codes):
+  - `task lint`, `task test-unit`, `task test-contract`: 0; `task check-generated`: 0 after staging.
+  - `task test-integration`: 0 (new `TestAgentPlanApproval`, which covers plan approval, run token, tool and project limits, audit, REST refusal and token end on cancel).
+  - `task test-agent`: 0 (new `TestPlanApprovedAutonomousStage`, `TestOutOfPlanCallsAreAsked`, unit `TestPlanGrantsWithinCeiling`, `TestHarnessVarsExpand`, `TestTakePlan`).
+  - `SCHOTY_FAKEGIT_PORT=18190 PLAYWRIGHT_ARGS="e2e/auth.spec.ts e2e/v04.spec.ts" task test-e2e`: 0, 29 passed (plan and permission flow added to the v04 spec).
+  - `SCHOTY_FAKEGIT_PORT=18190 IOS_TEST_ARGS=-only-testing:SchotyUITests/V04UITests task test-ios-product`: 7 V04 UI tests passed (new `testApprovePlanAndDenyPermission`); the task then exited 201 at the editor round-trip check, as before (only the skipped editor tests write its files).
+- Not run: the full browser and iOS suites, `test-upgrade`, CI. No live Claude Code run, so the real CLI's handling of `--allowedTools` rules, `Edit(./…)` path rules and `--permission-prompt-tool` is unverified.
+- Next: ADR 0080 (opt-in auto-merge), then ADR 0079 (self-hosted environment, after a live check on the operator's environment).
+
+### AM — Opt-in auto-merge, ADR 0080 (2026-12-08, Claude Code)
+
+- Authorization: operator accepted ADRs 0077–0080 and asked to build them (2026-12-08); this entry covers ADR 0080.
+- Contract: `AgentMergePolicy` (`manual` | `auto`); `mergePolicy` on `AgentProfile` (required), `AgentProfileInput` and `AgentProfileUpdate` (optional), `AgentRunPipeline` (required) and `Approval` (optional); clients regenerated.
+- Migration: 00056 (`agent_profiles.merge_policy`, default `manual`, checked).
+- Server: admins set the policy (422 for an unknown value, 403 for non-admins); create and update audit it (`{"old","new"}` on update). The pipeline snapshot and approvals carry the profile's policy.
+- Adapter: repository `autoMerge: {method}` (`squash` or `merge`; `rebase` on GitHub only). After it opens the pull request, if the repository has `autoMerge`, a plan was approved under this claim and a fresh snapshot still says `auto` with an approved plan approval, it enables the provider's auto-merge (GitHub GraphQL `enablePullRequestAutoMerge` by node id, GHE `/api/graphql`; GitLab `PUT …/merge` with `merge_when_pipeline_succeeds`) and posts a run-level event. A refusal is an event; the run still succeeds. The pull request body says it will merge automatically and points to the run.
+- Web: Agent profiles has a Merge column and a Pull requests setting; a plan approval on an auto profile shows a warning that code may land without anyone reading the diff. iOS: the same warning on the plan approval (profiles stay web-only).
+- Docs: ADR 0080 amended to match (approver shown on the run, not copied to the provider; GitLab methods; run-level event; turning off at the provider), docs/08 note, INSTALL "Auto-merge" paragraph.
+- Commands (exit codes):
+  - `task lint`, `task test-unit`, `task test-contract`: 0; `task check-generated`: 0 after staging.
+  - `task test-integration`: 0 (`TestAgentPlanApproval` covers default, validation, admin-only change, audit, snapshot and approval).
+  - `task test-agent`: 0 (new `TestAutoMergeAfterApprovedPlan`: enabled, refused, manual profile; unit `TestEnableAutoMerge`: GHE GraphQL path, refusal, GitLab body).
+  - `SCHOTY_FAKEGIT_PORT=18190 PLAYWRIGHT_ARGS="e2e/auth.spec.ts e2e/v04.spec.ts" task test-e2e`: 0, 29 passed (auto-merge warning on the plan approval).
+  - `SCHOTY_FAKEGIT_PORT=18190 IOS_TEST_ARGS=-only-testing:SchotyUITests/V04UITests task test-ios-product`: 7 V04 UI tests passed (plan test on an auto profile checks the warning); exit 201 at the editor round-trip check, as before.
+- Not run: the full browser and iOS suites, `test-upgrade`, CI; no live GitHub or GitLab auto-merge (fake provider APIs only).
+- Next: ADR 0079 (self-hosted environment), after a live check on the operator's Team environment, which needs the operator's go-ahead.
+
+### SH-0 — ADR 0079 live check (2026-12-08, Claude Code)
+
+- Authorization: operator approved the live check on their Team self-hosted environment (2026-12-08), which bills the organization.
+- Ran: one session dispatched from the adapter host to the operator's environment (two turns; default model Fable 5.2, `--model` on the follow-up was ignored). Temporary Stop and `post-session` hooks on the runner host posted to a throwaway listener that verified the session token against the JWKS and logged only claims. The hooks, the runner drop-in and the settings change were removed and the runner restarted; the throwaway listener ran from a scratch directory and is stopped.
+- Results (detail in ADR 0079, "Live check"): dispatch works (`session_…` ↔ `cse_…`); the Stop hook's token verifies with the expected `iss`, `aud`, role, session and dispatcher, 4 h per runner assignment, fresh on resume; the session names its own `claude/…` branch; `post-session` fires on idle release, not only at the end; `--cloud` resumes a released session on a fresh runner; host MCP servers are delivered.
+- Finding outside Schoty: the runner service inherits the systemd user manager's environment, so hooks (and possibly sessions) see a password manager's unlock key; reported to the operator, not changed.
+- ADR 0079 amended: branch taken from the callback, outermost `act.sub`, required `model` pinned by the wrapper, post-session as a release notice.
+- Next: implement ADR 0079.
+
+### SH-1 — Self-hosted executor, ADR 0079 (2026-12-08, Claude Code)
+
+- Authorization: operator asked to implement ADR 0079 locally after the live check (2026-12-08). Separately, at the operator's request, claudebox's `~/.claude/settings.json` now sets `model` `claude-opus-5-5` and `effortLevel` `high` (backup `settings.json.bak-model-20261208`); the operator restarts the runner.
+- Adapter: `executor: "self_hosted"` with `selfHosted` (environment, organization, model, claude, workspaceRepository, permissionMode, allow, callback listener and TLS files, jwksUrl). Stages dispatch with `claude -p … --environment … [--ref base]`; answers go back with `--cloud`. A callback server verifies session tokens (ES256 against the JWKS, `iss`, environment audience, `session_worker`, organization, expiry, a session this adapter dispatched) and serves `GET /v1/session/settings` and `POST /v1/session/stop`. Questions, plans, pushed `claude/…` branches and pull requests map onto ADR 0077, 0078 and 0080 as with the local executor; usage is reported with unknown cost.
+- Runner side, in the same binary: `schoty-agent exec-wrapper` (behind `--exec-path`, example `apps/agent/selfhosted/schoty-claude`) pins model, permission mode, allowed tools and the run's MCP config for Schoty's sessions only; `schoty-agent hook stop` (example `apps/agent/selfhosted/settings.json`) reports stops of marked sessions.
+- Docs: ADR 0079 "Implementation" section (organization claim instead of `act.sub`, no `post-session` hook, `dontAsk` for plan stages, TLS for callbacks), INSTALL "Self-hosted environment".
+- Commands (exit codes):
+  - `task lint`, `task test-unit`: 0.
+  - `task test-agent`: 0 (new `TestSelfHostedStage`: dispatch, wrapped session args, question, `--cloud` answer, pushed branch, pull request, forged token refused; unit `TestSessionTokenVerify`, `TestCallbackServer`, `TestExecWrapperAndStopHook`).
+- Review: an independent review found no way past the token checks; fixed from it: a later code stage continues the run's branch instead of a new one, a callback server that cannot start stops the adapter, key fetches no longer block or fail closed during an outage, 503 instead of 404 while a dispatch returns, duplicate stops, unpushed work, the pushed branch checked with `git ls-remote`, the project directory for the hook, signal and temp-file handling in the wrapper.
+- Not run: a live stage on the operator's environment with the wrapper and hook installed (needs the runner reconfigured and restarted), CI. Unverified: where the runner puts its own arguments relative to the wrapper's added flags; a second code stage continuing the run's branch (no test covers it).
+- Next: install the wrapper and hook on claudebox and run one live stage.
+
+### SH-2 — ADR 0079 live stage and start timeout (2026-12-09, Claude Code)
+
+- Authorization: operator asked to install the wrapper and hook on claudebox (2026-12-09), chose a disposable server on claudebox and the fixture repository `masonbesmer/atlas-github-fixture`, approved the live run (billed to the organization) and runner Git credentials through `gh auth setup-git`; the operator restarted the runner.
+- On claudebox: `/usr/local/bin/schoty-agent` and `schoty-claude`, the Stop hook in `~/.claude/settings.json`, a `claude-runner.service.d/schoty.conf` drop-in adding `--exec-path`; a disposable server (`~/schoty-sh`, Compose project `schoty-sh`, loopback port 18090) and the adapter as `schoty-agent-sh.service` with a loopback callback.
+- Live results (ADR 0079, "Live stage"): START-1 failed runner setup (no https Git credentials) and waited for its stage timeout; START-2 refused after the Git configuration changed; START-3 opened atlas-github-fixture#2 through the wrapper and hook.
+- Adapter: `selfHosted.startTimeoutSeconds` (default 900) fails a stage whose session never asks for its settings; sessions of ended stages get 410 and the wrapper refuses to start them. Tests: `TestCallbackServer`, `TestExecWrapperAndStopHook` (410, late session not run), `TestSelfHostedSessionThatNeverStarts`.
+- Commands (exit codes): `task test-agent`: 0 (new `TestSelfHostedSessionThatNeverStarts` included); `task lint`: 0.
+- After deploying: START-1's session started late (after its stage failed, before the 410 was deployed), ran unchanged and pushed the stray branch `claude/self-hosted-runner-readme-oose4a` (no pull request; left for the operator). The runner passes its own `--allowed-tools` (Bash, Edit, Write, …) and `--model` to every session; the wrapper now strips those, `--permission-mode` and `--dangerously-skip-permissions` for the adapter's sessions (`TestStripRunnerPermissions`, runner-shaped args in `TestExecWrapperAndStopHook`).
+- Confirmation (operator: "confirm it, then clean up entirely"): START-4 ran with only the adapter's flags but stalled in `acceptEdits` on a permission prompt (`xxd`); cancelled. Fix 24b7251: self-hosted `acceptEdits` code stages run in `dontAsk` with `Edit`/`Write`/`NotebookEdit(./**)`. START-5 then succeeded (atlas-github-fixture#3) with no prompt and no runner `--allowed-tools` in its arguments. The runner retried START-4's session: refused twice with 410, then, after an adapter restart for the deploy, run unchanged until the runner released it idle (it pushed nothing).
+- Commands: `go test`, `task test-agent`: 0 after 24b7251.
+- Cleanup on claudebox (2026-12-09): disposable server, its volumes and image, `~/schoty-sh`, the adapter unit and `~/.config/schoty-agent` (tokens) removed; Stop hook removed from `~/.claude/settings.json` (identical to its backup otherwise); `~/.gitconfig` restored (gh credential helper removed); `/usr/local/bin/schoty-agent` removed; the runner drop-in removed and systemd reloaded. `/usr/local/bin/schoty-claude` is a passthrough to `claude` until the operator restarts the runner, then delete it. Fixture repository: test pull requests #2 and #3 closed with their branches; no `claude/…` branches left; the fixture clone removed. The `model`/`effortLevel` settings from SH-1 stay (operator's request).
+- Not exercised live: a question, a plan stage, a second code stage. Open: the adapter's memory of given-up sessions does not survive its restart.
+
+### SH-3 — Self-hosted sessions survive an adapter restart; claudebox runner restored (2026-12-09, Claude Code)
+
+- Authorization: operator asked for the fix, and to restart the runner and delete the passthrough wrapper (2026-12-09).
+- claudebox: runner restarted at 17:59 without `--exec-path` (idle, 0/15 slots before); `/usr/local/bin/schoty-claude` deleted. No Schoty files, units or settings remain on the host.
+- Adapter: every dispatched session is kept in `<workDir>/self-hosted-sessions.json` (0600) until 8 hours after its last change; at start all of them are treated as given up (410), so a restarted or crashed adapter no longer lets a retried session run unchanged (seen live with START-4 in SH-2). Test: `TestSessionsSurviveRestart` (running and ended sessions refused after a restart, expired and unknown ones not, file mode, corrupt and missing file).
+- Commands (exit codes): `go test` (unit): 0; `task test-agent`: 0; `task lint`: 0.
+- INSTALL: set `workDir` to a directory that survives reboots.
+
