@@ -257,7 +257,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: httpserver.New(httpserver.Deps{Log: log, Pool: pool, Version: version, MetricsToken: cfg.MetricsToken, Web: web.FS(), Attachments: storage, Backups: backups, Git: gitConfig, AI: aiConfig, Plugins: plugins,
-			Identity: identity.New(pool, identity.WithMasterKey(cfg.MasterKey), identity.WithWebAuthn(cfg.BaseURL),
+			Identity: identity.New(pool, identity.WithMasterKey(cfg.MasterKey), identity.WithWebAuthn(cfg.BaseURL), identity.WithStarter(cfg.SeedStarter),
 				identity.WithOIDC(identity.OIDCConfig{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
 					RedirectURL: cfg.BaseURL.String() + "/api/v1/auth/oidc/callback"})),
 			OIDCName: cfg.OIDC.DisplayName, Hub: hub, Mail: mailer, Push: pusher, PublicBoards: cfg.PublicBoards, ImportMaxBytes: cfg.ImportMaxBytes,

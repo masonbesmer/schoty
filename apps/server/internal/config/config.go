@@ -64,6 +64,9 @@ type Config struct {
 	MetricsToken               string // bearer token for /metrics; empty disables the endpoint
 	// PublicBoards allows anonymous public boards (SCHOTY_PUBLIC_BOARDS, default false; V6-1, ADR 0052).
 	PublicBoards bool
+	// SeedStarter makes first-time setup also create the Workspace org, General team and Starter project
+	// (SCHOTY_SEED_STARTER, default false: a new instance starts with no organizations or projects).
+	SeedStarter bool
 }
 
 // OIDC configures one optional OpenID Connect provider (e.g. Authentik). Discovery and
@@ -231,6 +234,14 @@ func Load(env Getenv) (*Config, error) {
 				bad(name, "10 letters or digits")
 			}
 		}
+	}
+
+	switch get("SCHOTY_SEED_STARTER", "false") {
+	case "true":
+		c.SeedStarter = true
+	case "false":
+	default:
+		bad("SCHOTY_SEED_STARTER", "true or false")
 	}
 
 	switch get("SCHOTY_PUBLIC_BOARDS", "false") {
@@ -462,8 +473,8 @@ func (c *Config) Redacted() map[string]string {
 		"ai_private_hosts": strings.Join(c.AIPrivateHosts, ","), "plugin_private_hosts": strings.Join(c.PluginPrivateHosts, ","),
 		"agent_lease": fmt.Sprintf("heartbeat %s, lease %s", c.AgentHeartbeat, c.AgentLease),
 		"smtp_url":    c.SMTP.URL, "smtp_from": c.SMTP.From, "smtp_password": set(c.SMTP.Password),
-		"public_boards": strconv.FormatBool(c.PublicBoards),
-		"apns":          set(c.APNs.KeyID), "apns_key_id": c.APNs.KeyID, "apns_topics": strings.Join(c.APNs.Topics, ","),
+		"public_boards": strconv.FormatBool(c.PublicBoards), "seed_starter": strconv.FormatBool(c.SeedStarter),
+		"apns": set(c.APNs.KeyID), "apns_key_id": c.APNs.KeyID, "apns_topics": strings.Join(c.APNs.Topics, ","),
 	}
 }
 

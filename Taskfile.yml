@@ -9,6 +9,10 @@ version: '3'
 
 set: [errexit, nounset, pipefail]
 
+# Dev and test stacks need the Workspace/General/Starter seed (production starts empty; docs/INSTALL.md).
+env:
+  SCHOTY_SEED_STARTER: '{{.SCHOTY_SEED_STARTER | default "true"}}'
+
 vars:
   SERVER: apps/server
   AGENT: apps/agent

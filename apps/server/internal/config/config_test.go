@@ -298,3 +298,19 @@ func TestDBMaxConns(t *testing.T) {
 		}
 	}
 }
+
+func TestSeedStarter(t *testing.T) {
+	c, err := load(validEnv(t))
+	if err != nil || c.SeedStarter {
+		t.Fatalf("default must start empty: %v %v", c.SeedStarter, err)
+	}
+	env := validEnv(t)
+	env["SCHOTY_SEED_STARTER"] = "true"
+	if c, err = load(env); err != nil || !c.SeedStarter {
+		t.Fatalf("true: %v %v", c.SeedStarter, err)
+	}
+	env["SCHOTY_SEED_STARTER"] = "yes"
+	if _, err = load(env); err == nil {
+		t.Fatal("expected error")
+	}
+}

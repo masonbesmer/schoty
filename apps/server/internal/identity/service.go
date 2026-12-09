@@ -48,6 +48,7 @@ type Meta struct {
 type Service struct {
 	pool          *pgxpool.Pool
 	tenant        *tenancy.Service
+	noStarter     bool // setup creates no organization (the server default; the library default seeds, for tests)
 	q             *sqlcdb.Queries
 	now           func() time.Time
 	masterKey     []byte
@@ -68,6 +69,9 @@ type Option func(*Service)
 
 // WithMasterKey enables features that encrypt secrets at rest (TOTP).
 func WithMasterKey(k []byte) Option { return func(s *Service) { s.masterKey = k } }
+
+// WithStarter chooses whether first-time setup creates the Workspace org, General team and Starter project.
+func WithStarter(on bool) Option { return func(s *Service) { s.noStarter = !on } }
 
 // WithClock replaces time.Now (tests).
 func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = now } }
@@ -171,7 +175,7 @@ func (s *Service) CreateSetupToken(ctx context.Context) (string, error) {
 	return token, s.q.InsertSetupToken(ctx, sqlcdb.InsertSetupTokenParams{TokenHash: hash, ExpiresAt: s.now().Add(SetupTokenTTL)})
 }
 
-// Setup creates the first instance administrator and starter workspace exactly once. The instance_settings row
+// Setup creates the first instance administrator (and, with WithStarter, a starter workspace) exactly once. The instance_settings row
 // lock serializes concurrent attempts; the token is single-use.
 func (s *Service) Setup(ctx context.Context, m Meta, token, email, name, password string) (SessionResult, error) {
 	if !s.credentialIP.Allow("ip:" + m.IP.String()) {
@@ -240,6 +244,9 @@ func (s *Service) Setup(ctx context.Context, m Meta, token, email, name, passwor
 		}
 		if err := s.audit(ctx, q, m, &u.ID, "instance.setup", "user", u.ID.String(), nil); err != nil {
 			return err
+		}
+		if s.noStarter {
+			return nil
 		}
 		return s.tenant.Bootstrap(ctx, tx, u.ID, tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID})
 	})
