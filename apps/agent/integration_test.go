@@ -48,6 +48,8 @@ type fakeGitHub struct {
 	web        string
 	pulls      []map[string]any
 	unexpected []string
+	graphql    []map[string]any // auto-merge requests (ADR 0080)
+	refuse     bool             // answer GraphQL with an error
 }
 
 func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -64,6 +66,17 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if r.Method == "POST" && r.URL.Path == "/graphql" && r.Header.Get("Authorization") == "Bearer "+ghToken {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.graphql = append(f.graphql, body)
+		if f.refuse {
+			_, _ = io.WriteString(w, `{"errors":[{"message":"Pull request is in clean status"}]}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":{"enablePullRequestAutoMerge":{"clientMutationId":null}}}`)
+		return
+	}
 	if r.Method != "POST" || r.URL.Path != "/repos/acme/widgets/pulls" || r.Header.Get("Authorization") != "Bearer "+ghToken {
 		f.unexpected = append(f.unexpected, r.Method+" "+r.URL.Path)
 		w.WriteHeader(404)
@@ -74,7 +87,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.pulls = append(f.pulls, body)
 	n := len(f.pulls)
 	w.WriteHeader(201)
-	_ = json.NewEncoder(w).Encode(map[string]any{"number": n, "html_url": fmt.Sprintf("https://github.example/acme/widgets/pull/%d", n)})
+	_ = json.NewEncoder(w).Encode(map[string]any{"number": n, "html_url": fmt.Sprintf("https://github.example/acme/widgets/pull/%d", n), "node_id": fmt.Sprintf("PR_%d", n)})
 }
 
 func must(err error) {
@@ -819,4 +832,94 @@ done
 	if args := string(must2(os.ReadFile(filepath.Join(j.dir, "act-args.txt")))); !strings.Contains(args, "--permission-prompt-tool\nmcp__schoty_agent__permission\n") {
 		t.Fatalf("act args: %s", args)
 	}
+}
+
+// setMergePolicy sets the shared test profile's merge policy until the test ends.
+func setMergePolicy(t *testing.T, policy string) {
+	path := "/orgs/" + env.org + "/agent-profiles/" + env.profileID
+	set := func(p string) {
+		list, _ := call(env.owner, "GET", "/orgs/"+env.org+"/agent-profiles", nil, 200)
+		for _, item := range list["items"].([]any) {
+			if cur := item.(map[string]any); cur["id"] == env.profileID {
+				call(env.owner, "PATCH", path, map[string]any{"mergePolicy": p}, 200, "If-Match", fmt.Sprintf(`"%v"`, cur["version"]))
+			}
+		}
+	}
+	set(policy)
+	t.Cleanup(func() { set("manual") })
+}
+
+// ADR 0080: with the profile's mergePolicy auto, the repository's autoMerge and an approved
+// plan, the adapter asks GitHub to auto-merge the pull request; a refusal is reported and the
+// run still succeeds; with the profile on manual nothing is requested.
+func TestAutoMergeAfterApprovedPlan(t *testing.T) {
+	pipeline := publishStages("Plan then implement",
+		map[string]any{"id": "plan", "name": "Plan", "capability": "coding", "needs": []string{}, "timeoutSeconds": 600, "approval": false,
+			"retries": 0, "inputs": []any{}, "outputs": []any{}, "workspace": "none", "plan": true},
+		map[string]any{"id": "implement", "name": "Implement", "capability": "coding", "needs": []string{"plan"}, "timeoutSeconds": 600,
+			"approval": true, "retries": 0, "inputs": []any{}, "outputs": []any{}})
+	run := func(t *testing.T, title string) *journey {
+		j := newJourney(t, title, pipeline, `if [ "$1" = plan ]; then
+  mkdir -p .schoty
+  echo '{"summary": "Add a greeting", "steps": ["Write GREETING.md"], "grants": []}' > .schoty/plan.json
+  exit 0
+fi
+echo hello > GREETING.md
+`, func(cfg map[string]any) {
+			script := cfg["harness"].([]string)[0]
+			cfg["planHarness"] = []string{script, "plan"}
+			cfg["repositories"].([]any)[0].(map[string]any)["autoMerge"] = map[string]any{"method": "squash"}
+		})
+		j.start()
+		plan := j.pending("plan")
+		call(env.owner, "POST", "/orgs/"+env.org+"/approvals/"+plan["id"].(string)+"/approve", map[string]any{}, 200)
+		j.wait(120 * time.Second)
+		if r := j.runState(); r["state"] != "succeeded" {
+			t.Fatalf("run: %v", r)
+		}
+		return j
+	}
+	hasEvent := func(j *journey, text string) bool {
+		for _, e := range j.events() {
+			if strings.Contains(fmt.Sprint(e["message"]), text) {
+				return true
+			}
+		}
+		return false
+	}
+	t.Run("enabled", func(t *testing.T) {
+		setMergePolicy(t, "auto")
+		before := len(env.gh.graphql)
+		j := run(t, "Greet automatically")
+		env.gh.mu.Lock()
+		calls, pr := env.gh.graphql[before:], env.gh.pulls[len(env.gh.pulls)-1]
+		env.gh.mu.Unlock()
+		if len(calls) != 1 || fmt.Sprint(calls[0]["variables"]) != fmt.Sprintf("map[id:PR_%d method:SQUASH]", len(env.gh.pulls)) {
+			t.Fatalf("auto-merge requests: %v", calls)
+		}
+		if !strings.Contains(fmt.Sprint(pr["body"]), "merge automatically") || !hasEvent(j, "Auto-merge (squash) enabled") {
+			t.Fatalf("pull request body %q or event missing", pr["body"])
+		}
+	})
+	t.Run("refused", func(t *testing.T) {
+		setMergePolicy(t, "auto")
+		env.gh.mu.Lock()
+		env.gh.refuse = true
+		env.gh.mu.Unlock()
+		t.Cleanup(func() { env.gh.mu.Lock(); env.gh.refuse = false; env.gh.mu.Unlock() })
+		j := run(t, "Greet, but refused")
+		if !hasEvent(j, "Auto-merge was not enabled") || !hasEvent(j, "Pull request is in clean status") {
+			t.Fatal("the refusal is reported")
+		}
+	})
+	t.Run("manual profile", func(t *testing.T) {
+		before := len(env.gh.graphql)
+		j := run(t, "Greet for review")
+		env.gh.mu.Lock()
+		calls, pr := len(env.gh.graphql)-before, env.gh.pulls[len(env.gh.pulls)-1]
+		env.gh.mu.Unlock()
+		if calls != 0 || strings.Contains(fmt.Sprint(pr["body"]), "merge automatically") || hasEvent(j, "Auto-merge") {
+			t.Fatalf("a manual profile requested auto-merge: %d calls, body %q", calls, pr["body"])
+		}
+	})
 }

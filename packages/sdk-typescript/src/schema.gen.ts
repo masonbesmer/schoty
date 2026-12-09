@@ -6795,6 +6795,7 @@ export interface components {
             concurrency: number;
             /** @description Runs wait for a person to approve the start. */
             startApproval: boolean;
+            mergePolicy: components["schemas"]["AgentMergePolicy"];
             enabled: boolean;
             /** Format: date-time */
             createdAt: string;
@@ -6821,6 +6822,7 @@ export interface components {
             concurrency: number;
             /** @default true */
             startApproval: boolean;
+            mergePolicy?: components["schemas"]["AgentMergePolicy"];
             /** @default true */
             enabled: boolean;
         };
@@ -6833,8 +6835,14 @@ export interface components {
             /** Format: int32 */
             concurrency?: number;
             startApproval?: boolean;
+            mergePolicy?: components["schemas"]["AgentMergePolicy"];
             enabled?: boolean;
         };
+        /**
+         * @description ADR 0080. auto lets the adapter ask the Git provider to merge the agent's pull request on its own once branch protection allows, for runs in which a person approved a plan, when the adapter's repository configuration also enables it. Default manual.
+         * @enum {string}
+         */
+        AgentMergePolicy: "manual" | "auto";
         PipelineDefinition: {
             /**
              * Format: int32
@@ -7066,6 +7074,7 @@ export interface components {
         AgentRunPipeline: {
             /** Format: uuid */
             runId: string;
+            mergePolicy: components["schemas"]["AgentMergePolicy"];
             /** @description The run's budget currency; report costMinor in it. */
             currency: string;
             state: components["schemas"]["AgentRunState"];
@@ -7211,6 +7220,7 @@ export interface components {
         Approval: {
             /** Format: uuid */
             id: string;
+            mergePolicy?: components["schemas"]["AgentMergePolicy"];
             /** Format: uuid */
             runId: string;
             /** Format: uuid */

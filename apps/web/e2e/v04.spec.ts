@@ -422,6 +422,11 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
     data: { name: "Triage", draft: { schemaVersion: 1, stages: [planStage("plan", [], false, true), planStage("act", ["plan"], true, false)] } } }));
   await page.request.post(`${pipelinesPath}/${triage.id}/publish`, { headers: { Origin: base, "If-Match": `"${String(triage.version)}"` } });
   const third = await newIssue("Backlog needs labels");
+  // ADR 0080: an auto-merge profile's plan approval warns that code may land unread.
+  const profiles = await json<{ items: { id: string; version: number }[] }>(await page.request.get(`/api/v1/orgs/${org}/agent-profiles`));
+  const releaser = profiles.items.find((p) => p.id === profile.id);
+  expect((await page.request.patch(`/api/v1/orgs/${org}/agent-profiles/${profile.id}`, { headers: { Origin: base, "If-Match": `"${String(releaser?.version)}"` },
+    data: { mergePolicy: "auto" } })).status()).toBe(200);
   const triageRun = await json<{ id: string; approvals: { id: string }[] }>(await post(page, `/orgs/${org}/issues/${third.id}/agent-runs`, { agentProfileId: profile.id, pipelineId: triage.id }));
   await post(page, `/orgs/${org}/approvals/${triageRun.approvals[0]?.id ?? ""}/approve`, {}, 200);
   const act = async (path: string, body: object) => json<Record<string, unknown>>(await page.request.post(`/api/v1/orgs/${org}/agent-runs/${triageRun.id}/${path}`, { ...agent, data: body }));
@@ -440,6 +445,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   const grants = planApproval.getByRole("table", { name: `Tools granted by the plan for ${third.key}` });
   await expect(grants.getByRole("row", { name: /^Bash/u })).toContainText("Broad: full autonomy for this tool");
   await expect(grants.getByRole("row", { name: /update_issue/u })).not.toContainText("Broad");
+  await expect(planApproval.getByRole("note")).toContainText("merge automatically");
   await axe("#main-content");
   await planApproval.getByRole("button", { name: /^Approve/u }).click();
   await expect(planApproval).toHaveCount(0);

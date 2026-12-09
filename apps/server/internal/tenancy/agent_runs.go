@@ -397,7 +397,7 @@ func scanRunSummary(row pgx.CollectableRow) (api.AgentRun, error) {
 }
 
 const approvalColumns = `a.id, a.run_id, a.project_id, r.issue_id, p.key || '-' || i.number, ap.display_name, a.stage_id, a.kind, a.summary, a.payload,
-	a.payload_hash, a.state, a.requested_by, a.expires_at, a.decided_by, a.decided_at, a.comment, a.answer, a.created_at
+	a.payload_hash, a.state, a.requested_by, a.expires_at, a.decided_by, a.decided_at, a.comment, a.answer, a.created_at, ap.merge_policy
 	FROM agent_approvals a JOIN agent_runs r ON (r.org_id, r.id) = (a.org_id, a.run_id)
 	JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.issue_id) JOIN projects p ON (p.org_id, p.id) = (i.org_id, i.project_id)
 	JOIN agent_profiles ap ON (ap.org_id, ap.id) = (r.org_id, r.profile_id)`
@@ -406,11 +406,12 @@ func scanApproval(row pgx.CollectableRow) (api.Approval, error) {
 	var v api.Approval
 	var payload, hash []byte
 	var name string
+	var merge api.AgentMergePolicy
 	if err := row.Scan(&v.Id, &v.RunId, &v.ProjectId, &v.IssueId, &v.IssueKey, &name, &v.StageId, &v.Kind, &v.Summary, &payload, &hash, &v.State,
-		&v.RequestedBy, &v.ExpiresAt, &v.DecidedBy, &v.DecidedAt, &v.Comment, &v.Answer, &v.CreatedAt); err != nil {
+		&v.RequestedBy, &v.ExpiresAt, &v.DecidedBy, &v.DecidedAt, &v.Comment, &v.Answer, &v.CreatedAt, &merge); err != nil {
 		return v, err
 	}
-	v.AgentName, v.PayloadHash = &name, hex.EncodeToString(hash)
+	v.AgentName, v.PayloadHash, v.MergePolicy = &name, hex.EncodeToString(hash), &merge
 	return v, json.Unmarshal(payload, &v.Payload)
 }
 

@@ -68,7 +68,14 @@ type snapshot struct {
 	Repositories []struct {
 		FullName string `json:"fullName"`
 	} `json:"repositories"`
-	Issue issueInput `json:"issue"`
+	Issue       issueInput    `json:"issue"`
+	MergePolicy string        `json:"mergePolicy"`
+	Approvals   []runApproval `json:"approvals"`
+}
+
+type runApproval struct {
+	Kind  string `json:"kind"`
+	State string `json:"state"`
 }
 
 type heartbeat struct {
@@ -83,6 +90,7 @@ type heartbeat struct {
 type pullRequest struct {
 	URL    string `json:"url"`
 	Number int    `json:"number"`
+	nodeID string // GitHub's GraphQL id, for auto-merge (ADR 0080)
 }
 
 type artifact struct {

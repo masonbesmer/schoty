@@ -82,6 +82,12 @@ private struct ApprovalRow: View {
                     ForEach(Array(plan.steps.enumerated()), id: \.offset) { index, step in
                         Text(verbatim: "\(index + 1). \(step)").font(.subheadline)
                     }
+                    if approval.mergePolicy == .auto {
+                        Label("This agent's pull requests merge automatically once checks and branch protection allow: approving may let its code land without anyone reading the diff.",
+                              systemImage: "arrow.triangle.merge")
+                            .font(.caption).foregroundStyle(.readableRed)
+                            .accessibilityIdentifier("approvalAutoMerge-\(approval.id)")
+                    }
                 } else {
                     Text(verbatim: approval.summary).font(.headline)
                 }

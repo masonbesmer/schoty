@@ -89,6 +89,8 @@ type execution struct {
 	allowed   []string   // the approved grants within the ceiling
 	perms     *permissions
 	stage     string // the running stage
+
+	planApproved bool // a person approved the plan under this claim
 }
 
 func (a *agent) execute(parent context.Context, r runSummary, l leaseInfo) {
@@ -426,7 +428,23 @@ func (x *execution) awaitPlan(ctx context.Context, st stageDef, key string) erro
 	x.plan, in["payload"] = redacted, payload
 	x.log.Printf("run %s: waiting for approval of the plan for stage %s", x.run.ID, st.ID)
 	_, err := x.awaitDecision(ctx, in, "the plan")
+	x.planApproved = err == nil
 	return err
+}
+
+// wantsAutoMerge reports whether the run's pull request should merge on its own (ADR 0080):
+// the repository's autoMerge, a person's approval of the plan under this claim, and the
+// profile's mergePolicy auto, read again now so an admin's switch back to manual applies.
+func (x *execution) wantsAutoMerge(ctx context.Context, repo *RepoConfig) bool {
+	if repo.AutoMerge == nil || !x.planApproved {
+		return false
+	}
+	snap, err := x.api.pipeline(ctx, x.run.ID)
+	if err != nil {
+		x.lost(err)
+		return false
+	}
+	return snap.MergePolicy == "auto" && slices.ContainsFunc(snap.Approvals, func(a runApproval) bool { return a.Kind == "plan" && a.State == "approved" })
 }
 
 // prepareAutonomy builds the allow list from the approved grants within the ceiling and,
@@ -660,10 +678,24 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 		return nil, err
 	}
 	if x.pr == nil {
-		body := fmt.Sprintf("Opened by the Schoty agent %q for issue %s: %s/?org=%s&issue=%s\n\nRun %s. The agent never merges: merging needs a person's review under the repository's branch protection.",
-			x.run.AgentName, key, x.cfg.Server, url.QueryEscape(x.cfg.OrgID), url.QueryEscape(key), x.run.ID)
+		auto := x.wantsAutoMerge(ctx, repo)
+		gate := "The agent never merges: merging needs a person's review under the repository's branch protection."
+		if auto {
+			gate = "A person approved the agent's plan in Schoty (see the run), so this pull request is set to merge automatically once the repository's branch protection allows; the agent itself never merges."
+		}
+		body := fmt.Sprintf("Opened by the Schoty agent %q for issue %s: %s/?org=%s&issue=%s\n\nRun %s. %s",
+			x.run.AgentName, key, x.cfg.Server, url.QueryEscape(x.cfg.OrgID), url.QueryEscape(key), x.run.ID, gate)
 		if x.pr, err = openPullRequest(ctx, x.cfg.http, repo, branch, base, truncate(key+": "+title, 250), body); err != nil {
 			return nil, err
+		}
+		if auto {
+			msg := fmt.Sprintf("Auto-merge (%s) enabled for pull request #%d; the provider merges it once branch protection allows.", repo.AutoMerge.Method, x.pr.Number)
+			if err := enableAutoMerge(ctx, x.cfg.http, repo, x.pr); err != nil {
+				msg = fmt.Sprintf("Auto-merge was not enabled for pull request #%d: %v. It waits for review.", x.pr.Number, err)
+			}
+			if err := x.event(ctx, event{Message: msg}); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return x.pr, nil

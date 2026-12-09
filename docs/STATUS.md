@@ -1933,3 +1933,21 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - `SCHOTY_FAKEGIT_PORT=18190 IOS_TEST_ARGS=-only-testing:SchotyUITests/V04UITests task test-ios-product`: 7 V04 UI tests passed (new `testApprovePlanAndDenyPermission`); the task then exited 201 at the editor round-trip check, as before (only the skipped editor tests write its files).
 - Not run: the full browser and iOS suites, `test-upgrade`, CI. No live Claude Code run, so the real CLI's handling of `--allowedTools` rules, `Edit(./…)` path rules and `--permission-prompt-tool` is unverified.
 - Next: ADR 0080 (opt-in auto-merge), then ADR 0079 (self-hosted environment, after a live check on the operator's environment).
+
+### AM — Opt-in auto-merge, ADR 0080 (2026-12-08, Claude Code)
+
+- Authorization: operator accepted ADRs 0077–0080 and asked to build them (2026-12-08); this entry covers ADR 0080.
+- Contract: `AgentMergePolicy` (`manual` | `auto`); `mergePolicy` on `AgentProfile` (required), `AgentProfileInput` and `AgentProfileUpdate` (optional), `AgentRunPipeline` (required) and `Approval` (optional); clients regenerated.
+- Migration: 00056 (`agent_profiles.merge_policy`, default `manual`, checked).
+- Server: admins set the policy (422 for an unknown value, 403 for non-admins); create and update audit it (`{"old","new"}` on update). The pipeline snapshot and approvals carry the profile's policy.
+- Adapter: repository `autoMerge: {method}` (`squash` or `merge`; `rebase` on GitHub only). After it opens the pull request, if the repository has `autoMerge`, a plan was approved under this claim and a fresh snapshot still says `auto` with an approved plan approval, it enables the provider's auto-merge (GitHub GraphQL `enablePullRequestAutoMerge` by node id, GHE `/api/graphql`; GitLab `PUT …/merge` with `merge_when_pipeline_succeeds`) and posts a run-level event. A refusal is an event; the run still succeeds. The pull request body says it will merge automatically and points to the run.
+- Web: Agent profiles has a Merge column and a Pull requests setting; a plan approval on an auto profile shows a warning that code may land without anyone reading the diff. iOS: the same warning on the plan approval (profiles stay web-only).
+- Docs: ADR 0080 amended to match (approver shown on the run, not copied to the provider; GitLab methods; run-level event; turning off at the provider), docs/08 note, INSTALL "Auto-merge" paragraph.
+- Commands (exit codes):
+  - `task lint`, `task test-unit`, `task test-contract`: 0; `task check-generated`: 0 after staging.
+  - `task test-integration`: 0 (`TestAgentPlanApproval` covers default, validation, admin-only change, audit, snapshot and approval).
+  - `task test-agent`: 0 (new `TestAutoMergeAfterApprovedPlan`: enabled, refused, manual profile; unit `TestEnableAutoMerge`: GHE GraphQL path, refusal, GitLab body).
+  - `SCHOTY_FAKEGIT_PORT=18190 PLAYWRIGHT_ARGS="e2e/auth.spec.ts e2e/v04.spec.ts" task test-e2e`: 0, 29 passed (auto-merge warning on the plan approval).
+  - `SCHOTY_FAKEGIT_PORT=18190 IOS_TEST_ARGS=-only-testing:SchotyUITests/V04UITests task test-ios-product`: 7 V04 UI tests passed (plan test on an auto profile checks the warning); exit 201 at the editor round-trip check, as before.
+- Not run: the full browser and iOS suites, `test-upgrade`, CI; no live GitHub or GitLab auto-merge (fake provider APIs only).
+- Next: ADR 0079 (self-hosted environment), after a live check on the operator's Team environment, which needs the operator's go-ahead.

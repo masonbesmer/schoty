@@ -8490,7 +8490,7 @@ components:
     AgentProfile:
       type: object
       required: [id, serviceIdentityId, serviceIdentityName, serviceIdentityActive, displayName, avatarColor, capabilities, harness, repositoryIds,
-        concurrency, startApproval, enabled, createdAt, updatedAt, version]
+        concurrency, startApproval, mergePolicy, enabled, createdAt, updatedAt, version]
       properties:
         id: { type: string, format: uuid }
         serviceIdentityId: { type: string, format: uuid, description: The service identity (user) the agent acts as. }
@@ -8503,6 +8503,7 @@ components:
         repositoryIds: { type: array, items: { type: string, format: uuid }, description: Git repositories (mappings of this organization) the agent may use. }
         concurrency: { type: integer, format: int32, description: Runs the agent may hold at once. }
         startApproval: { type: boolean, description: Runs wait for a person to approve the start. }
+        mergePolicy: { $ref: "#/components/schemas/AgentMergePolicy" }
         enabled: { type: boolean }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -8524,6 +8525,7 @@ components:
         repositoryIds: { type: array, maxItems: 50, items: { type: string, format: uuid } }
         concurrency: { type: integer, format: int32, minimum: 1, maximum: 10, default: 1 }
         startApproval: { type: boolean, default: true }
+        mergePolicy: { $ref: "#/components/schemas/AgentMergePolicy" }
         enabled: { type: boolean, default: true }
     AgentProfileUpdate:
       type: object
@@ -8535,7 +8537,15 @@ components:
         repositoryIds: { type: array, maxItems: 50, items: { type: string, format: uuid } }
         concurrency: { type: integer, format: int32, minimum: 1, maximum: 10 }
         startApproval: { type: boolean }
+        mergePolicy: { $ref: "#/components/schemas/AgentMergePolicy" }
         enabled: { type: boolean }
+    AgentMergePolicy:
+      type: string
+      enum: [manual, auto]
+      description: >-
+        ADR 0080. auto lets the adapter ask the Git provider to merge the agent's pull request on its own once
+        branch protection allows, for runs in which a person approved a plan, when the adapter's repository
+        configuration also enables it. Default manual.
     PipelineDefinition:
       type: object
       required: [schemaVersion, stages]
@@ -8742,9 +8752,10 @@ components:
         hasMore: { type: boolean }
     AgentRunPipeline:
       type: object
-      required: [runId, state, pipelineVersion, definition, stages, approvals, repositories, issue, currency]
+      required: [runId, state, pipelineVersion, definition, stages, approvals, repositories, issue, currency, mergePolicy]
       properties:
         runId: { type: string, format: uuid }
+        mergePolicy: { $ref: "#/components/schemas/AgentMergePolicy" }
         currency: { type: string, pattern: "^[A-Z]{3}$", description: The run's budget currency; report costMinor in it. }
         state: { $ref: "#/components/schemas/AgentRunState" }
         pipelineVersion: { type: integer, format: int32 }
@@ -8882,6 +8893,7 @@ components:
       required: [id, runId, projectId, issueId, issueKey, kind, summary, payload, payloadHash, state, requestedBy, expiresAt, createdAt]
       properties:
         id: { type: string, format: uuid }
+        mergePolicy: { $ref: "#/components/schemas/AgentMergePolicy" }
         runId: { type: string, format: uuid }
         projectId: { type: string, format: uuid }
         issueId: { type: string, format: uuid }

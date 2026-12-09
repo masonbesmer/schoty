@@ -25,7 +25,7 @@ final class V04UITests: XCTestCase {
         let token: String
     }
 
-    @MainActor private func queueRun(_ tag: Substring, stages: [[String: Any]]? = nil) async throws -> Fixture {
+    @MainActor private func queueRun(_ tag: Substring, stages: [[String: Any]]? = nil, mergePolicy: String = "manual") async throws -> Fixture {
         let server = try XCTUnwrap(self.server)
         let org = try await server.organization()
         let project = try await server.project(org, key: "START")
@@ -41,7 +41,7 @@ final class V04UITests: XCTestCase {
                                                     ["name": "agent", "scopes": ["agent"]])
         XCTAssertEqual(issued, 201)
         let (profile, profiled) = try await server.send("POST", "orgs/\(org)/agent-profiles", [
-            "serviceIdentityId": identityID, "displayName": "Coder \(tag)", "avatarColor": "#336699", "capabilities": ["coding"],
+            "serviceIdentityId": identityID, "displayName": "Coder \(tag)", "avatarColor": "#336699", "capabilities": ["coding"], "mergePolicy": mergePolicy,
         ])
         XCTAssertEqual(profiled, 201, "\(profile)")
         let stage: [String: Any] = [
@@ -196,7 +196,7 @@ final class V04UITests: XCTestCase {
             ["id": id, "name": id, "capability": "coding", "needs": needs, "timeoutSeconds": 600, "approval": approval,
              "retries": 0, "inputs": [], "outputs": [], "workspace": "none", "plan": plan]
         }
-        let f = try await queueRun(UUID().uuidString.prefix(6), stages: [none("plan", [], false, true), none("act", ["plan"], true, false)])
+        let f = try await queueRun(UUID().uuidString.prefix(6), stages: [none("plan", [], false, true), none("act", ["plan"], true, false)], mergePolicy: "auto")
         let proof = try await claim(f)
         for (seq, state) in [(1, "running"), (2, "succeeded")] {
             let (_, status) = try await agent(f, "events", proof.merging(["seq": seq, "stageId": "plan", "stageState": state]) { a, _ in a })
@@ -217,6 +217,7 @@ final class V04UITests: XCTestCase {
         XCTAssertEqual(element("approvalPlan-\(plan)", in: app).label, "Label stale issues")
         XCTAssertFalse(element("approvalGrant-\(plan)-0", in: app).label.contains("Broad"))
         XCTAssertTrue(element("approvalGrant-\(plan)-1", in: app).label.contains("Broad"))
+        XCTAssertTrue(element("approvalAutoMerge-\(plan)", in: app).label.contains("merge automatically"), "auto-merge profile warned")
         let approve = element("approve-\(plan)", in: app)
         approve.tap()
         XCTAssertTrue(approve.waitForNonExistence(timeout: 15), "plan still listed")

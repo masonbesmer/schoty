@@ -67,6 +67,11 @@ type Autonomy struct {
 	OutOfPlan string   `json:"outOfPlan,omitempty"`
 }
 
+// AutoMerge is the merge method the provider uses: squash, merge or rebase (GitHub only).
+type AutoMerge struct {
+	Method string `json:"method"`
+}
+
 // RepoConfig maps a Schoty repository (fullName from the run's pipeline snapshot: one the
 // profile may use in the issue's project) to a local clone.
 type RepoConfig struct {
@@ -77,6 +82,9 @@ type RepoConfig struct {
 	APIBase      string `json:"apiBase,omitempty"`
 	ProviderRepo string `json:"providerRepo,omitempty"`
 	TokenFile    string `json:"tokenFile"`
+	// AutoMerge, with the agent profile's mergePolicy auto, requests the provider's
+	// auto-merge for pull requests of runs with an approved plan (ADR 0080).
+	AutoMerge *AutoMerge `json:"autoMerge,omitempty"`
 
 	token       string
 	gitDir      string // Path/.git, a directory
@@ -211,6 +219,9 @@ func loadConfig(path string) (*Config, error) {
 			bad(field+".provider", errors.New("github or gitlab"))
 		}
 		r.APIBase = strings.TrimSuffix(r.APIBase, "/")
+		if m := r.AutoMerge; m != nil && m.Method != "squash" && m.Method != "merge" && (m.Method != "rebase" || r.Provider != "github") {
+			bad(field+".autoMerge.method", errors.New("squash or merge (or rebase on GitHub)"))
+		}
 		if err := checkURL(r.APIBase); err != nil {
 			bad(field+".apiBase", err)
 		}

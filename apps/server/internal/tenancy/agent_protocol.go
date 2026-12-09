@@ -770,6 +770,9 @@ func (s *Service) AgentRunPipeline(ctx context.Context, actor, org, id uuid.UUID
 		if err := json.Unmarshal(def, &out.Definition); err != nil {
 			return err
 		}
+		if err := q.tx.QueryRow(ctx, `SELECT merge_policy FROM agent_profiles WHERE org_id = $1 AND id = $2`, org, r.ProfileID).Scan(&out.MergePolicy); err != nil {
+			return err
+		}
 		out.RunId, out.State, out.PipelineVersion, out.Currency = id, api.AgentRunState(r.State), r.PipelineVersion, r.Currency
 		return nil
 	})

@@ -12335,6 +12335,8 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/AgentProfile/startApproval`.
             public var startApproval: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/AgentProfile/mergePolicy`.
+            public var mergePolicy: Components.Schemas.AgentMergePolicy
             /// - Remark: Generated from `#/components/schemas/AgentProfile/enabled`.
             public var enabled: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/AgentProfile/createdAt`.
@@ -12357,6 +12359,7 @@ extension Components {
             ///   - repositoryIds: Git repositories (mappings of this organization) the agent may use.
             ///   - concurrency: Runs the agent may hold at once.
             ///   - startApproval: Runs wait for a person to approve the start.
+            ///   - mergePolicy:
             ///   - enabled:
             ///   - createdAt:
             ///   - updatedAt:
@@ -12373,6 +12376,7 @@ extension Components {
                 repositoryIds: [Swift.String],
                 concurrency: Swift.Int32,
                 startApproval: Swift.Bool,
+                mergePolicy: Components.Schemas.AgentMergePolicy,
                 enabled: Swift.Bool,
                 createdAt: Foundation.Date,
                 updatedAt: Foundation.Date,
@@ -12389,6 +12393,7 @@ extension Components {
                 self.repositoryIds = repositoryIds
                 self.concurrency = concurrency
                 self.startApproval = startApproval
+                self.mergePolicy = mergePolicy
                 self.enabled = enabled
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
@@ -12406,6 +12411,7 @@ extension Components {
                 case repositoryIds
                 case concurrency
                 case startApproval
+                case mergePolicy
                 case enabled
                 case createdAt
                 case updatedAt
@@ -12445,6 +12451,8 @@ extension Components {
             public var concurrency: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/AgentProfileInput/startApproval`.
             public var startApproval: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/AgentProfileInput/mergePolicy`.
+            public var mergePolicy: Components.Schemas.AgentMergePolicy?
             /// - Remark: Generated from `#/components/schemas/AgentProfileInput/enabled`.
             public var enabled: Swift.Bool?
             /// Creates a new `AgentProfileInput`.
@@ -12458,6 +12466,7 @@ extension Components {
             ///   - repositoryIds:
             ///   - concurrency:
             ///   - startApproval:
+            ///   - mergePolicy:
             ///   - enabled:
             public init(
                 serviceIdentityId: Swift.String,
@@ -12468,6 +12477,7 @@ extension Components {
                 repositoryIds: [Swift.String]? = nil,
                 concurrency: Swift.Int32? = nil,
                 startApproval: Swift.Bool? = nil,
+                mergePolicy: Components.Schemas.AgentMergePolicy? = nil,
                 enabled: Swift.Bool? = nil
             ) {
                 self.serviceIdentityId = serviceIdentityId
@@ -12478,6 +12488,7 @@ extension Components {
                 self.repositoryIds = repositoryIds
                 self.concurrency = concurrency
                 self.startApproval = startApproval
+                self.mergePolicy = mergePolicy
                 self.enabled = enabled
             }
             public enum CodingKeys: String, CodingKey {
@@ -12489,6 +12500,7 @@ extension Components {
                 case repositoryIds
                 case concurrency
                 case startApproval
+                case mergePolicy
                 case enabled
             }
         }
@@ -12508,6 +12520,8 @@ extension Components {
             public var concurrency: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/AgentProfileUpdate/startApproval`.
             public var startApproval: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/AgentProfileUpdate/mergePolicy`.
+            public var mergePolicy: Components.Schemas.AgentMergePolicy?
             /// - Remark: Generated from `#/components/schemas/AgentProfileUpdate/enabled`.
             public var enabled: Swift.Bool?
             /// Creates a new `AgentProfileUpdate`.
@@ -12520,6 +12534,7 @@ extension Components {
             ///   - repositoryIds:
             ///   - concurrency:
             ///   - startApproval:
+            ///   - mergePolicy:
             ///   - enabled:
             public init(
                 displayName: Swift.String? = nil,
@@ -12529,6 +12544,7 @@ extension Components {
                 repositoryIds: [Swift.String]? = nil,
                 concurrency: Swift.Int32? = nil,
                 startApproval: Swift.Bool? = nil,
+                mergePolicy: Components.Schemas.AgentMergePolicy? = nil,
                 enabled: Swift.Bool? = nil
             ) {
                 self.displayName = displayName
@@ -12538,6 +12554,7 @@ extension Components {
                 self.repositoryIds = repositoryIds
                 self.concurrency = concurrency
                 self.startApproval = startApproval
+                self.mergePolicy = mergePolicy
                 self.enabled = enabled
             }
             public enum CodingKeys: String, CodingKey {
@@ -12548,8 +12565,16 @@ extension Components {
                 case repositoryIds
                 case concurrency
                 case startApproval
+                case mergePolicy
                 case enabled
             }
+        }
+        /// ADR 0080. auto lets the adapter ask the Git provider to merge the agent's pull request on its own once branch protection allows, for runs in which a person approved a plan, when the adapter's repository configuration also enables it. Default manual.
+        ///
+        /// - Remark: Generated from `#/components/schemas/AgentMergePolicy`.
+        @frozen public enum AgentMergePolicy: String, Codable, Hashable, Sendable, CaseIterable {
+            case manual = "manual"
+            case auto = "auto"
         }
         /// - Remark: Generated from `#/components/schemas/PipelineDefinition`.
         public struct PipelineDefinition: Codable, Hashable, Sendable {
@@ -13527,6 +13552,8 @@ extension Components {
         public struct AgentRunPipeline: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AgentRunPipeline/runId`.
             public var runId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AgentRunPipeline/mergePolicy`.
+            public var mergePolicy: Components.Schemas.AgentMergePolicy
             /// The run's budget currency; report costMinor in it.
             ///
             /// - Remark: Generated from `#/components/schemas/AgentRunPipeline/currency`.
@@ -13551,6 +13578,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - runId:
+            ///   - mergePolicy:
             ///   - currency: The run's budget currency; report costMinor in it.
             ///   - state:
             ///   - pipelineVersion:
@@ -13561,6 +13589,7 @@ extension Components {
             ///   - issue:
             public init(
                 runId: Swift.String,
+                mergePolicy: Components.Schemas.AgentMergePolicy,
                 currency: Swift.String,
                 state: Components.Schemas.AgentRunState,
                 pipelineVersion: Swift.Int32,
@@ -13571,6 +13600,7 @@ extension Components {
                 issue: Components.Schemas.AgentIssueInput
             ) {
                 self.runId = runId
+                self.mergePolicy = mergePolicy
                 self.currency = currency
                 self.state = state
                 self.pipelineVersion = pipelineVersion
@@ -13582,6 +13612,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case runId
+                case mergePolicy
                 case currency
                 case state
                 case pipelineVersion
@@ -14188,6 +14219,8 @@ extension Components {
         public struct Approval: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Approval/id`.
             public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Approval/mergePolicy`.
+            public var mergePolicy: Components.Schemas.AgentMergePolicy?
             /// - Remark: Generated from `#/components/schemas/Approval/runId`.
             public var runId: Swift.String
             /// - Remark: Generated from `#/components/schemas/Approval/projectId`.
@@ -14268,6 +14301,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - id:
+            ///   - mergePolicy:
             ///   - runId:
             ///   - projectId:
             ///   - issueId:
@@ -14288,6 +14322,7 @@ extension Components {
             ///   - createdAt:
             public init(
                 id: Swift.String,
+                mergePolicy: Components.Schemas.AgentMergePolicy? = nil,
                 runId: Swift.String,
                 projectId: Swift.String,
                 issueId: Swift.String,
@@ -14308,6 +14343,7 @@ extension Components {
                 createdAt: Foundation.Date
             ) {
                 self.id = id
+                self.mergePolicy = mergePolicy
                 self.runId = runId
                 self.projectId = projectId
                 self.issueId = issueId
@@ -14329,6 +14365,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case id
+                case mergePolicy
                 case runId
                 case projectId
                 case issueId

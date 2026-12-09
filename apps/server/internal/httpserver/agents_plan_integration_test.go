@@ -22,6 +22,18 @@ func TestAgentPlanApproval(t *testing.T) {
 	botID, bot := agentToken(t, owner, org, "Triager", []string{"agent"}, ops, eng)
 	profile, _ := issueRequest(t, owner, 201, "POST", org+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Triager",
 		"avatarColor": "#336699", "capabilities": []string{"ops"}, "startApproval": false}, "", "")
+	// ADR 0080: manual by default; an admin opts in to auto-merge, audited with old and new.
+	if profile["mergePolicy"] != "manual" {
+		t.Fatalf("default merge policy: %v", profile)
+	}
+	issueRequest(t, owner, 422, "PATCH", org+"/agent-profiles/"+profile["id"].(string), fieldObject{"mergePolicy": "always"}, fmt.Sprintf(`"%v"`, profile["version"]), "")
+	issueRequest(t, dev, 403, "PATCH", org+"/agent-profiles/"+profile["id"].(string), fieldObject{"mergePolicy": "auto"}, fmt.Sprintf(`"%v"`, profile["version"]), "")
+	if p, _ := issueRequest(t, owner, 200, "PATCH", org+"/agent-profiles/"+profile["id"].(string), fieldObject{"mergePolicy": "auto"}, fmt.Sprintf(`"%v"`, profile["version"]), ""); p["mergePolicy"] != "auto" {
+		t.Fatalf("auto-merge profile: %v", p)
+	}
+	if count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'agent_profile.updated' AND details->'mergePolicy'->>'old' = 'manual' AND details->'mergePolicy'->>'new' = 'auto'`) != 1 {
+		t.Fatal("merge policy change audited")
+	}
 
 	none := func(s map[string]any) map[string]any { s["workspace"] = "none"; return s }
 	planStage := none(stage("plan", "ops", nil, false, nil, nil))
@@ -49,6 +61,9 @@ func TestAgentPlanApproval(t *testing.T) {
 		return l.with(fieldObject{"kind": kind, "stageId": stageID, "summary": "Approve the plan", "payload": payload})
 	}
 
+	if snap, _ := issueRequest(t, bot, 200, "GET", runPath+"/pipeline", nil, "", ""); snap["mergePolicy"] != "auto" {
+		t.Fatalf("snapshot merge policy: %v", snap["mergePolicy"])
+	}
 	issueRequest(t, bot, 200, "POST", runPath+"/events", l.with(fieldObject{"seq": 1, "stageId": "plan", "stageState": "running"}), "", "")
 	if out, _ := issueRequest(t, bot, 409, "POST", asks, ask("plan", "act", plan), "", ""); out["code"] != "plan_not_ready" {
 		t.Fatalf("plan before the plan stage succeeded: %v", out)
@@ -63,7 +78,7 @@ func TestAgentPlanApproval(t *testing.T) {
 		t.Fatalf("act before the plan approval: %v", out)
 	}
 	asked, _ := issueRequest(t, bot, 201, "POST", asks, ask("plan", "act", plan), "", "")
-	if asked["kind"] != "plan" || asked["payload"].(map[string]any)["summary"] != "Label stale issues" {
+	if asked["kind"] != "plan" || asked["payload"].(map[string]any)["summary"] != "Label stale issues" || asked["mergePolicy"] != "auto" {
 		t.Fatalf("plan approval: %v", asked)
 	}
 	if out, _ := issueRequest(t, bot, 409, "POST", runPath+"/run-token", l.with(fieldObject{}), "", ""); out["code"] != "plan_not_approved" {

@@ -387,3 +387,37 @@ func TestTakePlan(t *testing.T) {
 		t.Fatalf("unknown field: %v", err)
 	}
 }
+
+func TestEnableAutoMerge(t *testing.T) {
+	var got []string
+	var refuse bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = append(got, r.Method+" "+r.URL.EscapedPath()+" "+string(body))
+		if refuse {
+			_, _ = io.WriteString(w, `{"errors":[{"message":"auto-merge is not allowed for this repository"}]}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	defer srv.Close()
+	gh := &RepoConfig{Provider: "github", APIBase: srv.URL + "/api/v3", ProviderRepo: "acme/w", AutoMerge: &AutoMerge{Method: "rebase"}, token: "t"}
+	if err := enableAutoMerge(t.Context(), srv.Client(), gh, &pullRequest{Number: 3, nodeID: "PR_3"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(got[0], "POST /api/graphql ") || !strings.Contains(got[0], `"variables":{"id":"PR_3","method":"REBASE"}`) {
+		t.Fatalf("GitHub Enterprise request: %s", got[0])
+	}
+	refuse = true
+	if err := enableAutoMerge(t.Context(), srv.Client(), gh, &pullRequest{Number: 3, nodeID: "PR_3"}); err == nil || !strings.Contains(err.Error(), "not allowed") {
+		t.Fatalf("refusal: %v", err)
+	}
+	refuse = false
+	gl := &RepoConfig{Provider: "gitlab", APIBase: srv.URL + "/api/v4", ProviderRepo: "acme/w", AutoMerge: &AutoMerge{Method: "squash"}, token: "t"}
+	if err := enableAutoMerge(t.Context(), srv.Client(), gl, &pullRequest{Number: 9}); err != nil {
+		t.Fatal(err)
+	}
+	if got[2] != `PUT /api/v4/projects/acme%2Fw/merge_requests/9/merge {"merge_when_pipeline_succeeds":true,"squash":true}` {
+		t.Fatalf("GitLab request: %s", got[2])
+	}
+}
