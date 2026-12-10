@@ -1103,6 +1103,14 @@ type TotpFactor struct {
 	LastUsedStep int64
 }
 
+type UpgradeNotice struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	Key         string
+	CreatedAt   time.Time
+	DismissedAt *time.Time
+}
+
 type User struct {
 	ID              uuid.UUID
 	Email           string

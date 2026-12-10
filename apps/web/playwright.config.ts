@@ -32,7 +32,8 @@ export default defineConfig({
     { name: "v07", testMatch: "v07.spec.ts", dependencies: ["v06"] },
     { name: "v08", testMatch: "v08.spec.ts", dependencies: ["v07"] },
     { name: "v12", testMatch: "v12.spec.ts", dependencies: ["v08"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["v12"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["v12"] },
+    { name: "v20", testMatch: "v20.spec.ts", dependencies: ["v12"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["v20"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["v20"] },
   ],
 });

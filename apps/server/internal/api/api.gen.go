@@ -6372,6 +6372,20 @@ type TotpStatus struct {
 	Enabled bool `json:"enabled"`
 }
 
+// UpgradeNotice defines model for UpgradeNotice.
+type UpgradeNotice struct {
+	CreatedAt time.Time          `json:"createdAt"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Key What changed, e.g. workspaces-2.0. Later releases add keys.
+	Key string `json:"key"`
+}
+
+// UpgradeNoticeList defines model for UpgradeNoticeList.
+type UpgradeNoticeList struct {
+	Items []UpgradeNotice `json:"items"`
+}
+
 // UserPreferences defines model for UserPreferences.
 type UserPreferences struct {
 	// Accent Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
@@ -8241,6 +8255,12 @@ type ServerInterface interface {
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
 
+	// (GET /me/notices)
+	ListMyNotices(w http.ResponseWriter, r *http.Request)
+
+	// (POST /me/notices/{notice}/dismiss)
+	DismissMyNotice(w http.ResponseWriter, r *http.Request, notice openapi_types.UUID)
+
 	// (GET /me/passkeys)
 	ListMyPasskeys(w http.ResponseWriter, r *http.Request)
 
@@ -9230,6 +9250,16 @@ func (_ Unimplemented) RedeemInvite(w http.ResponseWriter, r *http.Request) {
 
 // (GET /me)
 func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /me/notices)
+func (_ Unimplemented) ListMyNotices(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /me/notices/{notice}/dismiss)
+func (_ Unimplemented) DismissMyNotice(w http.ResponseWriter, r *http.Request, notice openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -11507,6 +11537,46 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyNotices operation middleware
+func (siw *ServerInterfaceWrapper) ListMyNotices(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyNotices(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DismissMyNotice operation middleware
+func (siw *ServerInterfaceWrapper) DismissMyNotice(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "notice" -------------
+	var notice openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "notice", chi.URLParam(r, "notice"), &notice, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "notice", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DismissMyNotice(w, r, notice)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24404,6 +24474,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Patch(options.BaseURL+"/me/preferences", wrapper.UpdateMyPreferences)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/notices", wrapper.ListMyNotices)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/me/notices/{notice}/dismiss", wrapper.DismissMyNotice)
+	})
+	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/me/password", wrapper.ChangeMyPassword)
 	})
 	r.Group(func(r chi.Router) {
@@ -26640,6 +26716,77 @@ type GetMedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetMedefaultApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyNoticesRequestObject struct {
+}
+
+type ListMyNoticesResponseObject interface {
+	VisitListMyNoticesResponse(w http.ResponseWriter) error
+}
+
+type ListMyNotices200JSONResponse UpgradeNoticeList
+
+func (response ListMyNotices200JSONResponse) VisitListMyNoticesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyNoticesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListMyNoticesdefaultApplicationProblemPlusJSONResponse) VisitListMyNoticesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissMyNoticeRequestObject struct {
+	Notice openapi_types.UUID `json:"notice"`
+}
+
+type DismissMyNoticeResponseObject interface {
+	VisitDismissMyNoticeResponse(w http.ResponseWriter) error
+}
+
+type DismissMyNotice204Response struct {
+}
+
+func (response DismissMyNotice204Response) VisitDismissMyNoticeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DismissMyNoticedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DismissMyNoticedefaultApplicationProblemPlusJSONResponse) VisitDismissMyNoticeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -39537,6 +39684,12 @@ type StrictServerInterface interface {
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
 
+	// (GET /me/notices)
+	ListMyNotices(ctx context.Context, request ListMyNoticesRequestObject) (ListMyNoticesResponseObject, error)
+
+	// (POST /me/notices/{notice}/dismiss)
+	DismissMyNotice(ctx context.Context, request DismissMyNoticeRequestObject) (DismissMyNoticeResponseObject, error)
+
 	// (GET /me/passkeys)
 	ListMyPasskeys(ctx context.Context, request ListMyPasskeysRequestObject) (ListMyPasskeysResponseObject, error)
 
@@ -41349,6 +41502,56 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyNotices operation middleware
+func (sh *strictHandler) ListMyNotices(w http.ResponseWriter, r *http.Request) {
+	var request ListMyNoticesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyNotices(ctx, request.(ListMyNoticesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyNotices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyNoticesResponseObject); ok {
+		if err := validResponse.VisitListMyNoticesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DismissMyNotice operation middleware
+func (sh *strictHandler) DismissMyNotice(w http.ResponseWriter, r *http.Request, notice openapi_types.UUID) {
+	var request DismissMyNoticeRequestObject
+
+	request.Notice = notice
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DismissMyNotice(ctx, request.(DismissMyNoticeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DismissMyNotice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DismissMyNoticeResponseObject); ok {
+		if err := validResponse.VisitDismissMyNoticeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

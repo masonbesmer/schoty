@@ -187,6 +187,33 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/UserPreferences" }
         default: { $ref: "#/components/responses/Problem" }
+  /me/notices:
+    get:
+      operationId: listMyNotices
+      tags: [auth]
+      description: >-
+        Upgrade notices for the signed-in account that are not dismissed and not older than 30 days (ADR 0083).
+        Clients show the keys they know. Sessions only.
+      responses:
+        "200":
+          description: Notices, oldest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UpgradeNoticeList" }
+        default: { $ref: "#/components/responses/Problem" }
+  /me/notices/{notice}/dismiss:
+    post:
+      operationId: dismissMyNotice
+      tags: [auth]
+      description: Hides one of the caller's notices for good. Another person's notice is not found. Sessions only.
+      parameters:
+        - name: notice
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: Notice dismissed. }
+        default: { $ref: "#/components/responses/Problem" }
   /me/password:
     put:
       operationId: changeMyPassword
@@ -6584,6 +6611,20 @@ components:
       type: object
       properties:
         accent: { $ref: "#/components/schemas/Accent" }
+    UpgradeNotice:
+      type: object
+      required: [id, key, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, description: "What changed, e.g. workspaces-2.0. Later releases add keys." }
+        createdAt: { type: string, format: date-time }
+    UpgradeNoticeList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/UpgradeNotice" }
     AssignableUser:
       type: object
       required: [id, displayName]

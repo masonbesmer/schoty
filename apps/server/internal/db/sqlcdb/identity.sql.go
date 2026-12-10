@@ -308,6 +308,23 @@ func (q *Queries) DeleteUserPasswordResets(ctx context.Context, userID uuid.UUID
 	return err
 }
 
+const dismissUpgradeNotice = `-- name: DismissUpgradeNotice :execrows
+UPDATE upgrade_notices SET dismissed_at = coalesce(dismissed_at, now()) WHERE id = $1 AND user_id = $2
+`
+
+type DismissUpgradeNoticeParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) DismissUpgradeNotice(ctx context.Context, arg DismissUpgradeNoticeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, dismissUpgradeNotice, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const extendNativeSession = `-- name: ExtendNativeSession :exec
 UPDATE sessions SET last_seen_at = now(), idle_expires_at = LEAST($1::timestamptz, absolute_expires_at) WHERE id = $2
 `
@@ -976,6 +993,38 @@ func (q *Queries) ListPasskeys(ctx context.Context, userID uuid.UUID) ([]Passkey
 			&i.CreatedAt,
 			&i.LastUsedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUpgradeNotices = `-- name: ListUpgradeNotices :many
+SELECT id, key, created_at FROM upgrade_notices
+WHERE user_id = $1 AND dismissed_at IS NULL AND created_at > now() - interval '30 days'
+ORDER BY created_at, id
+`
+
+type ListUpgradeNoticesRow struct {
+	ID        uuid.UUID
+	Key       string
+	CreatedAt time.Time
+}
+
+func (q *Queries) ListUpgradeNotices(ctx context.Context, userID uuid.UUID) ([]ListUpgradeNoticesRow, error) {
+	rows, err := q.db.Query(ctx, listUpgradeNotices, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUpgradeNoticesRow
+	for rows.Next() {
+		var i ListUpgradeNoticesRow
+		if err := rows.Scan(&i.ID, &i.Key, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

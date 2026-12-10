@@ -173,6 +173,40 @@ export interface paths {
         patch: operations["updateMyPreferences"];
         trace?: never;
     };
+    "/me/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Upgrade notices for the signed-in account that are not dismissed and not older than 30 days (ADR 0083). Clients show the keys they know. Sessions only. */
+        get: operations["listMyNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notices/{notice}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Hides one of the caller's notices for good. Another person's notice is not found. Sessions only. */
+        post: operations["dismissMyNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/password": {
         parameters: {
             query?: never;
@@ -5073,6 +5107,17 @@ export interface components {
         UserPreferencesPatch: {
             accent?: components["schemas"]["Accent"];
         };
+        UpgradeNotice: {
+            /** Format: uuid */
+            id: string;
+            /** @description What changed, e.g. workspaces-2.0. Later releases add keys. */
+            key: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        UpgradeNoticeList: {
+            items: components["schemas"]["UpgradeNotice"][];
+        };
         AssignableUser: {
             /** Format: uuid */
             id: string;
@@ -7904,6 +7949,48 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UserPreferences"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listMyNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notices, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeNoticeList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    dismissMyNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notice: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notice dismissed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

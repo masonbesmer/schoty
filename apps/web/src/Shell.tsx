@@ -331,6 +331,36 @@ function Shortcuts({ workspace, navOpen, collapsed, palette, closePalette, setTh
   </>;
 }
 
+/**
+ * The 2.0 upgrade notice (ADR 0083), above the content until the person dismisses it or the server stops
+ * listing it after 30 days.
+ */
+function UpgradeNotice({ user, workspace }: { user: string; workspace: string | undefined }) {
+  const notices = useQuery({
+    queryKey: ["schoty", user, "notices"],
+    queryFn: async ({ signal }) => data(await api.GET("/me/notices", { signal })).items,
+  });
+  const action = useAction();
+  const notice = notices.data?.find((item) => item.key === "workspaces-2.0");
+  if (!notice) return null;
+  const settings = workspace && { workspace, settings: "projects" } as const;
+  return <section className="notice upgrade-notice" aria-labelledby="upgrade-notice-title">
+    <h2 id="upgrade-notice-title">Schoty 2.0</h2>
+    <ul>
+      <li>Organizations are now workspaces.</li>
+      <li>Teams are gone. Team access became direct project grants{settings ? <>, shown in <a href={href(settings)}
+        onClick={(event) => { event.preventDefault(); navigate(settings); }}>Settings → Projects</a></> : ""}.</li>
+      <li>API clients, plugins and agent adapters must move to <code>/api/v2</code>. Plugins must be enabled again after review.</li>
+    </ul>
+    <p><a href="https://github.com/masonbesmer/schoty/releases/tag/v2.0.0">Schoty 2.0 release notes</a></p>
+    <Alert>{action.error}</Alert>
+    <div><button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+      check(await api.POST("/me/notices/{notice}/dismiss", { params: { path: { notice: notice.id } } }));
+      await notices.refetch();
+    })}>Dismiss</button></div>
+  </section>;
+}
+
 export function Shell({ user }: { user: Me }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } }));
   // A query, so workspace and access events refresh the caller's role and two-factor state (realtime.tsx).
@@ -389,6 +419,7 @@ export function Shell({ user }: { user: Me }) {
       </nav>
     </header>
     <Alert>{action.error}</Alert>
+    <UpgradeNotice user={user.id} workspace={workspace?.id} />
     <div className="workspace-layout" style={{ "--sidebar": collapsed ? "var(--rail-collapsed)" : `${sidebar}px` } as CSSProperties}>
       {workspace && refused ? <TwoFactorRequired user={user.id} workspace={workspace} recheck={() => workspaceList.refetch()} /> : workspace ? <ShellContents key={`${user.id}:${workspace.id}`} user={user} workspace={workspace}
         layout={{ navOpen, collapsed, palette, closePalette: () => { setPalette(false); }, setTheme, sidebar: Number(sidebar), setSidebar: (next) => { setSidebar(String(next)); } }} /> :

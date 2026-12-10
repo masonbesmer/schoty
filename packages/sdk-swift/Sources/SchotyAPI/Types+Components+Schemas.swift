@@ -3672,6 +3672,52 @@ extension Components {
                 case accent
             }
         }
+        /// - Remark: Generated from `#/components/schemas/UpgradeNotice`.
+        public struct UpgradeNotice: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpgradeNotice/id`.
+            public var id: Swift.String
+            /// What changed, e.g. workspaces-2.0. Later releases add keys.
+            ///
+            /// - Remark: Generated from `#/components/schemas/UpgradeNotice/key`.
+            public var key: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UpgradeNotice/createdAt`.
+            public var createdAt: Foundation.Date
+            /// Creates a new `UpgradeNotice`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - key: What changed, e.g. workspaces-2.0. Later releases add keys.
+            ///   - createdAt:
+            public init(
+                id: Swift.String,
+                key: Swift.String,
+                createdAt: Foundation.Date
+            ) {
+                self.id = id
+                self.key = key
+                self.createdAt = createdAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case key
+                case createdAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/UpgradeNoticeList`.
+        public struct UpgradeNoticeList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpgradeNoticeList/items`.
+            public var items: [Components.Schemas.UpgradeNotice]
+            /// Creates a new `UpgradeNoticeList`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.UpgradeNotice]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/AssignableUser`.
         public struct AssignableUser: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AssignableUser/id`.

@@ -102,6 +102,21 @@ final class APISession: Sendable {
         }
     }
 
+    /// Upgrade notices (ADR 0083) that are not dismissed and not older than 30 days.
+    func notices() async throws -> [UpgradeNotice] {
+        switch try await run({ try await $0.listMyNotices() }) {
+        case .ok(let response): return try response.body.json.items
+        case .default(let status, _): throw AccountError.response(status)
+        }
+    }
+
+    func dismissNotice(_ id: String) async throws {
+        switch try await run({ try await $0.dismissMyNotice(path: .init(notice: id)) }) {
+        case .noContent: return
+        case .default(let status, _): throw AccountError.response(status)
+        }
+    }
+
     private func pages<T>(_ fetch: (String?) async throws -> ([T], String?)) async throws -> [T] {
         var items: [T] = []
         var cursor: String?
