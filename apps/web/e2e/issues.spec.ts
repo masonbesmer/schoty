@@ -23,6 +23,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
 
   // Quick create in the project list.
   await page.getByRole("link", { name: "START Starter" }).click();
+  await page.getByRole("link", { name: "Issues", exact: true }).click();
   await page.getByLabel("Quick add to START").fill("Journey card");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   const row = page.getByRole("row", { name: /Journey card/u });
@@ -93,6 +94,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await page.getByRole("dialog", { name: `Move to trash: ${key}` }).getByRole("button", { name: "Move to trash" }).click();
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toHaveCount(0);
   await page.getByRole("link", { name: "START Starter" }).click();
+  await page.getByRole("link", { name: "Issues", exact: true }).click();
   await expect(page.getByRole("row", { name: /Journey card edited/u })).toHaveCount(0);
   await page.getByRole("link", { name: "Trash" }).click();
   await page.getByRole("button", { name: `Restore ${key}` }).click();

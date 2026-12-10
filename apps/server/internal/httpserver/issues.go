@@ -19,7 +19,7 @@ func issueValue(row tenancy.Issue) (api.Issue, error) {
 	value := api.Issue{Id: row.ID, ProjectId: row.ProjectID, Key: row.Key, Number: row.Number, Title: row.Title,
 		Type: api.IssueType(row.TypeKey), Status: row.Status, Priority: api.Priority(row.Priority), Version: row.Version,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt, ParentId: row.ParentID, MilestoneId: row.MilestoneID,
-		AssigneeIds: row.AssigneeIDs, LabelIds: row.LabelIDs, CustomFields: &row.CustomFields}
+		AssigneeIds: row.AssigneeIDs, LabelIds: row.LabelIDs, CustomFields: &row.CustomFields, ChildCounts: row.ChildCounts}
 	if row.StartDate.Valid {
 		value.StartDate = &openapi.Date{Time: row.StartDate.Time}
 	}

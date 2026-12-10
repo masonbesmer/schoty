@@ -5,6 +5,7 @@
   "scope": "workspace",
   "version": 5,
   "canEdit": true,
+  "projectDefault": false,
   "query": {},
   "display": {
     "layout": "board",

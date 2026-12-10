@@ -80,3 +80,10 @@ LEFT JOIN LATERAL jsonb_to_recordset(v.definition->'statuses') AS s(id text, cat
 WHERE r.workspace_id = sqlc.arg(workspace_id) AND r.to_issue_id = ANY(sqlc.arg(issue_ids)::uuid[])
   AND r.kind = 'blocks' AND r.removed_at IS NULL
   AND COALESCE(s.category, CASE WHEN t.workflow_id IS NULL THEN b.status ELSE '' END) NOT IN ('done', 'canceled');
+
+-- name: CountIssueChildren :many
+SELECT parent_id::uuid AS parent_id, count(*)::int AS total,
+  (count(*) FILTER (WHERE schoty_status_category(workspace_id,project_id,type_key,status)='done'))::int AS done
+FROM issues
+WHERE workspace_id=$1 AND parent_id=ANY(sqlc.arg(parent_ids)::uuid[]) AND deleted_at IS NULL AND project_id=ANY(sqlc.arg(project_ids)::uuid[])
+GROUP BY parent_id;

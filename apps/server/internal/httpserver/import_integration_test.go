@@ -180,8 +180,15 @@ func TestWorkspaceArchiveRoundTrip(t *testing.T) {
 		copiedBoard["scopeId"] == projectBoard["scopeId"] || copiedBoard["scopeId"] != copied["projectId"] || copiedBoard["name"] != "Ops board" {
 		t.Fatalf("imported dashboards: %v (project %v)", boards, copied["projectId"])
 	}
-	if views, _ := issueRequest(t, member, 200, "GET", b+"/views", nil, "", ""); board["name"] != "Company" ||
-		board["widgets"].([]any)[0].(map[string]any)["viewId"] != views["items"].([]any)[0].(map[string]any)["id"] || board["widgets"].([]any)[0].(map[string]any)["viewId"] == shared["id"] {
+	views, _ := issueRequest(t, member, 200, "GET", b+"/views", nil, "", "")
+	var importedView any
+	for _, item := range views["items"].([]any) {
+		if view := item.(map[string]any); view["name"] == "Shared" {
+			importedView = view["id"]
+		}
+	}
+	if board["name"] != "Company" || importedView == nil ||
+		board["widgets"].([]any)[0].(map[string]any)["viewId"] != importedView || board["widgets"].([]any)[0].(map[string]any)["viewId"] == shared["id"] {
 		t.Fatalf("imported dashboard view reference: %v %v", board, views)
 	}
 	data, _ := issueRequest(t, member, 200, "GET", b+"/dashboards/"+board["id"].(string)+"/data?timeZone=UTC", nil, "", "")

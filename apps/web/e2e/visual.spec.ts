@@ -107,7 +107,7 @@ test("board and issue panel", async ({ page }) => {
   }
 
   // List rows with every field column and the blocker mark, then with only key and title.
-  const list = `/?workspace=${workspace}&project=${project}`;
+  const list = `/?workspace=${workspace}&project=${project}&tab=issues`;
   for (const [name, query] of [["on", "&columns=key,title,type,status,priority,assignees,labels,start-date,due-date"], ["off", "&columns=key,title&blocked=hide"]] as const) {
     for (const theme of themes) {
       await page.emulateMedia({ colorScheme: theme });

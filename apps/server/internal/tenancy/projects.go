@@ -125,6 +125,10 @@ func (s *Service) CreateProject(ctx context.Context, actor, workspace uuid.UUID,
 		if _, err := q.InsertProjectGrant(ctx, sqlcdb.InsertProjectGrantParams{WorkspaceID: workspace, ProjectID: row.ID, UserID: actor, Role: string(access.Manager)}); err != nil {
 			return err
 		}
+		// Every project has a default board (ADR 0083).
+		if _, err := q.CreateDefaultBoard(ctx, sqlcdb.CreateDefaultBoardParams{WorkspaceID: workspace, ProjectID: row.ID, OwnerID: actor}); err != nil {
+			return err
+		}
 		result = projectWithAccess(sqlcdb.ListProjectAccessRow{Project: row, UserGrant: string(access.Manager)}, current.policy())
 		return record(ctx, q, actor, meta, workspace, "project.created", "project", row.ID, row.Version)
 	})

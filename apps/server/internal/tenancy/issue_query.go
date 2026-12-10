@@ -163,6 +163,30 @@ func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, d
 			return b.unavailable(ErrInvalidFilter)
 		}
 		return "EXISTS (SELECT FROM issue_assignees a JOIN users u ON u.id=a.user_id AND u.status='active' JOIN workspace_memberships m USING (workspace_id,user_id) WHERE (a.workspace_id,a.issue_id)=(i.workspace_id,i.id) AND m.role<>'guest' AND a.user_id=" + b.arg(*node.Id, "uuid") + ")", nil
+	case "status-category":
+		if node.Id != nil || node.Operator != nil || node.Value == nil || !api.StatusCategory(*node.Value).Valid() {
+			return "", ErrInvalidFilter
+		}
+		return "schoty_status_category(i.workspace_id,i.project_id,i.type_key,i.status)=" + b.arg(*node.Value, "text"), nil
+	case "epic":
+		// The issues below a readable epic: its children, their children, and so on (ADR 0083).
+		if node.Id == nil || *node.Id == uuid.Nil || node.Value != nil || node.Operator != nil {
+			return "", ErrInvalidFilter
+		}
+		var project uuid.UUID
+		var typeKey string
+		err := b.q.tx.QueryRow(ctx, `SELECT project_id, type_key FROM issues WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL`,
+			b.workspace, *node.Id).Scan(&project, &typeKey)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return b.unavailable(ErrInvalidFilter)
+		} else if err != nil {
+			return "", err
+		}
+		if _, ok := b.prefixes[project]; !ok || typeKey != "epic" {
+			return b.unavailable(ErrInvalidFilter)
+		}
+		return "i.id IN (WITH RECURSIVE below(id) AS (SELECT c.id FROM issues c WHERE c.workspace_id=$1 AND c.parent_id=" + b.arg(*node.Id, "uuid") +
+			" UNION SELECT c.id FROM issues c JOIN below ON c.parent_id=below.id WHERE c.workspace_id=$1) SELECT id FROM below)", nil
 	case "type", "status", "priority":
 		if node.Id != nil || node.Operator != nil || node.Value == nil || !typeKeyPattern.MatchString(*node.Value) {
 			return "", ErrInvalidFilter
@@ -362,15 +386,38 @@ func (b *issueQueryBuilder) order(ctx context.Context, sort *api.IssueSort) (iss
 	return order, nil
 }
 
-func (s *Service) QueryIssues(ctx context.Context, actor, workspace uuid.UUID, input api.IssueQuery, cursor *string, limit int32) (QueryIssuePage, error) {
+// QueryIssues runs an issue query. With childCounts, each issue carries the counts of its
+// live direct children in readable projects, all and done (ADR 0083).
+func (s *Service) QueryIssues(ctx context.Context, actor, workspace uuid.UUID, input api.IssueQuery, cursor *string, limit int32, childCounts bool) (QueryIssuePage, error) {
 	var page QueryIssuePage
 	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
 		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		var err error
-		page, err = m.queryIssues(ctx, input, uuid.Nil, 0, nil, cursor, limit)
-		return err
+		if page, err = m.queryIssues(ctx, input, uuid.Nil, 0, nil, cursor, limit); err != nil || !childCounts {
+			return err
+		}
+		return m.countChildren(ctx, page.Items)
 	})
 	return page, err
+}
+
+func (m issueMutation) countChildren(ctx context.Context, items []Issue) error {
+	projects, _, err := issueProjects(ctx, m.q, m.actor, m.workspace, m.policy, nil, false)
+	if err != nil {
+		return err
+	}
+	parents := make([]uuid.UUID, len(items))
+	counts := make(map[uuid.UUID]*api.IssueChildCounts, len(items))
+	for i := range items {
+		parents[i] = items[i].ID
+		items[i].ChildCounts = &api.IssueChildCounts{}
+		counts[items[i].ID] = items[i].ChildCounts
+	}
+	rows, err := m.q.CountIssueChildren(ctx, sqlcdb.CountIssueChildrenParams{WorkspaceID: m.workspace, ParentIds: parents, ProjectIds: projects})
+	for _, row := range rows {
+		*counts[row.ParentID] = api.IssueChildCounts{Total: row.Total, Done: row.Done}
+	}
+	return err
 }
 
 // SQL fragments are selected from fixed operations only. Even AST leaf values,
@@ -390,10 +437,13 @@ func (m issueMutation) queryIssues(ctx context.Context, input api.IssueQuery, vi
 		return page, err
 	}
 	page.FilterRedacted = b.redacted
-	if board != nil {
+	switch {
+	case board != nil && board.Backlog != nil:
+		order = b.rankOrder(*board.Backlog, nil)
+	case board != nil:
 		filter = "(" + filter + ") AND " + b.columnCondition(view, board.Column)
 		if board.Column != nil && input.Sort == nil {
-			order = b.rankOrder(view, *board.Column)
+			order = b.rankOrder(view, board.Column)
 		}
 	}
 	identity, err := resultIdentity(struct {

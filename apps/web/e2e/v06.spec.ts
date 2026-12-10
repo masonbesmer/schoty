@@ -412,7 +412,7 @@ test("plugin detail: settings with server errors inline, grants, ping, deliverie
   await noViolations(page, "plugin detail", ".settings");
 
   // Plugin links in the issue view: new tab, no opener or referrer, label as text, ids only.
-  await page.goto(`/?workspace=${workspace}&project=${project}&issue=${issues.roadmap.key}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issues.roadmap.key}`);
   const link = page.getByRole("link", { name: /Open in Hello/u });
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
@@ -495,7 +495,7 @@ test("plugin uninstall needs the typed name; the audit log records it (V6-5, E03
   await uninstall.click();
   await reauthIfAsked(page, page.getByText("No plugins installed."));
   await expect(page.getByRole("heading", { name: "Plugins", level: 2 })).toBeFocused();
-  await page.goto(`/?workspace=${workspace}&project=${project}&issue=${issues.roadmap.key}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issues.roadmap.key}`);
   await expect(page.getByRole("textbox", { name: "Description" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Open in Hello/u })).toHaveCount(0);
   const events = await api<{ items: { action: string }[] }>(page, "GET", `/workspaces/${workspace}/audit-events?action=plugin.`);
@@ -520,8 +520,8 @@ test("axe: every page of the app and the public page (V6-5, E05)", async ({ brow
     ["/account", "account"], ["/nowhere", "page not found"],
     [`/?workspace=${workspace}`, "projects"], [`/?workspace=${workspace}&page=home`, "my work"], [`/?workspace=${workspace}&page=inbox`, "inbox"],
     [`/?workspace=${workspace}&page=approvals`, "approvals"], [`/?workspace=${workspace}&page=agents`, "agents"], [`/?workspace=${workspace}&page=dashboards`, "dashboards"],
-    [`/?workspace=${workspace}&project=${project}`, "project issues"], [`/?workspace=${workspace}&project=${project}&trash=1`, "trash"],
-    [`/?workspace=${workspace}&q=Public`, "search results"], [`/?workspace=${workspace}&project=${project}&issue=${issues.roadmap.key}`, "issue panel"],
+    [`/?workspace=${workspace}&project=${project}&tab=issues`, "project issues"], [`/?workspace=${workspace}&project=${project}&trash=1`, "trash"],
+    [`/?workspace=${workspace}&q=Public`, "search results"], [`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issues.roadmap.key}`, "issue panel"],
     ...(board ? [[`/?workspace=${workspace}&view=${board.id}`, "board"], [`/?workspace=${workspace}&view=${board.id}&as=calendar`, "calendar"],
       [`/?workspace=${workspace}&view=${board.id}&as=timeline`, "timeline"]] as [string, string][] : []),
     ...(list ? [[`/?workspace=${workspace}&view=${list.id}`, "list view"]] as [string, string][] : []),

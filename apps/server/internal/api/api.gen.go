@@ -1542,21 +1542,23 @@ func (e IssueBulkItemResultOutcome) Valid() bool {
 
 // Defines values for IssueFilterKind.
 const (
-	IssueFilterKindAnd          IssueFilterKind = "and"
-	IssueFilterKindAssignedToMe IssueFilterKind = "assigned-to-me"
-	IssueFilterKindAssignee     IssueFilterKind = "assignee"
-	IssueFilterKindCustomField  IssueFilterKind = "custom-field"
-	IssueFilterKindDueDate      IssueFilterKind = "due-date"
-	IssueFilterKindLabel        IssueFilterKind = "label"
-	IssueFilterKindMilestone    IssueFilterKind = "milestone"
-	IssueFilterKindNot          IssueFilterKind = "not"
-	IssueFilterKindOr           IssueFilterKind = "or"
-	IssueFilterKindPriority     IssueFilterKind = "priority"
-	IssueFilterKindProject      IssueFilterKind = "project"
-	IssueFilterKindStartDate    IssueFilterKind = "start-date"
-	IssueFilterKindStatus       IssueFilterKind = "status"
-	IssueFilterKindType         IssueFilterKind = "type"
-	IssueFilterKindUnassigned   IssueFilterKind = "unassigned"
+	IssueFilterKindAnd            IssueFilterKind = "and"
+	IssueFilterKindAssignedToMe   IssueFilterKind = "assigned-to-me"
+	IssueFilterKindAssignee       IssueFilterKind = "assignee"
+	IssueFilterKindCustomField    IssueFilterKind = "custom-field"
+	IssueFilterKindDueDate        IssueFilterKind = "due-date"
+	IssueFilterKindEpic           IssueFilterKind = "epic"
+	IssueFilterKindLabel          IssueFilterKind = "label"
+	IssueFilterKindMilestone      IssueFilterKind = "milestone"
+	IssueFilterKindNot            IssueFilterKind = "not"
+	IssueFilterKindOr             IssueFilterKind = "or"
+	IssueFilterKindPriority       IssueFilterKind = "priority"
+	IssueFilterKindProject        IssueFilterKind = "project"
+	IssueFilterKindStartDate      IssueFilterKind = "start-date"
+	IssueFilterKindStatus         IssueFilterKind = "status"
+	IssueFilterKindStatusCategory IssueFilterKind = "status-category"
+	IssueFilterKindType           IssueFilterKind = "type"
+	IssueFilterKindUnassigned     IssueFilterKind = "unassigned"
 )
 
 // Valid indicates whether the value is a known member of the IssueFilterKind enum.
@@ -1571,6 +1573,8 @@ func (e IssueFilterKind) Valid() bool {
 	case IssueFilterKindCustomField:
 		return true
 	case IssueFilterKindDueDate:
+		return true
+	case IssueFilterKindEpic:
 		return true
 	case IssueFilterKindLabel:
 		return true
@@ -1587,6 +1591,8 @@ func (e IssueFilterKind) Valid() bool {
 	case IssueFilterKindStartDate:
 		return true
 	case IssueFilterKindStatus:
+		return true
+	case IssueFilterKindStatusCategory:
 		return true
 	case IssueFilterKindType:
 		return true
@@ -3889,6 +3895,14 @@ type BackgroundImageForm struct {
 	File openapi_types.File `json:"file"`
 }
 
+// BacklogMove defines model for BacklogMove.
+type BacklogMove struct {
+	AcknowledgedWarnings *[]string           `json:"acknowledgedWarnings,omitempty"`
+	Fields               *IssueFieldValues   `json:"fields,omitempty"`
+	IssueId              openapi_types.UUID  `json:"issueId"`
+	TransitionId         *openapi_types.UUID `json:"transitionId,omitempty"`
+}
+
 // BackupRun defines model for BackupRun.
 type BackupRun struct {
 	Archive     *string            `json:"archive,omitempty"`
@@ -4634,7 +4648,10 @@ type Issue struct {
 	Blocked *bool `json:"blocked,omitempty"`
 
 	// Checklist Task items of the description, nested ones included. Omitted when the description has none.
-	Checklist    *IssueChecklist   `json:"checklist,omitempty"`
+	Checklist *IssueChecklist `json:"checklist,omitempty"`
+
+	// ChildCounts The issue's live direct children, and those of them whose status is in the done category. Only when the request asks for it (queryIssues `childCounts=true`, ADR 0083).
+	ChildCounts  *IssueChildCounts `json:"childCounts,omitempty"`
 	CreatedAt    time.Time         `json:"createdAt"`
 	CustomFields *IssueFieldValues `json:"customFields,omitempty"`
 	DeletedAt    *time.Time        `json:"deletedAt,omitempty"`
@@ -4799,6 +4816,12 @@ type IssueChecklist struct {
 	Total int32 `json:"total"`
 }
 
+// IssueChildCounts The issue's live direct children, and those of them whose status is in the done category. Only when the request asks for it (queryIssues `childCounts=true`, ADR 0083).
+type IssueChildCounts struct {
+	Done  int32 `json:"done"`
+	Total int32 `json:"total"`
+}
+
 // IssueComment defines model for IssueComment.
 type IssueComment struct {
 	AuthorId *openapi_types.UUID `json:"authorId,omitempty"`
@@ -4846,7 +4869,7 @@ type IssueFieldValue struct {
 // IssueFieldValues defines model for IssueFieldValues.
 type IssueFieldValues = []IssueFieldValue
 
-// IssueFilter A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value.
+// IssueFilter A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value. `status-category` takes a StatusCategory as value and matches the category of the issue's status in its workflow. `epic` takes the id of a readable issue of type epic and matches the issues below it (children, their children, and so on).
 type IssueFilter struct {
 	Children *[]IssueFilter       `json:"children,omitempty"`
 	Id       *openapi_types.UUID  `json:"id,omitempty"`
@@ -4921,7 +4944,7 @@ type IssuePatch struct {
 
 // IssueQuery defines model for IssueQuery.
 type IssueQuery struct {
-	// Filter A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value.
+	// Filter A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value. `status-category` takes a StatusCategory as value and matches the category of the issue's status in its workflow. `epic` takes the id of a readable issue of type epic and matches the issues below it (children, their children, and so on).
 	Filter *IssueFilter `json:"filter,omitempty"`
 	Sort   *IssueSort   `json:"sort,omitempty"`
 }
@@ -6106,6 +6129,9 @@ type SavedView struct {
 	Name    string             `json:"name"`
 	OwnerId openapi_types.UUID `json:"ownerId"`
 
+	// ProjectDefault The project's default board (ADR 0083), created with the project. It stays a board shared with its project, and it cannot be deleted while it is the project's only board (409 `default_board`); deleting it otherwise makes the oldest other board the default.
+	ProjectDefault bool `json:"projectDefault"`
+
 	// Query Omitted when the caller cannot inspect every saved filter reference.
 	Query   *IssueQuery         `json:"query,omitempty"`
 	Scope   SavedViewScope      `json:"scope"`
@@ -7054,6 +7080,9 @@ type BulkEditIssuesParams struct {
 type QueryIssuesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// ChildCounts With true, each issue carries childCounts (ADR 0083).
+	ChildCounts *bool `form:"childCounts,omitempty" json:"childCounts,omitempty"`
 }
 
 // TrashIssueParams defines parameters for TrashIssue.
@@ -7373,6 +7402,31 @@ type ListAutomationRunsParams struct {
 type SetAutomationStateParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// ListBacklogParams defines parameters for ListBacklog.
+type ListBacklogParams struct {
+	Epic   *openapi_types.UUID `form:"epic,omitempty" json:"epic,omitempty"`
+	Cursor *Cursor             `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit              `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// MoveBacklogToBoardParams defines parameters for MoveBacklogToBoard.
+type MoveBacklogToBoardParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+
+	// IdempotencyKey Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ReorderBacklogParams defines parameters for ReorderBacklog.
+type ReorderBacklogParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+
+	// IdempotencyKey Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation.
+	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
 }
 
 // ListProjectGrantsParams defines parameters for ListProjectGrants.
@@ -7932,6 +7986,12 @@ type DryRunAutomationJSONRequestBody = AutomationDryRunInput
 
 // SetAutomationStateJSONRequestBody defines body for SetAutomationState for application/json ContentType.
 type SetAutomationStateJSONRequestBody = AutomationStateInput
+
+// MoveBacklogToBoardJSONRequestBody defines body for MoveBacklogToBoard for application/json ContentType.
+type MoveBacklogToBoardJSONRequestBody = BacklogMove
+
+// ReorderBacklogJSONRequestBody defines body for ReorderBacklog for application/json ContentType.
+type ReorderBacklogJSONRequestBody = BoardReorder
 
 // CreateProjectGrantJSONRequestBody defines body for CreateProjectGrant for application/json ContentType.
 type CreateProjectGrantJSONRequestBody = ProjectGrantCreate
@@ -8697,6 +8757,15 @@ type ServerInterface interface {
 
 	// (POST /workspaces/{workspace}/projects/{project}/automations/{automation}/webhook-secret)
 	RotateAutomationSecret(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, automation AutomationID)
+
+	// (GET /workspaces/{workspace}/projects/{project}/backlog)
+	ListBacklog(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListBacklogParams)
+
+	// (POST /workspaces/{workspace}/projects/{project}/backlog/move-to-board)
+	MoveBacklogToBoard(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params MoveBacklogToBoardParams)
+
+	// (POST /workspaces/{workspace}/projects/{project}/backlog/reorder)
+	ReorderBacklog(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ReorderBacklogParams)
 
 	// (GET /workspaces/{workspace}/projects/{project}/grants)
 	ListProjectGrants(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListProjectGrantsParams)
@@ -10046,6 +10115,21 @@ func (_ Unimplemented) ListAutomationVersions(w http.ResponseWriter, r *http.Req
 
 // (POST /workspaces/{workspace}/projects/{project}/automations/{automation}/webhook-secret)
 func (_ Unimplemented) RotateAutomationSecret(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, automation AutomationID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /workspaces/{workspace}/projects/{project}/backlog)
+func (_ Unimplemented) ListBacklog(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListBacklogParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /workspaces/{workspace}/projects/{project}/backlog/move-to-board)
+func (_ Unimplemented) MoveBacklogToBoard(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params MoveBacklogToBoardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /workspaces/{workspace}/projects/{project}/backlog/reorder)
+func (_ Unimplemented) ReorderBacklog(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ReorderBacklogParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -14552,6 +14636,19 @@ func (siw *ServerInterfaceWrapper) QueryIssues(w http.ResponseWriter, r *http.Re
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "childCounts" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "childCounts", r.URL.Query(), &params.ChildCounts, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "childCounts"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "childCounts", Err: err})
 		}
 		return
 	}
@@ -19471,6 +19568,247 @@ func (siw *ServerInterfaceWrapper) RotateAutomationSecret(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RotateAutomationSecret(w, r, workspace, project, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBacklog operation middleware
+func (siw *ServerInterfaceWrapper) ListBacklog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBacklogParams
+
+	// ------------- Optional query parameter "epic" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "epic", r.URL.Query(), &params.Epic, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "epic"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "epic", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBacklog(w, r, workspace, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MoveBacklogToBoard operation middleware
+func (siw *ServerInterfaceWrapper) MoveBacklogToBoard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params MoveBacklogToBoardParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MoveBacklogToBoard(w, r, workspace, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReorderBacklog operation middleware
+func (siw *ServerInterfaceWrapper) ReorderBacklog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReorderBacklogParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IssueIdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReorderBacklog(w, r, workspace, project, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24451,6 +24789,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspace}/projects/{project}/assignable-users", wrapper.ListAssignableUsers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspace}/projects/{project}/backlog", wrapper.ListBacklog)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/workspaces/{workspace}/projects/{project}/backlog/reorder", wrapper.ReorderBacklog)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/workspaces/{workspace}/projects/{project}/backlog/move-to-board", wrapper.MoveBacklogToBoard)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspace}/projects/{project}/milestones", wrapper.ListMilestones)
@@ -34612,6 +34959,163 @@ func (response RotateAutomationSecretdefaultApplicationProblemPlusJSONResponse) 
 	return err
 }
 
+type ListBacklogRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Project   ProjectID   `json:"project"`
+	Params    ListBacklogParams
+}
+
+type ListBacklogResponseObject interface {
+	VisitListBacklogResponse(w http.ResponseWriter) error
+}
+
+type ListBacklog200JSONResponse IssueQueryPage
+
+func (response ListBacklog200JSONResponse) VisitListBacklogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBacklogdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListBacklogdefaultApplicationProblemPlusJSONResponse) VisitListBacklogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveBacklogToBoardRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Project   ProjectID   `json:"project"`
+	Params    MoveBacklogToBoardParams
+	Body      *MoveBacklogToBoardJSONRequestBody
+}
+
+type MoveBacklogToBoardResponseObject interface {
+	VisitMoveBacklogToBoardResponse(w http.ResponseWriter) error
+}
+
+type MoveBacklogToBoard200ResponseHeaders struct {
+	ETag *string
+}
+
+type MoveBacklogToBoard200JSONResponse struct {
+	Body    BoardMoveResult
+	Headers MoveBacklogToBoard200ResponseHeaders
+}
+
+func (response MoveBacklogToBoard200JSONResponse) VisitMoveBacklogToBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveBacklogToBoarddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response MoveBacklogToBoarddefaultApplicationProblemPlusJSONResponse) VisitMoveBacklogToBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderBacklogRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Project   ProjectID   `json:"project"`
+	Params    ReorderBacklogParams
+	Body      *ReorderBacklogJSONRequestBody
+}
+
+type ReorderBacklogResponseObject interface {
+	VisitReorderBacklogResponse(w http.ResponseWriter) error
+}
+
+type ReorderBacklog200ResponseHeaders struct {
+	ETag *string
+}
+
+type ReorderBacklog200JSONResponse struct {
+	Body    Issue
+	Headers ReorderBacklog200ResponseHeaders
+}
+
+func (response ReorderBacklog200JSONResponse) VisitReorderBacklogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderBacklogdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReorderBacklogdefaultApplicationProblemPlusJSONResponse) VisitReorderBacklogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectGrantsRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Project   ProjectID   `json:"project"`
@@ -39298,6 +39802,15 @@ type StrictServerInterface interface {
 
 	// (POST /workspaces/{workspace}/projects/{project}/automations/{automation}/webhook-secret)
 	RotateAutomationSecret(ctx context.Context, request RotateAutomationSecretRequestObject) (RotateAutomationSecretResponseObject, error)
+
+	// (GET /workspaces/{workspace}/projects/{project}/backlog)
+	ListBacklog(ctx context.Context, request ListBacklogRequestObject) (ListBacklogResponseObject, error)
+
+	// (POST /workspaces/{workspace}/projects/{project}/backlog/move-to-board)
+	MoveBacklogToBoard(ctx context.Context, request MoveBacklogToBoardRequestObject) (MoveBacklogToBoardResponseObject, error)
+
+	// (POST /workspaces/{workspace}/projects/{project}/backlog/reorder)
+	ReorderBacklog(ctx context.Context, request ReorderBacklogRequestObject) (ReorderBacklogResponseObject, error)
 
 	// (GET /workspaces/{workspace}/projects/{project}/grants)
 	ListProjectGrants(ctx context.Context, request ListProjectGrantsRequestObject) (ListProjectGrantsResponseObject, error)
@@ -46055,6 +46568,104 @@ func (sh *strictHandler) RotateAutomationSecret(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RotateAutomationSecretResponseObject); ok {
 		if err := validResponse.VisitRotateAutomationSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBacklog operation middleware
+func (sh *strictHandler) ListBacklog(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListBacklogParams) {
+	var request ListBacklogRequestObject
+
+	request.Workspace = workspace
+	request.Project = project
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBacklog(ctx, request.(ListBacklogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBacklog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBacklogResponseObject); ok {
+		if err := validResponse.VisitListBacklogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MoveBacklogToBoard operation middleware
+func (sh *strictHandler) MoveBacklogToBoard(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params MoveBacklogToBoardParams) {
+	var request MoveBacklogToBoardRequestObject
+
+	request.Workspace = workspace
+	request.Project = project
+	request.Params = params
+
+	var body MoveBacklogToBoardJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MoveBacklogToBoard(ctx, request.(MoveBacklogToBoardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MoveBacklogToBoard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MoveBacklogToBoardResponseObject); ok {
+		if err := validResponse.VisitMoveBacklogToBoardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReorderBacklog operation middleware
+func (sh *strictHandler) ReorderBacklog(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ReorderBacklogParams) {
+	var request ReorderBacklogRequestObject
+
+	request.Workspace = workspace
+	request.Project = project
+	request.Params = params
+
+	var body ReorderBacklogJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReorderBacklog(ctx, request.(ReorderBacklogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReorderBacklog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReorderBacklogResponseObject); ok {
+		if err := validResponse.VisitReorderBacklogResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

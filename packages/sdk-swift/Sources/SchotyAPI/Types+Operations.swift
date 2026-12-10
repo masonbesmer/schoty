@@ -30535,6 +30535,606 @@ public enum Operations {
             }
         }
     }
+    /// The project's backlog (ADR 0083): its live issues whose status is in the backlog category, in backlog rank, then unranked ones in id order. `epic` keeps the issues below a readable epic (an unknown, unreadable or non-epic issue 422 `invalid_issue_filter`).
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/backlog`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/get(listBacklog)`.
+    public enum ListBacklog {
+        public static let id: Swift.String = "listBacklog"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/GET/path/workspace`.
+                public var workspace: Components.Parameters.WorkspaceID
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/GET/path/project`.
+                public var project: Components.Parameters.ProjectID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - workspace:
+                ///   - project:
+                public init(
+                    workspace: Components.Parameters.WorkspaceID,
+                    project: Components.Parameters.ProjectID
+                ) {
+                    self.workspace = workspace
+                    self.project = project
+                }
+            }
+            public var path: Operations.ListBacklog.Input.Path
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/GET/query/epic`.
+                public var epic: Swift.String?
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/GET/query/cursor`.
+                public var cursor: Components.Parameters.Cursor?
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/GET/query/limit`.
+                public var limit: Components.Parameters.Limit?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - epic:
+                ///   - cursor:
+                ///   - limit:
+                public init(
+                    epic: Swift.String? = nil,
+                    cursor: Components.Parameters.Cursor? = nil,
+                    limit: Components.Parameters.Limit? = nil
+                ) {
+                    self.epic = epic
+                    self.cursor = cursor
+                    self.limit = limit
+                }
+            }
+            public var query: Operations.ListBacklog.Input.Query
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListBacklog.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListBacklog.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListBacklog.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            public init(
+                path: Operations.ListBacklog.Input.Path,
+                query: Operations.ListBacklog.Input.Query = .init(),
+                headers: Operations.ListBacklog.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.IssueQueryPage)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.IssueQueryPage {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListBacklog.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListBacklog.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/get(listBacklog)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListBacklog.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListBacklog.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/get(listBacklog)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Places a backlog issue between two others of the same backlog (both optional; neither puts it last). Needs permission to edit the issue. A neighbor that is not in the backlog 409 `stale_board`; an issue that is not 404.
+    ///
+    /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/backlog/reorder`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/reorder/post(reorderBacklog)`.
+    public enum ReorderBacklog {
+        public static let id: Swift.String = "reorderBacklog"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/reorder/POST/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/reorder/POST/path/workspace`.
+                public var workspace: Components.Parameters.WorkspaceID
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/reorder/POST/path/project`.
+                public var project: Components.Parameters.ProjectID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - workspace:
+                ///   - project:
+                public init(
+                    workspace: Components.Parameters.WorkspaceID,
+                    project: Components.Parameters.ProjectID
+                ) {
+                    self.workspace = workspace
+                    self.project = project
+                }
+            }
+            public var path: Operations.ReorderBacklog.Input.Path
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/reorder/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                /// Required strong version ETag. Omit to receive 428 Precondition Required.
+                ///
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/reorder/POST/header/If-Match`.
+                public var ifMatch: Components.Parameters.VersionPrecondition?
+                /// Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation.
+                ///
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/reorder/POST/header/Idempotency-Key`.
+                public var idempotencyKey: Components.Parameters.IssueIdempotencyKey
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ReorderBacklog.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - ifMatch: Required strong version ETag. Omit to receive 428 Precondition Required.
+                ///   - idempotencyKey: Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation.
+                ///   - accept:
+                public init(
+                    ifMatch: Components.Parameters.VersionPrecondition? = nil,
+                    idempotencyKey: Components.Parameters.IssueIdempotencyKey,
+                    accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ReorderBacklog.AcceptableContentType>] = .defaultValues()
+                ) {
+                    self.ifMatch = ifMatch
+                    self.idempotencyKey = idempotencyKey
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ReorderBacklog.Input.Headers
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/reorder/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/reorder/POST/requestBody/content/application\/json`.
+                case json(Components.Schemas.BoardReorder)
+            }
+            public var body: Operations.ReorderBacklog.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.ReorderBacklog.Input.Path,
+                headers: Operations.ReorderBacklog.Input.Headers,
+                body: Operations.ReorderBacklog.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/reorder/POST/responses/200/headers`.
+                public struct Headers: Sendable, Hashable {
+                    /// Strong version tag, e.g. "17".
+                    ///
+                    /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/reorder/POST/responses/200/headers/ETag`.
+                    public var eTag: Components.Headers.ETag?
+                    /// Creates a new `Headers`.
+                    ///
+                    /// - Parameters:
+                    ///   - eTag: Strong version tag, e.g. "17".
+                    public init(eTag: Components.Headers.ETag? = nil) {
+                        self.eTag = eTag
+                    }
+                }
+                /// Received HTTP response headers
+                public var headers: Operations.ReorderBacklog.Output.Ok.Headers
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/reorder/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/reorder/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.Issue)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.Issue {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ReorderBacklog.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - headers: Received HTTP response headers
+                ///   - body: Received HTTP response body
+                public init(
+                    headers: Operations.ReorderBacklog.Output.Ok.Headers = .init(),
+                    body: Operations.ReorderBacklog.Output.Ok.Body
+                ) {
+                    self.headers = headers
+                    self.body = body
+                }
+            }
+            /// Operation completed. The ETag is the issue version.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/reorder/post(reorderBacklog)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ReorderBacklog.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ReorderBacklog.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/reorder/post(reorderBacklog)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Moves a backlog issue into the first column of the project's default board that maps a todo status of its type, after the column's ranked cards, through a workflow transition chosen as a board move chooses one (docs/05): 409 `transition_choice_required` lists candidates, 422 `transition_unavailable` when none is valid. A default board without such a column 409 `board_column_missing`; an issue that is not in the backlog 404.
+    ///
+    /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/backlog/move-to-board`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/move-to-board/post(moveBacklogToBoard)`.
+    public enum MoveBacklogToBoard {
+        public static let id: Swift.String = "moveBacklogToBoard"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/move-to-board/POST/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/move-to-board/POST/path/workspace`.
+                public var workspace: Components.Parameters.WorkspaceID
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/move-to-board/POST/path/project`.
+                public var project: Components.Parameters.ProjectID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - workspace:
+                ///   - project:
+                public init(
+                    workspace: Components.Parameters.WorkspaceID,
+                    project: Components.Parameters.ProjectID
+                ) {
+                    self.workspace = workspace
+                    self.project = project
+                }
+            }
+            public var path: Operations.MoveBacklogToBoard.Input.Path
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/move-to-board/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                /// Required strong version ETag. Omit to receive 428 Precondition Required.
+                ///
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/move-to-board/POST/header/If-Match`.
+                public var ifMatch: Components.Parameters.VersionPrecondition?
+                /// Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation.
+                ///
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/move-to-board/POST/header/Idempotency-Key`.
+                public var idempotencyKey: Components.Parameters.IssueIdempotencyKey
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.MoveBacklogToBoard.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - ifMatch: Required strong version ETag. Omit to receive 428 Precondition Required.
+                ///   - idempotencyKey: Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation.
+                ///   - accept:
+                public init(
+                    ifMatch: Components.Parameters.VersionPrecondition? = nil,
+                    idempotencyKey: Components.Parameters.IssueIdempotencyKey,
+                    accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.MoveBacklogToBoard.AcceptableContentType>] = .defaultValues()
+                ) {
+                    self.ifMatch = ifMatch
+                    self.idempotencyKey = idempotencyKey
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.MoveBacklogToBoard.Input.Headers
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/move-to-board/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/move-to-board/POST/requestBody/content/application\/json`.
+                case json(Components.Schemas.BacklogMove)
+            }
+            public var body: Operations.MoveBacklogToBoard.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.MoveBacklogToBoard.Input.Path,
+                headers: Operations.MoveBacklogToBoard.Input.Headers,
+                body: Operations.MoveBacklogToBoard.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/move-to-board/POST/responses/200/headers`.
+                public struct Headers: Sendable, Hashable {
+                    /// Strong version tag, e.g. "17".
+                    ///
+                    /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/move-to-board/POST/responses/200/headers/ETag`.
+                    public var eTag: Components.Headers.ETag?
+                    /// Creates a new `Headers`.
+                    ///
+                    /// - Parameters:
+                    ///   - eTag: Strong version tag, e.g. "17".
+                    public init(eTag: Components.Headers.ETag? = nil) {
+                        self.eTag = eTag
+                    }
+                }
+                /// Received HTTP response headers
+                public var headers: Operations.MoveBacklogToBoard.Output.Ok.Headers
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/move-to-board/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/backlog/move-to-board/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.BoardMoveResult)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.BoardMoveResult {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.MoveBacklogToBoard.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - headers: Received HTTP response headers
+                ///   - body: Received HTTP response body
+                public init(
+                    headers: Operations.MoveBacklogToBoard.Output.Ok.Headers = .init(),
+                    body: Operations.MoveBacklogToBoard.Output.Ok.Body
+                ) {
+                    self.headers = headers
+                    self.body = body
+                }
+            }
+            /// Operation completed. The ETag is the issue version.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/move-to-board/post(moveBacklogToBoard)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.MoveBacklogToBoard.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.MoveBacklogToBoard.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/move-to-board/post(moveBacklogToBoard)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/milestones`.
@@ -47765,17 +48365,24 @@ public enum Operations {
                 public var cursor: Components.Parameters.Cursor?
                 /// - Remark: Generated from `#/paths/workspaces/{workspace}/issues/query/POST/query/limit`.
                 public var limit: Components.Parameters.Limit?
+                /// With true, each issue carries childCounts (ADR 0083).
+                ///
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/issues/query/POST/query/childCounts`.
+                public var childCounts: Swift.Bool?
                 /// Creates a new `Query`.
                 ///
                 /// - Parameters:
                 ///   - cursor:
                 ///   - limit:
+                ///   - childCounts: With true, each issue carries childCounts (ADR 0083).
                 public init(
                     cursor: Components.Parameters.Cursor? = nil,
-                    limit: Components.Parameters.Limit? = nil
+                    limit: Components.Parameters.Limit? = nil,
+                    childCounts: Swift.Bool? = nil
                 ) {
                     self.cursor = cursor
                     self.limit = limit
+                    self.childCounts = childCounts
                 }
             }
             public var query: Operations.QueryIssues.Input.Query

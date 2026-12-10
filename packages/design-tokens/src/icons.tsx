@@ -55,6 +55,8 @@ const nav = {
   issues: <path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h0M2.5 8h0M2.5 12h0" />,
   boards: <><rect x="2" y="2.5" width="3.3" height="11" rx="1" /><rect x="6.35" y="2.5" width="3.3" height="7.5" rx="1" /><rect x="10.7" y="2.5" width="3.3" height="9" rx="1" /></>,
   milestones: <path d="M3.5 14V2.5M3.5 3h8l-1.8 2.75L11.5 8.5h-8" />,
+  backlog: <path d="M2.5 3.5h11M2.5 7h11M2.5 10.5h7M11.5 10v3.5M10 12l1.5 1.5L13 12" />,
+  epics: <path d="M8 2.5l6 3-6 3-6-3zM2 8.5l6 3 6-3M2 11.5l6 3 6-3" />,
   settings: <><circle cx="8" cy="8" r="2.2" /><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4" /></>,
   plus: <path d="M8 3v10M3 8h10" />,
   sidebar: <><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M6 2.5v11" /></>,

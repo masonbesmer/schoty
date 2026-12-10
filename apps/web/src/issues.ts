@@ -89,6 +89,12 @@ export function docText(doc: RichTextDoc): string {
   return (doc.content as TextNode[]).map(walk).join("\n");
 }
 
+/** The project a board or view belongs to: the project it is shared with, or the project it shows. */
+export function projectOfView(view: SavedView) {
+  const filter = view.query?.filter;
+  return view.scope === "project" ? view.scopeId : filter?.kind === "project" ? filter.id : undefined;
+}
+
 /** Saved views the caller can read, shared by the sidebar and the command palette. */
 export function useViews() {
   const { workspace } = useScope();

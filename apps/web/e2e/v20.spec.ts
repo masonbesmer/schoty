@@ -1,11 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { base, login, requiredEnv } from "./helpers.ts";
 
 // v2.0 journeys (docs/27-v2.0.md). V20-2: the upgrade notice banner. The 2.0 migration writes the
 // notices; this fresh instance has none, so the test adds one for a new member the way it does.
-// V20-3: projects without teams (W04).
+// V20-3: projects without teams (W04). V20-4: project views (W06, W07, W08).
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
 const wcag = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -97,4 +97,114 @@ test("V20-3: a new workspace creates a project with no other setup, and its crea
     { items: { userId: string; role: string }[] }).items;
   const { id: me } = await (await person.request.get("/api/v2/me")).json() as { id: string };
   expect(grants).toEqual([expect.objectContaining({ userId: me, role: "manager" })]);
+});
+
+async function call<T>(page: Page, method: "GET" | "POST" | "PUT", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
+  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
+  return await response.json() as T;
+}
+const once = () => ({ "Idempotency-Key": crypto.randomUUID() });
+const tagOf = async (page: Page, path: string) => (await page.request.get(`/api/v2${path}`)).headers().etag ?? "";
+async function axe(page: Page, what: string) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const result = await new AxeBuilder({ page }).withTags(wcag).analyze();
+    expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`), `${what}, ${colorScheme}`).toEqual([]);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
+test("V20-4: Board first, backlog reorder and Move to board, epics with progress, axe on the new pages", async ({ page }) => {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  const workspaces = (await call<{ items: { id: string; slug: string }[] }>(page, "GET", "/workspaces")).items;
+  const workspace = workspaces.find((item) => item.slug === "workspace")?.id ?? workspaces[0]?.id ?? "";
+  type Issue = { id: string; key: string; version: number };
+  const newProject = async (name: string, key: string) => (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `${key.toLowerCase()}-${run}`, key, name, visibility: "private" }, {}, 201)).id;
+  const project = await newProject(`Views ${run}`, `W${run.toUpperCase()}`);
+  const issue = (projectId: string, title: string, extra: object = {}) =>
+    call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId, title, ...extra }, once(), 201);
+  const [a, b, c] = [await issue(project, `Alpha ${run}`), await issue(project, `Bravo ${run}`), await issue(project, `Charlie ${run}`)];
+  const epic = await issue(project, `Launch ${run}`, { type: "epic" });
+  const open = await issue(project, `Open child ${run}`, { type: "task", parentId: epic.id });
+  let done = await issue(project, `Done child ${run}`, { type: "task", parentId: epic.id });
+  for (const transitionId of ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"]) {
+    done = await call<Issue>(page, "POST", `/workspaces/${workspace}/issues/${done.id}/transition`, { transitionId }, { "If-Match": `"${String(done.version)}"`, ...once() });
+  }
+
+  // Board is the first tab and the page a project opens on.
+  await page.goto(`/?workspace=${workspace}&project=${project}`);
+  const tabs = page.getByRole("navigation", { name: "Project pages" }).getByRole("link");
+  await expect(tabs).toHaveText(["Board", "Backlog", "Epics", "Issues", "Milestones", "Trash", "Import CSV"]);
+  await expect(tabs.first()).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Board", exact: true })).toBeVisible();
+  const toDo = page.getByRole("region", { name: /^To do/u });
+  await expect(toDo).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Done/u })).toContainText(done.key);
+  await axe(page, "board");
+
+  // The backlog: drag Charlie to the top, then Alt+ArrowUp moves Bravo above Alpha.
+  await tabs.filter({ hasText: "Backlog" }).click();
+  const rows = page.getByRole("list", { name: "Backlog issues" }).getByRole("listitem");
+  const row = (item: Issue) => rows.filter({ hasText: item.key });
+  await expect(rows.first()).toContainText(a.key);
+  await row(c).dragTo(row(a));
+  await expect(rows.nth(0)).toContainText(c.key);
+  await expect(rows.nth(1)).toContainText(a.key);
+  await row(b).getByRole("link").focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect(rows.nth(1)).toContainText(b.key);
+  await expect(rows.nth(2)).toContainText(a.key);
+  const ranked = await call<{ items: Issue[] }>(page, "GET", `/workspaces/${workspace}/projects/${project}/backlog`);
+  expect(ranked.items.slice(0, 3).map((item) => item.key)).toEqual([c.key, b.key, a.key]);
+  await axe(page, "backlog");
+
+  // Move to board plans Alpha through the workflow's Plan transition into To do.
+  await row(a).getByRole("button", { name: `Move to board ${a.key}` }).click();
+  await expect(row(a)).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: `Moved ${a.key} to the board.` })).toBeAttached();
+  expect((await call<{ status: string }>(page, "GET", `/workspaces/${workspace}/issues/${a.id}`)).status).toBe("todo");
+  await tabs.filter({ hasText: "Board" }).click();
+  await expect(toDo).toContainText(a.key);
+
+  // The Epic filter keeps the epic's issues on the board.
+  await page.getByLabel("Epic").selectOption(epic.id);
+  await expect(page.getByRole("region", { name: /^Done/u })).toContainText(done.key);
+  await expect(toDo).not.toContainText(a.key);
+
+  // Epics: progress counts the epic's children, and the epic page lists the same children.
+  await tabs.filter({ hasText: "Epics" }).click();
+  const entry = page.getByRole("listitem").filter({ hasText: epic.key });
+  await expect(entry).toContainText("1 of 2 done");
+  await expect(entry.getByRole("progressbar", { name: `${epic.key} progress` })).toHaveAttribute("value", "1");
+  await axe(page, "epics");
+  await entry.getByRole("link", { name: new RegExp(epic.key, "u") }).click();
+  const page2 = page.getByRole("region", { name: new RegExp(epic.key, "u") });
+  await expect(page2).toContainText("1 of 2 done");
+  await expect(page2.getByRole("region", { name: /^Done/u })).toContainText(done.key);
+  await expect(page2.getByRole("region", { name: /^Backlog/u })).toContainText(open.key);
+  await expect(page2.locator("li[data-issue]")).toHaveCount(2);
+  await axe(page, "epic page");
+
+  // A workflow with no transition from the backlog to its To do status: the move is refused and explained.
+  const strict = await newProject(`Strict ${run}`, `X${run.toUpperCase()}`);
+  const status = (id: string, category: string) => ({ id, name: id, category, color: "#456789" });
+  const flow = await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/workflows`, { name: `Strict ${run}`, definition: {
+    initialStatus: "idea", statuses: [status("idea", "backlog"), status("ready", "todo"), status("shipped", "done")],
+    transitions: [{ id: crypto.randomUUID(), name: "Ship", from: "ready", to: "shipped" }],
+  } }, once(), 201);
+  const flowPath = `/workspaces/${workspace}/workflows/${flow.id}`;
+  const { previewToken } = await call<{ previewToken: string }>(page, "POST", `${flowPath}/preview`, { mappings: [] }, { "If-Match": "\"1\"" });
+  await call(page, "POST", `${flowPath}/publish`, { mappings: [], previewToken }, { "If-Match": "\"1\"", ...once() });
+  await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 },
+    { "If-Match": await tagOf(page, `/workspaces/${workspace}/projects/${strict}`) });
+  const idea = await issue(strict, `Idea ${run}`);
+  await page.goto(`/?workspace=${workspace}&project=${strict}&tab=backlog`);
+  await row(idea).getByRole("button", { name: `Move to board ${idea.key}` }).click();
+  await expect(page.getByRole("alert")).toHaveText(`${idea.key} can’t move to the board: its workflow has no transition from its status to the board’s first To do column.`);
+  await expect(row(idea)).toBeVisible();
+  expect((await call<{ status: string }>(page, "GET", `/workspaces/${workspace}/issues/${idea.id}`)).status).toBe("idea");
 });

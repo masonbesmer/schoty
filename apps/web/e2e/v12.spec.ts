@@ -132,7 +132,7 @@ async function board(name: string) {
 }
 
 test("project list: chips filter like issues/query, live in the URL and survive a reload", async () => {
-  await owner.goto(`/?workspace=${workspace}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator("table.issues tbody tr")).toHaveCount(4);
   await addChip(owner, "Priority", "High");
   const priority: Filter = { kind: "priority", value: "high" };
@@ -273,7 +273,7 @@ test("options and results never include an unreadable project", async () => {
   await expect(viewer.getByText(issues.ops?.key ?? "missing")).toHaveCount(0);
 
   // On CORE's own list the viewer sees CORE's label and filters by it.
-  await viewer.goto(`/?workspace=${workspace}&project=${core}`);
+  await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await addChip(viewer, "Label", `frontend-${run}`);
   await expect(viewer.locator("table.issues tbody tr")).toHaveCount(2);
   expect(await rowKeys(viewer)).toEqual(await queryKeys(viewer, { kind: "and", children: [{ kind: "project", id: core }, { kind: "label", id: coreLabel }] }));
@@ -294,7 +294,7 @@ const wrapped = (page: Page) => page.locator("table.issues th, table.issues td.d
 }));
 
 test("project list: grouping, columns and sort live in the URL, survive a reload and never wrap at 1280px", async () => {
-  await owner.goto(`/?workspace=${workspace}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator("table.issues tbody tr")).toHaveCount(4);
   expect(await headers(owner)).toEqual(["", "Key", "Title", "Type", "Status", "Priority", "Due"]);
 
@@ -450,7 +450,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await expect(urgent.locator(".avatar")).toHaveCount(0);
 
   // Project list rows: avatars with names, label chips, short dates with the full date, the blocker mark beside the title.
-  await owner.goto(`/?workspace=${workspace}&project=${core}&columns=key,title,type,assignees,labels,due-date`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues&columns=key,title,type,assignees,labels,due-date`);
   const row = owner.locator("table.issues tbody tr").filter({ hasText: `Urgent mine ${run}` });
   await expect(row.locator(".avatars")).toContainText("You");
   await expect(row.locator(".label-chip")).toHaveText([`frontend-${run}`]);
@@ -481,7 +481,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await owner.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
   const parent = await createIssue(core, `Menu parent ${run}`);
   const issue = await createIssue(core, `Menu keys ${run}`);
-  await owner.goto(`/?workspace=${workspace}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   const title = owner.getByRole("link", { name: `Menu keys ${run}`, exact: true });
   await title.focus();
   await owner.keyboard.press("Shift+F10");
@@ -552,7 +552,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   expect(await owner.evaluate(() => document.activeElement?.closest("[role=menu]") ?? null)).toBeNull();
 
   // A project viewer gets the read-only actions only.
-  await viewer.goto(`/?workspace=${workspace}&project=${core}`);
+  await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await viewer.getByRole("button", { name: `Actions for ${issue.key}` }).click();
   expect(await viewer.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitem").allTextContents())
     .toEqual(["Open", "Open in new tab", "Copy key", "Copy link"]);
@@ -619,7 +619,7 @@ test("action menu: mouse on a board card and the issue header, move with a confi
 
   // The issue header has the same menu; trash from there.
   const trashed = await createIssue(core, `Menu trash ${run}`);
-  await owner.goto(`/?workspace=${workspace}&project=${core}&issue=${trashed.key}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues&issue=${trashed.key}`);
   const header = owner.locator(".issue-head");
   await header.getByRole("button", { name: `Actions for ${trashed.key}` }).click();
   await noViolations(owner, "issue header menu");
@@ -634,7 +634,7 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   const parentless = await createIssue(core, `Menu touch ${run}`);
   const touch = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 }, hasTouch: true, isMobile: true,
     storageState: await owner.context().storageState() })).newPage();
-  await touch.goto(`/?workspace=${workspace}&project=${core}`);
+  await touch.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   const button = touch.getByRole("button", { name: `Actions for ${parentless.key}` });
   expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await button.tap();
@@ -659,7 +659,7 @@ test("issue view: opening replaces the list; Escape, × and back close it with s
   if (!target) throw new Error("no target issue");
   await owner.setViewportSize({ width: 1280, height: 600 });
   const filter = encodeURIComponent(JSON.stringify({ kind: "priority", value: "high" }));
-  const list = `/?workspace=${workspace}&project=${proj}&filter=${filter}&sort=title&columns=key,title,priority`;
+  const list = `/?workspace=${workspace}&project=${proj}&tab=issues&filter=${filter}&sort=title&columns=key,title,priority`;
   await owner.goto(list);
   const link = owner.getByRole("link", { name: target.title, exact: true });
   await expect(owner.locator("table.issues tbody tr")).toHaveCount(20);
@@ -721,7 +721,7 @@ test("issue view: breadcrumb with the parent, sibling arrows, copy link and the 
   const parent = await createIssue(core, `View parent ${run}`);
   const first = await createIssue(core, `View child one ${run}`, { parentId: parent.id });
   const second = await createIssue(core, `View child two ${run}`, { parentId: parent.id });
-  await owner.goto(`/?workspace=${workspace}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await owner.getByRole("link", { name: first.title, exact: true }).click();
   const view = owner.getByRole("region", { name: `${first.key} ${first.title}` });
   const path = view.getByRole("navigation", { name: "Issue path" });
@@ -771,7 +771,7 @@ test("issue view: breadcrumb with the parent, sibling arrows, copy link and the 
 
 test("issue view: properties save on change with app popovers, and a stale version opens the conflict choice for that field", async () => {
   const issue = await createIssue(core, `View properties ${run}`);
-  await owner.goto(`/?workspace=${workspace}&project=${core}&issue=${issue.key}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues&issue=${issue.key}`);
   const view = owner.getByRole("region", { name: `${issue.key} ${issue.title}` });
   const saved = () => api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
 
@@ -828,7 +828,7 @@ test("issue view: properties save on change with app popovers, and a stale versi
 
 test("issue view: two sessions edit the same title, and description text survives a failed save and a network failure", async ({ browser }) => {
   const issue = await createIssue(core, `View conflict ${run}`);
-  const url = `/?workspace=${workspace}&project=${core}&issue=${issue.key}`;
+  const url = `/?workspace=${workspace}&project=${core}&tab=issues&issue=${issue.key}`;
   const second = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 }, storageState: await owner.context().storageState() })).newPage();
   await owner.goto(url);
   await second.goto(url);
@@ -1144,7 +1144,7 @@ test("attachments, relations and children: each works for permitted users only, 
 
 test("shortcuts and New issue: keys work outside fields only, the draft survives closing, and the dialog has every field", async () => {
   const me = await api<{ id: string }>(owner, "GET", "/me");
-  await owner.goto(`/?workspace=${workspace}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator("table.issues")).toBeVisible();
   const heading = (name: string) => owner.getByRole("heading", { level: 1, name, exact: true });
 
@@ -1179,7 +1179,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.press("b");
   await expect(owner.getByRole("navigation", { name: "Boards and views" }).getByRole("link").first()).toBeFocused();
   // M alone, or G and M too far apart, goes nowhere.
-  await owner.goto(`/?workspace=${workspace}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator("table.issues")).toBeVisible();
   await owner.keyboard.press("m");
   await owner.keyboard.press("g");
@@ -1255,7 +1255,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   const pick = await project(`Vera writes ${run}`, `V${run.toUpperCase()}`);
   await api(owner, "POST", `/workspaces/${workspace}/projects/${pick}/grants`, { userId: viewerId, role: "contributor" },
     { "If-Match": await etag(owner, `/workspaces/${workspace}/projects/${pick}`) }, 201);
-  await viewer.goto(`/?workspace=${workspace}&project=${core}`);
+  await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(viewer.locator("table.issues")).toBeVisible();
   const allowed = (await api<{ items: { id: string; name: string; key: string; capabilities: { mutateIssues: boolean } }[] }>(viewer, "GET", `/workspaces/${workspace}/projects?limit=100`)).items;
   expect(allowed.find((item) => item.id === core)?.capabilities.mutateIssues).toBe(false);
@@ -1275,7 +1275,7 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await api(owner, "POST", `/workspaces/${workspace}/views`, {
     name: `Shell board ${run}`, scope: "project", scopeId: core, query: { filter: { kind: "project", id: core } }, display: { layout: "board", grouping: "none", columns: [] },
   }, key(), 201);
-  await owner.goto(`/?workspace=${workspace}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator("table.issues")).toBeVisible();
 
   // The project name is the only page heading; "Issues" is the current tab, not a second heading.
@@ -1292,7 +1292,7 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await projects.getByRole("link", { name: `Milestones of Filter ops ${run}` }).click();
   await expect(owner.getByRole("region", { name: "Milestones" })).toContainText(`Hidden milestone ${run}`);
   await expect(owner.getByRole("navigation", { name: "Project pages" }).getByRole("link", { name: "Milestones" })).toHaveAttribute("aria-current", "page");
-  await projects.getByRole("link", { name: `Boards of Filter core ${run}` }).click();
+  await projects.getByRole("link", { name: `Board of Filter core ${run}` }).click();
   const boards = owner.getByRole("region", { name: "Boards" });
   await expect(boards.getByRole("link", { name: `Shell board ${run}` })).toBeVisible();
   await noViolations(owner, "sidebar expanded, project boards");
@@ -1327,7 +1327,7 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
 
   // Bulk trash asks in an app dialog: Cancel changes nothing and returns focus; the action button trashes.
   const doomed = [await createIssue(core, `Doomed one ${run}`), await createIssue(core, `Doomed two ${run}`)];
-  await owner.goto(`/?workspace=${workspace}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   for (const issue of doomed) await owner.getByRole("checkbox", { name: `Select ${issue.key}` }).check();
   const trash = owner.getByRole("button", { name: "Move to trash", exact: true });
   await trash.click();

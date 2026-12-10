@@ -868,6 +868,21 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/assignable-users`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/assignable-users/get(listAssignableUsers)`.
     func listAssignableUsers(_ input: Operations.ListAssignableUsers.Input) async throws -> Operations.ListAssignableUsers.Output
+    /// The project's backlog (ADR 0083): its live issues whose status is in the backlog category, in backlog rank, then unranked ones in id order. `epic` keeps the issues below a readable epic (an unknown, unreadable or non-epic issue 422 `invalid_issue_filter`).
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/backlog`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/get(listBacklog)`.
+    func listBacklog(_ input: Operations.ListBacklog.Input) async throws -> Operations.ListBacklog.Output
+    /// Places a backlog issue between two others of the same backlog (both optional; neither puts it last). Needs permission to edit the issue. A neighbor that is not in the backlog 409 `stale_board`; an issue that is not 404.
+    ///
+    /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/backlog/reorder`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/reorder/post(reorderBacklog)`.
+    func reorderBacklog(_ input: Operations.ReorderBacklog.Input) async throws -> Operations.ReorderBacklog.Output
+    /// Moves a backlog issue into the first column of the project's default board that maps a todo status of its type, after the column's ranked cards, through a workflow transition chosen as a board move chooses one (docs/05): 409 `transition_choice_required` lists candidates, 422 `transition_unavailable` when none is valid. A default board without such a column 409 `board_column_missing`; an issue that is not in the backlog 404.
+    ///
+    /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/backlog/move-to-board`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/move-to-board/post(moveBacklogToBoard)`.
+    func moveBacklogToBoard(_ input: Operations.MoveBacklogToBoard.Input) async throws -> Operations.MoveBacklogToBoard.Output
     /// Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/milestones`.
@@ -3703,6 +3718,51 @@ extension APIProtocol {
             path: path,
             query: query,
             headers: headers
+        ))
+    }
+    /// The project's backlog (ADR 0083): its live issues whose status is in the backlog category, in backlog rank, then unranked ones in id order. `epic` keeps the issues below a readable epic (an unknown, unreadable or non-epic issue 422 `invalid_issue_filter`).
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/backlog`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/get(listBacklog)`.
+    public func listBacklog(
+        path: Operations.ListBacklog.Input.Path,
+        query: Operations.ListBacklog.Input.Query = .init(),
+        headers: Operations.ListBacklog.Input.Headers = .init()
+    ) async throws -> Operations.ListBacklog.Output {
+        try await listBacklog(Operations.ListBacklog.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Places a backlog issue between two others of the same backlog (both optional; neither puts it last). Needs permission to edit the issue. A neighbor that is not in the backlog 409 `stale_board`; an issue that is not 404.
+    ///
+    /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/backlog/reorder`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/reorder/post(reorderBacklog)`.
+    public func reorderBacklog(
+        path: Operations.ReorderBacklog.Input.Path,
+        headers: Operations.ReorderBacklog.Input.Headers,
+        body: Operations.ReorderBacklog.Input.Body
+    ) async throws -> Operations.ReorderBacklog.Output {
+        try await reorderBacklog(Operations.ReorderBacklog.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Moves a backlog issue into the first column of the project's default board that maps a todo status of its type, after the column's ranked cards, through a workflow transition chosen as a board move chooses one (docs/05): 409 `transition_choice_required` lists candidates, 422 `transition_unavailable` when none is valid. A default board without such a column 409 `board_column_missing`; an issue that is not in the backlog 404.
+    ///
+    /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/backlog/move-to-board`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/backlog/move-to-board/post(moveBacklogToBoard)`.
+    public func moveBacklogToBoard(
+        path: Operations.MoveBacklogToBoard.Input.Path,
+        headers: Operations.MoveBacklogToBoard.Input.Headers,
+        body: Operations.MoveBacklogToBoard.Input.Body
+    ) async throws -> Operations.MoveBacklogToBoard.Output {
+        try await moveBacklogToBoard(Operations.MoveBacklogToBoard.Input(
+            path: path,
+            headers: headers,
+            body: body
         ))
     }
     /// Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash.

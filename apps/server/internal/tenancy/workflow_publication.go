@@ -367,6 +367,10 @@ func (s *Service) BindProjectWorkflow(ctx context.Context, actor, workspace, pro
 			WorkflowID: &input.WorkflowId, WorkflowVersion: &input.Version}); err != nil {
 			return err
 		}
+		// The default board follows the type's new statuses (ADR 0083).
+		if err := q.MapDefaultBoard(ctx, sqlcdb.MapDefaultBoardParams{WorkspaceID: workspace, ProjectID: project, TypeKey: typeKey}); err != nil {
+			return err
+		}
 		for _, row := range rows {
 			if err := updateWorkflowIssue(ctx, q, actor, workspace, row.ID, meta, row.Status); err != nil {
 				return err

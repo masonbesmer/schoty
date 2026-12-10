@@ -56,7 +56,7 @@ test("connect a private Git host, see checks, and create a branch (B02, B03, B05
     expect((await page.request.post(`${fakegit}/statuses`, { data: { sha, context, state } })).status()).toBe(204);
   }
   expect((await page.request.post(`${fakegit}/pulls`, { data: { number: 5, title: `${issue.key} retry payments`, ref: "retry", sha } })).status()).toBe(204);
-  await page.goto(`/?workspace=${workspace}&project=${project}&issue=${issue.id}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issue.id}`);
   const git = page.getByRole("region", { name: "Git" });
   await git.getByRole("button", { name: "Link pull request or commit" }).click();
   await git.getByLabel("Pull request number or commit SHA").fill("5");
@@ -91,7 +91,7 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   await expect(item).toContainText("Due 2027-03-31");
 
   const issue = await createIssue(page, workspace, project, "Milestone *journey*");
-  await page.goto(`/?workspace=${workspace}&project=${project}&issue=${issue.id}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issue.id}`);
   const detail = page.getByRole("region", { name: /Milestone \*journey\*/u });
   // The milestone saves when it is picked.
   await detail.getByRole("button", { name: /^Milestone / }).click();
@@ -100,7 +100,7 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   await expect.poll(async () => (await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/${issue.id}`)).json() as { milestoneId?: string }).milestoneId)
     .toBeTruthy();
 
-  await page.goto(`/?workspace=${workspace}&project=${project}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   // The milestone filter is a chip of the filter bar (V12-2).
   await page.getByRole("region", { name: "Issues" }).getByRole("button", { name: "+ Filter" }).click();
   await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Milestone", exact: true }).click();
@@ -155,7 +155,7 @@ test("build, publish and dry run an automation, see it run, and export it (B06, 
   await expect(panel.getByRole("list", { name: "Dry run steps" })).toContainText(`The condition is false for ${calm.key}.`);
   await expect(panel.getByRole("table")).toContainText("Succeeded", { timeout: 15_000 });
 
-  await page.goto(`/?workspace=${workspace}&project=${project}&issue=${urgent.id}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${urgent.id}`);
   await expect(page.getByRole("region", { name: "Activity" })).toContainText("Escalated by automation", { timeout: 15_000 });
 
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);

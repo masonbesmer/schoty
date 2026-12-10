@@ -249,8 +249,9 @@ func TestSavedViewOwnershipAndPermissionRecheck(t *testing.T) {
 	create(lead, input("Team board", "team", &visibleID, fieldObject{}), "team-removed", 422)
 	workspaceView := create(owner, input("Workspace board", "workspace", nil, fieldObject{}), "workspace", 201)
 	issueRequest(t, guest, 404, "GET", views+"/"+workspaceView["id"].(string), nil, "", "")
-	list, _ := issueRequest(t, guest, 200, "GET", views+"?limit=1", nil, "", "")
-	if !slices.Equal(itemIDs(list), []string{shared["id"].(string)}) || list["nextCursor"] != nil {
+	// The guest reads the visible project's default board (ADR 0083) and the shared view, nothing else.
+	list, _ := issueRequest(t, guest, 200, "GET", views+"?limit=2", nil, "", "")
+	if !slices.Equal(itemIDs(list), []string{defaultBoard(t, owner, workspace, visible)["id"].(string), shared["id"].(string)}) || list["nextCursor"] != nil {
 		t.Fatalf("inaccessible scopes changed guest view pagination: %v", list)
 	}
 	workspaceRequest(t, owner, 204, "DELETE", visible+"/grants/"+guestGrant, nil, workspacePrecondition(workspaceVersion(t, owner, visible)))

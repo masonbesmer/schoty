@@ -40,27 +40,27 @@ WHERE workspace_id=$1 AND view_id=$2 AND column_id=$3 AND project_id=$4 AND type
 
 -- name: GetColumnRanks :many
 SELECT issue_id, rank::text AS rank FROM board_ranks
-WHERE workspace_id=$1 AND view_id=$2 AND column_id=sqlc.arg(column_id)::uuid AND issue_id=ANY(sqlc.arg(issue_ids)::uuid[]);
+WHERE workspace_id=$1 AND view_id=$2 AND column_id IS NOT DISTINCT FROM sqlc.narg(column_id)::uuid AND issue_id=ANY(sqlc.arg(issue_ids)::uuid[]);
 
 -- name: NextColumnRank :one
 SELECT rank::text FROM board_ranks
-WHERE workspace_id=$1 AND view_id=$2 AND column_id=sqlc.arg(column_id)::uuid AND issue_id<>sqlc.arg(issue_id)
+WHERE workspace_id=$1 AND view_id=$2 AND column_id IS NOT DISTINCT FROM sqlc.narg(column_id)::uuid AND issue_id<>sqlc.arg(issue_id)
   AND rank > sqlc.arg(after)::text COLLATE "C"
 ORDER BY rank LIMIT 1;
 
 -- name: PreviousColumnRank :one
 SELECT rank::text FROM board_ranks
-WHERE workspace_id=$1 AND view_id=$2 AND column_id=sqlc.arg(column_id)::uuid AND issue_id<>sqlc.arg(issue_id)
+WHERE workspace_id=$1 AND view_id=$2 AND column_id IS NOT DISTINCT FROM sqlc.narg(column_id)::uuid AND issue_id<>sqlc.arg(issue_id)
   AND rank < sqlc.arg(before)::text COLLATE "C"
 ORDER BY rank DESC LIMIT 1;
 
 -- name: LastColumnRank :one
 SELECT rank::text FROM board_ranks
-WHERE workspace_id=$1 AND view_id=$2 AND column_id=sqlc.arg(column_id)::uuid AND issue_id<>sqlc.arg(issue_id)
+WHERE workspace_id=$1 AND view_id=$2 AND column_id IS NOT DISTINCT FROM sqlc.narg(column_id)::uuid AND issue_id<>sqlc.arg(issue_id)
 ORDER BY rank DESC LIMIT 1;
 
 -- name: SetBoardRank :exec
-INSERT INTO board_ranks (workspace_id,view_id,issue_id,column_id,rank) VALUES ($1,$2,$3,sqlc.arg(column_id)::uuid,$4)
+INSERT INTO board_ranks (workspace_id,view_id,issue_id,column_id,rank) VALUES ($1,$2,$3,sqlc.narg(column_id)::uuid,$4)
 ON CONFLICT (view_id,issue_id) DO UPDATE SET column_id=excluded.column_id, rank=excluded.rank;
 
 -- name: ListWorkflowBoardMappings :many
@@ -82,3 +82,24 @@ WHERE m.workspace_id=sqlc.arg(workspace_id) AND m.view_id=sqlc.arg(view_id) AND 
 
 -- name: DeleteColumnMapping :exec
 DELETE FROM column_status_mappings WHERE workspace_id=$1 AND view_id=$2 AND project_id=$3 AND type_key=$4 AND status=$5;
+
+-- name: CreateDefaultBoard :one
+SELECT schoty_create_default_board(sqlc.arg(workspace_id)::uuid, sqlc.arg(project_id)::uuid, sqlc.arg(owner_id)::uuid)::uuid;
+
+-- name: GetDefaultBoard :one
+SELECT * FROM saved_views WHERE workspace_id=$1 AND project_id=$2 AND project_default AND deleted_at IS NULL;
+
+-- name: LockDefaultBoard :one
+SELECT * FROM saved_views WHERE workspace_id=$1 AND project_id=$2 AND project_default AND deleted_at IS NULL FOR UPDATE;
+
+-- name: NextDefaultBoard :one
+SELECT id FROM saved_views
+WHERE workspace_id=$1 AND project_id=$2 AND scope='project' AND id<>sqlc.arg(current)::uuid AND deleted_at IS NULL
+  AND owner_id IS NOT NULL AND COALESCE(display->>'layout','board')='board'
+ORDER BY id LIMIT 1 FOR UPDATE;
+
+-- name: SetDefaultBoard :exec
+UPDATE saved_views SET project_default=true, version=version+1 WHERE workspace_id=$1 AND id=$2;
+
+-- name: MapDefaultBoard :exec
+SELECT schoty_map_default_board(sqlc.arg(workspace_id)::uuid, sqlc.arg(project_id)::uuid, sqlc.arg(type_key)::text);

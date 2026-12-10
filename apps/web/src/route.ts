@@ -12,9 +12,14 @@ export type Route = {
   group?: string | undefined; columns?: string | undefined; sort?: string | undefined;
   /** `hide` turns off the blocker mark on project list rows (docs/26, V12-4). */
   blocked?: "hide" | undefined;
-  /** A project's Boards or Milestones page; without it the project shows its issues (docs/26, V12-10). */
-  tab?: "boards" | "milestones" | undefined;
+  /** A project's page; without it the project shows its Board (ADR 0083). With `epics`, `item` opens one epic. */
+  tab?: ProjectTab | undefined;
+  /** The Epic filter of a project's Board and Backlog: an epic's id (ADR 0083). */
+  epic?: string | undefined;
 };
+
+export const projectTabs = ["board", "backlog", "epics", "issues", "milestones"] as const;
+export type ProjectTab = typeof projectTabs[number];
 
 const pages = ["home", "inbox", "approvals", "agents", "dashboards"] as const;
 const pageOf = (value: string | undefined) => pages.find((page) => page === value);
@@ -27,7 +32,8 @@ function read(): Route {
     settings: value("settings"), item: value("item"), page: pageOf(value("page")), filter: value("filter"),
     group: value("group"), columns: value("columns"), sort: value("sort"), blocked: value("blocked") === "hide" ? "hide" : undefined,
     as: (["calendar", "timeline"] as const).find((mode) => mode === value("as")),
-    tab: (["boards", "milestones"] as const).find((tab) => tab === value("tab")) };
+    // Schoty 1 links say tab=boards for the page that is now the Board.
+    tab: value("tab") === "boards" ? "board" : projectTabs.find((tab) => tab === value("tab")), epic: value("epic") };
 }
 
 export function href(route: Route): string {

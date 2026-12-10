@@ -33,7 +33,7 @@ test("create an issue from a template (A01)", async ({ page }) => {
   await dialog.getByRole("button", { name: "Create template" }).click();
   await expect(panel.getByText("Bug report")).toBeVisible();
 
-  await page.goto(`/?workspace=${workspace}&project=${project}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await page.getByRole("button", { name: "New issue…" }).click();
   const create = page.getByRole("dialog", { name: /New issue in/u });
   await create.getByLabel("Template").selectOption({ label: "Bug report" });
@@ -75,7 +75,7 @@ test("bulk edit selected issues (A03)", async ({ page }) => {
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
-  await page.goto(`/?workspace=${workspace}&project=${project}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
     await page.getByLabel("Quick add to START").fill(title);
     await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -187,7 +187,7 @@ test("export an archive, import it as a new workspace, and download an issue as 
   await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
 
   // Markdown export of one issue in the original workspace.
-  await page.goto(`/?workspace=${workspace}&project=${project}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await page.getByRole("row", { name: /Bulk one/u }).getByRole("link").click();
   const md = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download as Markdown" }).click();
