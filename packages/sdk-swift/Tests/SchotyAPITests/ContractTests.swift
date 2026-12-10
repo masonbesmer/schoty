@@ -36,8 +36,8 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func issueFixtureDecodesThroughGeneratedClient() async throws {
     let transport = FixtureTransport(try fixture("issue"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let response = try await client.getIssue(path: .init(org: "7c1d2b40-0000-4000-8000-000000000001", issue: "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let response = try await client.getIssue(path: .init(workspace: "7c1d2b40-0000-4000-8000-000000000001", issue: "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11"))
     let ok = try response.ok
     #expect(ok.headers.eTag == "\"17\"")
     let issue = try ok.body.json
@@ -62,9 +62,9 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func patchSendsIfMatchAndNullWrapper() async throws {
     let transport = FixtureTransport(try fixture("issue"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
     _ = try await client.updateIssue(
-        path: .init(org: "o", issue: "i"),
+        path: .init(workspace: "o", issue: "i"),
         headers: .init(ifMatch: "\"17\""),
         body: .json(.init(parentId: .init(value: nil), title: "Board drag keeps rank", dueDate: .init(value: nil)))
     )
@@ -78,15 +78,15 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(sent["priority"] == nil)
 }
 
-@Test func organizationRenamePreservesETagAndDecodesRole() async throws {
-    let orgID = "7c1d2b40-0000-4000-8000-000000000001"
+@Test func workspaceRenamePreservesETagAndDecodesRole() async throws {
+    let workspaceID = "7c1d2b40-0000-4000-8000-000000000001"
     let payload = """
-    {"id":"\(orgID)","slug":"workspace","name":"Renamed","role":"owner","version":17}
+    {"id":"\(workspaceID)","slug":"workspace","name":"Renamed","role":"owner","version":17}
     """
     let transport = FixtureTransport(Data(payload.utf8))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let response = try await client.updateOrganization(
-        path: .init(org: orgID),
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let response = try await client.updateWorkspace(
+        path: .init(workspace: workspaceID),
         headers: .init(ifMatch: "\"16\""),
         body: .json(.init(name: "Renamed"))
     )
@@ -94,47 +94,47 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(request.headerFields[.ifMatch] == "\"16\"")
     let success = try response.ok
     #expect(success.headers.eTag == "\"17\"")
-    let org = try success.body.json
-    #expect(org.role == .owner)
-    #expect(org.version == 17)
+    let workspace = try success.body.json
+    #expect(workspace.role == .owner)
+    #expect(workspace.version == 17)
 }
 
 @Test func existingInviteeSendsOnlyTokenAndKeepsSession() async throws {
-    let orgID = "7c1d2b40-0000-4000-8000-000000000001"
+    let workspaceID = "7c1d2b40-0000-4000-8000-000000000001"
     let token = String(repeating: "a", count: 43)
     let payload = """
-    {"organizationId":"\(orgID)","role":"guest"}
+    {"workspaceId":"\(workspaceID)","role":"guest"}
     """
     let transport = FixtureTransport(Data(payload.utf8), status: .created)
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let response = try await client.redeemOrganizationInvite(path: .init(org: orgID), body: .json(.init(token: token)))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let response = try await client.redeemWorkspaceInvite(path: .init(workspace: workspaceID), body: .json(.init(token: token)))
     let (request, body) = try #require(transport.sent)
     #expect(request.method == .post)
-    #expect(request.path == "/orgs/\(orgID)/invites/redeem")
+    #expect(request.path == "/workspaces/\(workspaceID)/invites/redeem")
     #expect(try json(try #require(body)) == ["token": token])
     let redeemed = try response.created
     #expect(redeemed.headers.setCookie == nil)
     let membership = try redeemed.body.json
-    #expect(membership.organizationId == orgID)
+    #expect(membership.workspaceId == workspaceID)
     #expect(membership.role == .guest)
 }
 
 @Test func projectTeamGrantCarriesProjectETag() async throws {
-    let orgID = "7c1d2b40-0000-4000-8000-000000000001"
+    let workspaceID = "7c1d2b40-0000-4000-8000-000000000001"
     let projectID = "7c1d2b40-0000-4000-8000-000000000002"
     let teamID = "7c1d2b40-0000-4000-8000-000000000003"
     let payload = """
     {"id":"7c1d2b40-0000-4000-8000-000000000004","teamId":"\(teamID)","role":"viewer"}
     """
     let transport = FixtureTransport(Data(payload.utf8), status: .created)
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
     let response = try await client.createProjectGrant(
-        path: .init(org: orgID, project: projectID),
+        path: .init(workspace: workspaceID, project: projectID),
         headers: .init(ifMatch: "\"16\""),
         body: .json(.init(teamId: teamID, role: .viewer))
     )
     let (request, body) = try #require(transport.sent)
-    #expect(request.path == "/orgs/\(orgID)/projects/\(projectID)/grants")
+    #expect(request.path == "/workspaces/\(workspaceID)/projects/\(projectID)/grants")
     #expect(request.headerFields[.ifMatch] == "\"16\"")
     #expect(try json(try #require(body)) == ["teamId": teamID, "role": "viewer"])
     let created = try response.created
@@ -147,16 +147,16 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 @Test func issueMoveSendsVersionRetryAndEmptyLabels() async throws {
     let project = "d2c6092c-b7f4-4634-b431-bc8214c4aa1b"
     let transport = FixtureTransport(try fixture("issue"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
     let response = try await client.moveIssue(
-        path: .init(org: "o", issue: "i"),
+        path: .init(workspace: "o", issue: "i"),
         headers: .init(ifMatch: "\"16\"", idempotencyKey: "move-issue-1"),
         body: .json(.init(projectId: project, labelIds: []))
     )
     let (request, body) = try #require(transport.sent)
     let retry = try #require(HTTPField.Name("Idempotency-Key"))
     #expect(request.method == .post)
-    #expect(request.path == "/orgs/o/issues/i/move")
+    #expect(request.path == "/workspaces/o/issues/i/move")
     #expect(request.headerFields[.ifMatch] == "\"16\"")
     #expect(request.headerFields[retry] == "move-issue-1")
     let sent = try json(try #require(body))
@@ -170,8 +170,8 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func workflowFixtureDecodesRecursiveValidator() async throws {
     let transport = FixtureTransport(try fixture("workflow"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let response = try await client.getWorkflow(path: .init(org: "o", workflow: "flow"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let response = try await client.getWorkflow(path: .init(workspace: "o", workflow: "flow"))
     let value = try response.ok.body.json
     let validator = try #require(value.draft?.transitions.first?.validator)
     #expect(validator.rules?.last?.value?.boolean == true)
@@ -181,8 +181,8 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 @Test func commentRoundTripPreservesRichBody() async throws {
     let source = try json(fixture("comment"))
     let transport = FixtureTransport(try JSONSerialization.data(withJSONObject: ["items": [source]]))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let response = try await client.listIssueComments(path: .init(org: "o", issue: "i"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let response = try await client.listIssueComments(path: .init(workspace: "o", issue: "i"))
     let value = try #require(try response.ok.body.json.items.first)
     #expect(value.authorName == "Sam")
     let encoder = JSONEncoder()
@@ -192,20 +192,20 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func referencedByDecodes() async throws {
     let transport = FixtureTransport(try fixture("referenced-by"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let response = try await client.listIssueReferencedBy(path: .init(org: "o", issue: "i"), query: .init(limit: 2))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let response = try await client.listIssueReferencedBy(path: .init(workspace: "o", issue: "i"), query: .init(limit: 2))
     let value = try response.ok.body.json
     #expect(value.items.map(\.source) == [.comment, .description])
     #expect(value.items.first?.statusCategory == .active)
     #expect(value.items.last?.commentId == nil)
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("referenced-by")))
-    #expect(transport.sent?.0.path == "/orgs/o/issues/i/referenced-by?limit=2")
+    #expect(transport.sent?.0.path == "/workspaces/o/issues/i/referenced-by?limit=2")
 }
 
 @Test func savedViewFixtureDecodesRecursiveQuery() async throws {
     let transport = FixtureTransport(try fixture("saved-view"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let response = try await client.getSavedView(path: .init(org: "o", view: "v"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let response = try await client.getSavedView(path: .init(workspace: "o", view: "v"))
     let value = try response.ok.body.json
     #expect(value.canEdit == false)
     #expect(value.query?.filter?.children?.last?.value == "2.5")
@@ -218,22 +218,22 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func backgroundImageUploadSendsMultipartAndDecodesView() async throws {
     let transport = FixtureTransport(try fixture("saved-view-background-image"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let response = try await client.uploadViewBackgroundImage(path: .init(org: "o", view: "v"), headers: .init(ifMatch: "\"4\""),
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let response = try await client.uploadViewBackgroundImage(path: .init(workspace: "o", view: "v"), headers: .init(ifMatch: "\"4\""),
         body: .multipartForm([.file(.init(payload: .init(body: HTTPBody([1, 2, 3])), filename: "board.png"))]))
     let value = try response.ok.body.json
     #expect(value.display.backgroundImage == "00000000-0000-7000-8000-000000000006")
     #expect(value.display.background == nil)
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("saved-view-background-image")))
     #expect(transport.sent?.0.method == .post)
-    #expect(transport.sent?.0.path == "/orgs/o/views/v/background-image")
+    #expect(transport.sent?.0.path == "/workspaces/o/views/v/background-image")
     #expect(transport.sent?.0.headerFields[.contentType]?.hasPrefix("multipart/form-data; boundary=") == true)
     #expect(transport.sent?.1?.count ?? 0 > 3)
 }
 
 @Test func preferencesPatchSendsAccent() async throws {
     let transport = FixtureTransport(try fixture("preferences"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
     let response = try await client.updateMyPreferences(body: .json(.init(accent: .graphite)))
     #expect(try response.ok.body.json.accent == .graphite)
     #expect(try json(#require(transport.sent?.1)) == json(fixture("preferences")))
@@ -243,8 +243,8 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func assignableUsersDecode() async throws {
     let transport = FixtureTransport(try fixture("assignable-users"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let response = try await client.listAssignableUsers(path: .init(org: "o", project: "p"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let response = try await client.listAssignableUsers(path: .init(workspace: "o", project: "p"))
     let value = try response.ok.body.json
     #expect(value.items.map(\.displayName) == ["Sam Rivera", "Kim Ode"])
     #expect(try json(JSONEncoder().encode(value)) == json(fixture("assignable-users")))
@@ -253,8 +253,8 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func boardColumnsFixtureRoundTrips() async throws {
     let transport = FixtureTransport(try fixture("board-columns"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let response = try await client.getBoardColumns(path: .init(org: "o", view: "v"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let response = try await client.getBoardColumns(path: .init(workspace: "o", view: "v"))
     let value = try response.ok.body.json
     #expect(value.columns.first?.mappings.first?._default == true)
     #expect(value.unmappedCount == 2)
@@ -266,8 +266,8 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     let issue = try json(fixture("issue")).mutableCopy() as! NSMutableDictionary
     issue["createdAt"] = "2026-12-01T17:14:44.565344Z"
     let transport = FixtureTransport(try JSONSerialization.data(withJSONObject: issue))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let decoded = try await client.getIssue(path: .init(org: "o", issue: "i")).ok.body.json
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let decoded = try await client.getIssue(path: .init(workspace: "o", issue: "i")).ok.body.json
     #expect(abs(decoded.createdAt.timeIntervalSince1970 - 1_796_145_284.565344) < 0.001)
     #expect(decoded.updatedAt == ISO8601DateFormatter().date(from: "2026-11-29T14:03:07Z"))
     #expect(try SchotyDateTranscoder().decode(SchotyDateTranscoder().encode(decoded.createdAt)).timeIntervalSince(decoded.createdAt) < 0.001)
@@ -275,8 +275,8 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func reschedulePreviewFixtureRoundTrips() async throws {
     let transport = FixtureTransport(try fixture("reschedule-preview"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let response = try await client.previewReschedule(path: .init(org: "o", issue: "i"), body: .json(.init(dueDate: "2027-01-10")))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let response = try await client.previewReschedule(path: .init(workspace: "o", issue: "i"), body: .json(.init(dueDate: "2027-01-10")))
     let value = try response.ok.body.json
     #expect(value.changes.count == 2)
     #expect(value.changes.last?.startDate == nil)
@@ -289,8 +289,8 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func dashboardDataFixtureRoundTrips() async throws {
     let transport = FixtureTransport(try fixture("dashboard-data"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let response = try await client.getDashboardData(path: .init(org: "o", dashboard: "d"), query: .init(timeZone: "Europe/Berlin"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let response = try await client.getDashboardData(path: .init(workspace: "o", dashboard: "d"), query: .init(timeZone: "Europe/Berlin"))
     let value = try response.ok.body.json
     #expect(value.widgets.first?.status == .forbidden)
     #expect(value.widgets.first?.list == nil)
@@ -307,12 +307,12 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     let input = try JSONDecoder().decode(Components.Schemas.PushTokenInput.self, from: fixture("push-token"))
     #expect(input.environment == .sandbox && input.topic == "app.schoty.ios")
     let transport = FixtureTransport(Data(), status: .noContent)
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    _ = try await client.registerPushDevice(path: .init(org: "o"), body: .json(input)).noContent
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    _ = try await client.registerPushDevice(path: .init(workspace: "o"), body: .json(input)).noContent
     #expect(try json(#require(transport.sent?.1)) == json(fixture("push-token")))
-    _ = try await client.removePushDevice(path: .init(org: "o"), body: .json(.init(token: input.token))).noContent
+    _ = try await client.removePushDevice(path: .init(workspace: "o"), body: .json(.init(token: input.token))).noContent
     #expect(transport.sent?.0.method == .delete)
-    #expect(transport.sent?.0.path?.hasSuffix("/orgs/o/me/push-devices") == true)
+    #expect(transport.sent?.0.path?.hasSuffix("/workspaces/o/me/push-devices") == true)
     #expect(try json(#require(transport.sent?.1)) == ["token": input.token])
 }
 
@@ -327,7 +327,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func publicBoardFixtureRoundTrips() async throws {
     let transport = FixtureTransport(try fixture("public-board"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
     let response = try await client.getPublicBoard(path: .init(token: "t0k"))
     let value = try response.ok.body.json
     #expect(value.layout == .board)
@@ -339,8 +339,8 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 
 @Test func pluginSelfDecodes() async throws {
     let transport = FixtureTransport(try fixture("plugin-self"))
-    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v1")!, transport: transport)
-    let response = try await client.getPluginSelf(path: .init(org: "0193a1b2-0000-7000-8000-00000000000a"))
+    let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
+    let response = try await client.getPluginSelf(path: .init(workspace: "0193a1b2-0000-7000-8000-00000000000a"))
     let value = try response.ok.body.json
     #expect(value.grant == .contributor)
     #expect(value.manifest.configSchema.properties.additionalProperties["tone"]?._enum == ["formal", "casual"])

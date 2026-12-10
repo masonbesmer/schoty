@@ -14,10 +14,10 @@ import (
 
 // IssueMarkdown renders an issue the caller can read, with its comments, as Markdown
 // (ADR 0038). It returns the issue key for the file name.
-func (s *Service) IssueMarkdown(ctx context.Context, actor, org, id uuid.UUID) (string, string, error) {
+func (s *Service) IssueMarkdown(ctx context.Context, actor, workspace, id uuid.UUID) (string, string, error) {
 	var key string
 	var b strings.Builder
-	err := s.inCollaboration(ctx, actor, org, id, false, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
+	err := s.inCollaboration(ctx, actor, workspace, id, false, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
 		loaded, err := m.loadIssue(ctx, issue, project.Key)
 		if err != nil {
 			return err
@@ -59,12 +59,12 @@ func (s *Service) IssueMarkdown(ctx context.Context, actor, org, id uuid.UUID) (
 			}
 			return strings.Join(list, ", "), err
 		}
-		people, err := names(`SELECT u.display_name FROM issue_assignees a JOIN users u ON u.id = a.user_id WHERE a.org_id = $1 AND a.issue_id = $2 ORDER BY 1`, org, id)
+		people, err := names(`SELECT u.display_name FROM issue_assignees a JOIN users u ON u.id = a.user_id WHERE a.workspace_id = $1 AND a.issue_id = $2 ORDER BY 1`, workspace, id)
 		if err != nil {
 			return err
 		}
 		line("Assignees", people)
-		labels, err := names(`SELECT l.name FROM issue_labels il JOIN labels l ON (l.org_id, l.id) = (il.org_id, il.label_id) WHERE il.org_id = $1 AND il.issue_id = $2 ORDER BY 1`, org, id)
+		labels, err := names(`SELECT l.name FROM issue_labels il JOIN labels l ON (l.workspace_id, l.id) = (il.workspace_id, il.label_id) WHERE il.workspace_id = $1 AND il.issue_id = $2 ORDER BY 1`, workspace, id)
 		if err != nil {
 			return err
 		}
@@ -78,7 +78,7 @@ func (s *Service) IssueMarkdown(ctx context.Context, actor, org, id uuid.UUID) (
 			b.WriteString("\n## Description\n\n" + richtext.Markdown(doc))
 		}
 		rows, err := m.q.tx.Query(ctx, `SELECT u.display_name, c.created_at, c.body, c.parent_id IS NOT NULL FROM issue_comments c
-			JOIN users u ON u.id = c.author_id WHERE c.org_id = $1 AND c.issue_id = $2 AND c.deleted_at IS NULL ORDER BY c.id LIMIT 1000`, org, id)
+			JOIN users u ON u.id = c.author_id WHERE c.workspace_id = $1 AND c.issue_id = $2 AND c.deleted_at IS NULL ORDER BY c.id LIMIT 1000`, workspace, id)
 		if err != nil {
 			return err
 		}

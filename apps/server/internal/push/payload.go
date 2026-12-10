@@ -7,15 +7,15 @@ import (
 )
 
 // AlertPayload is a notification push: a localized title key chosen by kind, the unread
-// badge, the organization as thread, and opaque identifiers. No issue text, names or URLs.
-func AlertPayload(kind string, unread int64, instance, org, notification string) []byte {
+// badge, the workspace as thread, and opaque identifiers. No issue text, names or URLs.
+func AlertPayload(kind string, unread int64, instance, workspace, notification string) []byte {
 	b, _ := json.Marshal(map[string]any{
 		"aps": map[string]any{
 			"alert":     map[string]string{"title-loc-key": "SCHOTY_NOTIFICATION_" + strings.ToUpper(kind)},
 			"badge":     unread,
-			"thread-id": org,
+			"thread-id": workspace,
 		},
-		"schoty": map[string]string{"instance": instance, "org": org, "notification": notification},
+		"schoty": map[string]string{"instance": instance, "workspace": workspace, "notification": notification},
 	})
 	return b
 }

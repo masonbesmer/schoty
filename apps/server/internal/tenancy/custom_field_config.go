@@ -29,7 +29,7 @@ func fieldDefinition(row sqlcdb.CustomFieldDef) (api.FieldDefinition, error) {
 	return result, err
 }
 
-func reserveFieldOptions(ctx context.Context, q *tenantTx, org, field uuid.UUID, def api.FieldDefinitionInput) error {
+func reserveFieldOptions(ctx context.Context, q *tenantTx, workspace, field uuid.UUID, def api.FieldDefinitionInput) error {
 	if def.Options == nil || len(*def.Options) == 0 {
 		return nil
 	}
@@ -37,17 +37,17 @@ func reserveFieldOptions(ctx context.Context, q *tenantTx, org, field uuid.UUID,
 	for _, option := range *def.Options {
 		ids = append(ids, option.Id)
 	}
-	return q.ReserveFieldOptionIDs(ctx, sqlcdb.ReserveFieldOptionIDsParams{OrgID: org, FieldID: field, OptionIds: ids})
+	return q.ReserveFieldOptionIDs(ctx, sqlcdb.ReserveFieldOptionIDsParams{WorkspaceID: workspace, FieldID: field, OptionIds: ids})
 }
 
-func (s *Service) ListFieldDefinitions(ctx context.Context, actor, org uuid.UUID, cursor *string, limit int32) (api.FieldDefinitionPage, error) {
+func (s *Service) ListFieldDefinitions(ctx context.Context, actor, workspace uuid.UUID, cursor *string, limit int32) (api.FieldDefinitionPage, error) {
 	page := api.FieldDefinitionPage{Items: []api.FieldDefinition{}}
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return page, err
 	}
-	err = s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
-		rows, err := q.ListFieldDefinitions(ctx, sqlcdb.ListFieldDefinitionsParams{OrgID: org, AfterID: after, PageSize: limit + 1})
+	err = s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
+		rows, err := q.ListFieldDefinitions(ctx, sqlcdb.ListFieldDefinitionsParams{WorkspaceID: workspace, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -67,10 +67,10 @@ func (s *Service) ListFieldDefinitions(ctx context.Context, actor, org uuid.UUID
 	return page, err
 }
 
-func (s *Service) GetFieldDefinition(ctx context.Context, actor, org, id uuid.UUID) (api.FieldDefinition, error) {
+func (s *Service) GetFieldDefinition(ctx context.Context, actor, workspace, id uuid.UUID) (api.FieldDefinition, error) {
 	var result api.FieldDefinition
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
-		row, err := q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{OrgID: org, ID: id})
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
+		row, err := q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{WorkspaceID: workspace, ID: id})
 		if err != nil {
 			return missingIssue(err)
 		}
@@ -80,9 +80,9 @@ func (s *Service) GetFieldDefinition(ctx context.Context, actor, org, id uuid.UU
 	return result, err
 }
 
-func (s *Service) CreateFieldDefinition(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, input api.FieldDefinitionInput) (api.FieldDefinition, error) {
+func (s *Service) CreateFieldDefinition(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, input api.FieldDefinitionInput) (api.FieldDefinition, error) {
 	var result api.FieldDefinition
-	err := s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
+	err := s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
 		input, err := customfield.Definition(input)
 		if err != nil {
 			return err
@@ -91,21 +91,21 @@ func (s *Service) CreateFieldDefinition(ctx context.Context, actor, org uuid.UUI
 		if err != nil {
 			return err
 		}
-		row, err := q.CreateFieldDefinition(ctx, sqlcdb.CreateFieldDefinitionParams{OrgID: org, Kind: string(input.Kind), Definition: encoded})
+		row, err := q.CreateFieldDefinition(ctx, sqlcdb.CreateFieldDefinitionParams{WorkspaceID: workspace, Kind: string(input.Kind), Definition: encoded})
 		if err != nil {
 			return err
 		}
-		if err := reserveFieldOptions(ctx, q, org, row.ID, input); err != nil {
+		if err := reserveFieldOptions(ctx, q, workspace, row.ID, input); err != nil {
 			return err
 		}
 		result = api.FieldDefinition{Id: row.ID, Version: row.Version, Definition: input}
-		return record(ctx, q, actor, meta, org, "field.created", "field", row.ID, row.Version)
+		return record(ctx, q, actor, meta, workspace, "field.created", "field", row.ID, row.Version)
 	})
 	return result, err
 }
 
-func fieldProposal(ctx context.Context, q *tenantTx, org, id uuid.UUID, tag *string, input api.FieldDefinitionInput) (api.FieldDefinition, api.FieldDefinitionInput, error) {
-	row, err := q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{OrgID: org, ID: id})
+func fieldProposal(ctx context.Context, q *tenantTx, workspace, id uuid.UUID, tag *string, input api.FieldDefinitionInput) (api.FieldDefinition, api.FieldDefinitionInput, error) {
+	row, err := q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{WorkspaceID: workspace, ID: id})
 	if err != nil {
 		return api.FieldDefinition{}, input, missingIssue(err)
 	}
@@ -136,14 +136,14 @@ func fieldProposal(ctx context.Context, q *tenantTx, org, id uuid.UUID, tag *str
 	return old, input, nil
 }
 
-func (s *Service) PreviewFieldMigration(ctx context.Context, actor, org, id uuid.UUID, tag *string, input api.FieldDefinitionInput) (api.FieldMigrationPreview, error) {
+func (s *Service) PreviewFieldMigration(ctx context.Context, actor, workspace, id uuid.UUID, tag *string, input api.FieldDefinitionInput) (api.FieldMigrationPreview, error) {
 	var result api.FieldMigrationPreview
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
-		old, input, err := fieldProposal(ctx, q, org, id, tag, input)
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
+		old, input, err := fieldProposal(ctx, q, workspace, id, tag, input)
 		if err != nil {
 			return err
 		}
-		plan, err := planFieldMigration(ctx, q, org, old, input)
+		plan, err := planFieldMigration(ctx, q, workspace, old, input)
 		result = plan.preview
 		return err
 	})
@@ -161,14 +161,14 @@ type fieldMigration struct {
 	required     map[fieldLocation]bool
 }
 
-func planFieldMigration(ctx context.Context, q *tenantTx, org uuid.UUID, old api.FieldDefinition, proposal api.FieldDefinitionInput) (fieldMigration, error) {
+func planFieldMigration(ctx context.Context, q *tenantTx, workspace uuid.UUID, old api.FieldDefinition, proposal api.FieldDefinitionInput) (fieldMigration, error) {
 	plan := fieldMigration{preview: api.FieldMigrationPreview{IssueIds: []uuid.UUID{}, IncompatibleDefaults: []api.FieldBindingLocation{}},
 		incompatible: map[uuid.UUID]sqlcdb.ListValuesForFieldRow{}, required: map[fieldLocation]bool{}}
-	values, err := q.ListValuesForField(ctx, sqlcdb.ListValuesForFieldParams{OrgID: org, FieldID: old.Id})
+	values, err := q.ListValuesForField(ctx, sqlcdb.ListValuesForFieldParams{WorkspaceID: workspace, FieldID: old.Id})
 	if err != nil {
 		return plan, err
 	}
-	bindings, err := q.ListBindingsForField(ctx, sqlcdb.ListBindingsForFieldParams{OrgID: org, FieldID: old.Id})
+	bindings, err := q.ListBindingsForField(ctx, sqlcdb.ListBindingsForFieldParams{WorkspaceID: workspace, FieldID: old.Id})
 	if err != nil {
 		return plan, err
 	}
@@ -211,12 +211,12 @@ func planFieldMigration(ctx context.Context, q *tenantTx, org uuid.UUID, old api
 		versions[i] = stamp{value.IssueFieldValue.IssueID, value.Version}
 	}
 	snapshot, err := json.Marshal(struct {
-		Org      uuid.UUID
-		Old      api.FieldDefinition
-		Proposed api.FieldDefinitionInput
-		Versions []stamp
-		Bindings []sqlcdb.FieldBinding
-	}{org, old, proposal, versions, bindings})
+		Workspace uuid.UUID
+		Old       api.FieldDefinition
+		Proposed  api.FieldDefinitionInput
+		Versions  []stamp
+		Bindings  []sqlcdb.FieldBinding
+	}{workspace, old, proposal, versions, bindings})
 	if err != nil {
 		return plan, err
 	}
@@ -244,23 +244,23 @@ func sameValueRules(a, b api.FieldDefinitionInput) bool {
 	return reflect.DeepEqual(a, b)
 }
 
-func (s *Service) UpdateFieldDefinition(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, input api.FieldDefinitionUpdate) (api.FieldDefinition, error) {
+func (s *Service) UpdateFieldDefinition(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, input api.FieldDefinitionUpdate) (api.FieldDefinition, error) {
 	var result api.FieldDefinition
-	err := s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
-		old, proposal, err := fieldProposal(ctx, q, org, id, tag, input.Definition)
+	err := s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
+		old, proposal, err := fieldProposal(ctx, q, workspace, id, tag, input.Definition)
 		if err != nil {
 			return err
 		}
 		if old.Definition.Active != proposal.Active || !sameValueRules(old.Definition, proposal) {
-			if err := validateWorkflowFieldChange(ctx, q, org, id, proposal); err != nil {
+			if err := validateWorkflowFieldChange(ctx, q, workspace, id, proposal); err != nil {
 				return err
 			}
 		}
-		if err := reserveFieldOptions(ctx, q, org, id, proposal); err != nil {
+		if err := reserveFieldOptions(ctx, q, workspace, id, proposal); err != nil {
 			return err
 		}
 		if !sameValueRules(old.Definition, proposal) || input.PreviewToken != nil || input.Mappings != nil || input.DefaultMappings != nil {
-			plan, err := planFieldMigration(ctx, q, org, old, proposal)
+			plan, err := planFieldMigration(ctx, q, workspace, old, proposal)
 			if err != nil {
 				return err
 			}
@@ -269,10 +269,10 @@ func (s *Service) UpdateFieldDefinition(ctx context.Context, actor, org, id uuid
 			if (requiresPreview || input.PreviewToken != nil) && (input.PreviewToken == nil || *input.PreviewToken != plan.preview.PreviewToken) {
 				return ErrFieldMigration
 			}
-			if err := applyDefaultMappings(ctx, q, org, id, proposal, plan.preview.IncompatibleDefaults, input.DefaultMappings); err != nil {
+			if err := applyDefaultMappings(ctx, q, workspace, id, proposal, plan.preview.IncompatibleDefaults, input.DefaultMappings); err != nil {
 				return err
 			}
-			if err := applyFieldMappings(ctx, q, actor, org, meta, id, proposal, plan, input.Mappings); err != nil {
+			if err := applyFieldMappings(ctx, q, actor, workspace, meta, id, proposal, plan, input.Mappings); err != nil {
 				return err
 			}
 		}
@@ -280,20 +280,20 @@ func (s *Service) UpdateFieldDefinition(ctx context.Context, actor, org, id uuid
 		if err != nil {
 			return err
 		}
-		row, err := q.UpdateFieldDefinition(ctx, sqlcdb.UpdateFieldDefinitionParams{OrgID: org, ID: id, Kind: string(proposal.Kind), Definition: encoded})
+		row, err := q.UpdateFieldDefinition(ctx, sqlcdb.UpdateFieldDefinitionParams{WorkspaceID: workspace, ID: id, Kind: string(proposal.Kind), Definition: encoded})
 		if err != nil {
 			return err
 		}
-		if err := q.BumpProjectsForFieldDefinition(ctx, sqlcdb.BumpProjectsForFieldDefinitionParams{OrgID: org, FieldID: id}); err != nil {
+		if err := q.BumpProjectsForFieldDefinition(ctx, sqlcdb.BumpProjectsForFieldDefinitionParams{WorkspaceID: workspace, FieldID: id}); err != nil {
 			return err
 		}
 		result = api.FieldDefinition{Id: row.ID, Version: row.Version, Definition: proposal}
-		return record(ctx, q, actor, meta, org, "field.updated", "field", id, row.Version)
+		return record(ctx, q, actor, meta, workspace, "field.updated", "field", id, row.Version)
 	})
 	return result, err
 }
 
-func applyDefaultMappings(ctx context.Context, q *tenantTx, org, field uuid.UUID, def api.FieldDefinitionInput,
+func applyDefaultMappings(ctx context.Context, q *tenantTx, workspace, field uuid.UUID, def api.FieldDefinitionInput,
 	incompatible []api.FieldBindingLocation, mappings *[]api.FieldDefaultMapping,
 ) error {
 	if mappings == nil {
@@ -309,7 +309,7 @@ func applyDefaultMappings(ctx context.Context, q *tenantTx, org, field uuid.UUID
 	for _, binding := range incompatible {
 		pending[fieldLocation{binding.ProjectId, binding.Type}] = true
 	}
-	m := issueMutation{q: q, org: org}
+	m := issueMutation{q: q, workspace: workspace}
 	for _, mapping := range *mappings {
 		location := fieldLocation{mapping.ProjectId, mapping.Type}
 		if !pending[location] {
@@ -327,7 +327,7 @@ func applyDefaultMappings(ctx context.Context, q *tenantTx, org, field uuid.UUID
 				return err
 			}
 		}
-		if err := q.SetMigratedFieldDefault(ctx, sqlcdb.SetMigratedFieldDefaultParams{OrgID: org,
+		if err := q.SetMigratedFieldDefault(ctx, sqlcdb.SetMigratedFieldDefaultParams{WorkspaceID: workspace,
 			ProjectID: mapping.ProjectId, TypeKey: mapping.Type, FieldID: field, DefaultValue: raw}); err != nil {
 			return err
 		}
@@ -335,7 +335,7 @@ func applyDefaultMappings(ctx context.Context, q *tenantTx, org, field uuid.UUID
 	return nil
 }
 
-func applyFieldMappings(ctx context.Context, q *tenantTx, actor, org uuid.UUID, meta AuditMeta, id uuid.UUID, def api.FieldDefinitionInput,
+func applyFieldMappings(ctx context.Context, q *tenantTx, actor, workspace uuid.UUID, meta AuditMeta, id uuid.UUID, def api.FieldDefinitionInput,
 	plan fieldMigration, mappings *[]api.FieldMigrationMapping,
 ) error {
 	if mappings == nil {
@@ -347,7 +347,7 @@ func applyFieldMappings(ctx context.Context, q *tenantTx, actor, org uuid.UUID, 
 	if len(*mappings) != len(plan.incompatible) {
 		return ErrFieldMappings
 	}
-	m := issueMutation{q: q, org: org}
+	m := issueMutation{q: q, workspace: workspace}
 	seen := map[uuid.UUID]bool{}
 	for _, mapping := range *mappings {
 		row, ok := plan.incompatible[mapping.IssueId]
@@ -356,7 +356,7 @@ func applyFieldMappings(ctx context.Context, q *tenantTx, actor, org uuid.UUID, 
 		}
 		seen[mapping.IssueId] = true
 		if mapping.Value == nil {
-			if err := q.ClearIssueFieldValue(ctx, sqlcdb.ClearIssueFieldValueParams{OrgID: org, IssueID: mapping.IssueId, FieldID: id}); err != nil {
+			if err := q.ClearIssueFieldValue(ctx, sqlcdb.ClearIssueFieldValueParams{WorkspaceID: workspace, IssueID: mapping.IssueId, FieldID: id}); err != nil {
 				return err
 			}
 		} else {
@@ -368,11 +368,11 @@ func applyFieldMappings(ctx context.Context, q *tenantTx, actor, org uuid.UUID, 
 				return err
 			}
 		}
-		version, err := q.BumpIssueVersion(ctx, sqlcdb.BumpIssueVersionParams{OrgID: org, ID: mapping.IssueId})
+		version, err := q.BumpIssueVersion(ctx, sqlcdb.BumpIssueVersionParams{WorkspaceID: workspace, ID: mapping.IssueId})
 		if err != nil {
 			return err
 		}
-		if err := record(ctx, q, actor, meta, org, "issue.updated", "issue", mapping.IssueId, version); err != nil {
+		if err := record(ctx, q, actor, meta, workspace, "issue.updated", "issue", mapping.IssueId, version); err != nil {
 			return err
 		}
 	}

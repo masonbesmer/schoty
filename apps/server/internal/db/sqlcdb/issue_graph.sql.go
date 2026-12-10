@@ -13,14 +13,14 @@ import (
 )
 
 const createIssueRelation = `-- name: CreateIssueRelation :one
-INSERT INTO issue_relations (org_id, kind, from_issue_id, to_issue_id)
+INSERT INTO issue_relations (workspace_id, kind, from_issue_id, to_issue_id)
 VALUES ($1, $2, $3, $4)
-ON CONFLICT (org_id, kind, from_issue_id, to_issue_id) WHERE removed_at IS NULL DO NOTHING
-RETURNING org_id, id, kind, from_issue_id, to_issue_id, removed_at
+ON CONFLICT (workspace_id, kind, from_issue_id, to_issue_id) WHERE removed_at IS NULL DO NOTHING
+RETURNING workspace_id, id, kind, from_issue_id, to_issue_id, removed_at
 `
 
 type CreateIssueRelationParams struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	Kind        string
 	FromIssueID uuid.UUID
 	ToIssueID   uuid.UUID
@@ -28,14 +28,14 @@ type CreateIssueRelationParams struct {
 
 func (q *Queries) CreateIssueRelation(ctx context.Context, arg CreateIssueRelationParams) (IssueRelation, error) {
 	row := q.db.QueryRow(ctx, createIssueRelation,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.Kind,
 		arg.FromIssueID,
 		arg.ToIssueID,
 	)
 	var i IssueRelation
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Kind,
 		&i.FromIssueID,
@@ -47,14 +47,14 @@ func (q *Queries) CreateIssueRelation(ctx context.Context, arg CreateIssueRelati
 
 const detachIssueChildren = `-- name: DetachIssueChildren :many
 UPDATE issues SET parent_id = NULL, updated_at = statement_timestamp(), version = version + 1
-WHERE org_id = $1 AND project_id = $2 AND parent_id = $3
+WHERE workspace_id = $1 AND project_id = $2 AND parent_id = $3
 RETURNING id, version
 `
 
 type DetachIssueChildrenParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	ParentID  *uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	ParentID    *uuid.UUID
 }
 
 type DetachIssueChildrenRow struct {
@@ -63,7 +63,7 @@ type DetachIssueChildrenRow struct {
 }
 
 func (q *Queries) DetachIssueChildren(ctx context.Context, arg DetachIssueChildrenParams) ([]DetachIssueChildrenRow, error) {
-	rows, err := q.db.Query(ctx, detachIssueChildren, arg.OrgID, arg.ProjectID, arg.ParentID)
+	rows, err := q.db.Query(ctx, detachIssueChildren, arg.WorkspaceID, arg.ProjectID, arg.ParentID)
 	if err != nil {
 		return nil, err
 	}
@@ -83,19 +83,19 @@ func (q *Queries) DetachIssueChildren(ctx context.Context, arg DetachIssueChildr
 }
 
 const getIssueRelation = `-- name: GetIssueRelation :one
-SELECT org_id, id, kind, from_issue_id, to_issue_id, removed_at FROM issue_relations WHERE org_id = $1 AND id = $2
+SELECT workspace_id, id, kind, from_issue_id, to_issue_id, removed_at FROM issue_relations WHERE workspace_id = $1 AND id = $2
 `
 
 type GetIssueRelationParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetIssueRelation(ctx context.Context, arg GetIssueRelationParams) (IssueRelation, error) {
-	row := q.db.QueryRow(ctx, getIssueRelation, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getIssueRelation, arg.WorkspaceID, arg.ID)
 	var i IssueRelation
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Kind,
 		&i.FromIssueID,
@@ -108,14 +108,14 @@ func (q *Queries) GetIssueRelation(ctx context.Context, arg GetIssueRelationPara
 const getRelationDeliveryScope = `-- name: GetRelationDeliveryScope :one
 SELECT r.removed_at, a.project_id AS from_project_id, b.project_id AS to_project_id
 FROM issue_relations r
-JOIN issues a ON (a.org_id,a.id) = (r.org_id,r.from_issue_id)
-JOIN issues b ON (b.org_id,b.id) = (r.org_id,r.to_issue_id)
-WHERE r.org_id = $1 AND r.id = $2 AND a.deleted_at IS NULL AND b.deleted_at IS NULL
+JOIN issues a ON (a.workspace_id,a.id) = (r.workspace_id,r.from_issue_id)
+JOIN issues b ON (b.workspace_id,b.id) = (r.workspace_id,r.to_issue_id)
+WHERE r.workspace_id = $1 AND r.id = $2 AND a.deleted_at IS NULL AND b.deleted_at IS NULL
 `
 
 type GetRelationDeliveryScopeParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 type GetRelationDeliveryScopeRow struct {
@@ -125,7 +125,7 @@ type GetRelationDeliveryScopeRow struct {
 }
 
 func (q *Queries) GetRelationDeliveryScope(ctx context.Context, arg GetRelationDeliveryScopeParams) (GetRelationDeliveryScopeRow, error) {
-	row := q.db.QueryRow(ctx, getRelationDeliveryScope, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getRelationDeliveryScope, arg.WorkspaceID, arg.ID)
 	var i GetRelationDeliveryScopeRow
 	err := row.Scan(&i.RemovedAt, &i.FromProjectID, &i.ToProjectID)
 	return i, err
@@ -136,19 +136,19 @@ WITH RECURSIVE reachable(id) AS (
   SELECT $2::uuid
   UNION
   SELECT r.to_issue_id FROM issue_relations r JOIN reachable e ON r.from_issue_id = e.id
-  WHERE r.org_id = $3 AND r.kind = 'blocks' AND r.removed_at IS NULL
+  WHERE r.workspace_id = $3 AND r.kind = 'blocks' AND r.removed_at IS NULL
 )
 SELECT EXISTS (SELECT FROM reachable WHERE id = $1::uuid)
 `
 
 type IssueBlockerCycleParams struct {
-	SourceID uuid.UUID
-	TargetID uuid.UUID
-	OrgID    uuid.UUID
+	SourceID    uuid.UUID
+	TargetID    uuid.UUID
+	WorkspaceID uuid.UUID
 }
 
 func (q *Queries) IssueBlockerCycle(ctx context.Context, arg IssueBlockerCycleParams) (bool, error) {
-	row := q.db.QueryRow(ctx, issueBlockerCycle, arg.SourceID, arg.TargetID, arg.OrgID)
+	row := q.db.QueryRow(ctx, issueBlockerCycle, arg.SourceID, arg.TargetID, arg.WorkspaceID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -159,23 +159,23 @@ WITH RECURSIVE ancestors(id) AS (
   SELECT $2::uuid
   UNION
   SELECT i.parent_id FROM issues i JOIN ancestors a ON i.id = a.id
-  WHERE i.org_id = $3 AND i.project_id = $4 AND i.parent_id IS NOT NULL
+  WHERE i.workspace_id = $3 AND i.project_id = $4 AND i.parent_id IS NOT NULL
 )
 SELECT EXISTS (SELECT FROM ancestors WHERE id = $1::uuid)
 `
 
 type IssueParentCycleParams struct {
-	IssueID   uuid.UUID
-	ParentID  uuid.UUID
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
+	IssueID     uuid.UUID
+	ParentID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
 }
 
 func (q *Queries) IssueParentCycle(ctx context.Context, arg IssueParentCycleParams) (bool, error) {
 	row := q.db.QueryRow(ctx, issueParentCycle,
 		arg.IssueID,
 		arg.ParentID,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 	)
 	var exists bool
@@ -184,23 +184,23 @@ func (q *Queries) IssueParentCycle(ctx context.Context, arg IssueParentCyclePara
 }
 
 const listDirectIssueChildren = `-- name: ListDirectIssueChildren :many
-SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done FROM issues
-WHERE org_id = $1 AND project_id = $2 AND parent_id = $3 AND deleted_at IS NULL
+SELECT workspace_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done FROM issues
+WHERE workspace_id = $1 AND project_id = $2 AND parent_id = $3 AND deleted_at IS NULL
   AND id > $4
 ORDER BY id LIMIT $5
 `
 
 type ListDirectIssueChildrenParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	ParentID  *uuid.UUID
-	AfterID   uuid.UUID
-	PageSize  int32
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	ParentID    *uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
 }
 
 func (q *Queries) ListDirectIssueChildren(ctx context.Context, arg ListDirectIssueChildrenParams) ([]Issue, error) {
 	rows, err := q.db.Query(ctx, listDirectIssueChildren,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.ParentID,
 		arg.AfterID,
@@ -214,7 +214,7 @@ func (q *Queries) ListDirectIssueChildren(ctx context.Context, arg ListDirectIss
 	for rows.Next() {
 		var i Issue
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ID,
 			&i.ProjectID,
 			&i.Number,
@@ -247,14 +247,14 @@ func (q *Queries) ListDirectIssueChildren(ctx context.Context, arg ListDirectIss
 }
 
 const listDirectIssueChildrenForDetach = `-- name: ListDirectIssueChildrenForDetach :many
-SELECT id, type_key, status FROM issues WHERE org_id = $1 AND project_id = $2 AND parent_id = $3
+SELECT id, type_key, status FROM issues WHERE workspace_id = $1 AND project_id = $2 AND parent_id = $3
 ORDER BY id LIMIT 1001
 `
 
 type ListDirectIssueChildrenForDetachParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	ParentID  *uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	ParentID    *uuid.UUID
 }
 
 type ListDirectIssueChildrenForDetachRow struct {
@@ -264,7 +264,7 @@ type ListDirectIssueChildrenForDetachRow struct {
 }
 
 func (q *Queries) ListDirectIssueChildrenForDetach(ctx context.Context, arg ListDirectIssueChildrenForDetachParams) ([]ListDirectIssueChildrenForDetachRow, error) {
-	rows, err := q.db.Query(ctx, listDirectIssueChildrenForDetach, arg.OrgID, arg.ProjectID, arg.ParentID)
+	rows, err := q.db.Query(ctx, listDirectIssueChildrenForDetach, arg.WorkspaceID, arg.ProjectID, arg.ParentID)
 	if err != nil {
 		return nil, err
 	}
@@ -286,18 +286,18 @@ func (q *Queries) ListDirectIssueChildrenForDetach(ctx context.Context, arg List
 const listOpenIssueBlockers = `-- name: ListOpenIssueBlockers :many
 SELECT DISTINCT r.to_issue_id AS issue_id, b.project_id
 FROM issue_relations r
-JOIN issues b ON b.org_id = r.org_id AND b.id = r.from_issue_id AND b.deleted_at IS NULL
-JOIN project_type_configs t ON (t.org_id,t.project_id,t.type_key) = (b.org_id,b.project_id,b.type_key)
-LEFT JOIN workflow_versions v ON (v.org_id,v.workflow_id,v.version) = (t.org_id,t.workflow_id,t.workflow_version)
+JOIN issues b ON b.workspace_id = r.workspace_id AND b.id = r.from_issue_id AND b.deleted_at IS NULL
+JOIN project_type_configs t ON (t.workspace_id,t.project_id,t.type_key) = (b.workspace_id,b.project_id,b.type_key)
+LEFT JOIN workflow_versions v ON (v.workspace_id,v.workflow_id,v.version) = (t.workspace_id,t.workflow_id,t.workflow_version)
 LEFT JOIN LATERAL jsonb_to_recordset(v.definition->'statuses') AS s(id text, category text) ON s.id = b.status
-WHERE r.org_id = $1 AND r.to_issue_id = ANY($2::uuid[])
+WHERE r.workspace_id = $1 AND r.to_issue_id = ANY($2::uuid[])
   AND r.kind = 'blocks' AND r.removed_at IS NULL
   AND COALESCE(s.category, CASE WHEN t.workflow_id IS NULL THEN b.status ELSE '' END) NOT IN ('done', 'canceled')
 `
 
 type ListOpenIssueBlockersParams struct {
-	OrgID    uuid.UUID
-	IssueIds []uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueIds    []uuid.UUID
 }
 
 type ListOpenIssueBlockersRow struct {
@@ -308,7 +308,7 @@ type ListOpenIssueBlockersRow struct {
 // The projects of live, open (not done or canceled) blockers of each issue; the caller keeps
 // the readable ones (ADR 0074). Categories as in GetIssueWorkflowFacts.
 func (q *Queries) ListOpenIssueBlockers(ctx context.Context, arg ListOpenIssueBlockersParams) ([]ListOpenIssueBlockersRow, error) {
-	rows, err := q.db.Query(ctx, listOpenIssueBlockers, arg.OrgID, arg.IssueIds)
+	rows, err := q.db.Query(ctx, listOpenIssueBlockers, arg.WorkspaceID, arg.IssueIds)
 	if err != nil {
 		return nil, err
 	}
@@ -331,22 +331,22 @@ const listVisibleIssueRelations = `-- name: ListVisibleIssueRelations :many
 WITH edges AS (
   SELECT r.id, r.kind, r.to_issue_id AS other_id, false AS inverse
   FROM issue_relations r
-  WHERE r.org_id = $1 AND r.from_issue_id = $4
+  WHERE r.workspace_id = $1 AND r.from_issue_id = $4
     AND r.removed_at IS NULL AND r.id > $5
   UNION ALL
   SELECT r.id, r.kind, r.from_issue_id, true
   FROM issue_relations r
-  WHERE r.org_id = $1 AND r.to_issue_id = $4
+  WHERE r.workspace_id = $1 AND r.to_issue_id = $4
     AND r.removed_at IS NULL AND r.id > $5
 )
 SELECT e.id, e.kind, e.inverse, i.id AS issue_id, i.project_id, i.title, i.number
-FROM edges e JOIN issues i ON i.org_id = $1 AND i.id = e.other_id
+FROM edges e JOIN issues i ON i.workspace_id = $1 AND i.id = e.other_id
 WHERE i.deleted_at IS NULL AND i.project_id = ANY($2::uuid[])
 ORDER BY e.id LIMIT $3
 `
 
 type ListVisibleIssueRelationsParams struct {
-	OrgID              uuid.UUID
+	WorkspaceID        uuid.UUID
 	ReadableProjectIds []uuid.UUID
 	PageSize           int32
 	IssueID            uuid.UUID
@@ -365,7 +365,7 @@ type ListVisibleIssueRelationsRow struct {
 
 func (q *Queries) ListVisibleIssueRelations(ctx context.Context, arg ListVisibleIssueRelationsParams) ([]ListVisibleIssueRelationsRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleIssueRelations,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ReadableProjectIds,
 		arg.PageSize,
 		arg.IssueID,
@@ -399,15 +399,15 @@ func (q *Queries) ListVisibleIssueRelations(ctx context.Context, arg ListVisible
 
 const removeIssueRelation = `-- name: RemoveIssueRelation :exec
 UPDATE issue_relations SET removed_at = statement_timestamp()
-WHERE org_id = $1 AND id = $2 AND removed_at IS NULL
+WHERE workspace_id = $1 AND id = $2 AND removed_at IS NULL
 `
 
 type RemoveIssueRelationParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) RemoveIssueRelation(ctx context.Context, arg RemoveIssueRelationParams) error {
-	_, err := q.db.Exec(ctx, removeIssueRelation, arg.OrgID, arg.ID)
+	_, err := q.db.Exec(ctx, removeIssueRelation, arg.WorkspaceID, arg.ID)
 	return err
 }

@@ -163,21 +163,21 @@ func TestGitHubIntegration(t *testing.T) {
 	fake.web = gh.URL
 	key := make([]byte, 32)
 	cfg := &tenancy.GitConfig{MasterKey: key, HTTP: gh.Client()}
-	d, owner, org, orgB, _ := bootServer(t, httpserver.Deps{Git: cfg})
+	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{Git: cfg})
 	poller := tenancy.New(d.App)
 	poller.EnableGit(*cfg)
 
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	sec := createProjectFixture(t, owner, org, team, "sec", "SEC", "Security")
-	eng1, eng1Path := createGraphIssue(t, owner, org, eng, "Engine-one", nil)
-	_, eng2Path := createGraphIssue(t, owner, org, eng, "Engine-two", nil)
-	_, sec1Path := createGraphIssue(t, owner, org, sec, "Secret-one", nil)
-	viewer, viewerID := registerOrgMember(t, owner, org, "viewer@example.com", "member")
+	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	sec := createProjectFixture(t, owner, workspace, team, "sec", "SEC", "Security")
+	eng1, eng1Path := createGraphIssue(t, owner, workspace, eng, "Engine-one", nil)
+	_, eng2Path := createGraphIssue(t, owner, workspace, eng, "Engine-two", nil)
+	_, sec1Path := createGraphIssue(t, owner, workspace, sec, "Secret-one", nil)
+	viewer, viewerID := registerWorkspaceMember(t, owner, workspace, "viewer@example.com", "member")
 	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
 
-	// Connections: org owners and admins only; credentials are checked and never returned.
-	conns := org + "/git/connections"
+	// Connections: workspace owners and admins only; credentials are checked and never returned.
+	conns := workspace + "/git/connections"
 	issueRequest(t, viewer, 403, "POST", conns, fieldObject{"name": "GitHub", "kind": "pat", "token": fakeToken, "baseUrl": gh.URL}, "", "")
 	if out, _ := issueRequest(t, owner, 422, "POST", conns, fieldObject{"name": "GitHub", "kind": "pat", "token": "wrong", "baseUrl": gh.URL}, "", ""); out["code"] != "git_credential_rejected" {
 		t.Fatalf("bad token: %v", out)
@@ -191,12 +191,12 @@ func TestGitHubIntegration(t *testing.T) {
 	if raw := fmt.Sprint(listed); strings.Contains(raw, fakeToken) || strings.Contains(raw, secret) || res == nil {
 		t.Fatal("connection list leaked a credential or webhook secret")
 	}
-	if other, _ := issueRequest(t, owner, 200, "GET", orgB+"/git/connections", nil, "", ""); len(other["items"].([]any)) != 0 {
-		t.Fatal("another organization sees the connection")
+	if other, _ := issueRequest(t, owner, 200, "GET", workspaceB+"/git/connections", nil, "", ""); len(other["items"].([]any)) != 0 {
+		t.Fatal("another workspace sees the connection")
 	}
 
 	// Repositories resolve through the connection; mapping scopes key resolution.
-	repos := org + "/git/repositories"
+	repos := workspace + "/git/repositories"
 	issueRequest(t, owner, 404, "POST", repos, fieldObject{"connectionId": conn["id"], "fullName": "acme/missing"}, "", "")
 	repo, _ := issueRequest(t, owner, 201, "POST", repos, fieldObject{"connectionId": conn["id"], "fullName": "acme/widgets"}, "", "")
 	issueRequest(t, owner, 409, "POST", repos, fieldObject{"connectionId": conn["id"], "fullName": "acme/widgets"}, "", "")
@@ -219,6 +219,11 @@ func TestGitHubIntegration(t *testing.T) {
 	pr := map[string]any{"repository": map[string]any{"id": 42}, "pull_request": fake.pull(7, "ENG-1 Fix login, see SEC-1", "eng-1-login", headSHA, now)}
 	if code := signedDelivery(t, owner, hook, "wrong-secret", "pull_request", "aaaaaaaa-0001", pr); code != 401 {
 		t.Fatalf("bad signature: %d", code)
+	}
+	// The Schoty 1 webhook URL that providers already store still reaches the same handler (ADR 0083).
+	legacy := strings.Replace(hook, "/api/v2/workspaces/", "/api/v1/orgs/", 1)
+	if code := signedDelivery(t, owner, legacy, "wrong-secret", "pull_request", "aaaaaaaa-0001", pr); legacy == hook || code != 401 {
+		t.Fatalf("legacy webhook URL %s: %d", legacy, code)
 	}
 	if code := signedDelivery(t, owner, strings.Replace(hook, conn["id"].(string), "01a20000-0000-7000-8000-000000000000", 1), secret, "pull_request", "aaaaaaaa-0002", pr); code != 401 {
 		t.Fatalf("unknown connection: %d", code)
@@ -362,7 +367,7 @@ func TestGitHubIntegration(t *testing.T) {
 	fake.mu.Lock()
 	fake.rateLimited = false
 	fake.mu.Unlock()
-	// Manual refresh spends the organization's GitHub quota, so it is limited per user.
+	// Manual refresh spends the workspace's GitHub quota, so it is limited per user.
 	for i := 0; ; i++ {
 		code, _, _ := owner.do("POST", eng1Path+"/git-links/refresh", "", sameOrigin)
 		if code == 429 {
@@ -410,23 +415,23 @@ func TestGitBranchCreation(t *testing.T) {
 	defer gh.Close()
 	fake.web = gh.URL
 	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: gh.Client()}
-	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	sec := createProjectFixture(t, owner, org, team, "sec", "SEC", "Security")
-	row, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Fix login: SSO (urgent)"}, "", "fix-login")
-	issuePath := org + "/issues/" + row["id"].(string)
-	_, secPath := createGraphIssue(t, owner, org, sec, "Other", nil)
-	viewer, viewerID := registerOrgMember(t, owner, org, "viewer@example.com", "member")
+	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
+	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	sec := createProjectFixture(t, owner, workspace, team, "sec", "SEC", "Security")
+	row, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Fix login: SSO (urgent)"}, "", "fix-login")
+	issuePath := workspace + "/issues/" + row["id"].(string)
+	_, secPath := createGraphIssue(t, owner, workspace, sec, "Other", nil)
+	viewer, viewerID := registerWorkspaceMember(t, owner, workspace, "viewer@example.com", "member")
 	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
 
-	created, _ := issueRequest(t, owner, 201, "POST", org+"/git/connections", fieldObject{"name": "GitHub", "kind": "pat", "token": fakeToken, "baseUrl": gh.URL}, "", "")
+	created, _ := issueRequest(t, owner, 201, "POST", workspace+"/git/connections", fieldObject{"name": "GitHub", "kind": "pat", "token": fakeToken, "baseUrl": gh.URL}, "", "")
 	conn := created["connection"].(map[string]any)
-	connPath := org + "/git/connections/" + conn["id"].(string)
+	connPath := workspace + "/git/connections/" + conn["id"].(string)
 	if conn["branchCreation"] != false || conn["branchTemplate"] != "{key}-{title}" {
 		t.Fatalf("defaults: %v", conn)
 	}
-	repo, _ := issueRequest(t, owner, 201, "POST", org+"/git/repositories", fieldObject{"connectionId": conn["id"], "fullName": "acme/widgets"}, "", "")
+	repo, _ := issueRequest(t, owner, 201, "POST", workspace+"/git/repositories", fieldObject{"connectionId": conn["id"], "fullName": "acme/widgets"}, "", "")
 	repoID := repo["id"].(string)
 	issueRequest(t, owner, 204, "PUT", eng+"/repositories/"+repoID, nil, "", "")
 	branches := issuePath + "/git-branches"
@@ -470,8 +475,8 @@ func TestGitBranchCreation(t *testing.T) {
 // Failed deliveries are limited per client address before any database work.
 func TestGitWebhookRateLimit(t *testing.T) {
 	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: http.DefaultClient}
-	_, owner, org, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
-	path := org + "/git/connections/01a20000-0000-7000-8000-000000000000/webhook"
+	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
+	path := workspace + "/git/connections/01a20000-0000-7000-8000-000000000000/webhook"
 	for i := range 30 {
 		if code := signedDelivery(t, owner, path, "guess", "ping", fmt.Sprintf("bbbbbbbb-%04d", i), map[string]any{}); code != 401 {
 			t.Fatalf("attempt %d: %d", i, code)

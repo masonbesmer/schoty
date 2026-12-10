@@ -18,7 +18,7 @@ func (h *handlers) collaborationProblem(ctx context.Context, err error) (int, ap
 	case errors.Is(err, tenancy.ErrStorageUnavailable):
 		return 503, h.prob(ctx, 503, "storage_unavailable", "Attachment storage is unavailable.")
 	case errors.Is(err, tenancy.ErrAttachmentQuota):
-		return 409, h.prob(ctx, 409, "attachment_quota", "The organization attachment quota is full.")
+		return 409, h.prob(ctx, 409, "attachment_quota", "The workspace attachment quota is full.")
 	case errors.Is(err, tenancy.ErrAttachmentPending):
 		return 429, h.prob(ctx, 429, "too_many_pending_uploads", "Too many unfinished uploads. Finish them or wait for them to expire.")
 	case errors.Is(err, tenancy.ErrAttachmentState), errors.Is(err, attachment.ErrBusy):
@@ -59,7 +59,7 @@ func (h *handlers) DownloadIssueAttachment(ctx context.Context, req api.Download
 	if problem != nil {
 		return api.DownloadIssueAttachmentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, file, err := h.tenancy.OpenIssueAttachment(ctx, p.UserID, req.Org, req.Issue, req.Attachment)
+	row, file, err := h.tenancy.OpenIssueAttachment(ctx, p.UserID, req.Workspace, req.Issue, req.Attachment)
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.DownloadIssueAttachmentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -80,7 +80,7 @@ func (h *handlers) ListIssueComments(ctx context.Context, req api.ListIssueComme
 	if problem != nil {
 		return api.ListIssueCommentsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ListIssueComments(ctx, p.UserID, req.Org, req.Issue, req.Params.ParentId, req.Params.Cursor, pageLimit(req.Params.Limit))
+	row, err := h.tenancy.ListIssueComments(ctx, p.UserID, req.Workspace, req.Issue, req.Params.ParentId, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.ListIssueCommentsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -94,7 +94,7 @@ func (h *handlers) CreateIssueComment(ctx context.Context, req api.CreateIssueCo
 	if problem != nil {
 		return api.CreateIssueCommentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.CreateIssueComment(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, *req.Body)
+	row, err := h.tenancy.CreateIssueComment(ctx, p.UserID, req.Workspace, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, *req.Body)
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.CreateIssueCommentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -108,7 +108,7 @@ func (h *handlers) UpdateIssueComment(ctx context.Context, req api.UpdateIssueCo
 	if problem != nil {
 		return api.UpdateIssueCommentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ChangeIssueComment(ctx, p.UserID, req.Org, req.Issue, req.Comment, tenancyMeta(ctx), req.Params.IfMatch, &req.Body.Body)
+	row, err := h.tenancy.ChangeIssueComment(ctx, p.UserID, req.Workspace, req.Issue, req.Comment, tenancyMeta(ctx), req.Params.IfMatch, &req.Body.Body)
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.UpdateIssueCommentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -122,7 +122,7 @@ func (h *handlers) DeleteIssueComment(ctx context.Context, req api.DeleteIssueCo
 	if problem != nil {
 		return api.DeleteIssueCommentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ChangeIssueComment(ctx, p.UserID, req.Org, req.Issue, req.Comment, tenancyMeta(ctx), req.Params.IfMatch, nil)
+	row, err := h.tenancy.ChangeIssueComment(ctx, p.UserID, req.Workspace, req.Issue, req.Comment, tenancyMeta(ctx), req.Params.IfMatch, nil)
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.DeleteIssueCommentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -136,7 +136,7 @@ func (h *handlers) ListIssueActivity(ctx context.Context, req api.ListIssueActiv
 	if problem != nil {
 		return api.ListIssueActivitydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ListIssueActivity(ctx, p.UserID, req.Org, req.Issue, req.Params.Cursor, pageLimit(req.Params.Limit))
+	row, err := h.tenancy.ListIssueActivity(ctx, p.UserID, req.Workspace, req.Issue, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.ListIssueActivitydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -150,7 +150,7 @@ func (h *handlers) ListIssueAttachments(ctx context.Context, req api.ListIssueAt
 	if problem != nil {
 		return api.ListIssueAttachmentsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ListIssueAttachments(ctx, p.UserID, req.Org, req.Issue, req.Params.Cursor, pageLimit(req.Params.Limit))
+	row, err := h.tenancy.ListIssueAttachments(ctx, p.UserID, req.Workspace, req.Issue, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.ListIssueAttachmentsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -164,7 +164,7 @@ func (h *handlers) InitiateIssueAttachment(ctx context.Context, req api.Initiate
 	if problem != nil {
 		return api.InitiateIssueAttachmentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.InitiateIssueAttachment(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, *req.Body)
+	row, err := h.tenancy.InitiateIssueAttachment(ctx, p.UserID, req.Workspace, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, *req.Body)
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.InitiateIssueAttachmentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -178,7 +178,7 @@ func (h *handlers) GetIssueAttachment(ctx context.Context, req api.GetIssueAttac
 	if problem != nil {
 		return api.GetIssueAttachmentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.GetIssueAttachment(ctx, p.UserID, req.Org, req.Issue, req.Attachment)
+	row, err := h.tenancy.GetIssueAttachment(ctx, p.UserID, req.Workspace, req.Issue, req.Attachment)
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.GetIssueAttachmentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -192,7 +192,7 @@ func (h *handlers) UploadIssueAttachment(ctx context.Context, req api.UploadIssu
 	if problem != nil {
 		return api.UploadIssueAttachmentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.UploadIssueAttachment(ctx, p.UserID, req.Org, req.Issue, req.Attachment, tenancyMeta(ctx), req.Params.IfMatch, req.Body)
+	row, err := h.tenancy.UploadIssueAttachment(ctx, p.UserID, req.Workspace, req.Issue, req.Attachment, tenancyMeta(ctx), req.Params.IfMatch, req.Body)
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.UploadIssueAttachmentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -206,7 +206,7 @@ func (h *handlers) CompleteIssueAttachment(ctx context.Context, req api.Complete
 	if problem != nil {
 		return api.CompleteIssueAttachmentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.FinishIssueAttachment(ctx, p.UserID, req.Org, req.Issue, req.Attachment, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, false)
+	row, err := h.tenancy.FinishIssueAttachment(ctx, p.UserID, req.Workspace, req.Issue, req.Attachment, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, false)
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.CompleteIssueAttachmentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -220,7 +220,7 @@ func (h *handlers) DeleteIssueAttachment(ctx context.Context, req api.DeleteIssu
 	if problem != nil {
 		return api.DeleteIssueAttachmentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.FinishIssueAttachment(ctx, p.UserID, req.Org, req.Issue, req.Attachment, tenancyMeta(ctx), req.Params.IfMatch, "", true)
+	row, err := h.tenancy.FinishIssueAttachment(ctx, p.UserID, req.Workspace, req.Issue, req.Attachment, tenancyMeta(ctx), req.Params.IfMatch, "", true)
 	if status, problem := h.collaborationProblem(ctx, err); status != 0 {
 		return api.DeleteIssueAttachmentdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {

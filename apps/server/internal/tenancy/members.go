@@ -13,11 +13,11 @@ import (
 )
 
 var (
-	ErrInvalidRole = errors.New("tenancy: invalid organization role")
+	ErrInvalidRole = errors.New("tenancy: invalid workspace role")
 	ErrLastOwner   = errors.New("tenancy: at least one active owner required")
 )
 
-type Member sqlcdb.GetOrgMemberRow
+type Member sqlcdb.GetWorkspaceMemberRow
 
 type MemberPage struct {
 	Items      []Member
@@ -25,14 +25,14 @@ type MemberPage struct {
 	Version    int64
 }
 
-func (s *Service) ListOrganizationMembers(ctx context.Context, user, org uuid.UUID, cursor *string, limit int32) (MemberPage, error) {
+func (s *Service) ListWorkspaceMembers(ctx context.Context, user, workspace uuid.UUID, cursor *string, limit int32) (MemberPage, error) {
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return MemberPage{}, err
 	}
 	var page MemberPage
-	err = s.inManagedOrganization(ctx, user, org, false, func(q *tenantTx, current Organization) error {
-		rows, err := q.ListOrgMembers(ctx, sqlcdb.ListOrgMembersParams{OrgID: org, AfterID: after, PageSize: limit + 1})
+	err = s.inManagedWorkspace(ctx, user, workspace, false, func(q *tenantTx, current Workspace) error {
+		rows, err := q.ListWorkspaceMembers(ctx, sqlcdb.ListWorkspaceMembersParams{WorkspaceID: workspace, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -50,29 +50,29 @@ func (s *Service) ListOrganizationMembers(ctx context.Context, user, org uuid.UU
 	return page, err
 }
 
-func (s *Service) UpdateOrganizationMember(ctx context.Context, actor, org, user uuid.UUID, meta AuditMeta, role access.OrgRole, ifMatch *string) (Member, int64, error) {
-	if !(access.Organization{Active: true, Role: role}).CanRead() {
+func (s *Service) UpdateWorkspaceMember(ctx context.Context, actor, workspace, user uuid.UUID, meta AuditMeta, role access.WorkspaceRole, ifMatch *string) (Member, int64, error) {
+	if !(access.Workspace{Active: true, Role: role}).CanRead() {
 		return Member{}, 0, ErrInvalidRole
 	}
-	return s.changeOrganizationMember(ctx, actor, org, user, meta, &role, ifMatch)
+	return s.changeWorkspaceMember(ctx, actor, workspace, user, meta, &role, ifMatch)
 }
 
-func (s *Service) RemoveOrganizationMember(ctx context.Context, actor, org, user uuid.UUID, meta AuditMeta, ifMatch *string) (int64, error) {
-	_, version, err := s.changeOrganizationMember(ctx, actor, org, user, meta, nil, ifMatch)
+func (s *Service) RemoveWorkspaceMember(ctx context.Context, actor, workspace, user uuid.UUID, meta AuditMeta, ifMatch *string) (int64, error) {
+	_, version, err := s.changeWorkspaceMember(ctx, actor, workspace, user, meta, nil, ifMatch)
 	return version, err
 }
 
-func (s *Service) changeOrganizationMember(ctx context.Context, actor, org, user uuid.UUID, meta AuditMeta, next *access.OrgRole, ifMatch *string) (Member, int64, error) {
+func (s *Service) changeWorkspaceMember(ctx context.Context, actor, workspace, user uuid.UUID, meta AuditMeta, next *access.WorkspaceRole, ifMatch *string) (Member, int64, error) {
 	var member Member
 	var version int64
 	// Any member may leave (remove their own membership); the last-owner rule still applies.
 	leaving := next == nil && actor == user
-	authorize := managedOrganization
+	authorize := managedWorkspace
 	if leaving {
-		authorize = getOrganization
+		authorize = getWorkspace
 	}
-	err := s.inOrganization(ctx, actor, org, true, authorize, func(q *tenantTx, current Organization) error {
-		target, err := q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: org, UserID: user})
+	err := s.inWorkspace(ctx, actor, workspace, true, authorize, func(q *tenantTx, current Workspace) error {
+		target, err := q.GetWorkspaceMember(ctx, sqlcdb.GetWorkspaceMemberParams{WorkspaceID: workspace, UserID: user})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -83,14 +83,14 @@ func (s *Service) changeOrganizationMember(ctx context.Context, actor, org, user
 			// A service identity keeps its member role; disable it instead. A service user
 			// without an identity here (an older import) may only be removed.
 			var identity bool
-			if err := q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM service_identities WHERE org_id = $1 AND user_id = $2)`, org, user).Scan(&identity); err != nil {
+			if err := q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM service_identities WHERE workspace_id = $1 AND user_id = $2)`, workspace, user).Scan(&identity); err != nil {
 				return err
 			}
 			if identity || next != nil {
 				return ErrForbidden
 			}
 		}
-		old := access.OrgRole(target.Role)
+		old := access.WorkspaceRole(target.Role)
 		if !leaving && (!current.policy().CanManageRole(old) || next != nil && !current.policy().CanManageRole(*next)) {
 			return ErrForbidden
 		}
@@ -102,7 +102,7 @@ func (s *Service) changeOrganizationMember(ctx context.Context, actor, org, user
 			return nil
 		}
 		if old == access.Owner {
-			other, err := q.HasOtherActiveOwner(ctx, sqlcdb.HasOtherActiveOwnerParams{OrgID: org, UserID: user})
+			other, err := q.HasOtherActiveOwner(ctx, sqlcdb.HasOtherActiveOwnerParams{WorkspaceID: workspace, UserID: user})
 			if err != nil {
 				return err
 			}
@@ -114,75 +114,75 @@ func (s *Service) changeOrganizationMember(ctx context.Context, actor, org, user
 			return ErrForbidden
 		}
 		if old == access.Owner || old == access.Admin && (next == nil || *next != access.Owner) {
-			if err := q.RevokeOrgInvitesByIssuer(ctx, sqlcdb.RevokeOrgInvitesByIssuerParams{OrgID: org, CreatedBy: user}); err != nil {
+			if err := q.RevokeWorkspaceInvitesByIssuer(ctx, sqlcdb.RevokeWorkspaceInvitesByIssuerParams{WorkspaceID: workspace, CreatedBy: user}); err != nil {
 				return err
 			}
 		}
 
 		// Invalidate the resource tags before membership cascades or guest cleanup remove rows.
 		if next == nil || *next == access.Guest {
-			if err := q.BumpTeamsForRemovedOrgMember(ctx, sqlcdb.BumpTeamsForRemovedOrgMemberParams{OrgID: org, UserID: user}); err != nil {
+			if err := q.BumpTeamsForRemovedWorkspaceMember(ctx, sqlcdb.BumpTeamsForRemovedWorkspaceMemberParams{WorkspaceID: workspace, UserID: user}); err != nil {
 				return err
 			}
-			if err := q.BumpProjectsForRemovedOrgGrants(ctx, sqlcdb.BumpProjectsForRemovedOrgGrantsParams{
-				OrgID: org, UserID: &user, ElevatedOnly: next != nil,
+			if err := q.BumpProjectsForRemovedWorkspaceGrants(ctx, sqlcdb.BumpProjectsForRemovedWorkspaceGrantsParams{
+				WorkspaceID: workspace, UserID: &user, ElevatedOnly: next != nil,
 			}); err != nil {
 				return err
 			}
 		}
-		action := "organization.member_removed"
+		action := "workspace.member_removed"
 		if next == nil {
-			if err := q.DeleteOrgMember(ctx, sqlcdb.DeleteOrgMemberParams{OrgID: org, UserID: user}); err != nil {
+			if err := q.DeleteWorkspaceMember(ctx, sqlcdb.DeleteWorkspaceMemberParams{WorkspaceID: workspace, UserID: user}); err != nil {
 				return err
 			}
 		} else {
-			if err := setMemberRole(ctx, q, org, user, *next); err != nil {
+			if err := setMemberRole(ctx, q, workspace, user, *next); err != nil {
 				return err
 			}
 			target.Role = string(*next)
-			action = "organization.member_role_changed"
+			action = "workspace.member_role_changed"
 		}
 		member = Member(target)
-		version, err = recordMembershipChange(ctx, q, actor, meta, org, user, action)
+		version, err = recordMembershipChange(ctx, q, actor, meta, workspace, user, action)
 		return err
 	})
 	return member, version, err
 }
 
-func setMemberRole(ctx context.Context, q *tenantTx, org, user uuid.UUID, role access.OrgRole) error {
+func setMemberRole(ctx context.Context, q *tenantTx, workspace, user uuid.UUID, role access.WorkspaceRole) error {
 	if role == access.Guest {
-		if err := q.DeleteOrgMemberTeamMemberships(ctx, sqlcdb.DeleteOrgMemberTeamMembershipsParams{OrgID: org, UserID: user}); err != nil {
+		if err := q.DeleteWorkspaceMemberTeamMemberships(ctx, sqlcdb.DeleteWorkspaceMemberTeamMembershipsParams{WorkspaceID: workspace, UserID: user}); err != nil {
 			return err
 		}
-		if err := q.DeleteOrgMemberElevatedProjectGrants(ctx, sqlcdb.DeleteOrgMemberElevatedProjectGrantsParams{OrgID: org, UserID: &user}); err != nil {
+		if err := q.DeleteWorkspaceMemberElevatedProjectGrants(ctx, sqlcdb.DeleteWorkspaceMemberElevatedProjectGrantsParams{WorkspaceID: workspace, UserID: &user}); err != nil {
 			return err
 		}
 	}
-	return q.UpdateOrgMemberRole(ctx, sqlcdb.UpdateOrgMemberRoleParams{OrgID: org, UserID: user, Role: string(role)})
+	return q.UpdateWorkspaceMemberRole(ctx, sqlcdb.UpdateWorkspaceMemberRoleParams{WorkspaceID: workspace, UserID: user, Role: string(role)})
 }
 
-func recordMembershipChange(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org, user uuid.UUID, action string) (int64, error) {
-	version, err := q.BumpOrganizationVersion(ctx, org)
+func recordMembershipChange(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace, user uuid.UUID, action string) (int64, error) {
+	version, err := q.BumpWorkspaceVersion(ctx, workspace)
 	if err != nil {
 		return 0, err
 	}
-	return version, record(ctx, q, actor, meta, org, action, "organization_membership", user, version)
+	return version, record(ctx, q, actor, meta, workspace, action, "workspace_membership", user, version)
 }
 
 // ListAssignableUsers lists the people who may be assigned issues of a readable project,
 // in id order. Below contributor (every guest included) the caller sees at most themselves.
-func (s *Service) ListAssignableUsers(ctx context.Context, actor, org, project uuid.UUID, cursor *string, limit int32) (api.AssignableUserPage, error) {
+func (s *Service) ListAssignableUsers(ctx context.Context, actor, workspace, project uuid.UUID, cursor *string, limit int32) (api.AssignableUserPage, error) {
 	page := api.AssignableUserPage{Items: []api.AssignableUser{}}
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return page, err
 	}
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		p, err := getProject(ctx, q, actor, org, project, current.policy())
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		p, err := getProject(ctx, q, actor, workspace, project, current.policy())
 		if err != nil {
 			return err
 		}
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		var only []uuid.UUID
 		if role := p.Policy.EffectiveRole(); role != access.Manager && role != access.Contributor {
 			only = []uuid.UUID{actor}

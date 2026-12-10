@@ -23,11 +23,11 @@ var (
 	ErrInvalidBinding = errors.New("invalid issue field binding")
 )
 
-func issueTypeDefinition(row sqlcdb.OrgIssueType) api.IssueTypeDefinition {
+func issueTypeDefinition(row sqlcdb.WorkspaceIssueType) api.IssueTypeDefinition {
 	return api.IssueTypeDefinition{Key: row.Key, Version: row.Version, Settings: api.IssueTypeSettings{Name: row.Name, Icon: row.Icon}}
 }
 
-func (s *Service) ListIssueTypes(ctx context.Context, actor, org uuid.UUID, cursor *string, limit int32) (api.IssueTypePage, error) {
+func (s *Service) ListIssueTypes(ctx context.Context, actor, workspace uuid.UUID, cursor *string, limit int32) (api.IssueTypePage, error) {
 	page := api.IssueTypePage{Items: []api.IssueTypeDefinition{}}
 	if limit < 1 || limit > 100 {
 		return page, ErrInvalidPage
@@ -43,8 +43,8 @@ func (s *Service) ListIssueTypes(ctx context.Context, actor, org uuid.UUID, curs
 		}
 		after = string(decoded)
 	}
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, _ Organization) error {
-		rows, err := q.ListOrgIssueTypes(ctx, sqlcdb.ListOrgIssueTypesParams{OrgID: org, AfterKey: after, PageSize: limit + 1})
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, _ Workspace) error {
+		rows, err := q.ListWorkspaceIssueTypes(ctx, sqlcdb.ListWorkspaceIssueTypesParams{WorkspaceID: workspace, AfterKey: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -61,18 +61,18 @@ func (s *Service) ListIssueTypes(ctx context.Context, actor, org uuid.UUID, curs
 	return page, err
 }
 
-func (s *Service) SaveIssueType(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, key string, settings api.IssueTypeSettings, tag *string, create bool) (api.IssueTypeDefinition, error) {
+func (s *Service) SaveIssueType(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, key string, settings api.IssueTypeSettings, tag *string, create bool) (api.IssueTypeDefinition, error) {
 	var result api.IssueTypeDefinition
-	err := s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
+	err := s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
 		name, valid := customfield.Name(settings.Name, 100)
 		if !typeKeyPattern.MatchString(key) || !valid || !typeKeyPattern.MatchString(settings.Icon) {
 			return customfield.ErrDefinition
 		}
-		var row sqlcdb.OrgIssueType
+		var row sqlcdb.WorkspaceIssueType
 		action := "issue_type.created"
 		if create {
 			var err error
-			row, err = q.CreateOrgIssueType(ctx, sqlcdb.CreateOrgIssueTypeParams{OrgID: org, Key: key, Name: name, Icon: settings.Icon})
+			row, err = q.CreateWorkspaceIssueType(ctx, sqlcdb.CreateWorkspaceIssueTypeParams{WorkspaceID: workspace, Key: key, Name: name, Icon: settings.Icon})
 			var conflict *pgconn.PgError
 			if errors.As(err, &conflict) && conflict.Code == "23505" {
 				return ErrTypeKeyTaken
@@ -82,41 +82,41 @@ func (s *Service) SaveIssueType(ctx context.Context, actor, org uuid.UUID, meta 
 			}
 		} else {
 			action = "issue_type.updated"
-			existing, err := q.GetOrgIssueType(ctx, sqlcdb.GetOrgIssueTypeParams{OrgID: org, Key: key})
+			existing, err := q.GetWorkspaceIssueType(ctx, sqlcdb.GetWorkspaceIssueTypeParams{WorkspaceID: workspace, Key: key})
 			if err != nil {
 				return missingIssue(err)
 			}
 			if err := checkVersion(tag, existing.Version); err != nil {
 				return err
 			}
-			row, err = q.UpdateOrgIssueType(ctx, sqlcdb.UpdateOrgIssueTypeParams{OrgID: org, Key: key, Name: name, Icon: settings.Icon})
+			row, err = q.UpdateWorkspaceIssueType(ctx, sqlcdb.UpdateWorkspaceIssueTypeParams{WorkspaceID: workspace, Key: key, Name: name, Icon: settings.Icon})
 			if err != nil {
 				return err
 			}
-			if err := q.BumpProjectsForIssueType(ctx, sqlcdb.BumpProjectsForIssueTypeParams{OrgID: org, TypeKey: key}); err != nil {
+			if err := q.BumpProjectsForIssueType(ctx, sqlcdb.BumpProjectsForIssueTypeParams{WorkspaceID: workspace, TypeKey: key}); err != nil {
 				return err
 			}
 		}
 		result = issueTypeDefinition(row)
-		version, err := q.BumpOrganizationVersion(ctx, org)
+		version, err := q.BumpWorkspaceVersion(ctx, workspace)
 		if err != nil {
 			return err
 		}
-		return record(ctx, q, actor, meta, org, action, "organization", org, version)
+		return record(ctx, q, actor, meta, workspace, action, "workspace", workspace, version)
 	})
 	return result, err
 }
 
-func (s *Service) GetProjectIssueTypes(ctx context.Context, actor, org, project uuid.UUID) (api.ProjectIssueTypes, int64, error) {
+func (s *Service) GetProjectIssueTypes(ctx context.Context, actor, workspace, project uuid.UUID) (api.ProjectIssueTypes, int64, error) {
 	var version int64
 	result := api.ProjectIssueTypes{Items: []api.ProjectIssueType{}}
-	err := s.inProject(ctx, actor, org, project, false, func(q *tenantTx, p Project) error {
+	err := s.inProject(ctx, actor, workspace, project, false, func(q *tenantTx, p Project) error {
 		version = p.Version
-		types, err := q.ListBoundProjectTypes(ctx, sqlcdb.ListBoundProjectTypesParams{OrgID: org, ProjectID: project})
+		types, err := q.ListBoundProjectTypes(ctx, sqlcdb.ListBoundProjectTypesParams{WorkspaceID: workspace, ProjectID: project})
 		if err != nil {
 			return err
 		}
-		bindings, err := q.ListTypeFieldBindings(ctx, sqlcdb.ListTypeFieldBindingsParams{OrgID: org, ProjectID: project})
+		bindings, err := q.ListTypeFieldBindings(ctx, sqlcdb.ListTypeFieldBindingsParams{WorkspaceID: workspace, ProjectID: project})
 		if err != nil {
 			return err
 		}
@@ -125,14 +125,14 @@ func (s *Service) GetProjectIssueTypes(ctx context.Context, actor, org, project 
 			grouped[b.FieldBinding.TypeKey] = append(grouped[b.FieldBinding.TypeKey], b)
 		}
 		for _, row := range types {
-			config, err := projectTypeValue(ctx, q, row.OrgIssueType, row.Active, grouped[row.OrgIssueType.Key], p.Policy.CanAdminister())
+			config, err := projectTypeValue(ctx, q, row.WorkspaceIssueType, row.Active, grouped[row.WorkspaceIssueType.Key], p.Policy.CanAdminister())
 			if err != nil {
 				return err
 			}
 			if row.WorkflowID != nil {
 				config.Workflow = &api.WorkflowBinding{WorkflowId: *row.WorkflowID, Version: *row.WorkflowVersion}
 			}
-			def, err := issueMutation{q: q, org: org}.boundWorkflow(ctx, project, row.OrgIssueType.Key, true)
+			def, err := issueMutation{q: q, workspace: workspace}.boundWorkflow(ctx, project, row.WorkspaceIssueType.Key, true)
 			if err != nil {
 				return err
 			}
@@ -144,7 +144,7 @@ func (s *Service) GetProjectIssueTypes(ctx context.Context, actor, org, project 
 	return result, version, err
 }
 
-func projectTypeValue(ctx context.Context, q *tenantTx, row sqlcdb.OrgIssueType, active bool, bindings []sqlcdb.ListTypeFieldBindingsRow, admin bool) (api.ProjectIssueType, error) {
+func projectTypeValue(ctx context.Context, q *tenantTx, row sqlcdb.WorkspaceIssueType, active bool, bindings []sqlcdb.ListTypeFieldBindingsRow, admin bool) (api.ProjectIssueType, error) {
 	result := api.ProjectIssueType{Type: issueTypeDefinition(row), Active: active,
 		Fields: []api.FieldBindingInput{}, Definitions: []api.FieldDefinition{}}
 	for _, item := range bindings {
@@ -162,7 +162,7 @@ func projectTypeValue(ctx context.Context, q *tenantTx, row sqlcdb.OrgIssueType,
 				return result, err
 			}
 			if customfield.IsUser(def.Definition.Kind) {
-				m := issueMutation{q: q, org: b.OrgID}
+				m := issueMutation{q: q, workspace: b.WorkspaceID}
 				_, err := m.normalizeFieldValue(ctx, b.ProjectID, def.Definition, *field.Default, nil)
 				if errors.Is(err, customfield.ErrValue) {
 					field.Default = nil
@@ -177,10 +177,10 @@ func projectTypeValue(ctx context.Context, q *tenantTx, row sqlcdb.OrgIssueType,
 	return result, nil
 }
 
-func (s *Service) SetProjectIssueType(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, typeKey string, tag *string, input api.ProjectIssueTypeInput) (api.ProjectIssueType, int64, error) {
+func (s *Service) SetProjectIssueType(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, typeKey string, tag *string, input api.ProjectIssueTypeInput) (api.ProjectIssueType, int64, error) {
 	var result api.ProjectIssueType
 	var version int64
-	err := s.inProject(ctx, actor, org, project, true, func(q *tenantTx, p Project) error {
+	err := s.inProject(ctx, actor, workspace, project, true, func(q *tenantTx, p Project) error {
 		if !p.Policy.CanAdminister() || p.Policy.Archived {
 			return ErrForbidden
 		}
@@ -190,13 +190,13 @@ func (s *Service) SetProjectIssueType(ctx context.Context, actor, org, project u
 		if input.Fields == nil || len(input.Fields) > 50 {
 			return ErrInvalidBinding
 		}
-		t, err := q.GetOrgIssueType(ctx, sqlcdb.GetOrgIssueTypeParams{OrgID: org, Key: typeKey})
+		t, err := q.GetWorkspaceIssueType(ctx, sqlcdb.GetWorkspaceIssueTypeParams{WorkspaceID: workspace, Key: typeKey})
 		if err != nil {
 			return missingIssue(err)
 		}
-		_, err = q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{OrgID: org, ProjectID: project, TypeKey: typeKey})
+		_, err = q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{WorkspaceID: workspace, ProjectID: project, TypeKey: typeKey})
 		if errors.Is(err, pgx.ErrNoRows) {
-			n, err := q.CountProjectTypes(ctx, sqlcdb.CountProjectTypesParams{OrgID: org, ProjectID: project})
+			n, err := q.CountProjectTypes(ctx, sqlcdb.CountProjectTypesParams{WorkspaceID: workspace, ProjectID: project})
 			if err != nil {
 				return err
 			}
@@ -206,21 +206,21 @@ func (s *Service) SetProjectIssueType(ctx context.Context, actor, org, project u
 		} else if err != nil {
 			return err
 		}
-		typeParams := sqlcdb.SetProjectTypeActiveParams{OrgID: org, ProjectID: project, TypeKey: typeKey, Active: input.Active}
+		typeParams := sqlcdb.SetProjectTypeActiveParams{WorkspaceID: workspace, ProjectID: project, TypeKey: typeKey, Active: input.Active}
 		if err := q.SetProjectTypeActive(ctx, typeParams); err != nil {
 			return err
 		}
-		if err := q.ClearTypeFieldBindings(ctx, sqlcdb.ClearTypeFieldBindingsParams{OrgID: org, ProjectID: project, TypeKey: typeKey}); err != nil {
+		if err := q.ClearTypeFieldBindings(ctx, sqlcdb.ClearTypeFieldBindingsParams{WorkspaceID: workspace, ProjectID: project, TypeKey: typeKey}); err != nil {
 			return err
 		}
-		m := issueMutation{q: q, org: org}
+		m := issueMutation{q: q, workspace: workspace}
 		seen := map[uuid.UUID]bool{}
 		for _, field := range input.Fields {
 			if seen[field.FieldId] {
 				return ErrInvalidBinding
 			}
 			seen[field.FieldId] = true
-			row, err := q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{OrgID: org, ID: field.FieldId})
+			row, err := q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{WorkspaceID: workspace, ID: field.FieldId})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrInvalidBinding
 			}
@@ -242,12 +242,12 @@ func (s *Service) SetProjectIssueType(ctx context.Context, actor, org, project u
 					return err
 				}
 			}
-			if err := q.CreateTypeFieldBinding(ctx, sqlcdb.CreateTypeFieldBindingParams{OrgID: org, ProjectID: project,
+			if err := q.CreateTypeFieldBinding(ctx, sqlcdb.CreateTypeFieldBindingParams{WorkspaceID: workspace, ProjectID: project,
 				TypeKey: typeKey, FieldID: field.FieldId, Required: field.Required, DefaultValue: raw}); err != nil {
 				return err
 			}
 		}
-		bindings, err := q.ListTypeFieldBindings(ctx, sqlcdb.ListTypeFieldBindingsParams{OrgID: org, ProjectID: project, TypeKey: &typeKey})
+		bindings, err := q.ListTypeFieldBindings(ctx, sqlcdb.ListTypeFieldBindingsParams{WorkspaceID: workspace, ProjectID: project, TypeKey: &typeKey})
 		if err != nil {
 			return err
 		}
@@ -255,13 +255,13 @@ func (s *Service) SetProjectIssueType(ctx context.Context, actor, org, project u
 		if err != nil {
 			return err
 		}
-		config, err := q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{OrgID: org, ProjectID: project, TypeKey: typeKey})
+		config, err := q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{WorkspaceID: workspace, ProjectID: project, TypeKey: typeKey})
 		if err != nil {
 			return err
 		}
 		if config.WorkflowID != nil {
 			result.Workflow = &api.WorkflowBinding{WorkflowId: *config.WorkflowID, Version: *config.WorkflowVersion}
-			m := issueMutation{q: q, org: org}
+			m := issueMutation{q: q, workspace: workspace}
 			def, err := m.boundWorkflow(ctx, project, typeKey, true)
 			if err != nil {
 				return err
@@ -274,11 +274,11 @@ func (s *Service) SetProjectIssueType(ctx context.Context, actor, org, project u
 				return ErrWorkflowBinding
 			}
 		}
-		version, err = q.BumpProjectVersion(ctx, sqlcdb.BumpProjectVersionParams{OrgID: org, ID: project})
+		version, err = q.BumpProjectVersion(ctx, sqlcdb.BumpProjectVersionParams{WorkspaceID: workspace, ID: project})
 		if err != nil {
 			return err
 		}
-		return record(ctx, q, actor, meta, org, "project.updated", "project", project, version)
+		return record(ctx, q, actor, meta, workspace, "project.updated", "project", project, version)
 	})
 	return result, version, err
 }

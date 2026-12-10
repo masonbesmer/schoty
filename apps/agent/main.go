@@ -53,7 +53,7 @@ func main() {
 	red.add(cfg.secrets()...)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	a := &agent{cfg: cfg, api: &client{base: cfg.Server, org: cfg.OrgID, token: cfg.token, http: cfg.http}, red: red, log: logger}
+	a := &agent{cfg: cfg, api: &client{base: cfg.Server, workspace: cfg.WorkspaceID, token: cfg.token, http: cfg.http}, red: red, log: logger}
 	if cfg.Executor == "self_hosted" {
 		ln, err := net.Listen("tcp", cfg.SelfHosted.CallbackListen)
 		if err != nil {

@@ -29,7 +29,7 @@ type IssueTemplatePage struct {
 // templateProject authorizes template access: readers who cannot create issues get 403,
 // administration needs project admin on an active project.
 func (m issueMutation) templateProject(ctx context.Context, id uuid.UUID, manage bool) (Project, error) {
-	p, err := getProject(ctx, m.q, m.actor, m.org, id, m.policy)
+	p, err := getProject(ctx, m.q, m.actor, m.workspace, id, m.policy)
 	if err != nil {
 		return p, err
 	}
@@ -46,7 +46,7 @@ func (m issueMutation) template(ctx context.Context, project, id uuid.UUID, lock
 			return m.q.LockIssueTemplate(ctx, sqlcdb.LockIssueTemplateParams(arg))
 		}
 	}
-	row, err := get(ctx, sqlcdb.GetIssueTemplateParams{OrgID: m.org, ID: id})
+	row, err := get(ctx, sqlcdb.GetIssueTemplateParams{WorkspaceID: m.workspace, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && row.ProjectID != project {
 		return row, ErrNotFound
 	}
@@ -58,7 +58,7 @@ func (m issueMutation) template(ctx context.Context, project, id uuid.UUID, lock
 // templateValues checks a template; stored is the description it replaces, whose references
 // the writer cannot read are kept (ADR 0064).
 func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in api.IssueTemplateInput, stored []byte) (sqlcdb.CreateIssueTemplateParams, error) {
-	out := sqlcdb.CreateIssueTemplateParams{OrgID: m.org, ProjectID: project, TypeKey: string(in.Type), Priority: "none",
+	out := sqlcdb.CreateIssueTemplateParams{WorkspaceID: m.workspace, ProjectID: project, TypeKey: string(in.Type), Priority: "none",
 		AssigneeIds: []uuid.UUID{}, LabelIds: []uuid.UUID{}, CustomFields: []byte("[]"), CreatedBy: m.actor,
 		StartOffsetDays: in.StartOffsetDays, DueOffsetDays: in.DueOffsetDays}
 	out.Name = strings.TrimSpace(in.Name)
@@ -162,22 +162,22 @@ func (m issueMutation) projectTemplate(ctx context.Context, row *sqlcdb.IssueTem
 }
 
 // templateEvent announces a change to a project's templates or recurrence rules.
-func templateEvent(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org uuid.UUID, project Project, action string) error {
-	return recordEvent(ctx, q, actor, meta, org, action, "project", project.ID, nil)
+func templateEvent(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace uuid.UUID, project Project, action string) error {
+	return recordEvent(ctx, q, actor, meta, workspace, action, "project", project.ID, nil)
 }
 
-func (s *Service) ListIssueTemplates(ctx context.Context, actor, org, project uuid.UUID, cursor *string, limit int32) (IssueTemplatePage, error) {
+func (s *Service) ListIssueTemplates(ctx context.Context, actor, workspace, project uuid.UUID, cursor *string, limit int32) (IssueTemplatePage, error) {
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return IssueTemplatePage{}, err
 	}
 	page := IssueTemplatePage{Items: []sqlcdb.IssueTemplate{}}
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
 		if _, err := m.templateProject(ctx, project, false); err != nil {
 			return err
 		}
-		rows, err := q.ListIssueTemplates(ctx, sqlcdb.ListIssueTemplatesParams{OrgID: org, ProjectID: project, AfterID: after, PageSize: limit + 1})
+		rows, err := q.ListIssueTemplates(ctx, sqlcdb.ListIssueTemplatesParams{WorkspaceID: workspace, ProjectID: project, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -199,10 +199,10 @@ func (s *Service) ListIssueTemplates(ctx context.Context, actor, org, project uu
 	return page, err
 }
 
-func (s *Service) GetIssueTemplate(ctx context.Context, actor, org, project, id uuid.UUID) (sqlcdb.IssueTemplate, error) {
+func (s *Service) GetIssueTemplate(ctx context.Context, actor, workspace, project, id uuid.UUID) (sqlcdb.IssueTemplate, error) {
 	var row sqlcdb.IssueTemplate
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
 		if _, err := m.templateProject(ctx, project, false); err != nil {
 			return err
 		}
@@ -215,10 +215,10 @@ func (s *Service) GetIssueTemplate(ctx context.Context, actor, org, project, id 
 	return row, err
 }
 
-func (s *Service) CreateIssueTemplate(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, in api.IssueTemplateInput) (sqlcdb.IssueTemplate, error) {
+func (s *Service) CreateIssueTemplate(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, in api.IssueTemplateInput) (sqlcdb.IssueTemplate, error) {
 	var row sqlcdb.IssueTemplate
-	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
 		p, err := m.templateProject(ctx, project, true)
 		if err != nil {
 			return err
@@ -230,7 +230,7 @@ func (s *Service) CreateIssueTemplate(ctx context.Context, actor, org, project u
 		if row, err = q.CreateIssueTemplate(ctx, values); err != nil {
 			return err
 		}
-		if err := templateEvent(ctx, q, actor, meta, org, p, "project.template_created"); err != nil {
+		if err := templateEvent(ctx, q, actor, meta, workspace, p, "project.template_created"); err != nil {
 			return err
 		}
 		return m.projectTemplate(ctx, &row, nil)
@@ -238,10 +238,10 @@ func (s *Service) CreateIssueTemplate(ctx context.Context, actor, org, project u
 	return row, err
 }
 
-func (s *Service) UpdateIssueTemplate(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string, in api.IssueTemplateInput) (sqlcdb.IssueTemplate, error) {
+func (s *Service) UpdateIssueTemplate(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string, in api.IssueTemplateInput) (sqlcdb.IssueTemplate, error) {
 	var row sqlcdb.IssueTemplate
-	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
 		p, err := m.templateProject(ctx, project, true)
 		if err != nil {
 			return err
@@ -256,13 +256,13 @@ func (s *Service) UpdateIssueTemplate(ctx context.Context, actor, org, project, 
 		if err != nil {
 			return err
 		}
-		row, err = q.UpdateIssueTemplate(ctx, sqlcdb.UpdateIssueTemplateParams{OrgID: org, ID: id, Name: v.Name, TypeKey: v.TypeKey,
+		row, err = q.UpdateIssueTemplate(ctx, sqlcdb.UpdateIssueTemplateParams{WorkspaceID: workspace, ID: id, Name: v.Name, TypeKey: v.TypeKey,
 			Title: v.Title, Description: v.Description, Priority: v.Priority, AssigneeIds: v.AssigneeIds, LabelIds: v.LabelIds,
 			CustomFields: v.CustomFields, StartOffsetDays: v.StartOffsetDays, DueOffsetDays: v.DueOffsetDays})
 		if err != nil {
 			return err
 		}
-		if err := templateEvent(ctx, q, actor, meta, org, p, "project.template_updated"); err != nil {
+		if err := templateEvent(ctx, q, actor, meta, workspace, p, "project.template_updated"); err != nil {
 			return err
 		}
 		return m.projectTemplate(ctx, &row, nil)
@@ -270,9 +270,9 @@ func (s *Service) UpdateIssueTemplate(ctx context.Context, actor, org, project, 
 	return row, err
 }
 
-func (s *Service) DeleteIssueTemplate(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string) error {
-	return s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+func (s *Service) DeleteIssueTemplate(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string) error {
+	return s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
 		p, err := m.templateProject(ctx, project, true)
 		if err != nil {
 			return err
@@ -284,7 +284,7 @@ func (s *Service) DeleteIssueTemplate(ctx context.Context, actor, org, project, 
 		if err := checkVersion(tag, row.Version); err != nil {
 			return err
 		}
-		err = q.DeleteIssueTemplate(ctx, sqlcdb.DeleteIssueTemplateParams{OrgID: org, ID: id})
+		err = q.DeleteIssueTemplate(ctx, sqlcdb.DeleteIssueTemplateParams{WorkspaceID: workspace, ID: id})
 		var fk *pgconn.PgError
 		if errors.As(err, &fk) && fk.Code == "23503" {
 			return ErrTemplateInUse
@@ -292,7 +292,7 @@ func (s *Service) DeleteIssueTemplate(ctx context.Context, actor, org, project, 
 		if err != nil {
 			return err
 		}
-		return templateEvent(ctx, q, actor, meta, org, p, "project.template_deleted")
+		return templateEvent(ctx, q, actor, meta, workspace, p, "project.template_deleted")
 	})
 }
 

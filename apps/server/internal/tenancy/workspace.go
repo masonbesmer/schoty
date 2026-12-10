@@ -1,4 +1,4 @@
-// Package tenancy manages organizations and their access configuration.
+// Package tenancy manages workspaces and their access configuration.
 package tenancy
 
 import (
@@ -39,7 +39,7 @@ var (
 	ErrVersionMissing = errors.New("tenancy: version required")
 	ErrVersionInvalid = errors.New("tenancy: invalid version")
 	ErrVersionStale   = errors.New("tenancy: stale version")
-	// ErrTwoFactorRequired: the organization requires two factors and the caller has none.
+	// ErrTwoFactorRequired: the workspace requires two factors and the caller has none.
 	ErrTwoFactorRequired = errors.New("tenancy: two-factor authentication required")
 	// ErrTwoFactorNotEnrolled: turning the policy on needs the caller to have two factors.
 	ErrTwoFactorNotEnrolled = errors.New("tenancy: caller has no second factor")
@@ -75,7 +75,7 @@ func (m AuditMeta) apply(row *sqlcdb.InsertAuditParams) {
 	}
 }
 
-type Organization struct {
+type Workspace struct {
 	ID      uuid.UUID
 	Slug    string
 	Name    string
@@ -89,19 +89,19 @@ type Organization struct {
 	CallerCompliant  bool
 }
 
-// TwoFactorBlocked reports whether the organization's two-factor policy refuses the caller
+// TwoFactorBlocked reports whether the workspace's two-factor policy refuses the caller
 // as a person (enrollment). Requests are also refused when their sign-in did not use a
 // second factor: SessionBlocked (ADR 0066).
-func (o Organization) TwoFactorBlocked() bool { return o.RequireTwoFactor && !o.CallerCompliant }
+func (o Workspace) TwoFactorBlocked() bool { return o.RequireTwoFactor && !o.CallerCompliant }
 
 // SessionBlocked reports whether the policy refuses a request of the caller whose sign-in
 // did (secondFactor) or did not use a second factor (ADR 0066).
-func (o Organization) SessionBlocked(secondFactor bool) bool {
+func (o Workspace) SessionBlocked(secondFactor bool) bool {
 	return o.TwoFactorBlocked() || o.RequireTwoFactor && !secondFactor
 }
 
-type OrganizationPage struct {
-	Items      []Organization
+type WorkspacePage struct {
+	Items      []Workspace
 	NextCursor *string
 }
 
@@ -146,17 +146,17 @@ func (s *Service) tenantTx(tx pgx.Tx) *tenantTx {
 	return &tenantTx{Queries: sqlcdb.New(tx), tx: tx, writer: s.writer, mail: s.mail, push: s.push != nil}
 }
 
-func (s *Service) ListOrganizations(ctx context.Context, user uuid.UUID, cursor *string, limit int32) (OrganizationPage, error) {
+func (s *Service) ListWorkspaces(ctx context.Context, user uuid.UUID, cursor *string, limit int32) (WorkspacePage, error) {
 	after, err := pageStart(cursor, limit)
 	if err != nil {
-		return OrganizationPage{}, err
+		return WorkspacePage{}, err
 	}
-	page := OrganizationPage{Items: make([]Organization, 0)}
+	page := WorkspacePage{Items: make([]Workspace, 0)}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT set_config('schoty.user_id', $1, true)`, user.String()); err != nil {
 			return err
 		}
-		rows, err := s.tenantTx(tx).ListMyOrganizations(ctx, sqlcdb.ListMyOrganizationsParams{UserID: user, AfterID: after, PageSize: limit + 1})
+		rows, err := s.tenantTx(tx).ListMyWorkspaces(ctx, sqlcdb.ListMyWorkspacesParams{UserID: user, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -165,7 +165,7 @@ func (s *Service) ListOrganizations(ctx context.Context, user uuid.UUID, cursor 
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
 		for _, row := range rows {
-			page.Items = append(page.Items, Organization(row))
+			page.Items = append(page.Items, Workspace(row))
 		}
 		return nil
 	})
@@ -194,41 +194,41 @@ func encodeCursor(id uuid.UUID) *string {
 	return &value
 }
 
-func (s *Service) GetOrganization(ctx context.Context, user, org uuid.UUID) (Organization, error) {
-	if org == uuid.Nil {
-		return Organization{}, ErrNotFound
+func (s *Service) GetWorkspace(ctx context.Context, user, workspace uuid.UUID) (Workspace, error) {
+	if workspace == uuid.Nil {
+		return Workspace{}, ErrNotFound
 	}
-	var result Organization
-	err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+	var result Workspace
+	err := db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		var err error
-		result, err = getOrganization(ctx, s.tenantTx(tx), user, org)
+		result, err = getWorkspace(ctx, s.tenantTx(tx), user, workspace)
 		return err
 	})
 	return result, err
 }
 
-// TwoFactorBlocked reports whether org's two-factor policy refuses a request of user whose
+// TwoFactorBlocked reports whether workspace's two-factor policy refuses a request of user whose
 // sign-in did or did not use a second factor (ADR 0066). A non-member is not blocked here:
 // the route itself answers 404 as before.
-func (s *Service) TwoFactorBlocked(ctx context.Context, user, org uuid.UUID, secondFactor bool) (bool, error) {
-	current, err := s.GetOrganization(ctx, user, org)
+func (s *Service) TwoFactorBlocked(ctx context.Context, user, workspace uuid.UUID, secondFactor bool) (bool, error) {
+	current, err := s.GetWorkspace(ctx, user, workspace)
 	if errors.Is(err, ErrNotFound) {
 		return false, nil
 	}
 	return current.SessionBlocked(secondFactor), err
 }
 
-func getOrganization(ctx context.Context, q *tenantTx, user, org uuid.UUID) (Organization, error) {
-	row, err := q.GetMyOrganization(ctx, sqlcdb.GetMyOrganizationParams{OrgID: org, UserID: user})
+func getWorkspace(ctx context.Context, q *tenantTx, user, workspace uuid.UUID) (Workspace, error) {
+	row, err := q.GetMyWorkspace(ctx, sqlcdb.GetMyWorkspaceParams{WorkspaceID: workspace, UserID: user})
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
 	}
-	return Organization(row), err
+	return Workspace(row), err
 }
 
-// CreateOrganization lets any active person create an organization; they become its first owner.
-func (s *Service) CreateOrganization(ctx context.Context, user uuid.UUID, meta AuditMeta, slug, name string) (Organization, error) {
-	var result Organization
+// CreateWorkspace lets any active person create a workspace; they become its first owner.
+func (s *Service) CreateWorkspace(ctx context.Context, user uuid.UUID, meta AuditMeta, slug, name string) (Workspace, error) {
+	var result Workspace
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
 		if _, err := q.LockActivePerson(ctx, user); errors.Is(err, pgx.ErrNoRows) {
@@ -237,53 +237,53 @@ func (s *Service) CreateOrganization(ctx context.Context, user uuid.UUID, meta A
 			return err
 		}
 		var err error
-		result, err = s.createOrganization(ctx, tx, user, meta, slug, name)
+		result, err = s.createWorkspace(ctx, tx, user, meta, slug, name)
 		return err
 	})
 	return result, err
 }
 
-func (s *Service) createOrganization(ctx context.Context, tx pgx.Tx, user uuid.UUID, meta AuditMeta, slug, name string) (Organization, error) {
+func (s *Service) createWorkspace(ctx context.Context, tx pgx.Tx, user uuid.UUID, meta AuditMeta, slug, name string) (Workspace, error) {
 	if !slugPattern.MatchString(slug) {
-		return Organization{}, ErrInvalidSlug
+		return Workspace{}, ErrInvalidSlug
 	}
 	name, err := normalizeName(name)
 	if err != nil {
-		return Organization{}, err
+		return Workspace{}, err
 	}
-	org, err := uuid.NewV7()
+	workspace, err := uuid.NewV7()
 	if err != nil {
-		return Organization{}, err
+		return Workspace{}, err
 	}
-	if err := db.ScopeOrg(ctx, tx, org); err != nil {
-		return Organization{}, err
+	if err := db.ScopeWorkspace(ctx, tx, workspace); err != nil {
+		return Workspace{}, err
 	}
 	q := s.tenantTx(tx)
-	row, err := q.CreateOrganization(ctx, sqlcdb.CreateOrganizationParams{ID: org, Slug: slug, Name: name})
+	row, err := q.CreateWorkspace(ctx, sqlcdb.CreateWorkspaceParams{ID: workspace, Slug: slug, Name: name})
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "organizations_slug_key" {
-		return Organization{}, ErrSlugTaken
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "workspaces_slug_key" {
+		return Workspace{}, ErrSlugTaken
 	}
 	if err != nil {
-		return Organization{}, err
+		return Workspace{}, err
 	}
-	if err := q.CreateOrgMembership(ctx, sqlcdb.CreateOrgMembershipParams{OrgID: org, UserID: user, Role: string(access.Owner)}); err != nil {
-		return Organization{}, err
+	if err := q.CreateWorkspaceMembership(ctx, sqlcdb.CreateWorkspaceMembershipParams{WorkspaceID: workspace, UserID: user, Role: string(access.Owner)}); err != nil {
+		return Workspace{}, err
 	}
-	if err := record(ctx, q, user, meta, org, "organization.created", "organization", org, row.Version); err != nil {
-		return Organization{}, err
+	if err := record(ctx, q, user, meta, workspace, "workspace.created", "workspace", workspace, row.Version); err != nil {
+		return Workspace{}, err
 	}
-	return getOrganization(ctx, q, user, org)
+	return getWorkspace(ctx, q, user, workspace)
 }
 
-// UpdateOrganization renames the organization and sets who may publish public boards
+// UpdateWorkspace renames the workspace and sets who may publish public boards
 // and whether two factors are required. Widening publishing (off → admins or managers,
 // admins → managers) or changing the two-factor policy returns recentAuth, the caller's
 // recent-authentication error (nil when recent). Only owners change the policy, and only
 // a caller with two factors, signed in with one (secondFactor, ADR 0066), turns it on.
-func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, meta AuditMeta, name string, publicBoards *string, requireTwoFactor *bool, ifMatch *string, recentAuth error, secondFactor bool) (Organization, error) {
-	var result Organization
-	err := s.inManagedOrganization(ctx, user, org, true, func(q *tenantTx, current Organization) error {
+func (s *Service) UpdateWorkspace(ctx context.Context, user, workspace uuid.UUID, meta AuditMeta, name string, publicBoards *string, requireTwoFactor *bool, ifMatch *string, recentAuth error, secondFactor bool) (Workspace, error) {
+	var result Workspace
+	err := s.inManagedWorkspace(ctx, user, workspace, true, func(q *tenantTx, current Workspace) error {
 		if err := checkVersion(ifMatch, current.Version); err != nil {
 			return err
 		}
@@ -309,7 +309,7 @@ func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, m
 		if policyChanged && *requireTwoFactor && (!current.CallerCompliant || !secondFactor) {
 			return ErrTwoFactorNotEnrolled
 		}
-		row, err := q.UpdateOrganization(ctx, sqlcdb.UpdateOrganizationParams{ID: org, Name: name, PublicBoards: setting,
+		row, err := q.UpdateWorkspace(ctx, sqlcdb.UpdateWorkspaceParams{ID: workspace, Name: name, PublicBoards: setting,
 			RequireTwoFactor: current.RequireTwoFactor != policyChanged})
 		if err != nil {
 			return err
@@ -318,47 +318,47 @@ func (s *Service) UpdateOrganization(ctx context.Context, user, org uuid.UUID, m
 		result = current
 		if policyChanged {
 			details, _ := json.Marshal(map[string]bool{"requireTwoFactor": row.RequireTwoFactor})
-			target := org.String()
-			audit := sqlcdb.InsertAuditParams{ActorUserID: &user, OrgID: &org, Action: "organization.two_factor_policy_changed",
-				TargetType: new("organization"), TargetID: &target, Details: details}
+			target := workspace.String()
+			audit := sqlcdb.InsertAuditParams{ActorUserID: &user, WorkspaceID: &workspace, Action: "workspace.two_factor_policy_changed",
+				TargetType: new("workspace"), TargetID: &target, Details: details}
 			meta.apply(&audit)
 			if err := q.InsertAudit(ctx, audit); err != nil {
 				return err
 			}
 		}
-		return record(ctx, q, user, meta, org, "organization.updated", "organization", org, row.Version)
+		return record(ctx, q, user, meta, workspace, "workspace.updated", "workspace", workspace, row.Version)
 	})
 	return result, err
 }
 
-func (s *Service) inManagedOrganization(ctx context.Context, user, org uuid.UUID, write bool, fn func(*tenantTx, Organization) error) error {
-	return s.inOrganization(ctx, user, org, write, managedOrganization, fn)
+func (s *Service) inManagedWorkspace(ctx context.Context, user, workspace uuid.UUID, write bool, fn func(*tenantTx, Workspace) error) error {
+	return s.inWorkspace(ctx, user, workspace, write, managedWorkspace, fn)
 }
 
-// The organization row serializes access changes with resource administration and
+// The workspace row serializes access changes with resource administration and
 // keeps paged reads and their version tags consistent.
-func (s *Service) inOrganization(ctx context.Context, user, org uuid.UUID, write bool,
-	authorize func(context.Context, *tenantTx, uuid.UUID, uuid.UUID) (Organization, error),
-	fn func(*tenantTx, Organization) error,
+func (s *Service) inWorkspace(ctx context.Context, user, workspace uuid.UUID, write bool,
+	authorize func(context.Context, *tenantTx, uuid.UUID, uuid.UUID) (Workspace, error),
+	fn func(*tenantTx, Workspace) error,
 ) error {
-	if org == uuid.Nil {
+	if workspace == uuid.Nil {
 		return ErrNotFound
 	}
-	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+	return db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
-		if _, err := authorize(ctx, q, user, org); err != nil {
+		if _, err := authorize(ctx, q, user, workspace); err != nil {
 			return err
 		}
-		lock := q.ShareOrganizationLock
+		lock := q.ShareWorkspaceLock
 		if write {
-			lock = q.LockOrganization
+			lock = q.LockWorkspace
 		}
-		if _, err := lock(ctx, org); errors.Is(err, pgx.ErrNoRows) {
+		if _, err := lock(ctx, workspace); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
-		current, err := authorize(ctx, q, user, org)
+		current, err := authorize(ctx, q, user, workspace)
 		if err != nil {
 			return err
 		}
@@ -366,19 +366,19 @@ func (s *Service) inOrganization(ctx context.Context, user, org uuid.UUID, write
 	})
 }
 
-func managedOrganization(ctx context.Context, q *tenantTx, user, org uuid.UUID) (Organization, error) {
-	current, err := getOrganization(ctx, q, user, org)
+func managedWorkspace(ctx context.Context, q *tenantTx, user, workspace uuid.UUID) (Workspace, error) {
+	current, err := getWorkspace(ctx, q, user, workspace)
 	if err != nil {
-		return Organization{}, err
+		return Workspace{}, err
 	}
 	if !current.policy().CanManage() {
-		return Organization{}, ErrForbidden
+		return Workspace{}, ErrForbidden
 	}
 	return current, nil
 }
 
-func (o Organization) policy() access.Organization {
-	return access.Organization{Active: true, Role: access.OrgRole(o.Role)}
+func (o Workspace) policy() access.Workspace {
+	return access.Workspace{Active: true, Role: access.WorkspaceRole(o.Role)}
 }
 
 func normalizeName(name string) (string, error) {
@@ -407,36 +407,36 @@ func checkVersion(tag *string, version int64) error {
 	return nil
 }
 
-func record(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, org uuid.UUID, action, resource string, id uuid.UUID, version int64) error {
-	return recordEvent(ctx, q, user, meta, org, action, resource, id, &version)
+func record(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, workspace uuid.UUID, action, resource string, id uuid.UUID, version int64) error {
+	return recordEvent(ctx, q, user, meta, workspace, action, resource, id, &version)
 }
 
 // recordEvent with a nil version marks an event about something under the resource
 // (a project's templates or rules), so clients refetch instead of comparing versions.
-func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, org uuid.UUID, action, resource string, id uuid.UUID, version *int64) error {
+func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, workspace uuid.UUID, action, resource string, id uuid.UUID, version *int64) error {
 	if resource == "issue" && version != nil {
-		if err := appendIssueActivity(ctx, q, user, org, id, action, *version); err != nil {
+		if err := appendIssueActivity(ctx, q, user, workspace, id, action, *version); err != nil {
 			return err
 		}
 	}
 	target := id.String()
-	row := sqlcdb.InsertAuditParams{ActorUserID: &user, OrgID: &org, Action: action, TargetType: &resource, TargetID: &target, Details: []byte("{}")}
+	row := sqlcdb.InsertAuditParams{ActorUserID: &user, WorkspaceID: &workspace, Action: action, TargetType: &resource, TargetID: &target, Details: []byte("{}")}
 	meta.apply(&row)
 	if err := q.InsertAudit(ctx, row); err != nil {
 		return err
 	}
-	if err := q.writer.AppendBy(ctx, q.tx, user, sqlcdb.AppendTenantEventParams{OrgID: org, Type: action, ResourceType: resource, ResourceID: id, Version: version}); err != nil {
+	if err := q.writer.AppendBy(ctx, q.tx, user, sqlcdb.AppendTenantEventParams{WorkspaceID: workspace, Type: action, ResourceType: resource, ResourceID: id, Version: version}); err != nil {
 		return err
 	}
 	// Automation triggers are matched in the cause's transaction (ADR 0043).
 	if resource == "issue" && (action == "issue.created" || action == "issue.updated" || action == "issue.transitioned") {
-		return matchAutomations(ctx, q, org, &user, action, id, "")
+		return matchAutomations(ctx, q, workspace, &user, action, id, "")
 	}
 	return nil
 }
 
-// AdminOrganization is one row of an instance administrator's list of every organization.
-type AdminOrganization struct {
+// AdminWorkspace is one row of an instance administrator's list of every workspace.
+type AdminWorkspace struct {
 	ID        uuid.UUID
 	Slug      string
 	Name      string
@@ -444,13 +444,13 @@ type AdminOrganization struct {
 	DeletedAt *time.Time
 }
 
-// ListAllOrganizations lists every organization for an active instance administrator.
-func (s *Service) ListAllOrganizations(ctx context.Context, admin uuid.UUID, cursor *string, limit int32) ([]AdminOrganization, *string, error) {
+// ListAllWorkspaces lists every workspace for an active instance administrator.
+func (s *Service) ListAllWorkspaces(ctx context.Context, admin uuid.UUID, cursor *string, limit int32) ([]AdminWorkspace, *string, error) {
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return nil, nil, err
 	}
-	var out []AdminOrganization
+	var out []AdminWorkspace
 	var next *string
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT set_config('schoty.user_id', $1, true)`, admin.String()); err != nil {
@@ -462,7 +462,7 @@ func (s *Service) ListAllOrganizations(ctx context.Context, admin uuid.UUID, cur
 		} else if err != nil {
 			return err
 		}
-		rows, err := q.ListAllOrganizations(ctx, sqlcdb.ListAllOrganizationsParams{UserID: admin, AfterID: after, PageSize: limit + 1})
+		rows, err := q.ListAllWorkspaces(ctx, sqlcdb.ListAllWorkspacesParams{UserID: admin, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -471,18 +471,18 @@ func (s *Service) ListAllOrganizations(ctx context.Context, admin uuid.UUID, cur
 			next = encodeCursor(rows[limit-1].ID)
 		}
 		for _, r := range rows {
-			out = append(out, AdminOrganization{ID: r.ID, Slug: r.Slug, Name: r.Name, IsMember: r.IsMember, DeletedAt: r.DeletedAt})
+			out = append(out, AdminWorkspace{ID: r.ID, Slug: r.Slug, Name: r.Name, IsMember: r.IsMember, DeletedAt: r.DeletedAt})
 		}
 		return nil
 	})
 	return out, next, err
 }
 
-// JoinOrganization adds an active instance administrator to any organization as an owner. It is the
-// administrator's route into an organization they were not invited to, and is recorded in that
-// organization's audit log as organization.admin_joined. An existing member is left unchanged.
-func (s *Service) JoinOrganization(ctx context.Context, admin, org uuid.UUID, meta AuditMeta) error {
-	if org == uuid.Nil {
+// JoinWorkspace adds an active instance administrator to any workspace as an owner. It is the
+// administrator's route into a workspace they were not invited to, and is recorded in that
+// workspace's audit log as workspace.admin_joined. An existing member is left unchanged.
+func (s *Service) JoinWorkspace(ctx context.Context, admin, workspace uuid.UUID, meta AuditMeta) error {
+	if workspace == uuid.Nil {
 		return ErrNotFound
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -492,20 +492,20 @@ func (s *Service) JoinOrganization(ctx context.Context, admin, org uuid.UUID, me
 		} else if err != nil {
 			return err
 		}
-		if err := db.ScopeOrg(ctx, tx, org); err != nil {
+		if err := db.ScopeWorkspace(ctx, tx, workspace); err != nil {
 			return err
 		}
-		if _, err := q.LockOrganization(ctx, org); errors.Is(err, pgx.ErrNoRows) {
+		if _, err := q.LockWorkspace(ctx, workspace); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
-		if member, err := q.HasOrgMembership(ctx, sqlcdb.HasOrgMembershipParams{OrgID: org, UserID: admin}); err != nil || member {
+		if member, err := q.HasWorkspaceMembership(ctx, sqlcdb.HasWorkspaceMembershipParams{WorkspaceID: workspace, UserID: admin}); err != nil || member {
 			return err
 		}
-		if err := q.CreateOrgMembership(ctx, sqlcdb.CreateOrgMembershipParams{OrgID: org, UserID: admin, Role: string(access.Owner)}); err != nil {
+		if err := q.CreateWorkspaceMembership(ctx, sqlcdb.CreateWorkspaceMembershipParams{WorkspaceID: workspace, UserID: admin, Role: string(access.Owner)}); err != nil {
 			return err
 		}
-		return recordEvent(ctx, q, admin, meta, org, "organization.admin_joined", "organization", org, nil)
+		return recordEvent(ctx, q, admin, meta, workspace, "workspace.admin_joined", "workspace", workspace, nil)
 	})
 }

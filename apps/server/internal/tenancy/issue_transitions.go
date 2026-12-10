@@ -50,7 +50,7 @@ func (m issueMutation) transitionState(ctx context.Context, row sqlcdb.Issue, p 
 	if !workflowCompatible(def, rules) {
 		return transitionState{}, ErrWorkflowBinding
 	}
-	facts, err := m.q.GetIssueWorkflowFacts(ctx, sqlcdb.GetIssueWorkflowFactsParams{OrgID: m.org, IssueID: &row.ID})
+	facts, err := m.q.GetIssueWorkflowFacts(ctx, sqlcdb.GetIssueWorkflowFactsParams{WorkspaceID: m.workspace, IssueID: &row.ID})
 	if err != nil {
 		return transitionState{}, err
 	}
@@ -65,7 +65,7 @@ func (m issueMutation) transitionState(ctx context.Context, row sqlcdb.Issue, p 
 		}
 	}
 	if kinds["git-pull-request"] || kinds["git-ci-passing"] {
-		rows, err := m.q.tx.Query(ctx, `SELECT state, ci_status FROM git_links WHERE org_id = $1 AND issue_id = $2 AND kind = 'pull_request'`, m.org, row.ID)
+		rows, err := m.q.tx.Query(ctx, `SELECT state, ci_status FROM git_links WHERE workspace_id = $1 AND issue_id = $2 AND kind = 'pull_request'`, m.workspace, row.ID)
 		if err != nil {
 			return state, err
 		}
@@ -80,14 +80,14 @@ func (m issueMutation) transitionState(ctx context.Context, row sqlcdb.Issue, p 
 		// Approvals by the actor, or by the person behind it, do not count (ADR 0055): an agent's
 		// unfinished runs' requesters, the creators of the actor's live tokens, and the owner
 		// and publisher of the automation rule whose step this is.
-		rows, err := m.q.tx.Query(ctx, `SELECT a.user_id FROM issue_approvals a WHERE a.org_id = $1 AND a.issue_id = $2 AND a.user_id <> $3
-			AND NOT EXISTS (SELECT FROM agent_runs r WHERE r.org_id = $1 AND r.agent_user_id = $3 AND r.requested_by = a.user_id
+		rows, err := m.q.tx.Query(ctx, `SELECT a.user_id FROM issue_approvals a WHERE a.workspace_id = $1 AND a.issue_id = $2 AND a.user_id <> $3
+			AND NOT EXISTS (SELECT FROM agent_runs r WHERE r.workspace_id = $1 AND r.agent_user_id = $3 AND r.requested_by = a.user_id
 				AND r.state NOT IN ('succeeded', 'failed', 'canceled', 'unknown'))
-			AND NOT EXISTS (SELECT FROM api_tokens t WHERE t.org_id = $1 AND t.user_id = $3 AND t.created_by = a.user_id AND t.revoked_at IS NULL)
-			AND NOT EXISTS (SELECT FROM automation_runs ar JOIN automation_rules ru ON (ru.org_id, ru.id) = (ar.org_id, ar.rule_id)
-				JOIN automation_rule_versions v ON (v.org_id, v.rule_id, v.number) = (ar.org_id, ar.rule_id, ar.rule_version)
-				WHERE ar.org_id = $1 AND ar.id = $4 AND a.user_id IN (ru.owner_id, v.published_by))`,
-			m.org, row.ID, m.actor, automationRunOf(ctx))
+			AND NOT EXISTS (SELECT FROM api_tokens t WHERE t.workspace_id = $1 AND t.user_id = $3 AND t.created_by = a.user_id AND t.revoked_at IS NULL)
+			AND NOT EXISTS (SELECT FROM automation_runs ar JOIN automation_rules ru ON (ru.workspace_id, ru.id) = (ar.workspace_id, ar.rule_id)
+				JOIN automation_rule_versions v ON (v.workspace_id, v.rule_id, v.number) = (ar.workspace_id, ar.rule_id, ar.rule_version)
+				WHERE ar.workspace_id = $1 AND ar.id = $4 AND a.user_id IN (ru.owner_id, v.published_by))`,
+			m.workspace, row.ID, m.actor, automationRunOf(ctx))
 		if err != nil {
 			return state, err
 		}
@@ -97,7 +97,7 @@ func (m issueMutation) transitionState(ctx context.Context, row sqlcdb.Issue, p 
 		}
 		// One lookup for every approver's current role (the notification fan-out's, ADR 0056);
 		// people the two-factor policy refuses do not count (ADR 0057).
-		approvers, err := m.q.ListNotificationRecipients(ctx, sqlcdb.ListNotificationRecipientsParams{OrgID: m.org, ProjectID: p.ID, Kind: "approved", UserIds: users})
+		approvers, err := m.q.ListNotificationRecipients(ctx, sqlcdb.ListNotificationRecipientsParams{WorkspaceID: m.workspace, ProjectID: p.ID, Kind: "approved", UserIds: users})
 		if err != nil {
 			return state, err
 		}
@@ -107,7 +107,7 @@ func (m issueMutation) transitionState(ctx context.Context, row sqlcdb.Issue, p 
 			}
 			policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: a.Project, OwningTeamRole: a.OwningTeamRole,
 				UserGrant: a.UserGrant, TeamGrants: a.TeamGrants, GrantsOnly: a.GrantsOnly},
-				access.Organization{Active: true, Role: access.OrgRole(a.Role)})
+				access.Workspace{Active: true, Role: access.WorkspaceRole(a.Role)})
 			if policy.CanRead() {
 				state.approvers = append(state.approvers, policy.EffectiveRole())
 			}
@@ -117,7 +117,7 @@ func (m issueMutation) transitionState(ctx context.Context, row sqlcdb.Issue, p 
 }
 
 func (m issueMutation) readTransitionFields(ctx context.Context, id uuid.UUID, state *transitionState) error {
-	rows, err := m.q.ListVisibleIssueFieldValues(ctx, sqlcdb.ListVisibleIssueFieldValuesParams{OrgID: m.org, IssueIds: []uuid.UUID{id}})
+	rows, err := m.q.ListVisibleIssueFieldValues(ctx, sqlcdb.ListVisibleIssueFieldValuesParams{WorkspaceID: m.workspace, IssueIds: []uuid.UUID{id}})
 	if err != nil {
 		return err
 	}
@@ -149,7 +149,7 @@ func (s transitionState) leaf(rule *api.WorkflowRule) bool {
 	case "role":
 		switch *rule.Role {
 		case "owner", "admin", "guest":
-			return string(s.policy.Organization.Role) == string(*rule.Role)
+			return string(s.policy.Workspace.Role) == string(*rule.Role)
 		default:
 			return string(s.policy.EffectiveRole()) == string(*rule.Role)
 		}
@@ -205,16 +205,16 @@ func (s transitionState) leaf(rule *api.WorkflowRule) bool {
 	}
 }
 
-func (s *Service) ListIssueTransitions(ctx context.Context, actor, org, id uuid.UUID) (api.WorkflowTransitionPage, int64, error) {
+func (s *Service) ListIssueTransitions(ctx context.Context, actor, workspace, id uuid.UUID) (api.WorkflowTransitionPage, int64, error) {
 	page := api.WorkflowTransitionPage{Items: []api.AvailableTransition{}, Warnings: []string{}}
 	var version int64
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		row, p, err := getReadableIssue(ctx, q, actor, org, id, current.policy())
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		row, p, err := getReadableIssue(ctx, q, actor, workspace, id, current.policy())
 		if err != nil {
 			return err
 		}
 		version = row.Version
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		def, err := m.boundWorkflow(ctx, p.ID, row.TypeKey, true)
 		if err != nil {
 			return err
@@ -240,13 +240,13 @@ func (s *Service) ListIssueTransitions(ctx context.Context, actor, org, id uuid.
 	return page, version, err
 }
 
-func (s *Service) TransitionIssue(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.IssueTransition) (Issue, error) {
+func (s *Service) TransitionIssue(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.IssueTransition) (Issue, error) {
 	request := struct {
 		ID    uuid.UUID
 		Tag   *string
 		Input api.IssueTransition
 	}{id, tag, input}
-	return s.runIssueMutation(ctx, actor, org, meta, "issue.transitioned", key, request, func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
+	return s.runIssueMutation(ctx, actor, workspace, meta, "issue.transitioned", key, request, func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
 		row, p, err := m.issue(ctx, id, tag, false)
 		if err != nil {
 			return row, p, p.ID, err
@@ -300,7 +300,7 @@ func (m issueMutation) applyTransition(ctx context.Context, row sqlcdb.Issue, p 
 	if !acknowledged && state.hasIncomplete("blocked-by") {
 		return row, ErrTransitionWarning
 	}
-	row, err := m.q.SetIssueWorkflowStatus(ctx, sqlcdb.SetIssueWorkflowStatusParams{OrgID: m.org, ID: row.ID, Status: edge.To})
+	row, err := m.q.SetIssueWorkflowStatus(ctx, sqlcdb.SetIssueWorkflowStatusParams{WorkspaceID: m.workspace, ID: row.ID, Status: edge.To})
 	if err != nil {
 		return row, err
 	}

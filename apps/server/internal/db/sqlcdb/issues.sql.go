@@ -13,19 +13,19 @@ import (
 )
 
 const addIssueAlias = `-- name: AddIssueAlias :exec
-INSERT INTO issue_aliases (org_id, prefix, number, issue_id) VALUES ($1, $2, $3, $4)
+INSERT INTO issue_aliases (workspace_id, prefix, number, issue_id) VALUES ($1, $2, $3, $4)
 `
 
 type AddIssueAliasParams struct {
-	OrgID   uuid.UUID
-	Prefix  string
-	Number  int64
-	IssueID uuid.UUID
+	WorkspaceID uuid.UUID
+	Prefix      string
+	Number      int64
+	IssueID     uuid.UUID
 }
 
 func (q *Queries) AddIssueAlias(ctx context.Context, arg AddIssueAliasParams) error {
 	_, err := q.db.Exec(ctx, addIssueAlias,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.Prefix,
 		arg.Number,
 		arg.IssueID,
@@ -34,49 +34,49 @@ func (q *Queries) AddIssueAlias(ctx context.Context, arg AddIssueAliasParams) er
 }
 
 const addIssueAssignees = `-- name: AddIssueAssignees :exec
-INSERT INTO issue_assignees (org_id, issue_id, user_id)
+INSERT INTO issue_assignees (workspace_id, issue_id, user_id)
 SELECT $1, $2, unnest($3::uuid[])
 `
 
 type AddIssueAssigneesParams struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	UserIds []uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	UserIds     []uuid.UUID
 }
 
 func (q *Queries) AddIssueAssignees(ctx context.Context, arg AddIssueAssigneesParams) error {
-	_, err := q.db.Exec(ctx, addIssueAssignees, arg.OrgID, arg.IssueID, arg.UserIds)
+	_, err := q.db.Exec(ctx, addIssueAssignees, arg.WorkspaceID, arg.IssueID, arg.UserIds)
 	return err
 }
 
 const addIssueLabels = `-- name: AddIssueLabels :exec
-INSERT INTO issue_labels (org_id, issue_id, label_id)
+INSERT INTO issue_labels (workspace_id, issue_id, label_id)
 SELECT $1, $2, unnest($3::uuid[])
 `
 
 type AddIssueLabelsParams struct {
-	OrgID    uuid.UUID
-	IssueID  uuid.UUID
-	LabelIds []uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	LabelIds    []uuid.UUID
 }
 
 func (q *Queries) AddIssueLabels(ctx context.Context, arg AddIssueLabelsParams) error {
-	_, err := q.db.Exec(ctx, addIssueLabels, arg.OrgID, arg.IssueID, arg.LabelIds)
+	_, err := q.db.Exec(ctx, addIssueLabels, arg.WorkspaceID, arg.IssueID, arg.LabelIds)
 	return err
 }
 
 const allocateIssueNumber = `-- name: AllocateIssueNumber :one
 UPDATE project_counters SET next_number = next_number + 1
-WHERE org_id = $1 AND project_id = $2 RETURNING (next_number - 1)::bigint AS issue_number
+WHERE workspace_id = $1 AND project_id = $2 RETURNING (next_number - 1)::bigint AS issue_number
 `
 
 type AllocateIssueNumberParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
 }
 
 func (q *Queries) AllocateIssueNumber(ctx context.Context, arg AllocateIssueNumberParams) (int64, error) {
-	row := q.db.QueryRow(ctx, allocateIssueNumber, arg.OrgID, arg.ProjectID)
+	row := q.db.QueryRow(ctx, allocateIssueNumber, arg.WorkspaceID, arg.ProjectID)
 	var issue_number int64
 	err := row.Scan(&issue_number)
 	return issue_number, err
@@ -84,46 +84,46 @@ func (q *Queries) AllocateIssueNumber(ctx context.Context, arg AllocateIssueNumb
 
 const bumpIssueVersion = `-- name: BumpIssueVersion :one
 UPDATE issues SET version = version + 1, updated_at = statement_timestamp()
-WHERE org_id = $1 AND id = $2 RETURNING version
+WHERE workspace_id = $1 AND id = $2 RETURNING version
 `
 
 type BumpIssueVersionParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) BumpIssueVersion(ctx context.Context, arg BumpIssueVersionParams) (int64, error) {
-	row := q.db.QueryRow(ctx, bumpIssueVersion, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, bumpIssueVersion, arg.WorkspaceID, arg.ID)
 	var version int64
 	err := row.Scan(&version)
 	return version, err
 }
 
 const countApplicableLabels = `-- name: CountApplicableLabels :one
-SELECT count(*) FROM labels WHERE org_id = $1 AND (project_id IS NULL OR project_id = $2)
+SELECT count(*) FROM labels WHERE workspace_id = $1 AND (project_id IS NULL OR project_id = $2)
   AND id = ANY($3::uuid[])
 `
 
 type CountApplicableLabelsParams struct {
-	OrgID     uuid.UUID
-	ProjectID *uuid.UUID
-	LabelIds  []uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   *uuid.UUID
+	LabelIds    []uuid.UUID
 }
 
 func (q *Queries) CountApplicableLabels(ctx context.Context, arg CountApplicableLabelsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countApplicableLabels, arg.OrgID, arg.ProjectID, arg.LabelIds)
+	row := q.db.QueryRow(ctx, countApplicableLabels, arg.WorkspaceID, arg.ProjectID, arg.LabelIds)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const createIssue = `-- name: CreateIssue :one
-INSERT INTO issues (org_id, project_id, number, title, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, milestone_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done
+INSERT INTO issues (workspace_id, project_id, number, title, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, milestone_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING workspace_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done
 `
 
 type CreateIssueParams struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	ProjectID   uuid.UUID
 	Number      int64
 	Title       string
@@ -140,7 +140,7 @@ type CreateIssueParams struct {
 
 func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (Issue, error) {
 	row := q.db.QueryRow(ctx, createIssue,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.Number,
 		arg.Title,
@@ -156,7 +156,7 @@ func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (Issue
 	)
 	var i Issue
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Number,
@@ -182,20 +182,20 @@ func (q *Queries) CreateIssue(ctx context.Context, arg CreateIssueParams) (Issue
 }
 
 const createIssueLabel = `-- name: CreateIssueLabel :one
-INSERT INTO labels (org_id, project_id, name) VALUES ($1, $2, $3) RETURNING org_id, id, project_id, name
+INSERT INTO labels (workspace_id, project_id, name) VALUES ($1, $2, $3) RETURNING workspace_id, id, project_id, name
 `
 
 type CreateIssueLabelParams struct {
-	OrgID     uuid.UUID
-	ProjectID *uuid.UUID
-	Name      string
+	WorkspaceID uuid.UUID
+	ProjectID   *uuid.UUID
+	Name        string
 }
 
 func (q *Queries) CreateIssueLabel(ctx context.Context, arg CreateIssueLabelParams) (Label, error) {
-	row := q.db.QueryRow(ctx, createIssueLabel, arg.OrgID, arg.ProjectID, arg.Name)
+	row := q.db.QueryRow(ctx, createIssueLabel, arg.WorkspaceID, arg.ProjectID, arg.Name)
 	var i Label
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Name,
@@ -204,55 +204,55 @@ func (q *Queries) CreateIssueLabel(ctx context.Context, arg CreateIssueLabelPara
 }
 
 const deleteIssueAssignees = `-- name: DeleteIssueAssignees :exec
-DELETE FROM issue_assignees WHERE org_id = $1 AND issue_id = $2
+DELETE FROM issue_assignees WHERE workspace_id = $1 AND issue_id = $2
 `
 
 type DeleteIssueAssigneesParams struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
 }
 
 func (q *Queries) DeleteIssueAssignees(ctx context.Context, arg DeleteIssueAssigneesParams) error {
-	_, err := q.db.Exec(ctx, deleteIssueAssignees, arg.OrgID, arg.IssueID)
+	_, err := q.db.Exec(ctx, deleteIssueAssignees, arg.WorkspaceID, arg.IssueID)
 	return err
 }
 
 const deleteIssueLabels = `-- name: DeleteIssueLabels :exec
-DELETE FROM issue_labels WHERE org_id = $1 AND issue_id = $2
+DELETE FROM issue_labels WHERE workspace_id = $1 AND issue_id = $2
 `
 
 type DeleteIssueLabelsParams struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
 }
 
 func (q *Queries) DeleteIssueLabels(ctx context.Context, arg DeleteIssueLabelsParams) error {
-	_, err := q.db.Exec(ctx, deleteIssueLabels, arg.OrgID, arg.IssueID)
+	_, err := q.db.Exec(ctx, deleteIssueLabels, arg.WorkspaceID, arg.IssueID)
 	return err
 }
 
 const findIssueMutationReceipt = `-- name: FindIssueMutationReceipt :one
-SELECT org_id, actor_id, operation, request_key, request_digest, source_project_id, issue_id, version, relation_id FROM issue_mutation_receipts
-WHERE org_id = $1 AND actor_id = $2 AND operation = $3 AND request_key = $4
+SELECT workspace_id, actor_id, operation, request_key, request_digest, source_project_id, issue_id, version, relation_id FROM issue_mutation_receipts
+WHERE workspace_id = $1 AND actor_id = $2 AND operation = $3 AND request_key = $4
 `
 
 type FindIssueMutationReceiptParams struct {
-	OrgID      uuid.UUID
-	ActorID    uuid.UUID
-	Operation  string
-	RequestKey string
+	WorkspaceID uuid.UUID
+	ActorID     uuid.UUID
+	Operation   string
+	RequestKey  string
 }
 
 func (q *Queries) FindIssueMutationReceipt(ctx context.Context, arg FindIssueMutationReceiptParams) (IssueMutationReceipt, error) {
 	row := q.db.QueryRow(ctx, findIssueMutationReceipt,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ActorID,
 		arg.Operation,
 		arg.RequestKey,
 	)
 	var i IssueMutationReceipt
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ActorID,
 		&i.Operation,
 		&i.RequestKey,
@@ -266,19 +266,19 @@ func (q *Queries) FindIssueMutationReceipt(ctx context.Context, arg FindIssueMut
 }
 
 const getIssue = `-- name: GetIssue :one
-SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done FROM issues WHERE org_id = $1 AND id = $2
+SELECT workspace_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done FROM issues WHERE workspace_id = $1 AND id = $2
 `
 
 type GetIssueParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetIssue(ctx context.Context, arg GetIssueParams) (Issue, error) {
-	row := q.db.QueryRow(ctx, getIssue, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getIssue, arg.WorkspaceID, arg.ID)
 	var i Issue
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Number,
@@ -304,19 +304,19 @@ func (q *Queries) GetIssue(ctx context.Context, arg GetIssueParams) (Issue, erro
 }
 
 const getIssueLabel = `-- name: GetIssueLabel :one
-SELECT org_id, id, project_id, name FROM labels WHERE org_id = $1 AND id = $2
+SELECT workspace_id, id, project_id, name FROM labels WHERE workspace_id = $1 AND id = $2
 `
 
 type GetIssueLabelParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetIssueLabel(ctx context.Context, arg GetIssueLabelParams) (Label, error) {
-	row := q.db.QueryRow(ctx, getIssueLabel, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getIssueLabel, arg.WorkspaceID, arg.ID)
 	var i Label
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Name,
@@ -325,13 +325,13 @@ func (q *Queries) GetIssueLabel(ctx context.Context, arg GetIssueLabelParams) (L
 }
 
 const getProjectIssueStatus = `-- name: GetProjectIssueStatus :one
-SELECT initial_status, active, workflow_id, workflow_version FROM project_type_configs WHERE org_id = $1 AND project_id = $2 AND type_key = $3
+SELECT initial_status, active, workflow_id, workflow_version FROM project_type_configs WHERE workspace_id = $1 AND project_id = $2 AND type_key = $3
 `
 
 type GetProjectIssueStatusParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	TypeKey   string
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	TypeKey     string
 }
 
 type GetProjectIssueStatusRow struct {
@@ -342,7 +342,7 @@ type GetProjectIssueStatusRow struct {
 }
 
 func (q *Queries) GetProjectIssueStatus(ctx context.Context, arg GetProjectIssueStatusParams) (GetProjectIssueStatusRow, error) {
-	row := q.db.QueryRow(ctx, getProjectIssueStatus, arg.OrgID, arg.ProjectID, arg.TypeKey)
+	row := q.db.QueryRow(ctx, getProjectIssueStatus, arg.WorkspaceID, arg.ProjectID, arg.TypeKey)
 	var i GetProjectIssueStatusRow
 	err := row.Scan(
 		&i.InitialStatus,
@@ -354,16 +354,16 @@ func (q *Queries) GetProjectIssueStatus(ctx context.Context, arg GetProjectIssue
 }
 
 const getStoredIssueAssignees = `-- name: GetStoredIssueAssignees :many
-SELECT user_id FROM issue_assignees WHERE org_id = $1 AND issue_id = $2 ORDER BY user_id
+SELECT user_id FROM issue_assignees WHERE workspace_id = $1 AND issue_id = $2 ORDER BY user_id
 `
 
 type GetStoredIssueAssigneesParams struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
 }
 
 func (q *Queries) GetStoredIssueAssignees(ctx context.Context, arg GetStoredIssueAssigneesParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, getStoredIssueAssignees, arg.OrgID, arg.IssueID)
+	rows, err := q.db.Query(ctx, getStoredIssueAssignees, arg.WorkspaceID, arg.IssueID)
 	if err != nil {
 		return nil, err
 	}
@@ -384,15 +384,15 @@ func (q *Queries) GetStoredIssueAssignees(ctx context.Context, arg GetStoredIssu
 
 const listIssueAssignments = `-- name: ListIssueAssignments :many
 SELECT a.issue_id, a.user_id
-FROM issue_assignees a JOIN org_memberships m USING (org_id, user_id) JOIN users u ON u.id = a.user_id
-WHERE a.org_id = $1 AND a.issue_id = ANY($2::uuid[])
+FROM issue_assignees a JOIN workspace_memberships m USING (workspace_id, user_id) JOIN users u ON u.id = a.user_id
+WHERE a.workspace_id = $1 AND a.issue_id = ANY($2::uuid[])
   AND m.role <> 'guest' AND u.status = 'active'
 ORDER BY a.user_id
 `
 
 type ListIssueAssignmentsParams struct {
-	OrgID    uuid.UUID
-	IssueIds []uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueIds    []uuid.UUID
 }
 
 type ListIssueAssignmentsRow struct {
@@ -401,7 +401,7 @@ type ListIssueAssignmentsRow struct {
 }
 
 func (q *Queries) ListIssueAssignments(ctx context.Context, arg ListIssueAssignmentsParams) ([]ListIssueAssignmentsRow, error) {
-	rows, err := q.db.Query(ctx, listIssueAssignments, arg.OrgID, arg.IssueIds)
+	rows, err := q.db.Query(ctx, listIssueAssignments, arg.WorkspaceID, arg.IssueIds)
 	if err != nil {
 		return nil, err
 	}
@@ -422,12 +422,12 @@ func (q *Queries) ListIssueAssignments(ctx context.Context, arg ListIssueAssignm
 
 const listIssueLabelIDs = `-- name: ListIssueLabelIDs :many
 SELECT issue_id, label_id FROM issue_labels
-WHERE org_id = $1 AND issue_id = ANY($2::uuid[]) ORDER BY label_id
+WHERE workspace_id = $1 AND issue_id = ANY($2::uuid[]) ORDER BY label_id
 `
 
 type ListIssueLabelIDsParams struct {
-	OrgID    uuid.UUID
-	IssueIds []uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueIds    []uuid.UUID
 }
 
 type ListIssueLabelIDsRow struct {
@@ -436,7 +436,7 @@ type ListIssueLabelIDsRow struct {
 }
 
 func (q *Queries) ListIssueLabelIDs(ctx context.Context, arg ListIssueLabelIDsParams) ([]ListIssueLabelIDsRow, error) {
-	rows, err := q.db.Query(ctx, listIssueLabelIDs, arg.OrgID, arg.IssueIds)
+	rows, err := q.db.Query(ctx, listIssueLabelIDs, arg.WorkspaceID, arg.IssueIds)
 	if err != nil {
 		return nil, err
 	}
@@ -456,22 +456,22 @@ func (q *Queries) ListIssueLabelIDs(ctx context.Context, arg ListIssueLabelIDsPa
 }
 
 const listIssueLabels = `-- name: ListIssueLabels :many
-SELECT org_id, id, project_id, name FROM labels
-WHERE org_id = $1 AND id > $2
+SELECT workspace_id, id, project_id, name FROM labels
+WHERE workspace_id = $1 AND id > $2
   AND (project_id IS NULL OR project_id = $3)
 ORDER BY id LIMIT $4
 `
 
 type ListIssueLabelsParams struct {
-	OrgID     uuid.UUID
-	AfterID   uuid.UUID
-	ProjectID *uuid.UUID
-	PageSize  int32
+	WorkspaceID uuid.UUID
+	AfterID     uuid.UUID
+	ProjectID   *uuid.UUID
+	PageSize    int32
 }
 
 func (q *Queries) ListIssueLabels(ctx context.Context, arg ListIssueLabelsParams) ([]Label, error) {
 	rows, err := q.db.Query(ctx, listIssueLabels,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.AfterID,
 		arg.ProjectID,
 		arg.PageSize,
@@ -484,7 +484,7 @@ func (q *Queries) ListIssueLabels(ctx context.Context, arg ListIssueLabelsParams
 	for rows.Next() {
 		var i Label
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ID,
 			&i.ProjectID,
 			&i.Name,
@@ -500,16 +500,16 @@ func (q *Queries) ListIssueLabels(ctx context.Context, arg ListIssueLabelsParams
 }
 
 const listIssues = `-- name: ListIssues :many
-SELECT i.org_id, i.id, i.project_id, i.number, i.title, i.version, i.created_at, i.updated_at, i.deleted_at, i.type_key, i.status, i.priority, i.description, i.start_date, i.due_date, i.creator_id, i.parent_id, i.search_text, i.milestone_id, i.checklist_total, i.checklist_done FROM issues i
-WHERE i.org_id = $1 AND i.project_id = ANY($2::uuid[])
+SELECT i.workspace_id, i.id, i.project_id, i.number, i.title, i.version, i.created_at, i.updated_at, i.deleted_at, i.type_key, i.status, i.priority, i.description, i.start_date, i.due_date, i.creator_id, i.parent_id, i.search_text, i.milestone_id, i.checklist_total, i.checklist_done FROM issues i
+WHERE i.workspace_id = $1 AND i.project_id = ANY($2::uuid[])
   AND (i.deleted_at IS NOT NULL) = $3::boolean AND i.id > $4
-  AND ($5::uuid IS NULL OR schoty_issue_matches_custom(i.org_id,i.id,i.project_id,i.type_key,
+  AND ($5::uuid IS NULL OR schoty_issue_matches_custom(i.workspace_id,i.id,i.project_id,i.type_key,
     $5::uuid,$6::text,$7::jsonb))
 ORDER BY i.id LIMIT $8
 `
 
 type ListIssuesParams struct {
-	OrgID          uuid.UUID
+	WorkspaceID    uuid.UUID
 	ProjectIds     []uuid.UUID
 	Trashed        bool
 	AfterID        uuid.UUID
@@ -521,7 +521,7 @@ type ListIssuesParams struct {
 
 func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue, error) {
 	rows, err := q.db.Query(ctx, listIssues,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectIds,
 		arg.Trashed,
 		arg.AfterID,
@@ -538,7 +538,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 	for rows.Next() {
 		var i Issue
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ID,
 			&i.ProjectID,
 			&i.Number,
@@ -571,19 +571,19 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]Issue
 }
 
 const lockIssue = `-- name: LockIssue :one
-SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done FROM issues WHERE org_id = $1 AND id = $2 FOR UPDATE
+SELECT workspace_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done FROM issues WHERE workspace_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockIssueParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) LockIssue(ctx context.Context, arg LockIssueParams) (Issue, error) {
-	row := q.db.QueryRow(ctx, lockIssue, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, lockIssue, arg.WorkspaceID, arg.ID)
 	var i Issue
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Number,
@@ -611,20 +611,20 @@ func (q *Queries) LockIssue(ctx context.Context, arg LockIssueParams) (Issue, er
 const moveIssue = `-- name: MoveIssue :one
 UPDATE issues SET project_id = $3, number = $4, status = $5, parent_id = NULL, milestone_id = NULL,
   updated_at = statement_timestamp(), version = version + 1
-WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done
+WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done
 `
 
 type MoveIssueParams struct {
-	OrgID     uuid.UUID
-	ID        uuid.UUID
-	ProjectID uuid.UUID
-	Number    int64
-	Status    string
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	Number      int64
+	Status      string
 }
 
 func (q *Queries) MoveIssue(ctx context.Context, arg MoveIssueParams) (Issue, error) {
 	row := q.db.QueryRow(ctx, moveIssue,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.ProjectID,
 		arg.Number,
@@ -632,7 +632,7 @@ func (q *Queries) MoveIssue(ctx context.Context, arg MoveIssueParams) (Issue, er
 	)
 	var i Issue
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Number,
@@ -658,29 +658,29 @@ func (q *Queries) MoveIssue(ctx context.Context, arg MoveIssueParams) (Issue, er
 }
 
 const resolveIssueAlias = `-- name: ResolveIssueAlias :one
-SELECT issue_id FROM issue_aliases WHERE org_id = $1 AND prefix = $2 AND number = $3
+SELECT issue_id FROM issue_aliases WHERE workspace_id = $1 AND prefix = $2 AND number = $3
 `
 
 type ResolveIssueAliasParams struct {
-	OrgID  uuid.UUID
-	Prefix string
-	Number int64
+	WorkspaceID uuid.UUID
+	Prefix      string
+	Number      int64
 }
 
 func (q *Queries) ResolveIssueAlias(ctx context.Context, arg ResolveIssueAliasParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, resolveIssueAlias, arg.OrgID, arg.Prefix, arg.Number)
+	row := q.db.QueryRow(ctx, resolveIssueAlias, arg.WorkspaceID, arg.Prefix, arg.Number)
 	var issue_id uuid.UUID
 	err := row.Scan(&issue_id)
 	return issue_id, err
 }
 
 const saveIssueMutationReceipt = `-- name: SaveIssueMutationReceipt :exec
-INSERT INTO issue_mutation_receipts (org_id, actor_id, operation, request_key, request_digest, source_project_id, issue_id, version, relation_id)
+INSERT INTO issue_mutation_receipts (workspace_id, actor_id, operation, request_key, request_digest, source_project_id, issue_id, version, relation_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type SaveIssueMutationReceiptParams struct {
-	OrgID           uuid.UUID
+	WorkspaceID     uuid.UUID
 	ActorID         uuid.UUID
 	Operation       string
 	RequestKey      string
@@ -693,7 +693,7 @@ type SaveIssueMutationReceiptParams struct {
 
 func (q *Queries) SaveIssueMutationReceipt(ctx context.Context, arg SaveIssueMutationReceiptParams) error {
 	_, err := q.db.Exec(ctx, saveIssueMutationReceipt,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ActorID,
 		arg.Operation,
 		arg.RequestKey,
@@ -709,20 +709,20 @@ func (q *Queries) SaveIssueMutationReceipt(ctx context.Context, arg SaveIssueMut
 const setIssueTrashed = `-- name: SetIssueTrashed :one
 UPDATE issues SET deleted_at = CASE WHEN $3::boolean THEN statement_timestamp() ELSE NULL END,
   updated_at = statement_timestamp(), version = version + 1
-WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done
+WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done
 `
 
 type SetIssueTrashedParams struct {
-	OrgID   uuid.UUID
-	ID      uuid.UUID
-	Trashed bool
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	Trashed     bool
 }
 
 func (q *Queries) SetIssueTrashed(ctx context.Context, arg SetIssueTrashedParams) (Issue, error) {
-	row := q.db.QueryRow(ctx, setIssueTrashed, arg.OrgID, arg.ID, arg.Trashed)
+	row := q.db.QueryRow(ctx, setIssueTrashed, arg.WorkspaceID, arg.ID, arg.Trashed)
 	var i Issue
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Number,
@@ -751,11 +751,11 @@ const updateIssue = `-- name: UpdateIssue :one
 UPDATE issues SET title = $3, priority = $4, description = $5, start_date = $6,
   due_date = $7, parent_id = $8, milestone_id = $9,
   updated_at = statement_timestamp(), version = version + 1
-WHERE org_id = $1 AND id = $2 RETURNING org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done
+WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done
 `
 
 type UpdateIssueParams struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	ID          uuid.UUID
 	Title       string
 	Priority    string
@@ -768,7 +768,7 @@ type UpdateIssueParams struct {
 
 func (q *Queries) UpdateIssue(ctx context.Context, arg UpdateIssueParams) (Issue, error) {
 	row := q.db.QueryRow(ctx, updateIssue,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.Title,
 		arg.Priority,
@@ -780,7 +780,7 @@ func (q *Queries) UpdateIssue(ctx context.Context, arg UpdateIssueParams) (Issue
 	)
 	var i Issue
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Number,

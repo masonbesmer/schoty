@@ -11,9 +11,9 @@ import (
 	"schoty/internal/realtime"
 )
 
-func inbox(t *testing.T, c *client, org, query string) ([]map[string]any, float64) {
+func inbox(t *testing.T, c *client, workspace, query string) ([]map[string]any, float64) {
 	t.Helper()
-	body, _ := issueRequest(t, c, 200, "GET", org+"/notifications"+query, nil, "", "")
+	body, _ := issueRequest(t, c, 200, "GET", workspace+"/notifications"+query, nil, "", "")
 	var out []map[string]any
 	for _, n := range body["items"].([]any) {
 		out = append(out, n.(map[string]any))
@@ -33,10 +33,10 @@ func TestNotifications(t *testing.T) {
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	_, owner, a, b, ownerID := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 300 * time.Millisecond})
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	second, secondID := registerOrgMember(t, owner, a, "second@example.test", "member")
-	bystander, _ := registerOrgMember(t, owner, a, "bystander@example.test", "member")
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	second, secondID := registerWorkspaceMember(t, owner, a, "second@example.test", "member")
+	bystander, _ := registerWorkspaceMember(t, owner, a, "bystander@example.test", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
 	team := createTeamFixture(t, owner, a, "eng", "Engineering")
 	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
 	putTeamFixture(t, owner, a, team, memberID, "member")
@@ -124,7 +124,7 @@ func TestNotifications(t *testing.T) {
 	}
 
 	// Losing access hides existing notifications and their count, and stops new ones.
-	orgRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+secondID, nil, orgPrecondition(orgVersion(t, owner, a+"/teams/"+team)))
+	workspaceRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+secondID, nil, workspacePrecondition(workspaceVersion(t, owner, a+"/teams/"+team)))
 	if got, unread := inbox(t, second, a, ""); len(got) != 0 || unread != 0 {
 		t.Fatalf("revoked user still sees %v (%v unread)", kinds(got), unread)
 	}

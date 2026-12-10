@@ -10,27 +10,27 @@ import (
 	"testing"
 )
 
-func TestOrganizationExport(t *testing.T) {
+func TestWorkspaceExport(t *testing.T) {
 	f := seedBackupFixture(t)
 	owner := f.owner
-	orgs, _ := orgRequest(t, owner, 200, "GET", "/api/v1/orgs", nil, nil)
+	workspaces, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
 	var a, b string
-	for _, item := range orgs["items"].([]any) {
-		org := item.(map[string]any)
-		if strings.HasPrefix(f.issuePath, "/api/v1/orgs/"+org["id"].(string)) {
-			a = "/api/v1/orgs/" + org["id"].(string)
+	for _, item := range workspaces["items"].([]any) {
+		workspace := item.(map[string]any)
+		if strings.HasPrefix(f.issuePath, "/api/v2/workspaces/"+workspace["id"].(string)) {
+			a = "/api/v2/workspaces/" + workspace["id"].(string)
 		} else {
-			b = "/api/v1/orgs/" + org["id"].(string)
+			b = "/api/v2/workspaces/" + workspace["id"].(string)
 		}
 	}
 	issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Private plan", "scope": "personal", "query": fieldObject{}}, "", "pv")
-	issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Shared board", "scope": "organization", "query": fieldObject{}}, "", "sv")
-	// Data in the other organization must not appear in A's export.
+	issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Shared board", "scope": "workspace", "query": fieldObject{}}, "", "sv")
+	// Data in the other workspace must not appear in A's export.
 	teamB := createTeamFixture(t, owner, b, "other", "Other")
 	projectB := createProjectFixture(t, owner, b, teamB, "other", "OTH", "Other")
-	createGraphIssue(t, owner, b, projectB, "SecretInOrgB", nil)
+	createGraphIssue(t, owner, b, projectB, "SecretInWorkspaceB", nil)
 
-	member, _ := registerOrgMember(t, owner, a, "reader@example.com", "member")
+	member, _ := registerWorkspaceMember(t, owner, a, "reader@example.com", "member")
 	if code, _, _ := member.do("GET", a+"/export", "", nil); code != 403 {
 		t.Fatalf("member export: %d", code)
 	}
@@ -66,7 +66,7 @@ func TestOrganizationExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	header, footer := lines[0], lines[len(lines)-1]
-	if header["kind"] != "header" || header["format"] != "schoty-org-export" || header["version"] != 2.0 || footer["kind"] != "footer" {
+	if header["kind"] != "header" || header["format"] != "schoty-workspace-export" || header["version"] != 2.0 || footer["kind"] != "footer" {
 		t.Fatalf("framing: %v ... %v", header, footer)
 	}
 	rows := map[string][]map[string]any{}
@@ -79,8 +79,8 @@ func TestOrganizationExport(t *testing.T) {
 			t.Errorf("footer count for %s: %v, streamed %d", table, counts[table], len(got))
 		}
 	}
-	if len(rows["organizations"]) != 1 || len(rows["issues"]) != 1 || len(rows["issue_comments"]) != 1 || len(rows["members"]) != 2 {
-		t.Fatalf("row counts: orgs %d issues %d comments %d members %d", len(rows["organizations"]), len(rows["issues"]), len(rows["issue_comments"]), len(rows["members"]))
+	if len(rows["workspaces"]) != 1 || len(rows["issues"]) != 1 || len(rows["issue_comments"]) != 1 || len(rows["members"]) != 2 {
+		t.Fatalf("row counts: workspaces %d issues %d comments %d members %d", len(rows["workspaces"]), len(rows["issues"]), len(rows["issue_comments"]), len(rows["members"]))
 	}
 	// Only the ready attachment is in the manifest, with its checksum and no bytes.
 	if att := rows["issue_attachments"]; len(att) != 1 || att[0]["name"] != "kept.bin" || att[0]["sha256"] == nil || att[0]["byte_size"] != 300000.0 {
@@ -90,24 +90,24 @@ func TestOrganizationExport(t *testing.T) {
 		t.Fatalf("saved views: %v", views)
 	}
 	text := raw.String()
-	for _, leak := range []string{"SecretInOrgB", "Private plan", "token_hash", "password", "argon2", "secret_ciphertext"} {
+	for _, leak := range []string{"SecretInWorkspaceB", "Private plan", "token_hash", "password", "argon2", "secret_ciphertext"} {
 		if strings.Contains(text, leak) {
 			t.Errorf("export contains %q", leak)
 		}
 	}
 	var audits int
-	if err := f.d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'organization.exported'`).Scan(&audits); err != nil || audits != 1 {
+	if err := f.d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'workspace.exported'`).Scan(&audits); err != nil || audits != 1 {
 		t.Fatalf("export audit: %d %v", audits, err)
 	}
 
 	// Quota usage counts ready, reserved, and not-yet-cleaned deleted attachments.
-	usage, _ := orgRequest(t, owner, 200, "GET", a+"/usage", nil, nil)
+	usage, _ := workspaceRequest(t, owner, 200, "GET", a+"/usage", nil, nil)
 	if usage["attachmentBytes"] != float64(300000+len("never sent")+len("removed later")) || usage["attachmentQuotaBytes"] != float64(8<<20) || usage["attachmentMaxFileBytes"] != float64(1<<20) {
 		t.Fatalf("usage: %v", usage)
 	}
-	orgRequest(t, member, 403, "GET", a+"/usage", nil, nil)
+	workspaceRequest(t, member, 403, "GET", a+"/usage", nil, nil)
 	// Members cannot read usage, so the per-file limit is also on the public instance facts (ADR 0075).
-	if instance, _ := orgRequest(t, member, 200, "GET", "/api/v1/instance", nil, nil); instance["attachmentMaxBytes"] != float64(1<<20) {
+	if instance, _ := workspaceRequest(t, member, 200, "GET", "/api/v2/instance", nil, nil); instance["attachmentMaxBytes"] != float64(1<<20) {
 		t.Fatalf("instance attachment limit: %v", instance)
 	}
 }

@@ -15,8 +15,8 @@ func resultTitles(t *testing.T, c *client, path string) []string {
 
 func TestSavedViewRefinements(t *testing.T) {
 	_, owner, a, _, ownerID := bootMembershipServer(t)
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	other, _ := registerOrgMember(t, owner, a, "other@example.test", "member")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	other, _ := registerWorkspaceMember(t, owner, a, "other@example.test", "member")
 	team := createTeamFixture(t, owner, a, "eng", "Engineering")
 	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
 	putTeamFixture(t, owner, a, team, memberID, "member")
@@ -27,7 +27,7 @@ func TestSavedViewRefinements(t *testing.T) {
 	views := a + "/views"
 	mine := map[string]any{"kind": "and", "children": []any{map[string]any{"kind": "project", "id": leafID(project)}, map[string]any{"kind": "assigned-to-me"}}}
 	display := map[string]any{"layout": "list", "grouping": "assignee", "columns": []string{"key", "title", "assignees", "due-date"}}
-	shared, res := issueRequest(t, owner, 201, "POST", views, map[string]any{"name": "Mine", "scope": "organization",
+	shared, res := issueRequest(t, owner, 201, "POST", views, map[string]any{"name": "Mine", "scope": "workspace",
 		"query": map[string]any{"filter": mine, "sort": map[string]any{"field": "created-at", "direction": "asc"}}, "display": display}, "", "mine")
 	if d := shared["display"].(map[string]any); d["layout"] != "list" || d["grouping"] != "assignee" || len(d["columns"].([]any)) != 4 {
 		t.Fatalf("display not stored: %v", shared["display"])
@@ -67,12 +67,12 @@ func TestSavedViewRefinements(t *testing.T) {
 	issueRequest(t, owner, 422, "POST", a+"/issues/query", map[string]any{"filter": map[string]any{"kind": "assigned-to-me", "id": memberID}}, "", "")
 	// Updating keeps or changes the display.
 	display["grouping"] = "label"
-	updated, _ := issueRequest(t, owner, 200, "PUT", path, map[string]any{"name": "Mine", "scope": "organization", "query": map[string]any{"filter": mine}, "display": display}, res.Header.Get("ETag"), "")
+	updated, _ := issueRequest(t, owner, 200, "PUT", path, map[string]any{"name": "Mine", "scope": "workspace", "query": map[string]any{"filter": mine}, "display": display}, res.Header.Get("ETag"), "")
 	if updated["display"].(map[string]any)["grouping"] != "label" {
 		t.Fatalf("display update: %v", updated["display"])
 	}
 	// An update without display keeps the stored one.
-	renamed, _ := issueRequest(t, owner, 200, "PUT", path, map[string]any{"name": "Mine renamed", "scope": "organization", "query": map[string]any{"filter": mine}},
+	renamed, _ := issueRequest(t, owner, 200, "PUT", path, map[string]any{"name": "Mine renamed", "scope": "workspace", "query": map[string]any{"filter": mine}},
 		fmt.Sprintf(`"%v"`, updated["version"]), "")
 	if renamed["display"].(map[string]any)["grouping"] != "label" {
 		t.Fatalf("display lost on update: %v", renamed["display"])

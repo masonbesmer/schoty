@@ -1,12 +1,17 @@
 openapi: 3.1.0
 info:
   title: Schoty API
+  description: >-
+    Schoty 2 serves this contract under /api/v2 (ADR 0083). Every other request under /api/v1
+    answers 410 with problem code `api_version_removed`, except the Git and automation webhook
+    URLs /api/v1/orgs/{workspace}/git/connections/{connection}/webhook and
+    /api/v1/orgs/{workspace}/automations/{rule}/webhook, which senders store outside Schoty.
   version: 0.0.1
   license:
     name: Apache-2.0
     identifier: Apache-2.0
 servers:
-  - url: /api/v1
+  - url: /api/v2
 security:
   - sessionCookie: []
   - bearer: []
@@ -62,7 +67,7 @@ paths:
       description: >-
         Anonymous, read-only projection of an active publication, built on every request from its issue and field
         allowlists. 404 when the token is unknown, the publication is revoked or deleted, its publisher may no
-        longer publish, the organization setting is `off`, the project is archived, or the instance does not allow
+        longer publish, the workspace setting is `off`, the project is archived, or the instance does not allow
         public boards. Issues that left the project or were trashed are omitted. Cookies are neither read nor set.
         At most 60 requests a minute per client address, then 429 `rate_limited` with `Retry-After`.
       responses:
@@ -99,7 +104,7 @@ paths:
       operationId: completeSetup
       tags: [setup]
       security: []
-      description: Creates the first instance administrator, organization, team, and private project with a one-time token from `schoty admin setup-token`.
+      description: Creates the first instance administrator, workspace, team, and private project with a one-time token from `schoty admin setup-token`.
       requestBody:
         required: true
         content:
@@ -380,25 +385,25 @@ paths:
       responses:
         "204": { description: Done. }
         default: { $ref: "#/components/responses/Problem" }
-  /admin/orgs/{org}/restore:
+  /admin/workspaces/{workspace}/restore:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     post:
-      operationId: restoreOrganization
+      operationId: restoreWorkspace
       tags: [admin]
-      description: Restores a deleted organization (ADR 0081). Instance administrators with recent authentication.
+      description: Restores a deleted workspace (ADR 0081). Instance administrators with recent authentication.
       responses:
         "204": { description: Done. }
         default: { $ref: "#/components/responses/Problem" }
-  /admin/orgs/{org}/purge:
+  /admin/workspaces/{workspace}/purge:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     post:
-      operationId: purgeOrganization
+      operationId: purgeWorkspace
       tags: [admin]
       description: >-
-        Permanently deletes a deleted organization, its audit events and files (ADR 0082). It cannot be undone.
-        Instance administrators with recent authentication. A live organization answers 404.
+        Permanently deletes a deleted workspace, its audit events and files (ADR 0082). It cannot be undone.
+        Instance administrators with recent authentication. A live workspace answers 404.
       responses:
         "204": { description: Done. }
         default: { $ref: "#/components/responses/Problem" }
@@ -463,7 +468,7 @@ paths:
     get:
       operationId: listInstanceAuditEvents
       tags: [admin]
-      description: Instance-level audit events (those not belonging to an organization), as stored. Instance administrators with a session only; API tokens get 403 token_not_allowed. A bad cursor, limit or filter is 422 invalid_audit_query.
+      description: Instance-level audit events (those not belonging to a workspace), as stored. Instance administrators with a session only; API tokens get 403 token_not_allowed. A bad cursor, limit or filter is 422 invalid_audit_query.
       parameters:
         - $ref: "#/components/parameters/AuditActor"
         - $ref: "#/components/parameters/AuditActionPrefix"
@@ -479,30 +484,30 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AuditEventPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /admin/orgs:
+  /admin/workspaces:
     get:
-      operationId: listAllOrganizations
+      operationId: listAllWorkspaces
       tags: [admin]
-      description: Every organization on the instance, with whether the caller is a member. Instance administrators only; others get 403.
+      description: Every workspace on the instance, with whether the caller is a member. Instance administrators only; others get 403.
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Organizations, oldest first.
+          description: Workspaces, oldest first.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/AdminOrganizationPage" }
+              schema: { $ref: "#/components/schemas/AdminWorkspacePage" }
         default: { $ref: "#/components/responses/Problem" }
-  /admin/orgs/{org}/join:
+  /admin/workspaces/{workspace}/join:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     post:
-      operationId: joinOrganizationAsAdmin
+      operationId: joinWorkspaceAsAdmin
       tags: [admin]
-      description: Adds the calling instance administrator to the organization as an owner, with recent authentication. Recorded in the organization's audit log as organization.admin_joined. A caller who is already a member is unchanged. 204 either way; 404 for an unknown organization.
+      description: Adds the calling instance administrator to the workspace as an owner, with recent authentication. Recorded in the workspace's audit log as workspace.admin_joined. A caller who is already a member is unchanged. 204 either way; 404 for an unknown workspace.
       responses:
-        "204": { description: The caller is a member of the organization. }
+        "204": { description: The caller is a member of the workspace. }
         default: { $ref: "#/components/responses/Problem" }
   /invites/redeem:
     post:
@@ -809,46 +814,46 @@ paths:
           headers:
             Location: { schema: { type: string } }
             Set-Cookie: { $ref: "#/components/headers/SetCookie" }
-  /orgs:
+  /workspaces:
     get:
-      operationId: listOrganizations
-      tags: [organizations]
-      description: Lists only organizations in which the signed-in account has a membership.
+      operationId: listWorkspaces
+      tags: [workspaces]
+      description: Lists only workspaces in which the signed-in account has a membership.
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Organizations and the caller's current role in each.
+          description: Workspaces and the caller's current role in each.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/OrganizationPage" }
+              schema: { $ref: "#/components/schemas/WorkspacePage" }
         default: { $ref: "#/components/responses/Problem" }
     post:
-      operationId: createOrganization
-      tags: [organizations]
-      description: Any signed-in person with recent authentication may create an organization and becomes its first owner. The unique slug prevents duplicate creation.
+      operationId: createWorkspace
+      tags: [workspaces]
+      description: Any signed-in person with recent authentication may create a workspace and becomes its first owner. The unique slug prevents duplicate creation.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/OrganizationCreate" }
+            schema: { $ref: "#/components/schemas/WorkspaceCreate" }
       responses:
         "201":
-          description: Organization created.
+          description: Workspace created.
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Organization" }
+              schema: { $ref: "#/components/schemas/Workspace" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/deleted-projects:
+  /workspaces/{workspace}/deleted-projects:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     get:
       operationId: listDeletedProjects
       tags: [projects]
-      description: Deleted projects awaiting restore or purge. Organization owners and admins, or instance administrators.
+      description: Deleted projects awaiting restore or purge. Workspace owners and admins, or instance administrators.
       responses:
         "200":
           description: Deleted projects, newest deletion first (at most 200).
@@ -869,64 +874,64 @@ paths:
                         name: { type: string }
                         deletedAt: { type: string, format: date-time }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/purge:
+  /workspaces/{workspace}/projects/{project}/purge:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     post:
       operationId: purgeProject
       tags: [projects]
       description: >-
         Permanently deletes a deleted project's data and files (ADR 0082). It cannot be undone; the project key stays reserved.
-        Organization owners or instance administrators, with recent authentication. A live project answers 404.
+        Workspace owners or instance administrators, with recent authentication. A live project answers 404.
       responses:
         "204": { description: Done. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/undelete:
+  /workspaces/{workspace}/projects/{project}/undelete:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     post:
       operationId: undeleteProject
       tags: [projects]
-      description: Restores a deleted project. Organization owners and admins, or instance administrators, with recent authentication.
+      description: Restores a deleted project. Workspace owners and admins, or instance administrators, with recent authentication.
       responses:
         "204": { description: Done. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}:
+  /workspaces/{workspace}:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     delete:
-      operationId: deleteOrganization
-      tags: [organizations]
+      operationId: deleteWorkspace
+      tags: [workspaces]
       description: >-
-        Deletes the organization for everyone at once (soft delete, ADR 0081): its owners or an instance administrator,
+        Deletes the workspace for everyone at once (soft delete, ADR 0081): its owners or an instance administrator,
         with recent authentication. Data is kept; an instance administrator can restore it.
       responses:
         "204": { description: Done. }
         default: { $ref: "#/components/responses/Problem" }
     get:
-      operationId: getOrganization
-      tags: [organizations]
+      operationId: getWorkspace
+      tags: [workspaces]
       description: >-
-        Requires a current organization membership. Open to a person refused by the two-factor policy
+        Requires a current workspace membership. Open to a person refused by the two-factor policy
         (`requireTwoFactor` true, `callerCompliant` false), like listing and revoking their API tokens, removing their
-        push and Live Activity tokens, and leaving the organization; every other organization route answers 403
+        push and Live Activity tokens, and leaving the workspace; every other workspace route answers 403
         `two_factor_required` (ADR 0057).
       responses:
         "200":
-          description: Organization and the caller's role.
+          description: Workspace and the caller's role.
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Organization" }
+              schema: { $ref: "#/components/schemas/Workspace" }
         default: { $ref: "#/components/responses/Problem" }
     patch:
-      operationId: updateOrganization
-      tags: [organizations]
+      operationId: updateWorkspace
+      tags: [workspaces]
       description: >-
-        Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent
+        Requires a workspace owner or admin and the current strong ETag. An absent If-Match returns 428. An absent
         `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` →
         `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the
         current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on
@@ -938,25 +943,25 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/OrganizationUpdate" }
+            schema: { $ref: "#/components/schemas/WorkspaceUpdate" }
       responses:
         "200":
-          description: Organization updated.
+          description: Workspace updated.
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Organization" }
+              schema: { $ref: "#/components/schemas/Workspace" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/export:
+  /workspaces/{workspace}/export:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     get:
-      operationId: exportOrganization
-      tags: [organizations]
+      operationId: exportWorkspace
+      tags: [workspaces]
       description: >-
-        Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent
-        authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`,
+        Streams the workspace dataset as newline-delimited JSON for a workspace owner or admin with recent
+        authentication. Line 1 is a header (`kind: header`, `format: schoty-workspace-export`, `version`, `schemaVersion`,
         `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts.
         A stream without the footer is incomplete. Attachments are a manifest; credentials are never included.
         With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038).
@@ -976,27 +981,27 @@ paths:
             application/zip:
               schema: { type: string, format: binary }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/usage:
+  /workspaces/{workspace}/usage:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     get:
-      operationId: getOrganizationUsage
-      tags: [organizations]
-      description: Attachment storage used against the organization quota. Organization owners and admins only.
+      operationId: getWorkspaceUsage
+      tags: [workspaces]
+      description: Attachment storage used against the workspace quota. Workspace owners and admins only.
       responses:
         "200":
           description: Usage and limits.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/OrganizationUsage" }
+              schema: { $ref: "#/components/schemas/WorkspaceUsage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/git/connections:
+  /workspaces/{workspace}/git/connections:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listGitConnections
       tags: [git]
-      description: GitHub connections of the organization. Organization owners and admins only. Credentials are never returned.
+      description: GitHub connections of the workspace. Workspace owners and admins only. Credentials are never returned.
       responses:
         "200":
           description: Connections.
@@ -1009,7 +1014,7 @@ paths:
       tags: [git]
       description: >-
         Adds a GitHub App installation or fine-grained personal access token connection after checking the credential
-        with GitHub. Requires an organization owner or admin with recent authentication. The webhook secret is returned
+        with GitHub. Requires a workspace owner or admin with recent authentication. The webhook secret is returned
         only in this response.
       requestBody:
         required: true
@@ -1023,9 +1028,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/CreatedGitConnection" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/git/connections/{connection}:
+  /workspaces/{workspace}/git/connections/{connection}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/GitConnectionID" }
     patch:
       operationId: updateGitConnection
@@ -1050,13 +1055,13 @@ paths:
       responses:
         "204": { description: Deleted. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/git/repositories:
+  /workspaces/{workspace}/git/repositories:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listGitRepositories
       tags: [git]
-      description: Repositories added from the organization's connections, with polling health. Organization owners and admins only.
+      description: Repositories added from the workspace's connections, with polling health. Workspace owners and admins only.
       responses:
         "200":
           description: Repositories.
@@ -1080,9 +1085,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/GitRepository" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/git/repositories/{repository}:
+  /workspaces/{workspace}/git/repositories/{repository}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/GitRepositoryID" }
     delete:
       operationId: removeGitRepository
@@ -1091,9 +1096,9 @@ paths:
       responses:
         "204": { description: Removed. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/repositories:
+  /workspaces/{workspace}/projects/{project}/repositories:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     get:
       operationId: listProjectRepositories
@@ -1106,15 +1111,15 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProjectRepositoryList" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/repositories/{repository}:
+  /workspaces/{workspace}/projects/{project}/repositories/{repository}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/GitRepositoryID" }
     put:
       operationId: mapProjectRepository
       tags: [git]
-      description: Maps a repository to a project. Organization owners and admins only.
+      description: Maps a repository to a project. Workspace owners and admins only.
       responses:
         "204": { description: Mapped. }
         default: { $ref: "#/components/responses/Problem" }
@@ -1125,9 +1130,9 @@ paths:
       responses:
         "204": { description: Unmapped. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/git-links:
+  /workspaces/{workspace}/issues/{issue}/git-links:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: listIssueGitLinks
@@ -1156,9 +1161,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/GitLink" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/git-links/refresh:
+  /workspaces/{workspace}/issues/{issue}/git-links/refresh:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     post:
       operationId: refreshIssueGitLinks
@@ -1171,9 +1176,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/GitLinkList" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/git-branches:
+  /workspaces/{workspace}/issues/{issue}/git-branches:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: suggestIssueGitBranch
@@ -1204,9 +1209,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/GitLink" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/git-links/{link}:
+  /workspaces/{workspace}/issues/{issue}/git-links/{link}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
       - { $ref: "#/components/parameters/GitLinkID" }
     delete:
@@ -1216,13 +1221,13 @@ paths:
       responses:
         "204": { description: Removed. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/audit-events:
+  /workspaces/{workspace}/audit-events:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     get:
-      operationId: listOrganizationAuditEvents
-      tags: [organizations]
-      description: The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. Client addresses are omitted. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query.
+      operationId: listWorkspaceAuditEvents
+      tags: [workspaces]
+      description: The workspace's audit events, as stored (already redacted). Workspace owners and admins with a session only; API tokens get 403 token_not_allowed. Client addresses are omitted. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query.
       parameters:
         - $ref: "#/components/parameters/AuditActor"
         - $ref: "#/components/parameters/AuditActionPrefix"
@@ -1238,76 +1243,76 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AuditEventPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/members:
+  /workspaces/{workspace}/members:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     get:
-      operationId: listOrganizationMembers
-      tags: [organizations]
-      description: Lists members for an organization owner or admin.
+      operationId: listWorkspaceMembers
+      tags: [workspaces]
+      description: Lists members for a workspace owner or admin.
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Members and the organization version.
+          description: Members and the workspace version.
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/OrgMemberPage" }
+              schema: { $ref: "#/components/schemas/WorkspaceMemberPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/members/{user}:
+  /workspaces/{workspace}/members/{user}:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
       - name: user
         in: path
         required: true
         schema: { type: string, format: uuid }
     patch:
-      operationId: updateOrganizationMember
-      tags: [organizations]
-      description: Requires recent authentication and the current organization ETag. Only owners can appoint or change owners and admins.
+      operationId: updateWorkspaceMember
+      tags: [workspaces]
+      description: Requires recent authentication and the current workspace ETag. Only owners can appoint or change owners and admins.
       parameters:
         - $ref: "#/components/parameters/VersionPrecondition"
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/OrgMemberUpdate" }
+            schema: { $ref: "#/components/schemas/WorkspaceMemberUpdate" }
       responses:
         "200":
-          description: Updated member and organization version.
+          description: Updated member and workspace version.
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/OrgMember" }
+              schema: { $ref: "#/components/schemas/WorkspaceMember" }
         default: { $ref: "#/components/responses/Problem" }
     delete:
-      operationId: removeOrganizationMember
-      tags: [organizations]
+      operationId: removeWorkspaceMember
+      tags: [workspaces]
       description: >-
-        Requires recent authentication and the current organization ETag. Owners and admins remove members they may
+        Requires recent authentication and the current workspace ETag. Owners and admins remove members they may
         manage; any member may remove themselves (leave). The last active owner cannot be removed.
       parameters:
         - $ref: "#/components/parameters/VersionPrecondition"
       responses:
         "204":
-          description: Membership removed and organization version advanced.
+          description: Membership removed and workspace version advanced.
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/plugins/review:
+  /workspaces/{workspace}/plugins/review:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     post:
       operationId: reviewPlugin
       tags: [plugins]
       description: >-
         Validates a pasted plugin manifest (`packages/api-contract/plugin-manifest.schema.json`) and returns what an
         install would grant: publisher, endpoint host, scopes, events, links and the projects that can be granted.
-        Nothing is stored and nothing is fetched. Organization owners and admins only; API tokens cannot manage
+        Nothing is stored and nothing is fetched. Workspace owners and admins only; API tokens cannot manage
         plugins. 422 `invalid_manifest` with field errors.
       requestBody:
         required: true
@@ -1321,13 +1326,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PluginReview" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/plugins:
+  /workspaces/{workspace}/plugins:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listPlugins
       tags: [plugins]
-      description: Installed plugins, oldest first. Organization owners and admins only.
+      description: Installed plugins, oldest first. Workspace owners and admins only.
       responses:
         "200":
           description: Operation completed.
@@ -1342,7 +1347,7 @@ paths:
         Installs a reviewed manifest. `scopes` and `events` must equal the manifest's exactly (else 422
         `review_mismatch`). Creates the install's service identity with a `viewer` or `contributor` grant on each
         listed project, an API token limited to the scopes and those projects, and a webhook secret; the token and
-        the secret are returned only in this response. Requires an organization owner or admin who authenticated
+        the secret are returned only in this response. Requires a workspace owner or admin who authenticated
         recently. 409 `plugin_installed` when the plugin id is already installed.
       requestBody:
         required: true
@@ -1358,9 +1363,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PluginInstallCreated" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/plugins/self:
+  /workspaces/{workspace}/plugins/self:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: getPluginSelf
       tags: [plugins]
@@ -1374,9 +1379,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PluginSelf" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/plugins/{install}:
+  /workspaces/{workspace}/plugins/{install}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/PluginInstallID" }
     get:
       operationId: getPlugin
@@ -1425,9 +1430,9 @@ paths:
         "204":
           description: Operation completed.
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/plugins/{install}/rotate-secret:
+  /workspaces/{workspace}/plugins/{install}/rotate-secret:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/PluginInstallID" }
     post:
       operationId: rotatePluginSecret
@@ -1444,9 +1449,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PluginSecret" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/plugins/{install}/ping:
+  /workspaces/{workspace}/plugins/{install}/ping:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/PluginInstallID" }
     post:
       operationId: pingPlugin
@@ -1459,9 +1464,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PluginDelivery" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/plugins/{install}/deliveries:
+  /workspaces/{workspace}/plugins/{install}/deliveries:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/PluginInstallID" }
     get:
       operationId: listPluginDeliveries
@@ -1474,13 +1479,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PluginDeliveryList" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/service-identities:
+  /workspaces/{workspace}/service-identities:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     get:
       operationId: listServiceIdentities
       tags: [serviceIdentities]
-      description: Service identities of the organization. Organization owners and admins only.
+      description: Service identities of the workspace. Workspace owners and admins only.
       responses:
         "200":
           description: Operation completed.
@@ -1492,8 +1497,8 @@ paths:
       operationId: createServiceIdentity
       tags: [serviceIdentities]
       description: >-
-        Creates a service identity: a member of the organization (role member) that cannot
-        sign in. Give it project access with project grants. Organization owners and admins only.
+        Creates a service identity: a member of the workspace (role member) that cannot
+        sign in. Give it project access with project grants. Workspace owners and admins only.
       requestBody:
         required: true
         content:
@@ -1508,9 +1513,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ServiceIdentity" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/service-identities/{serviceIdentity}:
+  /workspaces/{workspace}/service-identities/{serviceIdentity}:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
       - $ref: "#/components/parameters/ServiceIdentityID"
     patch:
       operationId: updateServiceIdentity
@@ -1532,9 +1537,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ServiceIdentity" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/service-identities/{serviceIdentity}/tokens:
+  /workspaces/{workspace}/service-identities/{serviceIdentity}/tokens:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
       - $ref: "#/components/parameters/ServiceIdentityID"
     get:
       operationId: listServiceIdentityTokens
@@ -1562,9 +1567,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/APITokenCreated" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/service-identities/{serviceIdentity}/tokens/{token}:
+  /workspaces/{workspace}/service-identities/{serviceIdentity}/tokens/{token}:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
       - $ref: "#/components/parameters/ServiceIdentityID"
       - $ref: "#/components/parameters/APITokenID"
     delete:
@@ -1573,13 +1578,13 @@ paths:
       responses:
         "204": { description: Revoked. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-profiles:
+  /workspaces/{workspace}/agent-profiles:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     get:
       operationId: listAgentProfiles
       tags: [agents]
-      description: Agent profiles of the organization. Any member may read them to queue a run.
+      description: Agent profiles of the workspace. Any member may read them to queue a run.
       responses:
         "200":
           description: Operation completed.
@@ -1591,7 +1596,7 @@ paths:
       operationId: createAgentProfile
       tags: [agents]
       description: >-
-        Adds an agent profile for a service identity (one profile per identity). Organization owners and
+        Adds an agent profile for a service identity (one profile per identity). Workspace owners and
         admins only. The agent acts as the service identity, so its project grants decide where it may work.
       requestBody:
         required: true
@@ -1607,14 +1612,14 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentProfile" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-profiles/{agentProfile}:
+  /workspaces/{workspace}/agent-profiles/{agentProfile}:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
       - $ref: "#/components/parameters/AgentProfileID"
     patch:
       operationId: updateAgentProfile
       tags: [agents]
-      description: Changes a profile. Organization owners and admins only.
+      description: Changes a profile. Workspace owners and admins only.
       parameters:
         - $ref: "#/components/parameters/VersionPrecondition"
       requestBody:
@@ -1640,9 +1645,9 @@ paths:
       responses:
         "204": { description: Deleted. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/pipelines:
+  /workspaces/{workspace}/projects/{project}/pipelines:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     get:
       operationId: listPipelines
@@ -1673,9 +1678,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Pipeline" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/pipelines/{pipeline}:
+  /workspaces/{workspace}/projects/{project}/pipelines/{pipeline}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/PipelineID" }
     get:
@@ -1710,9 +1715,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Pipeline" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/pipelines/{pipeline}/publish:
+  /workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/publish:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/PipelineID" }
     post:
@@ -1730,9 +1735,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Pipeline" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/pipelines/{pipeline}/versions:
+  /workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/versions:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/PipelineID" }
     get:
@@ -1745,9 +1750,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PipelineVersionList" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/agent-runs:
+  /workspaces/{workspace}/issues/{issue}/agent-runs:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: listIssueAgentRuns
@@ -1781,9 +1786,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentRun" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-runs:
+  /workspaces/{workspace}/agent-runs:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listAgentRuns
       tags: [agents]
@@ -1804,9 +1809,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentRunList" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-runs/{agentRun}:
+  /workspaces/{workspace}/agent-runs/{agentRun}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/AgentRunID" }
     get:
       operationId: getAgentRun
@@ -1819,9 +1824,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentRun" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-runs/{agentRun}/events:
+  /workspaces/{workspace}/agent-runs/{agentRun}/events:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/AgentRunID" }
     get:
       operationId: listAgentRunEvents
@@ -1857,9 +1862,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentRunEvent" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-runs/{agentRun}/cancel:
+  /workspaces/{workspace}/agent-runs/{agentRun}/cancel:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/AgentRunID" }
     post:
       operationId: cancelAgentRun
@@ -1874,9 +1879,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentRun" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-runs/{agentRun}/requeue:
+  /workspaces/{workspace}/agent-runs/{agentRun}/requeue:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/AgentRunID" }
     post:
       operationId: requeueAgentRun
@@ -1892,9 +1897,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentRun" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-runs/{agentRun}/pipeline:
+  /workspaces/{workspace}/agent-runs/{agentRun}/pipeline:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/AgentRunID" }
     get:
       operationId: getAgentRunPipeline
@@ -1909,9 +1914,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentRunPipeline" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-runs/{agentRun}/claim:
+  /workspaces/{workspace}/agent-runs/{agentRun}/claim:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/AgentRunID" }
     post:
       operationId: claimAgentRun
@@ -1927,9 +1932,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentLease" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-runs/{agentRun}/heartbeat:
+  /workspaces/{workspace}/agent-runs/{agentRun}/heartbeat:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/AgentRunID" }
     post:
       operationId: heartbeatAgentRun
@@ -1947,9 +1952,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentHeartbeat" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-runs/{agentRun}/run-token:
+  /workspaces/{workspace}/agent-runs/{agentRun}/run-token:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/AgentRunID" }
     post:
       operationId: issueAgentRunToken
@@ -1972,9 +1977,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentRunToken" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-runs/{agentRun}/usage:
+  /workspaces/{workspace}/agent-runs/{agentRun}/usage:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/AgentRunID" }
     post:
       operationId: reportAgentRunUsage
@@ -1995,9 +2000,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentUsageResult" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-runs/{agentRun}/approval-requests:
+  /workspaces/{workspace}/agent-runs/{agentRun}/approval-requests:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/AgentRunID" }
     post:
       operationId: requestAgentApproval
@@ -2019,9 +2024,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Approval" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-runs/{agentRun}/complete:
+  /workspaces/{workspace}/agent-runs/{agentRun}/complete:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/AgentRunID" }
     post:
       operationId: completeAgentRun
@@ -2042,9 +2047,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentRun" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/approvals:
+  /workspaces/{workspace}/approvals:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listApprovals
       tags: [agents]
@@ -2059,9 +2064,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ApprovalList" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/approvals/{approval}/approve:
+  /workspaces/{workspace}/approvals/{approval}/approve:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ApprovalID" }
     post:
       operationId: approveApproval
@@ -2083,9 +2088,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Approval" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/approvals/{approval}/reject:
+  /workspaces/{workspace}/approvals/{approval}/reject:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ApprovalID" }
     post:
       operationId: rejectApproval
@@ -2103,13 +2108,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Approval" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/model-providers:
+  /workspaces/{workspace}/model-providers:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     get:
       operationId: listModelProviders
       tags: [ai]
-      description: Model providers of the organization. Organization owners and admins only. Keys are never returned.
+      description: Model providers of the workspace. Workspace owners and admins only. Keys are never returned.
       responses:
         "200":
           description: Operation completed.
@@ -2123,7 +2128,7 @@ paths:
       description: >-
         Adds a model provider. The base URL must be https, or http for a host the server operator
         lists in SCHOTY_AI_PRIVATE_HOSTS. The API key is sealed with the instance master key and never
-        returned. Organization owners and admins only; requires recent authentication.
+        returned. Workspace owners and admins only; requires recent authentication.
       requestBody:
         required: true
         content:
@@ -2138,9 +2143,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ModelProvider" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/model-providers/{provider}:
+  /workspaces/{workspace}/model-providers/{provider}:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
       - $ref: "#/components/parameters/ModelProviderID"
     patch:
       operationId: updateModelProvider
@@ -2171,13 +2176,13 @@ paths:
       responses:
         "204": { description: Deleted. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/assist-providers:
+  /workspaces/{workspace}/assist-providers:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     get:
       operationId: listAssistProviders
       tags: [ai]
-      description: Enabled providers any organization member may use for AI assist, with the issue fields each may receive.
+      description: Enabled providers any workspace member may use for AI assist, with the issue fields each may receive.
       responses:
         "200":
           description: Operation completed.
@@ -2185,13 +2190,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AssistProviderList" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/budgets:
+  /workspaces/{workspace}/budgets:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     get:
       operationId: listBudgets
       tags: [ai]
-      description: AI budgets with current spend. Organization owners and admins only.
+      description: AI budgets with current spend. Workspace owners and admins only.
       responses:
         "200":
           description: Operation completed.
@@ -2203,7 +2208,7 @@ paths:
       operationId: createBudget
       tags: [ai]
       description: >-
-        Adds a budget for the organization, a project, a member (user) or an agent (service identity).
+        Adds a budget for the workspace, a project, a member (user) or an agent (service identity).
         Every model call and agent run reserves an estimate against all applicable budgets first and is
         refused (402 budget_exceeded) if any would be exceeded. One budget per scope and period.
       requestBody:
@@ -2220,9 +2225,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Budget" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/budgets/{budget}:
+  /workspaces/{workspace}/budgets/{budget}:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
       - $ref: "#/components/parameters/BudgetID"
     put:
       operationId: updateBudget
@@ -2252,9 +2257,9 @@ paths:
       responses:
         "204": { description: Deleted. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/ai/summary:
+  /workspaces/{workspace}/issues/{issue}/ai/summary:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     post:
       operationId: summarizeIssue
@@ -2275,9 +2280,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AssistSummary" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/ai/subtasks:
+  /workspaces/{workspace}/issues/{issue}/ai/subtasks:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     post:
       operationId: suggestSubtasks
@@ -2297,13 +2302,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AssistSubtasks" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/invites:
+  /workspaces/{workspace}/invites:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     get:
-      operationId: listOrganizationInvites
-      tags: [organizations]
-      description: Active invitations visible to the organization owner or admin.
+      operationId: listWorkspaceInvites
+      tags: [workspaces]
+      description: Active invitations visible to the workspace owner or admin.
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
@@ -2312,44 +2317,44 @@ paths:
           description: Active invitations without credentials.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/OrgInvitePage" }
+              schema: { $ref: "#/components/schemas/WorkspaceInvitePage" }
         default: { $ref: "#/components/responses/Problem" }
     post:
-      operationId: createOrganizationInvite
-      tags: [organizations]
+      operationId: createWorkspaceInvite
+      tags: [workspaces]
       description: Requires recent authentication. Owners can invite an admin, member, or guest. Admins can invite a member or guest.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/OrgInviteCreate" }
+            schema: { $ref: "#/components/schemas/WorkspaceInviteCreate" }
       responses:
         "201":
           description: Invitation and its one-time token. Share the token out of band.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/OrgInviteCreated" }
+              schema: { $ref: "#/components/schemas/WorkspaceInviteCreated" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/invites/{invite}:
+  /workspaces/{workspace}/invites/{invite}:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
       - name: invite
         in: path
         required: true
         schema: { type: string, format: uuid }
     delete:
-      operationId: revokeOrganizationInvite
-      tags: [organizations]
+      operationId: revokeWorkspaceInvite
+      tags: [workspaces]
       description: Revokes an open invitation. Requires recent authentication and authority over the invited role.
       responses:
         "204": { description: Invitation revoked. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/invites/redeem:
+  /workspaces/{workspace}/invites/redeem:
     parameters:
-      - $ref: "#/components/parameters/Org"
+      - $ref: "#/components/parameters/WorkspaceID"
     post:
-      operationId: redeemOrganizationInvite
-      tags: [organizations]
+      operationId: redeemWorkspaceInvite
+      tags: [workspaces]
       security:
         - sessionCookie: []
         - bearer: []
@@ -2359,7 +2364,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/OrgInviteRedeem" }
+            schema: { $ref: "#/components/schemas/WorkspaceInviteRedeem" }
       responses:
         "201":
           description: Membership created. A session cookie is issued only when creating an account.
@@ -2367,15 +2372,15 @@ paths:
             Set-Cookie: { $ref: "#/components/headers/SetCookie" }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/OrgInviteRedeemed" }
+              schema: { $ref: "#/components/schemas/WorkspaceInviteRedeemed" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/teams:
+  /workspaces/{workspace}/teams:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listTeams
-      tags: [organizations]
-      description: Lists teams for non-guest organization members.
+      tags: [workspaces]
+      description: Lists teams for non-guest workspace members.
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
@@ -2388,8 +2393,8 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createTeam
-      tags: [organizations]
-      description: Creates a team as an organization owner or admin.
+      tags: [workspaces]
+      description: Creates a team as a workspace owner or admin.
       requestBody:
         required: true
         content:
@@ -2404,14 +2409,14 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Team" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/teams/{team}:
+  /workspaces/{workspace}/teams/{team}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/TeamID" }
     get:
       operationId: getTeam
-      tags: [organizations]
-      description: Returns team details to non-guest organization members.
+      tags: [workspaces]
+      description: Returns team details to non-guest workspace members.
       responses:
         "200":
           description: The authorized result.
@@ -2423,8 +2428,8 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     patch:
       operationId: updateTeam
-      tags: [organizations]
-      description: Renames the team using its current ETag. Requires organization administration or team leadership.
+      tags: [workspaces]
+      description: Renames the team using its current ETag. Requires workspace administration or team leadership.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -2441,14 +2446,14 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Team" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/teams/{team}/members:
+  /workspaces/{workspace}/teams/{team}/members:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/TeamID" }
     get:
       operationId: listTeamMembers
-      tags: [organizations]
-      description: Returns the roster to organization admins and members of the team.
+      tags: [workspaces]
+      description: Returns the roster to workspace admins and members of the team.
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
@@ -2461,15 +2466,15 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/TeamMemberPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/teams/{team}/members/{teamUser}:
+  /workspaces/{workspace}/teams/{team}/members/{teamUser}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/TeamID" }
       - { $ref: "#/components/parameters/TeamUserID" }
     put:
       operationId: setTeamMember
-      tags: [organizations]
-      description: Adds or updates an active non-guest organization member. Requires recent sign-in and the team ETag. Organization owners and admins manage lead roles.
+      tags: [workspaces]
+      description: Adds or updates an active non-guest workspace member. Requires recent sign-in and the team ETag. Workspace owners and admins manage lead roles.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -2488,8 +2493,8 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     delete:
       operationId: removeTeamMember
-      tags: [organizations]
-      description: Removes the membership using the team ETag and recent sign-in. Organization owners and admins manage lead roles.
+      tags: [workspaces]
+      description: Removes the membership using the team ETag and recent sign-in. Workspace owners and admins manage lead roles.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       responses:
@@ -2498,12 +2503,12 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects:
+  /workspaces/{workspace}/projects:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listProjects
-      tags: [organizations]
+      tags: [workspaces]
       description: Lists only accessible projects. Archived projects are included when requested.
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
@@ -2518,8 +2523,8 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createProject
-      tags: [organizations]
-      description: Creates a project as an organization owner or admin or as lead of the owning team. Default visibility is private.
+      tags: [workspaces]
+      description: Creates a project as a workspace owner or admin or as lead of the owning team. Default visibility is private.
       requestBody:
         required: true
         content:
@@ -2534,22 +2539,22 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Project" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}:
+  /workspaces/{workspace}/projects/{project}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     delete:
       operationId: deleteProject
       tags: [projects]
       description: >-
-        Deletes the project for everyone at once (soft delete, ADR 0081): organization owners and admins, or an instance
+        Deletes the project for everyone at once (soft delete, ADR 0081): workspace owners and admins, or an instance
         administrator, with recent authentication. Restore with POST .../undelete.
       responses:
         "204": { description: Done. }
         default: { $ref: "#/components/responses/Problem" }
     get:
       operationId: getProject
-      tags: [organizations]
+      tags: [workspaces]
       description: Returns an accessible project, including an archived project.
       responses:
         "200":
@@ -2562,8 +2567,8 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     patch:
       operationId: updateProject
-      tags: [organizations]
-      description: Updates project settings using the project ETag. Organization owners and admins can change the owning team.
+      tags: [workspaces]
+      description: Updates project settings using the project ETag. Workspace owners and admins can change the owning team.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -2580,13 +2585,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Project" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/archive:
+  /workspaces/{workspace}/projects/{project}/archive:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     post:
       operationId: archiveProject
-      tags: [organizations]
+      tags: [workspaces]
       description: Changes the archive state as a project manager using the project ETag.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
@@ -2599,13 +2604,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Project" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/restore:
+  /workspaces/{workspace}/projects/{project}/restore:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     post:
       operationId: restoreProject
-      tags: [organizations]
+      tags: [workspaces]
       description: Changes the archive state as a project manager using the project ETag.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
@@ -2618,13 +2623,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Project" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/grants:
+  /workspaces/{workspace}/projects/{project}/grants:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     get:
       operationId: listProjectGrants
-      tags: [organizations]
+      tags: [workspaces]
       description: Lists project grants for project managers.
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
@@ -2640,7 +2645,7 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
     post:
       operationId: createProjectGrant
-      tags: [organizations]
+      tags: [workspaces]
       description: Grants access to exactly one user or team. Requires recent sign-in and the project ETag.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
@@ -2658,14 +2663,14 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProjectGrant" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/grants/{grant}:
+  /workspaces/{workspace}/projects/{project}/grants/{grant}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/GrantID" }
     delete:
       operationId: revokeProjectGrant
-      tags: [organizations]
+      tags: [workspaces]
       description: Revokes a project grant using the project ETag and recent sign-in.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
@@ -2675,9 +2680,9 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues:
+  /workspaces/{workspace}/issues:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listIssues
       tags: [issues]
@@ -2715,9 +2720,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Issue" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/bulk:
+  /workspaces/{workspace}/issues/bulk:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     post:
       operationId: bulkEditIssues
       tags: [issues]
@@ -2740,9 +2745,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueBulkResult" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/schedule:
+  /workspaces/{workspace}/schedule:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: getSchedule
       tags: [views]
@@ -2771,9 +2776,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Schedule" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/dashboards:
+  /workspaces/{workspace}/dashboards:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listDashboards
       tags: [views]
@@ -2793,7 +2798,7 @@ paths:
       tags: [views]
       description: >-
         Creates a dashboard owned by the caller. Edit rights follow saved views: personal for
-        its owner, project for project managers, organization for organization admins. Every widget's
+        its owner, project for project managers, workspace for workspace admins. Every widget's
         saved view must be readable by the caller.
       requestBody:
         required: true
@@ -2809,9 +2814,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Dashboard" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/dashboards/{dashboard}:
+  /workspaces/{workspace}/dashboards/{dashboard}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/DashboardID" }
     get:
       operationId: getDashboard
@@ -2858,9 +2863,9 @@ paths:
       responses:
         "204": { description: Deleted. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/dashboards/{dashboard}/data:
+  /workspaces/{workspace}/dashboards/{dashboard}/data:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/DashboardID" }
     get:
       operationId: getDashboardData
@@ -2885,9 +2890,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/DashboardData" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/reschedule-preview:
+  /workspaces/{workspace}/issues/{issue}/reschedule-preview:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     post:
       operationId: previewReschedule
@@ -2898,7 +2903,7 @@ paths:
         start the day after, keeping its length. Issues in another project, in a done or
         canceled status, without both dates, or on a cycle are reported as conflicts and
         never moved. Writes nothing to issues; returns a plan token for the caller that
-        expires after 10 minutes. A caller keeps at most 20 live plans in the organization
+        expires after 10 minutes. A caller keeps at most 20 live plans in the workspace
         (older ones become invalid). At most 60 requests a minute per caller, then 429
         `rate_limited` with `Retry-After`.
       requestBody:
@@ -2913,9 +2918,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ReschedulePreview" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/reschedule:
+  /workspaces/{workspace}/issues/{issue}/reschedule:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     post:
       operationId: applyReschedule
@@ -2936,9 +2941,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/RescheduleResult" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}:
+  /workspaces/{workspace}/issues/{issue}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: getIssue
@@ -2984,9 +2989,9 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/by-key/{issueKey}:
+  /workspaces/{workspace}/issues/by-key/{issueKey}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueKey" }
     get:
       operationId: getIssueByKey
@@ -3001,14 +3006,14 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Issue" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/move:
+  /workspaces/{workspace}/issues/{issue}/move:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     post:
       operationId: moveIssue
       tags: [issues]
-      description: Moves within the organization. Provide replacement assignees or labels if existing values are incompatible with the destination.
+      description: Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
         - { $ref: "#/components/parameters/IssueIdempotencyKey" }
@@ -3026,9 +3031,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Issue" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/restore:
+  /workspaces/{workspace}/issues/{issue}/restore:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     post:
       operationId: restoreIssue
@@ -3045,9 +3050,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Issue" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/children:
+  /workspaces/{workspace}/issues/{issue}/children:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: listIssueChildren
@@ -3063,9 +3068,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssuePage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/referenced-by:
+  /workspaces/{workspace}/issues/{issue}/referenced-by:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: listIssueReferencedBy
@@ -3083,9 +3088,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueBacklinkPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/relations:
+  /workspaces/{workspace}/issues/{issue}/relations:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: listIssueRelations
@@ -3104,7 +3109,7 @@ paths:
     post:
       operationId: createIssueRelation
       tags: [issues]
-      description: Links two writable issues in the organization. If-Match applies to the route issue.
+      description: Links two writable issues in the workspace. If-Match applies to the route issue.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
         - { $ref: "#/components/parameters/IssueIdempotencyKey" }
@@ -3122,9 +3127,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueRelation" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/relations/{relation}:
+  /workspaces/{workspace}/issues/{issue}/relations/{relation}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
       - { $ref: "#/components/parameters/IssueRelationID" }
     delete:
@@ -3140,9 +3145,9 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/templates:
+  /workspaces/{workspace}/projects/{project}/templates:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     get:
       operationId: listIssueTemplates
@@ -3176,17 +3181,17 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueTemplate" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/publications:
+  /workspaces/{workspace}/projects/{project}/publications:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     get:
       operationId: listPublications
       tags: [publications]
       description: >-
-        Public board publications of the project, ordered by id. Organization owners and admins may always list,
+        Public board publications of the project, ordered by id. Workspace owners and admins may always list,
         read, revoke (`active: false`) and delete publications. Everyone else needs the right to publish in the
-        project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also
+        project (workspace setting `publicBoards`: `admins` for workspace owners and admins, `managers` also
         for project managers) and gets 409 `public_boards_disabled` when the instance does not allow public boards.
         Creating, updating to active and rotating always need the publish right, the instance setting (else 409)
         and an unarchived project.
@@ -3222,9 +3227,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PublicationCreated" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/publications/{publication}:
+  /workspaces/{workspace}/projects/{project}/publications/{publication}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/PublicationID" }
     get:
@@ -3273,9 +3278,9 @@ paths:
         "204":
           description: Operation completed.
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/publications/{publication}/rotate-token:
+  /workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/PublicationID" }
     post:
@@ -3293,15 +3298,15 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PublicationCreated" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/assignable-users:
+  /workspaces/{workspace}/projects/{project}/assignable-users:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     get:
       operationId: listAssignableUsers
       tags: [projects]
       description: >-
-        People who may be assigned issues of a readable project (active organization members,
+        People who may be assigned issues of a readable project (active workspace members,
         not guests, who can read the project), in id order. Contributors and managers of the
         project see all of them; anyone with a lower project role, every guest included, sees
         at most themselves (ADR 0059).
@@ -3315,9 +3320,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AssignableUserPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/milestones:
+  /workspaces/{workspace}/projects/{project}/milestones:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     get:
       operationId: listMilestones
@@ -3348,9 +3353,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Milestone" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/milestones/{milestone}:
+  /workspaces/{workspace}/projects/{project}/milestones/{milestone}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/MilestoneID" }
     get:
@@ -3395,9 +3400,9 @@ paths:
         "204":
           description: Operation completed.
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/milestones/{milestone}/release:
+  /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/MilestoneID" }
     post:
@@ -3420,9 +3425,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Milestone" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/milestones/{milestone}/release-notes:
+  /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/MilestoneID" }
     get:
@@ -3436,9 +3441,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ReleaseNotes" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/automations:
+  /workspaces/{workspace}/projects/{project}/automations:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     get:
       operationId: listAutomations
@@ -3469,9 +3474,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AutomationRule" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/automations/import:
+  /workspaces/{workspace}/projects/{project}/automations/import:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     post:
       operationId: importAutomation
@@ -3489,9 +3494,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AutomationImportResult" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/automations/{automation}:
+  /workspaces/{workspace}/projects/{project}/automations/{automation}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/AutomationID" }
     get:
@@ -3536,9 +3541,9 @@ paths:
         "204":
           description: Operation completed.
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/automations/{automation}/publish:
+  /workspaces/{workspace}/projects/{project}/automations/{automation}/publish:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/AutomationID" }
     post:
@@ -3556,9 +3561,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AutomationRule" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/automations/{automation}/state:
+  /workspaces/{workspace}/projects/{project}/automations/{automation}/state:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/AutomationID" }
     post:
@@ -3581,9 +3586,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AutomationRule" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/automations/{automation}/webhook-secret:
+  /workspaces/{workspace}/projects/{project}/automations/{automation}/webhook-secret:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/AutomationID" }
     post:
@@ -3597,9 +3602,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AutomationSecret" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/automations/{automation}/versions:
+  /workspaces/{workspace}/projects/{project}/automations/{automation}/versions:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/AutomationID" }
     get:
@@ -3612,9 +3617,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AutomationVersionList" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/automations/{automation}/dry-run:
+  /workspaces/{workspace}/projects/{project}/automations/{automation}/dry-run:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/AutomationID" }
     post:
@@ -3633,9 +3638,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AutomationDryRun" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/automations/{automation}/export:
+  /workspaces/{workspace}/projects/{project}/automations/{automation}/export:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/AutomationID" }
     get:
@@ -3649,9 +3654,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AutomationExport" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/automations/{automation}/runs:
+  /workspaces/{workspace}/projects/{project}/automations/{automation}/runs:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/AutomationID" }
     get:
@@ -3667,9 +3672,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AutomationRunPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}:
+  /workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/AutomationID" }
       - { name: run, in: path, required: true, schema: { type: string, format: uuid } }
@@ -3683,9 +3688,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AutomationRun" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry:
+  /workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/retry:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/AutomationID" }
       - { name: run, in: path, required: true, schema: { type: string, format: uuid } }
@@ -3700,9 +3705,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AutomationRun" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel:
+  /workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/cancel:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/AutomationID" }
       - { name: run, in: path, required: true, schema: { type: string, format: uuid } }
@@ -3717,9 +3722,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AutomationRun" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/templates/{template}:
+  /workspaces/{workspace}/projects/{project}/templates/{template}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/TemplateID" }
     get:
@@ -3764,9 +3769,9 @@ paths:
         "204":
           description: Operation completed.
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/recurrences:
+  /workspaces/{workspace}/projects/{project}/recurrences:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     get:
       operationId: listRecurrences
@@ -3800,9 +3805,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Recurrence" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/recurrences/{recurrence}:
+  /workspaces/{workspace}/projects/{project}/recurrences/{recurrence}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/RecurrenceID" }
     get:
@@ -3847,9 +3852,9 @@ paths:
         "204":
           description: Operation completed.
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/recurrences/{recurrence}/state:
+  /workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/state:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/RecurrenceID" }
     put:
@@ -3876,9 +3881,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Recurrence" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up:
+  /workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/catch-up:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/RecurrenceID" }
     post:
@@ -3905,9 +3910,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Recurrence" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences:
+  /workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/occurrences:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/RecurrenceID" }
     get:
@@ -3924,9 +3929,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/RecurrenceOccurrencePage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/notifications:
+  /workspaces/{workspace}/notifications:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listNotifications
       tags: [notifications]
@@ -3949,9 +3954,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/NotificationPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/notifications/read-all:
+  /workspaces/{workspace}/notifications/read-all:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     post:
       operationId: markAllNotificationsRead
       tags: [notifications]
@@ -3966,9 +3971,9 @@ paths:
                 properties:
                   updated: { type: integer, format: int64 }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/notifications/{notification}:
+  /workspaces/{workspace}/notifications/{notification}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - name: notification
         in: path
         required: true
@@ -3993,9 +3998,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Notification" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/notification-preferences:
+  /workspaces/{workspace}/notification-preferences:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: getNotificationPreferences
       tags: [notifications]
@@ -4029,9 +4034,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/NotificationPreferences" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/me/notification-rules:
+  /workspaces/{workspace}/me/notification-rules:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listNotificationRules
       tags: [notifications]
@@ -4045,9 +4050,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/NotificationRuleList" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/me/notification-rules/projects/{project}:
+  /workspaces/{workspace}/me/notification-rules/projects/{project}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     put:
       operationId: setNotificationRule
@@ -4079,9 +4084,9 @@ paths:
       responses:
         "204": { description: "Removed, or there was no rule." }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/watch:
+  /workspaces/{workspace}/issues/{issue}/watch:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: getIssueWatch
@@ -4118,9 +4123,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueWatch" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/me/dashboard:
+  /workspaces/{workspace}/me/dashboard:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: getPersonalDashboard
       tags: [notifications]
@@ -4140,13 +4145,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PersonalDashboard" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/me/api-tokens:
+  /workspaces/{workspace}/me/api-tokens:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listMyAPITokens
       tags: [auth]
-      description: The caller's own API tokens for this organization.
+      description: The caller's own API tokens for this workspace.
       responses:
         "200":
           description: Operation completed.
@@ -4158,7 +4163,7 @@ paths:
       operationId: createMyAPIToken
       tags: [auth]
       description: >-
-        Creates a personal API token that acts as the caller inside this organization only,
+        Creates a personal API token that acts as the caller inside this workspace only,
         limited to its scopes. Requires recent authentication. The secret is returned once.
       requestBody:
         required: true
@@ -4172,9 +4177,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/APITokenCreated" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/me/api-tokens/{token}:
+  /workspaces/{workspace}/me/api-tokens/{token}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/APITokenID" }
     delete:
       operationId: revokeMyAPIToken
@@ -4182,9 +4187,9 @@ paths:
       responses:
         "204": { description: Revoked. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/me/push-devices:
+  /workspaces/{workspace}/me/push-devices:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     post:
       operationId: registerPushDevice
       tags: [notifications]
@@ -4218,9 +4223,9 @@ paths:
       responses:
         "204": { description: Removed. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/agent-runs/{agentRun}/live-activity:
+  /workspaces/{workspace}/agent-runs/{agentRun}/live-activity:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/AgentRunID" }
     post:
       operationId: registerLiveActivity
@@ -4246,9 +4251,9 @@ paths:
       responses:
         "204": { description: Removed. }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/views/{view}/duplicate:
+  /workspaces/{workspace}/views/{view}/duplicate:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ViewID" }
     post:
       operationId: duplicateSavedView
@@ -4268,12 +4273,12 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SavedView" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/import:
+  /workspaces/import:
     post:
-      operationId: importOrganization
-      tags: [organizations]
+      operationId: importWorkspace
+      tags: [workspaces]
       description: >-
-        Creates a new organization from an archive made by `exportOrganization` with
+        Creates a new workspace from an archive made by `exportWorkspace` with
         `format=archive` on a server with the same schema version. Every ID is replaced; members
         are matched to accounts by email, others become disabled accounts. Instance
         administrators only, with recent authentication. Nothing is created if any check fails.
@@ -4293,14 +4298,14 @@ paths:
             schema: { type: string, format: binary }
       responses:
         "201":
-          description: Organization created.
+          description: Workspace created.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/OrganizationImport" }
+              schema: { $ref: "#/components/schemas/WorkspaceImport" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/markdown:
+  /workspaces/{workspace}/issues/{issue}/markdown:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: exportIssueMarkdown
@@ -4316,13 +4321,13 @@ paths:
             text/markdown:
               schema: { type: string }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/labels:
+  /workspaces/{workspace}/labels:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listIssueLabels
       tags: [issues]
-      description: Lists organization labels and, when a readable project is specified, its project labels.
+      description: Lists workspace labels and, when a readable project is specified, its project labels.
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
@@ -4349,9 +4354,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueLabel" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/fields:
+  /workspaces/{workspace}/fields:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listFieldDefinitions
       tags: [issue-configuration]
@@ -4382,9 +4387,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/FieldDefinition" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/fields/{field}:
+  /workspaces/{workspace}/fields/{field}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/FieldID" }
     get:
       operationId: getFieldDefinition
@@ -4417,9 +4422,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/FieldDefinition" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/fields/{field}/preview:
+  /workspaces/{workspace}/fields/{field}/preview:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/FieldID" }
     post:
       operationId: previewFieldMigration
@@ -4438,9 +4443,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/FieldMigrationPreview" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issue-types:
+  /workspaces/{workspace}/issue-types:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listIssueTypes
       tags: [issue-configuration]
@@ -4471,9 +4476,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueTypeDefinition" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issue-types/{typeId}:
+  /workspaces/{workspace}/issue-types/{typeId}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueTypeID" }
     put:
       operationId: updateIssueType
@@ -4494,9 +4499,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueTypeDefinition" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/issue-types:
+  /workspaces/{workspace}/projects/{project}/issue-types:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     get:
       operationId: getProjectIssueTypes
@@ -4510,9 +4515,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProjectIssueTypes" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/issue-types/{typeId}:
+  /workspaces/{workspace}/projects/{project}/issue-types/{typeId}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/IssueTypeID" }
     put:
@@ -4534,9 +4539,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProjectIssueType" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/workflows:
+  /workspaces/{workspace}/workflows:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listWorkflows
       tags: [workflows]
@@ -4569,9 +4574,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Workflow" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/workflows/{workflow}:
+  /workspaces/{workspace}/workflows/{workflow}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/WorkflowID" }
     get:
       operationId: getWorkflow
@@ -4585,9 +4590,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Workflow" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/workflows/{workflow}/draft:
+  /workspaces/{workspace}/workflows/{workflow}/draft:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/WorkflowID" }
     post:
       operationId: cloneWorkflowDraft
@@ -4628,9 +4633,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Workflow" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/workflows/{workflow}/preview:
+  /workspaces/{workspace}/workflows/{workflow}/preview:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/WorkflowID" }
     post:
       operationId: previewWorkflowPublication
@@ -4649,9 +4654,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/WorkflowPreview" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/workflows/{workflow}/publish:
+  /workspaces/{workspace}/workflows/{workflow}/publish:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/WorkflowID" }
     post:
       operationId: publishWorkflow
@@ -4673,9 +4678,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Workflow" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/workflows/{workflow}/versions:
+  /workspaces/{workspace}/workflows/{workflow}/versions:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/WorkflowID" }
     get:
       operationId: listWorkflowVersions
@@ -4690,9 +4695,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/WorkflowVersionPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/issue-types/{typeId}/workflow:
+  /workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
       - { $ref: "#/components/parameters/IssueTypeID" }
     put:
@@ -4714,9 +4719,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProjectIssueType" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/transitions:
+  /workspaces/{workspace}/issues/{issue}/transitions:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: listIssueTransitions
@@ -4730,9 +4735,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/WorkflowTransitionPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/approvals:
+  /workspaces/{workspace}/issues/{issue}/approvals:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: listIssueApprovals
@@ -4763,9 +4768,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueApprovalList" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/approvals/mine:
+  /workspaces/{workspace}/issues/{issue}/approvals/mine:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     delete:
       operationId: withdrawIssueApproval
@@ -4782,9 +4787,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueApprovalList" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/transition:
+  /workspaces/{workspace}/issues/{issue}/transition:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     post:
       operationId: transitionIssue
@@ -4806,9 +4811,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Issue" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/comments:
+  /workspaces/{workspace}/issues/{issue}/comments:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: listIssueComments
@@ -4844,9 +4849,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueComment" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/comments/{comment}:
+  /workspaces/{workspace}/issues/{issue}/comments/{comment}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
       - { $ref: "#/components/parameters/CommentID" }
     patch:
@@ -4879,16 +4884,16 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/plugin-links:
+  /workspaces/{workspace}/issues/{issue}/plugin-links:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: listIssuePluginLinks
       tags: [plugins]
       description: >-
         Issue-detail links of enabled plugins granted the issue's project, for anyone who can read the issue. URLs are
-        on the plugin endpoint's origin with `{org}`, `{project}` and `{issue}` replaced by ids.
+        on the plugin endpoint's origin with `{workspace}`, `{project}` and `{issue}` replaced by ids.
       responses:
         "200":
           description: Operation completed.
@@ -4896,9 +4901,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PluginIssueLinkList" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/activity:
+  /workspaces/{workspace}/issues/{issue}/activity:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: listIssueActivity
@@ -4913,9 +4918,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueActivityPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/attachments:
+  /workspaces/{workspace}/issues/{issue}/attachments:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     get:
       operationId: listIssueAttachments
@@ -4930,16 +4935,16 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AttachmentPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/attachments/initiate:
+  /workspaces/{workspace}/issues/{issue}/attachments/initiate:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
     post:
       operationId: initiateIssueAttachment
       tags: [collaboration]
       description: >-
         Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations
-        per uploader in an organization (then 429 `too_many_pending_uploads`), and 60
+        per uploader in a workspace (then 429 `too_many_pending_uploads`), and 60
         requests a minute per caller (then 429 `rate_limited` with `Retry-After`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
@@ -4958,9 +4963,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueAttachment" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/attachments/{attachment}:
+  /workspaces/{workspace}/issues/{issue}/attachments/{attachment}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
       - { $ref: "#/components/parameters/AttachmentID" }
     get:
@@ -4986,9 +4991,9 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/attachments/{attachment}/content:
+  /workspaces/{workspace}/issues/{issue}/attachments/{attachment}/content:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
       - { $ref: "#/components/parameters/AttachmentID" }
     put:
@@ -5031,9 +5036,9 @@ paths:
             image/jpeg:
               schema: { type: string, format: binary }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/{issue}/attachments/{attachment}/complete:
+  /workspaces/{workspace}/issues/{issue}/attachments/{attachment}/complete:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/IssueID" }
       - { $ref: "#/components/parameters/AttachmentID" }
     post:
@@ -5051,11 +5056,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueAttachment" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/search:
+  /workspaces/{workspace}/search:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
-      operationId: searchOrganization
+      operationId: searchWorkspace
       tags: [views]
       parameters:
         - { $ref: "#/components/parameters/SearchQuery" }
@@ -5069,9 +5074,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SearchPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/issues/query:
+  /workspaces/{workspace}/issues/query:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     post:
       operationId: queryIssues
       tags: [views]
@@ -5090,9 +5095,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueQueryPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/views:
+  /workspaces/{workspace}/views:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
     get:
       operationId: listSavedViews
       tags: [views]
@@ -5125,9 +5130,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SavedView" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/views/{view}:
+  /workspaces/{workspace}/views/{view}:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ViewID" }
     get:
       operationId: getSavedView
@@ -5171,15 +5176,15 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/views/{view}/background-image:
+  /workspaces/{workspace}/views/{view}/background-image:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ViewID" }
     get:
       operationId: getViewBackgroundImage
       tags: [views]
       description: >-
-        The view's background image bytes, to whoever may read the view (other organization,
+        The view's background image bytes, to whoever may read the view (other workspace,
         unreadable view or no image 404). `Content-Type` is the type sniffed at upload;
         `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private`.
       responses:
@@ -5204,7 +5209,7 @@ paths:
         otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part
         type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096
         pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`).
-        Counts against the organization attachment quota (409 `attachment_quota`). At most 60
+        Counts against the workspace attachment quota (409 `attachment_quota`). At most 60
         requests a minute per caller, then 429 `rate_limited` with `Retry-After`.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
@@ -5237,9 +5242,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SavedView" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/views/{view}/results:
+  /workspaces/{workspace}/views/{view}/results:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ViewID" }
     get:
       operationId: listSavedViewResults
@@ -5254,9 +5259,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IssueQueryPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/views/{view}/export.csv:
+  /workspaces/{workspace}/views/{view}/export.csv:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ViewID" }
     get:
       operationId: exportSavedViewCsv
@@ -5282,9 +5287,9 @@ paths:
             text/csv:
               schema: { type: string, format: binary }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/imports/csv/preview:
+  /workspaces/{workspace}/projects/{project}/imports/csv/preview:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     post:
       operationId: previewCsvImport
@@ -5292,9 +5297,9 @@ paths:
       description: >-
         Checks a CSV file against the project as `importCsv` would and reports every row's
         outcome without writing anything. Contributors and above (viewer 403). One import or
-        preview runs per organization at a time (409 `import_in_progress`). At most 60
+        preview runs per workspace at a time (409 `import_in_progress`). At most 60
         requests a minute per caller, and 6 previews and imports together a minute per
-        organization (429 `rate_limited` with `Retry-After`).
+        workspace (429 `rate_limited` with `Retry-After`).
       requestBody:
         required: true
         content:
@@ -5307,9 +5312,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/CsvImportResult" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/projects/{project}/imports/csv:
+  /workspaces/{workspace}/projects/{project}/imports/csv:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ProjectID" }
     post:
       operationId: importCsv
@@ -5320,11 +5325,11 @@ paths:
         `committed` is false. A repeat with the same Idempotency-Key and file returns the
         first committed result; the same key with another file or project is 409
         `idempotency_conflict`; a repeat lists only rows whose issues the caller can still
-        read, with their current keys. One import or preview runs per organization at a
+        read, with their current keys. One import or preview runs per workspace at a
         time (409 `import_in_progress`). Contributors and above (viewer 403). The file is
         not stored.
         At most 60 requests a minute per caller, and 6 previews and imports together a
-        minute per organization (429 `rate_limited` with `Retry-After`).
+        minute per workspace (429 `rate_limited` with `Retry-After`).
       parameters:
         - { $ref: "#/components/parameters/IssueIdempotencyKey" }
       requestBody:
@@ -5339,9 +5344,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/CsvImportResult" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/views/{view}/columns:
+  /workspaces/{workspace}/views/{view}/columns:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ViewID" }
     get:
       operationId: getBoardColumns
@@ -5374,9 +5379,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BoardColumns" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/views/{view}/cards:
+  /workspaces/{workspace}/views/{view}/cards:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ViewID" }
     get:
       operationId: listBoardCards
@@ -5396,9 +5401,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BoardCardPage" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/views/{view}/move-card:
+  /workspaces/{workspace}/views/{view}/move-card:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ViewID" }
     post:
       operationId: moveBoardCard
@@ -5420,9 +5425,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BoardMoveResult" }
         default: { $ref: "#/components/responses/Problem" }
-  /orgs/{org}/views/{view}/reorder:
+  /workspaces/{workspace}/views/{view}/reorder:
     parameters:
-      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/WorkspaceID" }
       - { $ref: "#/components/parameters/ViewID" }
     post:
       operationId: reorderBoardCard
@@ -5454,10 +5459,10 @@ components:
     bearer:
       type: http
       scheme: bearer
-      description: Native-app access token, or an API token (`schoty_pat_…`) limited to its organization and scopes.
+      description: Native-app access token, or an API token (`schoty_pat_…`) limited to its workspace and scopes.
   parameters:
-    Org:
-      name: org
+    WorkspaceID:
+      name: workspace
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -5585,7 +5590,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+      description: Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation.
       schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9._-]+$' }
     FieldID:
       name: field
@@ -5746,17 +5751,17 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
   schemas:
-    OrgRole:
+    WorkspaceRole:
       type: string
       enum: [owner, admin, member, guest]
-    OrgMember:
+    WorkspaceMember:
       type: object
       required: [userId, email, displayName, role, active, kind]
       properties:
         userId: { type: string, format: uuid }
         email: { type: string }
         displayName: { type: string }
-        role: { $ref: "#/components/schemas/OrgRole" }
+        role: { $ref: "#/components/schemas/WorkspaceRole" }
         active: { type: boolean }
         kind: { type: string, enum: [person, service], description: Service identities cannot sign in; their role and membership are fixed. }
     AuditEvent:
@@ -5770,7 +5775,7 @@ components:
         action: { type: string }
         targetType: { type: string }
         targetId: { type: string }
-        clientIp: { type: string, description: Instance route only; the organization route omits client addresses. }
+        clientIp: { type: string, description: Instance route only; the workspace route omits client addresses. }
         requestId: { type: string }
         details:
           type: object
@@ -5781,79 +5786,79 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/AuditEvent" } }
         nextCursor: { type: string }
-    OrgMemberPage:
+    WorkspaceMemberPage:
       type: object
       required: [items]
       properties:
         items:
           type: array
-          items: { $ref: "#/components/schemas/OrgMember" }
+          items: { $ref: "#/components/schemas/WorkspaceMember" }
         nextCursor: { type: string }
-    OrgMemberUpdate:
+    WorkspaceMemberUpdate:
       type: object
       required: [role]
       properties:
-        role: { $ref: "#/components/schemas/OrgRole" }
-    OrgInvitedRole:
+        role: { $ref: "#/components/schemas/WorkspaceRole" }
+    WorkspaceInvitedRole:
       type: string
       enum: [admin, member, guest]
-    OrgInvite:
+    WorkspaceInvite:
       type: object
       required: [id, email, role, createdAt, expiresAt]
       properties:
         id: { type: string, format: uuid }
         email: { type: string }
-        role: { $ref: "#/components/schemas/OrgInvitedRole" }
+        role: { $ref: "#/components/schemas/WorkspaceInvitedRole" }
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
-    OrgInvitePage:
+    WorkspaceInvitePage:
       type: object
       required: [items]
       properties:
         items:
           type: array
-          items: { $ref: "#/components/schemas/OrgInvite" }
+          items: { $ref: "#/components/schemas/WorkspaceInvite" }
         nextCursor: { type: string }
-    OrgInviteCreate:
+    WorkspaceInviteCreate:
       type: object
       required: [email, role]
       properties:
         email: { type: string, maxLength: 320 }
-        role: { $ref: "#/components/schemas/OrgInvitedRole" }
-    OrgInviteCreated:
+        role: { $ref: "#/components/schemas/WorkspaceInvitedRole" }
+    WorkspaceInviteCreated:
       type: object
       required: [invite, token]
       properties:
-        invite: { $ref: "#/components/schemas/OrgInvite" }
+        invite: { $ref: "#/components/schemas/WorkspaceInvite" }
         token: { type: string }
-    OrgInviteRedeem:
+    WorkspaceInviteRedeem:
       type: object
       required: [token]
       properties:
         token: { type: string, minLength: 43, maxLength: 43 }
         displayName: { type: string, minLength: 1, maxLength: 200 }
         password: { type: string, minLength: 12, maxLength: 256 }
-    OrgInviteRedeemed:
+    WorkspaceInviteRedeemed:
       type: object
-      required: [organizationId, role]
+      required: [workspaceId, role]
       properties:
-        organizationId: { type: string, format: uuid }
-        role: { $ref: "#/components/schemas/OrgInvitedRole" }
-    Organization:
+        workspaceId: { type: string, format: uuid }
+        role: { $ref: "#/components/schemas/WorkspaceInvitedRole" }
+    Workspace:
       type: object
       required: [id, slug, name, role, version]
       properties:
         id: { type: string, format: uuid }
         slug: { type: string }
         name: { type: string }
-        role: { $ref: "#/components/schemas/OrgRole" }
+        role: { $ref: "#/components/schemas/WorkspaceRole" }
         version: { type: integer, format: int64 }
         publicBoards: { $ref: "#/components/schemas/PublicBoardsSetting" }
         requireTwoFactor:
           description: >-
             Members and guests must have TOTP or a passkey (ADR 0057) and sign in with it (ADR 0066). While true, a person
             without either, or whose session or native token did not sign in with a passkey or a TOTP or recovery code,
-            gets 403 `two_factor_required` on every organization route except reading the organization, and on the event
+            gets 403 `two_factor_required` on every workspace route except reading the workspace, and on the event
             stream.
           type: boolean
         callerCompliant:
@@ -5862,7 +5867,7 @@ components:
             service identity. Read-only.
           type: boolean
     PublicBoardsSetting:
-      description: Who may publish public boards in the organization (docs/03 "Public publish").
+      description: Who may publish public boards in the workspace (docs/03 "Public publish").
       type: string
       enum: ["off", admins, managers]
     PublicationLayout:
@@ -5927,10 +5932,10 @@ components:
     PublicBoard:
       description: Public projection. Only the title and the publication's allowlisted fields of its listed issues.
       type: object
-      required: [name, organizationName, layout, fields, issues]
+      required: [name, workspaceName, layout, fields, issues]
       properties:
         name: { type: string }
-        organizationName: { type: string, description: "Display name of the organization that published the board." }
+        workspaceName: { type: string, description: "Display name of the workspace that published the board." }
         layout: { $ref: "#/components/schemas/PublicationLayout" }
         fields: { type: array, items: { $ref: "#/components/schemas/PublicationField" } }
         issues: { type: array, items: { $ref: "#/components/schemas/PublicIssue" } }
@@ -5946,15 +5951,15 @@ components:
         startDate: { type: string, format: date }
         dueDate: { type: string, format: date }
         assignees: { type: array, description: Display names., items: { type: string } }
-    OrganizationPage:
+    WorkspacePage:
       type: object
       required: [items]
       properties:
         items:
           type: array
-          items: { $ref: "#/components/schemas/Organization" }
+          items: { $ref: "#/components/schemas/Workspace" }
         nextCursor: { type: string }
-    AdminOrganizationPage:
+    AdminWorkspacePage:
       type: object
       required: [items]
       properties:
@@ -5999,13 +6004,13 @@ components:
         email: { type: string, maxLength: 320 }
         status: { type: string, enum: [active, disabled] }
         isInstanceAdmin: { type: boolean }
-    OrganizationCreate:
+    WorkspaceCreate:
       type: object
       required: [slug, name]
       properties:
         slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
         name: { type: string, minLength: 1, maxLength: 200 }
-    OrganizationUpdate:
+    WorkspaceUpdate:
       type: object
       required: [name]
       properties:
@@ -6017,7 +6022,7 @@ components:
       enum: [lead, member]
     ProjectVisibility:
       type: string
-      enum: [private, organization]
+      enum: [private, workspace]
     ProjectGrantRole:
       type: string
       enum: [manager, contributor, viewer, guest-commenter]
@@ -6224,7 +6229,7 @@ components:
       required: [label, url]
       properties:
         label: { type: string }
-        url: { type: string, description: "On the endpoint's origin; may contain `{org}`, `{project}` and `{issue}`." }
+        url: { type: string, description: "On the endpoint's origin; may contain `{workspace}`, `{project}` and `{issue}`." }
     PluginManifest:
       description: A validated plugin manifest (`packages/api-contract/plugin-manifest.schema.json`).
       type: object
@@ -6484,14 +6489,14 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/AssistProvider" } }
     BudgetScope:
       type: string
-      enum: [org, project, user, agent]
+      enum: [workspace, project, user, agent]
     Budget:
       type: object
       required: [id, scope, period, currency, spentMinor, spentTokens, createdAt, updatedAt, version]
       properties:
         id: { type: string, format: uuid }
         scope: { $ref: "#/components/schemas/BudgetScope" }
-        scopeId: { type: string, format: uuid, description: "The project, user, or agent (service identity) id; absent for org." }
+        scopeId: { type: string, format: uuid, description: "The project, user, or agent (service identity) id; absent for workspace." }
         period: { type: string, enum: [monthly, total], description: Monthly budgets count from the first of the current month (UTC). }
         limitMinor: { type: integer, format: int64, description: Limit in minor units of currency. }
         limitTokens: { type: integer, format: int64 }
@@ -6669,7 +6674,7 @@ components:
         runs:
           type: array
           items: { $ref: "#/components/schemas/BackupRun" }
-    OrganizationUsage:
+    WorkspaceUsage:
       type: object
       required: [attachmentBytes, attachmentQuotaBytes, attachmentMaxFileBytes]
       properties:
@@ -7272,7 +7277,7 @@ components:
         nextCursor: { type: string }
     SavedViewScope:
       type: string
-      enum: [personal, team, project, organization]
+      enum: [personal, team, project, workspace]
     SavedViewInput:
       type: object
       required: [name, scope, query]
@@ -7455,7 +7460,7 @@ components:
         authorName:
           type: string
           description: >-
-            The author's display name while they are a member of the organization, else
+            The author's display name while they are a member of the workspace, else
             "Former member"; present with authorId. Never an email address.
         body: { $ref: "#/components/schemas/RichTextDoc" }
         version: { type: integer, format: int64 }
@@ -7942,7 +7947,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
         draft: { $ref: "#/components/schemas/AutomationDefinition" }
-        runAs: { type: string, format: uuid, description: "A service identity of the organization that can edit issues in the project; the rule then runs as it. Omit to run as the owner (replaces the stored value)." }
+        runAs: { type: string, format: uuid, description: "A service identity of the workspace that can edit issues in the project; the rule then runs as it. Omit to run as the owner (replaces the stored value)." }
     AutomationStateInput:
       type: object
       required: [enabled]
@@ -8398,11 +8403,11 @@ components:
         later: { type: array, items: { $ref: "#/components/schemas/Issue" }, description: Due later or without a due date. }
         createdByMe: { type: array, items: { $ref: "#/components/schemas/Issue" } }
         unreadNotifications: { type: integer, format: int64 }
-    OrganizationImport:
+    WorkspaceImport:
       type: object
-      required: [organization, rows, matchedMembers, createdAccounts]
+      required: [workspace, rows, matchedMembers, createdAccounts]
       properties:
-        organization: { $ref: "#/components/schemas/Organization" }
+        workspace: { $ref: "#/components/schemas/Workspace" }
         rows:
           type: object
           additionalProperties: { type: integer }
@@ -8462,7 +8467,7 @@ components:
         issueId: { type: string, format: uuid }
     DashboardScope:
       type: string
-      enum: [personal, project, organization]
+      enum: [personal, project, workspace]
     DashboardWidgetKind:
       type: string
       enum: [view_list, view_count, calendar, my_work]
@@ -8780,7 +8785,7 @@ components:
         avatarColor: { type: string, description: "#rrggbb" }
         capabilities: { type: array, items: { type: string } }
         harness: { type: string, description: Free-text label of the harness the adapter runs (for people). }
-        repositoryIds: { type: array, items: { type: string, format: uuid }, description: Git repositories (mappings of this organization) the agent may use. }
+        repositoryIds: { type: array, items: { type: string, format: uuid }, description: Git repositories (mappings of this workspace) the agent may use. }
         concurrency: { type: integer, format: int32, description: Runs the agent may hold at once. }
         startApproval: { type: boolean, description: Runs wait for a person to approve the start. }
         mergePolicy: { $ref: "#/components/schemas/AgentMergePolicy" }

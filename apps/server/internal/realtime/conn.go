@@ -23,7 +23,7 @@ const (
 	outboundQueue = 32
 )
 
-// Handler upgrades GET /api/v1/events. The surrounding middleware has already
+// Handler upgrades GET /api/v2/events. The surrounding middleware has already
 // authenticated the cookie or bearer credential.
 type Handler struct {
 	Log       *slog.Logger
@@ -57,7 +57,7 @@ type presenceViewer struct {
 
 type serverMessage struct {
 	Type          string           `json:"type"`
-	Org           *uuid.UUID       `json:"org,omitempty"`
+	Workspace     *uuid.UUID       `json:"workspace,omitempty"`
 	Cursor        string           `json:"cursor,omitempty"`
 	Reason        string           `json:"reason,omitempty"`
 	Code          string           `json:"code,omitempty"`
@@ -74,14 +74,14 @@ type serverMessage struct {
 }
 
 type clientMessage struct {
-	Type    string     `json:"type"`
-	Org     uuid.UUID  `json:"org"`
-	Cursor  *string    `json:"cursor"`
-	IssueID *uuid.UUID `json:"issueId"`
+	Type      string     `json:"type"`
+	Workspace uuid.UUID  `json:"workspace"`
+	Cursor    *string    `json:"cursor"`
+	IssueID   *uuid.UUID `json:"issueId"`
 }
 
 func presenceMessage(key presenceKey, viewers []presenceViewer) serverMessage {
-	return serverMessage{Type: "presence", Org: &key.org, IssueID: &key.issue, Viewers: viewers}
+	return serverMessage{Type: "presence", Workspace: &key.workspace, IssueID: &key.issue, Viewers: viewers}
 }
 
 type client struct {
@@ -89,7 +89,7 @@ type client struct {
 	secondFactor  bool // the sign-in used a second factor (ADR 0066)
 	recipient     outbox.Recipient
 	name          string
-	org           uuid.UUID
+	workspace     uuid.UUID
 	viewing       uuid.UUID // the issue this client is present on, if any
 	position      int64
 	fingerprint   string
@@ -223,32 +223,32 @@ func (h *Handler) serve(ctx context.Context, conn *websocket.Conn, c *client) er
 func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write func(serverMessage) error) error {
 	switch m.Type {
 	case "subscribe":
-		if m.Org == uuid.Nil {
+		if m.Workspace == uuid.Nil {
 			return write(serverMessage{Type: "error", Code: "invalid_message"})
 		}
 		h.leave(c)
-		head, err := h.Delivery.Head(ctx, m.Org, c.recipient)
+		head, err := h.Delivery.Head(ctx, m.Workspace, c.recipient)
 		if errors.Is(err, outbox.ErrDeliveryDenied) {
-			// Unknown and inaccessible organizations look the same.
+			// Unknown and inaccessible workspaces look the same.
 			h.Hub.remove(c)
 			c.viewing = uuid.Nil
-			c.org = uuid.Nil
-			return write(serverMessage{Type: "permission_revoked", Org: &m.Org})
+			c.workspace = uuid.Nil
+			return write(serverMessage{Type: "permission_revoked", Workspace: &m.Workspace})
 		} else if err != nil {
 			return err
 		}
-		c.org, c.position = m.Org, head
-		c.fingerprint, err = h.Tenancy.AccessFingerprint(ctx, c.user, c.org, c.secondFactor)
+		c.workspace, c.position = m.Workspace, head
+		c.fingerprint, err = h.Tenancy.AccessFingerprint(ctx, c.user, c.workspace, c.secondFactor)
 		if err != nil {
 			return h.revokedOr(ctx, c, err, write)
 		}
-		h.Hub.subscribe(c, c.org)
+		h.Hub.subscribe(c, c.workspace)
 		resumed := false
 		if m.Cursor != nil {
-			position, err := h.cursors.open(c.user, c.session, c.org, *m.Cursor)
+			position, err := h.cursors.open(c.user, c.session, c.workspace, *m.Cursor)
 			if err == nil && position <= head {
 				c.position, resumed = position, true
-			} else if err := write(serverMessage{Type: "resync_required", Org: &c.org, Reason: "cursor_invalid", Cursor: h.cursors.seal(c.user, c.session, c.org, head)}); err != nil {
+			} else if err := write(serverMessage{Type: "resync_required", Workspace: &c.workspace, Reason: "cursor_invalid", Cursor: h.cursors.seal(c.user, c.session, c.workspace, head)}); err != nil {
 				return err
 			}
 		}
@@ -256,12 +256,12 @@ func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write 
 		if resumed {
 			reason = "resumed"
 		}
-		if err := write(serverMessage{Type: "subscribed", Org: &c.org, Reason: reason, Cursor: h.cursors.seal(c.user, c.session, c.org, c.position)}); err != nil {
+		if err := write(serverMessage{Type: "subscribed", Workspace: &c.workspace, Reason: reason, Cursor: h.cursors.seal(c.user, c.session, c.workspace, c.position)}); err != nil {
 			return err
 		}
 		return h.sync(ctx, c, write)
 	case "presence":
-		if c.org == uuid.Nil {
+		if c.workspace == uuid.Nil {
 			return write(serverMessage{Type: "error", Code: "not_subscribed"})
 		}
 		if m.IssueID == nil {
@@ -270,19 +270,19 @@ func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write 
 		}
 		// A person the two-factor policy has just refused must not join presence before the
 		// next delivery pass notices (AZ-3).
-		if blocked, err := h.Tenancy.TwoFactorBlocked(ctx, c.user, c.org, c.secondFactor); err != nil {
+		if blocked, err := h.Tenancy.TwoFactorBlocked(ctx, c.user, c.workspace, c.secondFactor); err != nil {
 			return err
 		} else if blocked {
 			return h.revokedWith(c, "two_factor_required", write)
 		}
-		if _, err := h.Tenancy.GetIssue(ctx, c.user, c.org, *m.IssueID); err != nil {
+		if _, err := h.Tenancy.GetIssue(ctx, c.user, c.workspace, *m.IssueID); err != nil {
 			h.leave(c)
 			if errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, tenancy.ErrForbidden) {
 				return write(serverMessage{Type: "error", Code: "presence_denied"})
 			}
 			return err
 		}
-		h.Hub.join(c, presenceKey{org: c.org, issue: *m.IssueID}, c.name)
+		h.Hub.join(c, presenceKey{workspace: c.workspace, issue: *m.IssueID}, c.name)
 		c.viewing = *m.IssueID
 		return nil
 	default:
@@ -293,24 +293,24 @@ func (h *Handler) handle(ctx context.Context, c *client, m clientMessage, write 
 // sync reports an access change, then delivers staged events after the client's
 // position. Every call re-verifies the session and membership.
 func (h *Handler) sync(ctx context.Context, c *client, write func(serverMessage) error) error {
-	if c.org == uuid.Nil {
+	if c.workspace == uuid.Nil {
 		return nil
 	}
-	fingerprint, err := h.Tenancy.AccessFingerprint(ctx, c.user, c.org, c.secondFactor)
+	fingerprint, err := h.Tenancy.AccessFingerprint(ctx, c.user, c.workspace, c.secondFactor)
 	if err != nil {
 		return h.revokedOr(ctx, c, err, write)
 	}
 	if fingerprint != c.fingerprint {
 		c.fingerprint = fingerprint
 		h.leave(c)
-		if err := write(serverMessage{Type: "resync_required", Org: &c.org, Reason: "access_changed", Cursor: h.cursors.seal(c.user, c.session, c.org, c.position)}); err != nil {
+		if err := write(serverMessage{Type: "resync_required", Workspace: &c.workspace, Reason: "access_changed", Cursor: h.cursors.seal(c.user, c.session, c.workspace, c.position)}); err != nil {
 			return err
 		}
 	}
 	// A move, trash, or grant change can hide the issue this client is present on;
 	// drop it before it sees (or is seen by) the issue's other viewers.
 	if c.viewing != uuid.Nil {
-		if _, err := h.Tenancy.GetIssue(ctx, c.user, c.org, c.viewing); errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, tenancy.ErrForbidden) {
+		if _, err := h.Tenancy.GetIssue(ctx, c.user, c.workspace, c.viewing); errors.Is(err, tenancy.ErrNotFound) || errors.Is(err, tenancy.ErrForbidden) {
 			issue := c.viewing
 			h.leave(c)
 			if err := write(serverMessage{Type: "error", Code: "presence_denied", IssueID: &issue}); err != nil {
@@ -322,9 +322,9 @@ func (h *Handler) sync(ctx context.Context, c *client, write func(serverMessage)
 	}
 	for {
 		before := c.position
-		position, err := h.Delivery.Deliver(ctx, c.org, c.recipient, c.position, func(_ context.Context, e outbox.Event) error {
-			return write(serverMessage{Type: "event", Org: &c.org, EventID: &e.ID, EventType: e.Type, OccurredAt: &e.OccurredAt,
-				ResourceType: e.ResourceType, ResourceID: &e.ResourceID, Version: e.Version, Cursor: h.cursors.seal(c.user, c.session, c.org, e.Position)})
+		position, err := h.Delivery.Deliver(ctx, c.workspace, c.recipient, c.position, func(_ context.Context, e outbox.Event) error {
+			return write(serverMessage{Type: "event", Workspace: &c.workspace, EventID: &e.ID, EventType: e.Type, OccurredAt: &e.OccurredAt,
+				ResourceType: e.ResourceType, ResourceID: &e.ResourceID, Version: e.Version, Cursor: h.cursors.seal(c.user, c.session, c.workspace, e.Position)})
 		})
 		c.position = max(c.position, position)
 		if errors.Is(err, outbox.ErrDeliveryDenied) {
@@ -342,7 +342,7 @@ func (h *Handler) leave(c *client) {
 	c.viewing = uuid.Nil
 }
 
-// revokedOr ends the subscription on a denial; a person refused by the organization's
+// revokedOr ends the subscription on a denial; a person refused by the workspace's
 // two-factor policy (ADR 0057) gets code two_factor_required.
 func (h *Handler) revokedOr(_ context.Context, c *client, err error, write func(serverMessage) error) error {
 	if errors.Is(err, tenancy.ErrTwoFactorRequired) {
@@ -361,9 +361,9 @@ func (h *Handler) revoked(c *client, write func(serverMessage) error) error {
 func (h *Handler) revokedWith(c *client, code string, write func(serverMessage) error) error {
 	h.Hub.remove(c)
 	c.viewing = uuid.Nil
-	org := c.org
-	c.org = uuid.Nil
-	if err := write(serverMessage{Type: "permission_revoked", Org: &org, Code: code}); err != nil {
+	workspace := c.workspace
+	c.workspace = uuid.Nil
+	if err := write(serverMessage{Type: "permission_revoked", Workspace: &workspace, Code: code}); err != nil {
 		return err
 	}
 	return errRevoked

@@ -166,8 +166,8 @@ func pushBody(token, env string) fieldObject {
 func loginAs(t *testing.T, srv *client, email string) *client {
 	t.Helper()
 	c := &client{t: t, srv: srv.srv}
-	body, _ := json.Marshal(map[string]string{"email": email, "password": orgFixturePassword})
-	code, _, res := c.do("POST", "/api/v1/auth/login", string(body), sameOrigin)
+	body, _ := json.Marshal(map[string]string{"email": email, "password": workspaceFixturePassword})
+	code, _, res := c.do("POST", "/api/v2/auth/login", string(body), sameOrigin)
 	if code != 200 {
 		t.Fatalf("login %s: %d", email, code)
 	}
@@ -182,15 +182,15 @@ func tokenCount(t *testing.T, d *dbtest.DB, where string, args ...any) int {
 // Device registration, ownership, session lifecycle and caps (V5-3, D04).
 func TestPushDevices(t *testing.T) {
 	sandbox, production := startFakeAPNs(t), startFakeAPNs(t)
-	d, owner, org, orgB, _ := bootServer(t, httpserver.Deps{Push: testSender(t, sandbox, production)})
-	if inst, _ := orgRequest(t, owner, 200, "GET", "/api/v1/instance", nil, nil); inst["pushEnabled"] != true {
+	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{Push: testSender(t, sandbox, production)})
+	if inst, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/instance", nil, nil); inst["pushEnabled"] != true {
 		t.Fatalf("instance: %v", inst)
 	}
-	member, memberID := registerOrgMember(t, owner, org, "member@example.com", "member")
-	other, otherID := registerOrgMember(t, owner, org, "other@example.com", "member")
-	third, thirdID := registerOrgMember(t, owner, org, "third@example.com", "member")
-	devices := org + "/me/push-devices"
-	prefs, _ := issueRequest(t, member, 200, "GET", org+"/notification-preferences", nil, "", "")
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
+	other, otherID := registerWorkspaceMember(t, owner, workspace, "other@example.com", "member")
+	third, thirdID := registerWorkspaceMember(t, owner, workspace, "third@example.com", "member")
+	devices := workspace + "/me/push-devices"
+	prefs, _ := issueRequest(t, member, 200, "GET", workspace+"/notification-preferences", nil, "", "")
 	if prefs["pushAvailable"] != true || prefs["items"].([]any)[0].(map[string]any)["push"] != true {
 		t.Fatalf("preferences: %v", prefs)
 	}
@@ -199,7 +199,7 @@ func TestPushDevices(t *testing.T) {
 	for _, kind := range tenancy.NotificationKinds {
 		all = append(all, fieldObject{"kind": kind, "inApp": true, "email": false, "push": true})
 	}
-	if out, _ := issueRequest(t, member, 200, "PUT", org+"/notification-preferences", fieldObject{"items": all}, "", ""); len(out["items"].([]any)) != len(tenancy.NotificationKinds) {
+	if out, _ := issueRequest(t, member, 200, "PUT", workspace+"/notification-preferences", fieldObject{"items": all}, "", ""); len(out["items"].([]any)) != len(tenancy.NotificationKinds) {
 		t.Fatalf("all kinds: %v", out)
 	}
 
@@ -215,8 +215,8 @@ func TestPushDevices(t *testing.T) {
 	if tokenCount(t, d, `token = $1`, tokA) != 0 {
 		t.Fatal("token stored for a topic outside the allowlist")
 	}
-	issueRequest(t, member, 404, "POST", strings.Replace(devices, org, orgB, 1), pushBody(tokA, "sandbox"), "", "")
-	_, bot := agentToken(t, owner, org, "Bot", []string{"issues:read", "agent"})
+	issueRequest(t, member, 404, "POST", strings.Replace(devices, workspace, workspaceB, 1), pushBody(tokA, "sandbox"), "", "")
+	_, bot := agentToken(t, owner, workspace, "Bot", []string{"issues:read", "agent"})
 	if out, _ := issueRequest(t, bot, 403, "POST", devices, pushBody(tokA, "sandbox"), "", ""); out["code"] != "token_not_allowed" {
 		t.Fatalf("API token: %v", out)
 	}
@@ -239,7 +239,7 @@ func TestPushDevices(t *testing.T) {
 		t.Fatal("re-registration did not move owner and session")
 	}
 	issueRequest(t, other, 404, "DELETE", devices, fieldObject{"token": tokB}, "", "")
-	orgRequest(t, otherSecond, 204, "POST", "/api/v1/auth/logout", nil, sameOrigin)
+	workspaceRequest(t, otherSecond, 204, "POST", "/api/v2/auth/logout", nil, sameOrigin)
 	if tokenCount(t, d, `token = $1`, tokB) != 1 {
 		t.Fatal("old owner's logout removed the moved token")
 	}
@@ -247,7 +247,7 @@ func TestPushDevices(t *testing.T) {
 	// Logout of one session deletes only that session's tokens.
 	memberSecond := loginAs(t, owner, "member@example.com")
 	issueRequest(t, memberSecond, 204, "POST", devices, pushBody(tokC, "sandbox"), "", "")
-	orgRequest(t, memberSecond, 204, "POST", "/api/v1/auth/logout", nil, sameOrigin)
+	workspaceRequest(t, memberSecond, 204, "POST", "/api/v2/auth/logout", nil, sameOrigin)
 	if tokenCount(t, d, `token = $1`, tokC) != 0 || tokenCount(t, d, `token = $1`, tokA) != 1 {
 		t.Fatal("logout must delete only its own session's token")
 	}
@@ -258,7 +258,7 @@ func TestPushDevices(t *testing.T) {
 	if err := d.Owner.QueryRow(t.Context(), `SELECT session_id::text FROM push_devices WHERE token = $1`, tokC).Scan(&session); err != nil {
 		t.Fatal(err)
 	}
-	orgRequest(t, member, 204, "DELETE", "/api/v1/me/sessions/"+session, nil, sameOrigin)
+	workspaceRequest(t, member, 204, "DELETE", "/api/v2/me/sessions/"+session, nil, sameOrigin)
 	if tokenCount(t, d, `token = $1`, tokC) != 0 || tokenCount(t, d, `token = $1`, tokA) != 1 {
 		t.Fatal("session revoke must delete only that session's token")
 	}
@@ -290,7 +290,7 @@ func TestPushDevices(t *testing.T) {
 	if n := tokenCount(t, d, `user_id = $1`, otherID); n != 0 {
 		t.Fatalf("tokens after disable: %d", n)
 	}
-	orgRequest(t, member, 204, "POST", "/api/v1/auth/logout", nil, sameOrigin)
+	workspaceRequest(t, member, 204, "POST", "/api/v2/auth/logout", nil, sameOrigin)
 	if n := tokenCount(t, d, `user_id = $1`, memberID); n != 0 {
 		t.Fatalf("tokens after logout: %d", n)
 	}
@@ -301,16 +301,16 @@ func TestPushDelivery(t *testing.T) {
 	sandbox, production := startFakeAPNs(t), startFakeAPNs(t)
 	sender := testSender(t, sandbox, production)
 	const metricsToken = "push-metrics-token-for-tests-only"
-	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Push: sender, MetricsToken: metricsToken})
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	member, memberID := registerOrgMember(t, owner, org, "member@example.com", "member")
-	leaver, leaverID := registerOrgMember(t, owner, org, "leaver@example.com", "member")
-	idle, idleID := registerOrgMember(t, owner, org, "idle@example.com", "member")
+	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Push: sender, MetricsToken: metricsToken})
+	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
+	leaver, leaverID := registerWorkspaceMember(t, owner, workspace, "leaver@example.com", "member")
+	idle, idleID := registerWorkspaceMember(t, owner, workspace, "idle@example.com", "member")
 	for _, id := range []string{memberID, leaverID, idleID} {
-		putTeamFixture(t, owner, org, team, id, "member")
+		putTeamFixture(t, owner, workspace, team, id, "member")
 	}
-	devices := org + "/me/push-devices"
+	devices := workspace + "/me/push-devices"
 	tokS, tokP, tokL, tokI := hexToken(1), hexToken(2), hexToken(3), hexToken(4)
 	issueRequest(t, member, 204, "POST", devices, pushBody(tokS, "sandbox"), "", "")
 	issueRequest(t, member, 204, "POST", devices, pushBody(tokP, "production"), "", "")
@@ -320,7 +320,7 @@ func TestPushDelivery(t *testing.T) {
 	assign := func(user, title string) string {
 		t.Helper()
 		n++
-		issue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": title, "assigneeIds": []string{user}}, "", fmt.Sprint("p", n))
+		issue, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": title, "assigneeIds": []string{user}}, "", fmt.Sprint("p", n))
 		return issue["id"].(string)
 	}
 	setPref := func(c *client, inApp bool, pushOn *bool) {
@@ -329,7 +329,7 @@ func TestPushDelivery(t *testing.T) {
 		if pushOn != nil {
 			p["push"] = *pushOn
 		}
-		issueRequest(t, c, 200, "PUT", org+"/notification-preferences", fieldObject{"items": []any{p}}, "", "")
+		issueRequest(t, c, 200, "PUT", workspace+"/notification-preferences", fieldObject{"items": []any{p}}, "", "")
 	}
 	queued := func() int {
 		return count(t, d, `SELECT count(*) FROM river_job WHERE kind = 'schoty_push_notification' AND state = 'available'`)
@@ -360,9 +360,9 @@ func TestPushDelivery(t *testing.T) {
 			t.Fatalf("push request: %d %v", p.proto, h)
 		}
 		aps, schoty := p.body["aps"].(map[string]any), p.body["schoty"].(map[string]any)
-		if len(p.body) != 2 || len(aps) != 3 || aps["badge"] != 1.0 || aps["thread-id"] != leafID(org) ||
+		if len(p.body) != 2 || len(aps) != 3 || aps["badge"] != 1.0 || aps["thread-id"] != leafID(workspace) ||
 			aps["alert"].(map[string]any)["title-loc-key"] != "SCHOTY_NOTIFICATION_ASSIGNED" || len(aps["alert"].(map[string]any)) != 1 ||
-			len(schoty) != 3 || schoty["org"] != leafID(org) || schoty["notification"] != notification || schoty["instance"] == "" {
+			len(schoty) != 3 || schoty["workspace"] != leafID(workspace) || schoty["notification"] != notification || schoty["instance"] == "" {
 			t.Fatalf("payload: %s", p.raw)
 		}
 		if strings.Contains(p.raw, "SECRET-TITLE") || strings.Contains(p.raw, "ENG-") || strings.Contains(p.raw, "http") || strings.Contains(p.raw, "Owner") {
@@ -411,7 +411,7 @@ func TestPushDelivery(t *testing.T) {
 	if queued() != 1 {
 		t.Fatal("no push queued for the leaver")
 	}
-	orgRequest(t, owner, 204, "DELETE", org+"/teams/"+team+"/members/"+leaverID, nil, orgPrecondition(orgVersion(t, owner, org+"/teams/"+team)))
+	workspaceRequest(t, owner, 204, "DELETE", workspace+"/teams/"+team+"/members/"+leaverID, nil, workspacePrecondition(workspaceVersion(t, owner, workspace+"/teams/"+team)))
 	nothingSent("access revoked after queueing")
 
 	// Expired sessions: not queued, and a device whose session expires after queueing is
@@ -425,7 +425,7 @@ func TestPushDelivery(t *testing.T) {
 	if tokenCount(t, d, `token = $1`, tokI) != 0 {
 		t.Fatal("device of an expired session kept")
 	}
-	issueRequest(t, idle, 401, "GET", org+"/notification-preferences", nil, "", "")
+	issueRequest(t, idle, 401, "GET", workspace+"/notification-preferences", nil, "", "")
 
 	metrics := func() string {
 		t.Helper()
@@ -508,26 +508,26 @@ func TestPushDelivery(t *testing.T) {
 func TestLiveActivityPush(t *testing.T) {
 	sandbox, production := startFakeAPNs(t), startFakeAPNs(t)
 	sender := testSender(t, sandbox, production)
-	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Push: sender})
+	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Push: sender})
 	svc := tenancy.New(d.App)
 	svc.EnablePush(sender)
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	member, memberID := registerOrgMember(t, owner, org, "member@example.com", "member")
-	watcher, watcherID := registerOrgMember(t, owner, org, "watcher@example.com", "member")
-	quitter, quitterID := registerOrgMember(t, owner, org, "quitter@example.com", "member")
-	outsider, _ := registerOrgMember(t, owner, org, "outsider@example.com", "member")
+	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
+	watcher, watcherID := registerWorkspaceMember(t, owner, workspace, "watcher@example.com", "member")
+	quitter, quitterID := registerWorkspaceMember(t, owner, workspace, "quitter@example.com", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, workspace, "outsider@example.com", "member")
 	for _, id := range []string{memberID, watcherID, quitterID} {
-		putTeamFixture(t, owner, org, team, id, "member")
+		putTeamFixture(t, owner, workspace, team, id, "member")
 	}
-	agentID, agent := agentToken(t, owner, org, "Triager", []string{"agent"}, eng)
-	profile, _ := issueRequest(t, owner, 201, "POST", org+"/agent-profiles", fieldObject{"serviceIdentityId": agentID, "displayName": "Triager",
+	agentID, agent := agentToken(t, owner, workspace, "Triager", []string{"agent"}, eng)
+	profile, _ := issueRequest(t, owner, 201, "POST", workspace+"/agent-profiles", fieldObject{"serviceIdentityId": agentID, "displayName": "Triager",
 		"avatarColor": "#993366", "capabilities": []string{"planning"}, "startApproval": false}, "", "")
 	pipeline := publishedPipeline(t, owner, eng, "Triage", pipelineDef(stage("triage", "planning", nil, false, nil, nil)))
 	newRun := func(key string) (string, string) {
-		issue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Agent work"}, "", key)
-		run, _ := issueRequest(t, member, 201, "POST", org+"/issues/"+issue["id"].(string)+"/agent-runs", fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")
-		return run["id"].(string), org + "/agent-runs/" + run["id"].(string)
+		issue, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Agent work"}, "", key)
+		run, _ := issueRequest(t, member, 201, "POST", workspace+"/issues/"+issue["id"].(string)+"/agent-runs", fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")
+		return run["id"].(string), workspace + "/agent-runs/" + run["id"].(string)
 	}
 	activities := func(where string, args ...any) int {
 		return count(t, d, `SELECT count(*) FROM agent_run_live_activities WHERE `+where, args...)
@@ -581,11 +581,11 @@ func TestLiveActivityPush(t *testing.T) {
 			}
 		}
 	}
-	l := claim(t, agent, org, runID)
+	l := claim(t, agent, workspace, runID)
 	expect("leased", "update", tokM, tokW)
 
 	// The watcher loses read access: no push for them, and their token is deleted.
-	orgRequest(t, owner, 204, "DELETE", org+"/teams/"+team+"/members/"+watcherID, nil, orgPrecondition(orgVersion(t, owner, org+"/teams/"+team)))
+	workspaceRequest(t, owner, 204, "DELETE", workspace+"/teams/"+team+"/members/"+watcherID, nil, workspacePrecondition(workspaceVersion(t, owner, workspace+"/teams/"+team)))
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE agent_runs SET lease_expires_at = now() - interval '1 second' WHERE id = $1`, runID); err != nil {
 		t.Fatal(err)
 	}
@@ -598,7 +598,7 @@ func TestLiveActivityPush(t *testing.T) {
 	}
 	issueRequest(t, member, 200, "POST", runPath+"/requeue", nil, "", "")
 	expect("ready", "update", tokM)
-	l = claim(t, agent, org, runID)
+	l = claim(t, agent, workspace, runID)
 	expect("leased", "update", tokM)
 	issueRequest(t, member, 200, "POST", runPath+"/cancel", nil, "", "")
 	expect("cancel_requested", "update", tokM)
@@ -612,7 +612,7 @@ func TestLiveActivityPush(t *testing.T) {
 	// An end push that fails still deletes the token.
 	run2, path2 := newRun("r2")
 	issueRequest(t, member, 204, "POST", path2+"/live-activity", pushBody(tokM, "sandbox"), "", "")
-	l2 := claim(t, agent, org, run2)
+	l2 := claim(t, agent, workspace, run2)
 	expect("leased", "update", tokM)
 	sandbox.answer(tokM, apnsAnswer{503, "ServiceUnavailable"})
 	issueRequest(t, agent, 200, "POST", path2+"/complete", l2.with(fieldObject{"outcome": "canceled"}), "", "")
@@ -627,7 +627,7 @@ func TestLiveActivityPush(t *testing.T) {
 	issueRequest(t, memberSecond, 204, "POST", path3+"/live-activity", pushBody(tokM, "sandbox"), "", "")
 	issueRequest(t, quitter, 204, "POST", path3+"/live-activity", pushBody(tokQ, "sandbox"), "", "")
 	issueRequest(t, member, 204, "POST", path3+"/live-activity", pushBody(hexToken(5), "sandbox"), "", "")
-	orgRequest(t, memberSecond, 204, "POST", "/api/v1/auth/logout", nil, sameOrigin)
+	workspaceRequest(t, memberSecond, 204, "POST", "/api/v2/auth/logout", nil, sameOrigin)
 	if activities(`token = $1`, tokM) != 0 || activities(`token = $1`, hexToken(5)) != 1 {
 		t.Fatal("logout must delete only that session's live activity tokens")
 	}
@@ -650,26 +650,26 @@ func TestLiveActivityPush(t *testing.T) {
 // Without APNs credentials registration is refused with a clear problem, the instance
 // says push is off, and leftover push jobs are cancelled.
 func TestPushDisabled(t *testing.T) {
-	d, owner, org, _, _ := bootServer(t, httpserver.Deps{})
-	if inst, _ := orgRequest(t, owner, 200, "GET", "/api/v1/instance", nil, nil); inst["pushEnabled"] != false {
+	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
+	if inst, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/instance", nil, nil); inst["pushEnabled"] != false {
 		t.Fatalf("instance: %v", inst)
 	}
-	if out, _ := issueRequest(t, owner, 409, "POST", org+"/me/push-devices", pushBody(hexToken(1), "sandbox"), "", ""); out["code"] != "push_not_configured" {
+	if out, _ := issueRequest(t, owner, 409, "POST", workspace+"/me/push-devices", pushBody(hexToken(1), "sandbox"), "", ""); out["code"] != "push_not_configured" {
 		t.Fatalf("registration: %v", out)
 	}
-	if out, _ := issueRequest(t, owner, 409, "POST", org+"/agent-runs/"+uuid.NewString()+"/live-activity", pushBody(hexToken(1), "sandbox"), "", ""); out["code"] != "push_not_configured" {
+	if out, _ := issueRequest(t, owner, 409, "POST", workspace+"/agent-runs/"+uuid.NewString()+"/live-activity", pushBody(hexToken(1), "sandbox"), "", ""); out["code"] != "push_not_configured" {
 		t.Fatalf("live activity registration: %v", out)
 	}
-	if prefs, _ := issueRequest(t, owner, 200, "GET", org+"/notification-preferences", nil, "", ""); prefs["pushAvailable"] != false {
+	if prefs, _ := issueRequest(t, owner, 200, "GET", workspace+"/notification-preferences", nil, "", ""); prefs["pushAvailable"] != false {
 		t.Fatalf("preferences: %v", prefs)
 	}
 	if n := count(t, d, `SELECT count(*) FROM push_devices`); n != 0 {
 		t.Fatal("token stored without push")
 	}
 	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO river_job (args, kind, max_attempts, queue, state, scheduled_at) VALUES
-		('{"org":"00000000-0000-0000-0000-000000000001","notification":"00000000-0000-0000-0000-000000000002","device":"00000000-0000-0000-0000-000000000003"}',
+		('{"workspace":"00000000-0000-0000-0000-000000000001","notification":"00000000-0000-0000-0000-000000000002","device":"00000000-0000-0000-0000-000000000003"}',
 		 'schoty_push_notification', 8, 'push', 'available', now()),
-		('{"org":"00000000-0000-0000-0000-000000000001","activity":"00000000-0000-0000-0000-000000000004"}', 'schoty_push_live_activity', 8, 'push', 'available', now())`); err != nil {
+		('{"workspace":"00000000-0000-0000-0000-000000000001","activity":"00000000-0000-0000-0000-000000000004"}', 'schoty_push_live_activity', 8, 'push', 'available', now())`); err != nil {
 		t.Fatal(err)
 	}
 	deliverPushes(t, d, nil)

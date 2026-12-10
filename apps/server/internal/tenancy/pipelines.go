@@ -30,7 +30,7 @@ type Pipeline struct {
 }
 
 const pipelineColumns = `p.id, p.project_id, p.name, p.draft, p.published_version, v.definition, p.created_at, p.updated_at, p.version
-	FROM pipelines p LEFT JOIN pipeline_versions v ON (v.org_id, v.pipeline_id, v.number) = (p.org_id, p.id, p.published_version)`
+	FROM pipelines p LEFT JOIN pipeline_versions v ON (v.workspace_id, v.pipeline_id, v.number) = (p.workspace_id, p.id, p.published_version)`
 
 func scanPipeline(row pgx.Row) (Pipeline, error) {
 	var p Pipeline
@@ -69,8 +69,8 @@ func pipelineProblems(d agentrun.Definition) agentrun.Problems {
 
 // inPipelines runs fn in a project whose pipelines the actor may read (contributors and
 // managers) or, with write, edit (managers of a project that is not archived).
-func (s *Service) inPipelines(ctx context.Context, actor, org, project uuid.UUID, write bool, fn func(*tenantTx) error) error {
-	return s.inProject(ctx, actor, org, project, write, func(q *tenantTx, p Project) error {
+func (s *Service) inPipelines(ctx context.Context, actor, workspace, project uuid.UUID, write bool, fn func(*tenantTx) error) error {
+	return s.inProject(ctx, actor, workspace, project, write, func(q *tenantTx, p Project) error {
 		switch {
 		case write && (!p.Policy.CanAdminister() || p.Policy.Archived):
 			return ErrForbidden
@@ -81,13 +81,13 @@ func (s *Service) inPipelines(ctx context.Context, actor, org, project uuid.UUID
 	})
 }
 
-func getPipeline(ctx context.Context, q *tenantTx, org, project, id uuid.UUID, lock bool) (Pipeline, error) {
+func getPipeline(ctx context.Context, q *tenantTx, workspace, project, id uuid.UUID, lock bool) (Pipeline, error) {
 	if lock {
-		if _, err := q.tx.Exec(ctx, `SELECT 1 FROM pipelines WHERE org_id = $1 AND project_id = $2 AND id = $3 FOR UPDATE`, org, project, id); err != nil {
+		if _, err := q.tx.Exec(ctx, `SELECT 1 FROM pipelines WHERE workspace_id = $1 AND project_id = $2 AND id = $3 FOR UPDATE`, workspace, project, id); err != nil {
 			return Pipeline{}, err
 		}
 	}
-	return scanPipeline(q.tx.QueryRow(ctx, `SELECT `+pipelineColumns+` WHERE p.org_id = $1 AND p.project_id = $2 AND p.id = $3`, org, project, id))
+	return scanPipeline(q.tx.QueryRow(ctx, `SELECT `+pipelineColumns+` WHERE p.workspace_id = $1 AND p.project_id = $2 AND p.id = $3`, workspace, project, id))
 }
 
 func pipelineDraft(name string, d agentrun.Definition) (string, []byte, error) {
@@ -108,14 +108,14 @@ func pipelineDraft(name string, d agentrun.Definition) (string, []byte, error) {
 	return name, raw, nil
 }
 
-func pipelinesEvent(ctx context.Context, q *tenantTx, org, project uuid.UUID) error {
-	return q.writer.Append(ctx, q.tx, appendEvent(org, "project.pipelines_changed", "project", project))
+func pipelinesEvent(ctx context.Context, q *tenantTx, workspace, project uuid.UUID) error {
+	return q.writer.Append(ctx, q.tx, appendEvent(workspace, "project.pipelines_changed", "project", project))
 }
 
-func (s *Service) ListPipelines(ctx context.Context, actor, org, project uuid.UUID) ([]Pipeline, error) {
+func (s *Service) ListPipelines(ctx context.Context, actor, workspace, project uuid.UUID) ([]Pipeline, error) {
 	out := []Pipeline{}
-	err := s.inPipelines(ctx, actor, org, project, false, func(q *tenantTx) error {
-		rows, err := q.tx.Query(ctx, `SELECT `+pipelineColumns+` WHERE p.org_id = $1 AND p.project_id = $2 ORDER BY p.name, p.id LIMIT 200`, org, project)
+	err := s.inPipelines(ctx, actor, workspace, project, false, func(q *tenantTx) error {
+		rows, err := q.tx.Query(ctx, `SELECT `+pipelineColumns+` WHERE p.workspace_id = $1 AND p.project_id = $2 ORDER BY p.name, p.id LIMIT 200`, workspace, project)
 		if err != nil {
 			return err
 		}
@@ -125,73 +125,73 @@ func (s *Service) ListPipelines(ctx context.Context, actor, org, project uuid.UU
 	return out, err
 }
 
-func (s *Service) GetPipeline(ctx context.Context, actor, org, project, id uuid.UUID) (Pipeline, error) {
+func (s *Service) GetPipeline(ctx context.Context, actor, workspace, project, id uuid.UUID) (Pipeline, error) {
 	var out Pipeline
-	err := s.inPipelines(ctx, actor, org, project, false, func(q *tenantTx) error {
+	err := s.inPipelines(ctx, actor, workspace, project, false, func(q *tenantTx) error {
 		var err error
-		out, err = getPipeline(ctx, q, org, project, id, false)
+		out, err = getPipeline(ctx, q, workspace, project, id, false)
 		return err
 	})
 	return out, err
 }
 
-func (s *Service) CreatePipeline(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, name string, draft agentrun.Definition) (Pipeline, error) {
+func (s *Service) CreatePipeline(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, name string, draft agentrun.Definition) (Pipeline, error) {
 	name, raw, err := pipelineDraft(name, draft)
 	if err != nil {
 		return Pipeline{}, err
 	}
 	var out Pipeline
-	err = s.inPipelines(ctx, actor, org, project, true, func(q *tenantTx) error {
+	err = s.inPipelines(ctx, actor, workspace, project, true, func(q *tenantTx) error {
 		var id uuid.UUID
-		if err := q.tx.QueryRow(ctx, `INSERT INTO pipelines (org_id, project_id, name, draft) VALUES ($1, $2, $3, $4) RETURNING id`,
-			org, project, name, raw).Scan(&id); err != nil {
+		if err := q.tx.QueryRow(ctx, `INSERT INTO pipelines (workspace_id, project_id, name, draft) VALUES ($1, $2, $3, $4) RETURNING id`,
+			workspace, project, name, raw).Scan(&id); err != nil {
 			return err
 		}
-		if err := gitAudit(ctx, q, actor, meta, org, "pipeline.created", "pipeline", id, map[string]any{"name": name, "projectId": project}); err != nil {
+		if err := gitAudit(ctx, q, actor, meta, workspace, "pipeline.created", "pipeline", id, map[string]any{"name": name, "projectId": project}); err != nil {
 			return err
 		}
-		if out, err = getPipeline(ctx, q, org, project, id, false); err != nil {
+		if out, err = getPipeline(ctx, q, workspace, project, id, false); err != nil {
 			return err
 		}
-		return pipelinesEvent(ctx, q, org, project)
+		return pipelinesEvent(ctx, q, workspace, project)
 	})
 	return out, err
 }
 
-func (s *Service) UpdatePipeline(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string, name string, draft agentrun.Definition) (Pipeline, error) {
+func (s *Service) UpdatePipeline(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string, name string, draft agentrun.Definition) (Pipeline, error) {
 	name, raw, err := pipelineDraft(name, draft)
 	if err != nil {
 		return Pipeline{}, err
 	}
 	var out Pipeline
-	err = s.inPipelines(ctx, actor, org, project, true, func(q *tenantTx) error {
-		current, err := getPipeline(ctx, q, org, project, id, true)
+	err = s.inPipelines(ctx, actor, workspace, project, true, func(q *tenantTx) error {
+		current, err := getPipeline(ctx, q, workspace, project, id, true)
 		if err != nil {
 			return err
 		}
 		if err := checkVersion(tag, current.Version); err != nil {
 			return err
 		}
-		if _, err := q.tx.Exec(ctx, `UPDATE pipelines SET name = $3, draft = $4, updated_at = now(), version = version + 1 WHERE org_id = $1 AND id = $2`,
-			org, id, name, raw); err != nil {
+		if _, err := q.tx.Exec(ctx, `UPDATE pipelines SET name = $3, draft = $4, updated_at = now(), version = version + 1 WHERE workspace_id = $1 AND id = $2`,
+			workspace, id, name, raw); err != nil {
 			return err
 		}
-		if err := gitAudit(ctx, q, actor, meta, org, "pipeline.updated", "pipeline", id, map[string]any{"name": name}); err != nil {
+		if err := gitAudit(ctx, q, actor, meta, workspace, "pipeline.updated", "pipeline", id, map[string]any{"name": name}); err != nil {
 			return err
 		}
-		if out, err = getPipeline(ctx, q, org, project, id, false); err != nil {
+		if out, err = getPipeline(ctx, q, workspace, project, id, false); err != nil {
 			return err
 		}
-		return pipelinesEvent(ctx, q, org, project)
+		return pipelinesEvent(ctx, q, workspace, project)
 	})
 	return out, err
 }
 
 // PublishPipeline stores a valid draft as the next immutable version.
-func (s *Service) PublishPipeline(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string) (Pipeline, error) {
+func (s *Service) PublishPipeline(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string) (Pipeline, error) {
 	var out Pipeline
-	err := s.inPipelines(ctx, actor, org, project, true, func(q *tenantTx) error {
-		current, err := getPipeline(ctx, q, org, project, id, true)
+	err := s.inPipelines(ctx, actor, workspace, project, true, func(q *tenantTx) error {
+		current, err := getPipeline(ctx, q, workspace, project, id, true)
 		if err != nil {
 			return err
 		}
@@ -206,33 +206,33 @@ func (s *Service) PublishPipeline(ctx context.Context, actor, org, project, id u
 			next = *current.PublishedVersion + 1
 		}
 		raw, _ := json.Marshal(current.Draft)
-		if _, err := q.tx.Exec(ctx, `INSERT INTO pipeline_versions (org_id, pipeline_id, number, definition, published_by) VALUES ($1, $2, $3, $4, $5)`,
-			org, id, next, raw, actor); err != nil {
+		if _, err := q.tx.Exec(ctx, `INSERT INTO pipeline_versions (workspace_id, pipeline_id, number, definition, published_by) VALUES ($1, $2, $3, $4, $5)`,
+			workspace, id, next, raw, actor); err != nil {
 			return err
 		}
-		if _, err := q.tx.Exec(ctx, `UPDATE pipelines SET published_version = $3, updated_at = now(), version = version + 1 WHERE org_id = $1 AND id = $2`,
-			org, id, next); err != nil {
+		if _, err := q.tx.Exec(ctx, `UPDATE pipelines SET published_version = $3, updated_at = now(), version = version + 1 WHERE workspace_id = $1 AND id = $2`,
+			workspace, id, next); err != nil {
 			return err
 		}
-		if err := gitAudit(ctx, q, actor, meta, org, "pipeline.published", "pipeline", id, map[string]any{"version": next}); err != nil {
+		if err := gitAudit(ctx, q, actor, meta, workspace, "pipeline.published", "pipeline", id, map[string]any{"version": next}); err != nil {
 			return err
 		}
-		if out, err = getPipeline(ctx, q, org, project, id, false); err != nil {
+		if out, err = getPipeline(ctx, q, workspace, project, id, false); err != nil {
 			return err
 		}
-		return pipelinesEvent(ctx, q, org, project)
+		return pipelinesEvent(ctx, q, workspace, project)
 	})
 	return out, err
 }
 
-func (s *Service) ListPipelineVersions(ctx context.Context, actor, org, project, id uuid.UUID) ([]api.PipelineVersion, error) {
+func (s *Service) ListPipelineVersions(ctx context.Context, actor, workspace, project, id uuid.UUID) ([]api.PipelineVersion, error) {
 	out := []api.PipelineVersion{}
-	err := s.inPipelines(ctx, actor, org, project, false, func(q *tenantTx) error {
-		if _, err := getPipeline(ctx, q, org, project, id, false); err != nil {
+	err := s.inPipelines(ctx, actor, workspace, project, false, func(q *tenantTx) error {
+		if _, err := getPipeline(ctx, q, workspace, project, id, false); err != nil {
 			return err
 		}
 		rows, err := q.tx.Query(ctx, `SELECT number, definition, published_by, published_at FROM pipeline_versions
-			WHERE org_id = $1 AND pipeline_id = $2 ORDER BY number DESC LIMIT 100`, org, id)
+			WHERE workspace_id = $1 AND pipeline_id = $2 ORDER BY number DESC LIMIT 100`, workspace, id)
 		if err != nil {
 			return err
 		}

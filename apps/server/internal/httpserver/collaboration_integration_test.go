@@ -36,17 +36,17 @@ func paragraph(nodes ...fieldObject) fieldObject {
 func richText(text string) fieldObject { return fieldObject{"type": "text", "text": text} }
 
 func TestIssueCommentsRichTextActivity(t *testing.T) {
-	d, owner, org, otherOrg, ownerID := bootMembershipServer(t)
-	guest, guestID := registerOrgMember(t, owner, org, "guest@example.test", "guest")
-	viewer, viewerID := registerOrgMember(t, owner, org, "viewer@example.test", "member")
-	team := createTeamFixture(t, owner, org, "core", "Core")
-	project := createProjectFixture(t, owner, org, team, "core", "CORE", "Core")
-	private := createProjectFixture(t, owner, org, team, "private", "PRV", "Private")
+	d, owner, workspace, otherWorkspace, ownerID := bootMembershipServer(t)
+	guest, guestID := registerWorkspaceMember(t, owner, workspace, "guest@example.test", "guest")
+	viewer, viewerID := registerWorkspaceMember(t, owner, workspace, "viewer@example.test", "member")
+	team := createTeamFixture(t, owner, workspace, "core", "Core")
+	project := createProjectFixture(t, owner, workspace, team, "core", "CORE", "Core")
+	private := createProjectFixture(t, owner, workspace, team, "private", "PRV", "Private")
 	grantFixture(t, owner, project, "userId", guestID, "guest-commenter")
 	grantFixture(t, owner, project, "userId", viewerID, "viewer")
-	issue, path := createGraphIssue(t, owner, org, project, "Thread", nil)
-	_, second := createGraphIssue(t, owner, org, project, "Neighbor", nil)
-	hidden, _ := createGraphIssue(t, owner, org, private, "Confidential", nil)
+	issue, path := createGraphIssue(t, owner, workspace, project, "Thread", nil)
+	_, second := createGraphIssue(t, owner, workspace, project, "Neighbor", nil)
+	hidden, _ := createGraphIssue(t, owner, workspace, private, "Confidential", nil)
 
 	unsafe := document(paragraph(fieldObject{"type": "text", "text": "link", "marks": []fieldObject{{"type": "link", "attrs": fieldObject{"href": "javascript:alert(1)"}}}}))
 	issueRequest(t, owner, 422, "POST", path+"/comments", fieldObject{"body": unsafe}, `"1"`, "unsafe")
@@ -108,7 +108,7 @@ func TestIssueCommentsRichTextActivity(t *testing.T) {
 	if len(replies["items"].([]any)) != 1 {
 		t.Fatal("deleted root hid its surviving reply")
 	}
-	issueRequest(t, owner, 404, "GET", otherOrg+"/issues/"+issue["id"].(string)+"/activity", nil, "", "")
+	issueRequest(t, owner, 404, "GET", otherWorkspace+"/issues/"+issue["id"].(string)+"/activity", nil, "", "")
 	activity, _ := issueRequest(t, viewer, 200, "GET", path+"/activity", nil, "", "")
 	kinds := map[string]int{}
 	for _, entry := range activity["items"].([]any) {
@@ -164,14 +164,14 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = storage.Close() })
-	d, owner, org, otherOrg, _ := bootMembershipServerWithStorage(t, storage)
-	viewer, viewerID := registerOrgMember(t, owner, org, "viewer@example.test", "member")
-	team := createTeamFixture(t, owner, org, "files", "Files")
-	project := createProjectFixture(t, owner, org, team, "files", "FILE", "Files")
-	private := createProjectFixture(t, owner, org, team, "other", "OTHR", "Other")
+	d, owner, workspace, otherWorkspace, _ := bootMembershipServerWithStorage(t, storage)
+	viewer, viewerID := registerWorkspaceMember(t, owner, workspace, "viewer@example.test", "member")
+	team := createTeamFixture(t, owner, workspace, "files", "Files")
+	project := createProjectFixture(t, owner, workspace, team, "files", "FILE", "Files")
+	private := createProjectFixture(t, owner, workspace, team, "other", "OTHR", "Other")
 	grant := grantFixture(t, owner, project, "userId", viewerID, "viewer")
-	issue, path := createGraphIssue(t, owner, org, project, "Upload", nil)
-	_, other := createGraphIssue(t, owner, org, private, "Other", nil)
+	issue, path := createGraphIssue(t, owner, workspace, project, "Upload", nil)
+	_, other := createGraphIssue(t, owner, workspace, private, "Other", nil)
 	file := bytes.Repeat([]byte(" "), payloadSize)
 	copy(file, []byte("<html><script>alert(1)</script></html>"))
 	input := attachmentInput("active.html", file)
@@ -215,7 +215,7 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 	}
 	asset := path + "/attachments/" + row["id"].(string)
 	// The uploader is named, so clients offer Delete only to the uploader or a manager (ADR 0075).
-	if me, _ := orgRequest(t, owner, 200, "GET", "/api/v1/me", nil, nil); row["uploaderId"] == nil || row["uploaderId"] != me["id"] {
+	if me, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/me", nil, nil); row["uploaderId"] == nil || row["uploaderId"] != me["id"] {
 		t.Fatalf("uploader: %v", row["uploaderId"])
 	}
 	issueRequest(t, viewer, 404, "GET", asset, nil, "", "")
@@ -238,8 +238,8 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 		t.Fatal("active content did not use a safe byte-exact download")
 	}
 	downloadFixture(t, owner, other+"/attachments/"+row["id"].(string)+"/content", 404)
-	downloadFixture(t, owner, otherOrg+"/issues/"+issue["id"].(string)+"/attachments/"+row["id"].(string)+"/content", 404)
-	orgRequest(t, owner, 204, "DELETE", project+"/grants/"+grant, nil, orgPrecondition(orgVersion(t, owner, project)))
+	downloadFixture(t, owner, otherWorkspace+"/issues/"+issue["id"].(string)+"/attachments/"+row["id"].(string)+"/content", 404)
+	workspaceRequest(t, owner, 204, "DELETE", project+"/grants/"+grant, nil, workspacePrecondition(workspaceVersion(t, owner, project)))
 	downloadFixture(t, viewer, asset+"/content", 404)
 	issueRequest(t, owner, 204, "DELETE", asset, nil, `"3"`, "")
 	downloadFixture(t, owner, asset+"/content", 404)
@@ -300,10 +300,10 @@ func TestAttachmentReservationAndUploadLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = storage.Close() })
-	d, owner, org, _, _ := bootMembershipServerWithStorage(t, storage)
-	team := createTeamFixture(t, owner, org, "files", "Files")
-	project := createProjectFixture(t, owner, org, team, "files", "FILE", "Files")
-	_, path := createGraphIssue(t, owner, org, project, "Uploads", nil)
+	d, owner, workspace, _, _ := bootMembershipServerWithStorage(t, storage)
+	team := createTeamFixture(t, owner, workspace, "files", "Files")
+	project := createProjectFixture(t, owner, workspace, team, "files", "FILE", "Files")
+	_, path := createGraphIssue(t, owner, workspace, project, "Uploads", nil)
 	initiate := path + "/attachments/initiate"
 	// Concurrent reservations on different issues (each issue's lock serializes its own):
 	// exactly the cap succeeds.
@@ -317,7 +317,7 @@ func TestAttachmentReservationAndUploadLimits(t *testing.T) {
 	}
 	paths := make([]string, tries)
 	for i := range paths {
-		_, paths[i] = createGraphIssue(t, owner, org, project, fmt.Sprintf("Uploads-%d", i), nil)
+		_, paths[i] = createGraphIssue(t, owner, workspace, project, fmt.Sprintf("Uploads-%d", i), nil)
 	}
 	answers := make(chan answer, tries)
 	var wg sync.WaitGroup

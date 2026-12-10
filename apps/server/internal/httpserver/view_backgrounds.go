@@ -59,7 +59,7 @@ func (h *handlers) UploadViewBackgroundImage(ctx context.Context, req api.Upload
 	}
 	if err == nil {
 		var row api.SavedView
-		row, err = h.tenancy.SetViewBackgroundImage(ctx, p.UserID, req.Org, req.View, tenancyMeta(ctx), req.Params.IfMatch, data)
+		row, err = h.tenancy.SetViewBackgroundImage(ctx, p.UserID, req.Workspace, req.View, tenancyMeta(ctx), req.Params.IfMatch, data)
 		if err == nil {
 			return api.UploadViewBackgroundImage200JSONResponse{Body: row, Headers: api.UploadViewBackgroundImage200ResponseHeaders{ETag: versionTag(row.Version)}}, nil
 		}
@@ -75,7 +75,7 @@ func (h *handlers) DeleteViewBackgroundImage(ctx context.Context, req api.Delete
 	if problem != nil {
 		return api.DeleteViewBackgroundImagedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.DeleteViewBackgroundImage(ctx, p.UserID, req.Org, req.View, tenancyMeta(ctx), req.Params.IfMatch)
+	row, err := h.tenancy.DeleteViewBackgroundImage(ctx, p.UserID, req.Workspace, req.View, tenancyMeta(ctx), req.Params.IfMatch)
 	if status, problem := h.backgroundProblem(ctx, err); status != 0 {
 		return api.DeleteViewBackgroundImagedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -109,7 +109,7 @@ func (h *handlers) GetViewBackgroundImage(ctx context.Context, req api.GetViewBa
 	if problem != nil {
 		return api.GetViewBackgroundImagedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	media, digest, size, file, err := h.tenancy.OpenViewBackgroundImage(ctx, p.UserID, req.Org, req.View)
+	media, digest, size, file, err := h.tenancy.OpenViewBackgroundImage(ctx, p.UserID, req.Workspace, req.View)
 	if status, problem := h.backgroundProblem(ctx, err); status != 0 {
 		return api.GetViewBackgroundImagedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {

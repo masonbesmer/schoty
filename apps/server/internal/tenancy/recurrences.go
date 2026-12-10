@@ -89,7 +89,7 @@ type ruleValues struct {
 }
 
 func (m issueMutation) recurrenceValues(ctx context.Context, project uuid.UUID, in api.RecurrenceInput) (ruleValues, error) {
-	v := ruleValues{CreateRecurrenceParams: sqlcdb.CreateRecurrenceParams{OrgID: m.org, ProjectID: project, TemplateID: in.TemplateId,
+	v := ruleValues{CreateRecurrenceParams: sqlcdb.CreateRecurrenceParams{WorkspaceID: m.workspace, ProjectID: project, TemplateID: in.TemplateId,
 		OwnerID: m.actor, Frequency: string(in.Frequency), IntervalCount: 1, ByDay: []int16{}, ByMonthDay: []int16{}, TimeZone: in.TimeZone,
 		StartDate: pgtype.Date{Time: in.StartDate.Time, Valid: true}}}
 	if _, err := m.template(ctx, project, in.TemplateId, false); errors.Is(err, ErrNotFound) {
@@ -145,9 +145,9 @@ func (m issueMutation) recurrence(ctx context.Context, project, id uuid.UUID, lo
 	var row sqlcdb.RecurrenceRule
 	var err error
 	if lock {
-		row, err = m.q.LockRecurrence(ctx, sqlcdb.LockRecurrenceParams{OrgID: m.org, ID: id})
+		row, err = m.q.LockRecurrence(ctx, sqlcdb.LockRecurrenceParams{WorkspaceID: m.workspace, ID: id})
 	} else {
-		row, err = m.q.GetRecurrence(ctx, sqlcdb.GetRecurrenceParams{OrgID: m.org, ID: id})
+		row, err = m.q.GetRecurrence(ctx, sqlcdb.GetRecurrenceParams{WorkspaceID: m.workspace, ID: id})
 	}
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && row.ProjectID != project {
 		return row, ErrNotFound
@@ -156,14 +156,14 @@ func (m issueMutation) recurrence(ctx context.Context, project, id uuid.UUID, lo
 }
 
 func (m issueMutation) withSkipped(ctx context.Context, row sqlcdb.RecurrenceRule) (Recurrence, error) {
-	n, err := m.q.CountSkippedOccurrences(ctx, sqlcdb.CountSkippedOccurrencesParams{OrgID: m.org, RuleID: row.ID})
+	n, err := m.q.CountSkippedOccurrences(ctx, sqlcdb.CountSkippedOccurrencesParams{WorkspaceID: m.workspace, RuleID: row.ID})
 	return Recurrence{RecurrenceRule: row, Skipped: n}, err
 }
 
 // inRecurrence authorizes the caller for the project (manage or read) and runs fn.
-func (s *Service) inRecurrence(ctx context.Context, actor, org, project uuid.UUID, manage bool, fn func(issueMutation, Project) error) error {
-	return s.inOrganization(ctx, actor, org, manage, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+func (s *Service) inRecurrence(ctx context.Context, actor, workspace, project uuid.UUID, manage bool, fn func(issueMutation, Project) error) error {
+	return s.inWorkspace(ctx, actor, workspace, manage, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
 		p, err := m.templateProject(ctx, project, manage)
 		if err != nil {
 			return err
@@ -172,14 +172,14 @@ func (s *Service) inRecurrence(ctx context.Context, actor, org, project uuid.UUI
 	})
 }
 
-func (s *Service) ListRecurrences(ctx context.Context, actor, org, project uuid.UUID, cursor *string, limit int32) (RecurrencePage, error) {
+func (s *Service) ListRecurrences(ctx context.Context, actor, workspace, project uuid.UUID, cursor *string, limit int32) (RecurrencePage, error) {
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return RecurrencePage{}, err
 	}
 	page := RecurrencePage{Items: []Recurrence{}}
-	err = s.inRecurrence(ctx, actor, org, project, false, func(m issueMutation, _ Project) error {
-		rows, err := m.q.ListRecurrences(ctx, sqlcdb.ListRecurrencesParams{OrgID: org, ProjectID: project, AfterID: after, PageSize: limit + 1})
+	err = s.inRecurrence(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
+		rows, err := m.q.ListRecurrences(ctx, sqlcdb.ListRecurrencesParams{WorkspaceID: workspace, ProjectID: project, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -199,9 +199,9 @@ func (s *Service) ListRecurrences(ctx context.Context, actor, org, project uuid.
 	return page, err
 }
 
-func (s *Service) GetRecurrence(ctx context.Context, actor, org, project, id uuid.UUID) (Recurrence, error) {
+func (s *Service) GetRecurrence(ctx context.Context, actor, workspace, project, id uuid.UUID) (Recurrence, error) {
 	var out Recurrence
-	err := s.inRecurrence(ctx, actor, org, project, false, func(m issueMutation, _ Project) error {
+	err := s.inRecurrence(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
 		row, err := m.recurrence(ctx, project, id, false)
 		if err != nil {
 			return err
@@ -212,9 +212,9 @@ func (s *Service) GetRecurrence(ctx context.Context, actor, org, project, id uui
 	return out, err
 }
 
-func (s *Service) CreateRecurrence(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, in api.RecurrenceInput) (Recurrence, error) {
+func (s *Service) CreateRecurrence(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, in api.RecurrenceInput) (Recurrence, error) {
 	var out Recurrence
-	err := s.inRecurrence(ctx, actor, org, project, true, func(m issueMutation, p Project) error {
+	err := s.inRecurrence(ctx, actor, workspace, project, true, func(m issueMutation, p Project) error {
 		v, err := m.recurrenceValues(ctx, project, in)
 		if err != nil {
 			return err
@@ -224,14 +224,14 @@ func (s *Service) CreateRecurrence(ctx context.Context, actor, org, project uuid
 			return err
 		}
 		out = Recurrence{RecurrenceRule: row}
-		return templateEvent(ctx, m.q, actor, meta, org, p, "project.recurrence_created")
+		return templateEvent(ctx, m.q, actor, meta, workspace, p, "project.recurrence_created")
 	})
 	return out, err
 }
 
-func (s *Service) UpdateRecurrence(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string, in api.RecurrenceInput) (Recurrence, error) {
+func (s *Service) UpdateRecurrence(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string, in api.RecurrenceInput) (Recurrence, error) {
 	var out Recurrence
-	err := s.inRecurrence(ctx, actor, org, project, true, func(m issueMutation, p Project) error {
+	err := s.inRecurrence(ctx, actor, workspace, project, true, func(m issueMutation, p Project) error {
 		row, err := m.recurrence(ctx, project, id, true)
 		if err != nil {
 			return err
@@ -243,7 +243,7 @@ func (s *Service) UpdateRecurrence(ctx context.Context, actor, org, project, id 
 		if err != nil {
 			return err
 		}
-		row, err = m.q.UpdateRecurrence(ctx, sqlcdb.UpdateRecurrenceParams{OrgID: org, ID: id, TemplateID: v.TemplateID, OwnerID: actor,
+		row, err = m.q.UpdateRecurrence(ctx, sqlcdb.UpdateRecurrenceParams{WorkspaceID: workspace, ID: id, TemplateID: v.TemplateID, OwnerID: actor,
 			Frequency: v.Frequency, IntervalCount: v.IntervalCount, ByDay: v.ByDay, ByMonthDay: v.ByMonthDay, StartDate: v.StartDate,
 			LocalTime: v.LocalTime, TimeZone: v.TimeZone, NextDate: v.NextDate, NextAt: v.NextAt})
 		if err != nil {
@@ -252,13 +252,13 @@ func (s *Service) UpdateRecurrence(ctx context.Context, actor, org, project, id 
 		if out, err = m.withSkipped(ctx, row); err != nil {
 			return err
 		}
-		return templateEvent(ctx, m.q, actor, meta, org, p, "project.recurrence_updated")
+		return templateEvent(ctx, m.q, actor, meta, workspace, p, "project.recurrence_updated")
 	})
 	return out, err
 }
 
-func (s *Service) DeleteRecurrence(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string) error {
-	return s.inRecurrence(ctx, actor, org, project, true, func(m issueMutation, p Project) error {
+func (s *Service) DeleteRecurrence(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string) error {
+	return s.inRecurrence(ctx, actor, workspace, project, true, func(m issueMutation, p Project) error {
 		row, err := m.recurrence(ctx, project, id, true)
 		if err != nil {
 			return err
@@ -266,18 +266,18 @@ func (s *Service) DeleteRecurrence(ctx context.Context, actor, org, project, id 
 		if err := checkVersion(tag, row.Version); err != nil {
 			return err
 		}
-		if err := m.q.DeleteRecurrence(ctx, sqlcdb.DeleteRecurrenceParams{OrgID: org, ID: id}); err != nil {
+		if err := m.q.DeleteRecurrence(ctx, sqlcdb.DeleteRecurrenceParams{WorkspaceID: workspace, ID: id}); err != nil {
 			return err
 		}
-		return templateEvent(ctx, m.q, actor, meta, org, p, "project.recurrence_deleted")
+		return templateEvent(ctx, m.q, actor, meta, workspace, p, "project.recurrence_deleted")
 	})
 }
 
 // SetRecurrenceState pauses a rule, or resumes it from the next occurrence after now with
 // the caller as owner.
-func (s *Service) SetRecurrenceState(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string, state api.RecurrenceState) (Recurrence, error) {
+func (s *Service) SetRecurrenceState(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string, state api.RecurrenceState) (Recurrence, error) {
 	var out Recurrence
-	err := s.inRecurrence(ctx, actor, org, project, true, func(m issueMutation, p Project) error {
+	err := s.inRecurrence(ctx, actor, workspace, project, true, func(m issueMutation, p Project) error {
 		row, err := m.recurrence(ctx, project, id, true)
 		if err != nil {
 			return err
@@ -285,7 +285,7 @@ func (s *Service) SetRecurrenceState(ctx context.Context, actor, org, project, i
 		if err := checkVersion(tag, row.Version); err != nil {
 			return err
 		}
-		params := sqlcdb.SetRecurrenceStateParams{OrgID: org, ID: id, State: string(state), OwnerID: row.OwnerID}
+		params := sqlcdb.SetRecurrenceStateParams{WorkspaceID: workspace, ID: id, State: string(state), OwnerID: row.OwnerID}
 		action := "project.recurrence_paused"
 		switch {
 		case state == "paused" && row.State == "active":
@@ -308,7 +308,7 @@ func (s *Service) SetRecurrenceState(ctx context.Context, actor, org, project, i
 		if out, err = m.withSkipped(ctx, row); err != nil {
 			return err
 		}
-		return templateEvent(ctx, m.q, actor, meta, org, p, action)
+		return templateEvent(ctx, m.q, actor, meta, workspace, p, action)
 	})
 	return out, err
 }
@@ -319,24 +319,24 @@ func occurrenceKey(rule uuid.UUID, d time.Time) string {
 
 // createOccurrence creates the issue for one occurrence as the acting user, through the
 // normal create path, keyed so it can never run twice.
-func createOccurrence(ctx context.Context, q *tenantTx, current Organization, actor uuid.UUID, meta AuditMeta, row sqlcdb.RecurrenceRule, d time.Time) (Issue, error) {
+func createOccurrence(ctx context.Context, q *tenantTx, current Workspace, actor uuid.UUID, meta AuditMeta, row sqlcdb.RecurrenceRule, d time.Time) (Issue, error) {
 	input := IssueCreate{ProjectID: row.ProjectID, TemplateID: &row.TemplateID, BaseDate: d}
 	key := occurrenceKey(row.ID, d)
 	digest, err := issueRequestDigest(key, input)
 	if err != nil {
 		return Issue{}, err
 	}
-	return issueMutationIn(ctx, q, current, actor, row.OrgID, meta, "issue.created", key, true, digest, createIssueChange(ctx, input))
+	return issueMutationIn(ctx, q, current, actor, row.WorkspaceID, meta, "issue.created", key, true, digest, createIssueChange(ctx, input))
 }
 
 // CatchUpRecurrence creates issues for up to limit skipped occurrences, oldest first.
-func (s *Service) CatchUpRecurrence(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string, limit int32) (Recurrence, error) {
+func (s *Service) CatchUpRecurrence(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string, limit int32) (Recurrence, error) {
 	if limit < 1 || limit > recurrenceCatchUpLimit {
 		return Recurrence{}, IssueFieldError{Field: "limit", Code: "invalid_limit"}
 	}
 	var out Recurrence
-	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
 		p, err := m.templateProject(ctx, project, true)
 		if err != nil {
 			return err
@@ -352,7 +352,7 @@ func (s *Service) CatchUpRecurrence(ctx context.Context, actor, org, project, id
 		if err != nil {
 			return err
 		}
-		skipped, err := q.ListSkippedOccurrences(ctx, sqlcdb.ListSkippedOccurrencesParams{OrgID: org, RuleID: id, MaxRows: limit})
+		skipped, err := q.ListSkippedOccurrences(ctx, sqlcdb.ListSkippedOccurrencesParams{WorkspaceID: workspace, RuleID: id, MaxRows: limit})
 		if err != nil {
 			return err
 		}
@@ -364,23 +364,23 @@ func (s *Service) CatchUpRecurrence(ctx context.Context, actor, org, project, id
 			if err != nil {
 				return err
 			}
-			if err := q.FillSkippedOccurrence(ctx, sqlcdb.FillSkippedOccurrenceParams{OrgID: org, RuleID: id,
+			if err := q.FillSkippedOccurrence(ctx, sqlcdb.FillSkippedOccurrenceParams{WorkspaceID: workspace, RuleID: id,
 				OccurrenceDate: o.OccurrenceDate, IssueID: &issue.ID}); err != nil {
 				return err
 			}
 		}
-		if row, err = q.TouchRecurrence(ctx, sqlcdb.TouchRecurrenceParams{OrgID: org, ID: id}); err != nil {
+		if row, err = q.TouchRecurrence(ctx, sqlcdb.TouchRecurrenceParams{WorkspaceID: workspace, ID: id}); err != nil {
 			return err
 		}
 		if out, err = m.withSkipped(ctx, row); err != nil {
 			return err
 		}
-		return templateEvent(ctx, q, actor, meta, org, p, "project.recurrence_updated")
+		return templateEvent(ctx, q, actor, meta, workspace, p, "project.recurrence_updated")
 	})
 	return out, err
 }
 
-func (s *Service) ListRecurrenceOccurrences(ctx context.Context, actor, org, project, id uuid.UUID, cursor *string, limit int32) (OccurrencePage, error) {
+func (s *Service) ListRecurrenceOccurrences(ctx context.Context, actor, workspace, project, id uuid.UUID, cursor *string, limit int32) (OccurrencePage, error) {
 	var before pgtype.Date
 	if cursor != nil {
 		t, err := time.Parse(time.DateOnly, *cursor)
@@ -390,11 +390,11 @@ func (s *Service) ListRecurrenceOccurrences(ctx context.Context, actor, org, pro
 		before = pgtype.Date{Time: t, Valid: true}
 	}
 	page := OccurrencePage{Items: []sqlcdb.RecurrenceOccurrence{}}
-	err := s.inRecurrence(ctx, actor, org, project, false, func(m issueMutation, _ Project) error {
+	err := s.inRecurrence(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
 		if _, err := m.recurrence(ctx, project, id, false); err != nil {
 			return err
 		}
-		rows, err := m.q.ListOccurrences(ctx, sqlcdb.ListOccurrencesParams{OrgID: org, RuleID: id, Before: before, PageSize: limit + 1})
+		rows, err := m.q.ListOccurrences(ctx, sqlcdb.ListOccurrencesParams{WorkspaceID: workspace, RuleID: id, Before: before, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -420,39 +420,39 @@ func (e errPause) Error() string { return "recurrence: pause " + e.reason }
 
 // RunDueRecurrences creates the due occurrences of up to 50 rules.
 func (s *Service) RunDueRecurrences(ctx context.Context, now time.Time) error {
-	rows, err := s.pool.Query(ctx, `SELECT org_id, id FROM due_recurrence_rules($1, 50)`, now)
+	rows, err := s.pool.Query(ctx, `SELECT workspace_id, id FROM due_recurrence_rules($1, 50)`, now)
 	if err != nil {
 		return err
 	}
-	type due struct{ org, id uuid.UUID }
+	type due struct{ workspace, id uuid.UUID }
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (due, error) {
 		var d due
-		return d, r.Scan(&d.org, &d.id)
+		return d, r.Scan(&d.workspace, &d.id)
 	})
 	if err != nil {
 		return err
 	}
 	var errs []error
 	for _, d := range list {
-		if err := s.runRecurrence(ctx, d.org, d.id, now); err != nil {
+		if err := s.runRecurrence(ctx, d.workspace, d.id, now); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func (s *Service) runRecurrence(ctx context.Context, org, id uuid.UUID, now time.Time) error {
+func (s *Service) runRecurrence(ctx context.Context, workspace, id uuid.UUID, now time.Time) error {
 	var owner uuid.UUID
-	if err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
-		row, err := s.tenantTx(tx).GetRecurrence(ctx, sqlcdb.GetRecurrenceParams{OrgID: org, ID: id})
+	if err := db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
+		row, err := s.tenantTx(tx).GetRecurrence(ctx, sqlcdb.GetRecurrenceParams{WorkspaceID: workspace, ID: id})
 		owner = row.OwnerID
 		return err
 	}); err != nil {
 		return err
 	}
 	meta := AuditMeta{RequestID: "recurrence-" + id.String()}
-	err := s.inOrganization(ctx, owner, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		row, err := q.LockRecurrence(ctx, sqlcdb.LockRecurrenceParams{OrgID: org, ID: id})
+	err := s.inWorkspace(ctx, owner, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		row, err := q.LockRecurrence(ctx, sqlcdb.LockRecurrenceParams{WorkspaceID: workspace, ID: id})
 		if err != nil || row.State != "active" || row.OwnerID != owner || row.NextAt == nil || row.NextAt.After(now) {
 			return err // changed meanwhile, or another worker ran it
 		}
@@ -463,7 +463,7 @@ func (s *Service) runRecurrence(ctx context.Context, org, id uuid.UUID, now time
 		if err != nil {
 			return err
 		}
-		m := issueMutation{q: q, actor: owner, org: org, policy: current.policy()}
+		m := issueMutation{q: q, actor: owner, workspace: workspace, policy: current.policy()}
 		if _, err := m.templateProject(ctx, row.ProjectID, false); errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
 			return errPause{"owner_lost_access"}
 		} else if err != nil {
@@ -472,7 +472,7 @@ func (s *Service) runRecurrence(ctx context.Context, org, id uuid.UUID, now time
 		latest, skipped, following, ok := rule.Due(row.NextDate.Time, now, recurrenceSkipLimit)
 		if !ok {
 			date, at := upcoming(rule, now)
-			_, err := q.AdvanceRecurrence(ctx, sqlcdb.AdvanceRecurrenceParams{OrgID: org, ID: id, NextDate: date, NextAt: at, LastDate: row.LastDate})
+			_, err := q.AdvanceRecurrence(ctx, sqlcdb.AdvanceRecurrenceParams{WorkspaceID: workspace, ID: id, NextDate: date, NextAt: at, LastDate: row.LastDate})
 			return err
 		}
 		issue, err := createOccurrence(ctx, q, current, owner, meta, row, latest)
@@ -485,42 +485,42 @@ func (s *Service) runRecurrence(ctx context.Context, org, id uuid.UUID, now time
 			return err
 		}
 		for _, d := range skipped {
-			if err := q.RecordOccurrence(ctx, sqlcdb.RecordOccurrenceParams{OrgID: org, RuleID: id, OccurrenceDate: pgtype.Date{Time: d, Valid: true},
+			if err := q.RecordOccurrence(ctx, sqlcdb.RecordOccurrenceParams{WorkspaceID: workspace, RuleID: id, OccurrenceDate: pgtype.Date{Time: d, Valid: true},
 				OccursAt: rule.At(d), State: "skipped"}); err != nil {
 				return err
 			}
 		}
-		if err := q.RecordOccurrence(ctx, sqlcdb.RecordOccurrenceParams{OrgID: org, RuleID: id, OccurrenceDate: pgtype.Date{Time: latest, Valid: true},
+		if err := q.RecordOccurrence(ctx, sqlcdb.RecordOccurrenceParams{WorkspaceID: workspace, RuleID: id, OccurrenceDate: pgtype.Date{Time: latest, Valid: true},
 			OccursAt: rule.At(latest), State: "created", IssueID: &issue.ID}); err != nil {
 			return err
 		}
 		next := rule.At(following)
-		if _, err := q.AdvanceRecurrence(ctx, sqlcdb.AdvanceRecurrenceParams{OrgID: org, ID: id, NextDate: pgtype.Date{Time: following, Valid: true},
+		if _, err := q.AdvanceRecurrence(ctx, sqlcdb.AdvanceRecurrenceParams{WorkspaceID: workspace, ID: id, NextDate: pgtype.Date{Time: following, Valid: true},
 			NextAt: &next, LastDate: pgtype.Date{Time: latest, Valid: true}}); err != nil {
 			return err
 		}
-		return recordEvent(ctx, q, owner, meta, org, "project.recurrence_updated", "project", row.ProjectID, nil)
+		return recordEvent(ctx, q, owner, meta, workspace, "project.recurrence_updated", "project", row.ProjectID, nil)
 	})
 	var pause errPause
 	switch {
 	case errors.As(err, &pause):
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrForbidden):
-		// The owner is no longer an active member of the organization.
+		// The owner is no longer an active member of the workspace.
 		pause = errPause{"owner_lost_access"}
 	default:
 		return err
 	}
-	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+	return db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
-		row, err := q.LockRecurrence(ctx, sqlcdb.LockRecurrenceParams{OrgID: org, ID: id})
+		row, err := q.LockRecurrence(ctx, sqlcdb.LockRecurrenceParams{WorkspaceID: workspace, ID: id})
 		if err != nil || row.State != "active" || row.OwnerID != owner {
 			return err
 		}
-		if _, err := q.SetRecurrenceState(ctx, sqlcdb.SetRecurrenceStateParams{OrgID: org, ID: id, State: "paused",
+		if _, err := q.SetRecurrenceState(ctx, sqlcdb.SetRecurrenceStateParams{WorkspaceID: workspace, ID: id, State: "paused",
 			PauseReason: &pause.reason, OwnerID: owner}); err != nil {
 			return err
 		}
-		return recordEvent(ctx, q, owner, meta, org, "project.recurrence_paused", "project", row.ProjectID, nil)
+		return recordEvent(ctx, q, owner, meta, workspace, "project.recurrence_paused", "project", row.ProjectID, nil)
 	})
 }
 

@@ -12,12 +12,12 @@ import (
 )
 
 const createPublication = `-- name: CreatePublication :one
-INSERT INTO publications (org_id,project_id,name,layout,fields,issue_ids,token_hash,slug,indexable,publisher_id,active)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING org_id, id, project_id, name, layout, fields, issue_ids, token_hash, slug, indexable, publisher_id, active, version, created_at, updated_at, deleted_at
+INSERT INTO publications (workspace_id,project_id,name,layout,fields,issue_ids,token_hash,slug,indexable,publisher_id,active)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING workspace_id, id, project_id, name, layout, fields, issue_ids, token_hash, slug, indexable, publisher_id, active, version, created_at, updated_at, deleted_at
 `
 
 type CreatePublicationParams struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	ProjectID   uuid.UUID
 	Name        string
 	Layout      string
@@ -32,7 +32,7 @@ type CreatePublicationParams struct {
 
 func (q *Queries) CreatePublication(ctx context.Context, arg CreatePublicationParams) (Publication, error) {
 	row := q.db.QueryRow(ctx, createPublication,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.Name,
 		arg.Layout,
@@ -46,7 +46,7 @@ func (q *Queries) CreatePublication(ctx context.Context, arg CreatePublicationPa
 	)
 	var i Publication
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Name,
@@ -68,19 +68,19 @@ func (q *Queries) CreatePublication(ctx context.Context, arg CreatePublicationPa
 
 const deletePublication = `-- name: DeletePublication :one
 UPDATE publications SET deleted_at=now(),active=false,version=version+1,updated_at=now()
-WHERE org_id=$1 AND id=$2 RETURNING org_id, id, project_id, name, layout, fields, issue_ids, token_hash, slug, indexable, publisher_id, active, version, created_at, updated_at, deleted_at
+WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, project_id, name, layout, fields, issue_ids, token_hash, slug, indexable, publisher_id, active, version, created_at, updated_at, deleted_at
 `
 
 type DeletePublicationParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) DeletePublication(ctx context.Context, arg DeletePublicationParams) (Publication, error) {
-	row := q.db.QueryRow(ctx, deletePublication, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, deletePublication, arg.WorkspaceID, arg.ID)
 	var i Publication
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Name,
@@ -101,19 +101,19 @@ func (q *Queries) DeletePublication(ctx context.Context, arg DeletePublicationPa
 }
 
 const getPublication = `-- name: GetPublication :one
-SELECT org_id, id, project_id, name, layout, fields, issue_ids, token_hash, slug, indexable, publisher_id, active, version, created_at, updated_at, deleted_at FROM publications WHERE org_id=$1 AND id=$2
+SELECT workspace_id, id, project_id, name, layout, fields, issue_ids, token_hash, slug, indexable, publisher_id, active, version, created_at, updated_at, deleted_at FROM publications WHERE workspace_id=$1 AND id=$2
 `
 
 type GetPublicationParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetPublication(ctx context.Context, arg GetPublicationParams) (Publication, error) {
-	row := q.db.QueryRow(ctx, getPublication, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getPublication, arg.WorkspaceID, arg.ID)
 	var i Publication
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Name,
@@ -134,21 +134,21 @@ func (q *Queries) GetPublication(ctx context.Context, arg GetPublicationParams) 
 }
 
 const listPublications = `-- name: ListPublications :many
-SELECT org_id, id, project_id, name, layout, fields, issue_ids, token_hash, slug, indexable, publisher_id, active, version, created_at, updated_at, deleted_at FROM publications
-WHERE org_id=$1 AND project_id=$2 AND id>$3 AND deleted_at IS NULL
+SELECT workspace_id, id, project_id, name, layout, fields, issue_ids, token_hash, slug, indexable, publisher_id, active, version, created_at, updated_at, deleted_at FROM publications
+WHERE workspace_id=$1 AND project_id=$2 AND id>$3 AND deleted_at IS NULL
 ORDER BY id LIMIT $4
 `
 
 type ListPublicationsParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	AfterID   uuid.UUID
-	PageSize  int32
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
 }
 
 func (q *Queries) ListPublications(ctx context.Context, arg ListPublicationsParams) ([]Publication, error) {
 	rows, err := q.db.Query(ctx, listPublications,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.AfterID,
 		arg.PageSize,
@@ -161,7 +161,7 @@ func (q *Queries) ListPublications(ctx context.Context, arg ListPublicationsPara
 	for rows.Next() {
 		var i Publication
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ID,
 			&i.ProjectID,
 			&i.Name,
@@ -190,17 +190,17 @@ func (q *Queries) ListPublications(ctx context.Context, arg ListPublicationsPara
 
 const listPublishableIssues = `-- name: ListPublishableIssues :many
 SELECT id FROM issues
-WHERE org_id=$1 AND project_id=$2 AND id=ANY($3::uuid[]) AND deleted_at IS NULL
+WHERE workspace_id=$1 AND project_id=$2 AND id=ANY($3::uuid[]) AND deleted_at IS NULL
 `
 
 type ListPublishableIssuesParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	Ids       []uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	Ids         []uuid.UUID
 }
 
 func (q *Queries) ListPublishableIssues(ctx context.Context, arg ListPublishableIssuesParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listPublishableIssues, arg.OrgID, arg.ProjectID, arg.Ids)
+	rows, err := q.db.Query(ctx, listPublishableIssues, arg.WorkspaceID, arg.ProjectID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -221,11 +221,11 @@ func (q *Queries) ListPublishableIssues(ctx context.Context, arg ListPublishable
 
 const rotatePublicationToken = `-- name: RotatePublicationToken :one
 UPDATE publications SET token_hash=$3,publisher_id=$4,version=version+1,updated_at=now()
-WHERE org_id=$1 AND id=$2 RETURNING org_id, id, project_id, name, layout, fields, issue_ids, token_hash, slug, indexable, publisher_id, active, version, created_at, updated_at, deleted_at
+WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, project_id, name, layout, fields, issue_ids, token_hash, slug, indexable, publisher_id, active, version, created_at, updated_at, deleted_at
 `
 
 type RotatePublicationTokenParams struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	ID          uuid.UUID
 	TokenHash   []byte
 	PublisherID uuid.UUID
@@ -233,14 +233,14 @@ type RotatePublicationTokenParams struct {
 
 func (q *Queries) RotatePublicationToken(ctx context.Context, arg RotatePublicationTokenParams) (Publication, error) {
 	row := q.db.QueryRow(ctx, rotatePublicationToken,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.TokenHash,
 		arg.PublisherID,
 	)
 	var i Publication
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Name,
@@ -262,13 +262,13 @@ func (q *Queries) RotatePublicationToken(ctx context.Context, arg RotatePublicat
 
 const unlistPublishedIssue = `-- name: UnlistPublishedIssue :many
 UPDATE publications SET issue_ids=array_remove(issue_ids, $3::uuid),version=version+1,updated_at=now()
-WHERE org_id=$1 AND project_id=$2 AND $3::uuid=ANY(issue_ids) RETURNING id, version
+WHERE workspace_id=$1 AND project_id=$2 AND $3::uuid=ANY(issue_ids) RETURNING id, version
 `
 
 type UnlistPublishedIssueParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	IssueID   uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	IssueID     uuid.UUID
 }
 
 type UnlistPublishedIssueRow struct {
@@ -277,7 +277,7 @@ type UnlistPublishedIssueRow struct {
 }
 
 func (q *Queries) UnlistPublishedIssue(ctx context.Context, arg UnlistPublishedIssueParams) ([]UnlistPublishedIssueRow, error) {
-	rows, err := q.db.Query(ctx, unlistPublishedIssue, arg.OrgID, arg.ProjectID, arg.IssueID)
+	rows, err := q.db.Query(ctx, unlistPublishedIssue, arg.WorkspaceID, arg.ProjectID, arg.IssueID)
 	if err != nil {
 		return nil, err
 	}
@@ -299,11 +299,11 @@ func (q *Queries) UnlistPublishedIssue(ctx context.Context, arg UnlistPublishedI
 const updatePublication = `-- name: UpdatePublication :one
 UPDATE publications SET name=$3,layout=$4,fields=$5,issue_ids=$6,slug=$7,indexable=$8,active=$9,publisher_id=$10,
   version=version+1,updated_at=now()
-WHERE org_id=$1 AND id=$2 RETURNING org_id, id, project_id, name, layout, fields, issue_ids, token_hash, slug, indexable, publisher_id, active, version, created_at, updated_at, deleted_at
+WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, project_id, name, layout, fields, issue_ids, token_hash, slug, indexable, publisher_id, active, version, created_at, updated_at, deleted_at
 `
 
 type UpdatePublicationParams struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	ID          uuid.UUID
 	Name        string
 	Layout      string
@@ -317,7 +317,7 @@ type UpdatePublicationParams struct {
 
 func (q *Queries) UpdatePublication(ctx context.Context, arg UpdatePublicationParams) (Publication, error) {
 	row := q.db.QueryRow(ctx, updatePublication,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.Name,
 		arg.Layout,
@@ -330,7 +330,7 @@ func (q *Queries) UpdatePublication(ctx context.Context, arg UpdatePublicationPa
 	)
 	var i Publication
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Name,

@@ -699,8 +699,8 @@ func (x *execution) openPR(ctx context.Context, repo *RepoConfig, branch, base, 
 		if auto {
 			gate = "A person approved the agent's plan in Schoty (see the run), so this pull request is set to merge automatically once the repository's branch protection allows; the agent itself never merges."
 		}
-		body := fmt.Sprintf("Opened by the Schoty agent %q for issue %s: %s/?org=%s&issue=%s\n\nRun %s. %s",
-			x.run.AgentName, key, x.cfg.Server, url.QueryEscape(x.cfg.OrgID), url.QueryEscape(key), x.run.ID, gate)
+		body := fmt.Sprintf("Opened by the Schoty agent %q for issue %s: %s/?workspace=%s&issue=%s\n\nRun %s. %s",
+			x.run.AgentName, key, x.cfg.Server, url.QueryEscape(x.cfg.WorkspaceID), url.QueryEscape(key), x.run.ID, gate)
 		if x.pr, err = openPullRequest(ctx, x.cfg.http, repo, branch, base, truncate(key+": "+title, 250), body); err != nil {
 			return nil, err
 		}

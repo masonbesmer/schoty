@@ -166,7 +166,7 @@ func (s *Service) tokenOpen(ctx context.Context, query, token string) error {
 // CreatePasswordReset is the owner-assisted recovery path (docs/03): an admin issues a
 // one-time link. It keeps TOTP and passkeys: an account with TOTP still completes it after
 // the new password, but a passkey-only account signs in with the password alone. Under an
-// organization's two-factor policy such a password sign-in is refused (ADR 0066), so the
+// workspace's two-factor policy such a password sign-in is refused (ADR 0066), so the
 // reset alone cannot satisfy the policy; outside it, the reset gives full access.
 func (s *Service) CreatePasswordReset(ctx context.Context, m Meta, p Principal, user uuid.UUID) (string, time.Time, error) {
 	if err := s.requireAdmin(ctx, p); err != nil {
@@ -226,7 +226,7 @@ func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password str
 		if err := q.RevokeAllUserSessions(ctx, user); err != nil {
 			return err
 		}
-		// Signing out everywhere includes the account's API tokens in every organization.
+		// Signing out everywhere includes the account's API tokens in every workspace.
 		revoked, err := q.RevokeUserAPITokens(ctx, user)
 		if err != nil {
 			return err

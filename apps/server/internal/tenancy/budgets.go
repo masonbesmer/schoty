@@ -15,7 +15,7 @@ import (
 )
 
 // Budgets (V4-2, ADR 0045). A budget caps spend (minor units of its currency) and/or
-// tokens for the organization, a project, a user or an agent (service identity), per
+// tokens for the workspace, a project, a user or an agent (service identity), per
 // calendar month (UTC) or in total. Every model call and agent run reserves an estimate
 // against all applicable budgets in one transaction before it starts.
 
@@ -43,7 +43,7 @@ const (
 	SubjectAgentRun        = "agent_run"
 )
 
-// BudgetScopes are the scopes a reservation counts against besides the organization.
+// BudgetScopes are the scopes a reservation counts against besides the workspace.
 type BudgetScopes struct {
 	Project, User, Agent *uuid.UUID
 }
@@ -71,13 +71,13 @@ var budgetSpend = `SELECT b.id, b.scope, b.scope_id, b.period, b.limit_minor, b.
 	FROM ai_budgets b LEFT JOIN LATERAL (
 		SELECT sum(CASE WHEN r.status = 'reserved' THEN r.estimate_minor ELSE coalesce(r.actual_minor, r.estimate_minor) END) FILTER (WHERE r.currency = b.currency) AS minor,
 		       sum(CASE WHEN r.status = 'reserved' THEN r.estimate_tokens ELSE coalesce(r.actual_tokens, r.estimate_tokens) END) AS tokens
-		FROM (` + spendBranch("org", "true") + ` UNION ALL ` + spendBranch("project", "r.project_id = b.scope_id") + ` UNION ALL ` +
+		FROM (` + spendBranch("workspace", "true") + ` UNION ALL ` + spendBranch("project", "r.project_id = b.scope_id") + ` UNION ALL ` +
 	spendBranch("user", "r.user_id = b.scope_id") + ` UNION ALL ` + spendBranch("agent", "r.agent_id = b.scope_id") + `) r
 	) s ON true`
 
 func spendBranch(scope, match string) string {
 	return `SELECT r.status, r.currency, r.estimate_minor, r.estimate_tokens, r.actual_minor, r.actual_tokens FROM ai_reservations r
-		WHERE b.scope = '` + scope + `' AND r.org_id = b.org_id AND ` + match + ` AND r.status <> 'released'
+		WHERE b.scope = '` + scope + `' AND r.workspace_id = b.workspace_id AND ` + match + ` AND r.status <> 'released'
 		AND r.created_at >= CASE WHEN b.period = 'total' THEN '-infinity'::timestamptz ELSE date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' END`
 }
 
@@ -88,8 +88,8 @@ func scanBudget(row pgx.CollectableRow) (api.Budget, error) {
 	return b, err
 }
 
-func getBudget(ctx context.Context, q pgx.Tx, org, id uuid.UUID) (api.Budget, error) {
-	rows, err := q.Query(ctx, budgetSpend+` WHERE b.org_id = $1 AND b.id = $2`, org, id)
+func getBudget(ctx context.Context, q pgx.Tx, workspace, id uuid.UUID) (api.Budget, error) {
+	rows, err := q.Query(ctx, budgetSpend+` WHERE b.workspace_id = $1 AND b.id = $2`, workspace, id)
 	if err != nil {
 		return api.Budget{}, err
 	}
@@ -100,14 +100,14 @@ func getBudget(ctx context.Context, q pgx.Tx, org, id uuid.UUID) (api.Budget, er
 	return b, err
 }
 
-// Reserve holds est against every budget that applies to org and scopes. It locks the
+// Reserve holds est against every budget that applies to workspace and scopes. It locks the
 // budgets in id order (so concurrent reservations serialize without deadlock) and refuses
 // with BudgetExceededError if any limit would be passed, or ErrBudgetCurrency if a money
 // limit is in another currency than a nonzero estimate, or, for an agent run, in another
 // currency than the run's whatever its estimate: the agent reports cost in the run's
-// currency only, so spend in another currency could never count. tx must be scoped to org.
-func Reserve(ctx context.Context, tx pgx.Tx, org uuid.UUID, kind string, subject uuid.UUID, scopes BudgetScopes, est Estimate) (uuid.UUID, error) {
-	rows, err := tx.Query(ctx, `SELECT id FROM ai_budgets b WHERE `+applicableBudgets+` ORDER BY id FOR UPDATE`, org, scopes.Project, scopes.User, scopes.Agent)
+// currency only, so spend in another currency could never count. tx must be scoped to workspace.
+func Reserve(ctx context.Context, tx pgx.Tx, workspace uuid.UUID, kind string, subject uuid.UUID, scopes BudgetScopes, est Estimate) (uuid.UUID, error) {
+	rows, err := tx.Query(ctx, `SELECT id FROM ai_budgets b WHERE `+applicableBudgets+` ORDER BY id FOR UPDATE`, workspace, scopes.Project, scopes.User, scopes.Agent)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -117,7 +117,7 @@ func Reserve(ctx context.Context, tx pgx.Tx, org uuid.UUID, kind string, subject
 	}
 	if len(ids) > 0 {
 		// A new statement: it sees every reservation committed before the locks were granted.
-		rows, err := tx.Query(ctx, budgetSpend+` WHERE b.org_id = $1 AND b.id = ANY($2) ORDER BY b.id`, org, ids)
+		rows, err := tx.Query(ctx, budgetSpend+` WHERE b.workspace_id = $1 AND b.id = ANY($2) ORDER BY b.id`, workspace, ids)
 		if err != nil {
 			return uuid.Nil, err
 		}
@@ -135,26 +135,26 @@ func Reserve(ctx context.Context, tx pgx.Tx, org uuid.UUID, kind string, subject
 		}
 	}
 	var id uuid.UUID
-	err = tx.QueryRow(ctx, `INSERT INTO ai_reservations (org_id, subject_kind, subject_id, project_id, user_id, agent_id, currency, estimate_minor, estimate_tokens)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, org, kind, subject, scopes.Project, scopes.User, scopes.Agent, est.Currency,
+	err = tx.QueryRow(ctx, `INSERT INTO ai_reservations (workspace_id, subject_kind, subject_id, project_id, user_id, agent_id, currency, estimate_minor, estimate_tokens)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, workspace, kind, subject, scopes.Project, scopes.User, scopes.Agent, est.Currency,
 		est.Minor, est.Tokens).Scan(&id)
 	return id, err
 }
 
-// applicableBudgets selects the budgets ($1 org) that apply to a project ($2), user ($3)
+// applicableBudgets selects the budgets ($1 workspace) that apply to a project ($2), user ($3)
 // and agent ($4).
-const applicableBudgets = `b.org_id = $1 AND (b.scope = 'org' OR (b.scope = 'project' AND b.scope_id = $2)
+const applicableBudgets = `b.workspace_id = $1 AND (b.scope = 'workspace' OR (b.scope = 'project' AND b.scope_id = $2)
 	OR (b.scope = 'user' AND b.scope_id = $3) OR (b.scope = 'agent' AND b.scope_id = $4))`
 
 // Settle records actual usage on an open reservation; nil means unknown (it then keeps
 // counting its estimate), never zero. An actual above the estimate that pushes an
 // applicable budget over a limit is recorded as a breach (breached_at and an audit event).
-func Settle(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID, actualMinor, actualTokens *int64) error {
+func Settle(ctx context.Context, tx pgx.Tx, workspace, reservation uuid.UUID, actualMinor, actualTokens *int64) error {
 	var est Estimate
 	var scopes BudgetScopes
 	err := tx.QueryRow(ctx, `UPDATE ai_reservations SET status = 'settled', actual_minor = $3, actual_tokens = $4, settled_at = now()
-		WHERE org_id = $1 AND id = $2 AND status = 'reserved' RETURNING estimate_minor, estimate_tokens, currency, project_id, user_id, agent_id`,
-		org, reservation, actualMinor, actualTokens).Scan(&est.Minor, &est.Tokens, &est.Currency, &scopes.Project, &scopes.User, &scopes.Agent)
+		WHERE workspace_id = $1 AND id = $2 AND status = 'reserved' RETURNING estimate_minor, estimate_tokens, currency, project_id, user_id, agent_id`,
+		workspace, reservation, actualMinor, actualTokens).Scan(&est.Minor, &est.Tokens, &est.Currency, &scopes.Project, &scopes.User, &scopes.Agent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	} else if err != nil {
@@ -170,7 +170,7 @@ func Settle(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID, actualMi
 	if extraMinor == 0 && extraTokens == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, budgetSpend+` WHERE `+applicableBudgets, org, scopes.Project, scopes.User, scopes.Agent)
+	rows, err := tx.Query(ctx, budgetSpend+` WHERE `+applicableBudgets, workspace, scopes.Project, scopes.User, scopes.Agent)
 	if err != nil {
 		return err
 	}
@@ -189,13 +189,13 @@ func Settle(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID, actualMi
 		if !money && !tokens {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `UPDATE ai_budgets SET breached_at = now() WHERE org_id = $1 AND id = $2`, org, b.Id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE ai_budgets SET breached_at = now() WHERE workspace_id = $1 AND id = $2`, workspace, b.Id); err != nil {
 			return err
 		}
 		details, _ := json.Marshal(map[string]any{"reservation": reservation, "spent_minor": b.SpentMinor, "limit_minor": b.LimitMinor,
 			"spent_tokens": b.SpentTokens, "limit_tokens": b.LimitTokens, "currency": b.Currency})
 		target, resource := b.Id.String(), "budget"
-		if err := sqlcdb.New(tx).InsertAudit(ctx, sqlcdb.InsertAuditParams{OrgID: &org, Action: "budget.breached", TargetType: &resource,
+		if err := sqlcdb.New(tx).InsertAudit(ctx, sqlcdb.InsertAuditParams{WorkspaceID: &workspace, Action: "budget.breached", TargetType: &resource,
 			TargetID: &target, Details: details}); err != nil {
 			return err
 		}
@@ -208,17 +208,17 @@ func Settle(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID, actualMi
 // applicable budgets whose spend is now over a limit, plus, when unknownCost (the latest
 // usage came without a cost), every applicable budget with a money limit: spend it cannot
 // measure counts as a breach. A finished reservation is left alone.
-func growReservation(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID, minor *int64, tokens int64, unknownCost bool) ([]api.Budget, error) {
+func growReservation(ctx context.Context, tx pgx.Tx, workspace, reservation uuid.UUID, minor *int64, tokens int64, unknownCost bool) ([]api.Budget, error) {
 	var scopes BudgetScopes
 	err := tx.QueryRow(ctx, `UPDATE ai_reservations SET estimate_minor = GREATEST(estimate_minor, coalesce($3, 0)), estimate_tokens = GREATEST(estimate_tokens, $4)
-		WHERE org_id = $1 AND id = $2 AND status = 'reserved' RETURNING project_id, user_id, agent_id`, org, reservation, minor, tokens).
+		WHERE workspace_id = $1 AND id = $2 AND status = 'reserved' RETURNING project_id, user_id, agent_id`, workspace, reservation, minor, tokens).
 		Scan(&scopes.Project, &scopes.User, &scopes.Agent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	} else if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, budgetSpend+` WHERE `+applicableBudgets+` ORDER BY b.id`, org, scopes.Project, scopes.User, scopes.Agent)
+	rows, err := tx.Query(ctx, budgetSpend+` WHERE `+applicableBudgets+` ORDER BY b.id`, workspace, scopes.Project, scopes.User, scopes.Agent)
 	if err != nil {
 		return nil, err
 	}
@@ -236,9 +236,9 @@ func growReservation(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID,
 }
 
 // Release frees an open reservation that used nothing.
-func Release(ctx context.Context, tx pgx.Tx, org, reservation uuid.UUID) error {
+func Release(ctx context.Context, tx pgx.Tx, workspace, reservation uuid.UUID) error {
 	tag, err := tx.Exec(ctx, `UPDATE ai_reservations SET status = 'released', settled_at = now()
-		WHERE org_id = $1 AND id = $2 AND status = 'reserved'`, org, reservation)
+		WHERE workspace_id = $1 AND id = $2 AND status = 'reserved'`, workspace, reservation)
 	if err == nil && tag.RowsAffected() == 0 {
 		err = ErrNotFound
 	}
@@ -261,10 +261,10 @@ func validLimits(in api.BudgetLimits) error {
 	return nil
 }
 
-func (s *Service) ListBudgets(ctx context.Context, actor, org uuid.UUID) ([]api.Budget, error) {
+func (s *Service) ListBudgets(ctx context.Context, actor, workspace uuid.UUID) ([]api.Budget, error) {
 	out := []api.Budget{}
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
-		rows, err := q.tx.Query(ctx, budgetSpend+` WHERE b.org_id = $1 ORDER BY b.scope, b.scope_id NULLS FIRST, b.period LIMIT 500`, org)
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
+		rows, err := q.tx.Query(ctx, budgetSpend+` WHERE b.workspace_id = $1 ORDER BY b.scope, b.scope_id NULLS FIRST, b.period LIMIT 500`, workspace)
 		if err != nil {
 			return err
 		}
@@ -274,7 +274,7 @@ func (s *Service) ListBudgets(ctx context.Context, actor, org uuid.UUID) ([]api.
 	return out, err
 }
 
-func (s *Service) CreateBudget(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, in api.BudgetInput) (api.Budget, error) {
+func (s *Service) CreateBudget(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, in api.BudgetInput) (api.Budget, error) {
 	var out api.Budget
 	if err := validLimits(api.BudgetLimits{LimitMinor: in.LimitMinor, LimitTokens: in.LimitTokens, Currency: in.Currency}); err != nil {
 		return out, err
@@ -282,19 +282,19 @@ func (s *Service) CreateBudget(ctx context.Context, actor, org uuid.UUID, meta A
 	if in.Period != api.BudgetInputPeriodMonthly && in.Period != api.BudgetInputPeriodTotal {
 		return out, IssueFieldError{Field: "period", Code: "invalid"}
 	}
-	err := s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
+	err := s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
 		var target string
 		switch in.Scope {
-		case api.BudgetScopeOrg:
+		case api.BudgetScopeWorkspace:
 			if in.ScopeId != nil {
 				return IssueFieldError{Field: "scopeId", Code: "not_allowed"}
 			}
 		case api.BudgetScopeProject:
-			target = `SELECT EXISTS (SELECT 1 FROM projects WHERE org_id = $1 AND id = $2)`
+			target = `SELECT EXISTS (SELECT 1 FROM projects WHERE workspace_id = $1 AND id = $2)`
 		case api.BudgetScopeUser:
-			target = `SELECT EXISTS (SELECT 1 FROM org_memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 AND m.user_id = $2 AND u.kind = 'person')`
+			target = `SELECT EXISTS (SELECT 1 FROM workspace_memberships m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = $1 AND m.user_id = $2 AND u.kind = 'person')`
 		case api.BudgetScopeAgent:
-			target = `SELECT EXISTS (SELECT 1 FROM service_identities WHERE org_id = $1 AND user_id = $2)`
+			target = `SELECT EXISTS (SELECT 1 FROM service_identities WHERE workspace_id = $1 AND user_id = $2)`
 		default:
 			return IssueFieldError{Field: "scope", Code: "invalid"}
 		}
@@ -303,7 +303,7 @@ func (s *Service) CreateBudget(ctx context.Context, actor, org uuid.UUID, meta A
 			if in.ScopeId == nil {
 				return IssueFieldError{Field: "scopeId", Code: "required"}
 			}
-			if err := q.tx.QueryRow(ctx, target, org, *in.ScopeId).Scan(&ok); err != nil {
+			if err := q.tx.QueryRow(ctx, target, workspace, *in.ScopeId).Scan(&ok); err != nil {
 				return err
 			}
 			if !ok {
@@ -311,33 +311,33 @@ func (s *Service) CreateBudget(ctx context.Context, actor, org uuid.UUID, meta A
 			}
 		}
 		var id uuid.UUID
-		err := q.tx.QueryRow(ctx, `INSERT INTO ai_budgets (org_id, scope, scope_id, period, limit_minor, limit_tokens, currency, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`, org, in.Scope, in.ScopeId, in.Period, in.LimitMinor, in.LimitTokens, in.Currency, actor).Scan(&id)
+		err := q.tx.QueryRow(ctx, `INSERT INTO ai_budgets (workspace_id, scope, scope_id, period, limit_minor, limit_tokens, currency, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`, workspace, in.Scope, in.ScopeId, in.Period, in.LimitMinor, in.LimitTokens, in.Currency, actor).Scan(&id)
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == "23505" {
 			return ErrBudgetExists
 		} else if err != nil {
 			return err
 		}
-		if err := gitAudit(ctx, q, actor, meta, org, "budget.created", "budget", id, map[string]any{"scope": in.Scope, "scope_id": in.ScopeId,
+		if err := gitAudit(ctx, q, actor, meta, workspace, "budget.created", "budget", id, map[string]any{"scope": in.Scope, "scope_id": in.ScopeId,
 			"period": in.Period, "limit_minor": in.LimitMinor, "limit_tokens": in.LimitTokens, "currency": in.Currency}); err != nil {
 			return err
 		}
-		out, err = getBudget(ctx, q.tx, org, id)
+		out, err = getBudget(ctx, q.tx, workspace, id)
 		return err
 	})
 	return out, err
 }
 
-func (s *Service) UpdateBudget(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, in api.BudgetLimits) (api.Budget, error) {
+func (s *Service) UpdateBudget(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, in api.BudgetLimits) (api.Budget, error) {
 	var out api.Budget
 	if err := validLimits(in); err != nil {
 		return out, err
 	}
-	err := s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
+	err := s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
 		var version int64
 		var currency string
-		if err := q.tx.QueryRow(ctx, `SELECT version, currency FROM ai_budgets WHERE org_id = $1 AND id = $2 FOR UPDATE`, org, id).Scan(&version, &currency); errors.Is(err, pgx.ErrNoRows) {
+		if err := q.tx.QueryRow(ctx, `SELECT version, currency FROM ai_budgets WHERE workspace_id = $1 AND id = $2 FOR UPDATE`, workspace, id).Scan(&version, &currency); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
@@ -349,24 +349,24 @@ func (s *Service) UpdateBudget(ctx context.Context, actor, org, id uuid.UUID, me
 			return IssueFieldError{Field: "currency", Code: "immutable"} // past spend is in the original currency
 		}
 		if _, err := q.tx.Exec(ctx, `UPDATE ai_budgets SET limit_minor = $3, limit_tokens = $4, updated_at = now(), version = version + 1
-			WHERE org_id = $1 AND id = $2`, org, id, in.LimitMinor, in.LimitTokens); err != nil {
+			WHERE workspace_id = $1 AND id = $2`, workspace, id, in.LimitMinor, in.LimitTokens); err != nil {
 			return err
 		}
-		if err := gitAudit(ctx, q, actor, meta, org, "budget.updated", "budget", id,
+		if err := gitAudit(ctx, q, actor, meta, workspace, "budget.updated", "budget", id,
 			map[string]any{"limit_minor": in.LimitMinor, "limit_tokens": in.LimitTokens}); err != nil {
 			return err
 		}
 		var err error
-		out, err = getBudget(ctx, q.tx, org, id)
+		out, err = getBudget(ctx, q.tx, workspace, id)
 		return err
 	})
 	return out, err
 }
 
-func (s *Service) DeleteBudget(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string) error {
-	return s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
+func (s *Service) DeleteBudget(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string) error {
+	return s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
 		var version int64
-		if err := q.tx.QueryRow(ctx, `SELECT version FROM ai_budgets WHERE org_id = $1 AND id = $2 FOR UPDATE`, org, id).Scan(&version); errors.Is(err, pgx.ErrNoRows) {
+		if err := q.tx.QueryRow(ctx, `SELECT version FROM ai_budgets WHERE workspace_id = $1 AND id = $2 FOR UPDATE`, workspace, id).Scan(&version); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
@@ -374,9 +374,9 @@ func (s *Service) DeleteBudget(ctx context.Context, actor, org, id uuid.UUID, me
 		if err := checkVersion(tag, version); err != nil {
 			return err
 		}
-		if _, err := q.tx.Exec(ctx, `DELETE FROM ai_budgets WHERE org_id = $1 AND id = $2`, org, id); err != nil {
+		if _, err := q.tx.Exec(ctx, `DELETE FROM ai_budgets WHERE workspace_id = $1 AND id = $2`, workspace, id); err != nil {
 			return err
 		}
-		return gitAudit(ctx, q, actor, meta, org, "budget.deleted", "budget", id, nil)
+		return gitAudit(ctx, q, actor, meta, workspace, "budget.deleted", "budget", id, nil)
 	})
 }

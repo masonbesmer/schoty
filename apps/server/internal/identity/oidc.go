@@ -370,8 +370,8 @@ func (s *Service) oidcAccount(ctx context.Context, tx pgx.Tx, q *sqlcdb.Queries,
 			if err := s.tenant.Bootstrap(ctx, tx, u.ID, tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID}); err != nil {
 				return sqlcdb.User{}, err
 			}
-			// Bootstrap scoped the transaction to the new organization; the sign-in that follows writes instance rows.
-			if _, err := tx.Exec(ctx, `SELECT set_config('schoty.org_id', '', true)`); err != nil {
+			// Bootstrap scoped the transaction to the new workspace; the sign-in that follows writes instance rows.
+			if _, err := tx.Exec(ctx, `SELECT set_config('schoty.workspace_id', '', true)`); err != nil {
 				return sqlcdb.User{}, err
 			}
 		}

@@ -300,7 +300,7 @@ func (m *Manifest) validate() error {
 		return invalid("version", "invalid")
 	case !display(m.Description, 0, 1000):
 		return invalid("description", "too_long")
-	case m.APIVersion != 1:
+	case m.APIVersion != 2:
 		return invalid("apiVersion", "unsupported")
 	case len(m.Scopes) == 0 || !subset(m.Scopes, Scopes):
 		return invalid("scopes", "unknown_or_duplicate")
@@ -330,7 +330,7 @@ func (m *Manifest) validate() error {
 		// Placeholders only in the path and query: the template's own origin must be the
 		// endpoint's.
 		linkAuthority, linkRest, ok := origin(l.URL)
-		filled := strings.NewReplacer("{org}", "org", "{project}", "project", "{issue}", "issue").Replace(linkRest)
+		filled := strings.NewReplacer("{workspace}", "workspace", "{project}", "project", "{issue}", "issue").Replace(linkRest)
 		if _, err := httpsURL("https://" + linkAuthority + filled); !ok || err != nil || strings.ContainsAny(filled, "{}#") {
 			return invalid(field+".url", "https_url_required")
 		}
@@ -427,8 +427,8 @@ func ValidateConfig(c ConfigSchema, values map[string]any) error {
 }
 
 // LinkURL fills a link template with ids only.
-func LinkURL(template string, org, project, issue uuid.UUID) string {
-	return strings.NewReplacer("{org}", org.String(), "{project}", project.String(), "{issue}", issue.String()).Replace(template)
+func LinkURL(template string, workspace, project, issue uuid.UUID) string {
+	return strings.NewReplacer("{workspace}", workspace.String(), "{project}", project.String(), "{issue}", issue.String()).Replace(template)
 }
 
 // PrivateHostRefused reports whether an endpoint's host is an IP literal outside public
@@ -469,7 +469,7 @@ type Payload struct {
 	ID         uuid.UUID  `json:"id"`
 	Type       string     `json:"type"`
 	OccurredAt time.Time  `json:"occurredAt"`
-	Org        uuid.UUID  `json:"org"`
+	Workspace  uuid.UUID  `json:"workspace"`
 	Project    *uuid.UUID `json:"project"`
 	Issue      *uuid.UUID `json:"issue"`
 	Comment    *uuid.UUID `json:"comment"`
@@ -477,8 +477,8 @@ type Payload struct {
 
 // DeliveryArgs is one webhook delivery job: a plugin_deliveries row.
 type DeliveryArgs struct {
-	Org      uuid.UUID `json:"org"`
-	Delivery uuid.UUID `json:"delivery"`
+	Workspace uuid.UUID `json:"workspace"`
+	Delivery  uuid.UUID `json:"delivery"`
 }
 
 const (

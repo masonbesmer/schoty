@@ -56,7 +56,7 @@ type GitConfig struct {
 	MasterKey []byte
 	HTTP      *http.Client
 	// WebhookHTTP sends automation webhooks. It must not use the Git private-host
-	// allowlist, which only organization admins can direct requests to; nil means a
+	// allowlist, which only workspace admins can direct requests to; nil means a
 	// client that refuses every non-public address.
 	WebhookHTTP *http.Client
 }
@@ -64,7 +64,7 @@ type GitConfig struct {
 type gitState struct {
 	GitConfig
 	apps    sync.Map           // connection id + version -> *github.AppInstallation (token cache)
-	refresh *ratelimit.Limiter // manual refreshes per user: each spends the org's GitHub quota
+	refresh *ratelimit.Limiter // manual refreshes per user: each spends the workspace's GitHub quota
 }
 
 // EnableGit turns on the Git integration.
@@ -121,13 +121,15 @@ func openSecret(key, sealed []byte, aad string, missing error) ([]byte, error) {
 	return gcm.Open(nil, sealed[:gcm.NonceSize()], sealed[gcm.NonceSize():], []byte(aad))
 }
 
-func credentialAAD(org, id uuid.UUID) string {
-	return "git-credential:" + org.String() + ":" + id.String()
+func credentialAAD(workspace, id uuid.UUID) string {
+	return "git-credential:" + workspace.String() + ":" + id.String()
 }
-func webhookAAD(org, id uuid.UUID) string { return "git-webhook:" + org.String() + ":" + id.String() }
+func webhookAAD(workspace, id uuid.UUID) string {
+	return "git-webhook:" + workspace.String() + ":" + id.String()
+}
 
 type gitConnection struct {
-	OrgID, ID                 uuid.UUID
+	WorkspaceID, ID           uuid.UUID
 	Name, Provider, Kind      string
 	BaseURL                   string
 	Credential, WebhookSecret []byte
@@ -141,12 +143,12 @@ type gitConnection struct {
 	Version                   int64
 }
 
-const connectionColumns = `org_id, id, name, kind, base_url, credential, webhook_secret, app_id, installation_id,
+const connectionColumns = `workspace_id, id, name, kind, base_url, credential, webhook_secret, app_id, installation_id,
 	poll_interval_seconds, paused, last_ok_at, last_error, created_at, version, provider, branch_creation, branch_template`
 
 func scanConnection(row pgx.Row) (gitConnection, error) {
 	var c gitConnection
-	err := row.Scan(&c.OrgID, &c.ID, &c.Name, &c.Kind, &c.BaseURL, &c.Credential, &c.WebhookSecret, &c.AppID, &c.InstallationID,
+	err := row.Scan(&c.WorkspaceID, &c.ID, &c.Name, &c.Kind, &c.BaseURL, &c.Credential, &c.WebhookSecret, &c.AppID, &c.InstallationID,
 		&c.PollInterval, &c.Paused, &c.LastOkAt, &c.LastError, &c.CreatedAt, &c.Version, &c.Provider, &c.BranchCreation, &c.BranchTemplate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrNotFound
@@ -157,7 +159,7 @@ func scanConnection(row pgx.Row) (gitConnection, error) {
 func (c gitConnection) value() api.GitConnection {
 	return api.GitConnection{Id: c.ID, Name: c.Name, Provider: api.GitProvider(c.Provider), Kind: api.GitConnectionKind(c.Kind), BaseUrl: c.BaseURL, AppId: c.AppID,
 		InstallationId: c.InstallationID, PollIntervalSeconds: c.PollInterval, Paused: c.Paused, BranchCreation: c.BranchCreation, BranchTemplate: c.BranchTemplate, LastOkAt: c.LastOkAt, LastError: c.LastError,
-		WebhookPath: fmt.Sprintf("/api/v1/orgs/%s/git/connections/%s/webhook", c.OrgID, c.ID), CreatedAt: c.CreatedAt, Version: c.Version}
+		WebhookPath: fmt.Sprintf("/api/v2/workspaces/%s/git/connections/%s/webhook", c.WorkspaceID, c.ID), CreatedAt: c.CreatedAt, Version: c.Version}
 }
 
 // webHost is where the connection's repositories live in a browser: github.com for the
@@ -186,7 +188,7 @@ func (g *gitState) client(c gitConnection) (git.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	secret, err := g.open(c.Credential, credentialAAD(c.OrgID, c.ID))
+	secret, err := g.open(c.Credential, credentialAAD(c.WorkspaceID, c.ID))
 	if err != nil {
 		return nil, err
 	}
@@ -244,14 +246,14 @@ func checkCredential(ctx context.Context, gc git.Provider) error {
 }
 
 // CreateGitConnection stores a checked connection and returns the one-time webhook secret.
-func (s *Service) CreateGitConnection(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, in api.GitConnectionCreate) (api.GitConnection, string, error) {
+func (s *Service) CreateGitConnection(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, in api.GitConnectionCreate) (api.GitConnection, string, error) {
 	if s.git == nil {
 		return api.GitConnection{}, "", ErrGitUnavailable
 	}
-	if err := s.inManagedOrganization(ctx, actor, org, false, func(*tenantTx, Organization) error { return nil }); err != nil {
+	if err := s.inManagedWorkspace(ctx, actor, workspace, false, func(*tenantTx, Workspace) error { return nil }); err != nil {
 		return api.GitConnection{}, "", err
 	}
-	c := gitConnection{OrgID: org, ID: uuid.Must(uuid.NewV7()), Name: strings.TrimSpace(in.Name), Provider: "github", Kind: string(in.Kind), BaseURL: github.DefaultAPI, PollInterval: 300}
+	c := gitConnection{WorkspaceID: workspace, ID: uuid.Must(uuid.NewV7()), Name: strings.TrimSpace(in.Name), Provider: "github", Kind: string(in.Kind), BaseURL: github.DefaultAPI, PollInterval: 300}
 	if in.Provider != nil && *in.Provider == api.Gitlab {
 		c.Provider, c.BaseURL = "gitlab", gitlab.DefaultAPI
 	} else if in.Provider != nil && *in.Provider != api.Github {
@@ -281,13 +283,13 @@ func (s *Service) CreateGitConnection(ctx context.Context, actor, org uuid.UUID,
 		return api.GitConnection{}, "", ErrGitInvalid
 	}
 	var err error
-	if c.Credential, err = s.git.seal(secret, credentialAAD(org, c.ID)); err != nil {
+	if c.Credential, err = s.git.seal(secret, credentialAAD(workspace, c.ID)); err != nil {
 		return api.GitConnection{}, "", err
 	}
 	hookRaw := make([]byte, 32)
 	_, _ = rand.Read(hookRaw)
 	hook := hex.EncodeToString(hookRaw)
-	if c.WebhookSecret, err = s.git.seal([]byte(hook), webhookAAD(org, c.ID)); err != nil {
+	if c.WebhookSecret, err = s.git.seal([]byte(hook), webhookAAD(workspace, c.ID)); err != nil {
 		return api.GitConnection{}, "", err
 	}
 	gc, err := s.git.client(c)
@@ -299,35 +301,35 @@ func (s *Service) CreateGitConnection(ctx context.Context, actor, org uuid.UUID,
 	}
 	now := time.Now()
 	c.LastOkAt = &now
-	err = s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
-		row := q.tx.QueryRow(ctx, `INSERT INTO git_connections (org_id, id, name, kind, base_url, credential, webhook_secret, app_id,
+	err = s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
+		row := q.tx.QueryRow(ctx, `INSERT INTO git_connections (workspace_id, id, name, kind, base_url, credential, webhook_secret, app_id,
 			installation_id, poll_interval_seconds, last_ok_at, created_by, provider) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING `+connectionColumns,
-			org, c.ID, c.Name, c.Kind, c.BaseURL, c.Credential, c.WebhookSecret, c.AppID, c.InstallationID, c.PollInterval, now, actor, c.Provider)
+			workspace, c.ID, c.Name, c.Kind, c.BaseURL, c.Credential, c.WebhookSecret, c.AppID, c.InstallationID, c.PollInterval, now, actor, c.Provider)
 		var err error
 		if c, err = scanConnection(row); err != nil {
 			return err
 		}
-		return gitAudit(ctx, q, actor, meta, org, "git_connection.created", "git_connection", c.ID, map[string]any{"provider": c.Provider, "kind": c.Kind, "base_url": c.BaseURL})
+		return gitAudit(ctx, q, actor, meta, workspace, "git_connection.created", "git_connection", c.ID, map[string]any{"provider": c.Provider, "kind": c.Kind, "base_url": c.BaseURL})
 	})
 	return c.value(), hook, err
 }
 
-func gitAudit(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org uuid.UUID, action, resource string, id uuid.UUID, details map[string]any) error {
+func gitAudit(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace uuid.UUID, action, resource string, id uuid.UUID, details map[string]any) error {
 	raw := []byte("{}")
 	if details != nil {
 		raw, _ = json.Marshal(details)
 	}
 	target := id.String()
-	row := sqlcdb.InsertAuditParams{ActorUserID: &actor, OrgID: &org, Action: action, TargetType: &resource, TargetID: &target, Details: raw}
+	row := sqlcdb.InsertAuditParams{ActorUserID: &actor, WorkspaceID: &workspace, Action: action, TargetType: &resource, TargetID: &target, Details: raw}
 	meta.apply(&row)
 	return q.InsertAudit(ctx, row)
 }
 
-// ListGitConnections returns the organization's connections to its owners and admins.
-func (s *Service) ListGitConnections(ctx context.Context, actor, org uuid.UUID) ([]api.GitConnection, error) {
+// ListGitConnections returns the workspace's connections to its owners and admins.
+func (s *Service) ListGitConnections(ctx context.Context, actor, workspace uuid.UUID) ([]api.GitConnection, error) {
 	var out []api.GitConnection
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
-		rows, err := q.tx.Query(ctx, `SELECT `+connectionColumns+` FROM git_connections WHERE org_id = $1 ORDER BY created_at`, org)
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
+		rows, err := q.tx.Query(ctx, `SELECT `+connectionColumns+` FROM git_connections WHERE workspace_id = $1 ORDER BY created_at`, workspace)
 		if err != nil {
 			return err
 		}
@@ -345,14 +347,14 @@ func (s *Service) ListGitConnections(ctx context.Context, actor, org uuid.UUID) 
 }
 
 // UpdateGitConnection changes settings or replaces the credential (checked first).
-func (s *Service) UpdateGitConnection(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, in api.GitConnectionUpdate) (api.GitConnection, error) {
+func (s *Service) UpdateGitConnection(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, in api.GitConnectionUpdate) (api.GitConnection, error) {
 	if s.git == nil {
 		return api.GitConnection{}, ErrGitUnavailable
 	}
 	var current gitConnection
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
 		var err error
-		current, err = scanConnection(q.tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM git_connections WHERE org_id = $1 AND id = $2`, org, id))
+		current, err = scanConnection(q.tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM git_connections WHERE workspace_id = $1 AND id = $2`, workspace, id))
 		return err
 	})
 	if err != nil {
@@ -372,7 +374,7 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, org, id uuid.U
 		default:
 			return api.GitConnection{}, ErrGitInvalid
 		}
-		if sealed, err = s.git.seal(secret, credentialAAD(org, id)); err != nil {
+		if sealed, err = s.git.seal(secret, credentialAAD(workspace, id)); err != nil {
 			return api.GitConnection{}, err
 		}
 		probe := current
@@ -391,7 +393,7 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, org, id uuid.U
 		return api.GitConnection{}, ErrGitInvalid
 	}
 	var out gitConnection
-	err = s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
+	err = s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
 		var name *string
 		if in.Name != nil {
 			n := strings.TrimSpace(*in.Name)
@@ -401,34 +403,34 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, org, id uuid.U
 			poll_interval_seconds = COALESCE($5, poll_interval_seconds), credential = COALESCE($6, credential),
 			last_error = CASE WHEN $6::bytea IS NULL THEN last_error END, branch_creation = COALESCE($7, branch_creation),
 			branch_template = COALESCE($8, branch_template), version = version + 1
-			WHERE org_id = $1 AND id = $2 RETURNING `+connectionColumns, org, id, name, in.Paused, in.PollIntervalSeconds, sealed, in.BranchCreation, in.BranchTemplate)
+			WHERE workspace_id = $1 AND id = $2 RETURNING `+connectionColumns, workspace, id, name, in.Paused, in.PollIntervalSeconds, sealed, in.BranchCreation, in.BranchTemplate)
 		var err error
 		if out, err = scanConnection(row); err != nil {
 			return err
 		}
 		if in.Paused != nil && !*in.Paused {
 			// Resuming polls every repository on the next tick.
-			if _, err := q.tx.Exec(ctx, `UPDATE git_repositories SET next_poll_at = now() WHERE org_id = $1 AND connection_id = $2`, org, id); err != nil {
+			if _, err := q.tx.Exec(ctx, `UPDATE git_repositories SET next_poll_at = now() WHERE workspace_id = $1 AND connection_id = $2`, workspace, id); err != nil {
 				return err
 			}
 		}
-		return gitAudit(ctx, q, actor, meta, org, "git_connection.updated", "git_connection", id,
+		return gitAudit(ctx, q, actor, meta, workspace, "git_connection.updated", "git_connection", id,
 			map[string]any{"credential_replaced": sealed != nil, "paused": in.Paused, "branch_creation": in.BranchCreation, "branch_template": in.BranchTemplate})
 	})
 	return out.value(), err
 }
 
 // DeleteGitConnection removes the connection and everything derived from it.
-func (s *Service) DeleteGitConnection(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta) error {
-	return s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
-		tag, err := q.tx.Exec(ctx, `DELETE FROM git_connections WHERE org_id = $1 AND id = $2`, org, id)
+func (s *Service) DeleteGitConnection(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta) error {
+	return s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
+		tag, err := q.tx.Exec(ctx, `DELETE FROM git_connections WHERE workspace_id = $1 AND id = $2`, workspace, id)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			return ErrNotFound
 		}
-		return gitAudit(ctx, q, actor, meta, org, "git_connection.deleted", "git_connection", id, nil)
+		return gitAudit(ctx, q, actor, meta, workspace, "git_connection.deleted", "git_connection", id, nil)
 	})
 }
 
@@ -444,14 +446,14 @@ func scanRepository(row pgx.Row) (api.GitRepository, error) {
 }
 
 // AddGitRepository resolves the repository path with the host and stores its stable id.
-func (s *Service) AddGitRepository(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, in api.GitRepositoryCreate) (api.GitRepository, error) {
+func (s *Service) AddGitRepository(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, in api.GitRepositoryCreate) (api.GitRepository, error) {
 	if s.git == nil {
 		return api.GitRepository{}, ErrGitUnavailable
 	}
 	var c gitConnection
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
 		var err error
-		c, err = scanConnection(q.tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM git_connections WHERE org_id = $1 AND id = $2`, org, in.ConnectionId))
+		c, err = scanConnection(q.tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM git_connections WHERE workspace_id = $1 AND id = $2`, workspace, in.ConnectionId))
 		return err
 	})
 	if err != nil {
@@ -469,25 +471,25 @@ func (s *Service) AddGitRepository(ctx context.Context, actor, org uuid.UUID, me
 		return api.GitRepository{}, ErrGitRemote
 	}
 	var out api.GitRepository
-	err = s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
-		row := q.tx.QueryRow(ctx, `INSERT INTO git_repositories (org_id, connection_id, provider_repo_id, full_name, html_url, commits_since)
+	err = s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
+		row := q.tx.QueryRow(ctx, `INSERT INTO git_repositories (workspace_id, connection_id, provider_repo_id, full_name, html_url, commits_since)
 			VALUES ($1, $2, $3, $4, $5, now() - interval '7 days') ON CONFLICT DO NOTHING RETURNING `+repositoryColumns,
-			org, c.ID, remote.ID, remote.FullName, remote.HTMLURL)
+			workspace, c.ID, remote.ID, remote.FullName, remote.HTMLURL)
 		var err error
 		if out, err = scanRepository(row); errors.Is(err, ErrNotFound) {
 			return ErrGitExists
 		} else if err != nil {
 			return err
 		}
-		return gitAudit(ctx, q, actor, meta, org, "git_repository.added", "git_repository", out.Id, map[string]any{"full_name": remote.FullName})
+		return gitAudit(ctx, q, actor, meta, workspace, "git_repository.added", "git_repository", out.Id, map[string]any{"full_name": remote.FullName})
 	})
 	return out, err
 }
 
-func (s *Service) ListGitRepositories(ctx context.Context, actor, org uuid.UUID) ([]api.GitRepository, error) {
+func (s *Service) ListGitRepositories(ctx context.Context, actor, workspace uuid.UUID) ([]api.GitRepository, error) {
 	var out []api.GitRepository
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
-		rows, err := q.tx.Query(ctx, `SELECT `+repositoryColumns+` FROM git_repositories WHERE org_id = $1 ORDER BY full_name, id`, org)
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
+		rows, err := q.tx.Query(ctx, `SELECT `+repositoryColumns+` FROM git_repositories WHERE workspace_id = $1 ORDER BY full_name, id`, workspace)
 		if err != nil {
 			return err
 		}
@@ -504,36 +506,36 @@ func (s *Service) ListGitRepositories(ctx context.Context, actor, org uuid.UUID)
 	return out, err
 }
 
-func (s *Service) RemoveGitRepository(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta) error {
-	return s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
-		issues, err := linkedIssues(ctx, q, org, `repository_id = $2`, id)
+func (s *Service) RemoveGitRepository(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta) error {
+	return s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
+		issues, err := linkedIssues(ctx, q, workspace, `repository_id = $2`, id)
 		if err != nil {
 			return err
 		}
-		tag, err := q.tx.Exec(ctx, `DELETE FROM git_repositories WHERE org_id = $1 AND id = $2`, org, id)
+		tag, err := q.tx.Exec(ctx, `DELETE FROM git_repositories WHERE workspace_id = $1 AND id = $2`, workspace, id)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			return ErrNotFound
 		}
-		if err := linksChanged(ctx, q, org, issues...); err != nil {
+		if err := linksChanged(ctx, q, workspace, issues...); err != nil {
 			return err
 		}
-		return gitAudit(ctx, q, actor, meta, org, "git_repository.removed", "git_repository", id, nil)
+		return gitAudit(ctx, q, actor, meta, workspace, "git_repository.removed", "git_repository", id, nil)
 	})
 }
 
 // ListProjectRepositories returns repositories mapped to a readable project.
-func (s *Service) ListProjectRepositories(ctx context.Context, actor, org, project uuid.UUID) ([]api.ProjectRepository, error) {
+func (s *Service) ListProjectRepositories(ctx context.Context, actor, workspace, project uuid.UUID) ([]api.ProjectRepository, error) {
 	var out []api.ProjectRepository
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		if _, err := getProject(ctx, q, actor, org, project, current.policy()); err != nil {
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		if _, err := getProject(ctx, q, actor, workspace, project, current.policy()); err != nil {
 			return err
 		}
 		rows, err := q.tx.Query(ctx, `SELECT r.id, r.full_name, r.html_url FROM project_repositories m
-			JOIN git_repositories r ON (r.org_id, r.id) = (m.org_id, m.repository_id)
-			WHERE m.org_id = $1 AND m.project_id = $2 ORDER BY r.full_name`, org, project)
+			JOIN git_repositories r ON (r.workspace_id, r.id) = (m.workspace_id, m.repository_id)
+			WHERE m.workspace_id = $1 AND m.project_id = $2 ORDER BY r.full_name`, workspace, project)
 		if err != nil {
 			return err
 		}
@@ -546,14 +548,14 @@ func (s *Service) ListProjectRepositories(ctx context.Context, actor, org, proje
 	return out, err
 }
 
-// SetProjectRepository maps (or unmaps) a repository for a project; org owners and admins.
-func (s *Service) SetProjectRepository(ctx context.Context, actor, org, project, repository uuid.UUID, meta AuditMeta, mapped bool) error {
-	return s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, current Organization) error {
-		if _, err := getProject(ctx, q, actor, org, project, current.policy()); err != nil {
+// SetProjectRepository maps (or unmaps) a repository for a project; workspace owners and admins.
+func (s *Service) SetProjectRepository(ctx context.Context, actor, workspace, project, repository uuid.UUID, meta AuditMeta, mapped bool) error {
+	return s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, current Workspace) error {
+		if _, err := getProject(ctx, q, actor, workspace, project, current.policy()); err != nil {
 			return err
 		}
 		var exists bool
-		if err := q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM git_repositories WHERE org_id = $1 AND id = $2)`, org, repository).Scan(&exists); err != nil {
+		if err := q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM git_repositories WHERE workspace_id = $1 AND id = $2)`, workspace, repository).Scan(&exists); err != nil {
 			return err
 		}
 		if !exists {
@@ -561,37 +563,37 @@ func (s *Service) SetProjectRepository(ctx context.Context, actor, org, project,
 		}
 		action := "git_repository.mapped"
 		if mapped {
-			if _, err := q.tx.Exec(ctx, `INSERT INTO project_repositories (org_id, project_id, repository_id) VALUES ($1, $2, $3)
-				ON CONFLICT DO NOTHING`, org, project, repository); err != nil {
+			if _, err := q.tx.Exec(ctx, `INSERT INTO project_repositories (workspace_id, project_id, repository_id) VALUES ($1, $2, $3)
+				ON CONFLICT DO NOTHING`, workspace, project, repository); err != nil {
 				return err
 			}
 			// Poll soon so existing pull requests with keys link.
-			if _, err := q.tx.Exec(ctx, `UPDATE git_repositories SET next_poll_at = now(), pulls_etag = NULL WHERE org_id = $1 AND id = $2`, org, repository); err != nil {
+			if _, err := q.tx.Exec(ctx, `UPDATE git_repositories SET next_poll_at = now(), pulls_etag = NULL WHERE workspace_id = $1 AND id = $2`, workspace, repository); err != nil {
 				return err
 			}
 		} else {
 			action = "git_repository.unmapped"
-			issues, err := linkedIssues(ctx, q, org, `repository_id = $2 AND issue_id IN (SELECT id FROM issues WHERE org_id = $1 AND project_id = $3)`, repository, project)
+			issues, err := linkedIssues(ctx, q, workspace, `repository_id = $2 AND issue_id IN (SELECT id FROM issues WHERE workspace_id = $1 AND project_id = $3)`, repository, project)
 			if err != nil {
 				return err
 			}
-			if _, err := q.tx.Exec(ctx, `DELETE FROM git_links WHERE org_id = $1 AND repository_id = $2
-				AND issue_id IN (SELECT id FROM issues WHERE org_id = $1 AND project_id = $3)`, org, repository, project); err != nil {
+			if _, err := q.tx.Exec(ctx, `DELETE FROM git_links WHERE workspace_id = $1 AND repository_id = $2
+				AND issue_id IN (SELECT id FROM issues WHERE workspace_id = $1 AND project_id = $3)`, workspace, repository, project); err != nil {
 				return err
 			}
-			if _, err := q.tx.Exec(ctx, `DELETE FROM project_repositories WHERE org_id = $1 AND project_id = $2 AND repository_id = $3`, org, project, repository); err != nil {
+			if _, err := q.tx.Exec(ctx, `DELETE FROM project_repositories WHERE workspace_id = $1 AND project_id = $2 AND repository_id = $3`, workspace, project, repository); err != nil {
 				return err
 			}
-			if err := linksChanged(ctx, q, org, issues...); err != nil {
+			if err := linksChanged(ctx, q, workspace, issues...); err != nil {
 				return err
 			}
 		}
-		return gitAudit(ctx, q, actor, meta, org, action, "project", project, map[string]any{"repository_id": repository})
+		return gitAudit(ctx, q, actor, meta, workspace, action, "project", project, map[string]any{"repository_id": repository})
 	})
 }
 
-func linkedIssues(ctx context.Context, q *tenantTx, org uuid.UUID, where string, args ...any) ([]uuid.UUID, error) {
-	rows, err := q.tx.Query(ctx, `SELECT DISTINCT issue_id FROM git_links WHERE org_id = $1 AND `+where, append([]any{org}, args...)...)
+func linkedIssues(ctx context.Context, q *tenantTx, workspace uuid.UUID, where string, args ...any) ([]uuid.UUID, error) {
+	rows, err := q.tx.Query(ctx, `SELECT DISTINCT issue_id FROM git_links WHERE workspace_id = $1 AND `+where, append([]any{workspace}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -600,9 +602,9 @@ func linkedIssues(ctx context.Context, q *tenantTx, org uuid.UUID, where string,
 
 // linksChanged tells subscribed clients that an issue's links changed. Delivery is
 // authorized like other issue events.
-func linksChanged(ctx context.Context, q *tenantTx, org uuid.UUID, issues ...uuid.UUID) error {
+func linksChanged(ctx context.Context, q *tenantTx, workspace uuid.UUID, issues ...uuid.UUID) error {
 	for _, id := range issues {
-		if err := q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{OrgID: org, Type: "issue.git_links_changed", ResourceType: "issue", ResourceID: id}); err != nil {
+		if err := q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{WorkspaceID: workspace, Type: "issue.git_links_changed", ResourceType: "issue", ResourceID: id}); err != nil {
 			return err
 		}
 	}
@@ -631,10 +633,10 @@ func scanLinks(rows pgx.Rows) ([]api.GitLink, error) {
 	})
 }
 
-func issueLinks(ctx context.Context, q *tenantTx, org, issue uuid.UUID) ([]api.GitLink, error) {
-	rows, err := q.tx.Query(ctx, `SELECT `+linkColumns+` FROM git_links l JOIN git_repositories r ON (r.org_id, r.id) = (l.org_id, l.repository_id)
-		JOIN git_connections c ON (c.org_id, c.id) = (r.org_id, r.connection_id)
-		WHERE l.org_id = $1 AND l.issue_id = $2 ORDER BY l.kind DESC, l.created_at`, org, issue)
+func issueLinks(ctx context.Context, q *tenantTx, workspace, issue uuid.UUID) ([]api.GitLink, error) {
+	rows, err := q.tx.Query(ctx, `SELECT `+linkColumns+` FROM git_links l JOIN git_repositories r ON (r.workspace_id, r.id) = (l.workspace_id, l.repository_id)
+		JOIN git_connections c ON (c.workspace_id, c.id) = (r.workspace_id, r.connection_id)
+		WHERE l.workspace_id = $1 AND l.issue_id = $2 ORDER BY l.kind DESC, l.created_at`, workspace, issue)
 	if err != nil {
 		return nil, err
 	}
@@ -645,38 +647,38 @@ func issueLinks(ctx context.Context, q *tenantTx, org, issue uuid.UUID) ([]api.G
 	if links == nil {
 		links = []api.GitLink{}
 	}
-	return links, linkChecks(ctx, q, org, links)
+	return links, linkChecks(ctx, q, workspace, links)
 }
 
 // ListIssueGitLinks returns links of a readable issue.
-func (s *Service) ListIssueGitLinks(ctx context.Context, actor, org, issue uuid.UUID) ([]api.GitLink, error) {
+func (s *Service) ListIssueGitLinks(ctx context.Context, actor, workspace, issue uuid.UUID) ([]api.GitLink, error) {
 	var out []api.GitLink
-	err := s.inCollaboration(ctx, actor, org, issue, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
+	err := s.inCollaboration(ctx, actor, workspace, issue, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
 		var err error
-		out, err = issueLinks(ctx, m.q, org, issue)
+		out, err = issueLinks(ctx, m.q, workspace, issue)
 		return err
 	})
 	return out, err
 }
 
 // connectionForRepository loads a mapped repository and its connection for an issue's project.
-func connectionForRepository(ctx context.Context, q *tenantTx, org, repository, project uuid.UUID) (gitConnection, int64, error) {
+func connectionForRepository(ctx context.Context, q *tenantTx, workspace, repository, project uuid.UUID) (gitConnection, int64, error) {
 	var providerID int64
 	var connID uuid.UUID
 	err := q.tx.QueryRow(ctx, `SELECT r.provider_repo_id, r.connection_id FROM git_repositories r
-		JOIN project_repositories m ON (m.org_id, m.repository_id) = (r.org_id, r.id)
-		WHERE r.org_id = $1 AND r.id = $2 AND m.project_id = $3`, org, repository, project).Scan(&providerID, &connID)
+		JOIN project_repositories m ON (m.workspace_id, m.repository_id) = (r.workspace_id, r.id)
+		WHERE r.workspace_id = $1 AND r.id = $2 AND m.project_id = $3`, workspace, repository, project).Scan(&providerID, &connID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return gitConnection{}, 0, ErrGitUnmapped
 	} else if err != nil {
 		return gitConnection{}, 0, err
 	}
-	c, err := scanConnection(q.tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM git_connections WHERE org_id = $1 AND id = $2`, org, connID))
+	c, err := scanConnection(q.tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM git_connections WHERE workspace_id = $1 AND id = $2`, workspace, connID))
 	return c, providerID, err
 }
 
 // CreateIssueGitLink links a pull request or commit explicitly after fetching it.
-func (s *Service) CreateIssueGitLink(ctx context.Context, actor, org, issue uuid.UUID, meta AuditMeta, in api.GitLinkCreate) (api.GitLink, error) {
+func (s *Service) CreateIssueGitLink(ctx context.Context, actor, workspace, issue uuid.UUID, meta AuditMeta, in api.GitLinkCreate) (api.GitLink, error) {
 	if s.git == nil {
 		return api.GitLink{}, ErrGitUnavailable
 	}
@@ -685,12 +687,12 @@ func (s *Service) CreateIssueGitLink(ctx context.Context, actor, org, issue uuid
 	}
 	var conn gitConnection
 	var providerID int64
-	err := s.inCollaboration(ctx, actor, org, issue, false, func(m issueMutation, _ sqlcdb.Issue, project Project) error {
+	err := s.inCollaboration(ctx, actor, workspace, issue, false, func(m issueMutation, _ sqlcdb.Issue, project Project) error {
 		if !project.Policy.CanMutateIssues() {
 			return ErrForbidden
 		}
 		var err error
-		conn, providerID, err = connectionForRepository(ctx, m.q, org, in.RepositoryId, project.ID)
+		conn, providerID, err = connectionForRepository(ctx, m.q, workspace, in.RepositoryId, project.ID)
 		return err
 	})
 	if err != nil {
@@ -720,27 +722,27 @@ func (s *Service) CreateIssueGitLink(ctx context.Context, actor, org, issue uuid
 	}
 	remote.CIStatus = git.CombineChecks(remote.Checks)
 	var out api.GitLink
-	err = s.inCollaboration(ctx, actor, org, issue, true, func(m issueMutation, _ sqlcdb.Issue, project Project) error {
+	err = s.inCollaboration(ctx, actor, workspace, issue, true, func(m issueMutation, _ sqlcdb.Issue, project Project) error {
 		if !project.Policy.CanMutateIssues() {
 			return ErrForbidden
 		}
-		if _, _, err := connectionForRepository(ctx, m.q, org, in.RepositoryId, project.ID); err != nil {
+		if _, _, err := connectionForRepository(ctx, m.q, workspace, in.RepositoryId, project.ID); err != nil {
 			return err
 		}
-		id, err := upsertLink(ctx, m.q, org, issue, in.RepositoryId, remote, "explicit", &actor)
+		id, err := upsertLink(ctx, m.q, workspace, issue, in.RepositoryId, remote, "explicit", &actor)
 		if err != nil {
 			return err
 		}
-		if _, err := storeChecks(ctx, m.q, org, in.RepositoryId, remote.HeadSHA, remote.Checks, true); err != nil {
+		if _, err := storeChecks(ctx, m.q, workspace, in.RepositoryId, remote.HeadSHA, remote.Checks, true); err != nil {
 			return err
 		}
-		if err := linksChanged(ctx, m.q, org, issue); err != nil {
+		if err := linksChanged(ctx, m.q, workspace, issue); err != nil {
 			return err
 		}
-		if err := gitAudit(ctx, m.q, actor, meta, org, "issue.git_linked", "issue", issue, map[string]any{"link_id": id, "kind": remote.Kind, "remote_id": remote.RemoteID}); err != nil {
+		if err := gitAudit(ctx, m.q, actor, meta, workspace, "issue.git_linked", "issue", issue, map[string]any{"link_id": id, "kind": remote.Kind, "remote_id": remote.RemoteID}); err != nil {
 			return err
 		}
-		links, err := issueLinks(ctx, m.q, org, issue)
+		links, err := issueLinks(ctx, m.q, workspace, issue)
 		for _, l := range links {
 			if l.Id == id {
 				out = l
@@ -753,18 +755,18 @@ func (s *Service) CreateIssueGitLink(ctx context.Context, actor, org, issue uuid
 
 // upsertLink inserts or refreshes a link. Remote fields only move forward in time:
 // an older payload (redelivered webhook, stale poll) never overwrites newer state.
-func upsertLink(ctx context.Context, q *tenantTx, org, issue, repository uuid.UUID, l git.Link, source string, actor *uuid.UUID) (uuid.UUID, error) {
+func upsertLink(ctx context.Context, q *tenantTx, workspace, issue, repository uuid.UUID, l git.Link, source string, actor *uuid.UUID) (uuid.UUID, error) {
 	var id uuid.UUID
 	var oldState, newState *string
 	var updated *time.Time
 	if !l.UpdatedAt.IsZero() {
 		updated = &l.UpdatedAt
 	}
-	err := q.tx.QueryRow(ctx, `INSERT INTO git_links (org_id, issue_id, repository_id, kind, remote_id, url, title, state, head_sha, ci_status,
+	err := q.tx.QueryRow(ctx, `INSERT INTO git_links (workspace_id, issue_id, repository_id, kind, remote_id, url, title, state, head_sha, ci_status,
 			source, created_by, remote_updated_at, ci_updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), NULLIF($9, ''), NULLIF($10, ''), $11, $12, $13,
 			CASE WHEN $10 = '' THEN NULL ELSE now() END)
-		ON CONFLICT (org_id, issue_id, repository_id, kind, remote_id) DO UPDATE SET
+		ON CONFLICT (workspace_id, issue_id, repository_id, kind, remote_id) DO UPDATE SET
 			url = CASE WHEN `+upsertFresher+` THEN EXCLUDED.url ELSE git_links.url END,
 			title = CASE WHEN `+upsertFresher+` THEN EXCLUDED.title ELSE git_links.title END,
 			state = CASE WHEN `+upsertFresher+` THEN EXCLUDED.state ELSE git_links.state END,
@@ -775,13 +777,13 @@ func upsertLink(ctx context.Context, q *tenantTx, org, issue, repository uuid.UU
 			remote_updated_at = GREATEST(EXCLUDED.remote_updated_at, git_links.remote_updated_at),
 			refreshed_at = now()
 		RETURNING id, old.state, new.state`,
-		org, issue, repository, l.Kind, l.RemoteID, l.URL, l.Title, l.State, l.HeadSHA, l.CIStatus, source, actor, updated).Scan(&id, &oldState, &newState)
+		workspace, issue, repository, l.Kind, l.RemoteID, l.URL, l.Title, l.State, l.HeadSHA, l.CIStatus, source, actor, updated).Scan(&id, &oldState, &newState)
 	if err != nil {
 		return id, err
 	}
 	// A pull request reaching a new state triggers automation (ADR 0043).
 	if l.Kind == "pull_request" && newState != nil && (oldState == nil || *oldState != *newState) {
-		err = matchAutomations(ctx, q, org, nil, automation.GitPullRequest, issue, *newState)
+		err = matchAutomations(ctx, q, workspace, nil, automation.GitPullRequest, issue, *newState)
 	}
 	return id, err
 }

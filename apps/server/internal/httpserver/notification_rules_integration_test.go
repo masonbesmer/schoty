@@ -21,10 +21,10 @@ import (
 
 func TestNotificationRulesAndWatching(t *testing.T) {
 	d, owner, a, b, _ := bootServer(t, httpserver.Deps{})
-	alice, aliceID := registerOrgMember(t, owner, a, "alice@example.test", "member")
-	bob, bobID := registerOrgMember(t, owner, a, "bob@example.test", "member")
-	carol, carolID := registerOrgMember(t, owner, a, "carol@example.test", "member")
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
+	alice, aliceID := registerWorkspaceMember(t, owner, a, "alice@example.test", "member")
+	bob, bobID := registerWorkspaceMember(t, owner, a, "bob@example.test", "member")
+	carol, carolID := registerWorkspaceMember(t, owner, a, "carol@example.test", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
 	team := createTeamFixture(t, owner, a, "eng", "Engineering")
 	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
 	opsTeam := createTeamFixture(t, owner, a, "ops", "Operations")
@@ -82,7 +82,7 @@ func TestNotificationRulesAndWatching(t *testing.T) {
 	expect(alice, "all", "status_changed", "commented", "created")
 	expect(bob, "participating bystander")
 	// A rule left on a project she cannot read (written directly) produces nothing.
-	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO notification_rules (org_id, user_id, project_id, level) VALUES ($1, $2, $3, 'all')`,
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO notification_rules (workspace_id, user_id, project_id, level) VALUES ($1, $2, $3, 'all')`,
 		leafID(a), aliceID, leafID(ops)); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestNotificationRulesAndWatching(t *testing.T) {
 	// Access lost: no delivery despite the rule and the watch.
 	issueRequest(t, alice, 200, "PUT", watch(e1), nil, "", "")
 	before := count(t, d, `SELECT count(*) FROM notifications WHERE recipient_id = $1`, aliceID)
-	orgRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+aliceID, nil, orgPrecondition(orgVersion(t, owner, a+"/teams/"+team)))
+	workspaceRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+aliceID, nil, workspacePrecondition(workspaceVersion(t, owner, a+"/teams/"+team)))
 	issueRequest(t, alice, 404, "GET", watch(e1), nil, "", "")
 	if out, _ := issueRequest(t, alice, 200, "GET", rules, nil, "", ""); len(out["items"].([]any)) != 0 {
 		t.Fatalf("rules after losing access: %v", out)
@@ -150,12 +150,12 @@ func TestNotificationRulesAndWatching(t *testing.T) {
 	if c := count(t, d, `SELECT count(*) FROM notifications WHERE recipient_id = $1`, aliceID); c != before {
 		t.Fatalf("delivered after access lost: %d, was %d", c, before)
 	}
-	// Leaving the organization removes rules and watches.
+	// Leaving the workspace removes rules and watches.
 	kept := `SELECT (SELECT count(*) FROM notification_rules WHERE user_id = $1) + (SELECT count(*) FROM issue_watchers WHERE user_id = $1)`
 	if c := count(t, d, kept, aliceID); c != 3 {
 		t.Fatalf("rules and watches before leaving: %d", c)
 	}
-	orgRequest(t, owner, 204, "DELETE", a+"/members/"+aliceID, nil, orgPrecondition(orgVersion(t, owner, a)))
+	workspaceRequest(t, owner, 204, "DELETE", a+"/members/"+aliceID, nil, workspacePrecondition(workspaceVersion(t, owner, a)))
 	if c := count(t, d, kept, aliceID); c != 0 {
 		t.Fatalf("rules and watches left after leaving: %d", c)
 	}
@@ -188,11 +188,11 @@ func TestNotificationRulesChannelsAndAccess(t *testing.T) {
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	d, owner, a, _, _ := bootServer(t, httpserver.Deps{Mail: sender, Push: testSender(t, sandbox, production), Hub: hub, EventHeartbeat: 300 * time.Millisecond})
-	alice, aliceID := registerOrgMember(t, owner, a, "alice@example.test", "member")
-	bob, bobID := registerOrgMember(t, owner, a, "bob@example.test", "member")
-	reader, readerID := registerOrgMember(t, owner, a, "reader@example.test", "member")
-	stranger, strangerID := registerOrgMember(t, owner, a, "stranger@example.test", "member")
-	guest, guestID := registerOrgMember(t, owner, a, "guest@example.test", "guest")
+	alice, aliceID := registerWorkspaceMember(t, owner, a, "alice@example.test", "member")
+	bob, bobID := registerWorkspaceMember(t, owner, a, "bob@example.test", "member")
+	reader, readerID := registerWorkspaceMember(t, owner, a, "reader@example.test", "member")
+	stranger, strangerID := registerWorkspaceMember(t, owner, a, "stranger@example.test", "member")
+	guest, guestID := registerWorkspaceMember(t, owner, a, "guest@example.test", "guest")
 	team := createTeamFixture(t, owner, a, "eng", "Engineering")
 	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
 	opsTeam := createTeamFixture(t, owner, a, "ops", "Operations")
@@ -291,12 +291,12 @@ func TestNotificationRulesChannelsAndAccess(t *testing.T) {
 	issueRequest(t, stranger, 404, "DELETE", opsRule, nil, "", "")
 	issueRequest(t, stranger, 404, "DELETE", a+"/me/notification-rules/projects/"+uuid.NewString(), nil, "", "")
 	issueRequest(t, reader, 200, "PUT", engRule, fieldObject{"level": "all"}, "", "")
-	orgRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+readerID, nil, orgPrecondition(orgVersion(t, owner, a+"/teams/"+team)))
+	workspaceRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+readerID, nil, workspacePrecondition(workspaceVersion(t, owner, a+"/teams/"+team)))
 	issueRequest(t, reader, 204, "DELETE", engRule, nil, "", "")
 	issueRequest(t, reader, 404, "DELETE", engRule, nil, "", "")
 
 	// No realtime notification for a non-reader with a stale `all` rule.
-	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO notification_rules (org_id, user_id, project_id, level) VALUES ($1, $2, $3, 'all')`,
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO notification_rules (workspace_id, user_id, project_id, level) VALUES ($1, $2, $3, 'all')`,
 		leafID(a), strangerID, leafID(eng)); err != nil {
 		t.Fatal(err)
 	}
@@ -314,9 +314,9 @@ func TestNotificationRulesChannelsAndAccess(t *testing.T) {
 	}
 }
 
-func got(t *testing.T, c *client, org string) []string {
+func got(t *testing.T, c *client, workspace string) []string {
 	t.Helper()
-	items, _ := inbox(t, c, org, "")
+	items, _ := inbox(t, c, workspace, "")
 	return kinds(items)
 }
 
@@ -334,7 +334,7 @@ func TestNotificationFanOutQueries(t *testing.T) {
 	const issues, followers = 5, 6
 	var people []*client
 	for i := range followers {
-		c, id := registerOrgMember(t, owner, a, fmt.Sprintf("f%d@example.test", i), "member")
+		c, id := registerWorkspaceMember(t, owner, a, fmt.Sprintf("f%d@example.test", i), "member")
 		putTeamFixture(t, owner, a, team, id, "member")
 		people = append(people, c)
 	}

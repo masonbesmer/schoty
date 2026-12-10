@@ -21,7 +21,7 @@ func (m issueMutation) parent(ctx context.Context, project uuid.UUID, id *uuid.U
 	if id == nil {
 		return sqlcdb.Issue{}, nil
 	}
-	parent, _, err := getReadableIssue(ctx, m.q, m.actor, m.org, *id, m.policy)
+	parent, _, err := getReadableIssue(ctx, m.q, m.actor, m.workspace, *id, m.policy)
 	if err != nil {
 		return parent, err
 	}
@@ -39,7 +39,7 @@ func (m issueMutation) validateParent(ctx context.Context, child sqlcdb.Issue, i
 		return err
 	}
 	cycle, err := m.q.IssueParentCycle(ctx, sqlcdb.IssueParentCycleParams{
-		OrgID: m.org, ProjectID: child.ProjectID, IssueID: child.ID, ParentID: *id,
+		WorkspaceID: m.workspace, ProjectID: child.ProjectID, IssueID: child.ID, ParentID: *id,
 	})
 	if err == nil && cycle {
 		err = ErrIssueGraphCycle
@@ -49,7 +49,7 @@ func (m issueMutation) validateParent(ctx context.Context, child sqlcdb.Issue, i
 
 func (m issueMutation) detachChildren(ctx context.Context, parent sqlcdb.Issue, explicit bool, meta AuditMeta) error {
 	children, err := m.q.ListDirectIssueChildrenForDetach(ctx, sqlcdb.ListDirectIssueChildrenForDetachParams{
-		OrgID: m.org, ProjectID: parent.ProjectID, ParentID: &parent.ID,
+		WorkspaceID: m.workspace, ProjectID: parent.ProjectID, ParentID: &parent.ID,
 	})
 	if err != nil || len(children) == 0 {
 		return err
@@ -71,32 +71,32 @@ func (m issueMutation) detachChildren(ctx context.Context, parent sqlcdb.Issue, 
 		checked[binding] = true
 	}
 	detached, err := m.q.DetachIssueChildren(ctx, sqlcdb.DetachIssueChildrenParams{
-		OrgID: m.org, ProjectID: parent.ProjectID, ParentID: &parent.ID,
+		WorkspaceID: m.workspace, ProjectID: parent.ProjectID, ParentID: &parent.ID,
 	})
 	if err != nil {
 		return err
 	}
 	for _, child := range detached {
-		if err := record(ctx, m.q, m.actor, meta, m.org, "issue.updated", "issue", child.ID, child.Version); err != nil {
+		if err := record(ctx, m.q, m.actor, meta, m.workspace, "issue.updated", "issue", child.ID, child.Version); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Service) ListIssueChildren(ctx context.Context, actor, org, id uuid.UUID, cursor *string, limit int32) (IssuePage, error) {
+func (s *Service) ListIssueChildren(ctx context.Context, actor, workspace, id uuid.UUID, cursor *string, limit int32) (IssuePage, error) {
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return IssuePage{}, err
 	}
 	var page IssuePage
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		parent, project, err := getReadableIssue(ctx, q, actor, org, id, current.policy())
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		parent, project, err := getReadableIssue(ctx, q, actor, workspace, id, current.policy())
 		if err != nil {
 			return err
 		}
 		rows, err := q.ListDirectIssueChildren(ctx, sqlcdb.ListDirectIssueChildrenParams{
-			OrgID: org, ProjectID: parent.ProjectID, ParentID: &id, AfterID: after, PageSize: limit + 1,
+			WorkspaceID: workspace, ProjectID: parent.ProjectID, ParentID: &id, AfterID: after, PageSize: limit + 1,
 		})
 		if err != nil {
 			return err
@@ -105,21 +105,21 @@ func (s *Service) ListIssueChildren(ctx context.Context, actor, org, id uuid.UUI
 			rows = rows[:limit]
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		page.Items, err = m.loadIssues(ctx, rows, map[uuid.UUID]string{project.ID: project.Key})
 		return err
 	})
 	return page, err
 }
 
-func getReadableIssue(ctx context.Context, q *tenantTx, actor, org, id uuid.UUID, policy access.Organization) (sqlcdb.Issue, Project, error) {
-	row, err := q.GetIssue(ctx, sqlcdb.GetIssueParams{OrgID: org, ID: id})
+func getReadableIssue(ctx context.Context, q *tenantTx, actor, workspace, id uuid.UUID, policy access.Workspace) (sqlcdb.Issue, Project, error) {
+	row, err := q.GetIssue(ctx, sqlcdb.GetIssueParams{WorkspaceID: workspace, ID: id})
 	if err != nil {
 		return row, Project{}, missingIssue(err)
 	}
 	if row.DeletedAt != nil {
 		return row, Project{}, ErrNotFound
 	}
-	project, err := getProject(ctx, q, actor, org, row.ProjectID, policy)
+	project, err := getProject(ctx, q, actor, workspace, row.ProjectID, policy)
 	return row, project, err
 }

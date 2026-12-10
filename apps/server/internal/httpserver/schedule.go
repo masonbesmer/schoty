@@ -47,7 +47,7 @@ func (h *handlers) GetSchedule(ctx context.Context, req api.GetScheduleRequestOb
 	}
 	var s tenancy.Schedule
 	if err == nil {
-		s, err = h.tenancy.Schedule(ctx, p.UserID, req.Org, in)
+		s, err = h.tenancy.Schedule(ctx, p.UserID, req.Workspace, in)
 	}
 	if code, problem := h.scheduleProblem(ctx, err); code != 0 {
 		return api.GetScheduledefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
@@ -79,7 +79,7 @@ func (h *handlers) PreviewReschedule(ctx context.Context, req api.PreviewResched
 	if problem != nil {
 		return api.PreviewRescheduledefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	plan, err := h.tenancy.PreviewReschedule(ctx, p.UserID, req.Org, req.Issue, dateValue(req.Body.StartDate), dateValue(req.Body.DueDate))
+	plan, err := h.tenancy.PreviewReschedule(ctx, p.UserID, req.Workspace, req.Issue, dateValue(req.Body.StartDate), dateValue(req.Body.DueDate))
 	if code, problem := h.scheduleProblem(ctx, err); code != 0 {
 		return api.PreviewRescheduledefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -102,7 +102,7 @@ func (h *handlers) ApplyReschedule(ctx context.Context, req api.ApplyRescheduleR
 	if problem != nil {
 		return api.ApplyRescheduledefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	rows, err := h.tenancy.ApplyReschedule(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Body.Token)
+	rows, err := h.tenancy.ApplyReschedule(ctx, p.UserID, req.Workspace, req.Issue, tenancyMeta(ctx), req.Body.Token)
 	if code, problem := h.scheduleProblem(ctx, err); code != 0 {
 		return api.ApplyRescheduledefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {

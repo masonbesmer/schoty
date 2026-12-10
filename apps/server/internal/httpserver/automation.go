@@ -51,7 +51,7 @@ func problemsValue(p automation.Problems) []api.AutomationProblem {
 	return out
 }
 
-func ruleValue(org uuid.UUID, r tenancy.AutomationRule) api.AutomationRule {
+func ruleValue(workspace uuid.UUID, r tenancy.AutomationRule) api.AutomationRule {
 	v := api.AutomationRule{Id: r.ID, ProjectId: r.ProjectID, Name: r.Name, Enabled: r.Enabled, Draft: apiDefinition(r.Draft),
 		DraftProblems: problemsValue(r.DraftProblems), PublishedVersion: r.PublishedVersion, OwnerId: r.OwnerID, RunAs: r.RunAs, NextRunAt: r.NextRunAt,
 		HasWebhookSecret: r.HasSecret, SkippedRuns: r.SkippedRuns, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Version: r.Version}
@@ -67,7 +67,7 @@ func ruleValue(org uuid.UUID, r tenancy.AutomationRule) api.AutomationRule {
 		p := apiDefinition(*r.Published)
 		v.Published = &p
 		if r.Published.Trigger.Type == automation.Webhook {
-			path := "/api/v1/orgs/" + org.String() + "/automations/" + r.ID.String() + "/webhook"
+			path := "/api/v2/workspaces/" + workspace.String() + "/automations/" + r.ID.String() + "/webhook"
 			v.WebhookPath = &path
 		}
 	}
@@ -120,10 +120,10 @@ func automationCall[T any](h *handlers, ctx context.Context, fn func(uuid.UUID) 
 
 func (h *handlers) ListAutomations(ctx context.Context, req api.ListAutomationsRequestObject) (api.ListAutomationsResponseObject, error) {
 	return automationCall(h, ctx, func(user uuid.UUID) (api.ListAutomationsResponseObject, error) {
-		rows, err := h.tenancy.ListAutomations(ctx, user, req.Org, req.Project)
+		rows, err := h.tenancy.ListAutomations(ctx, user, req.Workspace, req.Project)
 		items := make([]api.AutomationRule, len(rows))
 		for i, r := range rows {
-			items[i] = ruleValue(req.Org, r)
+			items[i] = ruleValue(req.Workspace, r)
 		}
 		return api.ListAutomations200JSONResponse{Items: items}, err
 	}, func(c int, pb api.Problem) api.ListAutomationsResponseObject {
@@ -137,8 +137,8 @@ func (h *handlers) CreateAutomation(ctx context.Context, req api.CreateAutomatio
 		if err != nil {
 			return nil, err
 		}
-		r, err := h.tenancy.CreateAutomation(ctx, user, req.Org, req.Project, tenancyMeta(ctx), req.Body.Name, d, req.Body.RunAs)
-		return api.CreateAutomation201JSONResponse{Body: ruleValue(req.Org, r), Headers: api.CreateAutomation201ResponseHeaders{ETag: versionTag(r.Version)}}, err
+		r, err := h.tenancy.CreateAutomation(ctx, user, req.Workspace, req.Project, tenancyMeta(ctx), req.Body.Name, d, req.Body.RunAs)
+		return api.CreateAutomation201JSONResponse{Body: ruleValue(req.Workspace, r), Headers: api.CreateAutomation201ResponseHeaders{ETag: versionTag(r.Version)}}, err
 	}, func(c int, pb api.Problem) api.CreateAutomationResponseObject {
 		return api.CreateAutomationdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -146,8 +146,8 @@ func (h *handlers) CreateAutomation(ctx context.Context, req api.CreateAutomatio
 
 func (h *handlers) GetAutomation(ctx context.Context, req api.GetAutomationRequestObject) (api.GetAutomationResponseObject, error) {
 	return automationCall(h, ctx, func(user uuid.UUID) (api.GetAutomationResponseObject, error) {
-		r, err := h.tenancy.GetAutomation(ctx, user, req.Org, req.Project, req.Automation)
-		return api.GetAutomation200JSONResponse{Body: ruleValue(req.Org, r), Headers: api.GetAutomation200ResponseHeaders{ETag: versionTag(r.Version)}}, err
+		r, err := h.tenancy.GetAutomation(ctx, user, req.Workspace, req.Project, req.Automation)
+		return api.GetAutomation200JSONResponse{Body: ruleValue(req.Workspace, r), Headers: api.GetAutomation200ResponseHeaders{ETag: versionTag(r.Version)}}, err
 	}, func(c int, pb api.Problem) api.GetAutomationResponseObject {
 		return api.GetAutomationdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -159,8 +159,8 @@ func (h *handlers) UpdateAutomation(ctx context.Context, req api.UpdateAutomatio
 		if err != nil {
 			return nil, err
 		}
-		r, err := h.tenancy.UpdateAutomation(ctx, user, req.Org, req.Project, req.Automation, tenancyMeta(ctx), req.Params.IfMatch, req.Body.Name, d, req.Body.RunAs)
-		return api.UpdateAutomation200JSONResponse{Body: ruleValue(req.Org, r), Headers: api.UpdateAutomation200ResponseHeaders{ETag: versionTag(r.Version)}}, err
+		r, err := h.tenancy.UpdateAutomation(ctx, user, req.Workspace, req.Project, req.Automation, tenancyMeta(ctx), req.Params.IfMatch, req.Body.Name, d, req.Body.RunAs)
+		return api.UpdateAutomation200JSONResponse{Body: ruleValue(req.Workspace, r), Headers: api.UpdateAutomation200ResponseHeaders{ETag: versionTag(r.Version)}}, err
 	}, func(c int, pb api.Problem) api.UpdateAutomationResponseObject {
 		return api.UpdateAutomationdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -168,7 +168,7 @@ func (h *handlers) UpdateAutomation(ctx context.Context, req api.UpdateAutomatio
 
 func (h *handlers) DeleteAutomation(ctx context.Context, req api.DeleteAutomationRequestObject) (api.DeleteAutomationResponseObject, error) {
 	return automationCall(h, ctx, func(user uuid.UUID) (api.DeleteAutomationResponseObject, error) {
-		return api.DeleteAutomation204Response{}, h.tenancy.DeleteAutomation(ctx, user, req.Org, req.Project, req.Automation, tenancyMeta(ctx), req.Params.IfMatch)
+		return api.DeleteAutomation204Response{}, h.tenancy.DeleteAutomation(ctx, user, req.Workspace, req.Project, req.Automation, tenancyMeta(ctx), req.Params.IfMatch)
 	}, func(c int, pb api.Problem) api.DeleteAutomationResponseObject {
 		return api.DeleteAutomationdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -176,8 +176,8 @@ func (h *handlers) DeleteAutomation(ctx context.Context, req api.DeleteAutomatio
 
 func (h *handlers) PublishAutomation(ctx context.Context, req api.PublishAutomationRequestObject) (api.PublishAutomationResponseObject, error) {
 	return automationCall(h, ctx, func(user uuid.UUID) (api.PublishAutomationResponseObject, error) {
-		r, err := h.tenancy.PublishAutomation(ctx, user, req.Org, req.Project, req.Automation, tenancyMeta(ctx), req.Params.IfMatch)
-		return api.PublishAutomation200JSONResponse{Body: ruleValue(req.Org, r), Headers: api.PublishAutomation200ResponseHeaders{ETag: versionTag(r.Version)}}, err
+		r, err := h.tenancy.PublishAutomation(ctx, user, req.Workspace, req.Project, req.Automation, tenancyMeta(ctx), req.Params.IfMatch)
+		return api.PublishAutomation200JSONResponse{Body: ruleValue(req.Workspace, r), Headers: api.PublishAutomation200ResponseHeaders{ETag: versionTag(r.Version)}}, err
 	}, func(c int, pb api.Problem) api.PublishAutomationResponseObject {
 		return api.PublishAutomationdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -185,8 +185,8 @@ func (h *handlers) PublishAutomation(ctx context.Context, req api.PublishAutomat
 
 func (h *handlers) SetAutomationState(ctx context.Context, req api.SetAutomationStateRequestObject) (api.SetAutomationStateResponseObject, error) {
 	return automationCall(h, ctx, func(user uuid.UUID) (api.SetAutomationStateResponseObject, error) {
-		r, err := h.tenancy.SetAutomationState(ctx, user, req.Org, req.Project, req.Automation, tenancyMeta(ctx), req.Params.IfMatch, req.Body.Enabled)
-		return api.SetAutomationState200JSONResponse{Body: ruleValue(req.Org, r), Headers: api.SetAutomationState200ResponseHeaders{ETag: versionTag(r.Version)}}, err
+		r, err := h.tenancy.SetAutomationState(ctx, user, req.Workspace, req.Project, req.Automation, tenancyMeta(ctx), req.Params.IfMatch, req.Body.Enabled)
+		return api.SetAutomationState200JSONResponse{Body: ruleValue(req.Workspace, r), Headers: api.SetAutomationState200ResponseHeaders{ETag: versionTag(r.Version)}}, err
 	}, func(c int, pb api.Problem) api.SetAutomationStateResponseObject {
 		return api.SetAutomationStatedefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -194,7 +194,7 @@ func (h *handlers) SetAutomationState(ctx context.Context, req api.SetAutomation
 
 func (h *handlers) RotateAutomationSecret(ctx context.Context, req api.RotateAutomationSecretRequestObject) (api.RotateAutomationSecretResponseObject, error) {
 	return automationCall(h, ctx, func(user uuid.UUID) (api.RotateAutomationSecretResponseObject, error) {
-		secret, err := h.tenancy.RotateAutomationSecret(ctx, user, req.Org, req.Project, req.Automation, tenancyMeta(ctx))
+		secret, err := h.tenancy.RotateAutomationSecret(ctx, user, req.Workspace, req.Project, req.Automation, tenancyMeta(ctx))
 		return api.RotateAutomationSecret200JSONResponse{Secret: secret}, err
 	}, func(c int, pb api.Problem) api.RotateAutomationSecretResponseObject {
 		return api.RotateAutomationSecretdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -203,7 +203,7 @@ func (h *handlers) RotateAutomationSecret(ctx context.Context, req api.RotateAut
 
 func (h *handlers) ListAutomationVersions(ctx context.Context, req api.ListAutomationVersionsRequestObject) (api.ListAutomationVersionsResponseObject, error) {
 	return automationCall(h, ctx, func(user uuid.UUID) (api.ListAutomationVersionsResponseObject, error) {
-		rows, err := h.tenancy.ListAutomationVersions(ctx, user, req.Org, req.Project, req.Automation)
+		rows, err := h.tenancy.ListAutomationVersions(ctx, user, req.Workspace, req.Project, req.Automation)
 		items := make([]api.AutomationVersion, len(rows))
 		for i, v := range rows {
 			items[i] = api.AutomationVersion{Number: v.Number, Definition: apiDefinition(v.Definition), PublishedBy: v.PublishedBy, PublishedAt: v.PublishedAt}
@@ -217,7 +217,7 @@ func (h *handlers) ListAutomationVersions(ctx context.Context, req api.ListAutom
 func (h *handlers) DryRunAutomation(ctx context.Context, req api.DryRunAutomationRequestObject) (api.DryRunAutomationResponseObject, error) {
 	return automationCall(h, ctx, func(user uuid.UUID) (api.DryRunAutomationResponseObject, error) {
 		published := req.Body.Published != nil && *req.Body.Published
-		problems, steps, err := h.tenancy.DryRunAutomation(ctx, user, req.Org, req.Project, req.Automation, req.Body.IssueId, published)
+		problems, steps, err := h.tenancy.DryRunAutomation(ctx, user, req.Workspace, req.Project, req.Automation, req.Body.IssueId, published)
 		out := api.AutomationDryRun{Problems: problemsValue(problems), Steps: make([]api.AutomationDryRunStep, len(steps))}
 		for i, s := range steps {
 			out.Steps[i] = api.AutomationDryRunStep{NodeId: s.NodeID, Type: api.AutomationDryRunStepType(s.Type),
@@ -231,7 +231,7 @@ func (h *handlers) DryRunAutomation(ctx context.Context, req api.DryRunAutomatio
 
 func (h *handlers) ExportAutomation(ctx context.Context, req api.ExportAutomationRequestObject) (api.ExportAutomationResponseObject, error) {
 	return automationCall(h, ctx, func(user uuid.UUID) (api.ExportAutomationResponseObject, error) {
-		r, err := h.tenancy.GetAutomation(ctx, user, req.Org, req.Project, req.Automation)
+		r, err := h.tenancy.GetAutomation(ctx, user, req.Workspace, req.Project, req.Automation)
 		return api.ExportAutomation200JSONResponse{Format: api.SchotyAutomation1, Name: r.Name, Definition: apiDefinition(r.Draft)}, err
 	}, func(c int, pb api.Problem) api.ExportAutomationResponseObject {
 		return api.ExportAutomationdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -244,8 +244,8 @@ func (h *handlers) ImportAutomation(ctx context.Context, req api.ImportAutomatio
 		if err != nil {
 			return nil, err
 		}
-		r, missing, err := h.tenancy.ImportAutomation(ctx, user, req.Org, req.Project, tenancyMeta(ctx), req.Body.Name, d)
-		return api.ImportAutomation201JSONResponse{Rule: ruleValue(req.Org, r), Missing: missing}, err
+		r, missing, err := h.tenancy.ImportAutomation(ctx, user, req.Workspace, req.Project, tenancyMeta(ctx), req.Body.Name, d)
+		return api.ImportAutomation201JSONResponse{Rule: ruleValue(req.Workspace, r), Missing: missing}, err
 	}, func(c int, pb api.Problem) api.ImportAutomationResponseObject {
 		return api.ImportAutomationdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -253,7 +253,7 @@ func (h *handlers) ImportAutomation(ctx context.Context, req api.ImportAutomatio
 
 func (h *handlers) ListAutomationRuns(ctx context.Context, req api.ListAutomationRunsRequestObject) (api.ListAutomationRunsResponseObject, error) {
 	return automationCall(h, ctx, func(user uuid.UUID) (api.ListAutomationRunsResponseObject, error) {
-		rows, next, err := h.tenancy.ListAutomationRuns(ctx, user, req.Org, req.Project, req.Automation, req.Params.Cursor, pageLimit(req.Params.Limit))
+		rows, next, err := h.tenancy.ListAutomationRuns(ctx, user, req.Workspace, req.Project, req.Automation, req.Params.Cursor, pageLimit(req.Params.Limit))
 		items := make([]api.AutomationRun, len(rows))
 		for i, r := range rows {
 			items[i] = runValue(r)
@@ -266,7 +266,7 @@ func (h *handlers) ListAutomationRuns(ctx context.Context, req api.ListAutomatio
 
 func (h *handlers) GetAutomationRun(ctx context.Context, req api.GetAutomationRunRequestObject) (api.GetAutomationRunResponseObject, error) {
 	return automationCall(h, ctx, func(user uuid.UUID) (api.GetAutomationRunResponseObject, error) {
-		r, err := h.tenancy.GetAutomationRun(ctx, user, req.Org, req.Project, req.Automation, req.Run)
+		r, err := h.tenancy.GetAutomationRun(ctx, user, req.Workspace, req.Project, req.Automation, req.Run)
 		return api.GetAutomationRun200JSONResponse(runValue(r)), err
 	}, func(c int, pb api.Problem) api.GetAutomationRunResponseObject {
 		return api.GetAutomationRundefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -275,7 +275,7 @@ func (h *handlers) GetAutomationRun(ctx context.Context, req api.GetAutomationRu
 
 func (h *handlers) RetryAutomationRun(ctx context.Context, req api.RetryAutomationRunRequestObject) (api.RetryAutomationRunResponseObject, error) {
 	return automationCall(h, ctx, func(user uuid.UUID) (api.RetryAutomationRunResponseObject, error) {
-		r, err := h.tenancy.RetryAutomationRun(ctx, user, req.Org, req.Project, req.Automation, req.Run, tenancyMeta(ctx))
+		r, err := h.tenancy.RetryAutomationRun(ctx, user, req.Workspace, req.Project, req.Automation, req.Run, tenancyMeta(ctx))
 		return api.RetryAutomationRun200JSONResponse(runValue(r)), err
 	}, func(c int, pb api.Problem) api.RetryAutomationRunResponseObject {
 		return api.RetryAutomationRundefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -284,7 +284,7 @@ func (h *handlers) RetryAutomationRun(ctx context.Context, req api.RetryAutomati
 
 func (h *handlers) CancelAutomationRun(ctx context.Context, req api.CancelAutomationRunRequestObject) (api.CancelAutomationRunResponseObject, error) {
 	return automationCall(h, ctx, func(user uuid.UUID) (api.CancelAutomationRunResponseObject, error) {
-		r, err := h.tenancy.CancelAutomationRun(ctx, user, req.Org, req.Project, req.Automation, req.Run, tenancyMeta(ctx))
+		r, err := h.tenancy.CancelAutomationRun(ctx, user, req.Workspace, req.Project, req.Automation, req.Run, tenancyMeta(ctx))
 		return api.CancelAutomationRun200JSONResponse(runValue(r)), err
 	}, func(c int, pb api.Problem) api.CancelAutomationRunResponseObject {
 		return api.CancelAutomationRundefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -301,7 +301,7 @@ func automationWebhook(service *tenancy.Service, limits webhookLimits) http.Hand
 			problem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many failed deliveries. Try again in a minute.")
 			return
 		}
-		org, err1 := uuid.Parse(chi.URLParam(r, "org"))
+		workspace, err1 := uuid.Parse(chi.URLParam(r, "workspace"))
 		rule, err2 := uuid.Parse(chi.URLParam(r, "rule"))
 		if err1 != nil || err2 != nil {
 			limits.failures.Allow(ip)
@@ -319,7 +319,7 @@ func automationWebhook(service *tenancy.Service, limits webhookLimits) http.Hand
 			problem(w, r, http.StatusRequestEntityTooLarge, "body_too_large", "The request body is too large.")
 			return
 		}
-		switch err := service.HandleAutomationWebhook(r.Context(), org, rule, r.Header, body); {
+		switch err := service.HandleAutomationWebhook(r.Context(), workspace, rule, r.Header, body); {
 		case err == nil:
 			limits.accepted.Allow("automation:" + rule.String())
 			w.WriteHeader(http.StatusAccepted)

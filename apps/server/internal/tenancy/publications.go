@@ -41,7 +41,7 @@ func (e PublicationIssuesError) Unwrap() error { return ErrInvalidPublication }
 func (s *Service) EnablePublicBoards() { s.publicBoards = true }
 
 // What a publication operation needs (ADR 0052): reading and withdrawing (list, get,
-// revoke, delete) are open to organization owners and admins whatever the settings;
+// revoke, delete) are open to workspace owners and admins whatever the settings;
 // publishing (create, update to active, rotate) needs the publish right, the instance
 // setting and an unarchived project.
 type publicationOp int
@@ -83,12 +83,12 @@ func newPublicationToken() (string, []byte, error) {
 }
 
 // publishing loads the project (unreadable: 404) and checks op for the caller.
-func (s *Service) publishing(ctx context.Context, q *tenantTx, actor, org, project uuid.UUID, current Organization, op publicationOp) error {
-	p, err := getProject(ctx, q, actor, org, project, current.policy())
+func (s *Service) publishing(ctx context.Context, q *tenantTx, actor, workspace, project uuid.UUID, current Workspace, op publicationOp) error {
+	p, err := getProject(ctx, q, actor, workspace, project, current.policy())
 	if err != nil {
 		return err
 	}
-	if op != publicationPublish && p.Policy.Organization.CanManage() {
+	if op != publicationPublish && p.Policy.Workspace.CanManage() {
 		return nil
 	}
 	if !s.publicBoards {
@@ -100,17 +100,17 @@ func (s *Service) publishing(ctx context.Context, q *tenantTx, actor, org, proje
 	return nil
 }
 
-func (s *Service) inPublishing(ctx context.Context, actor, org, project uuid.UUID, op publicationOp, fn func(*tenantTx) error) error {
-	return s.inOrganization(ctx, actor, org, op != publicationRead, getOrganization, func(q *tenantTx, current Organization) error {
-		if err := s.publishing(ctx, q, actor, org, project, current, op); err != nil {
+func (s *Service) inPublishing(ctx context.Context, actor, workspace, project uuid.UUID, op publicationOp, fn func(*tenantTx) error) error {
+	return s.inWorkspace(ctx, actor, workspace, op != publicationRead, getWorkspace, func(q *tenantTx, current Workspace) error {
+		if err := s.publishing(ctx, q, actor, workspace, project, current, op); err != nil {
 			return err
 		}
 		return fn(q)
 	})
 }
 
-func publicationRow(ctx context.Context, q *tenantTx, org, project, id uuid.UUID) (sqlcdb.Publication, error) {
-	row, err := q.GetPublication(ctx, sqlcdb.GetPublicationParams{OrgID: org, ID: id})
+func publicationRow(ctx context.Context, q *tenantTx, workspace, project, id uuid.UUID) (sqlcdb.Publication, error) {
+	row, err := q.GetPublication(ctx, sqlcdb.GetPublicationParams{WorkspaceID: workspace, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && (row.ProjectID != project || row.DeletedAt != nil) {
 		return row, ErrNotFound
 	}
@@ -120,8 +120,8 @@ func publicationRow(ctx context.Context, q *tenantTx, org, project, id uuid.UUID
 // proposedPublication validates input. Issues not already stored must be in the project
 // and not trashed; stored ones may stay (the projection skips them), so a publication
 // whose issue was trashed can still be renamed or revoked.
-func proposedPublication(ctx context.Context, q *tenantTx, org, project uuid.UUID, in api.PublicationInput, stored []uuid.UUID) (sqlcdb.Publication, error) {
-	row := sqlcdb.Publication{OrgID: org, ProjectID: project, Name: strings.TrimSpace(in.Name), Layout: string(in.Layout),
+func proposedPublication(ctx context.Context, q *tenantTx, workspace, project uuid.UUID, in api.PublicationInput, stored []uuid.UUID) (sqlcdb.Publication, error) {
+	row := sqlcdb.Publication{WorkspaceID: workspace, ProjectID: project, Name: strings.TrimSpace(in.Name), Layout: string(in.Layout),
 		Fields: []string{}, IssueIds: in.IssueIds, Active: in.Active == nil || *in.Active, Indexable: in.Indexable != nil && *in.Indexable}
 	if slug, err := in.Slug.Get(); err == nil {
 		row.Slug = &slug
@@ -156,7 +156,7 @@ func proposedPublication(ctx context.Context, q *tenantTx, org, project uuid.UUI
 	if len(added) == 0 {
 		return row, nil
 	}
-	ok, err := q.ListPublishableIssues(ctx, sqlcdb.ListPublishableIssuesParams{OrgID: org, ProjectID: project, Ids: added})
+	ok, err := q.ListPublishableIssues(ctx, sqlcdb.ListPublishableIssuesParams{WorkspaceID: workspace, ProjectID: project, Ids: added})
 	if err != nil {
 		return row, err
 	}
@@ -180,14 +180,14 @@ func slugTaken(err error) error {
 	return err
 }
 
-func (s *Service) ListPublications(ctx context.Context, actor, org, project uuid.UUID, cursor *string, limit int32) (api.PublicationPage, error) {
+func (s *Service) ListPublications(ctx context.Context, actor, workspace, project uuid.UUID, cursor *string, limit int32) (api.PublicationPage, error) {
 	page := api.PublicationPage{Items: []api.Publication{}}
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return page, err
 	}
-	err = s.inPublishing(ctx, actor, org, project, publicationRead, func(q *tenantTx) error {
-		rows, err := q.ListPublications(ctx, sqlcdb.ListPublicationsParams{OrgID: org, ProjectID: project, AfterID: after, PageSize: limit + 1})
+	err = s.inPublishing(ctx, actor, workspace, project, publicationRead, func(q *tenantTx) error {
+		rows, err := q.ListPublications(ctx, sqlcdb.ListPublicationsParams{WorkspaceID: workspace, ProjectID: project, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -203,10 +203,10 @@ func (s *Service) ListPublications(ctx context.Context, actor, org, project uuid
 	return page, err
 }
 
-func (s *Service) GetPublication(ctx context.Context, actor, org, project, id uuid.UUID) (api.Publication, error) {
+func (s *Service) GetPublication(ctx context.Context, actor, workspace, project, id uuid.UUID) (api.Publication, error) {
 	var value api.Publication
-	err := s.inPublishing(ctx, actor, org, project, publicationRead, func(q *tenantTx) error {
-		row, err := publicationRow(ctx, q, org, project, id)
+	err := s.inPublishing(ctx, actor, workspace, project, publicationRead, func(q *tenantTx) error {
+		row, err := publicationRow(ctx, q, workspace, project, id)
 		value = publicationValue(row)
 		return err
 	})
@@ -214,24 +214,24 @@ func (s *Service) GetPublication(ctx context.Context, actor, org, project, id uu
 }
 
 // CreatePublication returns the publication and its token, which is not stored.
-func (s *Service) CreatePublication(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, in api.PublicationInput) (api.Publication, string, error) {
+func (s *Service) CreatePublication(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, in api.PublicationInput) (api.Publication, string, error) {
 	var value api.Publication
 	token, hash, err := newPublicationToken()
 	if err != nil {
 		return value, "", err
 	}
-	err = s.inPublishing(ctx, actor, org, project, publicationPublish, func(q *tenantTx) error {
-		p, err := proposedPublication(ctx, q, org, project, in, nil)
+	err = s.inPublishing(ctx, actor, workspace, project, publicationPublish, func(q *tenantTx) error {
+		p, err := proposedPublication(ctx, q, workspace, project, in, nil)
 		if err != nil {
 			return err
 		}
-		row, err := q.CreatePublication(ctx, sqlcdb.CreatePublicationParams{OrgID: org, ProjectID: project, Name: p.Name, Layout: p.Layout,
+		row, err := q.CreatePublication(ctx, sqlcdb.CreatePublicationParams{WorkspaceID: workspace, ProjectID: project, Name: p.Name, Layout: p.Layout,
 			Fields: p.Fields, IssueIds: p.IssueIds, TokenHash: hash, Slug: p.Slug, Indexable: p.Indexable, PublisherID: actor, Active: p.Active})
 		if err != nil {
 			return slugTaken(err)
 		}
 		value = publicationValue(row)
-		return record(ctx, q, actor, meta, org, "publication.created", "publication", row.ID, row.Version)
+		return record(ctx, q, actor, meta, workspace, "publication.created", "publication", row.ID, row.Version)
 	})
 	return value, token, err
 }
@@ -239,14 +239,14 @@ func (s *Service) CreatePublication(ctx context.Context, actor, org, project uui
 // ChangePublication replaces the publication, or deletes it when in is nil. The caller
 // becomes the publisher. Reactivating it or turning indexable on returns recentAuth,
 // the caller's recent-authentication error (nil when recent).
-func (s *Service) ChangePublication(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string, in *api.PublicationInput, recentAuth error) (api.Publication, error) {
+func (s *Service) ChangePublication(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string, in *api.PublicationInput, recentAuth error) (api.Publication, error) {
 	var value api.Publication
 	op := publicationWithdraw
 	if in != nil && (in.Active == nil || *in.Active) {
 		op = publicationPublish
 	}
-	err := s.inPublishing(ctx, actor, org, project, op, func(q *tenantTx) error {
-		row, err := publicationRow(ctx, q, org, project, id)
+	err := s.inPublishing(ctx, actor, workspace, project, op, func(q *tenantTx) error {
+		row, err := publicationRow(ctx, q, workspace, project, id)
 		if err != nil {
 			return err
 		}
@@ -255,48 +255,48 @@ func (s *Service) ChangePublication(ctx context.Context, actor, org, project, id
 		}
 		action := "publication.deleted"
 		if in == nil {
-			row, err = q.DeletePublication(ctx, sqlcdb.DeletePublicationParams{OrgID: org, ID: id})
+			row, err = q.DeletePublication(ctx, sqlcdb.DeletePublicationParams{WorkspaceID: workspace, ID: id})
 		} else {
 			var p sqlcdb.Publication
-			if p, err = proposedPublication(ctx, q, org, project, *in, row.IssueIds); err != nil {
+			if p, err = proposedPublication(ctx, q, workspace, project, *in, row.IssueIds); err != nil {
 				return err
 			}
 			if (p.Active && !row.Active || p.Indexable && !row.Indexable) && recentAuth != nil {
 				return recentAuth
 			}
 			action = "publication.updated"
-			row, err = q.UpdatePublication(ctx, sqlcdb.UpdatePublicationParams{OrgID: org, ID: id, Name: p.Name, Layout: p.Layout, Fields: p.Fields,
+			row, err = q.UpdatePublication(ctx, sqlcdb.UpdatePublicationParams{WorkspaceID: workspace, ID: id, Name: p.Name, Layout: p.Layout, Fields: p.Fields,
 				IssueIds: p.IssueIds, Slug: p.Slug, Indexable: p.Indexable, Active: p.Active, PublisherID: actor})
 		}
 		if err != nil {
 			return slugTaken(err)
 		}
 		value = publicationValue(row)
-		return record(ctx, q, actor, meta, org, action, "publication", id, row.Version)
+		return record(ctx, q, actor, meta, workspace, action, "publication", id, row.Version)
 	})
 	return value, err
 }
 
 // RotatePublicationToken replaces the token; the old one stops working with the commit.
-func (s *Service) RotatePublicationToken(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string) (api.Publication, string, error) {
+func (s *Service) RotatePublicationToken(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string) (api.Publication, string, error) {
 	var value api.Publication
 	token, hash, err := newPublicationToken()
 	if err != nil {
 		return value, "", err
 	}
-	err = s.inPublishing(ctx, actor, org, project, publicationPublish, func(q *tenantTx) error {
-		row, err := publicationRow(ctx, q, org, project, id)
+	err = s.inPublishing(ctx, actor, workspace, project, publicationPublish, func(q *tenantTx) error {
+		row, err := publicationRow(ctx, q, workspace, project, id)
 		if err != nil {
 			return err
 		}
 		if err := checkVersion(tag, row.Version); err != nil {
 			return err
 		}
-		if row, err = q.RotatePublicationToken(ctx, sqlcdb.RotatePublicationTokenParams{OrgID: org, ID: id, TokenHash: hash, PublisherID: actor}); err != nil {
+		if row, err = q.RotatePublicationToken(ctx, sqlcdb.RotatePublicationTokenParams{WorkspaceID: workspace, ID: id, TokenHash: hash, PublisherID: actor}); err != nil {
 			return err
 		}
 		value = publicationValue(row)
-		return record(ctx, q, actor, meta, org, "publication.token_rotated", "publication", id, row.Version)
+		return record(ctx, q, actor, meta, workspace, "publication.token_rotated", "publication", id, row.Version)
 	})
 	return value, token, err
 }
@@ -304,12 +304,12 @@ func (s *Service) RotatePublicationToken(ctx context.Context, actor, org, projec
 // unpublishMovedIssue removes an issue that moves to another project from that project's
 // publications, so it does not reappear if it moves back.
 func (m issueMutation) unpublishMovedIssue(ctx context.Context, issue, from uuid.UUID, meta AuditMeta) error {
-	rows, err := m.q.UnlistPublishedIssue(ctx, sqlcdb.UnlistPublishedIssueParams{OrgID: m.org, ProjectID: from, IssueID: issue})
+	rows, err := m.q.UnlistPublishedIssue(ctx, sqlcdb.UnlistPublishedIssueParams{WorkspaceID: m.workspace, ProjectID: from, IssueID: issue})
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
-		if err := record(ctx, m.q, m.actor, meta, m.org, "publication.updated", "publication", row.ID, row.Version); err != nil {
+		if err := record(ctx, m.q, m.actor, meta, m.workspace, "publication.updated", "publication", row.ID, row.Version); err != nil {
 			return err
 		}
 	}
@@ -321,11 +321,11 @@ func (m issueMutation) unpublishMovedIssue(ctx context.Context, issue, from uuid
 func (s *Service) PublicBoard(ctx context.Context, token, slug string) (api.PublicBoard, bool, error) {
 	var board api.PublicBoard
 	var indexable bool
-	err := s.livePublication(ctx, token, slug, func(tx pgx.Tx, row sqlcdb.Publication, publisher Organization) error {
+	err := s.livePublication(ctx, token, slug, func(tx pgx.Tx, row sqlcdb.Publication, publisher Workspace) error {
 		var err error
 		indexable = row.Indexable
 		board, err = publicProjection(ctx, tx, row)
-		board.OrganizationName = publisher.Name
+		board.WorkspaceName = publisher.Name
 		return err
 	})
 	return board, indexable, err
@@ -335,7 +335,7 @@ func (s *Service) PublicBoard(ctx context.Context, token, slug string) (api.Publ
 // with the same rechecks as PublicBoard but without the projection.
 func (s *Service) PublicBoardIndexable(ctx context.Context, token, slug string) (bool, error) {
 	var indexable bool
-	err := s.livePublication(ctx, token, slug, func(_ pgx.Tx, row sqlcdb.Publication, _ Organization) error {
+	err := s.livePublication(ctx, token, slug, func(_ pgx.Tx, row sqlcdb.Publication, _ Workspace) error {
 		indexable = row.Indexable
 		return nil
 	})
@@ -344,10 +344,10 @@ func (s *Service) PublicBoardIndexable(ctx context.Context, token, slug string) 
 
 // livePublication runs fn for the publication named by token or slug. Every request
 // rechecks that the publication is active, its publisher may still publish in the project
-// under the organization's current setting and is not refused by its two-factor policy, and
+// under the workspace's current setting and is not refused by its two-factor policy, and
 // the project is not archived. Anything
 // else is ErrNotFound.
-func (s *Service) livePublication(ctx context.Context, token, slug string, fn func(pgx.Tx, sqlcdb.Publication, Organization) error) error {
+func (s *Service) livePublication(ctx context.Context, token, slug string, fn func(pgx.Tx, sqlcdb.Publication, Workspace) error) error {
 	var hash []byte
 	var name *string
 	switch {
@@ -362,29 +362,29 @@ func (s *Service) livePublication(ctx context.Context, token, slug string, fn fu
 	default:
 		return ErrNotFound
 	}
-	var org, id uuid.UUID
-	err := s.pool.QueryRow(ctx, `SELECT org_id, id FROM public_publication($1, $2)`, hash, name).Scan(&org, &id)
+	var workspace, id uuid.UUID
+	err := s.pool.QueryRow(ctx, `SELECT workspace_id, id FROM public_publication($1, $2)`, hash, name).Scan(&workspace, &id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	} else if err != nil {
 		return err
 	}
-	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+	return db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
-		row, err := q.GetPublication(ctx, sqlcdb.GetPublicationParams{OrgID: org, ID: id})
+		row, err := q.GetPublication(ctx, sqlcdb.GetPublicationParams{WorkspaceID: workspace, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && (!row.Active || row.DeletedAt != nil) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
-		publisher, err := getOrganization(ctx, q, row.PublisherID, org)
+		publisher, err := getWorkspace(ctx, q, row.PublisherID, workspace)
 		if err != nil {
 			return err
 		}
 		if publisher.TwoFactorBlocked() {
 			return ErrNotFound // a publisher refused by the two-factor policy publishes nothing (AZ-1)
 		}
-		project, err := getProject(ctx, q, row.PublisherID, org, row.ProjectID, publisher.policy())
+		project, err := getProject(ctx, q, row.PublisherID, workspace, row.ProjectID, publisher.policy())
 		if err != nil {
 			return err
 		}
@@ -405,19 +405,19 @@ func publicProjection(ctx context.Context, tx pgx.Tx, pub sqlcdb.Publication) (a
 		allowed[api.PublicationField(f)] = true
 	}
 	rows, err := tx.Query(ctx, `SELECT i.title, p.key || '-' || i.number, i.status, s.name, s.category, s.color, i.priority, i.start_date, i.due_date,
-		CASE WHEN $4 THEN ARRAY(SELECT l.name FROM issue_labels il JOIN labels l ON (l.org_id, l.id) = (il.org_id, il.label_id)
-			WHERE (il.org_id, il.issue_id) = (i.org_id, i.id) ORDER BY lower(l.name), l.name) END,
+		CASE WHEN $4 THEN ARRAY(SELECT l.name FROM issue_labels il JOIN labels l ON (l.workspace_id, l.id) = (il.workspace_id, il.label_id)
+			WHERE (il.workspace_id, il.issue_id) = (i.workspace_id, i.id) ORDER BY lower(l.name), l.name) END,
 		CASE WHEN $5 THEN ARRAY(SELECT u.display_name FROM issue_assignees a JOIN users u ON u.id = a.user_id
-			WHERE (a.org_id, a.issue_id) = (i.org_id, i.id) ORDER BY u.display_name) END
+			WHERE (a.workspace_id, a.issue_id) = (i.workspace_id, i.id) ORDER BY u.display_name) END
 		FROM unnest($3::uuid[]) WITH ORDINALITY AS pick(id, n)
-		JOIN issues i ON i.org_id = $1 AND i.id = pick.id
-		JOIN projects p ON (p.org_id, p.id) = (i.org_id, i.project_id)
-		JOIN project_type_configs t ON (t.org_id, t.project_id, t.type_key) = (i.org_id, i.project_id, i.type_key)
-		LEFT JOIN workflow_versions v ON (v.org_id, v.workflow_id, v.version) = (t.org_id, t.workflow_id, t.workflow_version)
+		JOIN issues i ON i.workspace_id = $1 AND i.id = pick.id
+		JOIN projects p ON (p.workspace_id, p.id) = (i.workspace_id, i.project_id)
+		JOIN project_type_configs t ON (t.workspace_id, t.project_id, t.type_key) = (i.workspace_id, i.project_id, i.type_key)
+		LEFT JOIN workflow_versions v ON (v.workspace_id, v.workflow_id, v.version) = (t.workspace_id, t.workflow_id, t.workflow_version)
 		LEFT JOIN LATERAL (SELECT * FROM jsonb_to_recordset(v.definition->'statuses') AS x(id text, name text, category text, color text)
 			WHERE x.id = i.status LIMIT 1) s ON true
 		WHERE i.project_id = $2 AND i.deleted_at IS NULL
-		ORDER BY pick.n`, pub.OrgID, pub.ProjectID, pub.IssueIds, allowed[api.PublicationFieldLabels], allowed[api.PublicationFieldAssignees])
+		ORDER BY pick.n`, pub.WorkspaceID, pub.ProjectID, pub.IssueIds, allowed[api.PublicationFieldLabels], allowed[api.PublicationFieldAssignees])
 	if err != nil {
 		return board, err
 	}

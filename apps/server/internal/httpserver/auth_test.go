@@ -12,7 +12,7 @@ func TestBaseHeaders(t *testing.T) {
 	for base, hsts := range map[string]string{"https://schoty.example.com": "max-age=31536000", "http://localhost:8080": ""} {
 		u, _ := url.Parse(base)
 		w := httptest.NewRecorder()
-		baseHeaders(Security{BaseURL: u})(http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/health", nil))
+		baseHeaders(Security{BaseURL: u})(http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequest("GET", "/api/v2/health", nil))
 		if got := w.Header().Get("Strict-Transport-Security"); got != hsts {
 			t.Errorf("%s: HSTS %q, want %q", base, got, hsts)
 		}

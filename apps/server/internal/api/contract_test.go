@@ -156,7 +156,7 @@ func TestPushTokenFixtureRoundTrip(t *testing.T) {
 
 func TestPublicBoardFixtureRoundTrip(t *testing.T) {
 	board := roundTrip[PublicBoard](t, "public-board.json")
-	if board.Layout != PublicationLayoutBoard || board.OrganizationName != "Acme" || len(board.Issues) != 2 || board.Issues[0].Status.Category != "active" ||
+	if board.Layout != PublicationLayoutBoard || board.WorkspaceName != "Acme" || len(board.Issues) != 2 || board.Issues[0].Status.Category != "active" ||
 		board.Issues[1].DueDate != nil || len(*board.Issues[1].Labels) != 0 || board.Issues[0].StartDate != nil {
 		t.Fatalf("public board: %+v", board)
 	}

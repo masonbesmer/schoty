@@ -26,7 +26,7 @@ import (
 	"github.com/riverqueue/river/rivertype"
 )
 
-// Model providers and AI assist (V4-2, ADR 0045). Organization owners and admins manage
+// Model providers and AI assist (V4-2, ADR 0045). Workspace owners and admins manage
 // providers; keys are sealed with the instance master key and never leave the server
 // except to the provider. Any member who can read an issue may send the fields they
 // choose (and the provider allows) for a summary or subtask suggestions.
@@ -62,8 +62,8 @@ func (s *Service) EnableAI(c AIConfig) {
 	s.ai = &aiState{AIConfig: c, limit: ratelimit.New(AssistPerMinute, time.Minute)}
 }
 
-func providerKeyAAD(org, id uuid.UUID) string {
-	return "model-provider-key:" + org.String() + ":" + id.String()
+func providerKeyAAD(workspace, id uuid.UUID) string {
+	return "model-provider-key:" + workspace.String() + ":" + id.String()
 }
 
 var currencyPattern = regexp.MustCompile(`^[A-Z]{3}$`)
@@ -92,12 +92,12 @@ func scanProvider(row pgx.Row) (modelProvider, error) {
 	return p, err
 }
 
-func getProvider(ctx context.Context, q *tenantTx, org, id uuid.UUID, lock bool) (modelProvider, error) {
-	query := `SELECT ` + providerColumns + ` FROM model_providers WHERE org_id = $1 AND id = $2`
+func getProvider(ctx context.Context, q *tenantTx, workspace, id uuid.UUID, lock bool) (modelProvider, error) {
+	query := `SELECT ` + providerColumns + ` FROM model_providers WHERE workspace_id = $1 AND id = $2`
 	if lock {
 		query += ` FOR UPDATE`
 	}
-	return scanProvider(q.tx.QueryRow(ctx, query, org, id))
+	return scanProvider(q.tx.QueryRow(ctx, query, workspace, id))
 }
 
 func fieldList(in []api.AssistField) ([]string, error) {
@@ -161,17 +161,17 @@ func providerTaken(err error) error {
 	return err
 }
 
-func (s *Service) inAI(ctx context.Context, actor, org uuid.UUID, write bool, fn func(*tenantTx) error) error {
+func (s *Service) inAI(ctx context.Context, actor, workspace uuid.UUID, write bool, fn func(*tenantTx) error) error {
 	if s.ai == nil || len(s.ai.MasterKey) != 32 {
 		return ErrAIUnavailable
 	}
-	return s.inManagedOrganization(ctx, actor, org, write, func(q *tenantTx, _ Organization) error { return fn(q) })
+	return s.inManagedWorkspace(ctx, actor, workspace, write, func(q *tenantTx, _ Workspace) error { return fn(q) })
 }
 
-func (s *Service) ListModelProviders(ctx context.Context, actor, org uuid.UUID) ([]api.ModelProvider, error) {
+func (s *Service) ListModelProviders(ctx context.Context, actor, workspace uuid.UUID) ([]api.ModelProvider, error) {
 	out := []api.ModelProvider{}
-	err := s.inAI(ctx, actor, org, false, func(q *tenantTx) error {
-		rows, err := q.tx.Query(ctx, `SELECT `+providerColumns+` FROM model_providers WHERE org_id = $1 ORDER BY name LIMIT 200`, org)
+	err := s.inAI(ctx, actor, workspace, false, func(q *tenantTx) error {
+		rows, err := q.tx.Query(ctx, `SELECT `+providerColumns+` FROM model_providers WHERE workspace_id = $1 ORDER BY name LIMIT 200`, workspace)
 		if err != nil {
 			return err
 		}
@@ -184,11 +184,11 @@ func (s *Service) ListModelProviders(ctx context.Context, actor, org uuid.UUID) 
 	return out, err
 }
 
-// ListAssistProviders lists enabled providers for any organization member.
-func (s *Service) ListAssistProviders(ctx context.Context, actor, org uuid.UUID) ([]api.AssistProvider, error) {
+// ListAssistProviders lists enabled providers for any workspace member.
+func (s *Service) ListAssistProviders(ctx context.Context, actor, workspace uuid.UUID) ([]api.AssistProvider, error) {
 	out := []api.AssistProvider{}
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, _ Organization) error {
-		rows, err := q.tx.Query(ctx, `SELECT `+providerColumns+` FROM model_providers WHERE org_id = $1 AND enabled ORDER BY name LIMIT 200`, org)
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, _ Workspace) error {
+		rows, err := q.tx.Query(ctx, `SELECT `+providerColumns+` FROM model_providers WHERE workspace_id = $1 AND enabled ORDER BY name LIMIT 200`, workspace)
 		if err != nil {
 			return err
 		}
@@ -201,9 +201,9 @@ func (s *Service) ListAssistProviders(ctx context.Context, actor, org uuid.UUID)
 	return out, err
 }
 
-func (s *Service) CreateModelProvider(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, in api.ModelProviderInput) (api.ModelProvider, error) {
+func (s *Service) CreateModelProvider(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, in api.ModelProviderInput) (api.ModelProvider, error) {
 	var out api.ModelProvider
-	err := s.inAI(ctx, actor, org, true, func(q *tenantTx) error {
+	err := s.inAI(ctx, actor, workspace, true, func(q *tenantTx) error {
 		id := uuid.Must(uuid.NewV7())
 		p := modelProvider{ModelProvider: api.ModelProvider{Id: id, Name: in.Name, Kind: in.Kind, BaseUrl: in.BaseUrl, Model: in.Model,
 			InputPriceMinor: in.InputPriceMinor, OutputPriceMinor: in.OutputPriceMinor, Currency: in.Currency, Enabled: true}}
@@ -220,7 +220,7 @@ func (s *Service) CreateModelProvider(ctx context.Context, actor, org uuid.UUID,
 			if err := validKey(*in.ApiKey); err != nil {
 				return err
 			}
-			sealed, err := sealSecret(s.ai.MasterKey, []byte(*in.ApiKey), providerKeyAAD(org, id), ErrAIUnavailable)
+			sealed, err := sealSecret(s.ai.MasterKey, []byte(*in.ApiKey), providerKeyAAD(workspace, id), ErrAIUnavailable)
 			if err != nil {
 				return err
 			}
@@ -230,16 +230,16 @@ func (s *Service) CreateModelProvider(ctx context.Context, actor, org uuid.UUID,
 		if err != nil {
 			return err
 		}
-		if _, err := q.tx.Exec(ctx, `INSERT INTO model_providers (org_id, id, name, kind, base_url, api_key, model, input_price_minor, output_price_minor,
+		if _, err := q.tx.Exec(ctx, `INSERT INTO model_providers (workspace_id, id, name, kind, base_url, api_key, model, input_price_minor, output_price_minor,
 			currency, price_version, allowed_fields, enabled, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-			org, id, p.Name, p.Kind, p.BaseUrl, p.key, p.Model, p.InputPriceMinor, p.OutputPriceMinor, p.Currency, p.PriceVersion, fields, p.Enabled, actor); err != nil {
+			workspace, id, p.Name, p.Kind, p.BaseUrl, p.key, p.Model, p.InputPriceMinor, p.OutputPriceMinor, p.Currency, p.PriceVersion, fields, p.Enabled, actor); err != nil {
 			return providerTaken(err)
 		}
-		if err := gitAudit(ctx, q, actor, meta, org, "model_provider.created", "model_provider", id,
+		if err := gitAudit(ctx, q, actor, meta, workspace, "model_provider.created", "model_provider", id,
 			map[string]any{"kind": p.Kind, "base_url": p.BaseUrl, "model": p.Model, "allowed_fields": fields, "key_set": p.key != nil}); err != nil {
 			return err
 		}
-		current, err := getProvider(ctx, q, org, id, false)
+		current, err := getProvider(ctx, q, workspace, id, false)
 		out = current.ModelProvider
 		return err
 	})
@@ -250,10 +250,10 @@ func (s *Service) CreateModelProvider(ctx context.Context, actor, org uuid.UUID,
 // key is the HTTP layer's check.
 // UpdateModelProvider applies in. requireRecent is called (and its error returned) when the
 // change widens the allowed fields or enables or disables the provider.
-func (s *Service) UpdateModelProvider(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, in api.ModelProviderUpdate, requireRecent func() error) (api.ModelProvider, error) {
+func (s *Service) UpdateModelProvider(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, in api.ModelProviderUpdate, requireRecent func() error) (api.ModelProvider, error) {
 	var out api.ModelProvider
-	err := s.inAI(ctx, actor, org, true, func(q *tenantTx) error {
-		p, err := getProvider(ctx, q, org, id, true)
+	err := s.inAI(ctx, actor, workspace, true, func(q *tenantTx) error {
+		p, err := getProvider(ctx, q, workspace, id, true)
 		if err != nil {
 			return err
 		}
@@ -300,7 +300,7 @@ func (s *Service) UpdateModelProvider(ctx context.Context, actor, org, id uuid.U
 			if err := validKey(*in.ApiKey); err != nil {
 				return err
 			}
-			if p.key, err = sealSecret(s.ai.MasterKey, []byte(*in.ApiKey), providerKeyAAD(org, id), ErrAIUnavailable); err != nil {
+			if p.key, err = sealSecret(s.ai.MasterKey, []byte(*in.ApiKey), providerKeyAAD(workspace, id), ErrAIUnavailable); err != nil {
 				return err
 			}
 			keyChanged = true
@@ -316,15 +316,15 @@ func (s *Service) UpdateModelProvider(ctx context.Context, actor, org, id uuid.U
 		}
 		if _, err := q.tx.Exec(ctx, `UPDATE model_providers SET name = $3, base_url = $4, api_key = $5, model = $6, input_price_minor = $7,
 			output_price_minor = $8, currency = $9, price_version = $10, allowed_fields = $11, enabled = $12, updated_at = now(), version = version + 1
-			WHERE org_id = $1 AND id = $2`, org, id, p.Name, p.BaseUrl, p.key, p.Model, p.InputPriceMinor, p.OutputPriceMinor, p.Currency,
+			WHERE workspace_id = $1 AND id = $2`, workspace, id, p.Name, p.BaseUrl, p.key, p.Model, p.InputPriceMinor, p.OutputPriceMinor, p.Currency,
 			p.PriceVersion, fields, p.Enabled); err != nil {
 			return providerTaken(err)
 		}
-		if err := gitAudit(ctx, q, actor, meta, org, "model_provider.updated", "model_provider", id,
+		if err := gitAudit(ctx, q, actor, meta, workspace, "model_provider.updated", "model_provider", id,
 			map[string]any{"base_url": p.BaseUrl, "model": p.Model, "allowed_fields": fields, "enabled": p.Enabled, "key_changed": keyChanged}); err != nil {
 			return err
 		}
-		current, err := getProvider(ctx, q, org, id, false)
+		current, err := getProvider(ctx, q, workspace, id, false)
 		out = current.ModelProvider
 		return err
 	})
@@ -340,19 +340,19 @@ func urlOrigin(raw string) string {
 	return strings.ToLower(u.Scheme + "://" + u.Host)
 }
 
-func (s *Service) DeleteModelProvider(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string) error {
-	return s.inAI(ctx, actor, org, true, func(q *tenantTx) error {
-		p, err := getProvider(ctx, q, org, id, true)
+func (s *Service) DeleteModelProvider(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string) error {
+	return s.inAI(ctx, actor, workspace, true, func(q *tenantTx) error {
+		p, err := getProvider(ctx, q, workspace, id, true)
 		if err != nil {
 			return err
 		}
 		if err := checkVersion(tag, p.Version); err != nil {
 			return err
 		}
-		if _, err := q.tx.Exec(ctx, `DELETE FROM model_providers WHERE org_id = $1 AND id = $2`, org, id); err != nil {
+		if _, err := q.tx.Exec(ctx, `DELETE FROM model_providers WHERE workspace_id = $1 AND id = $2`, workspace, id); err != nil {
 			return err
 		}
-		return gitAudit(ctx, q, actor, meta, org, "model_provider.deleted", "model_provider", id, map[string]any{"name": p.Name})
+		return gitAudit(ctx, q, actor, meta, workspace, "model_provider.deleted", "model_provider", id, map[string]any{"name": p.Name})
 	})
 }
 
@@ -365,7 +365,7 @@ type AssistResult struct {
 
 // Assist sends the chosen fields of a readable issue to a provider. A budget estimate is
 // reserved before the call and settled (or released) after it; the result is not stored.
-func (s *Service) Assist(ctx context.Context, actor, org, issueID uuid.UUID, purpose string, providerID uuid.UUID, chosen []api.AssistField) (AssistResult, error) {
+func (s *Service) Assist(ctx context.Context, actor, workspace, issueID uuid.UUID, purpose string, providerID uuid.UUID, chosen []api.AssistField) (AssistResult, error) {
 	var res AssistResult
 	if s.ai == nil || len(s.ai.MasterKey) != 32 {
 		return res, ErrAIUnavailable
@@ -377,9 +377,9 @@ func (s *Service) Assist(ctx context.Context, actor, org, issueID uuid.UUID, pur
 		reservation uuid.UUID
 		invocation  = uuid.Must(uuid.NewV7())
 	)
-	err := s.inCollaboration(ctx, actor, org, issueID, false, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
+	err := s.inCollaboration(ctx, actor, workspace, issueID, false, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
 		var err error
-		if p, err = getProvider(ctx, m.q, org, providerID, false); err != nil {
+		if p, err = getProvider(ctx, m.q, workspace, providerID, false); err != nil {
 			return err
 		}
 		if !p.Enabled {
@@ -404,7 +404,7 @@ func (s *Service) Assist(ctx context.Context, actor, org, issueID uuid.UUID, pur
 		request = ai.Prompt(purpose, data, fields)
 		key := ""
 		if p.key != nil {
-			raw, err := openSecret(s.ai.MasterKey, p.key, providerKeyAAD(org, p.Id), ErrAIUnavailable)
+			raw, err := openSecret(s.ai.MasterKey, p.key, providerKeyAAD(workspace, p.Id), ErrAIUnavailable)
 			if err != nil {
 				return err
 			}
@@ -418,7 +418,7 @@ func (s *Service) Assist(ctx context.Context, actor, org, issueID uuid.UUID, pur
 			return err
 		}
 		in := ai.EstimateTokens(request)
-		reservation, err = Reserve(ctx, m.q.tx, org, SubjectModelInvocation, invocation, BudgetScopes{Project: &project.ID, User: &actor},
+		reservation, err = Reserve(ctx, m.q.tx, workspace, SubjectModelInvocation, invocation, BudgetScopes{Project: &project.ID, User: &actor},
 			Estimate{Minor: ai.CostOf(in, ai.MaxOutputTokens, p.InputPriceMinor, p.OutputPriceMinor), Tokens: in + ai.MaxOutputTokens, Currency: p.Currency})
 		return err
 	})
@@ -446,13 +446,13 @@ func (s *Service) Assist(ctx context.Context, actor, org, issueID uuid.UUID, pur
 	// Settle even if the caller went away, in its own transaction so that nothing about
 	// the log below can leave the reservation open.
 	bg := context.WithoutCancel(ctx)
-	err = s.inOrgTx(bg, org, func(q *tenantTx) error {
+	err = s.inWorkspaceTx(bg, workspace, func(q *tenantTx) error {
 		switch {
 		case callErr == nil, out.Usage.Known, errors.Is(callErr, ai.ErrUnavailable), errors.Is(callErr, ai.ErrInvalidResponse):
 			// The provider may have done (and billed) the work: settle, with unknown cost as null.
-			return Settle(bg, q.tx, org, reservation, cost, tokens)
+			return Settle(bg, q.tx, workspace, reservation, cost, tokens)
 		}
-		return Release(bg, q.tx, org, reservation)
+		return Release(bg, q.tx, workspace, reservation)
 	})
 	if err != nil {
 		return res, err
@@ -462,11 +462,11 @@ func (s *Service) Assist(ctx context.Context, actor, org, issueID uuid.UUID, pur
 		in, outTokens = &out.Usage.InputTokens, &out.Usage.OutputTokens
 	}
 	// A provider deleted during the call is logged as null.
-	err = s.inOrgTx(bg, org, func(q *tenantTx) error {
-		_, err := q.tx.Exec(bg, `INSERT INTO model_invocations (org_id, id, provider_id, user_id, issue_id, purpose, input_tokens, output_tokens,
-			cost_minor, currency, price_version, status, error_code) VALUES ($1, $2, (SELECT id FROM model_providers WHERE org_id = $1 AND id = $3),
+	err = s.inWorkspaceTx(bg, workspace, func(q *tenantTx) error {
+		_, err := q.tx.Exec(bg, `INSERT INTO model_invocations (workspace_id, id, provider_id, user_id, issue_id, purpose, input_tokens, output_tokens,
+			cost_minor, currency, price_version, status, error_code) VALUES ($1, $2, (SELECT id FROM model_providers WHERE workspace_id = $1 AND id = $3),
 			$4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-			org, invocation, p.Id, actor, issueID, purpose, in, outTokens, cost, p.Currency, p.PriceVersion, status, code)
+			workspace, invocation, p.Id, actor, issueID, purpose, in, outTokens, cost, p.Currency, p.PriceVersion, status, code)
 		return err
 	})
 	if err != nil {
@@ -483,14 +483,14 @@ const staleReservationAge = ai.Timeout + 5*time.Minute
 // reservation and settlement) at their estimate, since the provider may have billed. Each
 // is audited as ai_reservation.expired; agent run reservations are not touched.
 func (s *Service) SettleStaleReservations(ctx context.Context) (int, error) {
-	rows, err := s.pool.Query(ctx, `SELECT org_id, id FROM stale_ai_reservations($1, 100)`, staleReservationAge)
+	rows, err := s.pool.Query(ctx, `SELECT workspace_id, id FROM stale_ai_reservations($1, 100)`, staleReservationAge)
 	if err != nil {
 		return 0, err
 	}
-	type stale struct{ org, id uuid.UUID }
+	type stale struct{ workspace, id uuid.UUID }
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (stale, error) {
 		var x stale
-		return x, r.Scan(&x.org, &x.id)
+		return x, r.Scan(&x.workspace, &x.id)
 	})
 	if err != nil {
 		return 0, err
@@ -498,12 +498,12 @@ func (s *Service) SettleStaleReservations(ctx context.Context) (int, error) {
 	settled := 0
 	var errs []error
 	for _, x := range list {
-		err := s.inOrgTx(ctx, x.org, func(q *tenantTx) error {
-			if err := Settle(ctx, q.tx, x.org, x.id, nil, nil); err != nil {
+		err := s.inWorkspaceTx(ctx, x.workspace, func(q *tenantTx) error {
+			if err := Settle(ctx, q.tx, x.workspace, x.id, nil, nil); err != nil {
 				return err
 			}
 			target, resource := x.id.String(), "ai_reservation"
-			return q.InsertAudit(ctx, sqlcdb.InsertAuditParams{OrgID: &x.org, Action: "ai_reservation.expired", TargetType: &resource, TargetID: &target, Details: []byte("{}")})
+			return q.InsertAudit(ctx, sqlcdb.InsertAuditParams{WorkspaceID: &x.workspace, Action: "ai_reservation.expired", TargetType: &resource, TargetID: &target, Details: []byte("{}")})
 		})
 		switch {
 		case err == nil:
@@ -579,8 +579,8 @@ func (m issueMutation) assistData(ctx context.Context, issue sqlcdb.Issue, proje
 			}
 			d.Description = richtext.Markdown(doc)
 		case ai.FieldLabels:
-			rows, err := m.q.tx.Query(ctx, `SELECT l.name FROM issue_labels il JOIN labels l ON (l.org_id, l.id) = (il.org_id, il.label_id)
-				WHERE il.org_id = $1 AND il.issue_id = $2 ORDER BY 1`, m.org, issue.ID)
+			rows, err := m.q.tx.Query(ctx, `SELECT l.name FROM issue_labels il JOIN labels l ON (l.workspace_id, l.id) = (il.workspace_id, il.label_id)
+				WHERE il.workspace_id = $1 AND il.issue_id = $2 ORDER BY 1`, m.workspace, issue.ID)
 			if err != nil {
 				return d, err
 			}
@@ -588,8 +588,8 @@ func (m issueMutation) assistData(ctx context.Context, issue sqlcdb.Issue, proje
 				return d, err
 			}
 		case ai.FieldComments:
-			rows, err := m.q.tx.Query(ctx, `SELECT body FROM (SELECT id, body FROM issue_comments WHERE org_id = $1 AND issue_id = $2 AND deleted_at IS NULL
-				ORDER BY id DESC LIMIT $3) c ORDER BY id`, m.org, issue.ID, AssistComments)
+			rows, err := m.q.tx.Query(ctx, `SELECT body FROM (SELECT id, body FROM issue_comments WHERE workspace_id = $1 AND issue_id = $2 AND deleted_at IS NULL
+				ORDER BY id DESC LIMIT $3) c ORDER BY id`, m.workspace, issue.ID, AssistComments)
 			if err != nil {
 				return d, err
 			}
@@ -609,6 +609,6 @@ func (m issueMutation) assistData(ctx context.Context, issue sqlcdb.Issue, proje
 	return d, nil
 }
 
-func (s *Service) inOrgTx(ctx context.Context, org uuid.UUID, fn func(*tenantTx) error) error {
-	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error { return fn(s.tenantTx(tx)) })
+func (s *Service) inWorkspaceTx(ctx context.Context, workspace uuid.UUID, fn func(*tenantTx) error) error {
+	return db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error { return fn(s.tenantTx(tx)) })
 }

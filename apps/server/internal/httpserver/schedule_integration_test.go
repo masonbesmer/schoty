@@ -31,10 +31,10 @@ func planned(body map[string]any, field string) map[string]map[string]any {
 
 func TestScheduleAndReschedule(t *testing.T) {
 	d, owner, a, b, _ := bootMembershipServer(t)
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	viewer, viewerID := registerOrgMember(t, owner, a, "viewer@example.test", "member")
-	planner, plannerID := registerOrgMember(t, owner, a, "planner@example.test", "member")
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	viewer, viewerID := registerWorkspaceMember(t, owner, a, "viewer@example.test", "member")
+	planner, plannerID := registerWorkspaceMember(t, owner, a, "planner@example.test", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
 	team := createTeamFixture(t, owner, a, "eng", "Engineering")
 	secretTeam := createTeamFixture(t, owner, a, "secret", "Secret")
 	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
@@ -74,7 +74,7 @@ func TestScheduleAndReschedule(t *testing.T) {
 	create(eng, "Hub", "2027-05-01", "2027-05-02", nil)
 	issue := func(title string) string { return a + "/issues/" + ids[title] }
 	block := func(from, to string) {
-		issueRequest(t, owner, 201, "POST", issue(from)+"/relations", fieldObject{"kind": "blocks", "issueId": ids[to]}, orgVersion(t, owner, issue(from)), "rel-"+from+to)
+		issueRequest(t, owner, 201, "POST", issue(from)+"/relations", fieldObject{"kind": "blocks", "issueId": ids[to]}, workspaceVersion(t, owner, issue(from)), "rel-"+from+to)
 	}
 	for _, pair := range [][2]string{{"A", "B"}, {"B", "C"}, {"A", "Done"}, {"A", "Canceled"}, {"A", "X"}, {"A", "S"}, {"A", "Undated"}} {
 		block(pair[0], pair[1])
@@ -169,7 +169,7 @@ func TestScheduleAndReschedule(t *testing.T) {
 	}
 	issueRequest(t, viewer, 404, "GET", sched+"&viewId="+view["id"].(string), nil, "", "")
 	// A shared view whose filter the caller cannot fully see says so.
-	secret, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Secret", "scope": "organization",
+	secret, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Secret", "scope": "workspace",
 		"query": fieldObject{"filter": fieldObject{"kind": "project", "id": leafID(hidden)}}}, "", "secret-view")
 	body, _ = issueRequest(t, member, 200, "GET", sched+"&viewId="+secret["id"].(string), nil, "", "")
 	if body["filterRedacted"] != true || len(body["issues"].([]any)) != 0 {
@@ -198,8 +198,8 @@ func TestScheduleAndReschedule(t *testing.T) {
 
 	// Truncation: exactly 2,000 is complete, 2,001 is truncated.
 	bulk := func(from, count int) {
-		exec(`INSERT INTO issues (org_id, project_id, number, title, type_key, status, priority, description, start_date, due_date)
-			SELECT org_id, project_id, $2 + g, 'Bulk', type_key, status, priority, description, '2027-03-01', '2027-03-01'
+		exec(`INSERT INTO issues (workspace_id, project_id, number, title, type_key, status, priority, description, start_date, due_date)
+			SELECT workspace_id, project_id, $2 + g, 'Bulk', type_key, status, priority, description, '2027-03-01', '2027-03-01'
 			FROM issues, generate_series(1, $3) g WHERE id = $1`, ids["Later"], from, count)
 	}
 	march := a + "/schedule?from=2027-03-01&to=2027-03-31"
@@ -211,8 +211,8 @@ func TestScheduleAndReschedule(t *testing.T) {
 	if body, _ := issueRequest(t, member, 200, "GET", march, nil, "", ""); body["truncated"] != true || len(body["issues"].([]any)) != 2000 {
 		t.Fatalf("truncation: %v %d", body["truncated"], len(body["issues"].([]any)))
 	}
-	exec(`INSERT INTO milestones (org_id, project_id, name, target_date)
-		SELECT org_id, project_id, 'April ' || g, '2027-04-01'::date + (g % 28) FROM issues, generate_series(1, 501) g WHERE id = $1`, ids["Later"])
+	exec(`INSERT INTO milestones (workspace_id, project_id, name, target_date)
+		SELECT workspace_id, project_id, 'April ' || g, '2027-04-01'::date + (g % 28) FROM issues, generate_series(1, 501) g WHERE id = $1`, ids["Later"])
 	if body, _ := issueRequest(t, member, 200, "GET", a+"/schedule?from=2027-04-01&to=2027-04-30", nil, "", ""); body["milestonesTruncated"] != true || len(body["milestones"].([]any)) != 500 {
 		t.Fatalf("milestone truncation: %v %d", body["milestonesTruncated"], len(body["milestones"].([]any)))
 	}
@@ -228,10 +228,10 @@ func TestScheduleAndReschedule(t *testing.T) {
 	preview(member, 404, "S", move)
 	preview(member, 422, "A", fieldObject{})
 	preview(member, 422, "A", fieldObject{"startDate": "2027-01-11", "dueDate": "2027-01-10"})
-	exec(`WITH fan AS (INSERT INTO issues (org_id, project_id, number, title, type_key, status, priority, description)
-			SELECT org_id, project_id, 5000 + g, 'Fan', type_key, status, priority, description FROM issues, generate_series(1, 500) g WHERE id = $1
-			RETURNING org_id, id)
-		INSERT INTO issue_relations (org_id, kind, from_issue_id, to_issue_id) SELECT org_id, 'blocks', $1, id FROM fan`, ids["Hub"])
+	exec(`WITH fan AS (INSERT INTO issues (workspace_id, project_id, number, title, type_key, status, priority, description)
+			SELECT workspace_id, project_id, 5000 + g, 'Fan', type_key, status, priority, description FROM issues, generate_series(1, 500) g WHERE id = $1
+			RETURNING workspace_id, id)
+		INSERT INTO issue_relations (workspace_id, kind, from_issue_id, to_issue_id) SELECT workspace_id, 'blocks', $1, id FROM fan`, ids["Hub"])
 	if p := preview(member, 422, "Hub", fieldObject{"dueDate": "2027-05-03"}); p["code"] != "reschedule_too_large" {
 		t.Fatalf("too many successors: %v", p)
 	}
@@ -287,7 +287,7 @@ func TestScheduleAndReschedule(t *testing.T) {
 	unchanged("rejected tokens", before)
 
 	// Stale: B changes after the preview; nothing is applied.
-	issueRequest(t, member, 200, "PATCH", issue("B"), fieldObject{"priority": "high"}, orgVersion(t, member, issue("B")), "")
+	issueRequest(t, member, 200, "PATCH", issue("B"), fieldObject{"priority": "high"}, workspaceVersion(t, member, issue("B")), "")
 	before = counts()
 	if p := apply(member, 409, "A", plan["token"]); p["code"] != "reschedule_plan_stale" {
 		t.Fatalf("stale plan: %v", p)
@@ -304,7 +304,7 @@ func TestScheduleAndReschedule(t *testing.T) {
 
 	// The caller lost edit access after the preview: their own token is 403.
 	plan = preview(planner, 200, "A", move)
-	orgRequest(t, owner, 204, "DELETE", eng+"/grants/"+plannerGrant, nil, orgPrecondition(orgVersion(t, owner, eng)))
+	workspaceRequest(t, owner, 204, "DELETE", eng+"/grants/"+plannerGrant, nil, workspacePrecondition(workspaceVersion(t, owner, eng)))
 	grantFixture(t, owner, eng, "userId", plannerID, "viewer")
 	before = counts()
 	apply(planner, 403, "A", plan["token"])

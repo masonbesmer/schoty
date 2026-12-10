@@ -37,11 +37,11 @@ type Milestone struct {
 const milestoneColumns = `m.id, m.project_id, m.name, m.description, m.state, m.start_date, m.target_date, m.released_at, m.release_name,
 	m.created_at, m.updated_at, m.version`
 
-// issueCategory is an issue's status category in its bound workflow ($1 org scope of i).
+// issueCategory is an issue's status category in its bound workflow ($1 workspace scope of i).
 const issueCategory = `COALESCE(s.category, CASE WHEN t.workflow_id IS NULL THEN i.status ELSE '' END)`
 
-const categoryJoins = `JOIN project_type_configs t ON (t.org_id, t.project_id, t.type_key) = (i.org_id, i.project_id, i.type_key)
-	LEFT JOIN workflow_versions v ON (v.org_id, v.workflow_id, v.version) = (t.org_id, t.workflow_id, t.workflow_version)
+const categoryJoins = `JOIN project_type_configs t ON (t.workspace_id, t.project_id, t.type_key) = (i.workspace_id, i.project_id, i.type_key)
+	LEFT JOIN workflow_versions v ON (v.workspace_id, v.workflow_id, v.version) = (t.workspace_id, t.workflow_id, t.workflow_version)
 	LEFT JOIN LATERAL jsonb_to_recordset(v.definition->'statuses') AS s(id text, category text) ON s.id = i.status`
 
 func scanMilestone(row pgx.Row) (Milestone, error) {
@@ -56,27 +56,27 @@ func scanMilestone(row pgx.Row) (Milestone, error) {
 
 // milestoneQuery selects milestones with progress over non-trashed issues.
 const milestoneQuery = `SELECT ` + milestoneColumns + `,
-	(SELECT count(*) FROM issues i WHERE (i.org_id, i.milestone_id) = (m.org_id, m.id) AND i.deleted_at IS NULL),
-	(SELECT count(*) FROM issues i ` + categoryJoins + ` WHERE (i.org_id, i.milestone_id) = (m.org_id, m.id) AND i.deleted_at IS NULL AND ` + issueCategory + ` = 'done'),
-	(SELECT count(*) FROM issues i ` + categoryJoins + ` WHERE (i.org_id, i.milestone_id) = (m.org_id, m.id) AND i.deleted_at IS NULL AND ` + issueCategory + ` = 'canceled')
+	(SELECT count(*) FROM issues i WHERE (i.workspace_id, i.milestone_id) = (m.workspace_id, m.id) AND i.deleted_at IS NULL),
+	(SELECT count(*) FROM issues i ` + categoryJoins + ` WHERE (i.workspace_id, i.milestone_id) = (m.workspace_id, m.id) AND i.deleted_at IS NULL AND ` + issueCategory + ` = 'done'),
+	(SELECT count(*) FROM issues i ` + categoryJoins + ` WHERE (i.workspace_id, i.milestone_id) = (m.workspace_id, m.id) AND i.deleted_at IS NULL AND ` + issueCategory + ` = 'canceled')
 	FROM milestones m`
 
 func (m issueMutation) milestone(ctx context.Context, project, id uuid.UUID, lock bool) (Milestone, error) {
-	query := milestoneQuery + ` WHERE m.org_id = $1 AND m.project_id = $2 AND m.id = $3`
+	query := milestoneQuery + ` WHERE m.workspace_id = $1 AND m.project_id = $2 AND m.id = $3`
 	if lock {
 		// Lock the row first; the counts are read after.
-		if _, err := m.q.tx.Exec(ctx, `SELECT 1 FROM milestones WHERE org_id = $1 AND project_id = $2 AND id = $3 FOR UPDATE`, m.org, project, id); err != nil {
+		if _, err := m.q.tx.Exec(ctx, `SELECT 1 FROM milestones WHERE workspace_id = $1 AND project_id = $2 AND id = $3 FOR UPDATE`, m.workspace, project, id); err != nil {
 			return Milestone{}, err
 		}
 	}
-	return scanMilestone(m.q.tx.QueryRow(ctx, query, m.org, project, id))
+	return scanMilestone(m.q.tx.QueryRow(ctx, query, m.workspace, project, id))
 }
 
 // inMilestones runs fn for a readable project; manage needs project administration.
-func (s *Service) inMilestones(ctx context.Context, actor, org, project uuid.UUID, manage bool, fn func(issueMutation, Project) error) error {
-	return s.inOrganization(ctx, actor, org, manage, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
-		p, err := getProject(ctx, q, actor, org, project, current.policy())
+func (s *Service) inMilestones(ctx context.Context, actor, workspace, project uuid.UUID, manage bool, fn func(issueMutation, Project) error) error {
+	return s.inWorkspace(ctx, actor, workspace, manage, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
+		p, err := getProject(ctx, q, actor, workspace, project, current.policy())
 		if err != nil {
 			return err
 		}
@@ -87,8 +87,8 @@ func (s *Service) inMilestones(ctx context.Context, actor, org, project uuid.UUI
 	})
 }
 
-func milestoneEvent(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org, project uuid.UUID) error {
-	return recordEvent(ctx, q, actor, meta, org, "project.milestones_changed", "project", project, nil)
+func milestoneEvent(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace, project uuid.UUID) error {
+	return recordEvent(ctx, q, actor, meta, workspace, "project.milestones_changed", "project", project, nil)
 }
 
 type milestoneValues struct {
@@ -132,11 +132,11 @@ func milestoneWriteError(err error) error {
 	return err
 }
 
-func (s *Service) ListMilestones(ctx context.Context, actor, org, project uuid.UUID) ([]Milestone, error) {
+func (s *Service) ListMilestones(ctx context.Context, actor, workspace, project uuid.UUID) ([]Milestone, error) {
 	out := []Milestone{}
-	err := s.inMilestones(ctx, actor, org, project, false, func(m issueMutation, _ Project) error {
-		rows, err := m.q.tx.Query(ctx, milestoneQuery+` WHERE m.org_id = $1 AND m.project_id = $2
-			ORDER BY m.state DESC, m.target_date NULLS LAST, m.name LIMIT 500`, org, project)
+	err := s.inMilestones(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
+		rows, err := m.q.tx.Query(ctx, milestoneQuery+` WHERE m.workspace_id = $1 AND m.project_id = $2
+			ORDER BY m.state DESC, m.target_date NULLS LAST, m.name LIMIT 500`, workspace, project)
 		if err != nil {
 			return err
 		}
@@ -146,9 +146,9 @@ func (s *Service) ListMilestones(ctx context.Context, actor, org, project uuid.U
 	return out, err
 }
 
-func (s *Service) GetMilestone(ctx context.Context, actor, org, project, id uuid.UUID) (Milestone, error) {
+func (s *Service) GetMilestone(ctx context.Context, actor, workspace, project, id uuid.UUID) (Milestone, error) {
 	var out Milestone
-	err := s.inMilestones(ctx, actor, org, project, false, func(m issueMutation, _ Project) error {
+	err := s.inMilestones(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
 		var err error
 		out, err = m.milestone(ctx, project, id, false)
 		return err
@@ -156,33 +156,33 @@ func (s *Service) GetMilestone(ctx context.Context, actor, org, project, id uuid
 	return out, err
 }
 
-func (s *Service) CreateMilestone(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, in api.MilestoneInput) (Milestone, error) {
+func (s *Service) CreateMilestone(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, in api.MilestoneInput) (Milestone, error) {
 	v, err := milestoneInput(in)
 	if err != nil {
 		return Milestone{}, err
 	}
 	var out Milestone
-	err = s.inMilestones(ctx, actor, org, project, true, func(m issueMutation, _ Project) error {
+	err = s.inMilestones(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		var id uuid.UUID
-		if err := m.q.tx.QueryRow(ctx, `INSERT INTO milestones (org_id, project_id, name, description, state, start_date, target_date, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`, org, project, v.name, v.description, v.state, v.start, v.target, actor).Scan(&id); err != nil {
+		if err := m.q.tx.QueryRow(ctx, `INSERT INTO milestones (workspace_id, project_id, name, description, state, start_date, target_date, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`, workspace, project, v.name, v.description, v.state, v.start, v.target, actor).Scan(&id); err != nil {
 			return milestoneWriteError(err)
 		}
 		if out, err = m.milestone(ctx, project, id, false); err != nil {
 			return err
 		}
-		return milestoneEvent(ctx, m.q, actor, meta, org, project)
+		return milestoneEvent(ctx, m.q, actor, meta, workspace, project)
 	})
 	return out, err
 }
 
-func (s *Service) UpdateMilestone(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string, in api.MilestoneInput) (Milestone, error) {
+func (s *Service) UpdateMilestone(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string, in api.MilestoneInput) (Milestone, error) {
 	v, err := milestoneInput(in)
 	if err != nil {
 		return Milestone{}, err
 	}
 	var out Milestone
-	err = s.inMilestones(ctx, actor, org, project, true, func(m issueMutation, _ Project) error {
+	err = s.inMilestones(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		current, err := m.milestone(ctx, project, id, true)
 		if err != nil {
 			return err
@@ -193,20 +193,20 @@ func (s *Service) UpdateMilestone(ctx context.Context, actor, org, project, id u
 		// Reopening clears the release; closing keeps it.
 		if _, err := m.q.tx.Exec(ctx, `UPDATE milestones SET name = $4, description = $5, state = $6, start_date = $7, target_date = $8,
 			released_at = CASE WHEN $6 = 'open' THEN NULL ELSE released_at END, release_name = CASE WHEN $6 = 'open' THEN NULL ELSE release_name END,
-			updated_at = now(), version = version + 1 WHERE org_id = $1 AND project_id = $2 AND id = $3`,
-			org, project, id, v.name, v.description, v.state, v.start, v.target); err != nil {
+			updated_at = now(), version = version + 1 WHERE workspace_id = $1 AND project_id = $2 AND id = $3`,
+			workspace, project, id, v.name, v.description, v.state, v.start, v.target); err != nil {
 			return milestoneWriteError(err)
 		}
 		if out, err = m.milestone(ctx, project, id, false); err != nil {
 			return err
 		}
-		return milestoneEvent(ctx, m.q, actor, meta, org, project)
+		return milestoneEvent(ctx, m.q, actor, meta, workspace, project)
 	})
 	return out, err
 }
 
 // ReleaseMilestone closes the milestone and records the release.
-func (s *Service) ReleaseMilestone(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string, name *string) (Milestone, error) {
+func (s *Service) ReleaseMilestone(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string, name *string) (Milestone, error) {
 	if name != nil {
 		n := strings.TrimSpace(*name)
 		if n == "" || utf8.RuneCountInString(n) > 100 || strings.ContainsRune(n, 0) {
@@ -215,7 +215,7 @@ func (s *Service) ReleaseMilestone(ctx context.Context, actor, org, project, id 
 		name = &n
 	}
 	var out Milestone
-	err := s.inMilestones(ctx, actor, org, project, true, func(m issueMutation, _ Project) error {
+	err := s.inMilestones(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		current, err := m.milestone(ctx, project, id, true)
 		if err != nil {
 			return err
@@ -224,24 +224,24 @@ func (s *Service) ReleaseMilestone(ctx context.Context, actor, org, project, id 
 			return err
 		}
 		if _, err := m.q.tx.Exec(ctx, `UPDATE milestones SET state = 'closed', released_at = now(), release_name = $4, updated_at = now(),
-			version = version + 1 WHERE org_id = $1 AND project_id = $2 AND id = $3`, org, project, id, name); err != nil {
+			version = version + 1 WHERE workspace_id = $1 AND project_id = $2 AND id = $3`, workspace, project, id, name); err != nil {
 			return err
 		}
 		if out, err = m.milestone(ctx, project, id, false); err != nil {
 			return err
 		}
-		if err := gitAudit(ctx, m.q, actor, meta, org, "milestone.released", "milestone", id, map[string]any{"release_name": name}); err != nil {
+		if err := gitAudit(ctx, m.q, actor, meta, workspace, "milestone.released", "milestone", id, map[string]any{"release_name": name}); err != nil {
 			return err
 		}
-		return milestoneEvent(ctx, m.q, actor, meta, org, project)
+		return milestoneEvent(ctx, m.q, actor, meta, workspace, project)
 	})
 	return out, err
 }
 
 // DeleteMilestone clears the milestone from its issues (each a recorded issue update),
 // then deletes it.
-func (s *Service) DeleteMilestone(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string) error {
-	return s.inMilestones(ctx, actor, org, project, true, func(m issueMutation, _ Project) error {
+func (s *Service) DeleteMilestone(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string) error {
+	return s.inMilestones(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		current, err := m.milestone(ctx, project, id, true)
 		if err != nil {
 			return err
@@ -250,7 +250,7 @@ func (s *Service) DeleteMilestone(ctx context.Context, actor, org, project, id u
 			return err
 		}
 		rows, err := m.q.tx.Query(ctx, `UPDATE issues SET milestone_id = NULL, version = version + 1, updated_at = statement_timestamp()
-			WHERE org_id = $1 AND milestone_id = $2 RETURNING id, version`, org, id)
+			WHERE workspace_id = $1 AND milestone_id = $2 RETURNING id, version`, workspace, id)
 		if err != nil {
 			return err
 		}
@@ -266,21 +266,21 @@ func (s *Service) DeleteMilestone(ctx context.Context, actor, org, project, id u
 			return err
 		}
 		for _, c := range issues {
-			if err := record(ctx, m.q, actor, meta, org, "issue.updated", "issue", c.id, c.version); err != nil {
+			if err := record(ctx, m.q, actor, meta, workspace, "issue.updated", "issue", c.id, c.version); err != nil {
 				return err
 			}
 		}
-		if _, err := m.q.tx.Exec(ctx, `DELETE FROM milestones WHERE org_id = $1 AND id = $2`, org, id); err != nil {
+		if _, err := m.q.tx.Exec(ctx, `DELETE FROM milestones WHERE workspace_id = $1 AND id = $2`, workspace, id); err != nil {
 			return err
 		}
-		return milestoneEvent(ctx, m.q, actor, meta, org, project)
+		return milestoneEvent(ctx, m.q, actor, meta, workspace, project)
 	})
 }
 
 // ReleaseNotes renders CommonMark: done issues by type, then open issues not included.
-func (s *Service) ReleaseNotes(ctx context.Context, actor, org, project, id uuid.UUID) (string, error) {
+func (s *Service) ReleaseNotes(ctx context.Context, actor, workspace, project, id uuid.UUID) (string, error) {
 	var b strings.Builder
-	err := s.inMilestones(ctx, actor, org, project, false, func(m issueMutation, p Project) error {
+	err := s.inMilestones(ctx, actor, workspace, project, false, func(m issueMutation, p Project) error {
 		ms, err := m.milestone(ctx, project, id, false)
 		if err != nil {
 			return err
@@ -299,10 +299,10 @@ func (s *Service) ReleaseNotes(ctx context.Context, actor, org, project, id uuid
 		rows, err := m.q.tx.Query(ctx, `SELECT i.number, i.title, `+issueCategory+`,
 				COALESCE(ot.name, gt.name, i.type_key)
 			FROM issues i `+categoryJoins+`
-			LEFT JOIN org_issue_types ot ON (ot.org_id, ot.key) = (i.org_id, i.type_key)
+			LEFT JOIN workspace_issue_types ot ON (ot.workspace_id, ot.key) = (i.workspace_id, i.type_key)
 			LEFT JOIN issue_types gt ON gt.key = i.type_key
-			WHERE i.org_id = $1 AND i.project_id = $2 AND i.milestone_id = $3 AND i.deleted_at IS NULL
-			ORDER BY 4, i.number LIMIT 2000`, org, project, id)
+			WHERE i.workspace_id = $1 AND i.project_id = $2 AND i.milestone_id = $3 AND i.deleted_at IS NULL
+			ORDER BY 4, i.number LIMIT 2000`, workspace, project, id)
 		if err != nil {
 			return err
 		}
@@ -360,7 +360,7 @@ func (m issueMutation) applyMilestone(ctx context.Context, row *sqlcdb.Issue, pr
 		return nil // unchanged, even if the milestone was closed meanwhile
 	}
 	var state string
-	err := m.q.tx.QueryRow(ctx, `SELECT state FROM milestones WHERE org_id = $1 AND project_id = $2 AND id = $3`, m.org, project, *change.ID).Scan(&state)
+	err := m.q.tx.QueryRow(ctx, `SELECT state FROM milestones WHERE workspace_id = $1 AND project_id = $2 AND id = $3`, m.workspace, project, *change.ID).Scan(&state)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return IssueFieldError{Field: "milestoneId", Code: "invalid_milestone"}

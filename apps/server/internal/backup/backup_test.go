@@ -15,19 +15,19 @@ import (
 )
 
 func TestEntryNamesRejectAnythingUnwritten(t *testing.T) {
-	org, id := uuid.New(), uuid.New()
-	if _, o, i, ok := parseEntry(fileEntry(org, id)); !ok || o != org || i != id {
+	workspace, id := uuid.New(), uuid.New()
+	if _, o, i, ok := parseEntry(fileEntry(workspace, id)); !ok || o != workspace || i != id {
 		t.Fatal("own file entry rejected")
 	}
 	if table, _, _, ok := parseEntry(tableEntry("issue_comments")); !ok || table != "issue_comments" {
 		t.Fatal("own table entry rejected")
 	}
 	for _, name := range []string{
-		"files/../../etc/passwd", "files/" + org.String() + "/../" + id.String() + ".blob",
-		"files/" + org.String() + "/" + id.String() + ".blob/x", "files/" + org.String() + "/" + id.String(),
-		"files/" + org.String() + "/" + uuid.New().String()[:35] + "X.blob", "files/" + org.String() + "x/" + id.String() + ".blob",
-		"/files/" + org.String() + "/" + id.String() + ".blob", "db/../x.copy", "db/Users.copy", "db/a;drop.copy", "other.txt",
-		"files/" + "urn:uuid:" + org.String() + "/" + id.String() + ".blob",
+		"files/../../etc/passwd", "files/" + workspace.String() + "/../" + id.String() + ".blob",
+		"files/" + workspace.String() + "/" + id.String() + ".blob/x", "files/" + workspace.String() + "/" + id.String(),
+		"files/" + workspace.String() + "/" + uuid.New().String()[:35] + "X.blob", "files/" + workspace.String() + "x/" + id.String() + ".blob",
+		"/files/" + workspace.String() + "/" + id.String() + ".blob", "db/../x.copy", "db/Users.copy", "db/a;drop.copy", "other.txt",
+		"files/" + "urn:uuid:" + workspace.String() + "/" + id.String() + ".blob",
 	} {
 		if _, _, _, ok := parseEntry(name); ok {
 			t.Errorf("accepted %q", name)

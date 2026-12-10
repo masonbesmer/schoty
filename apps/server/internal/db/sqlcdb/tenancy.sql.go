@@ -12,85 +12,44 @@ import (
 	"github.com/google/uuid"
 )
 
-const bumpOrganizationVersion = `-- name: BumpOrganizationVersion :one
-UPDATE organizations SET version = version + 1 WHERE id = $1 RETURNING version
+const bumpWorkspaceVersion = `-- name: BumpWorkspaceVersion :one
+UPDATE workspaces SET version = version + 1 WHERE id = $1 RETURNING version
 `
 
-func (q *Queries) BumpOrganizationVersion(ctx context.Context, id uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, bumpOrganizationVersion, id)
+func (q *Queries) BumpWorkspaceVersion(ctx context.Context, id uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, bumpWorkspaceVersion, id)
 	var version int64
 	err := row.Scan(&version)
 	return version, err
 }
 
-const completeOrgInvite = `-- name: CompleteOrgInvite :execrows
-UPDATE org_invites SET redeemed_at = statement_timestamp(), redeemed_user_id = $3
-WHERE org_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+const completeWorkspaceInvite = `-- name: CompleteWorkspaceInvite :execrows
+UPDATE workspace_invites SET redeemed_at = statement_timestamp(), redeemed_user_id = $3
+WHERE workspace_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
   AND expires_at > statement_timestamp()
 `
 
-type CompleteOrgInviteParams struct {
-	OrgID          uuid.UUID
+type CompleteWorkspaceInviteParams struct {
+	WorkspaceID    uuid.UUID
 	ID             uuid.UUID
 	RedeemedUserID *uuid.UUID
 }
 
-func (q *Queries) CompleteOrgInvite(ctx context.Context, arg CompleteOrgInviteParams) (int64, error) {
-	result, err := q.db.Exec(ctx, completeOrgInvite, arg.OrgID, arg.ID, arg.RedeemedUserID)
+func (q *Queries) CompleteWorkspaceInvite(ctx context.Context, arg CompleteWorkspaceInviteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeWorkspaceInvite, arg.WorkspaceID, arg.ID, arg.RedeemedUserID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
 }
 
-const createOrgMembership = `-- name: CreateOrgMembership :exec
-INSERT INTO org_memberships (org_id, user_id, role) VALUES ($1, $2, $3)
-`
-
-type CreateOrgMembershipParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
-	Role   string
-}
-
-func (q *Queries) CreateOrgMembership(ctx context.Context, arg CreateOrgMembershipParams) error {
-	_, err := q.db.Exec(ctx, createOrgMembership, arg.OrgID, arg.UserID, arg.Role)
-	return err
-}
-
-const createOrganization = `-- name: CreateOrganization :one
-INSERT INTO organizations (id, slug, name) VALUES ($1, $2, $3) RETURNING id, slug, name, created_at, version, public_boards, require_two_factor, deleted_at
-`
-
-type CreateOrganizationParams struct {
-	ID   uuid.UUID
-	Slug string
-	Name string
-}
-
-func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error) {
-	row := q.db.QueryRow(ctx, createOrganization, arg.ID, arg.Slug, arg.Name)
-	var i Organization
-	err := row.Scan(
-		&i.ID,
-		&i.Slug,
-		&i.Name,
-		&i.CreatedAt,
-		&i.Version,
-		&i.PublicBoards,
-		&i.RequireTwoFactor,
-		&i.DeletedAt,
-	)
-	return i, err
-}
-
 const createProject = `-- name: CreateProject :one
-INSERT INTO projects (org_id, owning_team_id, slug, key, name, visibility)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING org_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version, deleted_at, purged_at
+INSERT INTO projects (workspace_id, owning_team_id, slug, key, name, visibility)
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING workspace_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version, deleted_at, purged_at
 `
 
 type CreateProjectParams struct {
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	OwningTeamID uuid.UUID
 	Slug         string
 	Key          string
@@ -100,7 +59,7 @@ type CreateProjectParams struct {
 
 func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error) {
 	row := q.db.QueryRow(ctx, createProject,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.OwningTeamID,
 		arg.Slug,
 		arg.Key,
@@ -109,7 +68,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 	)
 	var i Project
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Key,
 		&i.Name,
@@ -126,34 +85,34 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 }
 
 const createProjectCounter = `-- name: CreateProjectCounter :exec
-INSERT INTO project_counters (org_id, project_id) VALUES ($1, $2)
+INSERT INTO project_counters (workspace_id, project_id) VALUES ($1, $2)
 `
 
 type CreateProjectCounterParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
 }
 
 func (q *Queries) CreateProjectCounter(ctx context.Context, arg CreateProjectCounterParams) error {
-	_, err := q.db.Exec(ctx, createProjectCounter, arg.OrgID, arg.ProjectID)
+	_, err := q.db.Exec(ctx, createProjectCounter, arg.WorkspaceID, arg.ProjectID)
 	return err
 }
 
 const createTeam = `-- name: CreateTeam :one
-INSERT INTO teams (org_id, slug, name) VALUES ($1, $2, $3) RETURNING org_id, id, slug, name, version, created_at
+INSERT INTO teams (workspace_id, slug, name) VALUES ($1, $2, $3) RETURNING workspace_id, id, slug, name, version, created_at
 `
 
 type CreateTeamParams struct {
-	OrgID uuid.UUID
-	Slug  string
-	Name  string
+	WorkspaceID uuid.UUID
+	Slug        string
+	Name        string
 }
 
 func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Team, error) {
-	row := q.db.QueryRow(ctx, createTeam, arg.OrgID, arg.Slug, arg.Name)
+	row := q.db.QueryRow(ctx, createTeam, arg.WorkspaceID, arg.Slug, arg.Name)
 	var i Team
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Slug,
 		&i.Name,
@@ -164,19 +123,19 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Team, e
 }
 
 const createTeamMembership = `-- name: CreateTeamMembership :exec
-INSERT INTO team_memberships (org_id, team_id, user_id, role) VALUES ($1, $2, $3, $4)
+INSERT INTO team_memberships (workspace_id, team_id, user_id, role) VALUES ($1, $2, $3, $4)
 `
 
 type CreateTeamMembershipParams struct {
-	OrgID  uuid.UUID
-	TeamID uuid.UUID
-	UserID uuid.UUID
-	Role   string
+	WorkspaceID uuid.UUID
+	TeamID      uuid.UUID
+	UserID      uuid.UUID
+	Role        string
 }
 
 func (q *Queries) CreateTeamMembership(ctx context.Context, arg CreateTeamMembershipParams) error {
 	_, err := q.db.Exec(ctx, createTeamMembership,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.TeamID,
 		arg.UserID,
 		arg.Role,
@@ -184,63 +143,104 @@ func (q *Queries) CreateTeamMembership(ctx context.Context, arg CreateTeamMember
 	return err
 }
 
-const deleteOrgMember = `-- name: DeleteOrgMember :exec
-DELETE FROM org_memberships WHERE org_id = $1 AND user_id = $2
+const createWorkspace = `-- name: CreateWorkspace :one
+INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, $3) RETURNING id, slug, name, created_at, version, public_boards, require_two_factor, deleted_at
 `
 
-type DeleteOrgMemberParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
+type CreateWorkspaceParams struct {
+	ID   uuid.UUID
+	Slug string
+	Name string
 }
 
-func (q *Queries) DeleteOrgMember(ctx context.Context, arg DeleteOrgMemberParams) error {
-	_, err := q.db.Exec(ctx, deleteOrgMember, arg.OrgID, arg.UserID)
+func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error) {
+	row := q.db.QueryRow(ctx, createWorkspace, arg.ID, arg.Slug, arg.Name)
+	var i Workspace
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.CreatedAt,
+		&i.Version,
+		&i.PublicBoards,
+		&i.RequireTwoFactor,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const createWorkspaceMembership = `-- name: CreateWorkspaceMembership :exec
+INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, $3)
+`
+
+type CreateWorkspaceMembershipParams struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+	Role        string
+}
+
+func (q *Queries) CreateWorkspaceMembership(ctx context.Context, arg CreateWorkspaceMembershipParams) error {
+	_, err := q.db.Exec(ctx, createWorkspaceMembership, arg.WorkspaceID, arg.UserID, arg.Role)
 	return err
 }
 
-const deleteOrgMemberElevatedProjectGrants = `-- name: DeleteOrgMemberElevatedProjectGrants :exec
-DELETE FROM project_grants WHERE org_id = $1 AND user_id = $2 AND role IN ('manager', 'contributor')
+const deleteWorkspaceMember = `-- name: DeleteWorkspaceMember :exec
+DELETE FROM workspace_memberships WHERE workspace_id = $1 AND user_id = $2
 `
 
-type DeleteOrgMemberElevatedProjectGrantsParams struct {
-	OrgID  uuid.UUID
-	UserID *uuid.UUID
+type DeleteWorkspaceMemberParams struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
 }
 
-func (q *Queries) DeleteOrgMemberElevatedProjectGrants(ctx context.Context, arg DeleteOrgMemberElevatedProjectGrantsParams) error {
-	_, err := q.db.Exec(ctx, deleteOrgMemberElevatedProjectGrants, arg.OrgID, arg.UserID)
+func (q *Queries) DeleteWorkspaceMember(ctx context.Context, arg DeleteWorkspaceMemberParams) error {
+	_, err := q.db.Exec(ctx, deleteWorkspaceMember, arg.WorkspaceID, arg.UserID)
 	return err
 }
 
-const deleteOrgMemberTeamMemberships = `-- name: DeleteOrgMemberTeamMemberships :exec
-DELETE FROM team_memberships WHERE org_id = $1 AND user_id = $2
+const deleteWorkspaceMemberElevatedProjectGrants = `-- name: DeleteWorkspaceMemberElevatedProjectGrants :exec
+DELETE FROM project_grants WHERE workspace_id = $1 AND user_id = $2 AND role IN ('manager', 'contributor')
 `
 
-type DeleteOrgMemberTeamMembershipsParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
+type DeleteWorkspaceMemberElevatedProjectGrantsParams struct {
+	WorkspaceID uuid.UUID
+	UserID      *uuid.UUID
 }
 
-func (q *Queries) DeleteOrgMemberTeamMemberships(ctx context.Context, arg DeleteOrgMemberTeamMembershipsParams) error {
-	_, err := q.db.Exec(ctx, deleteOrgMemberTeamMemberships, arg.OrgID, arg.UserID)
+func (q *Queries) DeleteWorkspaceMemberElevatedProjectGrants(ctx context.Context, arg DeleteWorkspaceMemberElevatedProjectGrantsParams) error {
+	_, err := q.db.Exec(ctx, deleteWorkspaceMemberElevatedProjectGrants, arg.WorkspaceID, arg.UserID)
 	return err
 }
 
-const getMyOrganization = `-- name: GetMyOrganization :one
+const deleteWorkspaceMemberTeamMemberships = `-- name: DeleteWorkspaceMemberTeamMemberships :exec
+DELETE FROM team_memberships WHERE workspace_id = $1 AND user_id = $2
+`
+
+type DeleteWorkspaceMemberTeamMembershipsParams struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+}
+
+func (q *Queries) DeleteWorkspaceMemberTeamMemberships(ctx context.Context, arg DeleteWorkspaceMemberTeamMembershipsParams) error {
+	_, err := q.db.Exec(ctx, deleteWorkspaceMemberTeamMemberships, arg.WorkspaceID, arg.UserID)
+	return err
+}
+
+const getMyWorkspace = `-- name: GetMyWorkspace :one
 SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards, o.require_two_factor,
   two_factor_compliant(u.id)::boolean AS caller_compliant
-FROM organizations o
-JOIN org_memberships m ON m.org_id = o.id
+FROM workspaces o
+JOIN workspace_memberships m ON m.workspace_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
 WHERE o.id = $1 AND m.user_id = $2 AND o.deleted_at IS NULL
 `
 
-type GetMyOrganizationParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
+type GetMyWorkspaceParams struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
 }
 
-type GetMyOrganizationRow struct {
+type GetMyWorkspaceRow struct {
 	ID               uuid.UUID
 	Slug             string
 	Name             string
@@ -251,9 +251,9 @@ type GetMyOrganizationRow struct {
 	CallerCompliant  bool
 }
 
-func (q *Queries) GetMyOrganization(ctx context.Context, arg GetMyOrganizationParams) (GetMyOrganizationRow, error) {
-	row := q.db.QueryRow(ctx, getMyOrganization, arg.OrgID, arg.UserID)
-	var i GetMyOrganizationRow
+func (q *Queries) GetMyWorkspace(ctx context.Context, arg GetMyWorkspaceParams) (GetMyWorkspaceRow, error) {
+	row := q.db.QueryRow(ctx, getMyWorkspace, arg.WorkspaceID, arg.UserID)
+	var i GetMyWorkspaceRow
 	err := row.Scan(
 		&i.ID,
 		&i.Slug,
@@ -267,28 +267,28 @@ func (q *Queries) GetMyOrganization(ctx context.Context, arg GetMyOrganizationPa
 	return i, err
 }
 
-const getOpenOrgInviteByHash = `-- name: GetOpenOrgInviteByHash :one
+const getOpenWorkspaceInviteByHash = `-- name: GetOpenWorkspaceInviteByHash :one
 SELECT id, email_normalized, role, created_by
-FROM org_invites
-WHERE org_id = $1 AND token_hash = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+FROM workspace_invites
+WHERE workspace_id = $1 AND token_hash = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
   AND expires_at > statement_timestamp()
 `
 
-type GetOpenOrgInviteByHashParams struct {
-	OrgID     uuid.UUID
-	TokenHash []byte
+type GetOpenWorkspaceInviteByHashParams struct {
+	WorkspaceID uuid.UUID
+	TokenHash   []byte
 }
 
-type GetOpenOrgInviteByHashRow struct {
+type GetOpenWorkspaceInviteByHashRow struct {
 	ID              uuid.UUID
 	EmailNormalized string
 	Role            string
 	CreatedBy       uuid.UUID
 }
 
-func (q *Queries) GetOpenOrgInviteByHash(ctx context.Context, arg GetOpenOrgInviteByHashParams) (GetOpenOrgInviteByHashRow, error) {
-	row := q.db.QueryRow(ctx, getOpenOrgInviteByHash, arg.OrgID, arg.TokenHash)
-	var i GetOpenOrgInviteByHashRow
+func (q *Queries) GetOpenWorkspaceInviteByHash(ctx context.Context, arg GetOpenWorkspaceInviteByHashParams) (GetOpenWorkspaceInviteByHashRow, error) {
+	row := q.db.QueryRow(ctx, getOpenWorkspaceInviteByHash, arg.WorkspaceID, arg.TokenHash)
+	var i GetOpenWorkspaceInviteByHashRow
 	err := row.Scan(
 		&i.ID,
 		&i.EmailNormalized,
@@ -298,36 +298,36 @@ func (q *Queries) GetOpenOrgInviteByHash(ctx context.Context, arg GetOpenOrgInvi
 	return i, err
 }
 
-const getOpenOrgInviteByID = `-- name: GetOpenOrgInviteByID :one
-SELECT role FROM org_invites
-WHERE org_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+const getOpenWorkspaceInviteByID = `-- name: GetOpenWorkspaceInviteByID :one
+SELECT role FROM workspace_invites
+WHERE workspace_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
   AND expires_at > statement_timestamp()
 `
 
-type GetOpenOrgInviteByIDParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+type GetOpenWorkspaceInviteByIDParams struct {
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
-func (q *Queries) GetOpenOrgInviteByID(ctx context.Context, arg GetOpenOrgInviteByIDParams) (string, error) {
-	row := q.db.QueryRow(ctx, getOpenOrgInviteByID, arg.OrgID, arg.ID)
+func (q *Queries) GetOpenWorkspaceInviteByID(ctx context.Context, arg GetOpenWorkspaceInviteByIDParams) (string, error) {
+	row := q.db.QueryRow(ctx, getOpenWorkspaceInviteByID, arg.WorkspaceID, arg.ID)
 	var role string
 	err := row.Scan(&role)
 	return role, err
 }
 
-const getOrgMember = `-- name: GetOrgMember :one
+const getWorkspaceMember = `-- name: GetWorkspaceMember :one
 SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active, u.kind
-FROM org_memberships m JOIN users u ON u.id = m.user_id
-WHERE m.org_id = $1 AND m.user_id = $2
+FROM workspace_memberships m JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = $1 AND m.user_id = $2
 `
 
-type GetOrgMemberParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
+type GetWorkspaceMemberParams struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
 }
 
-type GetOrgMemberRow struct {
+type GetWorkspaceMemberRow struct {
 	UserID      uuid.UUID
 	Email       string
 	DisplayName string
@@ -336,9 +336,9 @@ type GetOrgMemberRow struct {
 	Kind        string
 }
 
-func (q *Queries) GetOrgMember(ctx context.Context, arg GetOrgMemberParams) (GetOrgMemberRow, error) {
-	row := q.db.QueryRow(ctx, getOrgMember, arg.OrgID, arg.UserID)
-	var i GetOrgMemberRow
+func (q *Queries) GetWorkspaceMember(ctx context.Context, arg GetWorkspaceMemberParams) (GetWorkspaceMemberRow, error) {
+	row := q.db.QueryRow(ctx, getWorkspaceMember, arg.WorkspaceID, arg.UserID)
+	var i GetWorkspaceMemberRow
 	err := row.Scan(
 		&i.UserID,
 		&i.Email,
@@ -350,49 +350,49 @@ func (q *Queries) GetOrgMember(ctx context.Context, arg GetOrgMemberParams) (Get
 	return i, err
 }
 
-const hasOrgMembership = `-- name: HasOrgMembership :one
-SELECT EXISTS (SELECT FROM org_memberships WHERE org_id = $1 AND user_id = $2)
-`
-
-type HasOrgMembershipParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
-}
-
-func (q *Queries) HasOrgMembership(ctx context.Context, arg HasOrgMembershipParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasOrgMembership, arg.OrgID, arg.UserID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const hasOtherActiveOwner = `-- name: HasOtherActiveOwner :one
 SELECT EXISTS (
-  SELECT FROM org_memberships m JOIN users u ON u.id = m.user_id
-  WHERE m.org_id = $1 AND m.user_id <> $2 AND m.role = 'owner' AND u.status = 'active'
+  SELECT FROM workspace_memberships m JOIN users u ON u.id = m.user_id
+  WHERE m.workspace_id = $1 AND m.user_id <> $2 AND m.role = 'owner' AND u.status = 'active'
 )
 `
 
 type HasOtherActiveOwnerParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
 }
 
 func (q *Queries) HasOtherActiveOwner(ctx context.Context, arg HasOtherActiveOwnerParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasOtherActiveOwner, arg.OrgID, arg.UserID)
+	row := q.db.QueryRow(ctx, hasOtherActiveOwner, arg.WorkspaceID, arg.UserID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
 }
 
-const insertOrgInvite = `-- name: InsertOrgInvite :one
-INSERT INTO org_invites (org_id, token_hash, email_normalized, role, created_by, expires_at)
+const hasWorkspaceMembership = `-- name: HasWorkspaceMembership :one
+SELECT EXISTS (SELECT FROM workspace_memberships WHERE workspace_id = $1 AND user_id = $2)
+`
+
+type HasWorkspaceMembershipParams struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+}
+
+func (q *Queries) HasWorkspaceMembership(ctx context.Context, arg HasWorkspaceMembershipParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasWorkspaceMembership, arg.WorkspaceID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const insertWorkspaceInvite = `-- name: InsertWorkspaceInvite :one
+INSERT INTO workspace_invites (workspace_id, token_hash, email_normalized, role, created_by, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id, email_normalized, role, created_at, expires_at
 `
 
-type InsertOrgInviteParams struct {
-	OrgID           uuid.UUID
+type InsertWorkspaceInviteParams struct {
+	WorkspaceID     uuid.UUID
 	TokenHash       []byte
 	EmailNormalized string
 	Role            string
@@ -400,7 +400,7 @@ type InsertOrgInviteParams struct {
 	ExpiresAt       time.Time
 }
 
-type InsertOrgInviteRow struct {
+type InsertWorkspaceInviteRow struct {
 	ID              uuid.UUID
 	EmailNormalized string
 	Role            string
@@ -408,16 +408,16 @@ type InsertOrgInviteRow struct {
 	ExpiresAt       time.Time
 }
 
-func (q *Queries) InsertOrgInvite(ctx context.Context, arg InsertOrgInviteParams) (InsertOrgInviteRow, error) {
-	row := q.db.QueryRow(ctx, insertOrgInvite,
-		arg.OrgID,
+func (q *Queries) InsertWorkspaceInvite(ctx context.Context, arg InsertWorkspaceInviteParams) (InsertWorkspaceInviteRow, error) {
+	row := q.db.QueryRow(ctx, insertWorkspaceInvite,
+		arg.WorkspaceID,
 		arg.TokenHash,
 		arg.EmailNormalized,
 		arg.Role,
 		arg.CreatedBy,
 		arg.ExpiresAt,
 	)
-	var i InsertOrgInviteRow
+	var i InsertWorkspaceInviteRow
 	err := row.Scan(
 		&i.ID,
 		&i.EmailNormalized,
@@ -428,40 +428,40 @@ func (q *Queries) InsertOrgInvite(ctx context.Context, arg InsertOrgInviteParams
 	return i, err
 }
 
-const isOrgMemberByEmail = `-- name: IsOrgMemberByEmail :one
+const isWorkspaceMemberByEmail = `-- name: IsWorkspaceMemberByEmail :one
 SELECT EXISTS (
-  SELECT FROM org_memberships m JOIN users u ON u.id = m.user_id
-  WHERE m.org_id = $1 AND u.email_normalized = $2
+  SELECT FROM workspace_memberships m JOIN users u ON u.id = m.user_id
+  WHERE m.workspace_id = $1 AND u.email_normalized = $2
 )
 `
 
-type IsOrgMemberByEmailParams struct {
-	OrgID           uuid.UUID
+type IsWorkspaceMemberByEmailParams struct {
+	WorkspaceID     uuid.UUID
 	EmailNormalized string
 }
 
-func (q *Queries) IsOrgMemberByEmail(ctx context.Context, arg IsOrgMemberByEmailParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isOrgMemberByEmail, arg.OrgID, arg.EmailNormalized)
+func (q *Queries) IsWorkspaceMemberByEmail(ctx context.Context, arg IsWorkspaceMemberByEmailParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isWorkspaceMemberByEmail, arg.WorkspaceID, arg.EmailNormalized)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
 }
 
-const listAllOrganizations = `-- name: ListAllOrganizations :many
-SELECT o.id, o.slug, o.name, o.deleted_at, EXISTS (SELECT FROM org_memberships m WHERE m.org_id = o.id AND m.user_id = $1) AS is_member
-FROM organizations o
+const listAllWorkspaces = `-- name: ListAllWorkspaces :many
+SELECT o.id, o.slug, o.name, o.deleted_at, EXISTS (SELECT FROM workspace_memberships m WHERE m.workspace_id = o.id AND m.user_id = $1) AS is_member
+FROM workspaces o
 WHERE o.id > $2
 ORDER BY o.id
 LIMIT $3
 `
 
-type ListAllOrganizationsParams struct {
+type ListAllWorkspacesParams struct {
 	UserID   uuid.UUID
 	AfterID  uuid.UUID
 	PageSize int32
 }
 
-type ListAllOrganizationsRow struct {
+type ListAllWorkspacesRow struct {
 	ID        uuid.UUID
 	Slug      string
 	Name      string
@@ -469,15 +469,15 @@ type ListAllOrganizationsRow struct {
 	IsMember  bool
 }
 
-func (q *Queries) ListAllOrganizations(ctx context.Context, arg ListAllOrganizationsParams) ([]ListAllOrganizationsRow, error) {
-	rows, err := q.db.Query(ctx, listAllOrganizations, arg.UserID, arg.AfterID, arg.PageSize)
+func (q *Queries) ListAllWorkspaces(ctx context.Context, arg ListAllWorkspacesParams) ([]ListAllWorkspacesRow, error) {
+	rows, err := q.db.Query(ctx, listAllWorkspaces, arg.UserID, arg.AfterID, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListAllOrganizationsRow
+	var items []ListAllWorkspacesRow
 	for rows.Next() {
-		var i ListAllOrganizationsRow
+		var i ListAllWorkspacesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Slug,
@@ -495,24 +495,24 @@ func (q *Queries) ListAllOrganizations(ctx context.Context, arg ListAllOrganizat
 	return items, nil
 }
 
-const listMyOrganizations = `-- name: ListMyOrganizations :many
+const listMyWorkspaces = `-- name: ListMyWorkspaces :many
 SELECT o.id, o.slug, o.name, o.version, m.role, o.public_boards, o.require_two_factor,
   two_factor_compliant(u.id)::boolean AS caller_compliant
-FROM organizations o
-JOIN org_memberships m ON m.org_id = o.id
+FROM workspaces o
+JOIN workspace_memberships m ON m.workspace_id = o.id
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
 WHERE m.user_id = $1 AND o.id > $2 AND o.deleted_at IS NULL
 ORDER BY o.id
 LIMIT $3
 `
 
-type ListMyOrganizationsParams struct {
+type ListMyWorkspacesParams struct {
 	UserID   uuid.UUID
 	AfterID  uuid.UUID
 	PageSize int32
 }
 
-type ListMyOrganizationsRow struct {
+type ListMyWorkspacesRow struct {
 	ID               uuid.UUID
 	Slug             string
 	Name             string
@@ -523,15 +523,15 @@ type ListMyOrganizationsRow struct {
 	CallerCompliant  bool
 }
 
-func (q *Queries) ListMyOrganizations(ctx context.Context, arg ListMyOrganizationsParams) ([]ListMyOrganizationsRow, error) {
-	rows, err := q.db.Query(ctx, listMyOrganizations, arg.UserID, arg.AfterID, arg.PageSize)
+func (q *Queries) ListMyWorkspaces(ctx context.Context, arg ListMyWorkspacesParams) ([]ListMyWorkspacesRow, error) {
+	rows, err := q.db.Query(ctx, listMyWorkspaces, arg.UserID, arg.AfterID, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListMyOrganizationsRow
+	var items []ListMyWorkspacesRow
 	for rows.Next() {
-		var i ListMyOrganizationsRow
+		var i ListMyWorkspacesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Slug,
@@ -552,21 +552,21 @@ func (q *Queries) ListMyOrganizations(ctx context.Context, arg ListMyOrganizatio
 	return items, nil
 }
 
-const listOpenOrgInvites = `-- name: ListOpenOrgInvites :many
+const listOpenWorkspaceInvites = `-- name: ListOpenWorkspaceInvites :many
 SELECT id, email_normalized, role, created_at, expires_at
-FROM org_invites
-WHERE org_id = $1 AND id > $2
+FROM workspace_invites
+WHERE workspace_id = $1 AND id > $2
   AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > statement_timestamp()
 ORDER BY id LIMIT $3
 `
 
-type ListOpenOrgInvitesParams struct {
-	OrgID    uuid.UUID
-	AfterID  uuid.UUID
-	PageSize int32
+type ListOpenWorkspaceInvitesParams struct {
+	WorkspaceID uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
 }
 
-type ListOpenOrgInvitesRow struct {
+type ListOpenWorkspaceInvitesRow struct {
 	ID              uuid.UUID
 	EmailNormalized string
 	Role            string
@@ -574,15 +574,15 @@ type ListOpenOrgInvitesRow struct {
 	ExpiresAt       time.Time
 }
 
-func (q *Queries) ListOpenOrgInvites(ctx context.Context, arg ListOpenOrgInvitesParams) ([]ListOpenOrgInvitesRow, error) {
-	rows, err := q.db.Query(ctx, listOpenOrgInvites, arg.OrgID, arg.AfterID, arg.PageSize)
+func (q *Queries) ListOpenWorkspaceInvites(ctx context.Context, arg ListOpenWorkspaceInvitesParams) ([]ListOpenWorkspaceInvitesRow, error) {
+	rows, err := q.db.Query(ctx, listOpenWorkspaceInvites, arg.WorkspaceID, arg.AfterID, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListOpenOrgInvitesRow
+	var items []ListOpenWorkspaceInvitesRow
 	for rows.Next() {
-		var i ListOpenOrgInvitesRow
+		var i ListOpenWorkspaceInvitesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.EmailNormalized,
@@ -600,20 +600,20 @@ func (q *Queries) ListOpenOrgInvites(ctx context.Context, arg ListOpenOrgInvites
 	return items, nil
 }
 
-const listOrgMembers = `-- name: ListOrgMembers :many
+const listWorkspaceMembers = `-- name: ListWorkspaceMembers :many
 SELECT m.user_id, u.email, u.display_name, m.role, u.status = 'active' AS active, u.kind
-FROM org_memberships m JOIN users u ON u.id = m.user_id
-WHERE m.org_id = $1 AND m.user_id > $2
+FROM workspace_memberships m JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = $1 AND m.user_id > $2
 ORDER BY m.user_id LIMIT $3
 `
 
-type ListOrgMembersParams struct {
-	OrgID    uuid.UUID
-	AfterID  uuid.UUID
-	PageSize int32
+type ListWorkspaceMembersParams struct {
+	WorkspaceID uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
 }
 
-type ListOrgMembersRow struct {
+type ListWorkspaceMembersRow struct {
 	UserID      uuid.UUID
 	Email       string
 	DisplayName string
@@ -622,15 +622,15 @@ type ListOrgMembersRow struct {
 	Kind        string
 }
 
-func (q *Queries) ListOrgMembers(ctx context.Context, arg ListOrgMembersParams) ([]ListOrgMembersRow, error) {
-	rows, err := q.db.Query(ctx, listOrgMembers, arg.OrgID, arg.AfterID, arg.PageSize)
+func (q *Queries) ListWorkspaceMembers(ctx context.Context, arg ListWorkspaceMembersParams) ([]ListWorkspaceMembersRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceMembers, arg.WorkspaceID, arg.AfterID, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListOrgMembersRow
+	var items []ListWorkspaceMembersRow
 	for rows.Next() {
-		var i ListOrgMembersRow
+		var i ListWorkspaceMembersRow
 		if err := rows.Scan(
 			&i.UserID,
 			&i.Email,
@@ -687,143 +687,128 @@ func (q *Queries) LockInvitedAccount(ctx context.Context, arg LockInvitedAccount
 	return id, err
 }
 
-const lockOrganization = `-- name: LockOrganization :one
-SELECT id FROM organizations WHERE id = $1 FOR UPDATE
+const lockWorkspace = `-- name: LockWorkspace :one
+SELECT id FROM workspaces WHERE id = $1 FOR UPDATE
 `
 
-func (q *Queries) LockOrganization(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, lockOrganization, id)
+func (q *Queries) LockWorkspace(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockWorkspace, id)
 	var id_2 uuid.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
 }
 
-const purgeOrganization = `-- name: PurgeOrganization :exec
-SELECT purge_organization($1::uuid)
+const purgeWorkspace = `-- name: PurgeWorkspace :exec
+SELECT purge_workspace($1::uuid)
 `
 
-func (q *Queries) PurgeOrganization(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, purgeOrganization, id)
+func (q *Queries) PurgeWorkspace(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, purgeWorkspace, id)
 	return err
 }
 
-const restoreOrganization = `-- name: RestoreOrganization :one
-UPDATE organizations SET deleted_at = NULL, version = version + 1 WHERE id = $1 AND deleted_at IS NOT NULL RETURNING version
+const restoreWorkspace = `-- name: RestoreWorkspace :one
+UPDATE workspaces SET deleted_at = NULL, version = version + 1 WHERE id = $1 AND deleted_at IS NOT NULL RETURNING version
 `
 
-func (q *Queries) RestoreOrganization(ctx context.Context, id uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, restoreOrganization, id)
+func (q *Queries) RestoreWorkspace(ctx context.Context, id uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, restoreWorkspace, id)
 	var version int64
 	err := row.Scan(&version)
 	return version, err
 }
 
-const retireExpiredOrgInvites = `-- name: RetireExpiredOrgInvites :exec
-UPDATE org_invites SET revoked_at = statement_timestamp()
-WHERE org_id = $1 AND email_normalized = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+const retireExpiredWorkspaceInvites = `-- name: RetireExpiredWorkspaceInvites :exec
+UPDATE workspace_invites SET revoked_at = statement_timestamp()
+WHERE workspace_id = $1 AND email_normalized = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
   AND expires_at <= statement_timestamp()
 `
 
-type RetireExpiredOrgInvitesParams struct {
-	OrgID           uuid.UUID
+type RetireExpiredWorkspaceInvitesParams struct {
+	WorkspaceID     uuid.UUID
 	EmailNormalized string
 }
 
-func (q *Queries) RetireExpiredOrgInvites(ctx context.Context, arg RetireExpiredOrgInvitesParams) error {
-	_, err := q.db.Exec(ctx, retireExpiredOrgInvites, arg.OrgID, arg.EmailNormalized)
+func (q *Queries) RetireExpiredWorkspaceInvites(ctx context.Context, arg RetireExpiredWorkspaceInvitesParams) error {
+	_, err := q.db.Exec(ctx, retireExpiredWorkspaceInvites, arg.WorkspaceID, arg.EmailNormalized)
 	return err
 }
 
-const revokeOrgInvite = `-- name: RevokeOrgInvite :execrows
-UPDATE org_invites SET revoked_at = statement_timestamp()
-WHERE org_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+const revokeWorkspaceInvite = `-- name: RevokeWorkspaceInvite :execrows
+UPDATE workspace_invites SET revoked_at = statement_timestamp()
+WHERE workspace_id = $1 AND id = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
   AND expires_at > statement_timestamp()
 `
 
-type RevokeOrgInviteParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+type RevokeWorkspaceInviteParams struct {
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
-func (q *Queries) RevokeOrgInvite(ctx context.Context, arg RevokeOrgInviteParams) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeOrgInvite, arg.OrgID, arg.ID)
+func (q *Queries) RevokeWorkspaceInvite(ctx context.Context, arg RevokeWorkspaceInviteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeWorkspaceInvite, arg.WorkspaceID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
 }
 
-const revokeOrgInvitesByIssuer = `-- name: RevokeOrgInvitesByIssuer :exec
-UPDATE org_invites SET revoked_at = statement_timestamp()
-WHERE org_id = $1 AND created_by = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
+const revokeWorkspaceInvitesByIssuer = `-- name: RevokeWorkspaceInvitesByIssuer :exec
+UPDATE workspace_invites SET revoked_at = statement_timestamp()
+WHERE workspace_id = $1 AND created_by = $2 AND redeemed_at IS NULL AND revoked_at IS NULL
 `
 
-type RevokeOrgInvitesByIssuerParams struct {
-	OrgID     uuid.UUID
-	CreatedBy uuid.UUID
+type RevokeWorkspaceInvitesByIssuerParams struct {
+	WorkspaceID uuid.UUID
+	CreatedBy   uuid.UUID
 }
 
-func (q *Queries) RevokeOrgInvitesByIssuer(ctx context.Context, arg RevokeOrgInvitesByIssuerParams) error {
-	_, err := q.db.Exec(ctx, revokeOrgInvitesByIssuer, arg.OrgID, arg.CreatedBy)
+func (q *Queries) RevokeWorkspaceInvitesByIssuer(ctx context.Context, arg RevokeWorkspaceInvitesByIssuerParams) error {
+	_, err := q.db.Exec(ctx, revokeWorkspaceInvitesByIssuer, arg.WorkspaceID, arg.CreatedBy)
 	return err
 }
 
-const shareOrganizationLock = `-- name: ShareOrganizationLock :one
-SELECT id FROM organizations WHERE id = $1 FOR SHARE
+const shareWorkspaceLock = `-- name: ShareWorkspaceLock :one
+SELECT id FROM workspaces WHERE id = $1 FOR SHARE
 `
 
-func (q *Queries) ShareOrganizationLock(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, shareOrganizationLock, id)
+func (q *Queries) ShareWorkspaceLock(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, shareWorkspaceLock, id)
 	var id_2 uuid.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
 }
 
-const softDeleteOrganization = `-- name: SoftDeleteOrganization :one
-UPDATE organizations SET deleted_at = statement_timestamp(), version = version + 1 WHERE id = $1 AND deleted_at IS NULL RETURNING version
+const softDeleteWorkspace = `-- name: SoftDeleteWorkspace :one
+UPDATE workspaces SET deleted_at = statement_timestamp(), version = version + 1 WHERE id = $1 AND deleted_at IS NULL RETURNING version
 `
 
-func (q *Queries) SoftDeleteOrganization(ctx context.Context, id uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, softDeleteOrganization, id)
+func (q *Queries) SoftDeleteWorkspace(ctx context.Context, id uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, softDeleteWorkspace, id)
 	var version int64
 	err := row.Scan(&version)
 	return version, err
 }
 
-const updateOrgMemberRole = `-- name: UpdateOrgMemberRole :exec
-UPDATE org_memberships SET role = $3 WHERE org_id = $1 AND user_id = $2
+const updateWorkspace = `-- name: UpdateWorkspace :one
+UPDATE workspaces SET name = $2, public_boards = $3, require_two_factor = $4, version = version + 1 WHERE id = $1 RETURNING id, slug, name, created_at, version, public_boards, require_two_factor, deleted_at
 `
 
-type UpdateOrgMemberRoleParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
-	Role   string
-}
-
-func (q *Queries) UpdateOrgMemberRole(ctx context.Context, arg UpdateOrgMemberRoleParams) error {
-	_, err := q.db.Exec(ctx, updateOrgMemberRole, arg.OrgID, arg.UserID, arg.Role)
-	return err
-}
-
-const updateOrganization = `-- name: UpdateOrganization :one
-UPDATE organizations SET name = $2, public_boards = $3, require_two_factor = $4, version = version + 1 WHERE id = $1 RETURNING id, slug, name, created_at, version, public_boards, require_two_factor, deleted_at
-`
-
-type UpdateOrganizationParams struct {
+type UpdateWorkspaceParams struct {
 	ID               uuid.UUID
 	Name             string
 	PublicBoards     string
 	RequireTwoFactor bool
 }
 
-func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error) {
-	row := q.db.QueryRow(ctx, updateOrganization,
+func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) (Workspace, error) {
+	row := q.db.QueryRow(ctx, updateWorkspace,
 		arg.ID,
 		arg.Name,
 		arg.PublicBoards,
 		arg.RequireTwoFactor,
 	)
-	var i Organization
+	var i Workspace
 	err := row.Scan(
 		&i.ID,
 		&i.Slug,
@@ -835,4 +820,19 @@ func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganization
 		&i.DeletedAt,
 	)
 	return i, err
+}
+
+const updateWorkspaceMemberRole = `-- name: UpdateWorkspaceMemberRole :exec
+UPDATE workspace_memberships SET role = $3 WHERE workspace_id = $1 AND user_id = $2
+`
+
+type UpdateWorkspaceMemberRoleParams struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+	Role        string
+}
+
+func (q *Queries) UpdateWorkspaceMemberRole(ctx context.Context, arg UpdateWorkspaceMemberRoleParams) error {
+	_, err := q.db.Exec(ctx, updateWorkspaceMemberRole, arg.WorkspaceID, arg.UserID, arg.Role)
+	return err
 }

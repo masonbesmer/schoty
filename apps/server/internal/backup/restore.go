@@ -169,13 +169,13 @@ func Restore(ctx context.Context, open Opener, t Target) (*Manifest, error) {
 				}
 				return nil
 			}
-			if dir := e.Org.String(); !dirs[dir] {
+			if dir := e.Workspace.String(); !dirs[dir] {
 				if err := root.Mkdir(dir, 0700); err != nil {
 					return err
 				}
 				dirs[dir] = true
 			}
-			name := e.Org.String() + "/" + e.ID.String() + ".blob"
+			name := e.Workspace.String() + "/" + e.ID.String() + ".blob"
 			f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 			if err != nil {
 				return err
@@ -313,7 +313,12 @@ func sameTables(a, b []Table) bool {
 
 // checkAttachments proves the restored rows and objects agree exactly.
 func checkAttachments(ctx context.Context, tx pgx.Tx, m *Manifest) error {
-	rows, err := tx.Query(ctx, `SELECT org_id, id, byte_size, sha256 FROM issue_attachments WHERE state IN ('staged', 'ready', 'deleting')`)
+	// The rows are still at the archive's schema: before 00060 (ADR 0083) the column was org_id.
+	column := "workspace_id"
+	if m.SchemaVersion < 60 {
+		column = "org_id"
+	}
+	rows, err := tx.Query(ctx, `SELECT `+column+`, id, byte_size, sha256 FROM issue_attachments WHERE state IN ('staged', 'ready', 'deleting')`)
 	if err != nil {
 		return err
 	}
@@ -321,13 +326,13 @@ func checkAttachments(ctx context.Context, tx pgx.Tx, m *Manifest) error {
 	for _, f := range m.Files {
 		want[f.Path] = f
 	}
-	var org, id uuid.UUID
+	var workspace, id uuid.UUID
 	var size int64
 	var sum string
 	n := 0
-	if _, err := pgx.ForEachRow(rows, []any{&org, &id, &size, &sum}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&workspace, &id, &size, &sum}, func() error {
 		n++
-		f, ok := want[fileEntry(org, id)]
+		f, ok := want[fileEntry(workspace, id)]
 		if !ok || f.Size != size || f.SHA256 != sum {
 			return fmt.Errorf("%w: attachment %s has no matching object", ErrCorrupt, id)
 		}

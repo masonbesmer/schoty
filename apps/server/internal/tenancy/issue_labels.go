@@ -19,25 +19,25 @@ type IssueLabelPage struct {
 	NextCursor *string
 }
 
-func (s *Service) ListIssueLabels(ctx context.Context, actor, org uuid.UUID, project *uuid.UUID, cursor *string, limit int32) (IssueLabelPage, error) {
+func (s *Service) ListIssueLabels(ctx context.Context, actor, workspace uuid.UUID, project *uuid.UUID, cursor *string, limit int32) (IssueLabelPage, error) {
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return IssueLabelPage{}, err
 	}
 	page := IssueLabelPage{Items: []sqlcdb.Label{}}
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
 		if project != nil {
-			if _, err := getProject(ctx, q, actor, org, *project, current.policy()); err != nil {
+			if _, err := getProject(ctx, q, actor, workspace, *project, current.policy()); err != nil {
 				return err
 			}
 		} else if current.policy().Role == access.Guest {
-			// Same rule as search: a guest without readable projects sees no org labels.
-			projects, _, err := issueProjects(ctx, q, actor, org, current.policy(), nil, false)
+			// Same rule as search: a guest without readable projects sees no workspace labels.
+			projects, _, err := issueProjects(ctx, q, actor, workspace, current.policy(), nil, false)
 			if err != nil || len(projects) == 0 {
 				return err
 			}
 		}
-		rows, err := q.ListIssueLabels(ctx, sqlcdb.ListIssueLabelsParams{OrgID: org, ProjectID: project, AfterID: after, PageSize: limit + 1})
+		rows, err := q.ListIssueLabels(ctx, sqlcdb.ListIssueLabelsParams{WorkspaceID: workspace, ProjectID: project, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -53,12 +53,12 @@ func (s *Service) ListIssueLabels(ctx context.Context, actor, org uuid.UUID, pro
 	return page, err
 }
 
-func (s *Service) CreateIssueLabel(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, project *uuid.UUID, name string) (sqlcdb.Label, error) {
+func (s *Service) CreateIssueLabel(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, project *uuid.UUID, name string) (sqlcdb.Label, error) {
 	var result sqlcdb.Label
-	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
+	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
 		allowed := current.policy().CanManage()
 		if project != nil {
-			p, err := getProject(ctx, q, actor, org, *project, current.policy())
+			p, err := getProject(ctx, q, actor, workspace, *project, current.policy())
 			if err != nil {
 				return err
 			}
@@ -72,7 +72,7 @@ func (s *Service) CreateIssueLabel(ctx context.Context, actor, org uuid.UUID, me
 			return IssueFieldError{Field: "name", Code: "invalid_name"}
 		}
 		var err error
-		result, err = q.CreateIssueLabel(ctx, sqlcdb.CreateIssueLabelParams{OrgID: org, ProjectID: project, Name: name})
+		result, err = q.CreateIssueLabel(ctx, sqlcdb.CreateIssueLabelParams{WorkspaceID: workspace, ProjectID: project, Name: name})
 		var conflict *pgconn.PgError
 		if errors.As(err, &conflict) && conflict.ConstraintName == "labels_scope_name" {
 			return ErrLabelNameTaken
@@ -80,7 +80,7 @@ func (s *Service) CreateIssueLabel(ctx context.Context, actor, org uuid.UUID, me
 		if err != nil {
 			return err
 		}
-		return record(ctx, q, actor, meta, org, "label.created", "label", result.ID, 1)
+		return record(ctx, q, actor, meta, workspace, "label.created", "label", result.ID, 1)
 	})
 	return result, err
 }

@@ -27,19 +27,19 @@ import (
 func drain(t *testing.T, d *dbtest.DB, svc *tenancy.Service) {
 	t.Helper()
 	for range 40 {
-		rows, err := d.Owner.Query(t.Context(), `SELECT DISTINCT r.org_id, r.id FROM automation_runs r
-			LEFT JOIN automation_steps s ON (s.org_id, s.run_id) = (r.org_id, r.id) AND s.status = 'waiting'
+		rows, err := d.Owner.Query(t.Context(), `SELECT DISTINCT r.workspace_id, r.id FROM automation_runs r
+			LEFT JOIN automation_steps s ON (s.workspace_id, s.run_id) = (r.workspace_id, r.id) AND s.status = 'waiting'
 			WHERE r.status IN ('queued', 'running') OR (r.status = 'waiting' AND s.scheduled_at <= now())`)
 		if err != nil {
 			t.Fatal(err)
 		}
 		var runs [][2]uuid.UUID
 		for rows.Next() {
-			var org, id uuid.UUID
-			if err := rows.Scan(&org, &id); err != nil {
+			var workspace, id uuid.UUID
+			if err := rows.Scan(&workspace, &id); err != nil {
 				t.Fatal(err)
 			}
-			runs = append(runs, [2]uuid.UUID{org, id})
+			runs = append(runs, [2]uuid.UUID{workspace, id})
 		}
 		rows.Close()
 		if len(runs) == 0 {
@@ -102,24 +102,24 @@ func TestAutomation(t *testing.T) {
 	}))
 	defer receiver.Close()
 	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: receiver.Client(), WebhookHTTP: receiver.Client()}
-	d, owner, org, orgB, _ := bootServer(t, httpserver.Deps{Git: cfg})
+	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{Git: cfg})
 	svc := tenancy.New(d.App)
 	svc.EnableGit(*cfg)
 
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	ops := createProjectFixture(t, owner, org, team, "ops", "OPS", "Operations")
-	member, memberID := registerOrgMember(t, owner, org, "member@example.com", "member")
+	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	ops := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Operations")
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
 	grantFixture(t, owner, eng, "userId", memberID, "contributor")
-	manager, managerID := registerOrgMember(t, owner, org, "manager@example.com", "member")
+	manager, managerID := registerWorkspaceMember(t, owner, workspace, "manager@example.com", "member")
 	grantFixture(t, owner, eng, "userId", managerID, "manager")
-	label, _ := issueRequest(t, owner, 201, "POST", org+"/labels", fieldObject{"projectId": leafID(eng), "name": "Escalated"}, "", "")
+	label, _ := issueRequest(t, owner, 201, "POST", workspace+"/labels", fieldObject{"projectId": leafID(eng), "name": "Escalated"}, "", "")
 	rules := eng + "/automations"
 
 	// Only project administrators see and manage rules.
 	issueRequest(t, member, 404, "GET", rules, nil, "", "")
 	issueRequest(t, member, 404, "POST", rules, fieldObject{"name": "x", "draft": definition(map[string]any{"type": "issue.created"}, nil)}, "", "")
-	issueRequest(t, owner, 404, "GET", strings.Replace(rules, org, orgB, 1), nil, "", "")
+	issueRequest(t, owner, 404, "GET", strings.Replace(rules, workspace, workspaceB, 1), nil, "", "")
 
 	// A draft may be incomplete; publishing needs it valid and its references in the project.
 	bad := rule(t, manager, rules, "Broken", definition(map[string]any{"type": "issue.created"},
@@ -143,19 +143,19 @@ func TestAutomation(t *testing.T) {
 	if published["enabled"] != true || published["ownerId"] != managerID || published["publishedVersion"] != 1.0 {
 		t.Fatalf("published: %v", published)
 	}
-	urgent, _ := issueRequest(t, member, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Outage", "priority": "urgent"}, "", "u1")
-	calm, _ := issueRequest(t, member, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Typo"}, "", "c1")
-	_, _ = issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(ops), "title": "Other project", "priority": "urgent"}, "", "o1")
+	urgent, _ := issueRequest(t, member, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Outage", "priority": "urgent"}, "", "u1")
+	calm, _ := issueRequest(t, member, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Typo"}, "", "c1")
+	_, _ = issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(ops), "title": "Other project", "priority": "urgent"}, "", "o1")
 	if n := count(t, d, `SELECT count(*) FROM automation_runs WHERE rule_id = $1`, esc["id"]); n != 2 {
 		t.Fatalf("runs started: %d (one per issue created in the project)", n)
 	}
 	drain(t, d, svc)
 	drain(t, d, svc) // executing again changes nothing
-	got, _ := issueRequest(t, member, 200, "GET", org+"/issues/"+urgent["id"].(string), nil, "", "")
+	got, _ := issueRequest(t, member, 200, "GET", workspace+"/issues/"+urgent["id"].(string), nil, "", "")
 	if labels := got["labelIds"].([]any); len(labels) != 1 || labels[0] != label["id"] {
 		t.Fatalf("urgent issue labels: %v", got["labelIds"])
 	}
-	comments, _ := issueRequest(t, member, 200, "GET", org+"/issues/"+urgent["id"].(string)+"/comments", nil, "", "")
+	comments, _ := issueRequest(t, member, 200, "GET", workspace+"/issues/"+urgent["id"].(string)+"/comments", nil, "", "")
 	if items := comments["items"].([]any); len(items) != 1 || items[0].(map[string]any)["authorId"] != managerID {
 		t.Fatalf("urgent issue comments (once, by the rule owner): %v", comments)
 	}
@@ -199,8 +199,8 @@ func TestAutomation(t *testing.T) {
 		[]map[string]any{{"id": "bump", "type": "action", "action": map[string]any{"type": "issue.update", "dueInDays": 3}}}, [3]string{"trigger", "bump", ""}))
 	loopPath := rules + "/" + loop["id"].(string)
 	publish(t, manager, loopPath, loop["version"])
-	current, _ := issueRequest(t, member, 200, "GET", org+"/issues/"+calm["id"].(string), nil, "", "")
-	issueRequest(t, member, 200, "PATCH", org+"/issues/"+calm["id"].(string), fieldObject{"title": "Typo fixed"}, fmt.Sprintf(`"%v"`, current["version"]), "")
+	current, _ := issueRequest(t, member, 200, "GET", workspace+"/issues/"+calm["id"].(string), nil, "", "")
+	issueRequest(t, member, 200, "PATCH", workspace+"/issues/"+calm["id"].(string), fieldObject{"title": "Typo fixed"}, fmt.Sprintf(`"%v"`, current["version"]), "")
 	drain(t, d, svc)
 	if n := count(t, d, `SELECT count(*) FROM automation_runs WHERE rule_id = $1`, loop["id"]); n != 9 {
 		t.Fatalf("loop runs: %d, want 9 (depth 0..8)", n)
@@ -217,7 +217,7 @@ func TestAutomation(t *testing.T) {
 		{"id": "ping", "type": "action", "action": map[string]any{"type": "notify", "recipients": []string{"creator"}, "text": "One hour later"}},
 	}, [3]string{"trigger", "wait", ""}, [3]string{"wait", "ping", ""}))
 	publish(t, manager, rules+"/"+delayed["id"].(string), delayed["version"])
-	late, _ := issueRequest(t, member, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Later"}, "", "l1")
+	late, _ := issueRequest(t, member, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Later"}, "", "l1")
 	drain(t, d, svc)
 	if n := count(t, d, `SELECT count(*) FROM automation_runs WHERE rule_id = $1 AND status = 'waiting'`, delayed["id"]); n != 1 {
 		t.Fatalf("waiting runs: %d", n)
@@ -344,8 +344,8 @@ func TestAutomation(t *testing.T) {
 	if err := d.Owner.QueryRow(t.Context(), `SELECT id FROM automation_runs WHERE rule_id = $1 AND status = 'queued'`, hook["id"]).Scan(&run); err != nil {
 		t.Fatal(err)
 	}
-	orgID := uuid.MustParse(strings.TrimPrefix(org, "/api/v1/orgs/"))
-	if err := guarded.ExecuteAutomationRun(t.Context(), orgID, run, true); err != nil {
+	workspaceID := uuid.MustParse(strings.TrimPrefix(workspace, "/api/v2/workspaces/"))
+	if err := guarded.ExecuteAutomationRun(t.Context(), workspaceID, run, true); err != nil {
 		t.Fatal(err)
 	}
 	var status, message string
@@ -355,8 +355,8 @@ func TestAutomation(t *testing.T) {
 	}
 
 	// The owner losing project administration disables the rule.
-	issueRequest(t, member, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Before revoke", "priority": "urgent"}, "", "r1")
-	orgRequest(t, owner, 204, "DELETE", org+"/members/"+managerID, nil, orgPrecondition(orgVersion(t, owner, org)))
+	issueRequest(t, member, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Before revoke", "priority": "urgent"}, "", "r1")
+	workspaceRequest(t, owner, 204, "DELETE", workspace+"/members/"+managerID, nil, workspacePrecondition(workspaceVersion(t, owner, workspace)))
 	drain(t, d, svc)
 	disabled, _ := issueRequest(t, owner, 200, "GET", escPath, nil, "", "")
 	if disabled["enabled"] != false || disabled["disabledReason"] != "owner_lost_access" {

@@ -12,8 +12,8 @@ import (
 
 // client speaks the Schoty agent protocol (ADR 0046) with an agent-scoped API token.
 type client struct {
-	base, org, token string
-	http             *http.Client
+	base, workspace, token string
+	http                   *http.Client
 }
 
 type apiError struct {
@@ -120,7 +120,7 @@ func (c *client) do(ctx context.Context, method, path string, in, out any) error
 		}
 		body = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+"/api/v1/orgs/"+url.PathEscape(c.org)+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, c.base+"/api/v2/workspaces/"+url.PathEscape(c.workspace)+path, body)
 	if err != nil {
 		return err
 	}

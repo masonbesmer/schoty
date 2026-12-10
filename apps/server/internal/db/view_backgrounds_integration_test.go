@@ -16,7 +16,7 @@ import (
 )
 
 // V8-2: migration 00050 lets an attachment belong to exactly one issue or saved view of its
-// own organization (ADR 0061), under the table's RLS, and rolls back.
+// own workspace (ADR 0061), under the table's RLS, and rolls back.
 func TestViewBackgroundMigration(t *testing.T) {
 	d := dbtest.New(t)
 	ctx := t.Context()
@@ -26,35 +26,35 @@ func TestViewBackgroundMigration(t *testing.T) {
 		VALUES ('u@example.test','u@example.test','U',decode(repeat('44',32),'hex')) RETURNING id`).Scan(&user); err != nil {
 		t.Fatal(err)
 	}
-	for org, id := range map[uuid.UUID]*uuid.UUID{f.orgA: &viewA, f.orgB: &viewB} {
-		if err := d.Owner.QueryRow(ctx, `INSERT INTO saved_views (org_id,name,owner_id,scope,query) VALUES ($1,'V',$2,'organization','{}') RETURNING id`,
-			org, user).Scan(id); err != nil {
+	for workspace, id := range map[uuid.UUID]*uuid.UUID{f.workspaceA: &viewA, f.workspaceB: &viewB} {
+		if err := d.Owner.QueryRow(ctx, `INSERT INTO saved_views (workspace_id,name,owner_id,scope,query) VALUES ($1,'V',$2,'workspace','{}') RETURNING id`,
+			workspace, user).Scan(id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := d.Owner.QueryRow(ctx, `INSERT INTO issues (org_id,project_id,number,title) VALUES ($1,$2,1,'I') RETURNING id`, f.orgA, f.projA).Scan(&issue); err != nil {
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO issues (workspace_id,project_id,number,title) VALUES ($1,$2,1,'I') RETURNING id`, f.workspaceA, f.projA).Scan(&issue); err != nil {
 		t.Fatal(err)
 	}
-	const insert = `INSERT INTO issue_attachments (org_id,issue_id,view_id,uploader_id,name,byte_size,sha256) VALUES ($1,$2,$3,$4,'background',1,repeat('a',64))`
-	if _, err := d.Owner.Exec(ctx, insert, f.orgA, nil, viewA, user); err != nil {
+	const insert = `INSERT INTO issue_attachments (workspace_id,issue_id,view_id,uploader_id,name,byte_size,sha256) VALUES ($1,$2,$3,$4,'background',1,repeat('a',64))`
+	if _, err := d.Owner.Exec(ctx, insert, f.workspaceA, nil, viewA, user); err != nil {
 		t.Fatal(err)
 	}
 	for name, c := range map[string]struct {
 		issue, view any
 		code        string
-	}{"both owners": {issue, viewA, "23514"}, "no owner": {nil, nil, "23514"}, "other organization's view": {nil, viewB, "23503"}} {
-		if _, err := d.Owner.Exec(ctx, insert, f.orgA, c.issue, c.view, user); pgCode(err) != c.code {
+	}{"both owners": {issue, viewA, "23514"}, "no owner": {nil, nil, "23514"}, "other workspace's view": {nil, viewB, "23503"}} {
+		if _, err := d.Owner.Exec(ctx, insert, f.workspaceA, c.issue, c.view, user); pgCode(err) != c.code {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
 	var seen int
-	if err := db.InOrgTx(ctx, d.App, f.orgB, func(tx pgx.Tx) error {
+	if err := db.InWorkspaceTx(ctx, d.App, f.workspaceB, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT count(*) FROM issue_attachments`).Scan(&seen)
 	}); err != nil || seen != 0 {
-		t.Fatalf("org B saw %d attachments: %v", seen, err)
+		t.Fatalf("workspace B saw %d attachments: %v", seen, err)
 	}
-	err := db.InOrgTx(ctx, d.App, f.orgB, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, insert, f.orgA, nil, viewA, user)
+	err := db.InWorkspaceTx(ctx, d.App, f.workspaceB, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, insert, f.workspaceA, nil, viewA, user)
 		return err
 	})
 	if pgCode(err) != "42501" {

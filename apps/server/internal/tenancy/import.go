@@ -34,9 +34,9 @@ func archiveError(format string, args ...any) error {
 // importSkipped are exported tables the importer leaves out (ADR 0038).
 var importSkipped = map[string]bool{"issue_types": true, "git_repositories": true, "project_repositories": true, "git_links": true}
 
-// importSeeded are rows triggers create for a new organization or project; the archive's
+// importSeeded are rows triggers create for a new workspace or project; the archive's
 // rows replace the defaults (only the columns the app role may update).
-var importSeeded = map[string]string{"org_issue_types": "org_id, key", "project_type_configs": "org_id, project_id, type_key"}
+var importSeeded = map[string]string{"workspace_issue_types": "workspace_id, key", "project_type_configs": "workspace_id, project_id, type_key"}
 
 const maxExportLine = 16 << 20
 
@@ -66,7 +66,7 @@ func canonicalUUIDs(raw json.RawMessage) bool {
 }
 
 type ImportResult struct {
-	Organization    Organization
+	Workspace       Workspace
 	Rows            map[string]int
 	MatchedMembers  int
 	CreatedAccounts []ImportedAccount
@@ -197,7 +197,7 @@ func (a archive) lines(fn func(exportLine) error) error {
 
 // importMembership lists the tables whose user_id rows give a member access or work: they
 // are not imported for service identity placeholders.
-var importMembership = map[string]bool{"org_memberships": true, "team_memberships": true, "project_grants": true,
+var importMembership = map[string]bool{"workspace_memberships": true, "team_memberships": true, "project_grants": true,
 	"issue_assignees": true, "issue_field_user_values": true}
 
 func importable(table string) bool {
@@ -218,7 +218,7 @@ func randomHandle() []byte {
 	return b
 }
 
-// ImportOrganization creates a new organization from an archive (ADR 0038). The actor
+// ImportWorkspace creates a new workspace from an archive (ADR 0038). The actor
 // must be an instance administrator and becomes an owner. Every ID is replaced.
 // IsInstanceAdmin reports whether the user is an active instance administrator.
 func (s *Service) IsInstanceAdmin(ctx context.Context, user uuid.UUID) (bool, error) {
@@ -230,7 +230,7 @@ func (s *Service) IsInstanceAdmin(ctx context.Context, user uuid.UUID) (bool, er
 	return ok, err
 }
 
-func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta AuditMeta, r *zip.Reader, slug, name string, maxBytes int64) (ImportResult, error) {
+func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta AuditMeta, r *zip.Reader, slug, name string, maxBytes int64) (ImportResult, error) {
 	result := ImportResult{Rows: map[string]int{}}
 	if !slugPattern.MatchString(slug) {
 		return result, ErrInvalidSlug
@@ -252,7 +252,7 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 		DisplayName string    `json:"displayName"`
 	}
 	var people []person
-	var oldOrg uuid.UUID
+	var oldWorkspace uuid.UUID
 	type attachmentRow struct {
 		ID        uuid.UUID  `json:"id"`
 		ViewID    *uuid.UUID `json:"view_id"`
@@ -283,11 +283,11 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 			}
 			people = append(people, p)
 			return nil
-		case "organizations":
-			if row.ID == nil || oldOrg != uuid.Nil {
-				return archiveError("the archive must contain one organization")
+		case "workspaces":
+			if row.ID == nil || oldWorkspace != uuid.Nil {
+				return archiveError("the archive must contain one workspace")
 			}
-			oldOrg = *row.ID
+			oldWorkspace = *row.ID
 		case "issue_attachments":
 			var f attachmentRow
 			if err := json.Unmarshal(line.Row, &f); err != nil || f.ID == uuid.Nil || f.ByteSize < 1 {
@@ -314,13 +314,13 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 	if err != nil {
 		return result, err
 	}
-	if oldOrg == uuid.Nil {
-		return result, archiveError("the archive contains no organization")
+	if oldWorkspace == uuid.Nil {
+		return result, archiveError("the archive contains no workspace")
 	}
 	if len(a.attachments) != len(files) {
 		return result, archiveError("the archive contains files the export does not list")
 	}
-	org := uuid.MustParse(ids[oldOrg.String()])
+	workspace := uuid.MustParse(ids[oldWorkspace.String()])
 	rewrite := func(raw []byte) []byte {
 		return uuidText.ReplaceAllFunc(raw, func(m []byte) []byte {
 			if v, ok := ids[string(m)]; ok {
@@ -333,7 +333,7 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 	defer func() {
 		if err != nil && s.attachments != nil {
 			for _, id := range staged {
-				_ = s.attachments.Remove(org, id)
+				_ = s.attachments.Remove(workspace, id)
 			}
 		}
 	}()
@@ -368,7 +368,7 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 			noAccess := false
 			err = tx.QueryRow(ctx, `SELECT id, kind FROM users WHERE email_normalized = $1`, normalized).Scan(&existing, &kind)
 			if strings.HasSuffix(normalized, "@service.invalid") || err == nil && kind != "person" {
-				// A service identity belongs to its own organization (ADR 0044): never attach
+				// A service identity belongs to its own workspace (ADR 0044): never attach
 				// it here or create an account for it; the archive's member becomes a disabled
 				// placeholder without memberships, grants or assignments (V4-8 L7).
 				if display, normalized, err = emailaddr.Normalize("former-" + p.ID.String() + "@import.invalid"); err != nil {
@@ -419,7 +419,7 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 		for _, x := range refs {
 			userColumns[x[0]] = append(userColumns[x[0]], x[1])
 		}
-		if err := db.ScopeOrg(ctx, tx, org); err != nil {
+		if err := db.ScopeWorkspace(ctx, tx, workspace); err != nil {
 			return err
 		}
 		columns, uuidColumns := map[string][]string{}, map[string][]string{}
@@ -444,7 +444,7 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 				}
 			}
 			switch line.Table {
-			case "organizations":
+			case "workspaces":
 				row["slug"], _ = json.Marshal(slug)
 				row["name"], _ = json.Marshal(name)
 			case "recurrence_rules":
@@ -521,10 +521,10 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO `+table+` (`+list+`) SELECT `+list+` FROM jsonb_populate_record(NULL::`+table+`, $1::jsonb)`+conflict, raw); err != nil {
 				var pgErr *pgconn.PgError
-				if line.Table == "organizations" && errors.As(err, &pgErr) && pgErr.ConstraintName == "organizations_slug_key" {
+				if line.Table == "workspaces" && errors.As(err, &pgErr) && pgErr.ConstraintName == "workspaces_slug_key" {
 					return ErrSlugTaken
 				}
-				return archiveError("a %s row does not fit this organization: %s", line.Table, constraintName(err))
+				return archiveError("a %s row does not fit this workspace: %s", line.Table, constraintName(err))
 			}
 			result.Rows[line.Table]++
 			return nil
@@ -533,11 +533,11 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 			return err
 		}
 		// Issue references are derived from the imported documents (ADR 0060).
-		if _, err := tx.Exec(ctx, `SELECT schoty_index_issue_references($1)`, org); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT schoty_index_issue_references($1)`, workspace); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO org_memberships (org_id, user_id, role) VALUES ($1, $2, 'owner')
-			ON CONFLICT (org_id, user_id) DO UPDATE SET role = 'owner'`, org, actor); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, 'owner')
+			ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = 'owner'`, workspace, actor); err != nil {
 			return err
 		}
 		if len(files) > 0 {
@@ -568,7 +568,7 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 					}
 					body = bytes.NewReader(data)
 				}
-				file, err := s.attachments.Stage(org, id, f.ByteSize, f.Sha256, body)
+				file, err := s.attachments.Stage(workspace, id, f.ByteSize, f.Sha256, body)
 				rc.Close()
 				if err != nil {
 					return archiveError("attachment %s does not match its size and checksum", f.ID)
@@ -578,19 +578,19 @@ func (s *Service) ImportOrganization(ctx context.Context, actor uuid.UUID, meta 
 				}
 				staged = append(staged, id)
 				// The media type comes from the bytes, never from the archive.
-				if tag, err := tx.Exec(ctx, `UPDATE issue_attachments SET media_type = $3 WHERE org_id = $1 AND id = $2`, org, id, file.MediaType); err != nil {
+				if tag, err := tx.Exec(ctx, `UPDATE issue_attachments SET media_type = $3 WHERE workspace_id = $1 AND id = $2`, workspace, id, file.MediaType); err != nil {
 					return err
 				} else if tag.RowsAffected() != 1 {
-					return archiveError("attachment %s has no row in this organization", f.ID)
+					return archiveError("attachment %s has no row in this workspace", f.ID)
 				}
 			}
 		}
-		current, err := getOrganization(ctx, q, actor, org)
+		current, err := getWorkspace(ctx, q, actor, workspace)
 		if err != nil {
 			return err
 		}
-		result.Organization = current
-		return record(ctx, q, actor, meta, org, "organization.imported", "organization", org, current.Version)
+		result.Workspace = current
+		return record(ctx, q, actor, meta, workspace, "workspace.imported", "workspace", workspace, current.Version)
 	})
 	return result, err
 }

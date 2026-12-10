@@ -67,25 +67,25 @@ func TestBrowserAuthFlow(t *testing.T) {
 	defer srv.Close()
 	c := &client{t: t, srv: srv}
 
-	if code, body, _ := c.do("GET", "/api/v1/instance", "", nil); code != 200 || body["setupRequired"] != true {
+	if code, body, _ := c.do("GET", "/api/v2/instance", "", nil); code != 200 || body["setupRequired"] != true {
 		t.Fatalf("instance: %d %v", code, body)
 	}
 	tok, _ := ids.CreateSetupToken(context.Background())
 	setup := `{"setupToken":"` + tok + `","email":"admin@example.com","displayName":"Admin","password":"correct horse battery staple"}`
 
-	if code, body, _ := c.do("POST", "/api/v1/setup", setup, nil); code != 403 || body["code"] != "csrf_origin_mismatch" {
+	if code, body, _ := c.do("POST", "/api/v2/setup", setup, nil); code != 403 || body["code"] != "csrf_origin_mismatch" {
 		t.Fatalf("setup without Origin: %d %v", code, body)
 	}
-	if code, body, _ := c.do("POST", "/api/v1/setup", setup, map[string]string{"Origin": "https://evil.test"}); code != 403 {
+	if code, body, _ := c.do("POST", "/api/v2/setup", setup, map[string]string{"Origin": "https://evil.test"}); code != 403 {
 		t.Fatalf("setup cross-origin: %d %v", code, body)
 	}
-	if code, body, _ := c.do("POST", "/api/v1/setup", strings.Replace(setup, tok, "nope", 1), sameOrigin); code != 403 || body["code"] != "invalid_setup_token" {
+	if code, body, _ := c.do("POST", "/api/v2/setup", strings.Replace(setup, tok, "nope", 1), sameOrigin); code != 403 || body["code"] != "invalid_setup_token" {
 		t.Fatalf("bad token: %d %v", code, body)
 	}
-	if code, body, _ := c.do("POST", "/api/v1/setup", strings.Replace(setup, "correct horse battery staple", "short", 1), sameOrigin); code != 422 {
+	if code, body, _ := c.do("POST", "/api/v2/setup", strings.Replace(setup, "correct horse battery staple", "short", 1), sameOrigin); code != 422 {
 		t.Fatalf("weak password: %d %v", code, body)
 	}
-	code, body, resp := c.do("POST", "/api/v1/setup", setup, sameOrigin)
+	code, body, resp := c.do("POST", "/api/v2/setup", setup, sameOrigin)
 	if code != 201 || body["isInstanceAdmin"] != true {
 		t.Fatalf("setup: %d %v", code, body)
 	}
@@ -99,14 +99,14 @@ func TestBrowserAuthFlow(t *testing.T) {
 		t.Fatal("__Host- cookie must not set Domain")
 	}
 	c.cookie = strings.SplitN(sc, ";", 2)[0]
-	if code, _, _ := c.do("POST", "/api/v1/setup", setup, sameOrigin); code != 409 {
+	if code, _, _ := c.do("POST", "/api/v2/setup", setup, sameOrigin); code != 409 {
 		t.Fatalf("second setup: %d", code)
 	}
 
-	if code, body, _ := c.do("GET", "/api/v1/me", "", nil); code != 200 || body["email"] != "admin@example.com" {
+	if code, body, _ := c.do("GET", "/api/v2/me", "", nil); code != 200 || body["email"] != "admin@example.com" {
 		t.Fatalf("me: %d %v", code, body)
 	}
-	if code, body, _ := c.do("GET", "/api/v1/me/sessions", "", nil); code != 200 {
+	if code, body, _ := c.do("GET", "/api/v2/me/sessions", "", nil); code != 200 {
 		t.Fatalf("sessions: %d %v", code, body)
 	} else if items := body["items"].([]any); len(items) != 1 || items[0].(map[string]any)["current"] != true {
 		t.Fatalf("sessions body: %v", body)
@@ -115,27 +115,27 @@ func TestBrowserAuthFlow(t *testing.T) {
 	// Login CSRF is refused; wrong password is a generic 401.
 	anon := &client{t: t, srv: srv}
 	login := `{"email":"admin@example.com","password":"correct horse battery staple"}`
-	if code, _, _ := anon.do("POST", "/api/v1/auth/login", login, map[string]string{"Origin": "https://evil.test"}); code != 403 {
+	if code, _, _ := anon.do("POST", "/api/v2/auth/login", login, map[string]string{"Origin": "https://evil.test"}); code != 403 {
 		t.Fatalf("login csrf: %d", code)
 	}
-	if code, body, _ := anon.do("POST", "/api/v1/auth/login", strings.Replace(login, "staple", "stapler", 1), sameOrigin); code != 401 || body["code"] != "invalid_credentials" {
+	if code, body, _ := anon.do("POST", "/api/v2/auth/login", strings.Replace(login, "staple", "stapler", 1), sameOrigin); code != 401 || body["code"] != "invalid_credentials" {
 		t.Fatalf("bad login: %d %v", code, body)
 	}
-	if code, body, resp := anon.do("POST", "/api/v1/auth/login", login, sameOrigin); code != 200 || body["mfaRequired"] != false {
+	if code, body, resp := anon.do("POST", "/api/v2/auth/login", login, sameOrigin); code != 200 || body["mfaRequired"] != false {
 		t.Fatalf("login: %d %v", code, body)
 	} else {
 		anon.cookie = strings.SplitN(resp.Header.Get("Set-Cookie"), ";", 2)[0]
 	}
 
 	// Logout clears the cookie and ends the session server-side.
-	code, _, resp = c.do("POST", "/api/v1/auth/logout", "", sameOrigin)
+	code, _, resp = c.do("POST", "/api/v2/auth/logout", "", sameOrigin)
 	if code != 204 || !strings.Contains(resp.Header.Get("Set-Cookie"), "Max-Age=0") {
 		t.Fatalf("logout: %d %q", code, resp.Header.Get("Set-Cookie"))
 	}
-	if code, body, _ := c.do("GET", "/api/v1/me", "", nil); code != 401 || body["code"] != "unauthenticated" {
+	if code, body, _ := c.do("GET", "/api/v2/me", "", nil); code != 401 || body["code"] != "unauthenticated" {
 		t.Fatalf("me after logout: %d %v", code, body)
 	}
-	if code, _, _ := anon.do("GET", "/api/v1/me", "", nil); code != 200 {
+	if code, _, _ := anon.do("GET", "/api/v2/me", "", nil); code != 200 {
 		t.Fatal("other session must be unaffected")
 	}
 }
@@ -155,20 +155,20 @@ func TestMFAPendingSessionIsConfined(t *testing.T) {
 	_, _ = d.Owner.Exec(ctx, `UPDATE totp_factors SET confirmed_at = now()`)
 
 	c := &client{t: t, srv: srv}
-	code, body, resp := c.do("POST", "/api/v1/auth/login", `{"email":"admin@example.com","password":"correct horse battery staple"}`, sameOrigin)
+	code, body, resp := c.do("POST", "/api/v2/auth/login", `{"email":"admin@example.com","password":"correct horse battery staple"}`, sameOrigin)
 	if code != 200 || body["mfaRequired"] != true || body["user"] != nil {
 		t.Fatalf("login: %d %v", code, body)
 	}
 	c.cookie = strings.SplitN(resp.Header.Get("Set-Cookie"), ";", 2)[0]
-	for _, path := range []string{"/api/v1/me", "/api/v1/me/sessions"} {
+	for _, path := range []string{"/api/v2/me", "/api/v2/me/sessions"} {
 		if code, body, _ := c.do("GET", path, "", nil); code != 401 || body["code"] != "mfa_required" {
 			t.Fatalf("%s with pending session: %d %v", path, code, body)
 		}
 	}
-	if code, _, _ := c.do("POST", "/api/v1/admin/invites", `{"email":"x@example.com"}`, sameOrigin); code != 401 {
+	if code, _, _ := c.do("POST", "/api/v2/admin/invites", `{"email":"x@example.com"}`, sameOrigin); code != 401 {
 		t.Fatalf("admin action with pending session: %d", code)
 	}
-	if code, body, _ := c.do("POST", "/api/v1/auth/totp/verify", `{"code":"000000"}`, sameOrigin); code != 400 || body["code"] != "invalid_code" {
+	if code, body, _ := c.do("POST", "/api/v2/auth/totp/verify", `{"code":"000000"}`, sameOrigin); code != 400 || body["code"] != "invalid_code" {
 		t.Fatalf("verify wrong code: %d %v", code, body)
 	}
 }
@@ -187,7 +187,7 @@ func TestPasskeyOverHTTP(t *testing.T) {
 	dev := virtualwebauthn.NewAuthenticatorWithOptions(virtualwebauthn.AuthenticatorOptions{UserHandle: admin.User.WebauthnHandle})
 	cred := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
 
-	code, body, _ := c.do("POST", "/api/v1/me/passkeys/options", "", sameOrigin)
+	code, body, _ := c.do("POST", "/api/v2/me/passkeys/options", "", sameOrigin)
 	if code != 200 {
 		t.Fatalf("options: %d %v", code, body)
 	}
@@ -197,13 +197,13 @@ func TestPasskeyOverHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := `{"ceremony":"` + body["ceremony"].(string) + `","name":"Laptop","credential":` + virtualwebauthn.CreateAttestationResponse(rp, dev, cred, *att) + `}`
-	if code, body, _ := c.do("POST", "/api/v1/me/passkeys", reg, sameOrigin); code != 201 {
+	if code, body, _ := c.do("POST", "/api/v2/me/passkeys", reg, sameOrigin); code != 201 {
 		t.Fatalf("register: %d %v", code, body)
 	}
 	dev.AddCredential(cred)
 
 	anon := &client{t: t, srv: srv}
-	code, body, _ = anon.do("POST", "/api/v1/auth/passkey/options", "", sameOrigin)
+	code, body, _ = anon.do("POST", "/api/v2/auth/passkey/options", "", sameOrigin)
 	if code != 200 {
 		t.Fatalf("login options: %d %v", code, body)
 	}
@@ -213,14 +213,14 @@ func TestPasskeyOverHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	login := `{"ceremony":"` + body["ceremony"].(string) + `","credential":` + virtualwebauthn.CreateAssertionResponse(rp, dev, cred, *ass) + `}`
-	code, body, resp := anon.do("POST", "/api/v1/auth/passkey", login, sameOrigin)
+	code, body, resp := anon.do("POST", "/api/v2/auth/passkey", login, sameOrigin)
 	if code != 200 || body["email"] != "admin@example.com" || !strings.Contains(resp.Header.Get("Set-Cookie"), "__Host-schoty_session=") {
 		t.Fatalf("passkey login: %d %v", code, body)
 	}
-	if code, body, _ := anon.do("POST", "/api/v1/auth/passkey", login, sameOrigin); code != 400 || body["code"] != "ceremony_expired" {
+	if code, body, _ := anon.do("POST", "/api/v2/auth/passkey", login, sameOrigin); code != 400 || body["code"] != "ceremony_expired" {
 		t.Fatalf("replayed assertion: %d %v", code, body)
 	}
-	if code, body, _ := c.do("GET", "/api/v1/me/passkeys", "", nil); code != 200 || len(body["items"].([]any)) != 1 {
+	if code, body, _ := c.do("GET", "/api/v2/me/passkeys", "", nil); code != 200 || len(body["items"].([]any)) != 1 {
 		t.Fatalf("list: %d %v", code, body)
 	}
 }
@@ -241,14 +241,14 @@ func TestNativeCodeFlow(t *testing.T) {
 	sum := sha256.Sum256([]byte(verifier))
 	q := url.Values{"client_id": {"schoty-ios"}, "redirect_uri": {"schoty://auth/callback"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])},
 		"code_challenge_method": {"S256"}, "state": {"state-0123456789abcdef"}}
-	authorize := "/api/v1/auth/authorize?" + q.Encode()
+	authorize := "/api/v2/auth/authorize?" + q.Encode()
 
 	bad := url.Values{}
 	for k, v := range q {
 		bad[k] = v
 	}
 	bad.Set("redirect_uri", "https://evil.test/cb")
-	if code, _, resp := browser.do("GET", "/api/v1/auth/authorize?"+bad.Encode(), "", nil); code != 400 || resp.Header.Get("Location") != "" {
+	if code, _, resp := browser.do("GET", "/api/v2/auth/authorize?"+bad.Encode(), "", nil); code != 400 || resp.Header.Get("Location") != "" {
 		t.Fatalf("unregistered redirect: %d %q", code, resp.Header.Get("Location"))
 	}
 	anon := &client{t: t, srv: srv}
@@ -261,12 +261,12 @@ func TestNativeCodeFlow(t *testing.T) {
 		t.Fatalf("authorize GET: %d %q", code, resp.Header.Get("Location"))
 	}
 	approval := `{"clientId":"schoty-ios","redirectUri":"schoty://auth/callback","codeChallenge":"` + q.Get("code_challenge") + `","codeChallengeMethod":"S256","state":"state-0123456789abcdef"}`
-	if code, _, _ := browser.do("POST", "/api/v1/auth/authorize", approval, map[string]string{"Origin": "https://evil.test"}); code != 403 {
+	if code, _, _ := browser.do("POST", "/api/v2/auth/authorize", approval, map[string]string{"Origin": "https://evil.test"}); code != 403 {
 		t.Fatalf("cross-site approval: %d", code)
 	}
 	approve := func() string {
 		t.Helper()
-		code, body, _ := browser.do("POST", "/api/v1/auth/authorize", approval, sameOrigin)
+		code, body, _ := browser.do("POST", "/api/v2/auth/authorize", approval, sameOrigin)
 		loc, _ := url.Parse(fmt.Sprint(body["redirectTo"]))
 		if code != 200 || loc.Scheme != "schoty" || loc.Query().Get("state") != "state-0123456789abcdef" || loc.Query().Get("code") == "" {
 			t.Fatalf("approve: %d %v", code, body)
@@ -277,7 +277,7 @@ func TestNativeCodeFlow(t *testing.T) {
 
 	app := &client{t: t, srv: srv}
 	exchange := func(c, v string) (int, map[string]any) {
-		code, body, _ := app.do("POST", "/api/v1/auth/token", `{"grantType":"authorization_code","code":"`+c+`","codeVerifier":"`+v+`","clientId":"schoty-ios","redirectUri":"schoty://auth/callback","deviceName":"iPhone"}`, nil)
+		code, body, _ := app.do("POST", "/api/v2/auth/token", `{"grantType":"authorization_code","code":"`+c+`","codeVerifier":"`+v+`","clientId":"schoty-ios","redirectUri":"schoty://auth/callback","deviceName":"iPhone"}`, nil)
 		return code, body
 	}
 	code, tokens := exchange(authCode, verifier)
@@ -288,12 +288,12 @@ func TestNativeCodeFlow(t *testing.T) {
 		t.Fatalf("code replay: %d %v", code, body)
 	}
 	bearer := func(tok string) map[string]string { return map[string]string{"Authorization": "Bearer " + tok} }
-	if code, body, _ := app.do("GET", "/api/v1/me", "", bearer(tokens["accessToken"].(string))); code != 200 || body["email"] != "admin@example.com" {
+	if code, body, _ := app.do("GET", "/api/v2/me", "", bearer(tokens["accessToken"].(string))); code != 200 || body["email"] != "admin@example.com" {
 		t.Fatalf("bearer me: %d %v", code, body)
 	}
 
 	refresh := func(rt string) (int, map[string]any) {
-		code, body, _ := app.do("POST", "/api/v1/auth/token", `{"grantType":"refresh_token","refreshToken":"`+rt+`"}`, nil)
+		code, body, _ := app.do("POST", "/api/v2/auth/token", `{"grantType":"refresh_token","refreshToken":"`+rt+`"}`, nil)
 		return code, body
 	}
 	code, rotated := refresh(tokens["refreshToken"].(string))
@@ -304,7 +304,7 @@ func TestNativeCodeFlow(t *testing.T) {
 	if code, _ := refresh(tokens["refreshToken"].(string)); code != 400 {
 		t.Fatalf("refresh reuse accepted: %d", code)
 	}
-	if code, _, _ := app.do("GET", "/api/v1/me", "", bearer(rotated["accessToken"].(string))); code != 401 {
+	if code, _, _ := app.do("GET", "/api/v2/me", "", bearer(rotated["accessToken"].(string))); code != 401 {
 		t.Fatalf("access token survived family revocation: %d", code)
 	}
 	if code, _ := refresh(rotated["refreshToken"].(string)); code != 400 {
@@ -314,10 +314,10 @@ func TestNativeCodeFlow(t *testing.T) {
 	// A stale browser session cannot approve a native sign-in (security review: a request
 	// opened from a link, not the app's fresh ephemeral session); re-entering the password does.
 	_, _ = d.Owner.Exec(ctx, `UPDATE sessions SET recent_auth_at = now() - interval '1 day' WHERE kind = 'browser'`)
-	if code, body, _ := browser.do("POST", "/api/v1/auth/authorize", approval, sameOrigin); code != 403 || body["code"] != "recent_auth_required" {
+	if code, body, _ := browser.do("POST", "/api/v2/auth/authorize", approval, sameOrigin); code != 403 || body["code"] != "recent_auth_required" {
 		t.Fatalf("stale browser session approved a native sign-in: %d %v", code, body)
 	}
-	if code, _, _ := browser.do("POST", "/api/v1/auth/reauthenticate", `{"password":"correct horse battery staple"}`, sameOrigin); code != 204 {
+	if code, _, _ := browser.do("POST", "/api/v2/auth/reauthenticate", `{"password":"correct horse battery staple"}`, sameOrigin); code != 204 {
 		t.Fatalf("reauthenticate: %d", code)
 	}
 	if _, t3 := exchange(approve(), verifier); t3["accessToken"] == nil {
@@ -325,13 +325,13 @@ func TestNativeCodeFlow(t *testing.T) {
 	}
 
 	// SSO not configured / cancelled: safe redirects to the login page, never raw errors.
-	if code, _, resp := anon.do("GET", "/api/v1/auth/oidc/start?mode=login&next=//evil.example", "", nil); code != 302 || resp.Header.Get("Location") != "/login?error=sso_unavailable" {
+	if code, _, resp := anon.do("GET", "/api/v2/auth/oidc/start?mode=login&next=//evil.example", "", nil); code != 302 || resp.Header.Get("Location") != "/login?error=sso_unavailable" {
 		t.Fatalf("oidc start disabled: %d %q", code, resp.Header.Get("Location"))
 	}
-	if code, _, resp := anon.do("GET", "/api/v1/auth/oidc/callback?error=access_denied", "", nil); code != 302 || resp.Header.Get("Location") != "/login?error=sso_cancelled" {
+	if code, _, resp := anon.do("GET", "/api/v2/auth/oidc/callback?error=access_denied", "", nil); code != 302 || resp.Header.Get("Location") != "/login?error=sso_cancelled" {
 		t.Fatalf("oidc callback cancelled: %d %q", code, resp.Header.Get("Location"))
 	}
-	if code, body, _ := anon.do("GET", "/api/v1/instance", "", nil); code != 200 || body["passkeysAvailable"] != false || body["oidcProvider"] != nil {
+	if code, body, _ := anon.do("GET", "/api/v2/instance", "", nil); code != 200 || body["passkeysAvailable"] != false || body["oidcProvider"] != nil {
 		t.Fatalf("instance flags: %d %v", code, body)
 	}
 
@@ -345,10 +345,10 @@ func TestNativeCodeFlow(t *testing.T) {
 	}
 	_, t2 := exchange(approve(), verifier)
 	at := t2["accessToken"].(string)
-	if code, _, _ := app.do("POST", "/api/v1/auth/logout", "", bearer(at)); code != 204 {
+	if code, _, _ := app.do("POST", "/api/v2/auth/logout", "", bearer(at)); code != 204 {
 		t.Fatalf("bearer logout: %d", code)
 	}
-	if code, _, _ := app.do("GET", "/api/v1/me", "", bearer(at)); code != 401 {
+	if code, _, _ := app.do("GET", "/api/v2/me", "", bearer(at)); code != 401 {
 		t.Fatal("access token valid after logout")
 	}
 }

@@ -2,7 +2,7 @@
   "id": "00000000-0000-7000-8000-000000000001",
   "name": "Roadmap board",
   "ownerId": "00000000-0000-7000-8000-000000000002",
-  "scope": "organization",
+  "scope": "workspace",
   "version": 5,
   "canEdit": true,
   "query": {},

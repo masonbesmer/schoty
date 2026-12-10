@@ -12,66 +12,66 @@ import (
 )
 
 const bumpTeamVersion = `-- name: BumpTeamVersion :one
-UPDATE teams SET version = version + 1 WHERE org_id = $1 AND id = $2 RETURNING version
+UPDATE teams SET version = version + 1 WHERE workspace_id = $1 AND id = $2 RETURNING version
 `
 
 type BumpTeamVersionParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) BumpTeamVersion(ctx context.Context, arg BumpTeamVersionParams) (int64, error) {
-	row := q.db.QueryRow(ctx, bumpTeamVersion, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, bumpTeamVersion, arg.WorkspaceID, arg.ID)
 	var version int64
 	err := row.Scan(&version)
 	return version, err
 }
 
-const bumpTeamsForRemovedOrgMember = `-- name: BumpTeamsForRemovedOrgMember :exec
+const bumpTeamsForRemovedWorkspaceMember = `-- name: BumpTeamsForRemovedWorkspaceMember :exec
 UPDATE teams t SET version = t.version + 1 FROM team_memberships tm
-WHERE t.org_id = $1 AND tm.org_id = t.org_id AND tm.team_id = t.id
+WHERE t.workspace_id = $1 AND tm.workspace_id = t.workspace_id AND tm.team_id = t.id
   AND tm.user_id = $2
 `
 
-type BumpTeamsForRemovedOrgMemberParams struct {
-	OrgID  uuid.UUID
-	UserID uuid.UUID
+type BumpTeamsForRemovedWorkspaceMemberParams struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
 }
 
-func (q *Queries) BumpTeamsForRemovedOrgMember(ctx context.Context, arg BumpTeamsForRemovedOrgMemberParams) error {
-	_, err := q.db.Exec(ctx, bumpTeamsForRemovedOrgMember, arg.OrgID, arg.UserID)
+func (q *Queries) BumpTeamsForRemovedWorkspaceMember(ctx context.Context, arg BumpTeamsForRemovedWorkspaceMemberParams) error {
+	_, err := q.db.Exec(ctx, bumpTeamsForRemovedWorkspaceMember, arg.WorkspaceID, arg.UserID)
 	return err
 }
 
 const deleteTeamMember = `-- name: DeleteTeamMember :exec
-DELETE FROM team_memberships WHERE org_id = $1 AND team_id = $2 AND user_id = $3
+DELETE FROM team_memberships WHERE workspace_id = $1 AND team_id = $2 AND user_id = $3
 `
 
 type DeleteTeamMemberParams struct {
-	OrgID  uuid.UUID
-	TeamID uuid.UUID
-	UserID uuid.UUID
+	WorkspaceID uuid.UUID
+	TeamID      uuid.UUID
+	UserID      uuid.UUID
 }
 
 func (q *Queries) DeleteTeamMember(ctx context.Context, arg DeleteTeamMemberParams) error {
-	_, err := q.db.Exec(ctx, deleteTeamMember, arg.OrgID, arg.TeamID, arg.UserID)
+	_, err := q.db.Exec(ctx, deleteTeamMember, arg.WorkspaceID, arg.TeamID, arg.UserID)
 	return err
 }
 
 const getTeam = `-- name: GetTeam :one
-SELECT org_id, id, slug, name, version, created_at FROM teams WHERE org_id = $1 AND id = $2
+SELECT workspace_id, id, slug, name, version, created_at FROM teams WHERE workspace_id = $1 AND id = $2
 `
 
 type GetTeamParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetTeam(ctx context.Context, arg GetTeamParams) (Team, error) {
-	row := q.db.QueryRow(ctx, getTeam, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getTeam, arg.WorkspaceID, arg.ID)
 	var i Team
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Slug,
 		&i.Name,
@@ -82,17 +82,17 @@ func (q *Queries) GetTeam(ctx context.Context, arg GetTeamParams) (Team, error) 
 }
 
 const getTeamRole = `-- name: GetTeamRole :one
-SELECT role FROM team_memberships WHERE org_id = $1 AND team_id = $2 AND user_id = $3
+SELECT role FROM team_memberships WHERE workspace_id = $1 AND team_id = $2 AND user_id = $3
 `
 
 type GetTeamRoleParams struct {
-	OrgID  uuid.UUID
-	TeamID uuid.UUID
-	UserID uuid.UUID
+	WorkspaceID uuid.UUID
+	TeamID      uuid.UUID
+	UserID      uuid.UUID
 }
 
 func (q *Queries) GetTeamRole(ctx context.Context, arg GetTeamRoleParams) (string, error) {
-	row := q.db.QueryRow(ctx, getTeamRole, arg.OrgID, arg.TeamID, arg.UserID)
+	row := q.db.QueryRow(ctx, getTeamRole, arg.WorkspaceID, arg.TeamID, arg.UserID)
 	var role string
 	err := row.Scan(&role)
 	return role, err
@@ -101,15 +101,15 @@ func (q *Queries) GetTeamRole(ctx context.Context, arg GetTeamRoleParams) (strin
 const listTeamMembers = `-- name: ListTeamMembers :many
 SELECT tm.user_id, u.display_name, tm.role, u.status = 'active' AS active
 FROM team_memberships tm JOIN users u ON u.id = tm.user_id
-WHERE tm.org_id = $1 AND tm.team_id = $2 AND tm.user_id > $3
+WHERE tm.workspace_id = $1 AND tm.team_id = $2 AND tm.user_id > $3
 ORDER BY tm.user_id LIMIT $4
 `
 
 type ListTeamMembersParams struct {
-	OrgID    uuid.UUID
-	TeamID   uuid.UUID
-	AfterID  uuid.UUID
-	PageSize int32
+	WorkspaceID uuid.UUID
+	TeamID      uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
 }
 
 type ListTeamMembersRow struct {
@@ -121,7 +121,7 @@ type ListTeamMembersRow struct {
 
 func (q *Queries) ListTeamMembers(ctx context.Context, arg ListTeamMembersParams) ([]ListTeamMembersRow, error) {
 	rows, err := q.db.Query(ctx, listTeamMembers,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.TeamID,
 		arg.AfterID,
 		arg.PageSize,
@@ -150,18 +150,18 @@ func (q *Queries) ListTeamMembers(ctx context.Context, arg ListTeamMembersParams
 }
 
 const listTeams = `-- name: ListTeams :many
-SELECT org_id, id, slug, name, version, created_at FROM teams WHERE org_id = $1 AND id > $2
+SELECT workspace_id, id, slug, name, version, created_at FROM teams WHERE workspace_id = $1 AND id > $2
 ORDER BY id LIMIT $3
 `
 
 type ListTeamsParams struct {
-	OrgID    uuid.UUID
-	AfterID  uuid.UUID
-	PageSize int32
+	WorkspaceID uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
 }
 
 func (q *Queries) ListTeams(ctx context.Context, arg ListTeamsParams) ([]Team, error) {
-	rows, err := q.db.Query(ctx, listTeams, arg.OrgID, arg.AfterID, arg.PageSize)
+	rows, err := q.db.Query(ctx, listTeams, arg.WorkspaceID, arg.AfterID, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +170,7 @@ func (q *Queries) ListTeams(ctx context.Context, arg ListTeamsParams) ([]Team, e
 	for rows.Next() {
 		var i Team
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ID,
 			&i.Slug,
 			&i.Name,
@@ -188,20 +188,20 @@ func (q *Queries) ListTeams(ctx context.Context, arg ListTeamsParams) ([]Team, e
 }
 
 const setTeamMember = `-- name: SetTeamMember :exec
-INSERT INTO team_memberships (org_id, team_id, user_id, role) VALUES ($1, $2, $3, $4)
-ON CONFLICT (org_id, team_id, user_id) DO UPDATE SET role = EXCLUDED.role
+INSERT INTO team_memberships (workspace_id, team_id, user_id, role) VALUES ($1, $2, $3, $4)
+ON CONFLICT (workspace_id, team_id, user_id) DO UPDATE SET role = EXCLUDED.role
 `
 
 type SetTeamMemberParams struct {
-	OrgID  uuid.UUID
-	TeamID uuid.UUID
-	UserID uuid.UUID
-	Role   string
+	WorkspaceID uuid.UUID
+	TeamID      uuid.UUID
+	UserID      uuid.UUID
+	Role        string
 }
 
 func (q *Queries) SetTeamMember(ctx context.Context, arg SetTeamMemberParams) error {
 	_, err := q.db.Exec(ctx, setTeamMember,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.TeamID,
 		arg.UserID,
 		arg.Role,
@@ -210,20 +210,20 @@ func (q *Queries) SetTeamMember(ctx context.Context, arg SetTeamMemberParams) er
 }
 
 const updateTeamName = `-- name: UpdateTeamName :one
-UPDATE teams SET name = $3, version = version + 1 WHERE org_id = $1 AND id = $2 RETURNING org_id, id, slug, name, version, created_at
+UPDATE teams SET name = $3, version = version + 1 WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, slug, name, version, created_at
 `
 
 type UpdateTeamNameParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
-	Name  string
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	Name        string
 }
 
 func (q *Queries) UpdateTeamName(ctx context.Context, arg UpdateTeamNameParams) (Team, error) {
-	row := q.db.QueryRow(ctx, updateTeamName, arg.OrgID, arg.ID, arg.Name)
+	row := q.db.QueryRow(ctx, updateTeamName, arg.WorkspaceID, arg.ID, arg.Name)
 	var i Team
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Slug,
 		&i.Name,

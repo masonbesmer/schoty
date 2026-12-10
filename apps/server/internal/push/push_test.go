@@ -134,17 +134,17 @@ func TestClassify(t *testing.T) {
 // Payloads carry only opaque fields: no alert title, body, subtitle or URL.
 func TestPayloadsHaveNoText(t *testing.T) {
 	var alert map[string]map[string]any
-	if err := json.Unmarshal(AlertPayload("assigned", 3, "inst", "org", "notif"), &alert); err != nil {
+	if err := json.Unmarshal(AlertPayload("assigned", 3, "inst", "workspace", "notif"), &alert); err != nil {
 		t.Fatal(err)
 	}
 	if len(alert) != 2 || len(alert["aps"]) != 3 || len(alert["schoty"]) != 3 {
 		t.Fatalf("payload keys: %v", alert)
 	}
 	a := alert["aps"]["alert"].(map[string]any)
-	if len(a) != 1 || a["title-loc-key"] != "SCHOTY_NOTIFICATION_ASSIGNED" || alert["aps"]["badge"] != 3.0 || alert["aps"]["thread-id"] != "org" {
+	if len(a) != 1 || a["title-loc-key"] != "SCHOTY_NOTIFICATION_ASSIGNED" || alert["aps"]["badge"] != 3.0 || alert["aps"]["thread-id"] != "workspace" {
 		t.Fatalf("aps: %v", alert["aps"])
 	}
-	if s := alert["schoty"]; s["instance"] != "inst" || s["org"] != "org" || s["notification"] != "notif" {
+	if s := alert["schoty"]; s["instance"] != "inst" || s["workspace"] != "workspace" || s["notification"] != "notif" {
 		t.Fatalf("schoty: %v", s)
 	}
 

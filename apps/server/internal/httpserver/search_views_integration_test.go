@@ -19,32 +19,32 @@ func itemIDs(page map[string]any) []string {
 }
 
 func TestAuthorizedSearchCountsSnippetsAndPagination(t *testing.T) {
-	d, owner, org, foreignOrg, _ := bootMembershipServer(t)
-	reader, readerID := registerOrgMember(t, owner, org, "reader@example.test", "member")
-	_, visibleUser := registerOrgMember(t, owner, org, "candidate-visible@example.test", "member")
-	_, hiddenUser := registerOrgMember(t, owner, org, "candidate-hidden@example.test", "member")
-	team := createTeamFixture(t, owner, org, "visible", "Visible")
-	hiddenTeam := createTeamFixture(t, owner, org, "hidden", "Hidden")
-	otherTeam := createTeamFixture(t, owner, foreignOrg, "outside", "Outside")
-	project := createProjectFixture(t, owner, org, team, "visible", "VIS", "Quartz Visible")
-	hiddenProject := createProjectFixture(t, owner, org, hiddenTeam, "hidden", "SECRETKEY", "Quartz Hidden")
-	otherProject := createProjectFixture(t, owner, foreignOrg, otherTeam, "outside", "OUT", "Quartz Outside")
+	d, owner, workspace, foreignWorkspace, _ := bootMembershipServer(t)
+	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
+	_, visibleUser := registerWorkspaceMember(t, owner, workspace, "candidate-visible@example.test", "member")
+	_, hiddenUser := registerWorkspaceMember(t, owner, workspace, "candidate-hidden@example.test", "member")
+	team := createTeamFixture(t, owner, workspace, "visible", "Visible")
+	hiddenTeam := createTeamFixture(t, owner, workspace, "hidden", "Hidden")
+	otherTeam := createTeamFixture(t, owner, foreignWorkspace, "outside", "Outside")
+	project := createProjectFixture(t, owner, workspace, team, "visible", "VIS", "Quartz Visible")
+	hiddenProject := createProjectFixture(t, owner, workspace, hiddenTeam, "hidden", "SECRETKEY", "Quartz Hidden")
+	otherProject := createProjectFixture(t, owner, foreignWorkspace, otherTeam, "outside", "OUT", "Quartz Outside")
 	grant := grantFixture(t, owner, project, "userId", readerID, "viewer")
-	putTeamFixture(t, owner, org, team, visibleUser, "member")
-	putTeamFixture(t, owner, org, hiddenTeam, hiddenUser, "member")
+	putTeamFixture(t, owner, workspace, team, visibleUser, "member")
+	putTeamFixture(t, owner, workspace, hiddenTeam, hiddenUser, "member")
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE users SET display_name=CASE WHEN id=$1 THEN 'Quartz Visible Candidate' ELSE 'Quartz Hidden Candidate' END WHERE id IN ($1,$2)`, visibleUser, hiddenUser); err != nil {
 		t.Fatal(err)
 	}
-	hidden, _ := createGraphIssue(t, owner, org, hiddenProject, "Quartz-hidden-issue", nil)
-	createGraphIssue(t, owner, foreignOrg, otherProject, "Quartz-foreign-issue", nil)
-	trashed, trashedPath := createGraphIssue(t, owner, org, project, "Quartz-trashed", nil)
+	hidden, _ := createGraphIssue(t, owner, workspace, hiddenProject, "Quartz-hidden-issue", nil)
+	createGraphIssue(t, owner, foreignWorkspace, otherProject, "Quartz-foreign-issue", nil)
+	trashed, trashedPath := createGraphIssue(t, owner, workspace, project, "Quartz-trashed", nil)
 	issueRequest(t, owner, 204, "DELETE", trashedPath, nil, `"1"`, "trash-search")
 	ref := fieldObject{"type": "issueRef", "attrs": fieldObject{"id": hidden["id"], "key": "forged-term"}}
 	body := document(paragraph(richText("Searchable quartz body"), ref))
-	first, _ := createGraphIssue(t, owner, org, project, "Quartz-first", fieldObject{"description": body})
-	second, _ := createGraphIssue(t, owner, org, project, "Quartz-second", nil)
-	visibleLabel, _ := issueRequest(t, owner, 201, "POST", org+"/labels", fieldObject{"projectId": leafID(project), "name": "Quartz Visible Label"}, "", "")
-	hiddenLabel, _ := issueRequest(t, owner, 201, "POST", org+"/labels", fieldObject{"projectId": leafID(hiddenProject), "name": "Quartz Hidden Label"}, "", "")
+	first, _ := createGraphIssue(t, owner, workspace, project, "Quartz-first", fieldObject{"description": body})
+	second, _ := createGraphIssue(t, owner, workspace, project, "Quartz-second", nil)
+	visibleLabel, _ := issueRequest(t, owner, 201, "POST", workspace+"/labels", fieldObject{"projectId": leafID(project), "name": "Quartz Visible Label"}, "", "")
+	hiddenLabel, _ := issueRequest(t, owner, 201, "POST", workspace+"/labels", fieldObject{"projectId": leafID(hiddenProject), "name": "Quartz Hidden Label"}, "", "")
 
 	search := func(c *client, term, kind string, limit string, want int) fieldObject {
 		t.Helper()
@@ -52,7 +52,7 @@ func TestAuthorizedSearchCountsSnippetsAndPagination(t *testing.T) {
 		if kind != "" {
 			query.Set("kind", kind)
 		}
-		page, _ := issueRequest(t, c, want, "GET", org+"/search?"+query.Encode(), nil, "", "")
+		page, _ := issueRequest(t, c, want, "GET", workspace+"/search?"+query.Encode(), nil, "", "")
 		return page
 	}
 	page := search(reader, "quartz", "issue", "1", 200)
@@ -60,7 +60,7 @@ func TestAuthorizedSearchCountsSnippetsAndPagination(t *testing.T) {
 		t.Fatalf("incorrect initial search page: %v", page)
 	}
 	nextQuery := url.Values{"q": {"quartz"}, "kind": {"issue"}, "limit": {"1"}, "cursor": {page["nextCursor"].(string)}}
-	next, _ := issueRequest(t, reader, 200, "GET", org+"/search?"+nextQuery.Encode(), nil, "", "")
+	next, _ := issueRequest(t, reader, 200, "GET", workspace+"/search?"+nextQuery.Encode(), nil, "", "")
 	actual := append(itemIDs(page), itemIDs(next)...)
 	slices.Sort(actual)
 	want := []string{first["id"].(string), second["id"].(string)}
@@ -92,21 +92,21 @@ func TestAuthorizedSearchCountsSnippetsAndPagination(t *testing.T) {
 		}
 	}
 	nextQuery.Set("q", "different")
-	issueRequest(t, reader, 400, "GET", org+"/search?"+nextQuery.Encode(), nil, "", "")
+	issueRequest(t, reader, 400, "GET", workspace+"/search?"+nextQuery.Encode(), nil, "", "")
 	search(reader, "  ", "issue", "50", 422)
-	orgRequest(t, owner, 204, "DELETE", project+"/grants/"+grant, nil, orgPrecondition(orgVersion(t, owner, project)))
+	workspaceRequest(t, owner, 204, "DELETE", project+"/grants/"+grant, nil, workspacePrecondition(workspaceVersion(t, owner, project)))
 	if got := search(reader, "quartz", "issue", "50", 200); got["total"] != float64(0) || len(itemIDs(got)) != 0 {
 		t.Fatal("search ignored grant revocation in the same session")
 	}
 }
 
 func TestIssueQueryTypedFiltersAndStableSorting(t *testing.T) {
-	_, owner, org, _, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
-	project := createProjectFixture(t, owner, org, team, "engineering", "ENG", "Engineering")
-	estimate := createFieldFixture(t, owner, org, fieldObject{"name": "Estimate", "kind": "decimal", "active": true})
+	_, owner, workspace, _, _ := bootMembershipServer(t)
+	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
+	project := createProjectFixture(t, owner, workspace, team, "engineering", "ENG", "Engineering")
+	estimate := createFieldFixture(t, owner, workspace, fieldObject{"name": "Estimate", "kind": "decimal", "active": true})
 	setProjectType(t, owner, project, "task", true, fieldObject{"fieldId": estimate, "required": false})
-	label, _ := issueRequest(t, owner, 201, "POST", org+"/labels", fieldObject{"name": "On deck"}, "", "")
+	label, _ := issueRequest(t, owner, 201, "POST", workspace+"/labels", fieldObject{"name": "On deck"}, "", "")
 	create := func(name, due, decimal string, labels bool) map[string]any {
 		t.Helper()
 		fields := fieldObject{"title": "Same-name", "priority": "high"}
@@ -119,7 +119,7 @@ func TestIssueQueryTypedFiltersAndStableSorting(t *testing.T) {
 		if labels {
 			fields["labelIds"] = []any{label["id"]}
 		}
-		data, _ := createGraphIssue(t, owner, org, project, name, fields)
+		data, _ := createGraphIssue(t, owner, workspace, project, name, fields)
 		return data
 	}
 	a := create("a", "2026-12-17", "10", true)
@@ -134,7 +134,7 @@ func TestIssueQueryTypedFiltersAndStableSorting(t *testing.T) {
 		"sort": fieldObject{"field": "due-date", "direction": "asc"},
 	}
 	var ids []string
-	path := org + "/issues/query?limit=1"
+	path := workspace + "/issues/query?limit=1"
 	for i := range 3 {
 		page, _ := issueRequest(t, owner, 200, "POST", path, query, "", "")
 		if page["total"] != float64(3) {
@@ -146,19 +146,19 @@ func TestIssueQueryTypedFiltersAndStableSorting(t *testing.T) {
 				t.Fatal("last page included a cursor")
 			}
 		} else {
-			path = org + "/issues/query?limit=1&cursor=" + url.QueryEscape(page["nextCursor"].(string))
+			path = workspace + "/issues/query?limit=1&cursor=" + url.QueryEscape(page["nextCursor"].(string))
 		}
 	}
 	if !slices.Equal(ids, []string{a["id"].(string), b["id"].(string), c["id"].(string)}) {
 		t.Fatalf("unstable sort or null ordering: %v", ids)
 	}
 	query["sort"] = fieldObject{"field": "custom-field", "fieldId": estimate, "direction": "asc"}
-	page, _ := issueRequest(t, owner, 200, "POST", org+"/issues/query", query, "", "")
+	page, _ := issueRequest(t, owner, 200, "POST", workspace+"/issues/query", query, "", "")
 	if !slices.Equal(itemIDs(page), []string{b["id"].(string), a["id"].(string), c["id"].(string)}) {
 		t.Fatalf("decimal key sorted lexically: %v", page)
 	}
-	page, _ = issueRequest(t, owner, 200, "POST", org+"/issues/query?limit=1", query, "", "")
-	path = org + "/issues/query?limit=1&cursor=" + url.QueryEscape(page["nextCursor"].(string))
+	page, _ = issueRequest(t, owner, 200, "POST", workspace+"/issues/query?limit=1", query, "", "")
+	path = workspace + "/issues/query?limit=1&cursor=" + url.QueryEscape(page["nextCursor"].(string))
 	page, _ = issueRequest(t, owner, 200, "POST", path, query, "", "")
 	if !slices.Equal(itemIDs(page), []string{a["id"].(string)}) {
 		t.Fatalf("decimal cursor skipped the next issue: %v", page)
@@ -166,7 +166,7 @@ func TestIssueQueryTypedFiltersAndStableSorting(t *testing.T) {
 	query["filter"] = fieldObject{"kind": "and", "children": []fieldObject{
 		{"kind": "custom-field", "id": estimate, "operator": "lte", "value": "2.5"}, {"kind": "due-date", "operator": "gte", "value": "2026-12-10"},
 	}}
-	page, _ = issueRequest(t, owner, 200, "POST", org+"/issues/query", query, "", "")
+	page, _ = issueRequest(t, owner, 200, "POST", workspace+"/issues/query", query, "", "")
 	if !slices.Equal(itemIDs(page), []string{b["id"].(string)}) {
 		t.Fatalf("typed filter selected wrong issues: %v", page)
 	}
@@ -176,38 +176,38 @@ func TestIssueQueryTypedFiltersAndStableSorting(t *testing.T) {
 		{"filter": fieldObject{"kind": "custom-field", "id": estimate, "operator": "contains", "value": "2"}},
 		{"sort": fieldObject{"field": "i.id; select", "direction": "asc"}},
 	} {
-		issueRequest(t, owner, 422, "POST", org+"/issues/query", bad, "", "")
+		issueRequest(t, owner, 422, "POST", workspace+"/issues/query", bad, "", "")
 	}
 	deep := fieldObject{"kind": "priority", "value": "high"}
 	for range 12 {
 		deep = fieldObject{"kind": "not", "children": []fieldObject{deep}}
 	}
-	issueRequest(t, owner, 422, "POST", org+"/issues/query", fieldObject{"filter": deep}, "", "")
-	longTitle, _ := issueRequest(t, owner, 201, "POST", org+"/issues",
+	issueRequest(t, owner, 422, "POST", workspace+"/issues/query", fieldObject{"filter": deep}, "", "")
+	longTitle, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues",
 		fieldObject{"projectId": leafID(project), "title": strings.Repeat("<", 500)}, "", "long-title")
 	titleSort := fieldObject{"sort": fieldObject{"field": "title", "direction": "asc"}}
-	page, _ = issueRequest(t, owner, 200, "POST", org+"/issues/query?limit=1", titleSort, "", "")
+	page, _ = issueRequest(t, owner, 200, "POST", workspace+"/issues/query?limit=1", titleSort, "", "")
 	if !slices.Equal(itemIDs(page), []string{longTitle["id"].(string)}) {
 		t.Fatalf("incorrect first title page: %v", page)
 	}
-	path = org + "/issues/query?limit=1&cursor=" + url.QueryEscape(page["nextCursor"].(string))
+	path = workspace + "/issues/query?limit=1&cursor=" + url.QueryEscape(page["nextCursor"].(string))
 	issueRequest(t, owner, 200, "POST", path, titleSort, "", "")
 }
 
 func TestSavedViewOwnershipAndPermissionRecheck(t *testing.T) {
-	_, owner, org, foreignOrg, _ := bootMembershipServer(t)
-	member, memberID := registerOrgMember(t, owner, org, "member@example.test", "member")
-	guest, guestID := registerOrgMember(t, owner, org, "guest@example.test", "guest")
-	lead, leadID := registerOrgMember(t, owner, org, "lead@example.test", "member")
-	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
-	otherTeam := createTeamFixture(t, owner, org, "other", "Other")
-	putTeamFixture(t, owner, org, team, memberID, "member")
-	putTeamFixture(t, owner, org, team, leadID, "lead")
-	visible := createProjectFixture(t, owner, org, team, "visible", "VIS", "Visible")
-	secret := createProjectFixture(t, owner, org, otherTeam, "secret", "SEC", "Secret")
+	_, owner, workspace, foreignWorkspace, _ := bootMembershipServer(t)
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
+	guest, guestID := registerWorkspaceMember(t, owner, workspace, "guest@example.test", "guest")
+	lead, leadID := registerWorkspaceMember(t, owner, workspace, "lead@example.test", "member")
+	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
+	otherTeam := createTeamFixture(t, owner, workspace, "other", "Other")
+	putTeamFixture(t, owner, workspace, team, memberID, "member")
+	putTeamFixture(t, owner, workspace, team, leadID, "lead")
+	visible := createProjectFixture(t, owner, workspace, team, "visible", "VIS", "Visible")
+	secret := createProjectFixture(t, owner, workspace, otherTeam, "secret", "SEC", "Secret")
 	guestGrant := grantFixture(t, owner, visible, "userId", guestID, "viewer")
-	known, _ := createGraphIssue(t, owner, org, visible, "Visible", nil)
-	createGraphIssue(t, owner, org, secret, "Private", nil)
+	known, _ := createGraphIssue(t, owner, workspace, visible, "Visible", nil)
+	createGraphIssue(t, owner, workspace, secret, "Private", nil)
 	input := func(name, scope string, scopeID *string, query fieldObject) fieldObject {
 		body := fieldObject{"name": name, "scope": scope, "query": query}
 		if scopeID != nil {
@@ -215,7 +215,7 @@ func TestSavedViewOwnershipAndPermissionRecheck(t *testing.T) {
 		}
 		return body
 	}
-	views := org + "/views"
+	views := workspace + "/views"
 	create := func(c *client, body fieldObject, key string, want int) fieldObject {
 		t.Helper()
 		value, _ := issueRequest(t, c, want, "POST", views, body, "", key)
@@ -230,7 +230,7 @@ func TestSavedViewOwnershipAndPermissionRecheck(t *testing.T) {
 		t.Fatal("view retry changed identity")
 	}
 	issueRequest(t, owner, 404, "GET", views+"/"+private["id"].(string), nil, "", "")
-	issueRequest(t, owner, 404, "GET", foreignOrg+"/views/"+private["id"].(string), nil, "", "")
+	issueRequest(t, owner, 404, "GET", foreignWorkspace+"/views/"+private["id"].(string), nil, "", "")
 	visibleID := leafID(visible)
 	projectInput := input("Shared project", "project", &visibleID, fieldObject{"filter": fieldObject{"kind": "or", "children": []fieldObject{
 		{"kind": "project", "id": visibleID}, {"kind": "project", "id": leafID(secret)},
@@ -255,13 +255,13 @@ func TestSavedViewOwnershipAndPermissionRecheck(t *testing.T) {
 	create(member, teamInput, "team-forbidden", 403)
 	teamView := create(lead, teamInput, "team", 201)
 	issueRequest(t, guest, 404, "GET", views+"/"+teamView["id"].(string), nil, "", "")
-	organizationView := create(owner, input("Org board", "organization", nil, fieldObject{}), "organization", 201)
-	issueRequest(t, guest, 404, "GET", views+"/"+organizationView["id"].(string), nil, "", "")
+	workspaceView := create(owner, input("Workspace board", "workspace", nil, fieldObject{}), "workspace", 201)
+	issueRequest(t, guest, 404, "GET", views+"/"+workspaceView["id"].(string), nil, "", "")
 	list, _ := issueRequest(t, guest, 200, "GET", views+"?limit=1", nil, "", "")
 	if !slices.Equal(itemIDs(list), []string{shared["id"].(string)}) || list["nextCursor"] != nil {
 		t.Fatalf("inaccessible scopes changed guest view pagination: %v", list)
 	}
-	orgRequest(t, owner, 204, "DELETE", visible+"/grants/"+guestGrant, nil, orgPrecondition(orgVersion(t, owner, visible)))
+	workspaceRequest(t, owner, 204, "DELETE", visible+"/grants/"+guestGrant, nil, workspacePrecondition(workspaceVersion(t, owner, visible)))
 	issueRequest(t, guest, 404, "GET", sharedPath+"/results", nil, "", "")
 	issueRequest(t, lead, 204, "DELETE", sharedPath, nil, `"2"`, "")
 	issueRequest(t, owner, 404, "GET", sharedPath, nil, "", "")

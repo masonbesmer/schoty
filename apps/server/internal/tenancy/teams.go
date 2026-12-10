@@ -26,17 +26,17 @@ type TeamMemberPage struct {
 	Version    int64
 }
 
-func (s *Service) ListTeams(ctx context.Context, user, org uuid.UUID, cursor *string, limit int32) (TeamPage, error) {
+func (s *Service) ListTeams(ctx context.Context, user, workspace uuid.UUID, cursor *string, limit int32) (TeamPage, error) {
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return TeamPage{}, err
 	}
 	var result TeamPage
-	err = s.inOrganization(ctx, user, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		if !(access.Team{Organization: current.policy()}).CanRead() {
+	err = s.inWorkspace(ctx, user, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		if !(access.Team{Workspace: current.policy()}).CanRead() {
 			return nil
 		}
-		rows, err := q.ListTeams(ctx, sqlcdb.ListTeamsParams{OrgID: org, AfterID: after, PageSize: limit + 1})
+		rows, err := q.ListTeams(ctx, sqlcdb.ListTeamsParams{WorkspaceID: workspace, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -50,9 +50,9 @@ func (s *Service) ListTeams(ctx context.Context, user, org uuid.UUID, cursor *st
 	return result, err
 }
 
-func (s *Service) CreateTeam(ctx context.Context, user, org uuid.UUID, meta AuditMeta, slug, name string) (sqlcdb.Team, error) {
+func (s *Service) CreateTeam(ctx context.Context, user, workspace uuid.UUID, meta AuditMeta, slug, name string) (sqlcdb.Team, error) {
 	var result sqlcdb.Team
-	err := s.inManagedOrganization(ctx, user, org, true, func(q *tenantTx, _ Organization) error {
+	err := s.inManagedWorkspace(ctx, user, workspace, true, func(q *tenantTx, _ Workspace) error {
 		if !slugPattern.MatchString(slug) {
 			return ErrInvalidSlug
 		}
@@ -60,31 +60,31 @@ func (s *Service) CreateTeam(ctx context.Context, user, org uuid.UUID, meta Audi
 		if err != nil {
 			return err
 		}
-		result, err = q.CreateTeam(ctx, sqlcdb.CreateTeamParams{OrgID: org, Slug: slug, Name: name})
+		result, err = q.CreateTeam(ctx, sqlcdb.CreateTeamParams{WorkspaceID: workspace, Slug: slug, Name: name})
 		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "teams_org_id_slug_key" {
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "teams_workspace_id_slug_key" {
 			return ErrSlugTaken
 		}
 		if err != nil {
 			return err
 		}
-		return record(ctx, q, user, meta, org, "team.created", "team", result.ID, result.Version)
+		return record(ctx, q, user, meta, workspace, "team.created", "team", result.ID, result.Version)
 	})
 	return result, err
 }
 
-func (s *Service) GetTeam(ctx context.Context, user, org, team uuid.UUID) (sqlcdb.Team, error) {
+func (s *Service) GetTeam(ctx context.Context, user, workspace, team uuid.UUID) (sqlcdb.Team, error) {
 	var result sqlcdb.Team
-	err := s.inTeam(ctx, user, org, team, false, func(_ *tenantTx, row sqlcdb.Team, _ access.Team) error {
+	err := s.inTeam(ctx, user, workspace, team, false, func(_ *tenantTx, row sqlcdb.Team, _ access.Team) error {
 		result = row
 		return nil
 	})
 	return result, err
 }
 
-func (s *Service) UpdateTeam(ctx context.Context, user, org, team uuid.UUID, meta AuditMeta, name string, tag *string) (sqlcdb.Team, error) {
+func (s *Service) UpdateTeam(ctx context.Context, user, workspace, team uuid.UUID, meta AuditMeta, name string, tag *string) (sqlcdb.Team, error) {
 	var result sqlcdb.Team
-	err := s.inTeam(ctx, user, org, team, true, func(q *tenantTx, row sqlcdb.Team, policy access.Team) error {
+	err := s.inTeam(ctx, user, workspace, team, true, func(q *tenantTx, row sqlcdb.Team, policy access.Team) error {
 		if !policy.CanAdminister() {
 			return ErrForbidden
 		}
@@ -99,26 +99,26 @@ func (s *Service) UpdateTeam(ctx context.Context, user, org, team uuid.UUID, met
 			result = row
 			return nil
 		}
-		result, err = q.UpdateTeamName(ctx, sqlcdb.UpdateTeamNameParams{OrgID: org, ID: team, Name: name})
+		result, err = q.UpdateTeamName(ctx, sqlcdb.UpdateTeamNameParams{WorkspaceID: workspace, ID: team, Name: name})
 		if err != nil {
 			return err
 		}
-		return record(ctx, q, user, meta, org, "team.updated", "team", team, result.Version)
+		return record(ctx, q, user, meta, workspace, "team.updated", "team", team, result.Version)
 	})
 	return result, err
 }
 
-func (s *Service) ListTeamMembers(ctx context.Context, user, org, team uuid.UUID, cursor *string, limit int32) (TeamMemberPage, error) {
+func (s *Service) ListTeamMembers(ctx context.Context, user, workspace, team uuid.UUID, cursor *string, limit int32) (TeamMemberPage, error) {
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return TeamMemberPage{}, err
 	}
 	var result TeamMemberPage
-	err = s.inTeam(ctx, user, org, team, false, func(q *tenantTx, row sqlcdb.Team, policy access.Team) error {
+	err = s.inTeam(ctx, user, workspace, team, false, func(q *tenantTx, row sqlcdb.Team, policy access.Team) error {
 		if !policy.CanReadRoster() {
 			return ErrForbidden
 		}
-		rows, err := q.ListTeamMembers(ctx, sqlcdb.ListTeamMembersParams{OrgID: org, TeamID: team, AfterID: after, PageSize: limit + 1})
+		rows, err := q.ListTeamMembers(ctx, sqlcdb.ListTeamMembersParams{WorkspaceID: workspace, TeamID: team, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -136,23 +136,23 @@ func (s *Service) ListTeamMembers(ctx context.Context, user, org, team uuid.UUID
 	return result, err
 }
 
-func (s *Service) SetTeamMember(ctx context.Context, actor, org, team, user uuid.UUID, meta AuditMeta, role string, tag *string) (TeamMember, int64, error) {
-	return s.changeTeamMember(ctx, actor, org, team, user, meta, &role, tag)
+func (s *Service) SetTeamMember(ctx context.Context, actor, workspace, team, user uuid.UUID, meta AuditMeta, role string, tag *string) (TeamMember, int64, error) {
+	return s.changeTeamMember(ctx, actor, workspace, team, user, meta, &role, tag)
 }
 
-func (s *Service) RemoveTeamMember(ctx context.Context, actor, org, team, user uuid.UUID, meta AuditMeta, tag *string) (int64, error) {
-	_, version, err := s.changeTeamMember(ctx, actor, org, team, user, meta, nil, tag)
+func (s *Service) RemoveTeamMember(ctx context.Context, actor, workspace, team, user uuid.UUID, meta AuditMeta, tag *string) (int64, error) {
+	_, version, err := s.changeTeamMember(ctx, actor, workspace, team, user, meta, nil, tag)
 	return version, err
 }
 
-func (s *Service) changeTeamMember(ctx context.Context, actor, org, team, user uuid.UUID, meta AuditMeta, role *string, tag *string) (TeamMember, int64, error) {
+func (s *Service) changeTeamMember(ctx context.Context, actor, workspace, team, user uuid.UUID, meta AuditMeta, role *string, tag *string) (TeamMember, int64, error) {
 	var result TeamMember
 	var version int64
-	err := s.inTeam(ctx, actor, org, team, true, func(q *tenantTx, row sqlcdb.Team, policy access.Team) error {
+	err := s.inTeam(ctx, actor, workspace, team, true, func(q *tenantTx, row sqlcdb.Team, policy access.Team) error {
 		if !policy.CanAdminister() {
 			return ErrForbidden
 		}
-		old, err := teamRole(ctx, q, org, team, user)
+		old, err := teamRole(ctx, q, workspace, team, user)
 		if err != nil {
 			return err
 		}
@@ -174,11 +174,11 @@ func (s *Service) changeTeamMember(ctx context.Context, actor, org, team, user u
 			if old == "" {
 				return ErrNotFound
 			}
-			if err := q.DeleteTeamMember(ctx, sqlcdb.DeleteTeamMemberParams{OrgID: org, TeamID: team, UserID: user}); err != nil {
+			if err := q.DeleteTeamMember(ctx, sqlcdb.DeleteTeamMemberParams{WorkspaceID: workspace, TeamID: team, UserID: user}); err != nil {
 				return err
 			}
 		} else {
-			member, err := q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: org, UserID: user})
+			member, err := q.GetWorkspaceMember(ctx, sqlcdb.GetWorkspaceMemberParams{WorkspaceID: workspace, UserID: user})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotFound
 			}
@@ -189,7 +189,7 @@ func (s *Service) changeTeamMember(ctx context.Context, actor, org, team, user u
 				return ErrIneligibleMember
 			}
 			// A plugin's identity reaches projects only through its install's grants.
-			if managed, err := pluginIdentity(ctx, q, org, user); err != nil || managed {
+			if managed, err := pluginIdentity(ctx, q, workspace, user); err != nil || managed {
 				return cmp.Or(err, ErrIneligibleMember)
 			}
 			result = TeamMember{UserID: user, DisplayName: member.DisplayName, Role: next, Active: true}
@@ -197,31 +197,31 @@ func (s *Service) changeTeamMember(ctx context.Context, actor, org, team, user u
 				version = row.Version
 				return nil
 			}
-			if err := q.SetTeamMember(ctx, sqlcdb.SetTeamMemberParams{OrgID: org, TeamID: team, UserID: user, Role: next}); err != nil {
+			if err := q.SetTeamMember(ctx, sqlcdb.SetTeamMemberParams{WorkspaceID: workspace, TeamID: team, UserID: user, Role: next}); err != nil {
 				return err
 			}
 			action = "team.member_set"
 		}
-		version, err = q.BumpTeamVersion(ctx, sqlcdb.BumpTeamVersionParams{OrgID: org, ID: team})
+		version, err = q.BumpTeamVersion(ctx, sqlcdb.BumpTeamVersionParams{WorkspaceID: workspace, ID: team})
 		if err != nil {
 			return err
 		}
-		return record(ctx, q, actor, meta, org, action, "team", team, version)
+		return record(ctx, q, actor, meta, workspace, action, "team", team, version)
 	})
 	return result, version, err
 }
 
-func (s *Service) inTeam(ctx context.Context, user, org, team uuid.UUID, write bool, fn func(*tenantTx, sqlcdb.Team, access.Team) error) error {
-	return s.inOrganization(ctx, user, org, write, getOrganization, func(q *tenantTx, current Organization) error {
-		policy := access.Team{Organization: current.policy()}
+func (s *Service) inTeam(ctx context.Context, user, workspace, team uuid.UUID, write bool, fn func(*tenantTx, sqlcdb.Team, access.Team) error) error {
+	return s.inWorkspace(ctx, user, workspace, write, getWorkspace, func(q *tenantTx, current Workspace) error {
+		policy := access.Team{Workspace: current.policy()}
 		if !policy.CanRead() {
 			return ErrNotFound
 		}
-		row, err := getTeam(ctx, q, org, team)
+		row, err := getTeam(ctx, q, workspace, team)
 		if err != nil {
 			return err
 		}
-		policy.Role, err = teamRole(ctx, q, org, team, user)
+		policy.Role, err = teamRole(ctx, q, workspace, team, user)
 		if err != nil {
 			return err
 		}
@@ -229,16 +229,16 @@ func (s *Service) inTeam(ctx context.Context, user, org, team uuid.UUID, write b
 	})
 }
 
-func getTeam(ctx context.Context, q *tenantTx, org, team uuid.UUID) (sqlcdb.Team, error) {
-	row, err := q.GetTeam(ctx, sqlcdb.GetTeamParams{OrgID: org, ID: team})
+func getTeam(ctx context.Context, q *tenantTx, workspace, team uuid.UUID) (sqlcdb.Team, error) {
+	row, err := q.GetTeam(ctx, sqlcdb.GetTeamParams{WorkspaceID: workspace, ID: team})
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
 	}
 	return row, err
 }
 
-func teamRole(ctx context.Context, q *tenantTx, org, team, user uuid.UUID) (string, error) {
-	role, err := q.GetTeamRole(ctx, sqlcdb.GetTeamRoleParams{OrgID: org, TeamID: team, UserID: user})
+func teamRole(ctx context.Context, q *tenantTx, workspace, team, user uuid.UUID) (string, error) {
+	role, err := q.GetTeamRole(ctx, sqlcdb.GetTeamRoleParams{WorkspaceID: workspace, TeamID: team, UserID: user})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

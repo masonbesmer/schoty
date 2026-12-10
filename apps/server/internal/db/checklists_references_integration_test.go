@@ -52,7 +52,7 @@ func TestChecklistCounting(t *testing.T) {
 }
 
 // V8-1: migration 00049 backfills checklist counts and references, keeps them inside one
-// organization, and rolls back.
+// workspace, and rolls back.
 func TestChecklistReferencesMigrationBackfillsAndRollsBack(t *testing.T) {
 	d := dbtest.New(t)
 	ctx := t.Context()
@@ -71,10 +71,10 @@ func TestChecklistReferencesMigrationBackfillsAndRollsBack(t *testing.T) {
 		VALUES ('author@example.test','author@example.test','Author',decode(repeat('33',32),'hex')) RETURNING id`).Scan(&user); err != nil {
 		t.Fatal(err)
 	}
-	insert := func(org, project uuid.UUID, number int, description string) uuid.UUID {
+	insert := func(workspace, project uuid.UUID, number int, description string) uuid.UUID {
 		var id uuid.UUID
 		if err := d.Owner.QueryRow(ctx, `INSERT INTO issues (org_id,project_id,number,title,description) VALUES ($1,$2,$3,'Issue',$4) RETURNING id`,
-			org, project, number, description).Scan(&id); err != nil {
+			workspace, project, number, description).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -83,22 +83,22 @@ func TestChecklistReferencesMigrationBackfillsAndRollsBack(t *testing.T) {
 	para := func(nodes string) string {
 		return `{"type":"doc","schemaVersion":1,"content":[{"type":"paragraph","content":[` + nodes + `]}]}`
 	}
-	target := insert(f.orgA, f.projA, 1, `{"type":"doc","schemaVersion":1,"content":[]}`)
-	foreign := insert(f.orgB, f.projB, 1, `{"type":"doc","schemaVersion":1,"content":[]}`)
-	source := insert(f.orgA, f.projA, 2, `{"type":"doc","schemaVersion":1,"content":[{"type":"taskList","content":[
+	target := insert(f.workspaceA, f.projA, 1, `{"type":"doc","schemaVersion":1,"content":[]}`)
+	foreign := insert(f.workspaceB, f.projB, 1, `{"type":"doc","schemaVersion":1,"content":[]}`)
+	source := insert(f.workspaceA, f.projA, 2, `{"type":"doc","schemaVersion":1,"content":[{"type":"taskList","content":[
 		{"type":"taskItem","attrs":{"checked":true},"content":[{"type":"paragraph"},{"type":"taskList","content":[{"type":"taskItem","attrs":{"checked":false},"content":[{"type":"paragraph"}]}]}]}]},
 		{"type":"paragraph","content":[`+ref(target.String())+`,`+ref(target.String())+`,`+ref(foreign.String())+`,`+ref(uuid.NewString())+`,`+ref("not-a-uuid")+`]}]}`)
-	self := insert(f.orgA, f.projA, 3, para(ref("SELF")))
+	self := insert(f.workspaceA, f.projA, 3, para(ref("SELF")))
 	if _, err := d.Owner.Exec(ctx, `UPDATE issues SET description = replace(description::text, 'SELF', id::text)::jsonb WHERE id = $1`, self); err != nil {
 		t.Fatal(err)
 	}
 	var live, deleted uuid.UUID
 	if err := d.Owner.QueryRow(ctx, `INSERT INTO issue_comments (org_id,issue_id,author_id,body) VALUES ($1,$2,$3,$4) RETURNING id`,
-		f.orgA, self, user, para(ref(target.String()))).Scan(&live); err != nil {
+		f.workspaceA, self, user, para(ref(target.String()))).Scan(&live); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Owner.QueryRow(ctx, `INSERT INTO issue_comments (org_id,issue_id,author_id,body,deleted_at) VALUES ($1,$2,$3,NULL,now()) RETURNING id`,
-		f.orgA, source, user).Scan(&deleted); err != nil {
+		f.workspaceA, source, user).Scan(&deleted); err != nil {
 		t.Fatal(err)
 	}
 
@@ -122,34 +122,34 @@ func TestChecklistReferencesMigrationBackfillsAndRollsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Duplicates, other organizations, unknown and malformed ids, and self-references are left out.
+	// Duplicates, other workspaces, unknown and malformed ids, and self-references are left out.
 	if len(refs) != 2 || refs[0].Source != source || refs[0].Comment != nil || refs[0].Target != target ||
 		refs[1].Source != self || refs[1].Comment == nil || *refs[1].Comment != live || refs[1].Target != target {
 		t.Fatalf("backfilled references %+v", refs)
 	}
 
-	// Composite keys: a reference across organizations or to a comment of another issue fails.
+	// Composite keys: a reference across workspaces or to a comment of another issue fails.
 	for _, q := range []struct {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO issue_references (org_id,source_issue_id,target_issue_id) VALUES ($1,$2,$3)`, []any{f.orgA, source, foreign}},
-		{`INSERT INTO issue_references (org_id,source_issue_id,target_issue_id) VALUES ($1,$2,$3)`, []any{f.orgB, foreign, target}},
-		{`INSERT INTO issue_references (org_id,source_issue_id,source_comment_id,target_issue_id) VALUES ($1,$2,$3,$4)`, []any{f.orgA, source, live, target}},
+		{`INSERT INTO issue_references (workspace_id,source_issue_id,target_issue_id) VALUES ($1,$2,$3)`, []any{f.workspaceA, source, foreign}},
+		{`INSERT INTO issue_references (workspace_id,source_issue_id,target_issue_id) VALUES ($1,$2,$3)`, []any{f.workspaceB, foreign, target}},
+		{`INSERT INTO issue_references (workspace_id,source_issue_id,source_comment_id,target_issue_id) VALUES ($1,$2,$3,$4)`, []any{f.workspaceA, source, live, target}},
 	} {
 		if _, err := d.Owner.Exec(ctx, q.sql, q.args...); pgCode(err) != "23503" {
 			t.Fatalf("%s %v: %v", q.sql, q.args, err)
 		}
 	}
-	// RLS: another organization sees and writes nothing.
+	// RLS: another workspace sees and writes nothing.
 	var seen int
-	if err := db.InOrgTx(ctx, d.App, f.orgB, func(tx pgx.Tx) error {
+	if err := db.InWorkspaceTx(ctx, d.App, f.workspaceB, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT count(*) FROM issue_references`).Scan(&seen)
 	}); err != nil || seen != 0 {
-		t.Fatalf("org B saw %d references: %v", seen, err)
+		t.Fatalf("workspace B saw %d references: %v", seen, err)
 	}
-	err = db.InOrgTx(ctx, d.App, f.orgB, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO issue_references (org_id,source_issue_id,target_issue_id) VALUES ($1,$2,$3)`, f.orgA, self, source)
+	err = db.InWorkspaceTx(ctx, d.App, f.workspaceB, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO issue_references (workspace_id,source_issue_id,target_issue_id) VALUES ($1,$2,$3)`, f.workspaceA, self, source)
 		return err
 	})
 	if pgCode(err) != "42501" {

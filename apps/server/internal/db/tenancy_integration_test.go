@@ -18,7 +18,7 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-func TestTenantAccessSchemaRejectsCrossOrgRelationships(t *testing.T) {
+func TestTenantAccessSchemaRejectsCrossWorkspaceRelationships(t *testing.T) {
 	d := dbtest.New(t)
 	f := seed(t, d)
 	ctx := context.Background()
@@ -33,7 +33,7 @@ func TestTenantAccessSchemaRejectsCrossOrgRelationships(t *testing.T) {
 		VALUES ('fixture@example.test','fixture@example.test','Fixture',decode(repeat('11',32),'hex')) RETURNING id`).Scan(&user); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Owner.Exec(ctx, `INSERT INTO org_memberships (org_id,user_id,role) VALUES ($1,$2,'member')`, f.orgA, user); err != nil {
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO workspace_memberships (workspace_id,user_id,role) VALUES ($1,$2,'member')`, f.workspaceA, user); err != nil {
 		t.Fatal(err)
 	}
 	inserts := []struct {
@@ -41,24 +41,24 @@ func TestTenantAccessSchemaRejectsCrossOrgRelationships(t *testing.T) {
 		args  []any
 	}{
 		{`UPDATE projects SET owning_team_id = $1 WHERE id = $2`, []any{teamB, f.projA}},
-		{`INSERT INTO team_memberships (org_id,team_id,user_id,role) VALUES ($1,$2,$3,'lead')`, []any{f.orgB, teamB, user}},
-		{`INSERT INTO project_grants (org_id,project_id,team_id,role) VALUES ($1,$2,$3,'viewer')`, []any{f.orgB, f.projB, teamA}},
-		{`INSERT INTO project_grants (org_id,project_id,user_id,role) VALUES ($1,$2,$3,'viewer')`, []any{f.orgB, f.projB, user}},
+		{`INSERT INTO team_memberships (workspace_id,team_id,user_id,role) VALUES ($1,$2,$3,'lead')`, []any{f.workspaceB, teamB, user}},
+		{`INSERT INTO project_grants (workspace_id,project_id,team_id,role) VALUES ($1,$2,$3,'viewer')`, []any{f.workspaceB, f.projB, teamA}},
+		{`INSERT INTO project_grants (workspace_id,project_id,user_id,role) VALUES ($1,$2,$3,'viewer')`, []any{f.workspaceB, f.projB, user}},
 	}
 	for _, insert := range inserts {
 		if _, err := d.Owner.Exec(ctx, insert.query, insert.args...); pgCode(err) != "23503" {
-			t.Fatalf("%s: expected cross-org foreign key violation, got %v", insert.query, err)
+			t.Fatalf("%s: expected cross-workspace foreign key violation, got %v", insert.query, err)
 		}
 	}
-	err := db.InOrgTx(ctx, d.App, f.orgB, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO teams (org_id,slug,name) VALUES ($1,'cross-org','Other')`, f.orgA)
+	err := db.InWorkspaceTx(ctx, d.App, f.workspaceB, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO teams (workspace_id,slug,name) VALUES ($1,'cross-workspace','Other')`, f.workspaceA)
 		return err
 	})
 	if pgCode(err) != "42501" {
 		t.Fatalf("expected team RLS violation, got %v", err)
 	}
-	if err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO audit_events (org_id,action) VALUES ($1,'fixture.created')`, f.orgA)
+	if err := db.InWorkspaceTx(ctx, d.App, f.workspaceA, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO audit_events (workspace_id,action) VALUES ($1,'fixture.created')`, f.workspaceA)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -67,14 +67,14 @@ func TestTenantAccessSchemaRejectsCrossOrgRelationships(t *testing.T) {
 	if err := d.App.QueryRow(ctx, `SELECT count(*) FROM audit_events`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("unscoped runtime role saw %d tenant audit events: %v", count, err)
 	}
-	if err := db.InOrgTx(ctx, d.App, f.orgB, func(tx pgx.Tx) error {
+	if err := db.InWorkspaceTx(ctx, d.App, f.workspaceB, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT count(*) FROM audit_events`).Scan(&count)
 	}); err != nil || count != 0 {
-		t.Fatalf("org B saw %d org A audit events: %v", count, err)
+		t.Fatalf("workspace B saw %d workspace A audit events: %v", count, err)
 	}
 }
 
-func TestOrganizationAccessMigrationPreservesExistingProjects(t *testing.T) {
+func TestWorkspaceAccessMigrationPreservesExistingProjects(t *testing.T) {
 	d := dbtest.New(t)
 	ctx := context.Background()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)
@@ -87,14 +87,14 @@ func TestOrganizationAccessMigrationPreservesExistingProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var org, project uuid.UUID
-	if err := d.Owner.QueryRow(ctx, `INSERT INTO organizations (slug, name) VALUES ('prior-org','Prior Org') RETURNING id`).Scan(&org); err != nil {
+	var workspace, project uuid.UUID
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO organizations (slug, name) VALUES ('prior-workspace','Prior Workspace') RETURNING id`).Scan(&workspace); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Owner.QueryRow(ctx, `INSERT INTO projects (org_id, key, name) VALUES ($1,'ENG','Engineering') RETURNING id`, org).Scan(&project); err != nil {
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO projects (org_id, key, name) VALUES ($1,'ENG','Engineering') RETURNING id`, workspace).Scan(&project); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Owner.Exec(ctx, `INSERT INTO issues (org_id, project_id, number, title) VALUES ($1,$2,1,'Existing issue')`, org, project); err != nil {
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO issues (org_id, project_id, number, title) VALUES ($1,$2,1,'Existing issue')`, workspace, project); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
@@ -104,8 +104,8 @@ func TestOrganizationAccessMigrationPreservesExistingProjects(t *testing.T) {
 	var version int64
 	if err := d.Owner.QueryRow(ctx, `
 		SELECT p.slug, t.slug, p.visibility, p.version
-		FROM projects p JOIN teams t ON t.org_id = p.org_id AND t.id = p.owning_team_id
-		JOIN issues i ON i.org_id = p.org_id AND i.project_id = p.id
+		FROM projects p JOIN teams t ON t.workspace_id = p.workspace_id AND t.id = p.owning_team_id
+		JOIN issues i ON i.workspace_id = p.workspace_id AND i.project_id = p.id
 		WHERE p.id = $1 AND i.number = 1`, project).Scan(&slug, &team, &visibility, &version); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestOrganizationAccessMigrationPreservesExistingProjects(t *testing.T) {
 	}
 }
 
-func TestOrganizationInviteMigrationPreservesPendingInstanceInvites(t *testing.T) {
+func TestWorkspaceInviteMigrationPreservesPendingInstanceInvites(t *testing.T) {
 	d := dbtest.New(t)
 	ctx := context.Background()
 	sqlDB := stdlib.OpenDBFromPool(d.Owner)
@@ -150,7 +150,7 @@ func TestOrganizationInviteMigrationPreservesPendingInstanceInvites(t *testing.T
 		t.Fatal(err)
 	}
 	var count int
-	if err := d.Owner.QueryRow(ctx, "SELECT count(*) FROM org_memberships WHERE user_id=$1", legacy.User.ID).Scan(&count); err != nil || count != 0 {
+	if err := d.Owner.QueryRow(ctx, "SELECT count(*) FROM workspace_memberships WHERE user_id=$1", legacy.User.ID).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("instance-only invite produced %d memberships: %v", count, err)
 	}
 }
@@ -168,12 +168,12 @@ func TestOutboxDispatchMigrationStagesExistingEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var org uuid.UUID
-	if err := d.Owner.QueryRow(ctx, "INSERT INTO organizations (slug,name) VALUES ('legacy-org','Legacy') RETURNING id").Scan(&org); err != nil {
+	var workspace uuid.UUID
+	if err := d.Owner.QueryRow(ctx, "INSERT INTO organizations (slug,name) VALUES ('legacy-workspace','Legacy') RETURNING id").Scan(&workspace); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Owner.Exec(ctx, `INSERT INTO outbox_events (org_id,type,resource_type,resource_id,version)
-		VALUES ($1,'organization.created','organization',$1,1),($1,'organization.updated','organization',$1,2)`, org); err != nil {
+		VALUES ($1,'organization.created','organization',$1,1),($1,'organization.updated','organization',$1,2)`, workspace); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
@@ -183,9 +183,9 @@ func TestOutboxDispatchMigrationStagesExistingEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	var versions []int64
-	if err := db.InOrgTx(ctx, d.App, org, func(tx pgx.Tx) error {
+	if err := db.InWorkspaceTx(ctx, d.App, workspace, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT array_agg(e.version ORDER BY d.position)
-			FROM outbox_dispatches d JOIN outbox_events e ON (e.org_id,e.seq)=(d.org_id,d.event_seq)`).Scan(&versions)
+			FROM outbox_dispatches d JOIN outbox_events e ON (e.workspace_id,e.seq)=(d.workspace_id,d.event_seq)`).Scan(&versions)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestIssueFoundationUpgradeBackfillsKeysAndCounters(t *testing.T) {
 	f := seed(t, d)
 	var legacy uuid.UUID
 	if err := d.Owner.QueryRow(ctx, `INSERT INTO issues (org_id, project_id, number, title)
-		VALUES ($1,$2,41,'Existing issue') RETURNING id`, f.orgA, f.projA).Scan(&legacy); err != nil {
+		VALUES ($1,$2,41,'Existing issue') RETURNING id`, f.workspaceA, f.projA).Scan(&legacy); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Owner.Exec(ctx, `UPDATE project_counters SET next_number = 90 WHERE project_id = $1`, f.projB); err != nil {
@@ -263,7 +263,7 @@ func TestIssueFoundationUpgradeBackfillsKeysAndCounters(t *testing.T) {
 	if err := d.App.QueryRow(ctx, "SELECT count(*) FROM issue_aliases").Scan(&visible); err != nil || visible != 0 {
 		t.Fatalf("unscoped alias count %d: %v", visible, err)
 	}
-	if err := db.InOrgTx(ctx, d.App, f.orgB, func(tx pgx.Tx) error {
+	if err := db.InWorkspaceTx(ctx, d.App, f.workspaceB, func(tx pgx.Tx) error {
 		var next int64
 		if err := tx.QueryRow(ctx, "SELECT count(*) FROM issue_aliases").Scan(&visible); err != nil {
 			return err
@@ -278,14 +278,14 @@ func TestIssueFoundationUpgradeBackfillsKeysAndCounters(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
+	if err := db.InWorkspaceTx(ctx, d.App, f.workspaceA, func(tx pgx.Tx) error {
 		var key, status, typeKey string
 		var next int64
 		var configs int
 		if err := tx.QueryRow(ctx, `SELECT a.prefix || '-' || a.number, i.status, i.type_key, c.next_number,
 				(SELECT count(*) FROM project_type_configs WHERE project_id = i.project_id)
-			FROM issue_aliases a JOIN issues i ON (a.org_id,a.issue_id) = (i.org_id,i.id)
-			JOIN project_counters c ON (i.org_id,i.project_id) = (c.org_id,c.project_id)
+			FROM issue_aliases a JOIN issues i ON (a.workspace_id,a.issue_id) = (i.workspace_id,i.id)
+			JOIN project_counters c ON (i.workspace_id,i.project_id) = (c.workspace_id,c.project_id)
 			WHERE i.id = $1`, legacy).Scan(&key, &status, &typeKey, &next, &configs); err != nil {
 			return err
 		}
@@ -313,18 +313,18 @@ func TestCustomFieldMigrationBackfillsTenantIssueTypes(t *testing.T) {
 	f := seed(t, d)
 	var existing uuid.UUID
 	if err := d.Owner.QueryRow(ctx, `INSERT INTO issues (org_id, project_id, number, title, type_key)
-		VALUES ($1,$2,10,'Existing issue','bug') RETURNING id`, f.orgA, f.projA).Scan(&existing); err != nil {
+		VALUES ($1,$2,10,'Existing issue','bug') RETURNING id`, f.workspaceA, f.projA).Scan(&existing); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
+	if err := db.InWorkspaceTx(ctx, d.App, f.workspaceA, func(tx pgx.Tx) error {
 		var name string
 		var active bool
 		if err := tx.QueryRow(ctx, `SELECT t.name, p.active FROM issues i JOIN project_type_configs p
-			  ON (i.org_id,i.project_id,i.type_key) = (p.org_id,p.project_id,p.type_key)
-			JOIN org_issue_types t ON (t.org_id,t.key) = (p.org_id,p.type_key)
+			  ON (i.workspace_id,i.project_id,i.type_key) = (p.workspace_id,p.project_id,p.type_key)
+			JOIN workspace_issue_types t ON (t.workspace_id,t.key) = (p.workspace_id,p.type_key)
 			WHERE i.id = $1`, existing).Scan(&name, &active); err != nil {
 			return err
 		}
@@ -332,7 +332,7 @@ func TestCustomFieldMigrationBackfillsTenantIssueTypes(t *testing.T) {
 			t.Fatalf("pre-upgrade issue lost its type: name=%s active=%t", name, active)
 		}
 		var count int
-		if err := tx.QueryRow(ctx, "SELECT count(*) FROM org_issue_types").Scan(&count); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM workspace_issue_types").Scan(&count); err != nil {
 			return err
 		}
 		if count != 4 {
@@ -359,18 +359,18 @@ func TestIssueGraphMigrationPreservesIssuesAndConstrainsReferences(t *testing.T)
 	f := seed(t, d)
 	var root, foreign uuid.UUID
 	for _, item := range []struct {
-		org, project uuid.UUID
-		id           *uuid.UUID
-	}{{f.orgA, f.projA, &root}, {f.orgB, f.projB, &foreign}} {
+		workspace, project uuid.UUID
+		id                 *uuid.UUID
+	}{{f.workspaceA, f.projA, &root}, {f.workspaceB, f.projB, &foreign}} {
 		if err := d.Owner.QueryRow(ctx, `INSERT INTO issues (org_id, project_id, number, title)
-			VALUES ($1,$2,1,'Existing issue') RETURNING id`, item.org, item.project).Scan(item.id); err != nil {
+			VALUES ($1,$2,1,'Existing issue') RETURNING id`, item.workspace, item.project).Scan(item.id); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
+	if err := db.InWorkspaceTx(ctx, d.App, f.workspaceA, func(tx pgx.Tx) error {
 		var parent *uuid.UUID
 		if err := tx.QueryRow(ctx, "SELECT parent_id FROM issues WHERE id=$1", root).Scan(&parent); err != nil {
 			return err
@@ -389,9 +389,9 @@ func TestIssueGraphMigrationPreservesIssuesAndConstrainsReferences(t *testing.T)
 	}{
 		{`UPDATE issues SET parent_id = $1 WHERE id = $1`, "23514", []any{root}},
 		{`UPDATE issues SET parent_id = $2 WHERE id = $1`, "23503", []any{root, foreign}},
-		{`INSERT INTO issue_relations (org_id,kind,from_issue_id,to_issue_id) VALUES ($1,'blocks',$2,$3)`, "23503", []any{f.orgA, root, foreign}},
+		{`INSERT INTO issue_relations (workspace_id,kind,from_issue_id,to_issue_id) VALUES ($1,'blocks',$2,$3)`, "23503", []any{f.workspaceA, root, foreign}},
 	} {
-		err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
+		err := db.InWorkspaceTx(ctx, d.App, f.workspaceA, func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, tc.statement, tc.args...)
 			return err
 		})
@@ -419,23 +419,23 @@ func TestSearchMigrationBackfillsAuthoredTextAndPreservesLegacyViews(t *testing.
 		VALUES ($1,$2,1,'Existing issue','{"version":1,"type":"doc","content":[{"type":"paragraph","content":[
 			{"type":"text","text":"Authored words","marks":[{"type":"link","attrs":{"href":"https://example.test/ignored"}}]},
 			{"type":"issueRef","attrs":{"key":"SECRET-1","label":"Hidden reference"}}]}]}') RETURNING id`,
-		f.orgA, f.projA).Scan(&issue); err != nil {
+		f.workspaceA, f.projA).Scan(&issue); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Owner.QueryRow(ctx, `INSERT INTO saved_views (org_id,name) VALUES ($1,'Legacy board') RETURNING id`, f.orgA).Scan(&view); err != nil {
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO saved_views (org_id,name) VALUES ($1,'Legacy board') RETURNING id`, f.workspaceA).Scan(&view); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Owner.Exec(ctx, `INSERT INTO issues (org_id,project_id,number,title)
-		SELECT $1,$2,n,'Filler '||n FROM generate_series(2, 3000) n`, f.orgA, f.projA); err != nil {
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO issues (workspace_id,project_id,number,title)
+		SELECT $1,$2,n,'Filler '||n FROM generate_series(2, 3000) n`, f.workspaceA, f.projA); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Owner.Exec(ctx, "VACUUM (ANALYZE) issues"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
+	if err := db.InWorkspaceTx(ctx, d.App, f.workspaceA, func(tx pgx.Tx) error {
 		var body string
 		if err := tx.QueryRow(ctx, "SELECT search_text FROM issues WHERE id=$1", issue).Scan(&body); err != nil {
 			return err
@@ -457,9 +457,9 @@ func TestSearchMigrationBackfillsAuthoredTextAndPreservesLegacyViews(t *testing.
 	}
 	// Probe index eligibility separately from runtime RLS. PostgreSQL may leave
 	// non-leakproof search predicates as filters when security quals apply.
-	plan, err := d.Owner.Query(ctx, `EXPLAIN SELECT id FROM issues WHERE org_id=$1 AND project_id=$2 AND deleted_at IS NULL AND (
+	plan, err := d.Owner.Query(ctx, `EXPLAIN SELECT id FROM issues WHERE workspace_id=$1 AND project_id=$2 AND deleted_at IS NULL AND (
 		schoty_issue_search(title,search_text) @@ websearch_to_tsquery('simple','Authored')
-		OR lower(title) % 'exsting' OR lower(title) LIKE '%isting%' ESCAPE '!')`, f.orgA, f.projA)
+		OR lower(title) % 'exsting' OR lower(title) LIKE '%isting%' ESCAPE '!')`, f.workspaceA, f.projA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -490,34 +490,34 @@ func TestBoardMigrationKeepsProofRanksAndRollsBack(t *testing.T) {
 	f := seed(t, d)
 	var issue, other, view uuid.UUID
 	if err := d.Owner.QueryRow(ctx, `INSERT INTO issues (org_id,project_id,number,title) VALUES ($1,$2,1,'Ranked'),($1,$2,2,'Other') RETURNING id`,
-		f.orgA, f.projA).Scan(&issue); err != nil {
+		f.workspaceA, f.projA).Scan(&issue); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Owner.QueryRow(ctx, `SELECT id FROM issues WHERE org_id=$1 AND number=2`, f.orgA).Scan(&other); err != nil {
+	if err := d.Owner.QueryRow(ctx, `SELECT id FROM issues WHERE org_id=$1 AND number=2`, f.workspaceA).Scan(&other); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Owner.QueryRow(ctx, `INSERT INTO saved_views (org_id,name) VALUES ($1,'Proof') RETURNING id`, f.orgA).Scan(&view); err != nil {
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO saved_views (org_id,name) VALUES ($1,'Proof') RETURNING id`, f.workspaceA).Scan(&view); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Owner.Exec(ctx, `INSERT INTO board_ranks (org_id,view_id,issue_id,rank) VALUES ($1,$2,$3,'V')`, f.orgA, view, issue); err != nil {
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO board_ranks (org_id,view_id,issue_id,rank) VALUES ($1,$2,$3,'V')`, f.workspaceA, view, issue); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Owner.Exec(ctx, `INSERT INTO board_ranks (org_id,view_id,issue_id,rank) VALUES ($1,$2,$3,'V')`, f.orgA, view, other); pgCode(err) != "23505" {
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO board_ranks (workspace_id,view_id,issue_id,rank) VALUES ($1,$2,$3,'V')`, f.workspaceA, view, other); pgCode(err) != "23505" {
 		t.Fatalf("proof ranks lost uniqueness without a column: %v", err)
 	}
 	var column uuid.UUID
-	if err := d.Owner.QueryRow(ctx, `INSERT INTO board_columns (org_id,view_id,name,position) VALUES ($1,$2,'Doing',0) RETURNING id`,
-		f.orgA, view).Scan(&column); err != nil {
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO board_columns (workspace_id,view_id,name,position) VALUES ($1,$2,'Doing',0) RETURNING id`,
+		f.workspaceA, view).Scan(&column); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Owner.Exec(ctx, `INSERT INTO board_ranks (org_id,view_id,issue_id,column_id,rank) VALUES ($1,$2,$3,$4,'V')`, f.orgA, view, other, column); err != nil {
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO board_ranks (workspace_id,view_id,issue_id,column_id,rank) VALUES ($1,$2,$3,$4,'V')`, f.workspaceA, view, other, column); err != nil {
 		t.Fatalf("same key in a column conflicted with the proof rank: %v", err)
 	}
-	if _, err := d.Owner.Exec(ctx, `INSERT INTO column_status_mappings (org_id,view_id,column_id,project_id,type_key,status) VALUES ($1,$2,$3,$4,'task','backlog')`,
-		f.orgA, uuid.New(), column, f.projA); pgCode(err) != "23503" {
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO column_status_mappings (workspace_id,view_id,column_id,project_id,type_key,status) VALUES ($1,$2,$3,$4,'task','backlog')`,
+		f.workspaceA, uuid.New(), column, f.projA); pgCode(err) != "23503" {
 		t.Fatalf("mapping accepted a column of another view: %v", err)
 	}
 	if _, err := migrations.DownTo(ctx, 13); err != nil {
@@ -547,10 +547,10 @@ func TestServiceIdentityRollbackRemovesServiceUsersAccess(t *testing.T) {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO org_memberships (org_id,user_id,role) VALUES ($1,$2,'member')`, []any{f.orgA, bot}},
-		{`INSERT INTO team_memberships (org_id,team_id,user_id,role) VALUES ($1,$2,$3,'member')`, []any{f.orgA, team, bot}},
-		{`INSERT INTO project_grants (org_id,project_id,user_id,role) VALUES ($1,$2,$3,'contributor')`, []any{f.orgA, f.projA, bot}},
-		{`INSERT INTO service_identities (org_id,user_id,created_by) VALUES ($1,$2,$2)`, []any{f.orgA, bot}},
+		{`INSERT INTO workspace_memberships (workspace_id,user_id,role) VALUES ($1,$2,'member')`, []any{f.workspaceA, bot}},
+		{`INSERT INTO team_memberships (workspace_id,team_id,user_id,role) VALUES ($1,$2,$3,'member')`, []any{f.workspaceA, team, bot}},
+		{`INSERT INTO project_grants (workspace_id,project_id,user_id,role) VALUES ($1,$2,$3,'contributor')`, []any{f.workspaceA, f.projA, bot}},
+		{`INSERT INTO service_identities (workspace_id,user_id,created_by) VALUES ($1,$2,$2)`, []any{f.workspaceA, bot}},
 	} {
 		if _, err := d.Owner.Exec(ctx, q.sql, q.args...); err != nil {
 			t.Fatalf("%s: %v", q.sql, err)
@@ -570,7 +570,7 @@ func TestServiceIdentityRollbackRemovesServiceUsersAccess(t *testing.T) {
 	}
 	var memberships, grants, teams int
 	var kind, status string
-	if err := d.Owner.QueryRow(ctx, `SELECT (SELECT count(*) FROM org_memberships WHERE user_id = $1), (SELECT count(*) FROM project_grants WHERE user_id = $1),
+	if err := d.Owner.QueryRow(ctx, `SELECT (SELECT count(*) FROM workspace_memberships WHERE user_id = $1), (SELECT count(*) FROM project_grants WHERE user_id = $1),
 		(SELECT count(*) FROM team_memberships WHERE user_id = $1), kind, status FROM users WHERE id = $1`, bot).Scan(&memberships, &grants, &teams, &kind, &status); err != nil {
 		t.Fatal(err)
 	}

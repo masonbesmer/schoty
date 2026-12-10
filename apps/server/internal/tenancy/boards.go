@@ -55,7 +55,7 @@ func newBoardScope(column *uuid.UUID, version int64) *boardScope {
 }
 
 func (b *issueQueryBuilder) columnCondition(view uuid.UUID, column *uuid.UUID) string {
-	mapped := "SELECT FROM column_status_mappings c WHERE c.org_id=i.org_id AND c.view_id=" + b.arg(view, "uuid") +
+	mapped := "SELECT FROM column_status_mappings c WHERE c.workspace_id=i.workspace_id AND c.view_id=" + b.arg(view, "uuid") +
 		" AND c.project_id=i.project_id AND c.type_key=i.type_key AND c.status=i.status"
 	if column == nil {
 		return "NOT EXISTS (" + mapped + ")"
@@ -81,7 +81,7 @@ func (m issueMutation) boardView(ctx context.Context, id uuid.UUID, lock bool) (
 	if !lock {
 		return m.visibleView(ctx, id)
 	}
-	row, err := m.q.LockView(ctx, sqlcdb.LockViewParams{OrgID: m.org, ID: id})
+	row, err := m.q.LockView(ctx, sqlcdb.LockViewParams{WorkspaceID: m.workspace, ID: id})
 	if err != nil {
 		return row, false, missingIssue(err)
 	}
@@ -107,7 +107,7 @@ func (m issueMutation) boardIssueIDs(ctx context.Context, view sqlcdb.SavedView,
 	if err != nil {
 		return nil, err
 	}
-	rows, err := m.q.tx.Query(ctx, "SELECT i.id FROM issues i WHERE i.org_id=$1 AND i.project_id=ANY($2::uuid[]) AND "+
+	rows, err := m.q.tx.Query(ctx, "SELECT i.id FROM issues i WHERE i.workspace_id=$1 AND i.project_id=ANY($2::uuid[]) AND "+
 		"i.deleted_at IS NULL AND ("+filter+") AND ("+extra(b)+") ORDER BY i.id LIMIT "+b.arg(boardRankLimit+1, "int"), b.args...)
 	if err != nil {
 		return nil, err
@@ -122,15 +122,15 @@ func (m issueMutation) boardColumns(ctx context.Context, row sqlcdb.SavedView, e
 		return value, err
 	}
 	value.ManualRank = manualRank(query)
-	readable, _, err := issueProjects(ctx, m.q, m.actor, m.org, m.policy, nil, false)
+	readable, _, err := issueProjects(ctx, m.q, m.actor, m.workspace, m.policy, nil, false)
 	if err != nil {
 		return value, err
 	}
-	columns, err := m.q.ListBoardColumns(ctx, sqlcdb.ListBoardColumnsParams{OrgID: m.org, ViewID: row.ID})
+	columns, err := m.q.ListBoardColumns(ctx, sqlcdb.ListBoardColumnsParams{WorkspaceID: m.workspace, ViewID: row.ID})
 	if err != nil {
 		return value, err
 	}
-	mappings, err := m.q.ListViewMappings(ctx, sqlcdb.ListViewMappingsParams{OrgID: m.org, ViewID: row.ID})
+	mappings, err := m.q.ListViewMappings(ctx, sqlcdb.ListViewMappingsParams{WorkspaceID: m.workspace, ViewID: row.ID})
 	if err != nil {
 		return value, err
 	}
@@ -149,10 +149,10 @@ func (m issueMutation) boardColumns(ctx context.Context, row sqlcdb.SavedView, e
 	return value, err
 }
 
-func (s *Service) GetBoardColumns(ctx context.Context, actor, org, view uuid.UUID) (api.BoardColumns, error) {
+func (s *Service) GetBoardColumns(ctx context.Context, actor, workspace, view uuid.UUID) (api.BoardColumns, error) {
 	var value api.BoardColumns
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		row, edit, err := m.boardView(ctx, view, false)
 		if err != nil {
 			return err
@@ -163,17 +163,17 @@ func (s *Service) GetBoardColumns(ctx context.Context, actor, org, view uuid.UUI
 	return value, err
 }
 
-func (s *Service) ListBoardCards(ctx context.Context, actor, org, view uuid.UUID, column *uuid.UUID, cursor *string, limit int32) (QueryIssuePage, int64, error) {
+func (s *Service) ListBoardCards(ctx context.Context, actor, workspace, view uuid.UUID, column *uuid.UUID, cursor *string, limit int32) (QueryIssuePage, int64, error) {
 	var page QueryIssuePage
 	var version int64
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		row, _, err := m.boardView(ctx, view, false)
 		if err != nil {
 			return err
 		}
 		if column != nil {
-			if _, err := q.GetBoardColumn(ctx, sqlcdb.GetBoardColumnParams{OrgID: org, ViewID: view, ID: *column}); err != nil {
+			if _, err := q.GetBoardColumn(ctx, sqlcdb.GetBoardColumnParams{WorkspaceID: workspace, ViewID: view, ID: *column}); err != nil {
 				return missingIssue(err)
 			}
 		}
@@ -195,10 +195,10 @@ type boardMappingKey struct {
 	defaultGroup uuid.UUID
 }
 
-func (s *Service) ReplaceBoardColumns(ctx context.Context, actor, org, view uuid.UUID, meta AuditMeta, tag *string, input api.BoardColumnsInput) (api.BoardColumns, error) {
+func (s *Service) ReplaceBoardColumns(ctx context.Context, actor, workspace, view uuid.UUID, meta AuditMeta, tag *string, input api.BoardColumnsInput) (api.BoardColumns, error) {
 	var value api.BoardColumns
-	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		row, edit, err := m.boardView(ctx, view, true)
 		if err != nil {
 			return err
@@ -209,15 +209,15 @@ func (s *Service) ReplaceBoardColumns(ctx context.Context, actor, org, view uuid
 		if err := collabVersion(tag, row.Version); err != nil {
 			return err
 		}
-		readable, _, err := issueProjects(ctx, q, actor, org, m.policy, nil, false)
+		readable, _, err := issueProjects(ctx, q, actor, workspace, m.policy, nil, false)
 		if err != nil {
 			return err
 		}
-		existing, err := q.ListBoardColumns(ctx, sqlcdb.ListBoardColumnsParams{OrgID: org, ViewID: view})
+		existing, err := q.ListBoardColumns(ctx, sqlcdb.ListBoardColumnsParams{WorkspaceID: workspace, ViewID: view})
 		if err != nil {
 			return err
 		}
-		mappings, err := q.ListViewMappings(ctx, sqlcdb.ListViewMappingsParams{OrgID: org, ViewID: view})
+		mappings, err := q.ListViewMappings(ctx, sqlcdb.ListViewMappingsParams{WorkspaceID: workspace, ViewID: view})
 		if err != nil {
 			return err
 		}
@@ -281,29 +281,29 @@ func (s *Service) ReplaceBoardColumns(ctx context.Context, actor, org, view uuid
 				return ErrForbidden
 			}
 		}
-		if err := q.DeleteBoardColumns(ctx, sqlcdb.DeleteBoardColumnsParams{OrgID: org, ViewID: view, Keep: keep}); err != nil {
+		if err := q.DeleteBoardColumns(ctx, sqlcdb.DeleteBoardColumnsParams{WorkspaceID: workspace, ViewID: view, Keep: keep}); err != nil {
 			return err
 		}
-		if err := q.DeleteViewMappings(ctx, sqlcdb.DeleteViewMappingsParams{OrgID: org, ViewID: view, ProjectIds: readable}); err != nil {
+		if err := q.DeleteViewMappings(ctx, sqlcdb.DeleteViewMappingsParams{WorkspaceID: workspace, ViewID: view, ProjectIds: readable}); err != nil {
 			return err
 		}
 		for position, column := range input.Columns {
-			if err := q.SaveBoardColumn(ctx, sqlcdb.SaveBoardColumnParams{OrgID: org, ViewID: view, ID: *column.Id,
+			if err := q.SaveBoardColumn(ctx, sqlcdb.SaveBoardColumnParams{WorkspaceID: workspace, ViewID: view, ID: *column.Id,
 				Name: column.Name, Position: int32(position)}); err != nil {
 				return err
 			}
 			for _, mapping := range column.Mappings {
-				if err := q.InsertColumnMapping(ctx, sqlcdb.InsertColumnMappingParams{OrgID: org, ViewID: view, ColumnID: *column.Id,
+				if err := q.InsertColumnMapping(ctx, sqlcdb.InsertColumnMappingParams{WorkspaceID: workspace, ViewID: view, ColumnID: *column.Id,
 					ProjectID: mapping.ProjectId, TypeKey: mapping.Type, Status: mapping.Status, IsDefault: mapping.Default}); err != nil {
 					return err
 				}
 			}
 		}
-		row, err = q.BumpViewVersion(ctx, sqlcdb.BumpViewVersionParams{OrgID: org, ID: view})
+		row, err = q.BumpViewVersion(ctx, sqlcdb.BumpViewVersionParams{WorkspaceID: workspace, ID: view})
 		if err != nil {
 			return err
 		}
-		if err := record(ctx, q, actor, meta, org, "view.updated", "view", view, row.Version); err != nil {
+		if err := record(ctx, q, actor, meta, workspace, "view.updated", "view", view, row.Version); err != nil {
 			return err
 		}
 		value, err = m.boardColumns(ctx, row, true)
@@ -315,7 +315,7 @@ func (s *Service) ReplaceBoardColumns(ctx context.Context, actor, org, view uuid
 // MoveBoardCard ranks a card in a column and, when the target column does not
 // map the issue's status, applies one workflow transition in the same
 // transaction. A reorder keeps the card in its current column.
-func (s *Service) MoveBoardCard(ctx context.Context, actor, org, view uuid.UUID, meta AuditMeta, tag *string, key string, input api.BoardMove, reorder bool) (BoardMove, error) {
+func (s *Service) MoveBoardCard(ctx context.Context, actor, workspace, view uuid.UUID, meta AuditMeta, tag *string, key string, input api.BoardMove, reorder bool) (BoardMove, error) {
 	var result BoardMove
 	operation := "board.card_moved"
 	if reorder {
@@ -329,19 +329,19 @@ func (s *Service) MoveBoardCard(ctx context.Context, actor, org, view uuid.UUID,
 	if err != nil {
 		return result, err
 	}
-	err = s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err = s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		board, _, err := m.boardView(ctx, view, true)
 		if err != nil {
 			return err
 		}
-		receipt, err := q.FindIssueMutationReceipt(ctx, sqlcdb.FindIssueMutationReceiptParams{OrgID: org, ActorID: actor, Operation: operation, RequestKey: key})
+		receipt, err := q.FindIssueMutationReceipt(ctx, sqlcdb.FindIssueMutationReceiptParams{WorkspaceID: workspace, ActorID: actor, Operation: operation, RequestKey: key})
 		if err == nil {
 			if result.Issue, err = m.replay(ctx, receipt, digest); err != nil {
 				return err
 			}
 			result.BoardVersion = board.BoardVersion
-			result.Column, err = q.GetIssueColumn(ctx, sqlcdb.GetIssueColumnParams{OrgID: org, ViewID: view,
+			result.Column, err = q.GetIssueColumn(ctx, sqlcdb.GetIssueColumnParams{WorkspaceID: workspace, ViewID: view,
 				ProjectID: result.Issue.ProjectID, TypeKey: result.Issue.TypeKey, Status: result.Issue.Status})
 			return missingIssue(err)
 		} else if !errors.Is(err, pgx.ErrNoRows) {
@@ -358,7 +358,7 @@ func (s *Service) MoveBoardCard(ctx context.Context, actor, org, view uuid.UUID,
 		if len(onBoard) == 0 {
 			return ErrNotFound
 		}
-		column, err := q.GetIssueColumn(ctx, sqlcdb.GetIssueColumnParams{OrgID: org, ViewID: view, ProjectID: row.ProjectID, TypeKey: row.TypeKey, Status: row.Status})
+		column, err := q.GetIssueColumn(ctx, sqlcdb.GetIssueColumnParams{WorkspaceID: workspace, ViewID: view, ProjectID: row.ProjectID, TypeKey: row.TypeKey, Status: row.Status})
 		mapped := err == nil
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -368,7 +368,7 @@ func (s *Service) MoveBoardCard(ctx context.Context, actor, org, view uuid.UUID,
 				return ErrInvalidBoard
 			}
 			input.ColumnId = column
-		} else if _, err := q.GetBoardColumn(ctx, sqlcdb.GetBoardColumnParams{OrgID: org, ViewID: view, ID: input.ColumnId}); err != nil {
+		} else if _, err := q.GetBoardColumn(ctx, sqlcdb.GetBoardColumnParams{WorkspaceID: workspace, ViewID: view, ID: input.ColumnId}); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrInvalidBoard
 			}
@@ -378,7 +378,7 @@ func (s *Service) MoveBoardCard(ctx context.Context, actor, org, view uuid.UUID,
 			if row, err = m.boardTransition(ctx, view, row, p, input); err != nil {
 				return err
 			}
-			if err := record(ctx, q, actor, meta, org, "issue.transitioned", "issue", row.ID, row.Version); err != nil {
+			if err := record(ctx, q, actor, meta, workspace, "issue.transitioned", "issue", row.ID, row.Version); err != nil {
 				return err
 			}
 		}
@@ -388,14 +388,14 @@ func (s *Service) MoveBoardCard(ctx context.Context, actor, org, view uuid.UUID,
 			return err
 		}
 		if ranked {
-			if result.BoardVersion, err = q.BumpBoardVersion(ctx, sqlcdb.BumpBoardVersionParams{OrgID: org, ID: view}); err != nil {
+			if result.BoardVersion, err = q.BumpBoardVersion(ctx, sqlcdb.BumpBoardVersionParams{WorkspaceID: workspace, ID: view}); err != nil {
 				return err
 			}
-			if err := record(ctx, q, actor, meta, org, "view.board_updated", "view", view, board.Version); err != nil {
+			if err := record(ctx, q, actor, meta, workspace, "view.board_updated", "view", view, board.Version); err != nil {
 				return err
 			}
 		}
-		if err := q.SaveIssueMutationReceipt(ctx, sqlcdb.SaveIssueMutationReceiptParams{OrgID: org, ActorID: actor, Operation: operation,
+		if err := q.SaveIssueMutationReceipt(ctx, sqlcdb.SaveIssueMutationReceiptParams{WorkspaceID: workspace, ActorID: actor, Operation: operation,
 			RequestKey: key, RequestDigest: digest[:], SourceProjectID: p.ID, IssueID: row.ID, Version: row.Version}); err != nil {
 			return err
 		}
@@ -410,7 +410,7 @@ func (s *Service) MoveBoardCard(ctx context.Context, actor, org, view uuid.UUID,
 // candidate, else the single candidate reaching the column default, else the
 // only candidate. Several candidates require an explicit choice.
 func (m issueMutation) boardTransition(ctx context.Context, view uuid.UUID, row sqlcdb.Issue, p Project, input api.BoardMove) (sqlcdb.Issue, error) {
-	targets, err := m.q.ListColumnStatuses(ctx, sqlcdb.ListColumnStatusesParams{OrgID: m.org, ViewID: view, ColumnID: input.ColumnId,
+	targets, err := m.q.ListColumnStatuses(ctx, sqlcdb.ListColumnStatusesParams{WorkspaceID: m.workspace, ViewID: view, ColumnID: input.ColumnId,
 		ProjectID: row.ProjectID, TypeKey: row.TypeKey})
 	if err != nil {
 		return row, err
@@ -525,12 +525,12 @@ func (m issueMutation) placeCard(ctx context.Context, board sqlcdb.SavedView, co
 		if next != nil && ranks[*next] <= lower {
 			return false, ErrBoardStale
 		}
-		upper, err = neighbor(m.q.NextColumnRank(ctx, sqlcdb.NextColumnRankParams{OrgID: m.org, ViewID: board.ID, ColumnID: column, IssueID: issue, After: lower}))
+		upper, err = neighbor(m.q.NextColumnRank(ctx, sqlcdb.NextColumnRankParams{WorkspaceID: m.workspace, ViewID: board.ID, ColumnID: column, IssueID: issue, After: lower}))
 	case next != nil:
 		upper = ranks[*next]
-		lower, err = neighbor(m.q.PreviousColumnRank(ctx, sqlcdb.PreviousColumnRankParams{OrgID: m.org, ViewID: board.ID, ColumnID: column, IssueID: issue, Before: upper}))
+		lower, err = neighbor(m.q.PreviousColumnRank(ctx, sqlcdb.PreviousColumnRankParams{WorkspaceID: m.workspace, ViewID: board.ID, ColumnID: column, IssueID: issue, Before: upper}))
 	default:
-		lower, err = neighbor(m.q.LastColumnRank(ctx, sqlcdb.LastColumnRankParams{OrgID: m.org, ViewID: board.ID, ColumnID: column, IssueID: issue}))
+		lower, err = neighbor(m.q.LastColumnRank(ctx, sqlcdb.LastColumnRankParams{WorkspaceID: m.workspace, ViewID: board.ID, ColumnID: column, IssueID: issue}))
 	}
 	if err != nil {
 		return false, err
@@ -539,11 +539,11 @@ func (m issueMutation) placeCard(ctx context.Context, board sqlcdb.SavedView, co
 	if err != nil {
 		return false, err
 	}
-	return true, m.q.SetBoardRank(ctx, sqlcdb.SetBoardRankParams{OrgID: m.org, ViewID: board.ID, IssueID: issue, ColumnID: column, Rank: key})
+	return true, m.q.SetBoardRank(ctx, sqlcdb.SetBoardRankParams{WorkspaceID: m.workspace, ViewID: board.ID, IssueID: issue, ColumnID: column, Rank: key})
 }
 
 func (m issueMutation) columnRanks(ctx context.Context, view, column uuid.UUID, issues []uuid.UUID) (map[uuid.UUID]string, error) {
-	rows, err := m.q.GetColumnRanks(ctx, sqlcdb.GetColumnRanksParams{OrgID: m.org, ViewID: view, ColumnID: column, IssueIds: issues})
+	rows, err := m.q.GetColumnRanks(ctx, sqlcdb.GetColumnRanksParams{WorkspaceID: m.workspace, ViewID: view, ColumnID: column, IssueIds: issues})
 	ranks := make(map[uuid.UUID]string, len(rows))
 	for _, row := range rows {
 		ranks[row.IssueID] = row.Rank
@@ -566,7 +566,7 @@ func (m issueMutation) rankPrefix(ctx context.Context, board sqlcdb.SavedView, c
 	if len(ids) > boardRankLimit {
 		return ErrConfigLimit
 	}
-	last, err := m.q.LastColumnRank(ctx, sqlcdb.LastColumnRankParams{OrgID: m.org, ViewID: board.ID, ColumnID: column, IssueID: uuid.Nil})
+	last, err := m.q.LastColumnRank(ctx, sqlcdb.LastColumnRankParams{WorkspaceID: m.workspace, ViewID: board.ID, ColumnID: column, IssueID: uuid.Nil})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
@@ -574,7 +574,7 @@ func (m issueMutation) rankPrefix(ctx context.Context, board sqlcdb.SavedView, c
 		if last, err = rank.Between(last, ""); err != nil {
 			return err
 		}
-		if err := m.q.SetBoardRank(ctx, sqlcdb.SetBoardRankParams{OrgID: m.org, ViewID: board.ID, IssueID: id, ColumnID: column, Rank: last}); err != nil {
+		if err := m.q.SetBoardRank(ctx, sqlcdb.SetBoardRankParams{WorkspaceID: m.workspace, ViewID: board.ID, IssueID: id, ColumnID: column, Rank: last}); err != nil {
 			return err
 		}
 	}

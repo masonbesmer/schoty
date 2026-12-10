@@ -40,7 +40,7 @@ type backupFixture struct {
 	assetBytes []byte
 }
 
-// seedBackupFixture builds an instance with two organizations, an issue, a comment, a
+// seedBackupFixture builds an instance with two workspaces, an issue, a comment, a
 // ready attachment, a deleting attachment, and a reservation without bytes.
 func seedBackupFixture(t *testing.T) backupFixture {
 	t.Helper()
@@ -50,10 +50,10 @@ func seedBackupFixture(t *testing.T) backupFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = storage.Close() })
-	d, owner, org, _, _ := bootMembershipServerWithStorage(t, storage)
-	team := createTeamFixture(t, owner, org, "ops", "Ops")
-	project := createProjectFixture(t, owner, org, team, "ops", "OPS", "Ops")
-	_, path := createGraphIssue(t, owner, org, project, "Restorable", nil)
+	d, owner, workspace, _, _ := bootMembershipServerWithStorage(t, storage)
+	team := createTeamFixture(t, owner, workspace, "ops", "Ops")
+	project := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Ops")
+	_, path := createGraphIssue(t, owner, workspace, project, "Restorable", nil)
 	issueRequest(t, owner, 201, "POST", path+"/comments", fieldObject{"body": document(paragraph(richText("Survives restore")))}, `"1"`, "c1")
 	upload := func(name string, data []byte, key string) string {
 		row, _ := issueRequest(t, owner, 201, "POST", path+"/attachments/initiate", attachmentInput(name, data), `"1"`, key)
@@ -205,7 +205,7 @@ func TestRestoreRevokesSessionsByDefault(t *testing.T) {
 	restored := serveRestored(t, target, files)
 	restored.cookie = f.owner.cookie
 	issueRequest(t, restored, 401, "GET", f.issuePath, nil, "", "")
-	orgRequest(t, restored, 200, "POST", "/api/v1/auth/login", map[string]string{"email": "owner@example.com", "password": orgFixturePassword}, sameOrigin)
+	workspaceRequest(t, restored, 200, "POST", "/api/v2/auth/login", map[string]string{"email": "owner@example.com", "password": workspaceFixturePassword}, sameOrigin)
 }
 
 func TestBackupAndRestoreFailSafely(t *testing.T) {
@@ -294,7 +294,7 @@ func TestBackupAndRestoreFailSafely(t *testing.T) {
 
 	// Never silently omit: a missing object fails the backup.
 	var name string
-	if err := f.d.Owner.QueryRow(t.Context(), `SELECT org_id || '/' || id || '.blob' FROM issue_attachments WHERE state = 'ready' LIMIT 1`).Scan(&name); err != nil {
+	if err := f.d.Owner.QueryRow(t.Context(), `SELECT workspace_id || '/' || id || '.blob' FROM issue_attachments WHERE state = 'ready' LIMIT 1`).Scan(&name); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(f.files, name)); err != nil {

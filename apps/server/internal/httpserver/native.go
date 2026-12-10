@@ -9,7 +9,7 @@ import (
 	"schoty/internal/identity"
 )
 
-func init() { csrfExempt["/api/v1/auth/token"] = true } // public client, PKCE-protected, no cookies
+func init() { csrfExempt["/api/v2/auth/token"] = true } // public client, PKCE-protected, no cookies
 
 // AuthorizeNative never issues a code: a GET must not grant anything (any app claiming
 // the redirect scheme could start it). It routes the browser to the consent page,

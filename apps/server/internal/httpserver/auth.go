@@ -122,10 +122,12 @@ var csrfExempt = map[string]bool{}
 // automation rules), which ignore cookies.
 func isGitWebhook(r *http.Request) bool {
 	parts := strings.Split(r.URL.Path, "/")
-	if r.Method != http.MethodPost || len(parts) < 7 || parts[1] != "api" || parts[2] != "v1" || parts[3] != "orgs" {
+	// /api/v2/workspaces/..., or the /api/v1/orgs/... webhook URLs kept for senders (ADR 0083).
+	if r.Method != http.MethodPost || len(parts) < 7 || parts[1] != "api" ||
+		!(parts[2] == "v2" && parts[3] == "workspaces" || parts[2] == "v1" && parts[3] == "orgs") {
 		return false
 	}
-	// Also /api/v1/orgs/{org}/automations/{rule}/webhook (automation inbound webhook).
+	// .../git/connections/{connection}/webhook, or .../automations/{rule}/webhook (automation inbound webhook).
 	return len(parts) == 9 && parts[5] == "git" && parts[6] == "connections" && parts[8] == "webhook" ||
 		len(parts) == 8 && parts[5] == "automations" && parts[7] == "webhook"
 }

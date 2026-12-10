@@ -21,7 +21,7 @@ const publicBoardsPerMinute = 60
 
 // isPublicBoard matches the anonymous public board routes, which never read credentials.
 func isPublicBoard(r *http.Request) bool {
-	return strings.HasPrefix(r.URL.Path, "/api/v1/public/")
+	return strings.HasPrefix(r.URL.Path, "/api/v2/public/")
 }
 
 // publicBoardHeaders sets the public response headers (the handler replaces X-Robots-Tag
@@ -31,7 +31,7 @@ func isPublicBoard(r *http.Request) bool {
 func publicBoardHeaders(limit *ratelimit.Limiter) api.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !strings.HasPrefix(chi.RouteContext(r.Context()).RoutePattern(), "/api/v1/public/") {
+			if !strings.HasPrefix(chi.RouteContext(r.Context()).RoutePattern(), "/api/v2/public/") {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -111,7 +111,7 @@ func (h *handlers) publicURL(token string) string {
 
 func (h *handlers) ListPublications(ctx context.Context, req api.ListPublicationsRequestObject) (api.ListPublicationsResponseObject, error) {
 	return publicationCall(h, ctx, false, func(p identity.Principal) (api.ListPublicationsResponseObject, error) {
-		page, err := h.tenancy.ListPublications(ctx, p.UserID, req.Org, req.Project, req.Params.Cursor, pageLimit(req.Params.Limit))
+		page, err := h.tenancy.ListPublications(ctx, p.UserID, req.Workspace, req.Project, req.Params.Cursor, pageLimit(req.Params.Limit))
 		return api.ListPublications200JSONResponse(page), err
 	}, func(code int, p api.Problem) api.ListPublicationsResponseObject {
 		return api.ListPublicationsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: p}
@@ -120,7 +120,7 @@ func (h *handlers) ListPublications(ctx context.Context, req api.ListPublication
 
 func (h *handlers) CreatePublication(ctx context.Context, req api.CreatePublicationRequestObject) (api.CreatePublicationResponseObject, error) {
 	return publicationCall(h, ctx, true, func(p identity.Principal) (api.CreatePublicationResponseObject, error) {
-		row, token, err := h.tenancy.CreatePublication(ctx, p.UserID, req.Org, req.Project, tenancyMeta(ctx), *req.Body)
+		row, token, err := h.tenancy.CreatePublication(ctx, p.UserID, req.Workspace, req.Project, tenancyMeta(ctx), *req.Body)
 		return api.CreatePublication201JSONResponse{Body: api.PublicationCreated{Publication: row, Url: h.publicURL(token)},
 			Headers: api.CreatePublication201ResponseHeaders{ETag: versionTag(row.Version)}}, err
 	}, func(code int, p api.Problem) api.CreatePublicationResponseObject {
@@ -130,7 +130,7 @@ func (h *handlers) CreatePublication(ctx context.Context, req api.CreatePublicat
 
 func (h *handlers) GetPublication(ctx context.Context, req api.GetPublicationRequestObject) (api.GetPublicationResponseObject, error) {
 	return publicationCall(h, ctx, false, func(p identity.Principal) (api.GetPublicationResponseObject, error) {
-		row, err := h.tenancy.GetPublication(ctx, p.UserID, req.Org, req.Project, req.Publication)
+		row, err := h.tenancy.GetPublication(ctx, p.UserID, req.Workspace, req.Project, req.Publication)
 		return api.GetPublication200JSONResponse{Body: row, Headers: api.GetPublication200ResponseHeaders{ETag: versionTag(row.Version)}}, err
 	}, func(code int, p api.Problem) api.GetPublicationResponseObject {
 		return api.GetPublicationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: p}
@@ -139,7 +139,7 @@ func (h *handlers) GetPublication(ctx context.Context, req api.GetPublicationReq
 
 func (h *handlers) UpdatePublication(ctx context.Context, req api.UpdatePublicationRequestObject) (api.UpdatePublicationResponseObject, error) {
 	return publicationCall(h, ctx, false, func(p identity.Principal) (api.UpdatePublicationResponseObject, error) {
-		row, err := h.tenancy.ChangePublication(ctx, p.UserID, req.Org, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch, req.Body,
+		row, err := h.tenancy.ChangePublication(ctx, p.UserID, req.Workspace, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch, req.Body,
 			h.Identity.RequireRecentAuth(p))
 		return api.UpdatePublication200JSONResponse{Body: row, Headers: api.UpdatePublication200ResponseHeaders{ETag: versionTag(row.Version)}}, err
 	}, func(code int, p api.Problem) api.UpdatePublicationResponseObject {
@@ -149,7 +149,7 @@ func (h *handlers) UpdatePublication(ctx context.Context, req api.UpdatePublicat
 
 func (h *handlers) DeletePublication(ctx context.Context, req api.DeletePublicationRequestObject) (api.DeletePublicationResponseObject, error) {
 	return publicationCall(h, ctx, false, func(p identity.Principal) (api.DeletePublicationResponseObject, error) {
-		_, err := h.tenancy.ChangePublication(ctx, p.UserID, req.Org, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch, nil, nil)
+		_, err := h.tenancy.ChangePublication(ctx, p.UserID, req.Workspace, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch, nil, nil)
 		return api.DeletePublication204Response{}, err
 	}, func(code int, p api.Problem) api.DeletePublicationResponseObject {
 		return api.DeletePublicationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: p}
@@ -158,7 +158,7 @@ func (h *handlers) DeletePublication(ctx context.Context, req api.DeletePublicat
 
 func (h *handlers) RotatePublicationToken(ctx context.Context, req api.RotatePublicationTokenRequestObject) (api.RotatePublicationTokenResponseObject, error) {
 	return publicationCall(h, ctx, true, func(p identity.Principal) (api.RotatePublicationTokenResponseObject, error) {
-		row, token, err := h.tenancy.RotatePublicationToken(ctx, p.UserID, req.Org, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch)
+		row, token, err := h.tenancy.RotatePublicationToken(ctx, p.UserID, req.Workspace, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch)
 		return api.RotatePublicationToken200JSONResponse{Body: api.PublicationCreated{Publication: row, Url: h.publicURL(token)},
 			Headers: api.RotatePublicationToken200ResponseHeaders{ETag: versionTag(row.Version)}}, err
 	}, func(code int, p api.Problem) api.RotatePublicationTokenResponseObject {

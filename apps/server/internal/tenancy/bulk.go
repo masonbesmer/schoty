@@ -126,13 +126,13 @@ func bulkChange(ctx context.Context, item BulkItem, c BulkChanges, meta AuditMet
 			if err := m.detachChildren(ctx, row, false, meta); err != nil {
 				return row, p, p.ID, err
 			}
-			row, err = m.q.SetIssueTrashed(ctx, sqlcdb.SetIssueTrashedParams{OrgID: m.org, ID: row.ID, Trashed: true})
+			row, err = m.q.SetIssueTrashed(ctx, sqlcdb.SetIssueTrashedParams{WorkspaceID: m.workspace, ID: row.ID, Trashed: true})
 			return row, p, p.ID, err
 		}
 		if c.fields() {
 			changes := IssueChanges{Priority: c.Priority, StartDate: c.StartDate, DueDate: c.DueDate}
 			if c.AddLabels != nil || c.RemoveLabels != nil {
-				rows, err := m.q.ListIssueLabelIDs(ctx, sqlcdb.ListIssueLabelIDsParams{OrgID: m.org, IssueIds: []uuid.UUID{row.ID}})
+				rows, err := m.q.ListIssueLabelIDs(ctx, sqlcdb.ListIssueLabelIDsParams{WorkspaceID: m.workspace, IssueIds: []uuid.UUID{row.ID}})
 				if err != nil {
 					return row, p, p.ID, err
 				}
@@ -144,7 +144,7 @@ func bulkChange(ctx context.Context, item BulkItem, c BulkChanges, meta AuditMet
 				changes.LabelIDs = &labels
 			}
 			if c.AddAssignees != nil || c.RemoveAssignees != nil {
-				current, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{OrgID: m.org, IssueID: row.ID})
+				current, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{WorkspaceID: m.workspace, IssueID: row.ID})
 				if err != nil {
 					return row, p, p.ID, err
 				}
@@ -160,7 +160,7 @@ func bulkChange(ctx context.Context, item BulkItem, c BulkChanges, meta AuditMet
 			if err := m.replaceReferences(ctx, row.ID, p.ID, changes.IssueReferences); err != nil {
 				return row, p, p.ID, err
 			}
-			row, err = m.q.UpdateIssue(ctx, sqlcdb.UpdateIssueParams{OrgID: m.org, ID: row.ID, Title: row.Title, Priority: row.Priority,
+			row, err = m.q.UpdateIssue(ctx, sqlcdb.UpdateIssueParams{WorkspaceID: m.workspace, ID: row.ID, Title: row.Title, Priority: row.Priority,
 				Description: row.Description, StartDate: row.StartDate, DueDate: row.DueDate, ParentID: row.ParentID, MilestoneID: row.MilestoneID})
 			if err != nil {
 				return row, p, p.ID, err
@@ -201,7 +201,7 @@ var errRollback = errors.New("bulk: rolled back")
 
 // BulkEditIssues applies the changes to every item and reports each result. describe turns
 // an item error into the problem stored for replays.
-func (s *Service) BulkEditIssues(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, key string, in BulkEdit, describe func(error) api.Problem) (BulkResult, error) {
+func (s *Service) BulkEditIssues(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, key string, in BulkEdit, describe func(error) api.Problem) (BulkResult, error) {
 	if err := validateBulk(in); err != nil {
 		return BulkResult{}, err
 	}
@@ -217,16 +217,16 @@ func (s *Service) BulkEditIssues(ctx context.Context, actor, org uuid.UUID, meta
 	}
 	defer func() { _ = guard.Rollback(context.WithoutCancel(ctx)) }()
 	if _, err := guard.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-		"bulk:"+org.String()+":"+actor.String()+":"+key); err != nil {
+		"bulk:"+workspace.String()+":"+actor.String()+":"+key); err != nil {
 		return BulkResult{}, err
 	}
-	if result, found, err := s.bulkReplay(ctx, actor, org, key, digest); found || err != nil {
+	if result, found, err := s.bulkReplay(ctx, actor, workspace, key, digest); found || err != nil {
 		return result, err
 	}
 	action := bulkAction(in.Changes)
 	result := BulkResult{Committed: true, Items: make([]BulkItemResult, len(in.Items))}
-	run := func(q *tenantTx, current Organization, i int) error {
-		issue, err := issueMutationIn(ctx, q, current, actor, org, meta, action, "", false, [32]byte{}, bulkChange(ctx, in.Items[i], in.Changes, meta))
+	run := func(q *tenantTx, current Workspace, i int) error {
+		issue, err := issueMutationIn(ctx, q, current, actor, workspace, meta, action, "", false, [32]byte{}, bulkChange(ctx, in.Items[i], in.Changes, meta))
 		if err != nil {
 			return err
 		}
@@ -240,7 +240,7 @@ func (s *Service) BulkEditIssues(ctx context.Context, actor, org uuid.UUID, meta
 	if in.Atomic {
 		failed := -1
 		var cause error
-		err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
+		err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
 			for i := range in.Items {
 				if err := run(q, current, i); err != nil {
 					failed, cause = i, err
@@ -260,7 +260,7 @@ func (s *Service) BulkEditIssues(ctx context.Context, actor, org uuid.UUID, meta
 		}
 	} else {
 		for i := range in.Items {
-			err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
+			err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
 				return run(q, current, i)
 			})
 			if err != nil {
@@ -268,29 +268,29 @@ func (s *Service) BulkEditIssues(ctx context.Context, actor, org uuid.UUID, meta
 			}
 		}
 	}
-	return result, s.saveBulkReceipt(ctx, actor, org, key, digest, result)
+	return result, s.saveBulkReceipt(ctx, actor, workspace, key, digest, result)
 }
 
-func (s *Service) saveBulkReceipt(ctx context.Context, actor, org uuid.UUID, key string, digest [32]byte, result BulkResult) error {
+func (s *Service) saveBulkReceipt(ctx context.Context, actor, workspace uuid.UUID, key string, digest [32]byte, result BulkResult) error {
 	raw, err := json.Marshal(result)
 	if err != nil {
 		return err
 	}
-	return s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, _ Organization) error {
-		_, err := q.tx.Exec(ctx, `INSERT INTO bulk_edit_receipts (org_id, actor_id, request_key, request_digest, result)
-			VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, org, actor, key, digest[:], raw)
+	return s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, _ Workspace) error {
+		_, err := q.tx.Exec(ctx, `INSERT INTO bulk_edit_receipts (workspace_id, actor_id, request_key, request_digest, result)
+			VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, workspace, actor, key, digest[:], raw)
 		return err
 	})
 }
 
 // bulkReplay returns the recorded results of a retried request, with issues reloaded
 // under current authorization (an issue the caller can no longer read is left out).
-func (s *Service) bulkReplay(ctx context.Context, actor, org uuid.UUID, key string, digest [32]byte) (BulkResult, bool, error) {
+func (s *Service) bulkReplay(ctx context.Context, actor, workspace uuid.UUID, key string, digest [32]byte) (BulkResult, bool, error) {
 	var result BulkResult
 	var stored, raw []byte
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, _ Organization) error {
-		return q.tx.QueryRow(ctx, `SELECT request_digest, result FROM bulk_edit_receipts WHERE org_id = $1 AND actor_id = $2 AND request_key = $3`,
-			org, actor, key).Scan(&stored, &raw)
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, _ Workspace) error {
+		return q.tx.QueryRow(ctx, `SELECT request_digest, result FROM bulk_edit_receipts WHERE workspace_id = $1 AND actor_id = $2 AND request_key = $3`,
+			workspace, actor, key).Scan(&stored, &raw)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return result, false, nil
@@ -308,7 +308,7 @@ func (s *Service) bulkReplay(ctx context.Context, actor, org uuid.UUID, key stri
 		if item.Outcome != "updated" {
 			continue
 		}
-		if issue, err := s.GetIssue(ctx, actor, org, item.ID); err == nil {
+		if issue, err := s.GetIssue(ctx, actor, workspace, item.ID); err == nil {
 			result.Items[i].Issue = &issue
 		} else if !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrForbidden) {
 			return result, true, err
