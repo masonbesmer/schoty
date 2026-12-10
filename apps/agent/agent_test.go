@@ -131,7 +131,7 @@ func testExecution(t *testing.T, h http.HandlerFunc) (*execution, context.Contex
 	t.Cleanup(srv.Close)
 	ctx, cancel := context.WithCancelCause(context.Background())
 	t.Cleanup(func() { cancel(nil) })
-	a := &agent{cfg: &Config{}, api: &client{base: srv.URL, org: "o", token: fakeToken, http: srv.Client()}, red: &redactor{}, log: log.New(io.Discard, "", 0)}
+	a := &agent{cfg: &Config{}, api: &client{base: srv.URL, workspace: "o", token: fakeToken, http: srv.Client()}, red: &redactor{}, log: log.New(io.Discard, "", 0)}
 	return &execution{agent: a, run: runSummary{ID: "r"}, lease: leaseInfo{Fence: 2, LeaseSecret: "s"}, seq: 1, cancel: cancel}, ctx
 }
 
@@ -247,7 +247,7 @@ func TestRedirectsAreRefused(t *testing.T) {
 			t.Fatalf("%s: redirect followed", provider)
 		}
 	}
-	c := &client{base: srv.URL, org: "o", token: fakeToken, http: hc}
+	c := &client{base: srv.URL, workspace: "o", token: fakeToken, http: hc}
 	if _, err := c.readyRuns(t.Context(), ""); err == nil || leaked {
 		t.Fatalf("schoty client: %v, leaked %v", err, leaked)
 	}

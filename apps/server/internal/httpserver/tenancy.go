@@ -13,13 +13,13 @@ import (
 	"github.com/google/uuid"
 )
 
-// organizationValue renders org for caller p: callerCompliant also needs p's sign-in to have
+// workspaceValue renders workspace for caller p: callerCompliant also needs p's sign-in to have
 // used a second factor (ADR 0066), so clients show the two-factor screen when the policy
 // refuses this session.
-func organizationValue(org tenancy.Organization, p identity.Principal) api.Organization {
-	return api.Organization{Id: org.ID, Slug: org.Slug, Name: org.Name, Role: api.OrgRole(org.Role), Version: org.Version,
-		PublicBoards: new(api.PublicBoardsSetting(org.PublicBoards)), RequireTwoFactor: &org.RequireTwoFactor,
-		CallerCompliant: new(org.CallerCompliant && p.TwoFactorSession())}
+func workspaceValue(workspace tenancy.Workspace, p identity.Principal) api.Workspace {
+	return api.Workspace{Id: workspace.ID, Slug: workspace.Slug, Name: workspace.Name, Role: api.WorkspaceRole(workspace.Role), Version: workspace.Version,
+		PublicBoards: new(api.PublicBoardsSetting(workspace.PublicBoards)), RequireTwoFactor: &workspace.RequireTwoFactor,
+		CallerCompliant: new(workspace.CallerCompliant && p.TwoFactorSession())}
 }
 
 func versionTag(v int64) *string {
@@ -77,7 +77,7 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 	case errors.Is(err, tenancy.ErrProjectKeyTaken):
 		status, code, message = http.StatusConflict, "project_key_taken", "That project key is already in use."
 	case errors.Is(err, tenancy.ErrInvalidVisibility):
-		status, code, message = http.StatusUnprocessableEntity, "invalid_visibility", "Choose private or organization visibility."
+		status, code, message = http.StatusUnprocessableEntity, "invalid_visibility", "Choose private or workspace visibility."
 	case errors.Is(err, tenancy.ErrEmptyProjectPatch):
 		status, code, message = http.StatusUnprocessableEntity, "empty_project_patch", "Provide at least one project setting."
 	case errors.Is(err, tenancy.ErrPluginManaged):
@@ -93,7 +93,7 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 	case errors.Is(err, tenancy.ErrOpenInvite):
 		status, code, message = http.StatusConflict, "invite_exists", "An open invitation already exists for this email."
 	case errors.Is(err, tenancy.ErrAlreadyMember):
-		status, code, message = http.StatusConflict, "already_member", "This email already belongs to an organization member."
+		status, code, message = http.StatusConflict, "already_member", "This email already belongs to a workspace member."
 	case errors.Is(err, tenancy.ErrInvalidInvite):
 		status, code, message = http.StatusBadRequest, "invalid_token", "This invitation is invalid, already used, or expired."
 	case errors.Is(err, identity.ErrInviteSignIn):
@@ -106,74 +106,74 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 	return status, h.prob(ctx, status, code, message)
 }
 
-func (h *handlers) ListOrganizations(ctx context.Context, req api.ListOrganizationsRequestObject) (api.ListOrganizationsResponseObject, error) {
+func (h *handlers) ListWorkspaces(ctx context.Context, req api.ListWorkspacesRequestObject) (api.ListWorkspacesResponseObject, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {
-		return api.ListOrganizationsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+		return api.ListWorkspacesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	page, err := h.tenancy.ListOrganizations(ctx, p.UserID, req.Params.Cursor, pageLimit(req.Params.Limit))
+	page, err := h.tenancy.ListWorkspaces(ctx, p.UserID, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
-		return api.ListOrganizationsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+		return api.ListWorkspacesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
 	}
-	items := make([]api.Organization, 0, len(page.Items))
-	for _, org := range page.Items {
-		items = append(items, organizationValue(org, p))
+	items := make([]api.Workspace, 0, len(page.Items))
+	for _, workspace := range page.Items {
+		items = append(items, workspaceValue(workspace, p))
 	}
-	return api.ListOrganizations200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
+	return api.ListWorkspaces200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
 }
 
-func (h *handlers) CreateOrganization(ctx context.Context, req api.CreateOrganizationRequestObject) (api.CreateOrganizationResponseObject, error) {
+func (h *handlers) CreateWorkspace(ctx context.Context, req api.CreateWorkspaceRequestObject) (api.CreateWorkspaceResponseObject, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {
-		return api.CreateOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+		return api.CreateWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	if err := h.Identity.RequireRecentAuth(p); err != nil {
 		code, problem := h.tenancyProblem(ctx, err)
-		return api.CreateOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+		return api.CreateWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	}
-	org, err := h.tenancy.CreateOrganization(ctx, p.UserID, tenancyMeta(ctx), req.Body.Slug, req.Body.Name)
+	workspace, err := h.tenancy.CreateWorkspace(ctx, p.UserID, tenancyMeta(ctx), req.Body.Slug, req.Body.Name)
 	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
-		return api.CreateOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+		return api.CreateWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
 	}
-	return api.CreateOrganization201JSONResponse{
-		Body: organizationValue(org, p), Headers: api.CreateOrganization201ResponseHeaders{ETag: versionTag(org.Version)},
+	return api.CreateWorkspace201JSONResponse{
+		Body: workspaceValue(workspace, p), Headers: api.CreateWorkspace201ResponseHeaders{ETag: versionTag(workspace.Version)},
 	}, nil
 }
 
-func (h *handlers) GetOrganization(ctx context.Context, req api.GetOrganizationRequestObject) (api.GetOrganizationResponseObject, error) {
+func (h *handlers) GetWorkspace(ctx context.Context, req api.GetWorkspaceRequestObject) (api.GetWorkspaceResponseObject, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {
-		return api.GetOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+		return api.GetWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	org, err := h.tenancy.GetOrganization(ctx, p.UserID, req.Org)
+	workspace, err := h.tenancy.GetWorkspace(ctx, p.UserID, req.Workspace)
 	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
-		return api.GetOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+		return api.GetWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
 	}
-	return api.GetOrganization200JSONResponse{
-		Body: organizationValue(org, p), Headers: api.GetOrganization200ResponseHeaders{ETag: versionTag(org.Version)},
+	return api.GetWorkspace200JSONResponse{
+		Body: workspaceValue(workspace, p), Headers: api.GetWorkspace200ResponseHeaders{ETag: versionTag(workspace.Version)},
 	}, nil
 }
 
-func (h *handlers) UpdateOrganization(ctx context.Context, req api.UpdateOrganizationRequestObject) (api.UpdateOrganizationResponseObject, error) {
+func (h *handlers) UpdateWorkspace(ctx context.Context, req api.UpdateWorkspaceRequestObject) (api.UpdateWorkspaceResponseObject, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {
-		return api.UpdateOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+		return api.UpdateWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	org, err := h.tenancy.UpdateOrganization(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Body.Name, (*string)(req.Body.PublicBoards), req.Body.RequireTwoFactor, req.Params.IfMatch,
+	workspace, err := h.tenancy.UpdateWorkspace(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), req.Body.Name, (*string)(req.Body.PublicBoards), req.Body.RequireTwoFactor, req.Params.IfMatch,
 		h.Identity.RequireRecentAuth(p), p.TwoFactorSession())
 	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
-		return api.UpdateOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+		return api.UpdateWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
 	}
-	return api.UpdateOrganization200JSONResponse{
-		Body: organizationValue(org, p), Headers: api.UpdateOrganization200ResponseHeaders{ETag: versionTag(org.Version)},
+	return api.UpdateWorkspace200JSONResponse{
+		Body: workspaceValue(workspace, p), Headers: api.UpdateWorkspace200ResponseHeaders{ETag: versionTag(workspace.Version)},
 	}, nil
 }
 

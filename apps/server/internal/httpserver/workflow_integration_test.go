@@ -25,10 +25,10 @@ func workflowBody(initial string, statuses []fieldObject, transitions []fieldObj
 	}}
 }
 
-func draftWorkflow(t *testing.T, owner *client, org string, body fieldObject) string {
+func draftWorkflow(t *testing.T, owner *client, workspace string, body fieldObject) string {
 	t.Helper()
-	row, _ := issueRequest(t, owner, 201, "POST", org+"/workflows", body, "", "new-flow")
-	return org + "/workflows/" + row["id"].(string)
+	row, _ := issueRequest(t, owner, 201, "POST", workspace+"/workflows", body, "", "new-flow")
+	return workspace + "/workflows/" + row["id"].(string)
 }
 
 func workflowPreview(t *testing.T, owner *client, path, tag string, mappings []fieldObject) fieldObject {
@@ -52,19 +52,19 @@ func publishWorkflow(t *testing.T, owner *client, path, tag, key string, mapping
 
 func bindWorkflow(t *testing.T, owner *client, project, workflow string, version int) {
 	t.Helper()
-	issueRequest(t, owner, 200, "PUT", project+"/issue-types/task/workflow", fieldObject{"workflowId": leafID(workflow), "version": version}, orgVersion(t, owner, project), "")
+	issueRequest(t, owner, 200, "PUT", project+"/issue-types/task/workflow", fieldObject{"workflowId": leafID(workflow), "version": version}, workspaceVersion(t, owner, project), "")
 }
 
 func TestWorkflowTransitionRulesAndWarnings(t *testing.T) {
-	_, owner, org, _, _ := bootMembershipServer(t)
-	writer, writerID := registerOrgMember(t, owner, org, "contributor@example.test", "member")
-	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
-	privateTeam := createTeamFixture(t, owner, org, "security", "Security")
-	project := createProjectFixture(t, owner, org, team, "engineering", "ENG", "Engineering")
-	private := createProjectFixture(t, owner, org, privateTeam, "security", "SEC", "Security")
-	putTeamFixture(t, owner, org, team, writerID, "member")
-	goField := createFieldFixture(t, owner, org, fieldObject{"name": "Authorized", "kind": "boolean", "active": true})
-	details := createFieldFixture(t, owner, org, fieldObject{"name": "Completion notes", "kind": "short-text", "active": true})
+	_, owner, workspace, _, _ := bootMembershipServer(t)
+	writer, writerID := registerWorkspaceMember(t, owner, workspace, "contributor@example.test", "member")
+	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
+	privateTeam := createTeamFixture(t, owner, workspace, "security", "Security")
+	project := createProjectFixture(t, owner, workspace, team, "engineering", "ENG", "Engineering")
+	private := createProjectFixture(t, owner, workspace, privateTeam, "security", "SEC", "Security")
+	putTeamFixture(t, owner, workspace, team, writerID, "member")
+	goField := createFieldFixture(t, owner, workspace, fieldObject{"name": "Authorized", "kind": "boolean", "active": true})
+	details := createFieldFixture(t, owner, workspace, fieldObject{"name": "Completion notes", "kind": "short-text", "active": true})
 	setProjectType(t, owner, project, "task", true, fieldObject{"fieldId": goField, "required": false}, fieldObject{"fieldId": details, "required": false})
 
 	condition := fieldObject{"kind": "or", "rules": []fieldObject{
@@ -82,19 +82,19 @@ func TestWorkflowTransitionRulesAndWarnings(t *testing.T) {
 	}
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("active", "active"), workflowStatus("done", "done")}
 	invalid := workflowBody("backlog", statuses, []fieldObject{{"id": startTransition, "from": "backlog", "to": "active", "name": "Invalid", "validator": fieldObject{"kind": "approval"}}})
-	issueRequest(t, owner, 422, "POST", org+"/workflows", invalid, "", "invalid")
-	flow := draftWorkflow(t, owner, org, workflowBody("backlog", statuses, edges))
+	issueRequest(t, owner, 422, "POST", workspace+"/workflows", invalid, "", "invalid")
+	flow := draftWorkflow(t, owner, workspace, workflowBody("backlog", statuses, edges))
 	issueRequest(t, writer, 403, "GET", flow, nil, "", "")
 	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
 	bindWorkflow(t, owner, project, flow, 1)
 
-	issueRequest(t, owner, 409, "PUT", org+"/fields/"+goField, fieldObject{
+	issueRequest(t, owner, 409, "PUT", workspace+"/fields/"+goField, fieldObject{
 		"definition": fieldObject{"name": "Authorized", "kind": "boolean", "active": false},
 	}, `"1"`, "")
 
-	parent, parentPath := createGraphIssue(t, owner, org, project, "Parent", nil)
-	_, childPath := createGraphIssue(t, owner, org, project, "Child", fieldObject{"parentId": parent["id"]})
-	hidden, hiddenPath := createGraphIssue(t, owner, org, private, "Private-blocker-title", nil)
+	parent, parentPath := createGraphIssue(t, owner, workspace, project, "Parent", nil)
+	_, childPath := createGraphIssue(t, owner, workspace, project, "Child", fieldObject{"parentId": parent["id"]})
+	hidden, hiddenPath := createGraphIssue(t, owner, workspace, private, "Private-blocker-title", nil)
 	list, _ := issueRequest(t, writer, 200, "GET", parentPath+"/transitions", nil, "", "")
 	if len(list["items"].([]any)) != 0 {
 		t.Fatal("failed condition exposed a transition")
@@ -141,18 +141,18 @@ func TestWorkflowTransitionRulesAndWarnings(t *testing.T) {
 }
 
 func TestWorkflowPublicationAtomicAndStalePreview(t *testing.T) {
-	d, owner, org, otherOrg, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
-	one := createProjectFixture(t, owner, org, team, "first", "FST", "First")
-	two := createProjectFixture(t, owner, org, team, "second", "SND", "Second")
+	d, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
+	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
+	one := createProjectFixture(t, owner, workspace, team, "first", "FST", "First")
+	two := createProjectFixture(t, owner, workspace, team, "second", "SND", "Second")
 	base := workflowBody("backlog", []fieldObject{workflowStatus("backlog", "backlog")}, []fieldObject{})
-	flow := draftWorkflow(t, owner, org, base)
-	issueRequest(t, owner, 404, "GET", otherOrg+"/workflows/"+leafID(flow), nil, "", "")
+	flow := draftWorkflow(t, owner, workspace, base)
+	issueRequest(t, owner, 404, "GET", otherWorkspace+"/workflows/"+leafID(flow), nil, "", "")
 	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
 	bindWorkflow(t, owner, one, flow, 1)
 	bindWorkflow(t, owner, two, flow, 1)
-	first, firstPath := createGraphIssue(t, owner, org, one, "First", nil)
-	second, secondPath := createGraphIssue(t, owner, org, two, "Second", nil)
+	first, firstPath := createGraphIssue(t, owner, workspace, one, "First", nil)
+	second, secondPath := createGraphIssue(t, owner, workspace, two, "Second", nil)
 	issueRequest(t, owner, 204, "DELETE", secondPath, nil, `"1"`, "trash")
 	issueRequest(t, owner, 200, "POST", flow+"/draft", fieldObject{}, `"2"`, "clone")
 	change := workflowBody("queue", []fieldObject{workflowStatus("queue", "todo")}, []fieldObject{})
@@ -167,7 +167,7 @@ func TestWorkflowPublicationAtomicAndStalePreview(t *testing.T) {
 	issueRequest(t, owner, 200, "PATCH", firstPath, fieldObject{"title": "Changed after preview"}, `"1"`, "")
 	issueRequest(t, owner, 409, "POST", flow+"/publish", fieldObject{"mappings": mappings, "previewToken": preview["previewToken"]}, `"4"`, "publish")
 	preview = workflowPreview(t, owner, flow, `"4"`, mappings)
-	orgRequest(t, owner, 200, "PATCH", two, map[string]string{"name": "Changed binding project"}, orgPrecondition(orgVersion(t, owner, two)))
+	workspaceRequest(t, owner, 200, "PATCH", two, map[string]string{"name": "Changed binding project"}, workspacePrecondition(workspaceVersion(t, owner, two)))
 	issueRequest(t, owner, 409, "POST", flow+"/publish", fieldObject{"mappings": mappings, "previewToken": preview["previewToken"]}, `"4"`, "publish")
 	preview = workflowPreview(t, owner, flow, `"4"`, mappings)
 	// Force a late write error after the version and bindings have been staged.

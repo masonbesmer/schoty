@@ -13,31 +13,31 @@ import (
 )
 
 const attachmentQuotaBytes = `-- name: AttachmentQuotaBytes :one
-SELECT COALESCE(sum(byte_size),0)::bigint FROM issue_attachments WHERE org_id=$1 AND state <> 'deleted'
+SELECT COALESCE(sum(byte_size),0)::bigint FROM issue_attachments WHERE workspace_id=$1 AND state <> 'deleted'
 `
 
-func (q *Queries) AttachmentQuotaBytes(ctx context.Context, orgID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, attachmentQuotaBytes, orgID)
+func (q *Queries) AttachmentQuotaBytes(ctx context.Context, workspaceID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, attachmentQuotaBytes, workspaceID)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
 }
 
 const createIssueComment = `-- name: CreateIssueComment :one
-INSERT INTO issue_comments (org_id,issue_id,parent_id,author_id,body) VALUES ($1,$2,$3,$4,$5) RETURNING org_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at
+INSERT INTO issue_comments (workspace_id,issue_id,parent_id,author_id,body) VALUES ($1,$2,$3,$4,$5) RETURNING workspace_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at
 `
 
 type CreateIssueCommentParams struct {
-	OrgID    uuid.UUID
-	IssueID  uuid.UUID
-	ParentID *uuid.UUID
-	AuthorID uuid.UUID
-	Body     []byte
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	ParentID    *uuid.UUID
+	AuthorID    uuid.UUID
+	Body        []byte
 }
 
 func (q *Queries) CreateIssueComment(ctx context.Context, arg CreateIssueCommentParams) (IssueComment, error) {
 	row := q.db.QueryRow(ctx, createIssueComment,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.IssueID,
 		arg.ParentID,
 		arg.AuthorID,
@@ -45,7 +45,7 @@ func (q *Queries) CreateIssueComment(ctx context.Context, arg CreateIssueComment
 	)
 	var i IssueComment
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.IssueID,
 		&i.ID,
 		&i.ParentID,
@@ -60,36 +60,36 @@ func (q *Queries) CreateIssueComment(ctx context.Context, arg CreateIssueComment
 }
 
 const deleteDocumentMentions = `-- name: DeleteDocumentMentions :exec
-DELETE FROM document_mentions WHERE org_id=$1 AND issue_id=$2 AND comment_id IS NOT DISTINCT FROM $3::uuid
+DELETE FROM document_mentions WHERE workspace_id=$1 AND issue_id=$2 AND comment_id IS NOT DISTINCT FROM $3::uuid
 `
 
 type DeleteDocumentMentionsParams struct {
-	OrgID     uuid.UUID
-	IssueID   uuid.UUID
-	CommentID *uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	CommentID   *uuid.UUID
 }
 
 func (q *Queries) DeleteDocumentMentions(ctx context.Context, arg DeleteDocumentMentionsParams) error {
-	_, err := q.db.Exec(ctx, deleteDocumentMentions, arg.OrgID, arg.IssueID, arg.CommentID)
+	_, err := q.db.Exec(ctx, deleteDocumentMentions, arg.WorkspaceID, arg.IssueID, arg.CommentID)
 	return err
 }
 
 const deleteIssueComment = `-- name: DeleteIssueComment :one
 UPDATE issue_comments SET body=NULL, version=version+1, updated_at=statement_timestamp(), deleted_at=statement_timestamp()
-WHERE org_id=$1 AND issue_id=$2 AND id=$3 RETURNING org_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at
+WHERE workspace_id=$1 AND issue_id=$2 AND id=$3 RETURNING workspace_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at
 `
 
 type DeleteIssueCommentParams struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	ID      uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) DeleteIssueComment(ctx context.Context, arg DeleteIssueCommentParams) (IssueComment, error) {
-	row := q.db.QueryRow(ctx, deleteIssueComment, arg.OrgID, arg.IssueID, arg.ID)
+	row := q.db.QueryRow(ctx, deleteIssueComment, arg.WorkspaceID, arg.IssueID, arg.ID)
 	var i IssueComment
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.IssueID,
 		&i.ID,
 		&i.ParentID,
@@ -104,12 +104,12 @@ func (q *Queries) DeleteIssueComment(ctx context.Context, arg DeleteIssueComment
 }
 
 const deleteIssueReferences = `-- name: DeleteIssueReferences :exec
-DELETE FROM issue_references WHERE org_id=$1 AND source_issue_id=$2 AND source_comment_id IS NOT DISTINCT FROM $3::uuid
+DELETE FROM issue_references WHERE workspace_id=$1 AND source_issue_id=$2 AND source_comment_id IS NOT DISTINCT FROM $3::uuid
 AND target_issue_id <> ALL($4::uuid[])
 `
 
 type DeleteIssueReferencesParams struct {
-	OrgID         uuid.UUID
+	WorkspaceID   uuid.UUID
 	SourceIssueID uuid.UUID
 	CommentID     *uuid.UUID
 	KeepIds       []uuid.UUID
@@ -117,7 +117,7 @@ type DeleteIssueReferencesParams struct {
 
 func (q *Queries) DeleteIssueReferences(ctx context.Context, arg DeleteIssueReferencesParams) error {
 	_, err := q.db.Exec(ctx, deleteIssueReferences,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.SourceIssueID,
 		arg.CommentID,
 		arg.KeepIds,
@@ -126,26 +126,26 @@ func (q *Queries) DeleteIssueReferences(ctx context.Context, arg DeleteIssueRefe
 }
 
 const findCollaborationReceipt = `-- name: FindCollaborationReceipt :one
-SELECT org_id, actor_id, operation, request_key, digest, issue_id, resource_id, version FROM collaboration_receipts WHERE org_id=$1 AND actor_id=$2 AND operation=$3 AND request_key=$4
+SELECT workspace_id, actor_id, operation, request_key, digest, issue_id, resource_id, version FROM collaboration_receipts WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND request_key=$4
 `
 
 type FindCollaborationReceiptParams struct {
-	OrgID      uuid.UUID
-	ActorID    uuid.UUID
-	Operation  string
-	RequestKey string
+	WorkspaceID uuid.UUID
+	ActorID     uuid.UUID
+	Operation   string
+	RequestKey  string
 }
 
 func (q *Queries) FindCollaborationReceipt(ctx context.Context, arg FindCollaborationReceiptParams) (CollaborationReceipt, error) {
 	row := q.db.QueryRow(ctx, findCollaborationReceipt,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ActorID,
 		arg.Operation,
 		arg.RequestKey,
 	)
 	var i CollaborationReceipt
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ActorID,
 		&i.Operation,
 		&i.RequestKey,
@@ -159,13 +159,13 @@ func (q *Queries) FindCollaborationReceipt(ctx context.Context, arg FindCollabor
 
 const getAttachmentDeliveryScope = `-- name: GetAttachmentDeliveryScope :one
 SELECT a.state,i.project_id FROM issue_attachments a
-JOIN issues i ON (i.org_id,i.id)=(a.org_id,a.issue_id)
-WHERE a.org_id=$1 AND a.id=$2 AND i.deleted_at IS NULL
+JOIN issues i ON (i.workspace_id,i.id)=(a.workspace_id,a.issue_id)
+WHERE a.workspace_id=$1 AND a.id=$2 AND i.deleted_at IS NULL
 `
 
 type GetAttachmentDeliveryScopeParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 type GetAttachmentDeliveryScopeRow struct {
@@ -174,7 +174,7 @@ type GetAttachmentDeliveryScopeRow struct {
 }
 
 func (q *Queries) GetAttachmentDeliveryScope(ctx context.Context, arg GetAttachmentDeliveryScopeParams) (GetAttachmentDeliveryScopeRow, error) {
-	row := q.db.QueryRow(ctx, getAttachmentDeliveryScope, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getAttachmentDeliveryScope, arg.WorkspaceID, arg.ID)
 	var i GetAttachmentDeliveryScopeRow
 	err := row.Scan(&i.State, &i.ProjectID)
 	return i, err
@@ -182,13 +182,13 @@ func (q *Queries) GetAttachmentDeliveryScope(ctx context.Context, arg GetAttachm
 
 const getCommentDeliveryScope = `-- name: GetCommentDeliveryScope :one
 SELECT c.deleted_at,i.project_id FROM issue_comments c
-JOIN issues i ON (i.org_id,i.id)=(c.org_id,c.issue_id)
-WHERE c.org_id=$1 AND c.id=$2 AND i.deleted_at IS NULL
+JOIN issues i ON (i.workspace_id,i.id)=(c.workspace_id,c.issue_id)
+WHERE c.workspace_id=$1 AND c.id=$2 AND i.deleted_at IS NULL
 `
 
 type GetCommentDeliveryScopeParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 type GetCommentDeliveryScopeRow struct {
@@ -197,26 +197,26 @@ type GetCommentDeliveryScopeRow struct {
 }
 
 func (q *Queries) GetCommentDeliveryScope(ctx context.Context, arg GetCommentDeliveryScopeParams) (GetCommentDeliveryScopeRow, error) {
-	row := q.db.QueryRow(ctx, getCommentDeliveryScope, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getCommentDeliveryScope, arg.WorkspaceID, arg.ID)
 	var i GetCommentDeliveryScopeRow
 	err := row.Scan(&i.DeletedAt, &i.ProjectID)
 	return i, err
 }
 
 const getIssueAttachment = `-- name: GetIssueAttachment :one
-SELECT org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id FROM issue_attachments WHERE org_id=$1 AND id=$2
+SELECT workspace_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id FROM issue_attachments WHERE workspace_id=$1 AND id=$2
 `
 
 type GetIssueAttachmentParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetIssueAttachment(ctx context.Context, arg GetIssueAttachmentParams) (IssueAttachment, error) {
-	row := q.db.QueryRow(ctx, getIssueAttachment, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getIssueAttachment, arg.WorkspaceID, arg.ID)
 	var i IssueAttachment
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.IssueID,
 		&i.ID,
 		&i.UploaderID,
@@ -234,20 +234,20 @@ func (q *Queries) GetIssueAttachment(ctx context.Context, arg GetIssueAttachment
 }
 
 const getIssueComment = `-- name: GetIssueComment :one
-SELECT org_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at FROM issue_comments WHERE org_id=$1 AND issue_id=$2 AND id=$3
+SELECT workspace_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND id=$3
 `
 
 type GetIssueCommentParams struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	ID      uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetIssueComment(ctx context.Context, arg GetIssueCommentParams) (IssueComment, error) {
-	row := q.db.QueryRow(ctx, getIssueComment, arg.OrgID, arg.IssueID, arg.ID)
+	row := q.db.QueryRow(ctx, getIssueComment, arg.WorkspaceID, arg.IssueID, arg.ID)
 	var i IssueComment
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.IssueID,
 		&i.ID,
 		&i.ParentID,
@@ -262,21 +262,21 @@ func (q *Queries) GetIssueComment(ctx context.Context, arg GetIssueCommentParams
 }
 
 const initiateIssueAttachment = `-- name: InitiateIssueAttachment :one
-INSERT INTO issue_attachments (org_id,issue_id,uploader_id,name,byte_size,sha256) VALUES ($1,$2,$3,$4,$5,$6) RETURNING org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id
+INSERT INTO issue_attachments (workspace_id,issue_id,uploader_id,name,byte_size,sha256) VALUES ($1,$2,$3,$4,$5,$6) RETURNING workspace_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id
 `
 
 type InitiateIssueAttachmentParams struct {
-	OrgID      uuid.UUID
-	IssueID    *uuid.UUID
-	UploaderID uuid.UUID
-	Name       string
-	ByteSize   int64
-	Sha256     string
+	WorkspaceID uuid.UUID
+	IssueID     *uuid.UUID
+	UploaderID  uuid.UUID
+	Name        string
+	ByteSize    int64
+	Sha256      string
 }
 
 func (q *Queries) InitiateIssueAttachment(ctx context.Context, arg InitiateIssueAttachmentParams) (IssueAttachment, error) {
 	row := q.db.QueryRow(ctx, initiateIssueAttachment,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.IssueID,
 		arg.UploaderID,
 		arg.Name,
@@ -285,7 +285,7 @@ func (q *Queries) InitiateIssueAttachment(ctx context.Context, arg InitiateIssue
 	)
 	var i IssueAttachment
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.IssueID,
 		&i.ID,
 		&i.UploaderID,
@@ -303,22 +303,22 @@ func (q *Queries) InitiateIssueAttachment(ctx context.Context, arg InitiateIssue
 }
 
 const initiateViewBackground = `-- name: InitiateViewBackground :one
-INSERT INTO issue_attachments (org_id,view_id,uploader_id,name,byte_size,sha256,media_type) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id
+INSERT INTO issue_attachments (workspace_id,view_id,uploader_id,name,byte_size,sha256,media_type) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING workspace_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id
 `
 
 type InitiateViewBackgroundParams struct {
-	OrgID      uuid.UUID
-	ViewID     *uuid.UUID
-	UploaderID uuid.UUID
-	Name       string
-	ByteSize   int64
-	Sha256     string
-	MediaType  *string
+	WorkspaceID uuid.UUID
+	ViewID      *uuid.UUID
+	UploaderID  uuid.UUID
+	Name        string
+	ByteSize    int64
+	Sha256      string
+	MediaType   *string
 }
 
 func (q *Queries) InitiateViewBackground(ctx context.Context, arg InitiateViewBackgroundParams) (IssueAttachment, error) {
 	row := q.db.QueryRow(ctx, initiateViewBackground,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ViewID,
 		arg.UploaderID,
 		arg.Name,
@@ -328,7 +328,7 @@ func (q *Queries) InitiateViewBackground(ctx context.Context, arg InitiateViewBa
 	)
 	var i IssueAttachment
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.IssueID,
 		&i.ID,
 		&i.UploaderID,
@@ -346,20 +346,20 @@ func (q *Queries) InitiateViewBackground(ctx context.Context, arg InitiateViewBa
 }
 
 const insertDocumentMentions = `-- name: InsertDocumentMentions :exec
-INSERT INTO document_mentions (org_id,issue_id,comment_id,user_id)
+INSERT INTO document_mentions (workspace_id,issue_id,comment_id,user_id)
 SELECT $1,$2,$3::uuid,unnest($4::uuid[])
 `
 
 type InsertDocumentMentionsParams struct {
-	OrgID     uuid.UUID
-	IssueID   uuid.UUID
-	CommentID *uuid.UUID
-	UserIds   []uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	CommentID   *uuid.UUID
+	UserIds     []uuid.UUID
 }
 
 func (q *Queries) InsertDocumentMentions(ctx context.Context, arg InsertDocumentMentionsParams) error {
 	_, err := q.db.Exec(ctx, insertDocumentMentions,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.IssueID,
 		arg.CommentID,
 		arg.UserIds,
@@ -368,20 +368,20 @@ func (q *Queries) InsertDocumentMentions(ctx context.Context, arg InsertDocument
 }
 
 const insertIssueActivity = `-- name: InsertIssueActivity :exec
-INSERT INTO issue_activity (org_id,issue_id,actor_id,kind,version) VALUES ($1,$2,$3,$4,$5)
+INSERT INTO issue_activity (workspace_id,issue_id,actor_id,kind,version) VALUES ($1,$2,$3,$4,$5)
 `
 
 type InsertIssueActivityParams struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	ActorID uuid.UUID
-	Kind    string
-	Version int64
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	ActorID     uuid.UUID
+	Kind        string
+	Version     int64
 }
 
 func (q *Queries) InsertIssueActivity(ctx context.Context, arg InsertIssueActivityParams) error {
 	_, err := q.db.Exec(ctx, insertIssueActivity,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.IssueID,
 		arg.ActorID,
 		arg.Kind,
@@ -391,14 +391,14 @@ func (q *Queries) InsertIssueActivity(ctx context.Context, arg InsertIssueActivi
 }
 
 const insertIssueReferences = `-- name: InsertIssueReferences :exec
-INSERT INTO issue_references (org_id,source_issue_id,source_comment_id,target_issue_id)
+INSERT INTO issue_references (workspace_id,source_issue_id,source_comment_id,target_issue_id)
 SELECT $1,$2,$3::uuid,i.id
-FROM issues i WHERE i.org_id=$1 AND i.id = ANY($4::uuid[])
+FROM issues i WHERE i.workspace_id=$1 AND i.id = ANY($4::uuid[])
 ON CONFLICT DO NOTHING
 `
 
 type InsertIssueReferencesParams struct {
-	OrgID         uuid.UUID
+	WorkspaceID   uuid.UUID
 	SourceIssueID uuid.UUID
 	CommentID     *uuid.UUID
 	TargetIds     []uuid.UUID
@@ -406,7 +406,7 @@ type InsertIssueReferencesParams struct {
 
 func (q *Queries) InsertIssueReferences(ctx context.Context, arg InsertIssueReferencesParams) error {
 	_, err := q.db.Exec(ctx, insertIssueReferences,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.SourceIssueID,
 		arg.CommentID,
 		arg.TargetIds,
@@ -415,19 +415,19 @@ func (q *Queries) InsertIssueReferences(ctx context.Context, arg InsertIssueRefe
 }
 
 const listIssueActivity = `-- name: ListIssueActivity :many
-SELECT org_id, issue_id, id, actor_id, kind, version, occurred_at FROM issue_activity WHERE org_id=$1 AND issue_id=$2 AND id > $3 ORDER BY id LIMIT $4
+SELECT workspace_id, issue_id, id, actor_id, kind, version, occurred_at FROM issue_activity WHERE workspace_id=$1 AND issue_id=$2 AND id > $3 ORDER BY id LIMIT $4
 `
 
 type ListIssueActivityParams struct {
-	OrgID    uuid.UUID
-	IssueID  uuid.UUID
-	AfterID  uuid.UUID
-	PageSize int32
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
 }
 
 func (q *Queries) ListIssueActivity(ctx context.Context, arg ListIssueActivityParams) ([]IssueActivity, error) {
 	rows, err := q.db.Query(ctx, listIssueActivity,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.IssueID,
 		arg.AfterID,
 		arg.PageSize,
@@ -440,7 +440,7 @@ func (q *Queries) ListIssueActivity(ctx context.Context, arg ListIssueActivityPa
 	for rows.Next() {
 		var i IssueActivity
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.IssueID,
 			&i.ID,
 			&i.ActorID,
@@ -459,20 +459,20 @@ func (q *Queries) ListIssueActivity(ctx context.Context, arg ListIssueActivityPa
 }
 
 const listIssueAttachments = `-- name: ListIssueAttachments :many
-SELECT org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id FROM issue_attachments WHERE org_id=$1 AND issue_id=$2 AND state='ready' AND id > $3
+SELECT workspace_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id FROM issue_attachments WHERE workspace_id=$1 AND issue_id=$2 AND state='ready' AND id > $3
 ORDER BY id LIMIT $4
 `
 
 type ListIssueAttachmentsParams struct {
-	OrgID    uuid.UUID
-	IssueID  *uuid.UUID
-	AfterID  uuid.UUID
-	PageSize int32
+	WorkspaceID uuid.UUID
+	IssueID     *uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
 }
 
 func (q *Queries) ListIssueAttachments(ctx context.Context, arg ListIssueAttachmentsParams) ([]IssueAttachment, error) {
 	rows, err := q.db.Query(ctx, listIssueAttachments,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.IssueID,
 		arg.AfterID,
 		arg.PageSize,
@@ -485,7 +485,7 @@ func (q *Queries) ListIssueAttachments(ctx context.Context, arg ListIssueAttachm
 	for rows.Next() {
 		var i IssueAttachment
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.IssueID,
 			&i.ID,
 			&i.UploaderID,
@@ -511,14 +511,14 @@ func (q *Queries) ListIssueAttachments(ctx context.Context, arg ListIssueAttachm
 
 const listIssueBacklinks = `-- name: ListIssueBacklinks :many
 SELECT r.id, r.source_comment_id, i.id AS issue_id, i.project_id, i.number, i.title, i.status, i.type_key
-FROM issue_references r JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.source_issue_id)
-WHERE r.org_id=$1 AND r.target_issue_id=$2 AND i.deleted_at IS NULL AND i.project_id = ANY($3::uuid[])
+FROM issue_references r JOIN issues i ON (i.workspace_id, i.id) = (r.workspace_id, r.source_issue_id)
+WHERE r.workspace_id=$1 AND r.target_issue_id=$2 AND i.deleted_at IS NULL AND i.project_id = ANY($3::uuid[])
 AND ($4::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR r.id < $4::uuid)
 ORDER BY r.id DESC LIMIT $5
 `
 
 type ListIssueBacklinksParams struct {
-	OrgID              uuid.UUID
+	WorkspaceID        uuid.UUID
 	TargetIssueID      uuid.UUID
 	ReadableProjectIds []uuid.UUID
 	BeforeID           uuid.UUID
@@ -538,7 +538,7 @@ type ListIssueBacklinksRow struct {
 
 func (q *Queries) ListIssueBacklinks(ctx context.Context, arg ListIssueBacklinksParams) ([]ListIssueBacklinksRow, error) {
 	rows, err := q.db.Query(ctx, listIssueBacklinks,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.TargetIssueID,
 		arg.ReadableProjectIds,
 		arg.BeforeID,
@@ -572,21 +572,21 @@ func (q *Queries) ListIssueBacklinks(ctx context.Context, arg ListIssueBacklinks
 }
 
 const listIssueComments = `-- name: ListIssueComments :many
-SELECT org_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at FROM issue_comments WHERE org_id=$1 AND issue_id=$2 AND id > $3
+SELECT workspace_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND id > $3
 AND parent_id IS NOT DISTINCT FROM $4::uuid ORDER BY id LIMIT $5
 `
 
 type ListIssueCommentsParams struct {
-	OrgID    uuid.UUID
-	IssueID  uuid.UUID
-	AfterID  uuid.UUID
-	ParentID *uuid.UUID
-	PageSize int32
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	AfterID     uuid.UUID
+	ParentID    *uuid.UUID
+	PageSize    int32
 }
 
 func (q *Queries) ListIssueComments(ctx context.Context, arg ListIssueCommentsParams) ([]IssueComment, error) {
 	rows, err := q.db.Query(ctx, listIssueComments,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.IssueID,
 		arg.AfterID,
 		arg.ParentID,
@@ -600,7 +600,7 @@ func (q *Queries) ListIssueComments(ctx context.Context, arg ListIssueCommentsPa
 	for rows.Next() {
 		var i IssueComment
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.IssueID,
 			&i.ID,
 			&i.ParentID,
@@ -622,18 +622,18 @@ func (q *Queries) ListIssueComments(ctx context.Context, arg ListIssueCommentsPa
 }
 
 const listRecentIssueComments = `-- name: ListRecentIssueComments :many
-SELECT org_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at FROM issue_comments WHERE org_id=$1 AND issue_id=$2 AND parent_id IS NULL AND deleted_at IS NULL
+SELECT workspace_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND parent_id IS NULL AND deleted_at IS NULL
 ORDER BY id DESC LIMIT $3
 `
 
 type ListRecentIssueCommentsParams struct {
-	OrgID    uuid.UUID
-	IssueID  uuid.UUID
-	PageSize int32
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	PageSize    int32
 }
 
 func (q *Queries) ListRecentIssueComments(ctx context.Context, arg ListRecentIssueCommentsParams) ([]IssueComment, error) {
-	rows, err := q.db.Query(ctx, listRecentIssueComments, arg.OrgID, arg.IssueID, arg.PageSize)
+	rows, err := q.db.Query(ctx, listRecentIssueComments, arg.WorkspaceID, arg.IssueID, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -642,7 +642,7 @@ func (q *Queries) ListRecentIssueComments(ctx context.Context, arg ListRecentIss
 	for rows.Next() {
 		var i IssueComment
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.IssueID,
 			&i.ID,
 			&i.ParentID,
@@ -665,16 +665,16 @@ func (q *Queries) ListRecentIssueComments(ctx context.Context, arg ListRecentIss
 
 const releaseViewBackgrounds = `-- name: ReleaseViewBackgrounds :many
 UPDATE issue_attachments SET state='deleting', version=version+1
-WHERE org_id=$1 AND view_id=$2 AND state='ready' RETURNING id
+WHERE workspace_id=$1 AND view_id=$2 AND state='ready' RETURNING id
 `
 
 type ReleaseViewBackgroundsParams struct {
-	OrgID  uuid.UUID
-	ViewID *uuid.UUID
+	WorkspaceID uuid.UUID
+	ViewID      *uuid.UUID
 }
 
 func (q *Queries) ReleaseViewBackgrounds(ctx context.Context, arg ReleaseViewBackgroundsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, releaseViewBackgrounds, arg.OrgID, arg.ViewID)
+	rows, err := q.db.Query(ctx, releaseViewBackgrounds, arg.WorkspaceID, arg.ViewID)
 	if err != nil {
 		return nil, err
 	}
@@ -694,24 +694,24 @@ func (q *Queries) ReleaseViewBackgrounds(ctx context.Context, arg ReleaseViewBac
 }
 
 const saveCollaborationReceipt = `-- name: SaveCollaborationReceipt :exec
-INSERT INTO collaboration_receipts (org_id,actor_id,operation,request_key,digest,issue_id,resource_id,version)
+INSERT INTO collaboration_receipts (workspace_id,actor_id,operation,request_key,digest,issue_id,resource_id,version)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
 `
 
 type SaveCollaborationReceiptParams struct {
-	OrgID      uuid.UUID
-	ActorID    uuid.UUID
-	Operation  string
-	RequestKey string
-	Digest     []byte
-	IssueID    uuid.UUID
-	ResourceID uuid.UUID
-	Version    int64
+	WorkspaceID uuid.UUID
+	ActorID     uuid.UUID
+	Operation   string
+	RequestKey  string
+	Digest      []byte
+	IssueID     uuid.UUID
+	ResourceID  uuid.UUID
+	Version     int64
 }
 
 func (q *Queries) SaveCollaborationReceipt(ctx context.Context, arg SaveCollaborationReceiptParams) error {
 	_, err := q.db.Exec(ctx, saveCollaborationReceipt,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ActorID,
 		arg.Operation,
 		arg.RequestKey,
@@ -724,21 +724,21 @@ func (q *Queries) SaveCollaborationReceipt(ctx context.Context, arg SaveCollabor
 }
 
 const saveCommentRevision = `-- name: SaveCommentRevision :exec
-INSERT INTO comment_revisions (org_id,issue_id,comment_id,version,body,edited_by) VALUES ($1,$2,$3,$4,$5,$6)
+INSERT INTO comment_revisions (workspace_id,issue_id,comment_id,version,body,edited_by) VALUES ($1,$2,$3,$4,$5,$6)
 `
 
 type SaveCommentRevisionParams struct {
-	OrgID     uuid.UUID
-	IssueID   uuid.UUID
-	CommentID uuid.UUID
-	Version   int64
-	Body      []byte
-	EditedBy  uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	CommentID   uuid.UUID
+	Version     int64
+	Body        []byte
+	EditedBy    uuid.UUID
 }
 
 func (q *Queries) SaveCommentRevision(ctx context.Context, arg SaveCommentRevisionParams) error {
 	_, err := q.db.Exec(ctx, saveCommentRevision,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.IssueID,
 		arg.CommentID,
 		arg.Version,
@@ -750,20 +750,20 @@ func (q *Queries) SaveCommentRevision(ctx context.Context, arg SaveCommentRevisi
 
 const setIssueAttachmentState = `-- name: SetIssueAttachmentState :one
 UPDATE issue_attachments SET state=$3, expires_at=NULL, version=version+1
-WHERE org_id=$1 AND id=$2 RETURNING org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id
+WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id
 `
 
 type SetIssueAttachmentStateParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
-	State string
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	State       string
 }
 
 func (q *Queries) SetIssueAttachmentState(ctx context.Context, arg SetIssueAttachmentStateParams) (IssueAttachment, error) {
-	row := q.db.QueryRow(ctx, setIssueAttachmentState, arg.OrgID, arg.ID, arg.State)
+	row := q.db.QueryRow(ctx, setIssueAttachmentState, arg.WorkspaceID, arg.ID, arg.State)
 	var i IssueAttachment
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.IssueID,
 		&i.ID,
 		&i.UploaderID,
@@ -782,20 +782,20 @@ func (q *Queries) SetIssueAttachmentState(ctx context.Context, arg SetIssueAttac
 
 const stageIssueAttachment = `-- name: StageIssueAttachment :one
 UPDATE issue_attachments SET state='staged', media_type=$3, version=version+1
-WHERE org_id=$1 AND id=$2 RETURNING org_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id
+WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, issue_id, id, uploader_id, name, byte_size, sha256, media_type, state, version, created_at, expires_at, view_id
 `
 
 type StageIssueAttachmentParams struct {
-	OrgID     uuid.UUID
-	ID        uuid.UUID
-	MediaType *string
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	MediaType   *string
 }
 
 func (q *Queries) StageIssueAttachment(ctx context.Context, arg StageIssueAttachmentParams) (IssueAttachment, error) {
-	row := q.db.QueryRow(ctx, stageIssueAttachment, arg.OrgID, arg.ID, arg.MediaType)
+	row := q.db.QueryRow(ctx, stageIssueAttachment, arg.WorkspaceID, arg.ID, arg.MediaType)
 	var i IssueAttachment
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.IssueID,
 		&i.ID,
 		&i.UploaderID,
@@ -814,26 +814,26 @@ func (q *Queries) StageIssueAttachment(ctx context.Context, arg StageIssueAttach
 
 const updateIssueComment = `-- name: UpdateIssueComment :one
 UPDATE issue_comments SET body=$4, version=version+1, updated_at=statement_timestamp()
-WHERE org_id=$1 AND issue_id=$2 AND id=$3 RETURNING org_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at
+WHERE workspace_id=$1 AND issue_id=$2 AND id=$3 RETURNING workspace_id, issue_id, id, parent_id, author_id, body, version, created_at, updated_at, deleted_at
 `
 
 type UpdateIssueCommentParams struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	ID      uuid.UUID
-	Body    []byte
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	ID          uuid.UUID
+	Body        []byte
 }
 
 func (q *Queries) UpdateIssueComment(ctx context.Context, arg UpdateIssueCommentParams) (IssueComment, error) {
 	row := q.db.QueryRow(ctx, updateIssueComment,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.IssueID,
 		arg.ID,
 		arg.Body,
 	)
 	var i IssueComment
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.IssueID,
 		&i.ID,
 		&i.ParentID,

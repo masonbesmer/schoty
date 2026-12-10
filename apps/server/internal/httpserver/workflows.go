@@ -37,7 +37,7 @@ func (h *handlers) ListWorkflows(ctx context.Context, req api.ListWorkflowsReque
 	if problem != nil {
 		return api.ListWorkflowsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	result, err := h.tenancy.ListWorkflows(ctx, p.UserID, req.Org, req.Params.Cursor, pageLimit(req.Params.Limit))
+	result, err := h.tenancy.ListWorkflows(ctx, p.UserID, req.Workspace, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.ListWorkflowsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -51,7 +51,7 @@ func (h *handlers) CreateWorkflow(ctx context.Context, req api.CreateWorkflowReq
 	if problem != nil {
 		return api.CreateWorkflowdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	result, err := h.tenancy.CreateWorkflow(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Params.IdempotencyKey, *req.Body)
+	result, err := h.tenancy.CreateWorkflow(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), req.Params.IdempotencyKey, *req.Body)
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.CreateWorkflowdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -65,7 +65,7 @@ func (h *handlers) GetWorkflow(ctx context.Context, req api.GetWorkflowRequestOb
 	if problem != nil {
 		return api.GetWorkflowdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	result, err := h.tenancy.GetWorkflow(ctx, p.UserID, req.Org, req.Workflow)
+	result, err := h.tenancy.GetWorkflow(ctx, p.UserID, req.Workspace, req.Workflow)
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.GetWorkflowdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -79,7 +79,7 @@ func (h *handlers) CloneWorkflowDraft(ctx context.Context, req api.CloneWorkflow
 	if problem != nil {
 		return api.CloneWorkflowDraftdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	result, err := h.tenancy.CloneWorkflowDraft(ctx, p.UserID, req.Org, req.Workflow, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, *req.Body)
+	result, err := h.tenancy.CloneWorkflowDraft(ctx, p.UserID, req.Workspace, req.Workflow, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, *req.Body)
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.CloneWorkflowDraftdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -93,7 +93,7 @@ func (h *handlers) UpdateWorkflowDraft(ctx context.Context, req api.UpdateWorkfl
 	if problem != nil {
 		return api.UpdateWorkflowDraftdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	result, err := h.tenancy.UpdateWorkflowDraft(ctx, p.UserID, req.Org, req.Workflow, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
+	result, err := h.tenancy.UpdateWorkflowDraft(ctx, p.UserID, req.Workspace, req.Workflow, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.UpdateWorkflowDraftdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -107,7 +107,7 @@ func (h *handlers) PreviewWorkflowPublication(ctx context.Context, req api.Previ
 	if problem != nil {
 		return api.PreviewWorkflowPublicationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	result, err := h.tenancy.PreviewWorkflowPublication(ctx, p.UserID, req.Org, req.Workflow, req.Params.IfMatch, *req.Body)
+	result, err := h.tenancy.PreviewWorkflowPublication(ctx, p.UserID, req.Workspace, req.Workflow, req.Params.IfMatch, *req.Body)
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.PreviewWorkflowPublicationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -121,7 +121,7 @@ func (h *handlers) PublishWorkflow(ctx context.Context, req api.PublishWorkflowR
 	if problem != nil {
 		return api.PublishWorkflowdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	result, err := h.tenancy.PublishWorkflow(ctx, p.UserID, req.Org, req.Workflow, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, *req.Body)
+	result, err := h.tenancy.PublishWorkflow(ctx, p.UserID, req.Workspace, req.Workflow, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, *req.Body)
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.PublishWorkflowdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -139,7 +139,7 @@ func (h *handlers) ListWorkflowVersions(ctx context.Context, req api.ListWorkflo
 	if req.Params.AfterVersion != nil {
 		after = *req.Params.AfterVersion
 	}
-	result, err := h.tenancy.ListWorkflowVersions(ctx, p.UserID, req.Org, req.Workflow, after, pageLimit(req.Params.Limit))
+	result, err := h.tenancy.ListWorkflowVersions(ctx, p.UserID, req.Workspace, req.Workflow, after, pageLimit(req.Params.Limit))
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.ListWorkflowVersionsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -153,7 +153,7 @@ func (h *handlers) BindProjectWorkflow(ctx context.Context, req api.BindProjectW
 	if problem != nil {
 		return api.BindProjectWorkflowdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	result, version, err := h.tenancy.BindProjectWorkflow(ctx, p.UserID, req.Org, req.Project, tenancyMeta(ctx), req.TypeId, req.Params.IfMatch, *req.Body)
+	result, version, err := h.tenancy.BindProjectWorkflow(ctx, p.UserID, req.Workspace, req.Project, tenancyMeta(ctx), req.TypeId, req.Params.IfMatch, *req.Body)
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.BindProjectWorkflowdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -167,7 +167,7 @@ func (h *handlers) ListIssueTransitions(ctx context.Context, req api.ListIssueTr
 	if problem != nil {
 		return api.ListIssueTransitionsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	result, version, err := h.tenancy.ListIssueTransitions(ctx, p.UserID, req.Org, req.Issue)
+	result, version, err := h.tenancy.ListIssueTransitions(ctx, p.UserID, req.Workspace, req.Issue)
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.ListIssueTransitionsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -181,7 +181,7 @@ func (h *handlers) TransitionIssue(ctx context.Context, req api.TransitionIssueR
 	if problem != nil {
 		return api.TransitionIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.TransitionIssue(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, *req.Body)
+	row, err := h.tenancy.TransitionIssue(ctx, p.UserID, req.Workspace, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, *req.Body)
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.TransitionIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -209,7 +209,7 @@ func (h *handlers) ListIssueApprovals(ctx context.Context, req api.ListIssueAppr
 	if problem != nil {
 		return api.ListIssueApprovalsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	result, err := h.tenancy.ListIssueApprovals(ctx, p.UserID, req.Org, req.Issue)
+	result, err := h.tenancy.ListIssueApprovals(ctx, p.UserID, req.Workspace, req.Issue)
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.ListIssueApprovalsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -223,7 +223,7 @@ func (h *handlers) ApproveIssue(ctx context.Context, req api.ApproveIssueRequest
 	if problem != nil {
 		return api.ApproveIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	result, version, err := h.tenancy.SetIssueApproval(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, true)
+	result, version, err := h.tenancy.SetIssueApproval(ctx, p.UserID, req.Workspace, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, true)
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.ApproveIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -237,7 +237,7 @@ func (h *handlers) WithdrawIssueApproval(ctx context.Context, req api.WithdrawIs
 	if problem != nil {
 		return api.WithdrawIssueApprovaldefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	result, version, err := h.tenancy.SetIssueApproval(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, false)
+	result, version, err := h.tenancy.SetIssueApproval(ctx, p.UserID, req.Workspace, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, false)
 	if status, problem := h.workflowProblem(ctx, err); status != 0 {
 		return api.WithdrawIssueApprovaldefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {

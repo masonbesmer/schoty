@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
-import { isOrgAdmin, useKey, useScope } from "../issues.ts";
+import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 
@@ -35,19 +35,19 @@ export function money(minor: number, currency: string) {
   }
 }
 
-/** Organization settings › AI providers (ADR 0045). Keys are write-only. */
+/** Workspace settings › AI providers (ADR 0045). Keys are write-only. */
 export function AIProviders() {
-  const { org, role } = useScope();
+  const { workspace, role } = useScope();
   const key = useKey()("admin", "model-providers");
   const client = useQueryClient();
   const action = useAdminAction();
   const [editing, setEditing] = useState<Provider | "new">();
   const list = useQuery({
     queryKey: key,
-    enabled: isOrgAdmin(role),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/model-providers", { params: { path: { org } }, signal })).items,
+    enabled: isWorkspaceAdmin(role),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/model-providers", { params: { path: { workspace } }, signal })).items,
   });
-  if (!isOrgAdmin(role)) return <Forbidden />;
+  if (!isWorkspaceAdmin(role)) return <Forbidden />;
   const refresh = () => client.invalidateQueries({ queryKey: ["schoty"] });
 
   return <section className="panel" aria-labelledby="ai-providers-title">
@@ -71,7 +71,7 @@ export function AIProviders() {
           <button className="quiet danger" disabled={action.busy} onClick={() => {
             ask({ title: `Delete the provider ${p.name}?`, detail: "Its key is deleted; usage records stay.", action: "Delete" }, () => {
               action.run(async () => {
-                check(await api.DELETE("/orgs/{org}/model-providers/{provider}", { params: { path: { org, provider: p.id }, header: { "If-Match": versionTag(p.version) } } }));
+                check(await api.DELETE("/workspaces/{workspace}/model-providers/{provider}", { params: { path: { workspace, provider: p.id }, header: { "If-Match": versionTag(p.version) } } }));
                 if (editing !== "new" && editing?.id === p.id) setEditing(undefined);
                 await refresh();
               });
@@ -88,10 +88,10 @@ export function AIProviders() {
         onSubmit={(body) => {
           action.run(async () => {
             if (editing === "new") {
-              data(await api.POST("/orgs/{org}/model-providers", { params: { path: { org } }, body: body as components["schemas"]["ModelProviderInput"] }));
+              data(await api.POST("/workspaces/{workspace}/model-providers", { params: { path: { workspace } }, body: body as components["schemas"]["ModelProviderInput"] }));
             } else {
-              data(await api.PATCH("/orgs/{org}/model-providers/{provider}", {
-                params: { path: { org, provider: editing.id }, header: { "If-Match": versionTag(editing.version) } }, body,
+              data(await api.PATCH("/workspaces/{workspace}/model-providers/{provider}", {
+                params: { path: { workspace, provider: editing.id }, header: { "If-Match": versionTag(editing.version) } }, body,
               }));
             }
             setEditing(undefined);
@@ -165,25 +165,25 @@ function ProviderForm({ provider, busy, onSubmit, onCancel }: {
   </form>;
 }
 
-const scopeLabel = { org: "Organization", project: "Project", user: "Member", agent: "Agent" } as const;
+const scopeLabel = { workspace: "Workspace", project: "Project", user: "Member", agent: "Agent" } as const;
 
-/** Organization settings › Budgets: limits with current spend (ADR 0045). */
+/** Workspace settings › Budgets: limits with current spend (ADR 0045). */
 export function Budgets() {
-  const { org, role, projects } = useScope();
+  const { workspace, role, projects } = useScope();
   const makeKey = useKey();
   const key = makeKey("admin", "budgets");
   const client = useQueryClient();
   const action = useAdminAction();
-  const [scope, setScope] = useState<Budget["scope"]>("org");
+  const [scope, setScope] = useState<Budget["scope"]>("workspace");
   const [editing, setEditing] = useState<string>();
-  const admin = isOrgAdmin(role);
+  const admin = isWorkspaceAdmin(role);
   const list = useQuery({
     queryKey: key, enabled: admin,
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/budgets", { params: { path: { org } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/budgets", { params: { path: { workspace } }, signal })).items,
   });
   const members = useQuery({
     queryKey: makeKey("admin", "members"), enabled: admin,
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/members", { params: { path: { org }, query: cursor ? { cursor } : {} }, signal }))),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/members", { params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal }))),
   });
   if (!admin) return <Forbidden />;
   const refresh = () => client.invalidateQueries({ queryKey: key });
@@ -221,7 +221,7 @@ export function Budgets() {
               event.preventDefault();
               const body = limits(new FormData(event.currentTarget));
               action.run(async () => {
-                data(await api.PUT("/orgs/{org}/budgets/{budget}", { params: { path: { org, budget: b.id }, header: { "If-Match": versionTag(b.version) } }, body }));
+                data(await api.PUT("/workspaces/{workspace}/budgets/{budget}", { params: { path: { workspace, budget: b.id }, header: { "If-Match": versionTag(b.version) } }, body }));
                 setEditing(undefined);
                 await refresh();
               });
@@ -237,7 +237,7 @@ export function Budgets() {
             <button className="quiet danger" disabled={action.busy} onClick={() => {
               ask({ title: `Delete the ${name} budget?`, action: "Delete" }, () => {
                 action.run(async () => {
-                  check(await api.DELETE("/orgs/{org}/budgets/{budget}", { params: { path: { org, budget: b.id }, header: { "If-Match": versionTag(b.version) } } }));
+                  check(await api.DELETE("/workspaces/{workspace}/budgets/{budget}", { params: { path: { workspace, budget: b.id }, header: { "If-Match": versionTag(b.version) } } }));
                   await refresh();
                 });
               });
@@ -252,11 +252,11 @@ export function Budgets() {
       const f = new FormData(event.currentTarget);
       const form = event.currentTarget;
       const scopeId = val(f, "scopeId");
-      const body = { ...limits(f), scope, period: val(f, "period") as "monthly" | "total", ...(scope !== "org" && scopeId && { scopeId }) };
+      const body = { ...limits(f), scope, period: val(f, "period") as "monthly" | "total", ...(scope !== "workspace" && scopeId && { scopeId }) };
       action.run(async () => {
-        data(await api.POST("/orgs/{org}/budgets", { params: { path: { org } }, body }));
+        data(await api.POST("/workspaces/{workspace}/budgets", { params: { path: { workspace } }, body }));
         form.reset();
-        setScope("org");
+        setScope("workspace");
         await refresh();
       });
     }}>
@@ -268,7 +268,7 @@ export function Budgets() {
               {Object.entries(scopeLabel).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
           </label>
-          {scope !== "org" && <label className="field"><span>{scopeLabel[scope]}</span>
+          {scope !== "workspace" && <label className="field"><span>{scopeLabel[scope]}</span>
             <select name="scopeId" required>{options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
           </label>}
           <label className="field"><span>Period</span>

@@ -14,7 +14,7 @@ enum EventStreamEnd: Error, Equatable {
     case closed(code: Int)
 }
 
-/// The ADR 0023 event stream for one organization in one account session. It
+/// The ADR 0023 event stream for one workspace in one account session. It
 /// subscribes, resumes from its last cursor after a disconnect, and reports what to
 /// refetch. Events carry no issue content, so screens always refetch canonical state;
 /// duplicates and stale versions are ignored.
@@ -51,15 +51,15 @@ final class EventStream {
     @ObservationIgnored var onRefetch: () -> Void = {}
     /// The readable project set or role changed: drop cached content and refetch.
     @ObservationIgnored var onAccessChanged: () -> Void = {}
-    /// The organization or the session is gone: clear all content.
+    /// The workspace or the session is gone: clear all content.
     @ObservationIgnored var onRevoked: () -> Void = {}
-    /// The organization requires two factors this account lacks (ADR 0057). The stream stops;
-    /// the organization is opened again, with a new stream, once the account complies.
+    /// The workspace requires two factors this account lacks (ADR 0057). The stream stops;
+    /// the workspace is opened again, with a new stream, once the account complies.
     @ObservationIgnored var onTwoFactorRequired: () -> Void = {}
     /// The account's credentials can no longer be refreshed.
     @ObservationIgnored var onSignInRequired: () -> Void = {}
 
-    private let org: String
+    private let workspace: String
     private let connect: Connect
     private let sleep: @Sendable (Duration) async throws -> Void
     private let jitter: @Sendable () -> Double
@@ -72,10 +72,10 @@ final class EventStream {
     private var presenceEvery = Duration.seconds(20)
     private var presenceTask: Task<Void, Never>?
 
-    init(org: String, connect: @escaping Connect,
+    init(workspace: String, connect: @escaping Connect,
          sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
          jitter: @escaping @Sendable () -> Double = { Double.random(in: 0...1) }) {
-        self.org = org
+        self.workspace = workspace
         self.connect = connect
         self.sleep = sleep
         self.jitter = jitter
@@ -137,7 +137,7 @@ final class EventStream {
         switch m.type {
         case "hello":
             if let ttl = m.presenceTtlMs { presenceEvery = .milliseconds(max(1_000, ttl / 3)) }
-            try await socket.send(Self.json(Subscribe(org: org, cursor: cursor)))
+            try await socket.send(Self.json(Subscribe(workspace: workspace, cursor: cursor)))
         case "subscribed":
             attempts = 0
             cursor = m.cursor
@@ -225,7 +225,7 @@ final class EventStream {
 
 private struct Subscribe: Encodable {
     var type = "subscribe"
-    let org: String
+    let workspace: String
     let cursor: String?
 }
 

@@ -12,16 +12,16 @@ import (
 )
 
 const getAgentRunDeliveryScope = `-- name: GetAgentRunDeliveryScope :one
-SELECT project_id FROM agent_runs WHERE org_id = $1 AND id = $2
+SELECT project_id FROM agent_runs WHERE workspace_id = $1 AND id = $2
 `
 
 type GetAgentRunDeliveryScopeParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetAgentRunDeliveryScope(ctx context.Context, arg GetAgentRunDeliveryScopeParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getAgentRunDeliveryScope, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getAgentRunDeliveryScope, arg.WorkspaceID, arg.ID)
 	var project_id uuid.UUID
 	err := row.Scan(&project_id)
 	return project_id, err
@@ -29,13 +29,13 @@ func (q *Queries) GetAgentRunDeliveryScope(ctx context.Context, arg GetAgentRunD
 
 const getNotificationDeliveryScope = `-- name: GetNotificationDeliveryScope :one
 SELECT n.recipient_id, i.project_id, (i.deleted_at IS NOT NULL)::boolean AS trashed FROM notifications n
-JOIN issues i ON (i.org_id, i.id) = (n.org_id, n.issue_id)
-WHERE n.org_id = $1 AND n.id = $2 AND n.in_app
+JOIN issues i ON (i.workspace_id, i.id) = (n.workspace_id, n.issue_id)
+WHERE n.workspace_id = $1 AND n.id = $2 AND n.in_app
 `
 
 type GetNotificationDeliveryScopeParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 type GetNotificationDeliveryScopeRow struct {
@@ -45,7 +45,7 @@ type GetNotificationDeliveryScopeRow struct {
 }
 
 func (q *Queries) GetNotificationDeliveryScope(ctx context.Context, arg GetNotificationDeliveryScopeParams) (GetNotificationDeliveryScopeRow, error) {
-	row := q.db.QueryRow(ctx, getNotificationDeliveryScope, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getNotificationDeliveryScope, arg.WorkspaceID, arg.ID)
 	var i GetNotificationDeliveryScopeRow
 	err := row.Scan(&i.RecipientID, &i.ProjectID, &i.Trashed)
 	return i, err

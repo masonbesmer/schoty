@@ -36,7 +36,7 @@ type Config struct {
 	DB                                       DB
 	AttachmentRoot                           string
 	AttachmentMaxBytes, AttachmentQuotaBytes int64
-	ImportMaxBytes                           int64 // largest organization archive accepted for import
+	ImportMaxBytes                           int64 // largest workspace archive accepted for import
 
 	Backup Backup
 
@@ -64,8 +64,8 @@ type Config struct {
 	MetricsToken               string // bearer token for /metrics; empty disables the endpoint
 	// PublicBoards allows anonymous public boards (SCHOTY_PUBLIC_BOARDS, default false; V6-1, ADR 0052).
 	PublicBoards bool
-	// SeedStarter makes first-time setup also create the Workspace org, General team and Starter project
-	// (SCHOTY_SEED_STARTER, default false: a new instance starts with no organizations or projects).
+	// SeedStarter makes first-time setup also create the Workspace workspace, General team and Starter project
+	// (SCHOTY_SEED_STARTER, default false: a new instance starts with no workspaces or projects).
 	SeedStarter bool
 }
 

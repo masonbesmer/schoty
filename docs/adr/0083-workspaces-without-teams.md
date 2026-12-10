@@ -23,6 +23,7 @@ The rename covers the code and the contract as well as the product.
   - The contract moves to `/api/v2`, and every path goes from `/orgs/{org}/...` to `/workspaces/{workspace}/...`.
   - Each schema, field, parameter, operation ID, problem code and enum value that names an organization is renamed. Examples: `Organization` → `Workspace`, `orgId` → `workspaceId`, `listOrganizations` → `listWorkspaces`, `/admin/orgs` → `/admin/workspaces`.
   - Every request under `/api/v1` answers `410 Gone` with problem code `api_version_removed` and the detail "This server runs Schoty 2. Update the app or client.", so old clients fail with a clear message instead of 404s.
+  - Two `/api/v1` paths keep working: the Git connection and automation webhooks (`/api/v1/orgs/{workspace}/git/connections/{connection}/webhook` and `/api/v1/orgs/{workspace}/automations/{rule}/webhook`). Git providers and other senders store these URLs outside Schoty, so a 410 would make their deliveries fail silently. Settings show only the `/api/v2` URLs.
 - **Events and audit.**
   - Realtime, webhook, outbox and audit types go from `organization.*` to `workspace.*`, and the resource type from `organization` to `workspace`.
   - The migration rewrites stored audit rows to match, so filters work across the upgrade.
@@ -35,11 +36,11 @@ The rename covers the code and the contract as well as the product.
   Renaming a table or column does not rewrite it. Each one takes a short exclusive lock.
 - **Code and SDKs.**
   - Go packages, types and functions change: for example `db.ScopeOrg` → `db.ScopeWorkspace`, `access.Organization` → `access.Workspace`, `tenancy.CreateOrganization` → `CreateWorkspace`.
-  - So do sqlc queries, web routes (`/w/{workspace}/...`), the iOS models and views, and the generated Go, TypeScript and Swift clients.
+  - So do sqlc queries, the web app's `?workspace=` URL parameter (links with `?org=` still open), the iOS models and views, and the generated Go, TypeScript and Swift clients.
   - The CLI's `--org` flags become `--workspace`.
 - **Plugins.**
   - Manifest `apiVersion` 2 is required. Link templates use `{workspace}` instead of `{org}`, and webhook payloads carry `workspaceId`.
-  - Installed plugins with `apiVersion` 1 are disabled by the upgrade, with their tokens and secrets kept. A workspace admin enables a plugin again after reviewing its updated manifest.
+  - The upgrade disables installed plugins with `apiVersion` 1, along with their service identities. Enabling one again is refused with 409 `plugin_outdated`. A workspace admin uninstalls it and installs the plugin's `apiVersion` 2 manifest, which issues a new token and secret.
 - **Archives and backups.**
   - Workspace archives use the new names. They already import only at the same schema version (ADR 0038).
   - Instance backups from 1.x restore into 2.0 by applying the migrations, as today.

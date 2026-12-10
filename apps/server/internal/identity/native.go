@@ -225,7 +225,7 @@ func (s *Service) AuthenticateBearer(ctx context.Context, token string) (Princip
 }
 
 // AuthenticateAPIToken resolves an API token (schoty_pat_…) of an active user. The
-// principal carries the token's organization and scopes; last use is recorded at most
+// principal carries the token's workspace and scopes; last use is recorded at most
 // once a minute.
 func (s *Service) AuthenticateAPIToken(ctx context.Context, token string) (Principal, error) {
 	if !strings.HasPrefix(token, tenancy.TokenPrefix) || len(token) > 100 {
@@ -234,8 +234,8 @@ func (s *Service) AuthenticateAPIToken(ctx context.Context, token string) (Princ
 	var p Principal
 	var lastUsed *time.Time
 	var runID, runProject *uuid.UUID
-	err := s.pool.QueryRow(ctx, `SELECT id, org_id, user_id, scopes, last_used_at, run_id, run_project, run_tools, plan_hash FROM api_token_principal($1)`, HashSecret(token)).
-		Scan(&p.TokenID, &p.TokenOrg, &p.UserID, &p.Scopes, &lastUsed, &runID, &runProject, &p.RunTools, &p.PlanHash)
+	err := s.pool.QueryRow(ctx, `SELECT id, workspace_id, user_id, scopes, last_used_at, run_id, run_project, run_tools, plan_hash FROM api_token_principal($1)`, HashSecret(token)).
+		Scan(&p.TokenID, &p.TokenWorkspace, &p.UserID, &p.Scopes, &lastUsed, &runID, &runProject, &p.RunTools, &p.PlanHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Principal{}, ErrUnauthenticated
 	} else if err != nil {
@@ -245,8 +245,8 @@ func (s *Service) AuthenticateAPIToken(ctx context.Context, token string) (Princ
 		p.RunID, p.RunProject = *runID, *runProject
 	}
 	if now := s.now(); lastUsed == nil || now.Sub(*lastUsed) > touchGranularity {
-		_ = db.InOrgTx(ctx, s.pool, p.TokenOrg, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `UPDATE api_tokens SET last_used_at = $3 WHERE org_id = $1 AND id = $2`, p.TokenOrg, p.TokenID, now)
+		_ = db.InWorkspaceTx(ctx, s.pool, p.TokenWorkspace, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE api_tokens SET last_used_at = $3 WHERE workspace_id = $1 AND id = $2`, p.TokenWorkspace, p.TokenID, now)
 			return err
 		})
 	}

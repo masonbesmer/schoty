@@ -6,16 +6,16 @@
       "secret": "test-secret-one",
       "id": "0193a1b2-0000-7000-8000-000000000001",
       "timestamp": "1764835200",
-      "body": "{\"id\":\"0193a1b2-0000-7000-8000-000000000001\",\"type\":\"issue.created\",\"occurredAt\":\"2025-12-04T08:00:00Z\",\"org\":\"0193a1b2-0000-7000-8000-00000000000a\",\"project\":\"0193a1b2-0000-7000-8000-00000000000b\",\"issue\":\"0193a1b2-0000-7000-8000-00000000000c\",\"comment\":null}",
-      "signature": "v1=AJU22OZM7ZhAFSJHH2ahZOxc3jaAX+zsE1W2bEkSoaU="
+      "body": "{\"id\":\"0193a1b2-0000-7000-8000-000000000001\",\"type\":\"issue.created\",\"occurredAt\":\"2025-12-04T08:00:00Z\",\"workspace\":\"0193a1b2-0000-7000-8000-00000000000a\",\"project\":\"0193a1b2-0000-7000-8000-00000000000b\",\"issue\":\"0193a1b2-0000-7000-8000-00000000000c\",\"comment\":null}",
+      "signature": "v1=AwhjxgJp7U8xQuaUCffut51QRcRD5XS2c5G9fPhdDOU="
     },
     {
       "name": "ping",
       "secret": "test-secret-two",
       "id": "0193a1b2-0000-7000-8000-000000000002",
       "timestamp": "1764835260",
-      "body": "{\"id\":\"0193a1b2-0000-7000-8000-000000000002\",\"type\":\"plugin.ping\",\"occurredAt\":\"2025-12-04T08:01:00Z\",\"org\":\"0193a1b2-0000-7000-8000-00000000000a\",\"project\":null,\"issue\":null,\"comment\":null}",
-      "signature": "v1=2glVt8nwUUDXc68ZXEbU0vVjsvWXT5lT/HLWb8DlgHA="
+      "body": "{\"id\":\"0193a1b2-0000-7000-8000-000000000002\",\"type\":\"plugin.ping\",\"occurredAt\":\"2025-12-04T08:01:00Z\",\"workspace\":\"0193a1b2-0000-7000-8000-00000000000a\",\"project\":null,\"issue\":null,\"comment\":null}",
+      "signature": "v1=a7p+53fvht1OzJLbGMAGdSAMmrcwLAUtKnJCYRwqQO0="
     },
     {
       "name": "unicode body",

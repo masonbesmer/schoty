@@ -27,8 +27,8 @@ func bootRealtimeServer(t *testing.T, presenceTTL time.Duration) (*client, strin
 	t.Helper()
 	hub := realtime.NewHub(presenceTTL)
 	go hub.Run(t.Context())
-	_, owner, org, _, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 300 * time.Millisecond})
-	return owner, org
+	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 300 * time.Millisecond})
+	return owner, workspace
 }
 
 func dialStream(t *testing.T, c *client, from string) (*websocket.Conn, *http.Response, error) {
@@ -39,10 +39,10 @@ func dialStream(t *testing.T, c *client, from string) (*websocket.Conn, *http.Re
 	if c.cookie != "" {
 		header.Set("Cookie", c.cookie)
 	}
-	return websocket.Dial(ctx, "ws"+strings.TrimPrefix(c.srv.URL, "http")+"/api/v1/events", &websocket.DialOptions{HTTPHeader: header})
+	return websocket.Dial(ctx, "ws"+strings.TrimPrefix(c.srv.URL, "http")+"/api/v2/events", &websocket.DialOptions{HTTPHeader: header})
 }
 
-func openStream(t *testing.T, c *client, org string) *stream {
+func openStream(t *testing.T, c *client, workspace string) *stream {
 	t.Helper()
 	conn, _, err := dialStream(t, c, origin)
 	if err != nil {
@@ -53,8 +53,8 @@ func openStream(t *testing.T, c *client, org string) *stream {
 	if hello := s.next("hello"); hello["heartbeatMs"] == nil {
 		t.Fatalf("missing hello settings: %v", hello)
 	}
-	if org != "" {
-		s.subscribe(org, nil)
+	if workspace != "" {
+		s.subscribe(workspace, nil)
 	}
 	return s
 }
@@ -67,9 +67,9 @@ func (s *stream) send(v any) {
 	}
 }
 
-func (s *stream) subscribe(org string, cursor any) map[string]any {
+func (s *stream) subscribe(workspace string, cursor any) map[string]any {
 	s.t.Helper()
-	body := map[string]any{"type": "subscribe", "org": leafID(org)}
+	body := map[string]any{"type": "subscribe", "workspace": leafID(workspace)}
 	if cursor != nil {
 		body["cursor"] = cursor
 	}
@@ -126,13 +126,13 @@ func (s *stream) leaked(needles ...string) bool {
 }
 
 func TestEventStreamDeliveryReplayAndRevocation(t *testing.T) {
-	owner, org := bootRealtimeServer(t, time.Minute)
-	member, memberID := registerOrgMember(t, owner, org, "member@example.com", "member")
-	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
-	privateTeam := createTeamFixture(t, owner, org, "security", "Security")
-	putTeamFixture(t, owner, org, team, memberID, "member")
-	visible := createProjectFixture(t, owner, org, team, "visible", "VIS", "Visible")
-	secret := createProjectFixture(t, owner, org, privateTeam, "secret", "SEC", "Secret")
+	owner, workspace := bootRealtimeServer(t, time.Minute)
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
+	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
+	privateTeam := createTeamFixture(t, owner, workspace, "security", "Security")
+	putTeamFixture(t, owner, workspace, team, memberID, "member")
+	visible := createProjectFixture(t, owner, workspace, team, "visible", "VIS", "Visible")
+	secret := createProjectFixture(t, owner, workspace, privateTeam, "secret", "SEC", "Secret")
 
 	if _, res, err := dialStream(t, member, "https://evil.test"); err == nil || res == nil || res.StatusCode != 403 {
 		t.Fatalf("cross-site handshake accepted: %v", err)
@@ -141,9 +141,9 @@ func TestEventStreamDeliveryReplayAndRevocation(t *testing.T) {
 		t.Fatalf("anonymous handshake accepted: %v", err)
 	}
 
-	live := openStream(t, member, org)
-	hiddenIssue, _ := createGraphIssue(t, owner, org, secret, "Secret-title", nil)
-	shown, shownPath := createGraphIssue(t, owner, org, visible, "Shown", nil)
+	live := openStream(t, member, workspace)
+	hiddenIssue, _ := createGraphIssue(t, owner, workspace, secret, "Secret-title", nil)
+	shown, shownPath := createGraphIssue(t, owner, workspace, visible, "Shown", nil)
 	created := live.event(shown["id"].(string))
 	if created["eventType"] != "issue.created" || created["version"] != float64(1) || created["cursor"] == "" ||
 		live.leaked(hiddenIssue["id"].(string), leafID(secret), "Secret", "Shown") {
@@ -154,7 +154,7 @@ func TestEventStreamDeliveryReplayAndRevocation(t *testing.T) {
 	_ = live.conn.Close(websocket.StatusNormalClosure, "")
 	issueRequest(t, owner, 200, "PATCH", shownPath, fieldObject{"title": "Shown again"}, `"1"`, "")
 	resumed := openStream(t, member, "")
-	if ack := resumed.subscribe(org, created["cursor"]); ack["reason"] != "resumed" {
+	if ack := resumed.subscribe(workspace, created["cursor"]); ack["reason"] != "resumed" {
 		t.Fatalf("cursor not accepted: %v", ack)
 	}
 	if updated := resumed.event(shown["id"].(string)); updated["eventType"] != "issue.updated" || updated["version"] != float64(2) {
@@ -163,22 +163,22 @@ func TestEventStreamDeliveryReplayAndRevocation(t *testing.T) {
 
 	// A cursor is bound to its user and session.
 	ownerStream := openStream(t, owner, "")
-	ownerStream.send(map[string]any{"type": "subscribe", "org": leafID(org), "cursor": created["cursor"]})
+	ownerStream.send(map[string]any{"type": "subscribe", "workspace": leafID(workspace), "cursor": created["cursor"]})
 	if resync := ownerStream.next("resync_required"); resync["reason"] != "cursor_invalid" {
 		t.Fatalf("foreign cursor accepted: %v", resync)
 	}
 	ownerStream.next("subscribed")
-	ownerStream.send(map[string]any{"type": "subscribe", "org": leafID(org), "cursor": "AAAA"})
+	ownerStream.send(map[string]any{"type": "subscribe", "workspace": leafID(workspace), "cursor": "AAAA"})
 	ownerStream.next("resync_required")
 	ownerStream.next("subscribed")
 
 	// Losing project access tells the client to discard cached data.
-	orgRequest(t, owner, 204, "DELETE", org+"/teams/"+team+"/members/"+memberID, nil, orgPrecondition(orgVersion(t, owner, org+"/teams/"+team)))
+	workspaceRequest(t, owner, 204, "DELETE", workspace+"/teams/"+team+"/members/"+memberID, nil, workspacePrecondition(workspaceVersion(t, owner, workspace+"/teams/"+team)))
 	if resync := resumed.next("resync_required"); resync["reason"] != "access_changed" {
 		t.Fatalf("access change not signaled: %v", resync)
 	}
 	issueRequest(t, owner, 200, "PATCH", shownPath, fieldObject{"title": "Hidden now"}, `"2"`, "")
-	marker := createTeamFixture(t, owner, org, "marker", "Marker")
+	marker := createTeamFixture(t, owner, workspace, "marker", "Marker")
 	resumed.event(marker)
 	afterRevoke := slices.IndexFunc(resumed.log, func(raw string) bool { return strings.Contains(raw, "access_changed") })
 	for _, raw := range resumed.log[afterRevoke:] {
@@ -188,23 +188,23 @@ func TestEventStreamDeliveryReplayAndRevocation(t *testing.T) {
 	}
 
 	// Removing the member ends the stream.
-	orgRequest(t, owner, 204, "DELETE", org+"/members/"+memberID, nil, orgPrecondition(orgVersion(t, owner, org)))
+	workspaceRequest(t, owner, 204, "DELETE", workspace+"/members/"+memberID, nil, workspacePrecondition(workspaceVersion(t, owner, workspace)))
 	resumed.next("permission_revoked")
 	if _, _, err := resumed.conn.Read(t.Context()); websocket.CloseStatus(err) != 4403 {
 		t.Fatalf("revoked stream stayed open: %v", err)
 	}
 }
 
-func TestEventStreamSessionRevocationAndForeignOrganization(t *testing.T) {
-	owner, org := bootRealtimeServer(t, time.Minute)
-	member, _ := registerOrgMember(t, owner, org, "member@example.com", "member")
-	other, _ := orgRequest(t, owner, 201, "POST", "/api/v1/orgs", map[string]string{"slug": "third-org", "name": "Third"}, sameOrigin)
+func TestEventStreamSessionRevocationAndForeignWorkspace(t *testing.T) {
+	owner, workspace := bootRealtimeServer(t, time.Minute)
+	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
+	other, _ := workspaceRequest(t, owner, 201, "POST", "/api/v2/workspaces", map[string]string{"slug": "third-workspace", "name": "Third"}, sameOrigin)
 
 	s := openStream(t, member, "")
-	s.send(map[string]any{"type": "subscribe", "org": other["id"]})
+	s.send(map[string]any{"type": "subscribe", "workspace": other["id"]})
 	s.next("permission_revoked")
-	s.subscribe(org, nil)
-	if code, _, _ := member.do("POST", "/api/v1/auth/logout", "", sameOrigin); code != 204 {
+	s.subscribe(workspace, nil)
+	if code, _, _ := member.do("POST", "/api/v2/auth/logout", "", sameOrigin); code != 204 {
 		t.Fatal("logout failed")
 	}
 	// The next heartbeat re-verifies the session.
@@ -212,18 +212,18 @@ func TestEventStreamSessionRevocationAndForeignOrganization(t *testing.T) {
 }
 
 func TestEventStreamPresence(t *testing.T) {
-	owner, org := bootRealtimeServer(t, 1200*time.Millisecond)
-	member, memberID := registerOrgMember(t, owner, org, "member@example.com", "member")
-	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
-	privateTeam := createTeamFixture(t, owner, org, "security", "Security")
-	putTeamFixture(t, owner, org, team, memberID, "member")
-	project := createProjectFixture(t, owner, org, team, "visible", "VIS", "Visible")
-	secret := createProjectFixture(t, owner, org, privateTeam, "secret", "SEC", "Secret")
-	issue, issuePath := createGraphIssue(t, owner, org, project, "Shared", nil)
-	hidden, _ := createGraphIssue(t, owner, org, secret, "Hidden", nil)
+	owner, workspace := bootRealtimeServer(t, 1200*time.Millisecond)
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
+	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
+	privateTeam := createTeamFixture(t, owner, workspace, "security", "Security")
+	putTeamFixture(t, owner, workspace, team, memberID, "member")
+	project := createProjectFixture(t, owner, workspace, team, "visible", "VIS", "Visible")
+	secret := createProjectFixture(t, owner, workspace, privateTeam, "secret", "SEC", "Secret")
+	issue, issuePath := createGraphIssue(t, owner, workspace, project, "Shared", nil)
+	hidden, _ := createGraphIssue(t, owner, workspace, secret, "Hidden", nil)
 
-	a := openStream(t, owner, org)
-	b := openStream(t, member, org)
+	a := openStream(t, owner, workspace)
+	b := openStream(t, member, workspace)
 	viewers := func(m map[string]any) []string {
 		var names []string
 		for _, v := range m["viewers"].([]any) {

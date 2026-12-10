@@ -47,7 +47,7 @@ func (h *handlers) BulkEditIssues(ctx context.Context, req api.BulkEditIssuesReq
 		}
 		return problem
 	}
-	result, err := h.tenancy.BulkEditIssues(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Params.IdempotencyKey, in, describe)
+	result, err := h.tenancy.BulkEditIssues(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), req.Params.IdempotencyKey, in, describe)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.BulkEditIssuesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {

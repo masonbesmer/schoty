@@ -2,17 +2,19 @@ import Foundation
 import os
 
 /// Whose data a widget snapshot or Live Activity shows: one account on one installation, in
-/// one organization. Identifiers only; it never leaves the app's own storage except inside
+/// one workspace. Identifiers only; it never leaves the app's own storage except inside
 /// Live Activity attributes, which the system keeps for the app.
 struct DataScope: Codable, Hashable, Sendable {
     let instance: String
     let user: String
-    let org: String
+    let workspace: String
+    /// Stored as "org" by Schoty 1, so saved data still decodes after the update (ADR 0083).
+    enum CodingKeys: String, CodingKey { case instance, user, workspace = "org" }
 }
 
 /// What the widgets show (docs/07): key, title and due date of the active profile's open
 /// assigned issues, written by the app into the App Group. No credentials, server
-/// addresses or account details; cleared on logout and when the profile or organization changes.
+/// addresses or account details; cleared on logout and when the profile or workspace changes.
 struct WidgetSnapshot: Codable, Equatable, Sendable {
     struct Item: Codable, Equatable, Sendable, Identifiable {
         let key: String

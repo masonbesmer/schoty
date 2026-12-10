@@ -64,12 +64,12 @@ func rezip(t *testing.T, in []byte, edit func(name string, data []byte) []byte, 
 	return out.Bytes()
 }
 
-func TestOrganizationArchiveRoundTrip(t *testing.T) {
+func TestWorkspaceArchiveRoundTrip(t *testing.T) {
 	f := seedBackupFixture(t)
 	owner := f.owner
 	a := f.issuePath[:strings.Index(f.issuePath, "/issues/")]
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	leaver, leaverID := registerOrgMember(t, owner, a, "leaver@example.test", "admin")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	leaver, leaverID := registerWorkspaceMember(t, owner, a, "leaver@example.test", "admin")
 	projects, _ := issueRequest(t, owner, 200, "GET", a+"/projects", nil, "", "")
 	var project string
 	for _, p := range projects["items"].([]any) {
@@ -88,7 +88,7 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	issue, _ := issueRequest(t, owner, 200, "GET", f.issuePath, nil, "", "")
 	issueRequest(t, leaver, 201, "POST", f.issuePath+"/comments", fieldObject{"body": document(paragraph(richText("From someone who left")))},
 		`"`+jsonNumber(issue["version"])+`"`, "leaver-comment")
-	orgRequest(t, owner, 204, "DELETE", a+"/members/"+leaverID, nil, orgPrecondition(orgVersion(t, owner, a)))
+	workspaceRequest(t, owner, 204, "DELETE", a+"/members/"+leaverID, nil, workspacePrecondition(workspaceVersion(t, owner, a)))
 	tpl, _ := issueRequest(t, owner, 201, "POST", project+"/templates", map[string]any{"name": "Weekly", "type": "task", "title": "Weekly review", "assigneeIds": []string{memberID}}, "", "")
 	issueRequest(t, owner, 201, "POST", project+"/recurrences", map[string]any{"templateId": tpl["id"], "frequency": "weekly", "startDate": "2026-01-05", "time": "09:00", "timeZone": "UTC"}, "", "")
 
@@ -104,11 +104,11 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	ms, _ := issueRequest(t, owner, 201, "POST", project+"/milestones", fieldObject{"name": "1.0"}, "", "")
 	current, _ := issueRequest(t, owner, 200, "GET", f.issuePath, nil, "", "")
 	issueRequest(t, owner, 200, "PATCH", f.issuePath, fieldObject{"milestoneId": fieldObject{"value": ms["id"]}}, `"`+jsonNumber(current["version"])+`"`, "")
-	// Dashboards (V5-2): the org one is exported with its view reference remapped, the
+	// Dashboards (V5-2): the workspace one is exported with its view reference remapped, the
 	// personal one and the personal view it uses are not.
-	shared, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Shared", "scope": "organization", "query": fieldObject{}}, "", "shared-view")
+	shared, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Shared", "scope": "workspace", "query": fieldObject{}}, "", "shared-view")
 	private, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Private", "scope": "personal", "query": fieldObject{}}, "", "private-view")
-	issueRequest(t, owner, 201, "POST", a+"/dashboards", fieldObject{"name": "Company", "scope": "organization", "widgets": []fieldObject{
+	issueRequest(t, owner, 201, "POST", a+"/dashboards", fieldObject{"name": "Company", "scope": "workspace", "widgets": []fieldObject{
 		{"kind": "view_count", "viewId": shared["id"], "x": 0, "y": 0, "w": 6, "h": 2},
 		{"kind": "view_count", "viewId": private["id"], "x": 6, "y": 0, "w": 6, "h": 2}}}, "", "")
 	issueRequest(t, owner, 201, "POST", a+"/dashboards", fieldObject{"name": "Mine", "scope": "personal", "widgets": []any{}}, "", "")
@@ -129,20 +129,20 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 	}
 
 	// Only instance administrators import.
-	if code, _ := rawRequest(t, member, "POST", "/api/v1/orgs/import?slug=nope&name=Nope", "application/zip", archive); code != 403 {
+	if code, _ := rawRequest(t, member, "POST", "/api/v2/workspaces/import?slug=nope&name=Nope", "application/zip", archive); code != 403 {
 		t.Fatalf("member import: %d", code)
 	}
-	code, body := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=imported&name=Imported", "application/zip", archive)
+	code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=imported&name=Imported", "application/zip", archive)
 	if code != 201 {
 		t.Fatalf("import: %d %s", code, body)
 	}
 	var result struct {
-		Organization struct{ ID string } `json:"organization"`
-		Rows         map[string]int      `json:"rows"`
-		Matched      int                 `json:"matchedMembers"`
+		Workspace struct{ ID string } `json:"workspace"`
+		Rows      map[string]int      `json:"rows"`
+		Matched   int                 `json:"matchedMembers"`
 	}
 	mustDecode(t, body, &result)
-	b := "/api/v1/orgs/" + result.Organization.ID
+	b := "/api/v2/workspaces/" + result.Workspace.ID
 	if len(archive) <= 1<<20 {
 		t.Fatalf("archive should exceed 1 MiB, is %d bytes", len(archive))
 	}
@@ -228,25 +228,25 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 		t.Fatal("source changed")
 	}
 	// The same archive imports again under another slug; the slug must be free.
-	if code, body := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=imported-again&name=Again", "application/zip", archive); code != 201 {
+	if code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=imported-again&name=Again", "application/zip", archive); code != 201 {
 		t.Fatalf("second import: %d %s", code, body)
 	}
-	if code, _ := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=imported&name=Dup", "application/zip", archive); code != 409 {
+	if code, _ := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=imported&name=Dup", "application/zip", archive); code != 409 {
 		t.Fatalf("taken slug: %d", code)
 	}
 
 	// Hostile or damaged archives create nothing.
-	orgs, _ := orgRequest(t, owner, 200, "GET", "/api/v1/orgs", nil, nil)
+	workspaces, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
 	var other string
-	for _, o := range orgs["items"].([]any) {
+	for _, o := range workspaces["items"].([]any) {
 		if id := o.(map[string]any)["id"].(string); !strings.Contains(a, id) && !strings.Contains(b, id) {
-			other = "/api/v1/orgs/" + id
+			other = "/api/v2/workspaces/" + id
 			break
 		}
 	}
 	foreignTeam := createTeamFixture(t, owner, other, "foreign", "Foreign")
-	_, strangerID := registerOrgMember(t, owner, other, "stranger@example.test", "member")
-	orgsBefore, _ := orgRequest(t, owner, 200, "GET", "/api/v1/orgs", nil, nil)
+	_, strangerID := registerWorkspaceMember(t, owner, other, "stranger@example.test", "member")
+	workspacesBefore, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
 	bad := map[string][]byte{
 		"tampered file": rezip(t, archive, func(name string, data []byte) []byte {
 			if strings.HasPrefix(name, "attachments/") {
@@ -276,7 +276,7 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 		}, nil),
 		"foreign reference": rezip(t, archive, func(name string, d []byte) []byte {
 			if name == "export.ndjson" {
-				// Point a project at a real team of another organization.
+				// Point a project at a real team of another workspace.
 				return regexp.MustCompile(`"owning_team_id":"[0-9a-f-]{36}"`).ReplaceAllLiteral(d, []byte(`"owning_team_id":"`+foreignTeam+`"`))
 			}
 			return d
@@ -329,21 +329,21 @@ func TestOrganizationArchiveRoundTrip(t *testing.T) {
 		}, nil),
 		"unlisted account": rezip(t, archive, func(name string, d []byte) []byte {
 			if name == "export.ndjson" {
-				// Make an existing account outside the archive a member of the new organization.
+				// Make an existing account outside the archive a member of the new workspace.
 				return bytes.Replace(d, []byte(`"user_id":"`+memberID+`"`), []byte(`"user_id":"`+strangerID+`"`), 1)
 			}
 			return d
 		}, nil),
 	}
 	for name, payload := range bad {
-		code, body := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=bad-one&name=Bad", "application/zip", payload)
+		code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=bad-one&name=Bad", "application/zip", payload)
 		if code != 422 {
 			t.Errorf("%s: got %d %s", name, code, body)
 		}
 	}
-	orgsAfter, _ := orgRequest(t, owner, 200, "GET", "/api/v1/orgs", nil, nil)
-	if len(orgsAfter["items"].([]any)) != len(orgsBefore["items"].([]any)) {
-		t.Fatal("a failed import left an organization behind")
+	workspacesAfter, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	if len(workspacesAfter["items"].([]any)) != len(workspacesBefore["items"].([]any)) {
+		t.Fatal("a failed import left a workspace behind")
 	}
 
 	// Markdown export of one issue.
@@ -377,16 +377,16 @@ func mustDecode(t *testing.T, raw []byte, v any) {
 
 func TestImportLimitsAndMarkdownRedaction(t *testing.T) {
 	_, owner, a, _, _ := bootServer(t, httpserver.Deps{ImportMaxBytes: 64 << 10})
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	body := bytes.Repeat([]byte("x"), 100<<10)
 	// Everyone but instance administrators is refused before the upload is read.
-	if code, _ := rawRequest(t, member, "POST", "/api/v1/orgs/import?slug=x1&name=X", "application/zip", body); code != 403 {
+	if code, _ := rawRequest(t, member, "POST", "/api/v2/workspaces/import?slug=x1&name=X", "application/zip", body); code != 403 {
 		t.Fatalf("member import: %d", code)
 	}
-	if code, _ := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=x1&name=X", "text/plain", body); code != 415 {
+	if code, _ := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=x1&name=X", "text/plain", body); code != 415 {
 		t.Fatalf("content type: %d", code)
 	}
-	if code, _ := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=x1&name=X", "application/zip", body); code != 413 {
+	if code, _ := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=x1&name=X", "application/zip", body); code != 413 {
 		t.Fatalf("oversized upload: %d", code)
 	}
 	// A small ZIP whose export expands past the limit is refused without reading it all.
@@ -398,7 +398,7 @@ func TestImportLimitsAndMarkdownRedaction(t *testing.T) {
 	if bomb.Len() > 64<<10 {
 		t.Fatalf("bomb fixture too large: %d", bomb.Len())
 	}
-	if code, out := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=x1&name=X", "application/zip", bomb.Bytes()); code != 422 ||
+	if code, out := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=x1&name=X", "application/zip", bomb.Bytes()); code != 422 ||
 		!strings.Contains(string(out), "larger than this server accepts") {
 		t.Fatalf("expanding archive: %d %s", code, out)
 	}

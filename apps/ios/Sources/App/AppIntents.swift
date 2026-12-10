@@ -9,20 +9,20 @@ import Foundation
 
 /// Failures intents report. Unreadable, trashed and unknown keys give the same message.
 enum IntentFailure: Error, Equatable, CustomLocalizedStringResourceConvertible {
-    case issueNotAvailable, projectNotAvailable, organizationNotAvailable
+    case issueNotAvailable, projectNotAvailable, workspaceNotAvailable
     case failed(String)
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .issueNotAvailable: "That issue was not found or is not available."
         case .projectNotAvailable: "That project was not found or is not available."
-        case .organizationNotAvailable: "The workspace Schoty last opened is no longer available to this account. Open Schoty to choose another."
+        case .workspaceNotAvailable: "The workspace Schoty last opened is no longer available to this account. Open Schoty to choose another."
         case .failed(let message): "\(message)"
         }
     }
 }
 
-/// Opens My work of the account and organization Schoty last opened (ADR 0063).
+/// Opens My work of the account and workspace Schoty last opened (ADR 0063).
 struct OpenMyWorkIntent: AppIntent {
     static let title: LocalizedStringResource = "Open My Work"
     static let description = IntentDescription("Opens My work in Schoty.")
@@ -32,9 +32,9 @@ struct OpenMyWorkIntent: AppIntent {
 
     @MainActor func perform() async throws -> some IntentResult {
         let model = IntentHost.model
-        let (account, org, session) = try await model.intentSession()
+        let (account, workspace, session) = try await model.intentSession()
         session.close()
-        model.show(nil, account: account, org: org)
+        model.show(nil, account: account, workspace: workspace)
         return .result()
     }
 }
@@ -52,13 +52,13 @@ struct OpenIssueIntent: AppIntent {
 
     @MainActor func perform() async throws -> some IntentResult {
         let model = IntentHost.model
-        let (account, org, session) = try await model.intentSession()
+        let (account, workspace, session) = try await model.intentSession()
         defer { session.close() }
         let issue: Issue
-        do { issue = try await IssueAPI(session: session, org: org).issue(key.trimmingCharacters(in: .whitespaces).uppercased()) }
+        do { issue = try await IssueAPI(session: session, workspace: workspace).issue(key.trimmingCharacters(in: .whitespaces).uppercased()) }
         catch let problem as APIProblem where [400, 403, 404].contains(problem.status) { throw IntentFailure.issueNotAvailable }
         catch { throw IntentFailure.failed(describe(error)) }
-        model.show(issue.key, account: account, org: org)
+        model.show(issue.key, account: account, workspace: workspace)
         return .result()
     }
 }
@@ -82,11 +82,11 @@ struct CreateIssueIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         let title = issueTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { throw $issueTitle.needsValueError("What is the issue’s title?") }
-        let (_, org, session) = try await IntentHost.model.intentSession()
+        let (_, workspace, session) = try await IntentHost.model.intentSession()
         defer { session.close() }
         let target: ProductProject
         do {
-            let projects = try await session.projects(org: org)
+            let projects = try await session.projects(workspace: workspace)
             guard let found = projects.first(where: { $0.key.caseInsensitiveCompare(project.trimmingCharacters(in: .whitespaces)) == .orderedSame })
             else { throw IntentFailure.projectNotAvailable }
             target = found
@@ -94,7 +94,7 @@ struct CreateIssueIntent: AppIntent {
         try await requestConfirmation(actionName: .create, dialog: "Create “\(title)” in \(target.name)?")
         let text = details?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         do {
-            let issue = try await IssueAPI(session: session, org: org).create(
+            let issue = try await IssueAPI(session: session, workspace: workspace).create(
                 .init(projectId: target.id, title: title, description: text.isEmpty ? nil : textDocument(text)), idempotencyKey: idempotencyKey)
             return .result(dialog: "Created \(issue.key).")
         } catch { throw IntentFailure.failed(describe(error)) }

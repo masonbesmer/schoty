@@ -5,7 +5,7 @@ import SwiftUI
 /// preview the changes and the issues that will not move, then apply that exact plan.
 /// A plan that went stale or expired is dropped and must be previewed again.
 struct RescheduleSheet: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let issue: Issue
     @Environment(\.dismiss) private var dismiss
     @State private var startDate: String?
@@ -14,7 +14,7 @@ struct RescheduleSheet: View {
     @State private var busy = false
     @State private var error: String?
 
-    init(store: WorkspaceStore, issue: Issue) {
+    init(store: ShellStore, issue: Issue) {
         self.store = store
         self.issue = issue
         _startDate = State(initialValue: issue.startDate)

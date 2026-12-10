@@ -22,7 +22,7 @@ func (h *handlers) ExportSavedViewCsv(ctx context.Context, req api.ExportSavedVi
 	if problem != nil {
 		return api.ExportSavedViewCsvdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	data, truncated, err := h.tenancy.ExportViewCSV(ctx, p.UserID, req.Org, req.View)
+	data, truncated, err := h.tenancy.ExportViewCSV(ctx, p.UserID, req.Workspace, req.View)
 	if code, pb := h.fieldProblem(ctx, err); code != 0 {
 		return api.ExportSavedViewCsvdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
 	} else if err != nil {
@@ -73,7 +73,7 @@ func readCSVForm(r *multipart.Reader) (tenancy.CSVImportInput, error) {
 	return in, nil
 }
 
-func (h *handlers) csvImport(ctx context.Context, org, project uuid.UUID, key *string, body *multipart.Reader) (api.CsvImportResult, int, *api.Problem, error) {
+func (h *handlers) csvImport(ctx context.Context, workspace, project uuid.UUID, key *string, body *multipart.Reader) (api.CsvImportResult, int, *api.Problem, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {
 		return api.CsvImportResult{}, status, problem, nil
@@ -90,9 +90,9 @@ func (h *handlers) csvImport(ctx context.Context, org, project uuid.UUID, key *s
 		pb := h.prob(ctx, 400, "bad_request", "Send the file as multipart/form-data.")
 		return result, 400, &pb, nil
 	case err == nil && key == nil:
-		result, err = h.tenancy.PreviewCSVImport(ctx, p.UserID, org, project, tenancyMeta(ctx), in)
+		result, err = h.tenancy.PreviewCSVImport(ctx, p.UserID, workspace, project, tenancyMeta(ctx), in)
 	case err == nil:
-		result, err = h.tenancy.ImportCSV(ctx, p.UserID, org, project, tenancyMeta(ctx), *key, in)
+		result, err = h.tenancy.ImportCSV(ctx, p.UserID, workspace, project, tenancyMeta(ctx), *key, in)
 	}
 	if errors.As(err, &file) {
 		code := 422
@@ -104,7 +104,7 @@ func (h *handlers) csvImport(ctx context.Context, org, project uuid.UUID, key *s
 		return result, code, &pb, nil
 	}
 	if errors.Is(err, tenancy.ErrCSVImportBusy) {
-		pb := h.prob(ctx, 409, "import_in_progress", "Another CSV import or preview is running in this organization. Try again when it finishes.")
+		pb := h.prob(ctx, 409, "import_in_progress", "Another CSV import or preview is running in this workspace. Try again when it finishes.")
 		return result, 409, &pb, nil
 	}
 	if code, pb := h.fieldProblem(ctx, err); code != 0 {
@@ -114,7 +114,7 @@ func (h *handlers) csvImport(ctx context.Context, org, project uuid.UUID, key *s
 }
 
 func (h *handlers) PreviewCsvImport(ctx context.Context, req api.PreviewCsvImportRequestObject) (api.PreviewCsvImportResponseObject, error) {
-	result, code, pb, err := h.csvImport(ctx, req.Org, req.Project, nil, req.Body)
+	result, code, pb, err := h.csvImport(ctx, req.Workspace, req.Project, nil, req.Body)
 	if pb != nil {
 		return api.PreviewCsvImportdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pb}, nil
 	}
@@ -125,7 +125,7 @@ func (h *handlers) PreviewCsvImport(ctx context.Context, req api.PreviewCsvImpor
 }
 
 func (h *handlers) ImportCsv(ctx context.Context, req api.ImportCsvRequestObject) (api.ImportCsvResponseObject, error) {
-	result, code, pb, err := h.csvImport(ctx, req.Org, req.Project, &req.Params.IdempotencyKey, req.Body)
+	result, code, pb, err := h.csvImport(ctx, req.Workspace, req.Project, &req.Params.IdempotencyKey, req.Body)
 	if pb != nil {
 		return api.ImportCsvdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pb}, nil
 	}

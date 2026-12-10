@@ -38,7 +38,7 @@ var harnessFileRules = []string{"Edit(./" + questionFile + ")", "Write(./" + que
 // Config is the adapter's JSON configuration file. Secrets are only read from files.
 type Config struct {
 	Server              string       `json:"server"`
-	OrgID               string       `json:"orgId"`
+	WorkspaceID         string       `json:"workspaceId"`
 	TokenFile           string       `json:"tokenFile"`
 	ProfileID           string       `json:"profileId,omitempty"`
 	CAFile              string       `json:"caFile,omitempty"`
@@ -262,8 +262,8 @@ func loadConfig(path string) (*Config, error) {
 	if err := checkURL(c.Server); err != nil {
 		bad("server", err)
 	}
-	if c.OrgID == "" {
-		bad("orgId", errors.New("required"))
+	if c.WorkspaceID == "" {
+		bad("workspaceId", errors.New("required"))
 	}
 	if c.token, err = readSecret(c.TokenFile); err != nil {
 		bad("tokenFile", err)

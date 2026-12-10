@@ -14,14 +14,14 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// Soft delete (ADR 0081): a deleted organization or project disappears for everyone at once;
+// Soft delete (ADR 0081): a deleted workspace or project disappears for everyone at once;
 // its data stays until it is purged (ADR 0082), and until then it can be restored.
 
-// authorizeDelete allows an instance administrator, or a member whose organization role
+// authorizeDelete allows an instance administrator, or a member whose workspace role
 // passes ok. A non-member who is not an administrator gets ErrNotFound.
-func authorizeDelete(ctx context.Context, q *tenantTx, user, org uuid.UUID, ok func(access.OrgRole) bool) error {
-	current, err := getOrganization(ctx, q, user, org)
-	if err == nil && ok(access.OrgRole(current.Role)) {
+func authorizeDelete(ctx context.Context, q *tenantTx, user, workspace uuid.UUID, ok func(access.WorkspaceRole) bool) error {
+	current, err := getWorkspace(ctx, q, user, workspace)
+	if err == nil && ok(access.WorkspaceRole(current.Role)) {
 		return nil
 	}
 	if err != nil && !errors.Is(err, ErrNotFound) {
@@ -38,25 +38,25 @@ func authorizeDelete(ctx context.Context, q *tenantTx, user, org uuid.UUID, ok f
 	return ErrForbidden
 }
 
-// DeleteOrganization soft-deletes org; its owners or an instance administrator may.
-func (s *Service) DeleteOrganization(ctx context.Context, user, org uuid.UUID, meta AuditMeta) error {
-	return s.orgTx(ctx, org, func(q *tenantTx) error {
-		if err := authorizeDelete(ctx, q, user, org, func(r access.OrgRole) bool { return r == access.Owner }); err != nil {
+// DeleteWorkspace soft-deletes workspace; its owners or an instance administrator may.
+func (s *Service) DeleteWorkspace(ctx context.Context, user, workspace uuid.UUID, meta AuditMeta) error {
+	return s.workspaceTx(ctx, workspace, func(q *tenantTx) error {
+		if err := authorizeDelete(ctx, q, user, workspace, func(r access.WorkspaceRole) bool { return r == access.Owner }); err != nil {
 			return err
 		}
-		version, err := q.SoftDeleteOrganization(ctx, org)
+		version, err := q.SoftDeleteWorkspace(ctx, workspace)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
-		return record(ctx, q, user, meta, org, "organization.deleted", "organization", org, version)
+		return record(ctx, q, user, meta, workspace, "workspace.deleted", "workspace", workspace, version)
 	})
 }
 
-// RestoreOrganization undoes DeleteOrganization; only an instance administrator may.
-func (s *Service) RestoreOrganization(ctx context.Context, admin, org uuid.UUID, meta AuditMeta) error {
-	if org == uuid.Nil {
+// RestoreWorkspace undoes DeleteWorkspace; only an instance administrator may.
+func (s *Service) RestoreWorkspace(ctx context.Context, admin, workspace uuid.UUID, meta AuditMeta) error {
+	if workspace == uuid.Nil {
 		return ErrNotFound
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -66,24 +66,24 @@ func (s *Service) RestoreOrganization(ctx context.Context, admin, org uuid.UUID,
 		} else if err != nil {
 			return err
 		}
-		if err := db.ScopeAnyOrg(ctx, tx, org); err != nil {
+		if err := db.ScopeAnyWorkspace(ctx, tx, workspace); err != nil {
 			return err
 		}
-		version, err := q.RestoreOrganization(ctx, org)
+		version, err := q.RestoreWorkspace(ctx, workspace)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
-		return record(ctx, q, admin, meta, org, "organization.restored", "organization", org, version)
+		return record(ctx, q, admin, meta, workspace, "workspace.restored", "workspace", workspace, version)
 	})
 }
 
-// PurgeOrganization permanently deletes a deleted organization: every row, its audit
+// PurgeWorkspace permanently deletes a deleted workspace: every row, its audit
 // events and its files. Only an instance administrator may; the purge is audited at
-// instance level, since the organization's own audit is gone.
-func (s *Service) PurgeOrganization(ctx context.Context, admin, org uuid.UUID, meta AuditMeta) error {
-	if org == uuid.Nil {
+// instance level, since the workspace's own audit is gone.
+func (s *Service) PurgeWorkspace(ctx context.Context, admin, workspace uuid.UUID, meta AuditMeta) error {
+	if workspace == uuid.Nil {
 		return ErrNotFound
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -93,42 +93,42 @@ func (s *Service) PurgeOrganization(ctx context.Context, admin, org uuid.UUID, m
 		} else if err != nil {
 			return err
 		}
-		if err := q.PurgeOrganization(ctx, org); isNoData(err) {
+		if err := q.PurgeWorkspace(ctx, workspace); isNoData(err) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
 		if s.attachments != nil {
-			if err := s.attachments.SchedulePurge(ctx, tx, org, nil); err != nil {
+			if err := s.attachments.SchedulePurge(ctx, tx, workspace, nil); err != nil {
 				return err
 			}
 		}
-		target, kind := org.String(), "organization"
-		row := sqlcdb.InsertAuditParams{ActorUserID: &admin, Action: "organization.purged", TargetType: &kind, TargetID: &target, Details: []byte("{}")}
+		target, kind := workspace.String(), "workspace"
+		row := sqlcdb.InsertAuditParams{ActorUserID: &admin, Action: "workspace.purged", TargetType: &kind, TargetID: &target, Details: []byte("{}")}
 		meta.apply(&row)
 		return q.InsertAudit(ctx, row)
 	})
 }
 
 // PurgeProject permanently deletes a deleted project's data and files. Its row stays as a
-// tombstone so the key is never reused. Organization owners or an instance administrator.
-func (s *Service) PurgeProject(ctx context.Context, user, org, project uuid.UUID, meta AuditMeta) error {
-	return s.orgTx(ctx, org, func(q *tenantTx) error {
-		if err := authorizeDelete(ctx, q, user, org, func(r access.OrgRole) bool { return r == access.Owner }); err != nil {
+// tombstone so the key is never reused. Workspace owners or an instance administrator.
+func (s *Service) PurgeProject(ctx context.Context, user, workspace, project uuid.UUID, meta AuditMeta) error {
+	return s.workspaceTx(ctx, workspace, func(q *tenantTx) error {
+		if err := authorizeDelete(ctx, q, user, workspace, func(r access.WorkspaceRole) bool { return r == access.Owner }); err != nil {
 			return err
 		}
-		files, err := q.PurgeProject(ctx, sqlcdb.PurgeProjectParams{OrgID: org, ID: project})
+		files, err := q.PurgeProject(ctx, sqlcdb.PurgeProjectParams{WorkspaceID: workspace, ID: project})
 		if isNoData(err) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
 		if s.attachments != nil && len(files) > 0 {
-			if err := s.attachments.SchedulePurge(ctx, q.tx, org, files); err != nil {
+			if err := s.attachments.SchedulePurge(ctx, q.tx, workspace, files); err != nil {
 				return err
 			}
 		}
-		return recordEvent(ctx, q, user, meta, org, "project.purged", "project", project, nil)
+		return recordEvent(ctx, q, user, meta, workspace, "project.purged", "project", project, nil)
 	})
 }
 
@@ -138,38 +138,38 @@ func isNoData(err error) bool {
 	return errors.As(err, &pe) && pe.Code == "P0002"
 }
 
-func canManage(r access.OrgRole) bool { return r == access.Owner || r == access.Admin }
+func canManage(r access.WorkspaceRole) bool { return r == access.Owner || r == access.Admin }
 
-// DeleteProject soft-deletes a project; organization owners and admins, or an instance
+// DeleteProject soft-deletes a project; workspace owners and admins, or an instance
 // administrator, may.
-func (s *Service) DeleteProject(ctx context.Context, user, org, project uuid.UUID, meta AuditMeta) error {
-	return s.orgTx(ctx, org, func(q *tenantTx) error {
-		if err := authorizeDelete(ctx, q, user, org, canManage); err != nil {
+func (s *Service) DeleteProject(ctx context.Context, user, workspace, project uuid.UUID, meta AuditMeta) error {
+	return s.workspaceTx(ctx, workspace, func(q *tenantTx) error {
+		if err := authorizeDelete(ctx, q, user, workspace, canManage); err != nil {
 			return err
 		}
-		version, err := q.SoftDeleteProject(ctx, sqlcdb.SoftDeleteProjectParams{OrgID: org, ID: project})
+		version, err := q.SoftDeleteProject(ctx, sqlcdb.SoftDeleteProjectParams{WorkspaceID: workspace, ID: project})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
-		return record(ctx, q, user, meta, org, "project.deleted", "project", project, version)
+		return record(ctx, q, user, meta, workspace, "project.deleted", "project", project, version)
 	})
 }
 
 // RestoreProject undoes DeleteProject, with the same permission.
-func (s *Service) RestoreProject(ctx context.Context, user, org, project uuid.UUID, meta AuditMeta) error {
-	return s.orgTx(ctx, org, func(q *tenantTx) error {
-		if err := authorizeDelete(ctx, q, user, org, canManage); err != nil {
+func (s *Service) RestoreProject(ctx context.Context, user, workspace, project uuid.UUID, meta AuditMeta) error {
+	return s.workspaceTx(ctx, workspace, func(q *tenantTx) error {
+		if err := authorizeDelete(ctx, q, user, workspace, canManage); err != nil {
 			return err
 		}
-		version, err := q.RestoreProject(ctx, sqlcdb.RestoreProjectParams{OrgID: org, ID: project})
+		version, err := q.RestoreProject(ctx, sqlcdb.RestoreProjectParams{WorkspaceID: workspace, ID: project})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
-		return record(ctx, q, user, meta, org, "project.restored", "project", project, version)
+		return record(ctx, q, user, meta, workspace, "project.restored", "project", project, version)
 	})
 }
 
@@ -180,14 +180,14 @@ type DeletedProject struct {
 	DeletedAt time.Time
 }
 
-// DeletedProjects lists org's deleted projects, with the same permission as RestoreProject.
-func (s *Service) DeletedProjects(ctx context.Context, user, org uuid.UUID) ([]DeletedProject, error) {
+// DeletedProjects lists workspace's deleted projects, with the same permission as RestoreProject.
+func (s *Service) DeletedProjects(ctx context.Context, user, workspace uuid.UUID) ([]DeletedProject, error) {
 	var out []DeletedProject
-	err := s.orgTx(ctx, org, func(q *tenantTx) error {
-		if err := authorizeDelete(ctx, q, user, org, canManage); err != nil {
+	err := s.workspaceTx(ctx, workspace, func(q *tenantTx) error {
+		if err := authorizeDelete(ctx, q, user, workspace, canManage); err != nil {
 			return err
 		}
-		rows, err := q.ListDeletedProjects(ctx, org)
+		rows, err := q.ListDeletedProjects(ctx, workspace)
 		for _, r := range rows {
 			out = append(out, DeletedProject{ID: r.ID, Key: r.Key, Name: r.Name, DeletedAt: *r.DeletedAt})
 		}
@@ -196,21 +196,21 @@ func (s *Service) DeletedProjects(ctx context.Context, user, org uuid.UUID) ([]D
 	return out, err
 }
 
-// orgTx runs fn scoped to a live organization; a missing or deleted one is ErrNotFound.
-func (s *Service) orgTx(ctx context.Context, org uuid.UUID, fn func(*tenantTx) error) error {
-	if org == uuid.Nil {
+// workspaceTx runs fn scoped to a live workspace; a missing or deleted one is ErrNotFound.
+func (s *Service) workspaceTx(ctx context.Context, workspace uuid.UUID, fn func(*tenantTx) error) error {
+	if workspace == uuid.Nil {
 		return ErrNotFound
 	}
-	err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+	err := db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
-		if _, err := q.LockOrganization(ctx, org); errors.Is(err, pgx.ErrNoRows) {
+		if _, err := q.LockWorkspace(ctx, workspace); errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
 		return fn(q)
 	})
-	if errors.Is(err, db.ErrOrgDeleted) {
+	if errors.Is(err, db.ErrWorkspaceDeleted) {
 		return ErrNotFound
 	}
 	return err

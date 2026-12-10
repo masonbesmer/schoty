@@ -176,14 +176,14 @@ final class AccessibilityUITests: XCTestCase {
     }
 
     @MainActor
-    private func createIssue(_ server: Server, _ org: String, _ project: String, _ title: String,
+    private func createIssue(_ server: Server, _ workspace: String, _ project: String, _ title: String,
                              start: String? = nil, due: String? = nil) async throws -> String {
         var fields: [String: Any] = ["projectId": project, "title": title]
         fields["startDate"] = start
         fields["dueDate"] = due
-        let (issue, status) = try await server.send("POST", "orgs/\(org)/issues", fields, headers: ["Idempotency-Key": UUID().uuidString])
+        let (issue, status) = try await server.send("POST", "workspaces/\(workspace)/issues", fields, headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(status, 201, "\(issue)")
-        created.append("orgs/\(org)/issues/\(try XCTUnwrap(issue["id"] as? String))")
+        created.append("workspaces/\(workspace)/issues/\(try XCTUnwrap(issue["id"] as? String))")
         return try XCTUnwrap(issue["key"] as? String)
     }
 
@@ -207,9 +207,9 @@ final class AccessibilityUITests: XCTestCase {
     @MainActor
     func testListAndIssueDetail() async throws {
         let server = try await product()
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
-        let key = try await createIssue(server, org, project, "Audited \(UUID().uuidString.prefix(6))")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
+        let key = try await createIssue(server, workspace, project, "Audited \(UUID().uuidString.prefix(6))")
         let app = try await signedIn(server)
         open("project-START", in: app)
         ready("issue-", in: app)
@@ -225,11 +225,11 @@ final class AccessibilityUITests: XCTestCase {
     @MainActor
     func testIssueDetailWithPluginLink() async throws {
         let server = try await product()
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
-        let origin = try await installLinksPlugin(server, org, project)
-        let key = try await createIssue(server, org, project, "Linked \(UUID().uuidString.prefix(6))")
-        let (issue, _) = try await server.send("GET", "orgs/\(org)/issues/by-key/\(key)")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
+        let origin = try await installLinksPlugin(server, workspace, project)
+        let key = try await createIssue(server, workspace, project, "Linked \(UUID().uuidString.prefix(6))")
+        let (issue, _) = try await server.send("GET", "workspaces/\(workspace)/issues/by-key/\(key)")
         let issueID = try XCTUnwrap(issue["id"] as? String)
 
         let app = try await signedIn(server)
@@ -240,7 +240,7 @@ final class AccessibilityUITests: XCTestCase {
         reveal(link, in: app)
         XCTAssertTrue(link.waitForExistence(timeout: 15), "plugin link not shown")
         XCTAssertTrue(link.label.contains("Open in Links test"), link.label)
-        XCTAssertEqual(link.value as? String, "\(origin)/orgs/\(org)/projects/\(project)/issues/\(issueID)")
+        XCTAssertEqual(link.value as? String, "\(origin)/workspaces/\(workspace)/projects/\(project)/issues/\(issueID)")
         try audit(app, "issue detail with plugin link", partiallyUnsupported: Self.scrolledDetail, elementless: true)
 
         link.tap()
@@ -251,35 +251,35 @@ final class AccessibilityUITests: XCTestCase {
 
     /// Installs a plugin with one issue link (START only); tearDown uninstalls it. Returns its origin.
     @MainActor
-    private func installLinksPlugin(_ server: Server, _ org: String, _ project: String) async throws -> String {
+    private func installLinksPlugin(_ server: Server, _ workspace: String, _ project: String) async throws -> String {
         let origin = "https://links.example.test"
         let manifest: [String: Any] = [
             "manifestVersion": 1, "id": "dev.schoty.iostest", "name": "Links test", "publisher": "Schoty tests", "version": "1.0.0",
-            "description": "Adds a link to issue detail.", "apiVersion": 1, "endpoint": "\(origin)/webhook",
+            "description": "Adds a link to issue detail.", "apiVersion": 2, "endpoint": "\(origin)/webhook",
             "scopes": ["issues:read"], "events": ["plugin.ping"], "configSchema": ["type": "object", "properties": [:]],
-            "links": [["label": "Open in Links test", "url": "\(origin)/orgs/{org}/projects/{project}/issues/{issue}"]],
+            "links": [["label": "Open in Links test", "url": "\(origin)/workspaces/{workspace}/projects/{project}/issues/{issue}"]],
         ]
         // Owner session signed in moments ago: recent authentication for the install.
-        let (installed, status) = try await server.send("POST", "orgs/\(org)/plugins", [
+        let (installed, status) = try await server.send("POST", "workspaces/\(workspace)/plugins", [
             "manifest": manifest, "scopes": ["issues:read"], "events": ["plugin.ping"], "projects": [project], "grant": "viewer",
         ])
         XCTAssertEqual(status, 201, "\(installed)")
         let install = try XCTUnwrap((installed["install"] as? [String: Any])?["id"] as? String)
-        created.append("orgs/\(org)/plugins/\(install)")
+        created.append("workspaces/\(workspace)/plugins/\(install)")
         return origin
     }
 
     @MainActor
     func testBoard() async throws {
         let server = try await product()
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let board = "Audit board \(UUID().uuidString.prefix(6))"
-        _ = try await server.createBoard(org, project: project, name: board)
-        let (views, _) = try await server.send("GET", "orgs/\(org)/views")
+        _ = try await server.createBoard(workspace, project: project, name: board)
+        let (views, _) = try await server.send("GET", "workspaces/\(workspace)/views")
         let boardID = try XCTUnwrap((views["items"] as? [[String: Any]])?.first { $0["name"] as? String == board }?["id"] as? String)
-        created.append("orgs/\(org)/views/\(boardID)")
-        _ = try await createIssue(server, org, project, "On board \(UUID().uuidString.prefix(6))")
+        created.append("workspaces/\(workspace)/views/\(boardID)")
+        _ = try await createIssue(server, workspace, project, "On board \(UUID().uuidString.prefix(6))")
         let app = try await signedIn(server)
         open("board-\(board)", in: app)
         ready("move-", in: app)
@@ -291,22 +291,22 @@ final class AccessibilityUITests: XCTestCase {
     @MainActor
     func testBoardImageAndReferences() async throws {
         let server = try await product()
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let tag = UUID().uuidString.prefix(6)
-        let targetKey = try await createIssue(server, org, project, "Reference target \(tag)")
-        let (target, _) = try await server.send("GET", "orgs/\(org)/issues/by-key/\(targetKey)")
-        let (source, made) = try await server.send("POST", "orgs/\(org)/issues", [
+        let targetKey = try await createIssue(server, workspace, project, "Reference target \(tag)")
+        let (target, _) = try await server.send("GET", "workspaces/\(workspace)/issues/by-key/\(targetKey)")
+        let (source, made) = try await server.send("POST", "workspaces/\(workspace)/issues", [
             "projectId": project, "title": "References \(tag)", "description": Server.document(checked: [true, false], references: [target]),
         ], headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(made, 201, "\(source)")
-        created.append("orgs/\(org)/issues/\(try XCTUnwrap(source["id"] as? String))")
+        created.append("workspaces/\(workspace)/issues/\(try XCTUnwrap(source["id"] as? String))")
         let board = "Image board \(tag)"
-        _ = try await server.createBoard(org, project: project, name: board)
-        let (views, _) = try await server.send("GET", "orgs/\(org)/views")
+        _ = try await server.createBoard(workspace, project: project, name: board)
+        let (views, _) = try await server.send("GET", "workspaces/\(workspace)/views")
         let boardID = try XCTUnwrap((views["items"] as? [[String: Any]])?.first { $0["name"] as? String == board }?["id"] as? String)
-        created.append("orgs/\(org)/views/\(boardID)")
-        try await server.uploadBackground(org, view: board, png: Server.magentaPNG())
+        created.append("workspaces/\(workspace)/views/\(boardID)")
+        try await server.uploadBackground(workspace, view: board, png: Server.magentaPNG())
         for dark in [false, true] {
             XCUIDevice.shared.appearance = dark ? .dark : .light
             defer { XCUIDevice.shared.appearance = .light }
@@ -345,11 +345,11 @@ final class AccessibilityUITests: XCTestCase {
     @MainActor
     func testSchedule() async throws {
         let server = try await product()
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let day = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
         let first = Calendar.current.dateInterval(of: .month, for: .now)!.start
-        _ = try await createIssue(server, org, project, "Scheduled \(UUID().uuidString.prefix(6))",
+        _ = try await createIssue(server, workspace, project, "Scheduled \(UUID().uuidString.prefix(6))",
                                         start: first.formatted(day), due: Calendar.current.date(byAdding: .day, value: 20, to: first)!.formatted(day))
         let app = try await signedIn(server)
         open("scheduleSection", in: app)
@@ -365,23 +365,23 @@ final class AccessibilityUITests: XCTestCase {
     @MainActor
     func testDashboard() async throws {
         let server = try await product()
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let tag = UUID().uuidString.prefix(6)
-        _ = try await createIssue(server, org, project, "Dash \(tag)")
-        let (view, made) = try await server.send("POST", "orgs/\(org)/views", [
+        _ = try await createIssue(server, workspace, project, "Dash \(tag)")
+        let (view, made) = try await server.send("POST", "workspaces/\(workspace)/views", [
             "name": "Audit view \(tag)", "scope": "personal", "query": ["filter": ["kind": "project", "id": project]],
         ], headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(made, 201)
         let viewID = try XCTUnwrap(view["id"] as? String)
-        created.append("orgs/\(org)/views/\(viewID)")
+        created.append("workspaces/\(workspace)/views/\(viewID)")
         let name = "Audit dashboard \(tag)"
-        let (dashboard, status) = try await server.send("POST", "orgs/\(org)/dashboards", ["name": name, "scope": "personal", "widgets": [
+        let (dashboard, status) = try await server.send("POST", "workspaces/\(workspace)/dashboards", ["name": name, "scope": "personal", "widgets": [
             ["kind": "view_count", "viewId": viewID, "x": 0, "y": 0, "w": 6, "h": 2],
             ["kind": "view_list", "viewId": viewID, "limit": 50, "x": 6, "y": 0, "w": 6, "h": 4],
         ]])
         XCTAssertEqual(status, 201)
-        created.append("orgs/\(org)/dashboards/\(try XCTUnwrap(dashboard["id"] as? String))")
+        created.append("workspaces/\(workspace)/dashboards/\(try XCTUnwrap(dashboard["id"] as? String))")
         let app = try await signedIn(server)
         open("dashboard-\(name)", in: app)
         ready("widgetIssue-", in: app)
@@ -395,12 +395,12 @@ final class AccessibilityUITests: XCTestCase {
     @MainActor
     func testTextGrowsWithDynamicType() async throws {
         let server = try await product()
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let day = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
         let first = Calendar.current.dateInterval(of: .month, for: .now)!.start
-        _ = try await installLinksPlugin(server, org, project)
-        let key = try await createIssue(server, org, project, "Grows \(UUID().uuidString.prefix(6))",
+        _ = try await installLinksPlugin(server, workspace, project)
+        let key = try await createIssue(server, workspace, project, "Grows \(UUID().uuidString.prefix(6))",
                                         start: first.formatted(day), due: Calendar.current.date(byAdding: .day, value: 20, to: first)!.formatted(day))
         func height(_ element: XCUIElement, _ app: XCUIApplication) -> CGFloat {
             reveal(element, in: app)
@@ -447,9 +447,9 @@ final class AccessibilityUITests: XCTestCase {
     @MainActor
     func testDarkMode() async throws {
         let server = try await product()
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
-        let key = try await createIssue(server, org, project, "Dark \(UUID().uuidString.prefix(6))")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
+        let key = try await createIssue(server, workspace, project, "Dark \(UUID().uuidString.prefix(6))")
         XCUIDevice.shared.appearance = .dark
         defer { XCUIDevice.shared.appearance = .light }
         let app = try await signedIn(server)
@@ -474,9 +474,9 @@ final class AccessibilityUITests: XCTestCase {
         let (_, status) = try await server.send("PATCH", "me/preferences", ["accent": "purple"])
         XCTAssertEqual(status, 200)
         accentChanged = true
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
-        let key = try await createIssue(server, org, project, "Accent \(UUID().uuidString.prefix(6))")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
+        let key = try await createIssue(server, workspace, project, "Accent \(UUID().uuidString.prefix(6))")
         for dark in [false, true] {
             XCUIDevice.shared.appearance = dark ? .dark : .light
             defer { XCUIDevice.shared.appearance = .light }
@@ -506,34 +506,34 @@ final class AccessibilityUITests: XCTestCase {
     @MainActor
     func testInbox() async throws {
         let server = try await product()
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let (me, _) = try await server.send("GET", "me")
         let myID = try XCTUnwrap(me["id"] as? String)
-        let (invite, invited) = try await server.send("POST", "orgs/\(org)/invites",
+        let (invite, invited) = try await server.send("POST", "workspaces/\(workspace)/invites",
                                                       ["email": "inbox-\(UUID().uuidString.prefix(6).lowercased())@example.test", "role": "member"])
         XCTAssertEqual(invited, 201, "\(invite)")
-        let other = try await Server(server.address, signUp: (org: org, token: try XCTUnwrap(invite["token"] as? String)))
+        let other = try await Server(server.address, signUp: (workspace: workspace, token: try XCTUnwrap(invite["token"] as? String)))
         defer { other.close() }
-        let (projectRow, _) = try await server.send("GET", "orgs/\(org)/projects/\(project)")
+        let (projectRow, _) = try await server.send("GET", "workspaces/\(workspace)/projects/\(project)")
         let (otherMe, _) = try await other.send("GET", "me")
-        let (_, granted) = try await server.send("POST", "orgs/\(org)/projects/\(project)/grants",
+        let (_, granted) = try await server.send("POST", "workspaces/\(workspace)/projects/\(project)/grants",
                                                  ["userId": try XCTUnwrap(otherMe["id"] as? String), "role": "contributor"],
                                                  headers: ["If-Match": "\"\(try XCTUnwrap(projectRow["version"] as? Int))\""])
         XCTAssertEqual(granted, 201)
         var keys: [String] = []
         for title in ["Unread", "Read"] {
-            let (issue, status) = try await other.send("POST", "orgs/\(org)/issues", [
+            let (issue, status) = try await other.send("POST", "workspaces/\(workspace)/issues", [
                 "projectId": project, "title": "\(title) notification \(UUID().uuidString.prefix(6)) with a title long enough to wrap onto more than two lines",
                 "assigneeIds": [myID],
             ], headers: ["Idempotency-Key": UUID().uuidString])
             XCTAssertEqual(status, 201, "\(issue)")
-            created.append("orgs/\(org)/issues/\(try XCTUnwrap(issue["id"] as? String))")
+            created.append("workspaces/\(workspace)/issues/\(try XCTUnwrap(issue["id"] as? String))")
             keys.append(try XCTUnwrap(issue["key"] as? String))
         }
-        let (page, _) = try await server.send("GET", "orgs/\(org)/notifications?unread=true")
+        let (page, _) = try await server.send("GET", "workspaces/\(workspace)/notifications?unread=true")
         let read = try XCTUnwrap((page["items"] as? [[String: Any]])?.first { $0["issueKey"] as? String == keys[1] }?["id"] as? String)
-        let (_, marked) = try await server.send("PUT", "orgs/\(org)/notifications/\(read)", ["read": true])
+        let (_, marked) = try await server.send("PUT", "workspaces/\(workspace)/notifications/\(read)", ["read": true])
         XCTAssertEqual(marked, 200)
 
         let app = try await signedIn(server)

@@ -607,13 +607,13 @@ func (q *Queries) InsertAccessToken(ctx context.Context, arg InsertAccessTokenPa
 }
 
 const insertAudit = `-- name: InsertAudit :exec
-INSERT INTO audit_events (actor_user_id, org_id, action, target_type, target_id, client_ip, request_id, details)
+INSERT INTO audit_events (actor_user_id, workspace_id, action, target_type, target_id, client_ip, request_id, details)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertAuditParams struct {
 	ActorUserID *uuid.UUID
-	OrgID       *uuid.UUID
+	WorkspaceID *uuid.UUID
 	Action      string
 	TargetType  *string
 	TargetID    *string
@@ -625,7 +625,7 @@ type InsertAuditParams struct {
 func (q *Queries) InsertAudit(ctx context.Context, arg InsertAuditParams) error {
 	_, err := q.db.Exec(ctx, insertAudit,
 		arg.ActorUserID,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.Action,
 		arg.TargetType,
 		arg.TargetID,

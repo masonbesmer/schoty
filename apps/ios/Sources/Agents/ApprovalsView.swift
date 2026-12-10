@@ -5,7 +5,7 @@ import SwiftUI
 /// Reloads when the event stream reports a change (run and approval events bump the
 /// store's revision) and on pull to refresh.
 struct ApprovalsView: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     @Binding var selection: String?
     @State private var items: [Approval] = []
     /// Runs of the listed approvals, for the issue title and pipeline name.
@@ -57,7 +57,7 @@ struct ApprovalsView: View {
 }
 
 private struct ApprovalRow: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let approval: Approval
     let run: AgentRun?
     @Binding var selection: String?

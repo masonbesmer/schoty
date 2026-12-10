@@ -71,7 +71,7 @@ final class Harness: Sendable {
     var slept: [Duration] { delays.withLock { $0 } }
 
     @MainActor func stream() -> EventStream {
-        EventStream(org: "org-1", connect: { [self] in
+        EventStream(workspace: "workspace-1", connect: { [self] in
             if let failure { opened.withLock { $0 += 1 }; throw failure }
             let index = opened.withLock { n in defer { n += 1 }; return n }
             guard index < sockets.count else { throw CancellationError() }
@@ -101,7 +101,7 @@ private func event(_ id: String, resource: String = "issue-1", version: Int, cur
     first.push(#"{"type":"hello","heartbeatMs":20000,"presenceTtlMs":60000}"#)
     try await until { first.sent.count == 1 }
     #expect(first.sent[0]["type"] as? String == "subscribe")
-    #expect(first.sent[0]["org"] as? String == "org-1")
+    #expect(first.sent[0]["workspace"] as? String == "workspace-1")
     #expect(first.sent[0]["cursor"] == nil)
 
     first.push(#"{"type":"subscribed","cursor":"c0","reason":"subscribed"}"#)

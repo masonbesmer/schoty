@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, data, message, requestKey, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
-import { isOrgAdmin, useKey, useScope } from "../issues.ts";
+import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
 import { Forbidden, roleLabel, slugify, useAdminAction } from "./common.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
@@ -145,7 +145,7 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
 }
 
 function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: Definition; onSaved: () => Promise<void> }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const action = useAdminAction();
   const [name, setName] = useState(workflow.name);
   const [def, setDef] = useState(draft);
@@ -159,8 +159,8 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
   return <form onSubmit={(event) => {
     event.preventDefault();
     action.run(async () => {
-      data(await api.PUT("/orgs/{org}/workflows/{workflow}/draft", {
-        params: { path: { org, workflow: workflow.id }, header: { "If-Match": tag } }, body: { name: name.trim(), definition: def },
+      data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/draft", {
+        params: { path: { workspace, workflow: workflow.id }, header: { "If-Match": tag } }, body: { name: name.trim(), definition: def },
       }));
       await onSaved();
     });
@@ -210,7 +210,7 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
 }
 
 function Publication({ workflow, statuses }: { workflow: Workflow; statuses: Status[] }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const action = useAdminAction();
   const client = useQueryClient();
   const { user } = useScope();
@@ -224,7 +224,7 @@ function Publication({ workflow, statuses }: { workflow: Workflow; statuses: Sta
   });
   const run = () => {
     action.run(async () => {
-      setPreview(data(await api.POST("/orgs/{org}/workflows/{workflow}/preview", { params: { path: { org, workflow: workflow.id }, header: { "If-Match": tag } }, body: body() })));
+      setPreview(data(await api.POST("/workspaces/{workspace}/workflows/{workflow}/preview", { params: { path: { workspace, workflow: workflow.id }, header: { "If-Match": tag } }, body: body() })));
     });
   };
   const blocked = preview && (preview.missingMappings.length > 0 || preview.missingBoardMappings.length > 0 || preview.incompatibleBindings.length > 0);
@@ -259,12 +259,12 @@ function Publication({ workflow, statuses }: { workflow: Workflow; statuses: Sta
       {preview.changedRequiredFields.length > 0 && <p className="muted">{preview.changedRequiredFields.length} required-field rules change.</p>}
       <button disabled={action.busy || blocked} onClick={() => {
         action.run(async () => {
-          data(await api.POST("/orgs/{org}/workflows/{workflow}/publish", {
-            params: { path: { org, workflow: workflow.id }, header: { "If-Match": tag, "Idempotency-Key": requestKey() } },
+          data(await api.POST("/workspaces/{workspace}/workflows/{workflow}/publish", {
+            params: { path: { workspace, workflow: workflow.id }, header: { "If-Match": tag, "Idempotency-Key": requestKey() } },
             body: { ...body(), previewToken: preview.previewToken },
           }));
           setPreview(undefined);
-          await client.invalidateQueries({ queryKey: ["schoty", user, org] });
+          await client.invalidateQueries({ queryKey: ["schoty", user, workspace] });
         });
       }}>Publish version {workflow.latestVersion + 1}</button>
     </div>}
@@ -273,13 +273,13 @@ function Publication({ workflow, statuses }: { workflow: Workflow; statuses: Sta
 }
 
 function WorkflowDetail({ id }: { id: string }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAdminAction();
   const workflow = useQuery({
     queryKey: key("admin", "workflow", id),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/workflows/{workflow}", { params: { path: { org, workflow: id } }, signal })),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/workflows/{workflow}", { params: { path: { workspace, workflow: id } }, signal })),
   });
   const refresh = () => client.invalidateQueries({ queryKey: key("admin") });
   if (workflow.error) return <Alert>{message(workflow.error)}</Alert>;
@@ -294,8 +294,8 @@ function WorkflowDetail({ id }: { id: string }) {
         <Publication key={`p${String(current.revision)}`} workflow={current} statuses={current.draft.statuses} /></>
       : <button disabled={action.busy} onClick={() => {
         action.run(async () => {
-          data(await api.POST("/orgs/{org}/workflows/{workflow}/draft", {
-            params: { path: { org, workflow: current.id }, header: { "If-Match": versionTag(current.revision), "Idempotency-Key": requestKey() } }, body: {},
+          data(await api.POST("/workspaces/{workspace}/workflows/{workflow}/draft", {
+            params: { path: { workspace, workflow: current.id }, header: { "If-Match": versionTag(current.revision), "Idempotency-Key": requestKey() } }, body: {},
           }));
           await refresh();
         });
@@ -305,31 +305,31 @@ function WorkflowDetail({ id }: { id: string }) {
 }
 
 export function Workflows() {
-  const { org, role } = useScope();
+  const { workspace, role } = useScope();
   const route = useRoute();
-  const workflows = useWorkflows(isOrgAdmin(role));
+  const workflows = useWorkflows(isWorkspaceAdmin(role));
   const client = useQueryClient();
   const key = useKey();
   const action = useAdminAction();
-  if (!isOrgAdmin(role)) return <Forbidden />;
+  if (!isWorkspaceAdmin(role)) return <Forbidden />;
   return <>
     <section className="panel" aria-labelledby="workflows-title">
       <h2 id="workflows-title">Workflows</h2>
       {workflows.error && <Alert>{message(workflows.error)}</Alert>}
       <nav className="chips" aria-label="Workflows">{(workflows.data ?? []).map((flow) =>
         <button key={flow.id} className="secondary" aria-current={flow.id === route.item ? "true" : undefined}
-          onClick={() => { navigate({ org, settings: "workflows", item: flow.id }); }}>{flow.name}</button>)}</nav>
+          onClick={() => { navigate({ workspace, settings: "workflows", item: flow.id }); }}>{flow.name}</button>)}</nav>
       <form className="inline-form" onSubmit={(event) => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         const form = event.currentTarget;
         action.run(async () => {
-          const flow = data(await api.POST("/orgs/{org}/workflows", {
-            params: { path: { org }, header: { "Idempotency-Key": requestKey() } }, body: { name: val(fields, "name").trim(), definition: starter() },
+          const flow = data(await api.POST("/workspaces/{workspace}/workflows", {
+            params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } }, body: { name: val(fields, "name").trim(), definition: starter() },
           }));
           form.reset();
           await client.invalidateQueries({ queryKey: key("admin") });
-          navigate({ org, settings: "workflows", item: flow.id });
+          navigate({ workspace, settings: "workflows", item: flow.id });
         });
       }}>
         <label className="field"><span>New workflow name</span><input name="name" required maxLength={100} /></label>

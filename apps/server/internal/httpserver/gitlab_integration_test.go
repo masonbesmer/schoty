@@ -130,16 +130,16 @@ func TestGitLabIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: git.HTTPClient([]string{host.Hostname()}, roots)}
-	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
+	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
 	poller := tenancy.New(d.App)
 	poller.EnableGit(*cfg)
 
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	_, eng1Path := createGraphIssue(t, owner, org, eng, "Engine-one", nil)
-	_, eng2Path := createGraphIssue(t, owner, org, eng, "Engine-two", nil)
+	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	_, eng1Path := createGraphIssue(t, owner, workspace, eng, "Engine-one", nil)
+	_, eng2Path := createGraphIssue(t, owner, workspace, eng, "Engine-two", nil)
 
-	conns := org + "/git/connections"
+	conns := workspace + "/git/connections"
 	api := gl.URL + "/api/v4"
 	issueRequest(t, owner, 422, "POST", conns, fieldObject{"name": "GitLab", "provider": "gitlab", "kind": "app", "appId": 1, "installationId": 1,
 		"privateKey": "x", "baseUrl": api}, "", "")
@@ -152,7 +152,7 @@ func TestGitLabIntegration(t *testing.T) {
 	if conn["provider"] != "gitlab" {
 		t.Fatalf("connection: %v", conn)
 	}
-	repo, _ := issueRequest(t, owner, 201, "POST", org+"/git/repositories", fieldObject{"connectionId": conn["id"], "fullName": "group/app"}, "", "")
+	repo, _ := issueRequest(t, owner, 201, "POST", workspace+"/git/repositories", fieldObject{"connectionId": conn["id"], "fullName": "group/app"}, "", "")
 	if repo["providerRepoId"] != 42.0 || repo["htmlUrl"] != gl.URL+"/group/app" {
 		t.Fatalf("repository: %v", repo)
 	}

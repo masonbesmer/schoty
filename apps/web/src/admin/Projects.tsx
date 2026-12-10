@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
-import { isOrgAdmin, useKey, useScope, type Project } from "../issues.ts";
+import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
 import { useMembers, useTeams } from "./Access.tsx";
 import { grantRoles, roleLabel, slugify, useAdminAction } from "./common.tsx";
@@ -18,12 +18,12 @@ import { ask } from "../confirm.tsx";
 type ProjectType = components["schemas"]["ProjectIssueType"];
 
 function useAdminProjects() {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("admin", "projects"),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects", {
-      params: { path: { org }, query: { includeArchived: true, ...(cursor && { cursor }) } }, signal,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects", {
+      params: { path: { workspace }, query: { includeArchived: true, ...(cursor && { cursor }) } }, signal,
     }))),
   });
 }
@@ -31,12 +31,12 @@ function useAdminProjects() {
 /** Refreshes admin data and every workspace query, since project and type changes affect boards and lists. */
 function useEverythingRefresh() {
   const client = useQueryClient();
-  const { user, org } = useScope();
-  return () => client.invalidateQueries({ queryKey: ["schoty", user, org] });
+  const { user, workspace } = useScope();
+  return () => client.invalidateQueries({ queryKey: ["schoty", user, workspace] });
 }
 
 function ProjectSettings({ project }: { project: Project }) {
-  const { org, role, instanceAdmin } = useScope();
+  const { workspace, role, instanceAdmin } = useScope();
   const teams = useTeams();
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
@@ -49,10 +49,10 @@ function ProjectSettings({ project }: { project: Project }) {
       const fields = new FormData(event.currentTarget);
       action.run(async () => {
         const owner = val(fields, "team");
-        data(await api.PATCH("/orgs/{org}/projects/{project}", {
-          params: { path: { org, project: project.id }, header: { "If-Match": tag } },
+        data(await api.PATCH("/workspaces/{workspace}/projects/{project}", {
+          params: { path: { workspace, project: project.id }, header: { "If-Match": tag } },
           body: { name: val(fields, "name").trim(), visibility: val(fields, "visibility") as Project["visibility"],
-            ...(isOrgAdmin(role) && owner !== project.owningTeamId && { owningTeamId: owner }) },
+            ...(isWorkspaceAdmin(role) && owner !== project.owningTeamId && { owningTeamId: owner }) },
         }));
         await refresh();
       });
@@ -61,9 +61,9 @@ function ProjectSettings({ project }: { project: Project }) {
         <div className="row">
           <label className="field"><span>Project name</span><input name="name" defaultValue={project.name} required maxLength={200} /></label>
           <label className="field"><span>Visibility</span><select name="visibility" defaultValue={project.visibility}>
-            <option value="private">Private to granted people and teams</option><option value="organization">Everyone in the organization</option>
+            <option value="private">Private to granted people and teams</option><option value="workspace">Everyone in the workspace</option>
           </select></label>
-          <label className="field"><span>Owning team</span><select name="team" defaultValue={project.owningTeamId} disabled={!isOrgAdmin(role)}>
+          <label className="field"><span>Owning team</span><select name="team" defaultValue={project.owningTeamId} disabled={!isWorkspaceAdmin(role)}>
             {(teams.data ?? []).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
           </select></label>
         </div>
@@ -75,24 +75,24 @@ function ProjectSettings({ project }: { project: Project }) {
       {project.archivedAt
         ? <button className="secondary" disabled={action.busy} onClick={() => {
           action.run(async () => {
-            data(await api.POST("/orgs/{org}/projects/{project}/restore", { params: { path: { org, project: project.id }, header: { "If-Match": tag } } }));
+            data(await api.POST("/workspaces/{workspace}/projects/{project}/restore", { params: { path: { workspace, project: project.id }, header: { "If-Match": tag } } }));
             await refresh();
           });
         }}>Restore project</button>
         : <button className="secondary danger" disabled={action.busy} onClick={() => {
           ask({ title: `Archive ${project.name}?`, detail: "Its issues become read-only.", action: "Archive" }, () => {
             action.run(async () => {
-              data(await api.POST("/orgs/{org}/projects/{project}/archive", { params: { path: { org, project: project.id }, header: { "If-Match": tag } } }));
+              data(await api.POST("/workspaces/{workspace}/projects/{project}/archive", { params: { path: { workspace, project: project.id }, header: { "If-Match": tag } } }));
               await refresh();
             });
           });
         }}>Archive project</button>}
-      {(isOrgAdmin(role) || instanceAdmin) && <button className="secondary danger" disabled={action.busy} onClick={() => {
+      {(isWorkspaceAdmin(role) || instanceAdmin) && <button className="secondary danger" disabled={action.busy} onClick={() => {
         ask({ title: `Delete ${project.name}?`, detail: "It disappears for everyone at once. Owners and admins can restore it under Deleted projects.", action: "Delete" }, () => {
           action.run(async () => {
-            check(await api.DELETE("/orgs/{org}/projects/{project}", { params: { path: { org, project: project.id } } }));
+            check(await api.DELETE("/workspaces/{workspace}/projects/{project}", { params: { path: { workspace, project: project.id } } }));
             await refresh();
-            navigate({ org, settings: "projects" });
+            navigate({ workspace, settings: "projects" });
           });
         });
       }}>Delete project</button>}
@@ -101,16 +101,16 @@ function ProjectSettings({ project }: { project: Project }) {
 }
 
 function Grants({ project }: { project: Project }) {
-  const { org, role } = useScope();
+  const { workspace, role } = useScope();
   const key = useKey();
   const teams = useTeams();
-  const members = useMembers(isOrgAdmin(role));
+  const members = useMembers(isWorkspaceAdmin(role));
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
   const grants = useQuery({
     queryKey: key("admin", "grants", project.id, project.version),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects/{project}/grants", {
-      params: { path: { org, project: project.id }, query: cursor ? { cursor } : {} }, signal,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/grants", {
+      params: { path: { workspace, project: project.id }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
   const tag = versionTag(project.version);
@@ -125,8 +125,8 @@ function Grants({ project }: { project: Project }) {
       <span>{name(grant)} · {roleLabel[grant.role]}</span>
       <button className="quiet danger" disabled={action.busy} onClick={() => {
         action.run(async () => {
-          check(await api.DELETE("/orgs/{org}/projects/{project}/grants/{grant}", {
-            params: { path: { org, project: project.id, grant: grant.id }, header: { "If-Match": tag } },
+          check(await api.DELETE("/workspaces/{workspace}/projects/{project}/grants/{grant}", {
+            params: { path: { workspace, project: project.id, grant: grant.id }, header: { "If-Match": tag } },
           }));
           await refresh();
         });
@@ -138,8 +138,8 @@ function Grants({ project }: { project: Project }) {
       const fields = new FormData(event.currentTarget);
       const [kind, id = ""] = val(fields, "target").split(":");
       action.run(async () => {
-        data(await api.POST("/orgs/{org}/projects/{project}/grants", {
-          params: { path: { org, project: project.id }, header: { "If-Match": tag } },
+        data(await api.POST("/workspaces/{workspace}/projects/{project}/grants", {
+          params: { path: { workspace, project: project.id }, header: { "If-Match": tag } },
           body: { ...(kind === "team" ? { teamId: id } : { userId: id }), role: val(fields, "role") as (typeof grantRoles)[number] },
         }));
         await refresh();
@@ -160,9 +160,9 @@ function Grants({ project }: { project: Project }) {
 }
 
 function TypeConfig({ project, config }: { project: Project; config: ProjectType }) {
-  const { org, role } = useScope();
+  const { workspace, role } = useScope();
   const fields = useFields();
-  const workflows = useWorkflows(isOrgAdmin(role));
+  const workflows = useWorkflows(isWorkspaceAdmin(role));
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
   const tag = versionTag(project.version);
@@ -174,8 +174,8 @@ function TypeConfig({ project, config }: { project: Project; config: ProjectType
       event.preventDefault();
       const form = new FormData(event.currentTarget);
       action.run(async () => {
-        data(await api.PUT("/orgs/{org}/projects/{project}/issue-types/{typeId}", {
-          params: { path: { org, project: project.id, typeId: config.type.key }, header: { "If-Match": tag } },
+        data(await api.PUT("/workspaces/{workspace}/projects/{project}/issue-types/{typeId}", {
+          params: { path: { workspace, project: project.id, typeId: config.type.key }, header: { "If-Match": tag } },
           body: {
             active: form.get("active") === "on",
             fields: active.filter((field) => form.get(`field:${field.id}`) === "on").map((field) => {
@@ -206,8 +206,8 @@ function TypeConfig({ project, config }: { project: Project; config: ProjectType
           const [workflowId, version] = event.target.value.split(":");
           if (!workflowId || !version) return;
           action.run(async () => {
-            data(await api.PUT("/orgs/{org}/projects/{project}/issue-types/{typeId}/workflow", {
-              params: { path: { org, project: project.id, typeId: config.type.key }, header: { "If-Match": tag } },
+            data(await api.PUT("/workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow", {
+              params: { path: { workspace, project: project.id, typeId: config.type.key }, header: { "If-Match": tag } },
               body: { workflowId, version: Number(version) },
             }));
             await refresh();
@@ -227,12 +227,12 @@ function TypeConfig({ project, config }: { project: Project; config: ProjectType
 }
 
 function ProjectTypes({ project }: { project: Project }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const types = useQuery({
     queryKey: key("project-types", project.id, "admin", project.version),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/issue-types", {
-      params: { path: { org, project: project.id } }, signal,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", {
+      params: { path: { workspace, project: project.id } }, signal,
     })).items,
   });
   return <section className="panel" aria-labelledby="types-title">
@@ -245,7 +245,7 @@ function ProjectTypes({ project }: { project: Project }) {
 }
 
 export function Projects() {
-  const { org, role, instanceAdmin } = useScope();
+  const { workspace, role, instanceAdmin } = useScope();
   const route = useRoute();
   const projects = useAdminProjects();
   const teams = useTeams();
@@ -260,20 +260,20 @@ export function Projects() {
       {projects.data && manageable.length === 0 && <p className="muted">You don’t manage any projects.</p>}
       <nav className="chips" aria-label="Managed projects">{manageable.map((project) =>
         <button key={project.id} className="secondary" aria-current={project.id === route.item ? "true" : undefined}
-          onClick={() => { navigate({ org, settings: "projects", item: project.id }); }}>
+          onClick={() => { navigate({ workspace, settings: "projects", item: project.id }); }}>
           <code>{project.key}</code> {project.name}{project.archivedAt && " (archived)"}
         </button>)}</nav>
-      {isOrgAdmin(role) && <form className="inline-form" onSubmit={(event) => {
+      {isWorkspaceAdmin(role) && <form className="inline-form" onSubmit={(event) => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         action.run(async () => {
           const name = val(fields, "name").trim();
-          const project = data(await api.POST("/orgs/{org}/projects", {
-            params: { path: { org } },
+          const project = data(await api.POST("/workspaces/{workspace}/projects", {
+            params: { path: { workspace } },
             body: { name, slug: slugify(name), key: val(fields, "key").toUpperCase(), owningTeamId: val(fields, "team") },
           }));
           await refresh();
-          navigate({ org, settings: "projects", item: project.id });
+          navigate({ workspace, settings: "projects", item: project.id });
         });
       }}>
         <label className="field"><span>New project name</span><input name="name" required maxLength={200} /></label>
@@ -286,7 +286,7 @@ export function Projects() {
       <Alert>{action.error}</Alert>
       {action.dialog}
     </section>
-    {(isOrgAdmin(role) || instanceAdmin) && <DeletedProjects />}
+    {(isWorkspaceAdmin(role) || instanceAdmin) && <DeletedProjects />}
     {selected && <div key={`${selected.id}:${String(selected.version)}`}>
       <h2><code>{selected.key}</code> {selected.name}</h2>
       <ProjectSettings project={selected} />
@@ -303,17 +303,17 @@ export function Projects() {
   </>;
 }
 
-/** Soft-deleted projects (ADR 0081), restorable by organization owners and admins;
+/** Soft-deleted projects (ADR 0081), restorable by workspace owners and admins;
  * owners and instance administrators can purge them for good (ADR 0082). */
 function DeletedProjects() {
-  const { org, role, instanceAdmin } = useScope();
+  const { workspace, role, instanceAdmin } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
   const deleted = useQuery({
     queryKey: key("admin", "deleted-projects"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/deleted-projects", { params: { path: { org } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/deleted-projects", { params: { path: { workspace } }, signal })).items,
   });
   if (!deleted.data?.length) return null;
   return <section className="panel" aria-labelledby="deleted-projects-title">
@@ -322,7 +322,7 @@ function DeletedProjects() {
     <ul>{deleted.data.map((p) => <li key={p.id}><code>{p.key}</code> {p.name} <span className="muted">deleted {new Date(p.deletedAt).toLocaleString()}</span>{" "}
       <button className="secondary" disabled={action.busy} onClick={() => {
         action.run(async () => {
-          check(await api.POST("/orgs/{org}/projects/{project}/undelete", { params: { path: { org, project: p.id } } }));
+          check(await api.POST("/workspaces/{workspace}/projects/{project}/undelete", { params: { path: { workspace, project: p.id } } }));
           await client.invalidateQueries({ queryKey: key("admin", "deleted-projects") });
           await refresh();
         });
@@ -330,7 +330,7 @@ function DeletedProjects() {
       {(role === "owner" || instanceAdmin) && <>{" "}<button className="secondary danger" disabled={action.busy} onClick={() => {
         ask({ title: `Permanently delete ${p.name}?`, detail: "Its issues, comments and files are erased and cannot be restored. The key stays reserved.", action: "Delete permanently" }, () => {
           action.run(async () => {
-            check(await api.POST("/orgs/{org}/projects/{project}/purge", { params: { path: { org, project: p.id } } }));
+            check(await api.POST("/workspaces/{workspace}/projects/{project}/purge", { params: { path: { workspace, project: p.id } } }));
             await client.invalidateQueries({ queryKey: key("admin", "deleted-projects") });
           });
         });

@@ -12,26 +12,26 @@ const groups: { kind: Result["kind"]; title: string }[] = [
 ];
 
 function useSearch(text: string, limit: number) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const q = text.trim();
   return useQuery({
     queryKey: key("search", q, limit),
     enabled: q.length > 0 && q.length <= 200,
     staleTime: 10_000,
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/search", { params: { path: { org }, query: { q, limit } }, signal })),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/search", { params: { path: { workspace }, query: { q, limit } }, signal })),
   });
 }
 
 /** An issue opens over the page the search started from (or the results), so closing it comes back there (V12-10). */
-function open(route: Route, org: string, result: Result) {
+function open(route: Route, workspace: string, result: Result) {
   if (result.kind === "issue" && result.key) navigate({ ...route, issue: result.key });
-  else if (result.kind === "project") navigate({ org, project: result.id });
+  else if (result.kind === "project") navigate({ workspace, project: result.id });
 }
 
 /** Toolbar search with live suggestions. Enter opens the full grouped results. */
 export function SearchBox() {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const route = useRoute();
   const [text, setText] = useState(route.q ?? "");
   const [debounced, setDebounced] = useState(text);
@@ -45,7 +45,7 @@ export function SearchBox() {
   const items = focused && text.trim() ? suggestions.data?.items ?? [] : [];
   return <form role="search" className="search" onSubmit={(event) => {
     event.preventDefault();
-    if (text.trim()) { setFocused(false); navigate({ org, q: text.trim() }); }
+    if (text.trim()) { setFocused(false); navigate({ workspace, q: text.trim() }); }
   }}>
     <label className="visually-hidden" htmlFor={`${list}-input`}>Search</label>
     <input id={`${list}-input`} type="search" placeholder="Search issues, projects, people" value={text} maxLength={200}
@@ -55,7 +55,7 @@ export function SearchBox() {
     {items.length > 0 && <ul id={list} role="listbox" className="suggestions" aria-label="Suggestions">
       {items.map((item) => <li key={`${item.kind}:${item.id}`} role="option" aria-selected={false}>
         <button type="button" className="quiet" onMouseDown={(event) => { event.preventDefault(); }}
-          onClick={() => { setFocused(false); open(route, org, item); }}>
+          onClick={() => { setFocused(false); open(route, workspace, item); }}>
           <span className="muted">{item.kind}</span> {item.key && <code>{item.key}</code>} {item.name}
         </button>
       </li>)}
@@ -64,7 +64,7 @@ export function SearchBox() {
 }
 
 export function SearchResults({ q }: { q: string }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const route = useRoute();
   const results = useSearch(q, 50);
   return <section aria-labelledby="search-title">
@@ -78,7 +78,7 @@ export function SearchResults({ q }: { q: string }) {
         <h3>{title}</h3>
         <ul className="records">{items.map((item) => <li key={item.id}>
           {kind === "issue" || kind === "project"
-            ? <button className="quiet link" onClick={() => { open(route, org, item); }}>{item.key && <code>{item.key}</code>} {item.name}</button>
+            ? <button className="quiet link" onClick={() => { open(route, workspace, item); }}>{item.key && <code>{item.key}</code>} {item.name}</button>
             : <span>{item.name}</span>}
           {item.snippet && <p className="muted">{item.snippet}</p>}
         </li>)}</ul>

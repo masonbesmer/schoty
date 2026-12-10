@@ -9,8 +9,8 @@ test("instance admin schedules and runs a backup from settings", async ({ page }
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const orgs = await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string }[] };
-  await page.goto(`/?org=${orgs.items[0]?.id ?? ""}`);
+  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  await page.goto(`/?workspace=${workspaces.items[0]?.id ?? ""}`);
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("link", { name: "Backups" }).click();
   await expect(page.getByRole("heading", { name: "Backups", level: 2 })).toBeVisible();
@@ -30,7 +30,7 @@ test("instance admin schedules and runs a backup from settings", async ({ page }
   await expect(page.getByText("None yet")).toHaveCount(0);
 });
 
-test("organization admin downloads a complete export", async ({ page }) => {
+test("workspace admin downloads a complete export", async ({ page }) => {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
@@ -41,7 +41,7 @@ test("organization admin downloads a complete export", async ({ page }) => {
   await page.getByRole("button", { name: "Download data only" }).click();
   const file = await (await download).path();
   const lines = (await readFile(file, "utf8")).trim().split("\n").map((line) => JSON.parse(line) as { kind: string; table?: string });
-  expect(lines[0]).toMatchObject({ kind: "header", format: "schoty-org-export", version: 2 });
+  expect(lines[0]).toMatchObject({ kind: "header", format: "schoty-workspace-export", version: 2 });
   expect(lines.at(-1)?.kind).toBe("footer");
   expect(lines.some((line) => line.table === "issues")).toBe(true);
 });

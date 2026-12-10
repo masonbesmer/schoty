@@ -14,20 +14,20 @@ func auditLimit(limit *int32) int32 {
 	return *limit
 }
 
-func (h *handlers) ListOrganizationAuditEvents(ctx context.Context, req api.ListOrganizationAuditEventsRequestObject) (api.ListOrganizationAuditEventsResponseObject, error) {
+func (h *handlers) ListWorkspaceAuditEvents(ctx context.Context, req api.ListWorkspaceAuditEventsRequestObject) (api.ListWorkspaceAuditEventsResponseObject, error) {
 	p, pr, code := h.signedIn(ctx)
 	if pr != nil {
-		return api.ListOrganizationAuditEventsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
+		return api.ListWorkspaceAuditEventsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
 	}
 	q := req.Params
-	page, err := h.tenancy.ListOrganizationAuditEvents(ctx, p.UserID, req.Org,
+	page, err := h.tenancy.ListWorkspaceAuditEvents(ctx, p.UserID, req.Workspace,
 		tenancy.AuditFilter{Actor: q.Actor, ActionPrefix: q.Action, TargetType: q.TargetType, From: q.From, To: q.To}, q.Cursor, auditLimit(q.Limit))
 	if code, pb := h.tenancyProblem(ctx, err); code != 0 {
-		return api.ListOrganizationAuditEventsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
+		return api.ListWorkspaceAuditEventsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
 	} else if err != nil {
 		return nil, err
 	}
-	return api.ListOrganizationAuditEvents200JSONResponse(page), nil
+	return api.ListWorkspaceAuditEvents200JSONResponse(page), nil
 }
 
 func (h *handlers) ListInstanceAuditEvents(ctx context.Context, req api.ListInstanceAuditEventsRequestObject) (api.ListInstanceAuditEventsResponseObject, error) {

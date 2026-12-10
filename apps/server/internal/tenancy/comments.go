@@ -13,10 +13,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Service) inCollaboration(ctx context.Context, actor, org, id uuid.UUID, write bool, fn func(issueMutation, sqlcdb.Issue, Project) error) error {
-	return s.inOrganization(ctx, actor, org, write, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
-		row, project, err := getReadableIssue(ctx, q, actor, org, id, current.policy())
+func (s *Service) inCollaboration(ctx context.Context, actor, workspace, id uuid.UUID, write bool, fn func(issueMutation, sqlcdb.Issue, Project) error) error {
+	return s.inWorkspace(ctx, actor, workspace, write, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
+		row, project, err := getReadableIssue(ctx, q, actor, workspace, id, current.policy())
 		if err != nil {
 			return err
 		}
@@ -24,15 +24,15 @@ func (s *Service) inCollaboration(ctx context.Context, actor, org, id uuid.UUID,
 	})
 }
 
-func appendIssueActivity(ctx context.Context, q *tenantTx, actor, org, issue uuid.UUID, kind string, version int64) error {
-	return q.InsertIssueActivity(ctx, sqlcdb.InsertIssueActivityParams{OrgID: org, IssueID: issue, ActorID: actor, Kind: kind, Version: version})
+func appendIssueActivity(ctx context.Context, q *tenantTx, actor, workspace, issue uuid.UUID, kind string, version int64) error {
+	return q.InsertIssueActivity(ctx, sqlcdb.InsertIssueActivityParams{WorkspaceID: workspace, IssueID: issue, ActorID: actor, Kind: kind, Version: version})
 }
 
 func (m issueMutation) recordCollaboration(ctx context.Context, meta AuditMeta, issue uuid.UUID, kind, resource string, id uuid.UUID, version int64) error {
-	if err := appendIssueActivity(ctx, m.q, m.actor, m.org, issue, kind, version); err != nil {
+	if err := appendIssueActivity(ctx, m.q, m.actor, m.workspace, issue, kind, version); err != nil {
 		return err
 	}
-	return record(ctx, m.q, m.actor, meta, m.org, kind, resource, id, version)
+	return record(ctx, m.q, m.actor, meta, m.workspace, kind, resource, id, version)
 }
 
 func collabVersion(tag *string, version int64) error {
@@ -44,7 +44,7 @@ func collabVersion(tag *string, version int64) error {
 }
 
 func (m issueMutation) collaborationReceipt(ctx context.Context, issue uuid.UUID, operation, key string, digest [32]byte) (*sqlcdb.CollaborationReceipt, error) {
-	row, err := m.q.FindCollaborationReceipt(ctx, sqlcdb.FindCollaborationReceiptParams{OrgID: m.org, ActorID: m.actor, Operation: operation, RequestKey: key})
+	row, err := m.q.FindCollaborationReceipt(ctx, sqlcdb.FindCollaborationReceiptParams{WorkspaceID: m.workspace, ActorID: m.actor, Operation: operation, RequestKey: key})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -57,7 +57,7 @@ func (m issueMutation) collaborationReceipt(ctx context.Context, issue uuid.UUID
 	return &row, nil
 }
 func (m issueMutation) saveCollaborationReceipt(ctx context.Context, issue, id uuid.UUID, version int64, operation, key string, digest [32]byte) error {
-	return m.q.SaveCollaborationReceipt(ctx, sqlcdb.SaveCollaborationReceiptParams{OrgID: m.org, ActorID: m.actor, Operation: operation,
+	return m.q.SaveCollaborationReceipt(ctx, sqlcdb.SaveCollaborationReceiptParams{WorkspaceID: m.workspace, ActorID: m.actor, Operation: operation,
 		RequestKey: key, Digest: digest[:], IssueID: issue, ResourceID: id, Version: version})
 }
 
@@ -71,7 +71,7 @@ func (m issueMutation) commentValue(ctx context.Context, issue sqlcdb.Issue, row
 		value.AuthorId = &row.AuthorID
 		value.Body = &doc
 		name := "Former member"
-		member, err := m.q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: m.org, UserID: row.AuthorID})
+		member, err := m.q.GetWorkspaceMember(ctx, sqlcdb.GetWorkspaceMemberParams{WorkspaceID: m.workspace, UserID: row.AuthorID})
 		if err == nil {
 			name = member.DisplayName
 		} else if !errors.Is(err, pgx.ErrNoRows) {
@@ -82,19 +82,19 @@ func (m issueMutation) commentValue(ctx context.Context, issue sqlcdb.Issue, row
 	return value, nil
 }
 
-func (s *Service) ListIssueComments(ctx context.Context, actor, org, id uuid.UUID, parent *uuid.UUID, cursor *string, limit int32) (api.CommentPage, error) {
+func (s *Service) ListIssueComments(ctx context.Context, actor, workspace, id uuid.UUID, parent *uuid.UUID, cursor *string, limit int32) (api.CommentPage, error) {
 	page := api.CommentPage{Items: []api.IssueComment{}}
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return page, err
 	}
-	err = s.inCollaboration(ctx, actor, org, id, false, func(m issueMutation, issue sqlcdb.Issue, _ Project) error {
+	err = s.inCollaboration(ctx, actor, workspace, id, false, func(m issueMutation, issue sqlcdb.Issue, _ Project) error {
 		if parent != nil {
-			if _, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{OrgID: org, IssueID: id, ID: *parent}); err != nil {
+			if _, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{WorkspaceID: workspace, IssueID: id, ID: *parent}); err != nil {
 				return missingIssue(err)
 			}
 		}
-		rows, err := m.q.ListIssueComments(ctx, sqlcdb.ListIssueCommentsParams{OrgID: org, IssueID: id, ParentID: parent, AfterID: after, PageSize: limit + 1})
+		rows, err := m.q.ListIssueComments(ctx, sqlcdb.ListIssueCommentsParams{WorkspaceID: workspace, IssueID: id, ParentID: parent, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -116,10 +116,10 @@ func (s *Service) ListIssueComments(ctx context.Context, actor, org, id uuid.UUI
 
 // RecentIssueComments returns the latest n top-level comments that are not deleted,
 // oldest first.
-func (s *Service) RecentIssueComments(ctx context.Context, actor, org, id uuid.UUID, n int32) ([]api.IssueComment, error) {
+func (s *Service) RecentIssueComments(ctx context.Context, actor, workspace, id uuid.UUID, n int32) ([]api.IssueComment, error) {
 	out := []api.IssueComment{}
-	err := s.inCollaboration(ctx, actor, org, id, false, func(m issueMutation, issue sqlcdb.Issue, _ Project) error {
-		rows, err := m.q.ListRecentIssueComments(ctx, sqlcdb.ListRecentIssueCommentsParams{OrgID: org, IssueID: id, PageSize: n})
+	err := s.inCollaboration(ctx, actor, workspace, id, false, func(m issueMutation, issue sqlcdb.Issue, _ Project) error {
+		rows, err := m.q.ListRecentIssueComments(ctx, sqlcdb.ListRecentIssueCommentsParams{WorkspaceID: workspace, IssueID: id, PageSize: n})
 		if err != nil {
 			return err
 		}
@@ -135,7 +135,7 @@ func (s *Service) RecentIssueComments(ctx context.Context, actor, org, id uuid.U
 	return out, err
 }
 
-func (s *Service) CreateIssueComment(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.CommentCreate) (api.IssueComment, error) {
+func (s *Service) CreateIssueComment(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.CommentCreate) (api.IssueComment, error) {
 	var value api.IssueComment
 	digest, err := issueRequestDigest(key, struct {
 		Issue uuid.UUID
@@ -145,7 +145,7 @@ func (s *Service) CreateIssueComment(ctx context.Context, actor, org, id uuid.UU
 	if err != nil {
 		return value, err
 	}
-	err = s.inCollaboration(ctx, actor, org, id, true, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
+	err = s.inCollaboration(ctx, actor, workspace, id, true, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
 		if !project.Policy.CanComment() {
 			return ErrForbidden
 		}
@@ -155,7 +155,7 @@ func (s *Service) CreateIssueComment(ctx context.Context, actor, org, id uuid.UU
 			return err
 		}
 		if receipt != nil {
-			row, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{OrgID: org, IssueID: id, ID: receipt.ResourceID})
+			row, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{WorkspaceID: workspace, IssueID: id, ID: receipt.ResourceID})
 			if err != nil {
 				return missingIssue(err)
 			}
@@ -181,10 +181,10 @@ func (s *Service) CreateIssueComment(ctx context.Context, actor, org, id uuid.UU
 	return value, err
 }
 
-func (s *Service) ChangeIssueComment(ctx context.Context, actor, org, id, comment uuid.UUID, meta AuditMeta, tag *string, body *api.RichTextDoc) (api.IssueComment, error) {
+func (s *Service) ChangeIssueComment(ctx context.Context, actor, workspace, id, comment uuid.UUID, meta AuditMeta, tag *string, body *api.RichTextDoc) (api.IssueComment, error) {
 	var value api.IssueComment
-	err := s.inCollaboration(ctx, actor, org, id, true, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
-		row, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{OrgID: org, IssueID: id, ID: comment})
+	err := s.inCollaboration(ctx, actor, workspace, id, true, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
+		row, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{WorkspaceID: workspace, IssueID: id, ID: comment})
 		if err != nil {
 			return missingIssue(err)
 		}
@@ -200,13 +200,13 @@ func (s *Service) ChangeIssueComment(ctx context.Context, actor, org, id, commen
 		if err := m.validateStatus(ctx, issue, project.ID); err != nil {
 			return err
 		}
-		if err := m.q.SaveCommentRevision(ctx, sqlcdb.SaveCommentRevisionParams{OrgID: org, IssueID: id, CommentID: comment, Version: row.Version, Body: row.Body, EditedBy: actor}); err != nil {
+		if err := m.q.SaveCommentRevision(ctx, sqlcdb.SaveCommentRevisionParams{WorkspaceID: workspace, IssueID: id, CommentID: comment, Version: row.Version, Body: row.Body, EditedBy: actor}); err != nil {
 			return err
 		}
 		operation := "comment.deleted"
 		var links documentLinks
 		if body == nil {
-			row, err = m.q.DeleteIssueComment(ctx, sqlcdb.DeleteIssueCommentParams{OrgID: org, IssueID: id, ID: comment})
+			row, err = m.q.DeleteIssueComment(ctx, sqlcdb.DeleteIssueCommentParams{WorkspaceID: workspace, IssueID: id, ID: comment})
 		} else {
 			operation = "comment.updated"
 			if len(body.Content) == 0 {
@@ -221,7 +221,7 @@ func (s *Service) ChangeIssueComment(ctx context.Context, actor, org, id, commen
 			if err != nil {
 				return err
 			}
-			row, err = m.q.UpdateIssueComment(ctx, sqlcdb.UpdateIssueCommentParams{OrgID: org, IssueID: id, ID: comment, Body: doc})
+			row, err = m.q.UpdateIssueComment(ctx, sqlcdb.UpdateIssueCommentParams{WorkspaceID: workspace, IssueID: id, ID: comment, Body: doc})
 		}
 		if err != nil {
 			return err
@@ -238,14 +238,14 @@ func (s *Service) ChangeIssueComment(ctx context.Context, actor, org, id, commen
 	return value, err
 }
 
-func (s *Service) ListIssueActivity(ctx context.Context, actor, org, id uuid.UUID, cursor *string, limit int32) (api.IssueActivityPage, error) {
+func (s *Service) ListIssueActivity(ctx context.Context, actor, workspace, id uuid.UUID, cursor *string, limit int32) (api.IssueActivityPage, error) {
 	page := api.IssueActivityPage{Items: []api.IssueActivity{}}
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return page, err
 	}
-	err = s.inCollaboration(ctx, actor, org, id, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
-		rows, err := m.q.ListIssueActivity(ctx, sqlcdb.ListIssueActivityParams{OrgID: org, IssueID: id, AfterID: after, PageSize: limit + 1})
+	err = s.inCollaboration(ctx, actor, workspace, id, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
+		rows, err := m.q.ListIssueActivity(ctx, sqlcdb.ListIssueActivityParams{WorkspaceID: workspace, IssueID: id, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -266,12 +266,12 @@ func (s *Service) ListIssueActivity(ctx context.Context, actor, org, id uuid.UUI
 // the comment commits with its step.
 func (m issueMutation) addComment(ctx context.Context, meta AuditMeta, issue sqlcdb.Issue, project Project, parentID *uuid.UUID, body api.RichTextDoc) (sqlcdb.IssueComment, error) {
 	var row sqlcdb.IssueComment
-	id, org, actor := issue.ID, m.org, m.actor
+	id, workspace, actor := issue.ID, m.workspace, m.actor
 	if err := m.validateStatus(ctx, issue, project.ID); err != nil {
 		return row, err
 	}
 	if parentID != nil {
-		parent, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{OrgID: org, IssueID: id, ID: *parentID})
+		parent, err := m.q.GetIssueComment(ctx, sqlcdb.GetIssueCommentParams{WorkspaceID: workspace, IssueID: id, ID: *parentID})
 		if err != nil {
 			return row, missingIssue(err)
 		}
@@ -286,7 +286,7 @@ func (m issueMutation) addComment(ctx context.Context, meta AuditMeta, issue sql
 	if err != nil {
 		return row, err
 	}
-	row, err = m.q.CreateIssueComment(ctx, sqlcdb.CreateIssueCommentParams{OrgID: org, IssueID: id, ParentID: parentID, AuthorID: actor, Body: doc})
+	row, err = m.q.CreateIssueComment(ctx, sqlcdb.CreateIssueCommentParams{WorkspaceID: workspace, IssueID: id, ParentID: parentID, AuthorID: actor, Body: doc})
 	if err != nil {
 		return row, err
 	}

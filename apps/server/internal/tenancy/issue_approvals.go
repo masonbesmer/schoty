@@ -12,14 +12,14 @@ import (
 )
 
 // ListIssueApprovals lists the approvals of a readable issue's current status.
-func (s *Service) ListIssueApprovals(ctx context.Context, actor, org, id uuid.UUID) (api.IssueApprovalList, error) {
+func (s *Service) ListIssueApprovals(ctx context.Context, actor, workspace, id uuid.UUID) (api.IssueApprovalList, error) {
 	var result api.IssueApprovalList
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		if _, _, err := getReadableIssue(ctx, q, actor, org, id, current.policy()); err != nil {
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		if _, _, err := getReadableIssue(ctx, q, actor, workspace, id, current.policy()); err != nil {
 			return err
 		}
 		var err error
-		result, err = listApprovals(ctx, q, org, id)
+		result, err = listApprovals(ctx, q, workspace, id)
 		return err
 	})
 	return result, err
@@ -28,11 +28,11 @@ func (s *Service) ListIssueApprovals(ctx context.Context, actor, org, id uuid.UU
 // SetIssueApproval records (approve) or withdraws the caller's approval of the issue's
 // current status. Only people who may edit the issue approve; people who can read it
 // withdraw; withdrawing nothing changes nothing.
-func (s *Service) SetIssueApproval(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, approve bool) (api.IssueApprovalList, int64, error) {
+func (s *Service) SetIssueApproval(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, approve bool) (api.IssueApprovalList, int64, error) {
 	var result api.IssueApprovalList
 	var version int64
-	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
 		var row sqlcdb.Issue
 		var p Project
 		var err error
@@ -40,7 +40,7 @@ func (s *Service) SetIssueApproval(ctx context.Context, actor, org, id uuid.UUID
 			row, p, err = m.issue(ctx, id, tag, false)
 		} else {
 			// Anyone who can read the issue may take back their own approval.
-			row, p, err = getReadableIssue(ctx, q, actor, org, id, current.policy())
+			row, p, err = getReadableIssue(ctx, q, actor, workspace, id, current.policy())
 			if err == nil {
 				err = collabVersion(tag, row.Version)
 			}
@@ -56,16 +56,16 @@ func (s *Service) SetIssueApproval(ctx context.Context, actor, org, id uuid.UUID
 		if !person {
 			return ErrForbidden
 		}
-		action, statement := "issue.approved", `INSERT INTO issue_approvals (org_id, issue_id, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`
+		action, statement := "issue.approved", `INSERT INTO issue_approvals (workspace_id, issue_id, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`
 		if !approve {
-			action, statement = "issue.approval_withdrawn", `DELETE FROM issue_approvals WHERE org_id = $1 AND issue_id = $2 AND user_id = $3`
+			action, statement = "issue.approval_withdrawn", `DELETE FROM issue_approvals WHERE workspace_id = $1 AND issue_id = $2 AND user_id = $3`
 		}
-		tagged, err := q.tx.Exec(ctx, statement, org, id, actor)
+		tagged, err := q.tx.Exec(ctx, statement, workspace, id, actor)
 		if err != nil {
 			return err
 		}
 		if tagged.RowsAffected() > 0 {
-			if err := appendIssueActivity(ctx, q, actor, org, id, action, row.Version); err != nil {
+			if err := appendIssueActivity(ctx, q, actor, workspace, id, action, row.Version); err != nil {
 				return err
 			}
 			details, err := json.Marshal(map[string]string{"status": row.Status})
@@ -73,17 +73,17 @@ func (s *Service) SetIssueApproval(ctx context.Context, actor, org, id uuid.UUID
 				return err
 			}
 			target, resource := id.String(), "issue"
-			audit := sqlcdb.InsertAuditParams{ActorUserID: &actor, OrgID: &org, Action: action, TargetType: &resource, TargetID: &target, Details: details}
+			audit := sqlcdb.InsertAuditParams{ActorUserID: &actor, WorkspaceID: &workspace, Action: action, TargetType: &resource, TargetID: &target, Details: details}
 			meta.apply(&audit)
 			if err := q.InsertAudit(ctx, audit); err != nil {
 				return err
 			}
-			if err := q.writer.AppendBy(ctx, q.tx, actor, sqlcdb.AppendTenantEventParams{OrgID: org, Type: "issue.approvals_changed",
+			if err := q.writer.AppendBy(ctx, q.tx, actor, sqlcdb.AppendTenantEventParams{WorkspaceID: workspace, Type: "issue.approvals_changed",
 				ResourceType: "issue", ResourceID: id}); err != nil {
 				return err
 			}
 			if approve {
-				assignees, err := q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{OrgID: org, IssueID: id})
+				assignees, err := q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{WorkspaceID: workspace, IssueID: id})
 				if err != nil {
 					return err
 				}
@@ -96,15 +96,15 @@ func (s *Service) SetIssueApproval(ctx context.Context, actor, org, id uuid.UUID
 				}
 			}
 		}
-		result, err = listApprovals(ctx, q, org, id)
+		result, err = listApprovals(ctx, q, workspace, id)
 		return err
 	})
 	return result, version, err
 }
 
-func listApprovals(ctx context.Context, q *tenantTx, org, id uuid.UUID) (api.IssueApprovalList, error) {
+func listApprovals(ctx context.Context, q *tenantTx, workspace, id uuid.UUID) (api.IssueApprovalList, error) {
 	rows, err := q.tx.Query(ctx, `SELECT a.user_id, u.display_name, a.approved_at FROM issue_approvals a JOIN users u ON u.id = a.user_id
-		WHERE a.org_id = $1 AND a.issue_id = $2 ORDER BY a.approved_at, a.user_id`, org, id)
+		WHERE a.workspace_id = $1 AND a.issue_id = $2 ORDER BY a.approved_at, a.user_id`, workspace, id)
 	if err != nil {
 		return api.IssueApprovalList{}, err
 	}

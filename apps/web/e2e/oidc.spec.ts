@@ -20,7 +20,7 @@ test("Authentik sign-in provisions an account that can then set a password", asy
   await page.getByRole("button", { name: "Continue with Authentik" }).click();
   await authentik(page);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-  const me = await (await page.request.get("/api/v1/me")).json() as { email: string; hasPassword: boolean };
+  const me = await (await page.request.get("/api/v2/me")).json() as { email: string; hasPassword: boolean };
   expect(me.email).toBe("oidc-tester@example.test");
   expect(me.hasPassword).toBe(false);
 
@@ -37,7 +37,7 @@ test("Authentik sign-in provisions an account that can then set a password", asy
   await page.waitForURL(/\/login/u);
   await page.getByRole("button", { name: "Continue with Authentik" }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-  const again = await (await page.request.get("/api/v1/me")).json() as { email: string; hasPassword: boolean };
+  const again = await (await page.request.get("/api/v2/me")).json() as { email: string; hasPassword: boolean };
   expect(again.email).toBe("oidc-tester@example.test");
   expect(again.hasPassword).toBe(true);
 });

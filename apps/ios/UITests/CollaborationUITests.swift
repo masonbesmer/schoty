@@ -25,20 +25,20 @@ final class CollaborationUITests: XCTestCase {
     @MainActor
     func testRichDescriptionCommentMentionAndAttachment() async throws {
         let server = try XCTUnwrap(self.server)
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let (me, _) = try await server.send("GET", "me")
         let user = try XCTUnwrap((me["user"] as? [String: Any] ?? me)["id"] as? String)
         let title = "Round trip \(UUID().uuidString.prefix(6))"
-        let (target, made) = try await server.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": "Linked target"],
+        let (target, made) = try await server.send("POST", "workspaces/\(workspace)/issues", ["projectId": project, "title": "Linked target"],
                                                    headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(made, 201)
-        var (issue, created) = try await server.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": title],
+        var (issue, created) = try await server.send("POST", "workspaces/\(workspace)/issues", ["projectId": project, "title": title],
                                                      headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(created, 201)
         let id = try XCTUnwrap(issue["id"] as? String)
         let key = try XCTUnwrap(issue["key"] as? String)
-        let image = try await server.attach(org, issue: issue, name: "diagram.png", data: Self.png())
+        let image = try await server.attach(workspace, issue: issue, name: "diagram.png", data: Self.png())
 
         // Canonical editor JSON, as the web editor saves it (defaults omitted).
         let seed: [String: Any] = ["type": "doc", "schemaVersion": 1, "content": [
@@ -60,7 +60,7 @@ final class CollaborationUITests: XCTestCase {
             ["type": "image", "attrs": ["src": "schoty-attachment:\(image)", "alt": "Diagram"]],
             ["type": "paragraph", "content": [["type": "text", "text": "End."]]],
         ]]
-        let (patched, status) = try await server.send("PATCH", "orgs/\(org)/issues/\(id)", ["description": seed],
+        let (patched, status) = try await server.send("PATCH", "workspaces/\(workspace)/issues/\(id)", ["description": seed],
                                                       headers: ["If-Match": "\"\(issue["version"] as? Int ?? 0)\""])
         XCTAssertEqual(status, 200, "\(patched)")
         issue = patched
@@ -115,7 +115,7 @@ final class CollaborationUITests: XCTestCase {
         save.tap()
         var saved: [String: Any] = [:]
         try await eventually {
-            saved = withoutReadOnly(try await server.send("GET", "orgs/\(org)/issues/\(id)").0["description"] as? [String: Any] ?? [:])
+            saved = withoutReadOnly(try await server.send("GET", "workspaces/\(workspace)/issues/\(id)").0["description"] as? [String: Any] ?? [:])
             return Self.text(saved).contains("Edited on iOS")
         }
         let before = try XCTUnwrap(seed["content"] as? [[String: Any]])
@@ -146,7 +146,7 @@ final class CollaborationUITests: XCTestCase {
         var posted: [String: Any] = [:]
         var commentID = ""
         try await eventually {
-            let items = try await server.send("GET", "orgs/\(org)/issues/\(id)/comments").0["items"] as? [[String: Any]] ?? []
+            let items = try await server.send("GET", "workspaces/\(workspace)/issues/\(id)/comments").0["items"] as? [[String: Any]] ?? []
             posted = items.first?["body"] as? [String: Any] ?? [:]
             commentID = items.first?["id"] as? String ?? ""
             return !posted.isEmpty
@@ -220,18 +220,18 @@ final class CollaborationUITests: XCTestCase {
 
 extension Server {
     /// Reserve, upload and complete an attachment; returns its ID.
-    func attach(_ org: String, issue: [String: Any], name: String, data: Data) async throws -> String {
+    func attach(_ workspace: String, issue: [String: Any], name: String, data: Data) async throws -> String {
         let id = try XCTUnwrap(issue["id"] as? String)
         let digest = SHA256Hex.of(data)
-        let (reserved, status) = try await send("POST", "orgs/\(org)/issues/\(id)/attachments/initiate",
+        let (reserved, status) = try await send("POST", "workspaces/\(workspace)/issues/\(id)/attachments/initiate",
                                                 ["name": name, "byteSize": data.count, "sha256": digest],
                                                 headers: ["If-Match": "\"\(issue["version"] as? Int ?? 0)\"", "Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(status, 201, "\(reserved)")
         let attachment = try XCTUnwrap(reserved["id"] as? String)
-        let (staged, uploaded) = try await send("PUT", "orgs/\(org)/issues/\(id)/attachments/\(attachment)/content",
+        let (staged, uploaded) = try await send("PUT", "workspaces/\(workspace)/issues/\(id)/attachments/\(attachment)/content",
                                                 headers: ["If-Match": "\"\(reserved["version"] as? Int ?? 0)\""], body: data)
         XCTAssertEqual(uploaded, 200, "\(staged)")
-        let (_, done) = try await send("POST", "orgs/\(org)/issues/\(id)/attachments/\(attachment)/complete",
+        let (_, done) = try await send("POST", "workspaces/\(workspace)/issues/\(id)/attachments/\(attachment)/complete",
                                        headers: ["If-Match": "\"\(staged["version"] as? Int ?? 0)\"", "Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(done, 200)
         return attachment

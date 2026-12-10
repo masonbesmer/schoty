@@ -1,6 +1,6 @@
 import XCTest
 
-/// App Store screenshots (V10-5) of the seeded demo organization (deploy/app-store-seed.py).
+/// App Store screenshots (V10-5) of the seeded demo workspace (deploy/app-store-seed.py).
 /// Opt-in: runs only with `TEST_RUNNER_SCHOTY_SCREENSHOT_DIR` and `TEST_RUNNER_SCHOTY_PRODUCT_URL`
 /// (`task app-store-screenshots`). Writes `<n>-<screen>.png` into that directory.
 final class AppStoreScreenshotUITests: XCTestCase {

@@ -1,99 +1,99 @@
 -- name: CreateIssueComment :one
-INSERT INTO issue_comments (org_id,issue_id,parent_id,author_id,body) VALUES ($1,$2,$3,$4,$5) RETURNING *;
+INSERT INTO issue_comments (workspace_id,issue_id,parent_id,author_id,body) VALUES ($1,$2,$3,$4,$5) RETURNING *;
 
 -- name: GetIssueComment :one
-SELECT * FROM issue_comments WHERE org_id=$1 AND issue_id=$2 AND id=$3;
+SELECT * FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND id=$3;
 
 -- name: ListIssueComments :many
-SELECT * FROM issue_comments WHERE org_id=$1 AND issue_id=$2 AND id > sqlc.arg(after_id)
+SELECT * FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND id > sqlc.arg(after_id)
 AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid ORDER BY id LIMIT sqlc.arg(page_size);
 
 -- name: ListRecentIssueComments :many
-SELECT * FROM issue_comments WHERE org_id=$1 AND issue_id=$2 AND parent_id IS NULL AND deleted_at IS NULL
+SELECT * FROM issue_comments WHERE workspace_id=$1 AND issue_id=$2 AND parent_id IS NULL AND deleted_at IS NULL
 ORDER BY id DESC LIMIT sqlc.arg(page_size);
 
 -- name: SaveCommentRevision :exec
-INSERT INTO comment_revisions (org_id,issue_id,comment_id,version,body,edited_by) VALUES ($1,$2,$3,$4,$5,$6);
+INSERT INTO comment_revisions (workspace_id,issue_id,comment_id,version,body,edited_by) VALUES ($1,$2,$3,$4,$5,$6);
 
 -- name: UpdateIssueComment :one
 UPDATE issue_comments SET body=$4, version=version+1, updated_at=statement_timestamp()
-WHERE org_id=$1 AND issue_id=$2 AND id=$3 RETURNING *;
+WHERE workspace_id=$1 AND issue_id=$2 AND id=$3 RETURNING *;
 
 -- name: DeleteIssueComment :one
 UPDATE issue_comments SET body=NULL, version=version+1, updated_at=statement_timestamp(), deleted_at=statement_timestamp()
-WHERE org_id=$1 AND issue_id=$2 AND id=$3 RETURNING *;
+WHERE workspace_id=$1 AND issue_id=$2 AND id=$3 RETURNING *;
 
 -- name: DeleteDocumentMentions :exec
-DELETE FROM document_mentions WHERE org_id=$1 AND issue_id=$2 AND comment_id IS NOT DISTINCT FROM sqlc.narg(comment_id)::uuid;
+DELETE FROM document_mentions WHERE workspace_id=$1 AND issue_id=$2 AND comment_id IS NOT DISTINCT FROM sqlc.narg(comment_id)::uuid;
 
 -- name: InsertDocumentMentions :exec
-INSERT INTO document_mentions (org_id,issue_id,comment_id,user_id)
-SELECT sqlc.arg(org_id),sqlc.arg(issue_id),sqlc.narg(comment_id)::uuid,unnest(sqlc.arg(user_ids)::uuid[]);
+INSERT INTO document_mentions (workspace_id,issue_id,comment_id,user_id)
+SELECT sqlc.arg(workspace_id),sqlc.arg(issue_id),sqlc.narg(comment_id)::uuid,unnest(sqlc.arg(user_ids)::uuid[]);
 
 -- name: InsertIssueActivity :exec
-INSERT INTO issue_activity (org_id,issue_id,actor_id,kind,version) VALUES ($1,$2,$3,$4,$5);
+INSERT INTO issue_activity (workspace_id,issue_id,actor_id,kind,version) VALUES ($1,$2,$3,$4,$5);
 
 -- name: ListIssueActivity :many
-SELECT * FROM issue_activity WHERE org_id=$1 AND issue_id=$2 AND id > sqlc.arg(after_id) ORDER BY id LIMIT sqlc.arg(page_size);
+SELECT * FROM issue_activity WHERE workspace_id=$1 AND issue_id=$2 AND id > sqlc.arg(after_id) ORDER BY id LIMIT sqlc.arg(page_size);
 
 -- name: AttachmentQuotaBytes :one
-SELECT COALESCE(sum(byte_size),0)::bigint FROM issue_attachments WHERE org_id=$1 AND state <> 'deleted';
+SELECT COALESCE(sum(byte_size),0)::bigint FROM issue_attachments WHERE workspace_id=$1 AND state <> 'deleted';
 
 -- name: InitiateIssueAttachment :one
-INSERT INTO issue_attachments (org_id,issue_id,uploader_id,name,byte_size,sha256) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *;
+INSERT INTO issue_attachments (workspace_id,issue_id,uploader_id,name,byte_size,sha256) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *;
 
 -- name: GetIssueAttachment :one
-SELECT * FROM issue_attachments WHERE org_id=$1 AND id=$2;
+SELECT * FROM issue_attachments WHERE workspace_id=$1 AND id=$2;
 
 -- name: ListIssueAttachments :many
-SELECT * FROM issue_attachments WHERE org_id=$1 AND issue_id=$2 AND state='ready' AND id > sqlc.arg(after_id)
+SELECT * FROM issue_attachments WHERE workspace_id=$1 AND issue_id=$2 AND state='ready' AND id > sqlc.arg(after_id)
 ORDER BY id LIMIT sqlc.arg(page_size);
 
 -- name: StageIssueAttachment :one
 UPDATE issue_attachments SET state='staged', media_type=$3, version=version+1
-WHERE org_id=$1 AND id=$2 RETURNING *;
+WHERE workspace_id=$1 AND id=$2 RETURNING *;
 
 -- name: SetIssueAttachmentState :one
 UPDATE issue_attachments SET state=$3, expires_at=NULL, version=version+1
-WHERE org_id=$1 AND id=$2 RETURNING *;
+WHERE workspace_id=$1 AND id=$2 RETURNING *;
 
 -- name: FindCollaborationReceipt :one
-SELECT * FROM collaboration_receipts WHERE org_id=$1 AND actor_id=$2 AND operation=$3 AND request_key=$4;
+SELECT * FROM collaboration_receipts WHERE workspace_id=$1 AND actor_id=$2 AND operation=$3 AND request_key=$4;
 
 -- name: SaveCollaborationReceipt :exec
-INSERT INTO collaboration_receipts (org_id,actor_id,operation,request_key,digest,issue_id,resource_id,version)
+INSERT INTO collaboration_receipts (workspace_id,actor_id,operation,request_key,digest,issue_id,resource_id,version)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8);
 
 -- name: GetCommentDeliveryScope :one
 SELECT c.deleted_at,i.project_id FROM issue_comments c
-JOIN issues i ON (i.org_id,i.id)=(c.org_id,c.issue_id)
-WHERE c.org_id=$1 AND c.id=$2 AND i.deleted_at IS NULL;
+JOIN issues i ON (i.workspace_id,i.id)=(c.workspace_id,c.issue_id)
+WHERE c.workspace_id=$1 AND c.id=$2 AND i.deleted_at IS NULL;
 
 -- name: GetAttachmentDeliveryScope :one
 SELECT a.state,i.project_id FROM issue_attachments a
-JOIN issues i ON (i.org_id,i.id)=(a.org_id,a.issue_id)
-WHERE a.org_id=$1 AND a.id=$2 AND i.deleted_at IS NULL;
+JOIN issues i ON (i.workspace_id,i.id)=(a.workspace_id,a.issue_id)
+WHERE a.workspace_id=$1 AND a.id=$2 AND i.deleted_at IS NULL;
 
 -- name: DeleteIssueReferences :exec
-DELETE FROM issue_references WHERE org_id=$1 AND source_issue_id=$2 AND source_comment_id IS NOT DISTINCT FROM sqlc.narg(comment_id)::uuid
+DELETE FROM issue_references WHERE workspace_id=$1 AND source_issue_id=$2 AND source_comment_id IS NOT DISTINCT FROM sqlc.narg(comment_id)::uuid
 AND target_issue_id <> ALL(sqlc.arg(keep_ids)::uuid[]);
 
 -- name: InsertIssueReferences :exec
-INSERT INTO issue_references (org_id,source_issue_id,source_comment_id,target_issue_id)
-SELECT sqlc.arg(org_id),sqlc.arg(source_issue_id),sqlc.narg(comment_id)::uuid,i.id
-FROM issues i WHERE i.org_id=sqlc.arg(org_id) AND i.id = ANY(sqlc.arg(target_ids)::uuid[])
+INSERT INTO issue_references (workspace_id,source_issue_id,source_comment_id,target_issue_id)
+SELECT sqlc.arg(workspace_id),sqlc.arg(source_issue_id),sqlc.narg(comment_id)::uuid,i.id
+FROM issues i WHERE i.workspace_id=sqlc.arg(workspace_id) AND i.id = ANY(sqlc.arg(target_ids)::uuid[])
 ON CONFLICT DO NOTHING;
 
 -- name: ListIssueBacklinks :many
 SELECT r.id, r.source_comment_id, i.id AS issue_id, i.project_id, i.number, i.title, i.status, i.type_key
-FROM issue_references r JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.source_issue_id)
-WHERE r.org_id=$1 AND r.target_issue_id=$2 AND i.deleted_at IS NULL AND i.project_id = ANY(sqlc.arg(readable_project_ids)::uuid[])
+FROM issue_references r JOIN issues i ON (i.workspace_id, i.id) = (r.workspace_id, r.source_issue_id)
+WHERE r.workspace_id=$1 AND r.target_issue_id=$2 AND i.deleted_at IS NULL AND i.project_id = ANY(sqlc.arg(readable_project_ids)::uuid[])
 AND (sqlc.arg(before_id)::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR r.id < sqlc.arg(before_id)::uuid)
 ORDER BY r.id DESC LIMIT sqlc.arg(page_size);
 
 -- name: InitiateViewBackground :one
-INSERT INTO issue_attachments (org_id,view_id,uploader_id,name,byte_size,sha256,media_type) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *;
+INSERT INTO issue_attachments (workspace_id,view_id,uploader_id,name,byte_size,sha256,media_type) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *;
 
 -- name: ReleaseViewBackgrounds :many
 UPDATE issue_attachments SET state='deleting', version=version+1
-WHERE org_id=$1 AND view_id=$2 AND state='ready' RETURNING id;
+WHERE workspace_id=$1 AND view_id=$2 AND state='ready' RETURNING id;

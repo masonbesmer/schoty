@@ -18,8 +18,8 @@ func titles(v any) []string {
 
 func TestPersonalDashboard(t *testing.T) {
 	_, owner, a, b, _ := bootMembershipServer(t)
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
 	team := createTeamFixture(t, owner, a, "eng", "Engineering")
 	other := createTeamFixture(t, owner, a, "ops", "Ops")
 	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
@@ -58,7 +58,7 @@ func TestPersonalDashboard(t *testing.T) {
 			fmt.Sprintf(`"%v"`, current["version"]), fmt.Sprintf("done-%d", i))
 	}
 	// Losing access to the second project removes its issues.
-	orgRequest(t, owner, 204, "DELETE", a+"/teams/"+other+"/members/"+memberID, nil, orgPrecondition(orgVersion(t, owner, a+"/teams/"+other)))
+	workspaceRequest(t, owner, 204, "DELETE", a+"/teams/"+other+"/members/"+memberID, nil, workspacePrecondition(workspaceVersion(t, owner, a+"/teams/"+other)))
 
 	issueRequest(t, member, 422, "GET", a+"/me/dashboard?timeZone=Mars/Base", nil, "", "")
 	issueRequest(t, outsider, 404, "GET", a+"/me/dashboard?timeZone=UTC", nil, "", "")

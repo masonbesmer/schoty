@@ -27,7 +27,7 @@ func safeCheckURL(raw string) *string {
 // arrive late or be replayed). complete means checks is the host's full current list, so
 // stored checks it no longer contains are removed. It returns the issues whose combined
 // status changed, with the new status.
-func storeChecks(ctx context.Context, q *tenantTx, org, repository uuid.UUID, sha string, checks []git.Check, complete bool) (map[uuid.UUID]string, error) {
+func storeChecks(ctx context.Context, q *tenantTx, workspace, repository uuid.UUID, sha string, checks []git.Check, complete bool) (map[uuid.UUID]string, error) {
 	if len(sha) != 40 {
 		return nil, nil
 	}
@@ -42,23 +42,23 @@ func storeChecks(ctx context.Context, q *tenantTx, org, repository uuid.UUID, sh
 			at = now
 		}
 		names = append(names, c.Name)
-		if _, err := q.tx.Exec(ctx, `INSERT INTO git_checks (org_id, repository_id, head_sha, name, status, url, updated_at)
+		if _, err := q.tx.Exec(ctx, `INSERT INTO git_checks (workspace_id, repository_id, head_sha, name, status, url, updated_at)
 			SELECT $1, $2, $3, $4, $5, $6, $7
-			WHERE (SELECT count(*) FROM git_checks WHERE org_id = $1 AND repository_id = $2 AND head_sha = $3) < $8
-			   OR EXISTS (SELECT 1 FROM git_checks WHERE org_id = $1 AND repository_id = $2 AND head_sha = $3 AND name = $4)
-			ON CONFLICT (org_id, repository_id, head_sha, name) DO UPDATE SET status = EXCLUDED.status, url = EXCLUDED.url,
+			WHERE (SELECT count(*) FROM git_checks WHERE workspace_id = $1 AND repository_id = $2 AND head_sha = $3) < $8
+			   OR EXISTS (SELECT 1 FROM git_checks WHERE workspace_id = $1 AND repository_id = $2 AND head_sha = $3 AND name = $4)
+			ON CONFLICT (workspace_id, repository_id, head_sha, name) DO UPDATE SET status = EXCLUDED.status, url = EXCLUDED.url,
 				updated_at = EXCLUDED.updated_at WHERE git_checks.updated_at <= EXCLUDED.updated_at`,
-			org, repository, sha, git.Truncate(c.Name, 200), c.Status, safeCheckURL(c.URL), at, git.MaxChecks); err != nil {
+			workspace, repository, sha, git.Truncate(c.Name, 200), c.Status, safeCheckURL(c.URL), at, git.MaxChecks); err != nil {
 			return nil, err
 		}
 	}
 	if complete {
-		if _, err := q.tx.Exec(ctx, `DELETE FROM git_checks WHERE org_id = $1 AND repository_id = $2 AND head_sha = $3
-			AND NOT (name = ANY($4)) AND updated_at <= $5`, org, repository, sha, names, now); err != nil {
+		if _, err := q.tx.Exec(ctx, `DELETE FROM git_checks WHERE workspace_id = $1 AND repository_id = $2 AND head_sha = $3
+			AND NOT (name = ANY($4)) AND updated_at <= $5`, workspace, repository, sha, names, now); err != nil {
 			return nil, err
 		}
 	}
-	rows, err := q.tx.Query(ctx, `SELECT status FROM git_checks WHERE org_id = $1 AND repository_id = $2 AND head_sha = $3`, org, repository, sha)
+	rows, err := q.tx.Query(ctx, `SELECT status FROM git_checks WHERE workspace_id = $1 AND repository_id = $2 AND head_sha = $3`, workspace, repository, sha)
 	if err != nil {
 		return nil, err
 	}
@@ -72,8 +72,8 @@ func storeChecks(ctx context.Context, q *tenantTx, org, repository uuid.UUID, sh
 		status = &combined
 	}
 	rows, err = q.tx.Query(ctx, `UPDATE git_links SET ci_status = $4, ci_updated_at = now(), refreshed_at = now()
-		WHERE org_id = $1 AND repository_id = $2 AND head_sha = $3 AND ci_status IS DISTINCT FROM $4 RETURNING issue_id`,
-		org, repository, sha, status)
+		WHERE workspace_id = $1 AND repository_id = $2 AND head_sha = $3 AND ci_status IS DISTINCT FROM $4 RETURNING issue_id`,
+		workspace, repository, sha, status)
 	if err != nil {
 		return nil, err
 	}
@@ -85,20 +85,20 @@ func storeChecks(ctx context.Context, q *tenantTx, org, repository uuid.UUID, sh
 	for _, id := range issues {
 		changed[id] = combined
 		if combined != "" {
-			if err := matchAutomations(ctx, q, org, nil, automation.GitCI, id, combined); err != nil {
+			if err := matchAutomations(ctx, q, workspace, nil, automation.GitCI, id, combined); err != nil {
 				return nil, err
 			}
 		}
 	}
 	if len(checks) > 0 {
 		// Touch ci_updated_at even when the combined status is unchanged: it shows freshness.
-		_, err = q.tx.Exec(ctx, `UPDATE git_links SET ci_updated_at = now() WHERE org_id = $1 AND repository_id = $2 AND head_sha = $3`, org, repository, sha)
+		_, err = q.tx.Exec(ctx, `UPDATE git_links SET ci_updated_at = now() WHERE workspace_id = $1 AND repository_id = $2 AND head_sha = $3`, workspace, repository, sha)
 	}
 	return changed, err
 }
 
 // linkChecks loads the stored checks of the given links' commits.
-func linkChecks(ctx context.Context, q *tenantTx, org uuid.UUID, links []api.GitLink) error {
+func linkChecks(ctx context.Context, q *tenantTx, workspace uuid.UUID, links []api.GitLink) error {
 	for i := range links {
 		l := &links[i]
 		l.Checks = []api.GitCheck{}
@@ -106,7 +106,7 @@ func linkChecks(ctx context.Context, q *tenantTx, org uuid.UUID, links []api.Git
 			continue
 		}
 		rows, err := q.tx.Query(ctx, `SELECT name, status, url, updated_at FROM git_checks
-			WHERE org_id = $1 AND repository_id = $2 AND head_sha = $3 ORDER BY name`, org, l.RepositoryId, *l.HeadSha)
+			WHERE workspace_id = $1 AND repository_id = $2 AND head_sha = $3 ORDER BY name`, workspace, l.RepositoryId, *l.HeadSha)
 		if err != nil {
 			return err
 		}

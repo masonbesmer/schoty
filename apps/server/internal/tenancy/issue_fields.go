@@ -90,13 +90,13 @@ func (m issueMutation) validateAssignees(ctx context.Context, project uuid.UUID,
 func (m issueMutation) assignees(ctx context.Context, project, after uuid.UUID, ids []uuid.UUID, limit int) ([]api.AssignableUser, bool, error) {
 	var out []api.AssignableUser
 	for {
-		rows, err := m.q.ListAssigneeCandidates(ctx, sqlcdb.ListAssigneeCandidatesParams{OrgID: m.org, ProjectID: project, AfterID: after, UserIds: ids, PageSize: 100})
+		rows, err := m.q.ListAssigneeCandidates(ctx, sqlcdb.ListAssigneeCandidatesParams{WorkspaceID: m.workspace, ProjectID: project, AfterID: after, UserIds: ids, PageSize: 100})
 		if err != nil {
 			return nil, false, err
 		}
 		for _, row := range rows {
 			policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: row.Project, OwningTeamRole: row.OwningTeamRole,
-				UserGrant: row.UserGrant, TeamGrants: row.TeamGrants}, access.Organization{Active: true, Role: access.OrgRole(row.Role)})
+				UserGrant: row.UserGrant, TeamGrants: row.TeamGrants}, access.Workspace{Active: true, Role: access.WorkspaceRole(row.Role)})
 			if !policy.CanRead() {
 				continue
 			}
@@ -117,7 +117,7 @@ func (m issueMutation) validateLabels(ctx context.Context, project uuid.UUID, id
 	if !validReferenceIDs(ids) {
 		return invalid
 	}
-	count, err := m.q.CountApplicableLabels(ctx, sqlcdb.CountApplicableLabelsParams{OrgID: m.org, ProjectID: &project, LabelIds: ids})
+	count, err := m.q.CountApplicableLabels(ctx, sqlcdb.CountApplicableLabelsParams{WorkspaceID: m.workspace, ProjectID: &project, LabelIds: ids})
 	if err != nil {
 		return err
 	}
@@ -132,14 +132,14 @@ func (m issueMutation) replaceReferences(ctx context.Context, issue, project uui
 		if err := m.validateAssignees(ctx, project, *refs.AssigneeIDs); err != nil {
 			return err
 		}
-		before, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{OrgID: m.org, IssueID: issue})
+		before, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{WorkspaceID: m.workspace, IssueID: issue})
 		if err != nil {
 			return err
 		}
-		if err := m.q.DeleteIssueAssignees(ctx, sqlcdb.DeleteIssueAssigneesParams{OrgID: m.org, IssueID: issue}); err != nil {
+		if err := m.q.DeleteIssueAssignees(ctx, sqlcdb.DeleteIssueAssigneesParams{WorkspaceID: m.workspace, IssueID: issue}); err != nil {
 			return err
 		}
-		if err := m.q.AddIssueAssignees(ctx, sqlcdb.AddIssueAssigneesParams{OrgID: m.org, IssueID: issue, UserIds: *refs.AssigneeIDs}); err != nil {
+		if err := m.q.AddIssueAssignees(ctx, sqlcdb.AddIssueAssigneesParams{WorkspaceID: m.workspace, IssueID: issue, UserIds: *refs.AssigneeIDs}); err != nil {
 			return err
 		}
 		added := slices.DeleteFunc(slices.Clone(*refs.AssigneeIDs), func(id uuid.UUID) bool { return slices.Contains(before, id) })
@@ -147,7 +147,7 @@ func (m issueMutation) replaceReferences(ctx context.Context, issue, project uui
 			return err
 		}
 		if len(added) > 0 {
-			if err := matchAutomations(ctx, m.q, m.org, &m.actor, automation.IssueAssigned, issue, ""); err != nil {
+			if err := matchAutomations(ctx, m.q, m.workspace, &m.actor, automation.IssueAssigned, issue, ""); err != nil {
 				return err
 			}
 		}
@@ -156,10 +156,10 @@ func (m issueMutation) replaceReferences(ctx context.Context, issue, project uui
 		if err := m.validateLabels(ctx, project, *refs.LabelIDs); err != nil {
 			return err
 		}
-		if err := m.q.DeleteIssueLabels(ctx, sqlcdb.DeleteIssueLabelsParams{OrgID: m.org, IssueID: issue}); err != nil {
+		if err := m.q.DeleteIssueLabels(ctx, sqlcdb.DeleteIssueLabelsParams{WorkspaceID: m.workspace, IssueID: issue}); err != nil {
 			return err
 		}
-		if err := m.q.AddIssueLabels(ctx, sqlcdb.AddIssueLabelsParams{OrgID: m.org, IssueID: issue, LabelIds: *refs.LabelIDs}); err != nil {
+		if err := m.q.AddIssueLabels(ctx, sqlcdb.AddIssueLabelsParams{WorkspaceID: m.workspace, IssueID: issue, LabelIds: *refs.LabelIDs}); err != nil {
 			return err
 		}
 	}
@@ -168,7 +168,7 @@ func (m issueMutation) replaceReferences(ctx context.Context, issue, project uui
 
 func (m issueMutation) validateMoveReferences(ctx context.Context, row sqlcdb.Issue, target uuid.UUID, refs IssueReferences) error {
 	if refs.AssigneeIDs == nil {
-		ids, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{OrgID: m.org, IssueID: row.ID})
+		ids, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{WorkspaceID: m.workspace, IssueID: row.ID})
 		if err != nil {
 			return err
 		}
@@ -177,7 +177,7 @@ func (m issueMutation) validateMoveReferences(ctx context.Context, row sqlcdb.Is
 		}
 	}
 	if refs.LabelIDs == nil {
-		labels, err := m.q.ListIssueLabelIDs(ctx, sqlcdb.ListIssueLabelIDsParams{OrgID: m.org, IssueIds: []uuid.UUID{row.ID}})
+		labels, err := m.q.ListIssueLabelIDs(ctx, sqlcdb.ListIssueLabelIDsParams{WorkspaceID: m.workspace, IssueIds: []uuid.UUID{row.ID}})
 		if err != nil {
 			return err
 		}

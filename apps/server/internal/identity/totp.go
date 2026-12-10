@@ -34,7 +34,7 @@ var (
 // addingFactor guards enrolling a TOTP factor or a passkey, and removingFactor guards
 // removing one. When the account has a factor, the session must have signed in with a second
 // factor; otherwise a password alone could add a factor, or remove the only one and enroll
-// its own as the first, and then satisfy an organization's two-factor policy (ADR 0066).
+// its own as the first, and then satisfy a workspace's two-factor policy (ADR 0066).
 // addingFactor reports whether this is the account's first factor: proving it then gives the
 // session its second factor, so enrolling restores access without signing in again (ADR 0057).
 func addingFactor(ctx context.Context, q *sqlcdb.Queries, p Principal) (first bool, err error) {

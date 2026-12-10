@@ -101,7 +101,7 @@ func (f *fakeIdP) approve(t *testing.T, authURL, sub string) (code, state string
 		t.Fatal(err)
 	}
 	q := u.Query()
-	if q.Get("code_challenge_method") != "S256" || q.Get("redirect_uri") != "https://schoty.test/api/v1/auth/oidc/callback" {
+	if q.Get("code_challenge_method") != "S256" || q.Get("redirect_uri") != "https://schoty.test/api/v2/auth/oidc/callback" {
 		t.Fatalf("authorize request: %v", q)
 	}
 	code = "code-" + sub + "-" + q.Get("state")[:8]
@@ -113,7 +113,7 @@ func (f *fakeIdP) approve(t *testing.T, authURL, sub string) (code, state string
 
 func oidcService(t *testing.T, d *dbtest.DB, idp *fakeIdP) *identity.Service {
 	return identity.New(d.App, identity.WithOIDC(identity.OIDCConfig{Issuer: idp.srv.URL, ClientID: "schoty-test", ClientSecret: "s",
-		RedirectURL: "https://schoty.test/api/v1/auth/oidc/callback", HTTPClient: idp.srv.Client()}))
+		RedirectURL: "https://schoty.test/api/v2/auth/oidc/callback", HTTPClient: idp.srv.Client()}))
 }
 
 func TestOIDCExplicitLinkingAndLogin(t *testing.T) {
@@ -238,7 +238,7 @@ func TestOIDCRejectsForgedTokens(t *testing.T) {
 
 func TestSafeNext(t *testing.T) {
 	for in, want := range map[string]string{
-		"/board": "/board", "/orgs/a/board?view=1#x": "/orgs/a/board?view=1#x", "": "/",
+		"/board": "/board", "/workspaces/a/board?view=1#x": "/workspaces/a/board?view=1#x", "": "/",
 		"//evil.example": "/", "https://evil.example": "/", "/\\evil": "/", "/a\r\nSet-Cookie: x": "/",
 		"/\tevil": "/", "/ /evil": "/", "/%0d%0aX:y": "/%0d%0aX:y", "/\x00": "/", "javascript:alert(1)": "/", "/\u00a0x": "/\u00a0x",
 	} {
@@ -253,7 +253,7 @@ func TestOIDCProvisioningLinkingAndGroups(t *testing.T) {
 	ctx := context.Background()
 	idp := newIdP(t)
 	s := identity.New(d.App, identity.WithOIDC(identity.OIDCConfig{Issuer: idp.srv.URL, ClientID: "schoty-test", ClientSecret: "s",
-		RedirectURL: "https://schoty.test/api/v1/auth/oidc/callback", HTTPClient: idp.srv.Client(),
+		RedirectURL: "https://schoty.test/api/v2/auth/oidc/callback", HTTPClient: idp.srv.Client(),
 		UserGroup: "schoty-users", AdminGroup: "schoty-admins"}))
 	users, admins := []any{"schoty-users"}, []any{"schoty-users", "schoty-admins"}
 	login := func(sub string, claims map[string]any) (identity.OIDCResult, error) {

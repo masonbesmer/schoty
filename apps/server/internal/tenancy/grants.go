@@ -24,17 +24,17 @@ type GrantPage struct {
 	Version    int64
 }
 
-func (s *Service) ListProjectGrants(ctx context.Context, actor, org, project uuid.UUID, cursor *string, limit int32) (GrantPage, error) {
+func (s *Service) ListProjectGrants(ctx context.Context, actor, workspace, project uuid.UUID, cursor *string, limit int32) (GrantPage, error) {
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return GrantPage{}, err
 	}
 	var result GrantPage
-	err = s.inProject(ctx, actor, org, project, false, func(q *tenantTx, current Project) error {
+	err = s.inProject(ctx, actor, workspace, project, false, func(q *tenantTx, current Project) error {
 		if !current.Policy.CanAdminister() {
 			return ErrForbidden
 		}
-		rows, err := q.ListProjectGrants(ctx, sqlcdb.ListProjectGrantsParams{OrgID: org, ProjectID: project, AfterID: after, PageSize: limit + 1})
+		rows, err := q.ListProjectGrants(ctx, sqlcdb.ListProjectGrantsParams{WorkspaceID: workspace, ProjectID: project, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -51,8 +51,8 @@ func (s *Service) ListProjectGrants(ctx context.Context, actor, org, project uui
 func (s *Service) CreateProjectGrant(ctx context.Context, actor uuid.UUID, input sqlcdb.InsertProjectGrantParams, meta AuditMeta, tag *string) (sqlcdb.ProjectGrant, int64, error) {
 	var result sqlcdb.ProjectGrant
 	var version int64
-	org, project := input.OrgID, input.ProjectID
-	err := s.inProject(ctx, actor, org, project, true, func(q *tenantTx, current Project) error {
+	workspace, project := input.WorkspaceID, input.ProjectID
+	err := s.inProject(ctx, actor, workspace, project, true, func(q *tenantTx, current Project) error {
 		if err := manageProject(current, tag); err != nil {
 			return err
 		}
@@ -75,26 +75,26 @@ func (s *Service) CreateProjectGrant(ctx context.Context, actor uuid.UUID, input
 		if err != nil {
 			return err
 		}
-		version, err = recordGrantChange(ctx, q, actor, meta, org, project, "project.grant_created")
+		version, err = recordGrantChange(ctx, q, actor, meta, workspace, project, "project.grant_created")
 		return err
 	})
 	return result, version, err
 }
 
-func (s *Service) RevokeProjectGrant(ctx context.Context, actor, org, project, grant uuid.UUID, meta AuditMeta, tag *string) (int64, error) {
+func (s *Service) RevokeProjectGrant(ctx context.Context, actor, workspace, project, grant uuid.UUID, meta AuditMeta, tag *string) (int64, error) {
 	var version int64
-	err := s.inProject(ctx, actor, org, project, true, func(q *tenantTx, current Project) error {
+	err := s.inProject(ctx, actor, workspace, project, true, func(q *tenantTx, current Project) error {
 		if err := manageProject(current, tag); err != nil {
 			return err
 		}
-		n, err := q.DeleteProjectGrant(ctx, sqlcdb.DeleteProjectGrantParams{OrgID: org, ProjectID: project, ID: grant})
+		n, err := q.DeleteProjectGrant(ctx, sqlcdb.DeleteProjectGrantParams{WorkspaceID: workspace, ProjectID: project, ID: grant})
 		if err != nil {
 			return err
 		}
 		if n == 0 {
 			return ErrNotFound
 		}
-		version, err = recordGrantChange(ctx, q, actor, meta, org, project, "project.grant_revoked")
+		version, err = recordGrantChange(ctx, q, actor, meta, workspace, project, "project.grant_revoked")
 		return err
 	})
 	return version, err
@@ -102,10 +102,10 @@ func (s *Service) RevokeProjectGrant(ctx context.Context, actor, org, project, g
 
 func validateGrantTarget(ctx context.Context, q *tenantTx, input sqlcdb.InsertProjectGrantParams, role access.ProjectRole) error {
 	if input.TeamID != nil {
-		_, err := getTeam(ctx, q, input.OrgID, *input.TeamID)
+		_, err := getTeam(ctx, q, input.WorkspaceID, *input.TeamID)
 		return err
 	}
-	member, err := q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: input.OrgID, UserID: *input.UserID})
+	member, err := q.GetWorkspaceMember(ctx, sqlcdb.GetWorkspaceMemberParams{WorkspaceID: input.WorkspaceID, UserID: *input.UserID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -116,16 +116,16 @@ func validateGrantTarget(ctx context.Context, q *tenantTx, input sqlcdb.InsertPr
 		return ErrIneligibleMember
 	}
 	// A plugin's grants are its install's (PATCH /plugins/{install}).
-	if managed, err := pluginIdentity(ctx, q, input.OrgID, *input.UserID); err != nil || managed {
+	if managed, err := pluginIdentity(ctx, q, input.WorkspaceID, *input.UserID); err != nil || managed {
 		return cmp.Or(err, ErrIneligibleMember)
 	}
 	return nil
 }
 
-func recordGrantChange(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org, project uuid.UUID, action string) (int64, error) {
-	version, err := q.BumpProjectVersion(ctx, sqlcdb.BumpProjectVersionParams{OrgID: org, ID: project})
+func recordGrantChange(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace, project uuid.UUID, action string) (int64, error) {
+	version, err := q.BumpProjectVersion(ctx, sqlcdb.BumpProjectVersionParams{WorkspaceID: workspace, ID: project})
 	if err != nil {
 		return 0, err
 	}
-	return version, record(ctx, q, actor, meta, org, action, "project", project, version)
+	return version, record(ctx, q, actor, meta, workspace, action, "project", project, version)
 }

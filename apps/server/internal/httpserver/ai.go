@@ -68,7 +68,7 @@ func aiCall[T any](h *handlers, ctx context.Context, recent bool, fn func(uuid.U
 
 func (h *handlers) ListModelProviders(ctx context.Context, req api.ListModelProvidersRequestObject) (api.ListModelProvidersResponseObject, error) {
 	return aiCall(h, ctx, false, func(user uuid.UUID) (api.ListModelProvidersResponseObject, error) {
-		items, err := h.tenancy.ListModelProviders(ctx, user, req.Org)
+		items, err := h.tenancy.ListModelProviders(ctx, user, req.Workspace)
 		return api.ListModelProviders200JSONResponse{Items: items}, err
 	}, func(c int, pb api.Problem) api.ListModelProvidersResponseObject {
 		return api.ListModelProvidersdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -77,7 +77,7 @@ func (h *handlers) ListModelProviders(ctx context.Context, req api.ListModelProv
 
 func (h *handlers) CreateModelProvider(ctx context.Context, req api.CreateModelProviderRequestObject) (api.CreateModelProviderResponseObject, error) {
 	return aiCall(h, ctx, true, func(user uuid.UUID) (api.CreateModelProviderResponseObject, error) {
-		v, err := h.tenancy.CreateModelProvider(ctx, user, req.Org, tenancyMeta(ctx), *req.Body)
+		v, err := h.tenancy.CreateModelProvider(ctx, user, req.Workspace, tenancyMeta(ctx), *req.Body)
 		return api.CreateModelProvider201JSONResponse{Body: v, Headers: api.CreateModelProvider201ResponseHeaders{ETag: versionTag(v.Version)}}, err
 	}, func(c int, pb api.Problem) api.CreateModelProviderResponseObject {
 		return api.CreateModelProviderdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -90,7 +90,7 @@ func (h *handlers) UpdateModelProvider(ctx context.Context, req api.UpdateModelP
 	return aiCall(h, ctx, recent, func(user uuid.UUID) (api.UpdateModelProviderResponseObject, error) {
 		// Sending more fields, or turning the provider on or off, also needs a recent password.
 		p, _ := principalFrom(ctx)
-		v, err := h.tenancy.UpdateModelProvider(ctx, user, req.Org, req.Provider, tenancyMeta(ctx), req.Params.IfMatch, *req.Body,
+		v, err := h.tenancy.UpdateModelProvider(ctx, user, req.Workspace, req.Provider, tenancyMeta(ctx), req.Params.IfMatch, *req.Body,
 			func() error { return h.Identity.RequireRecentAuth(p) })
 		return api.UpdateModelProvider200JSONResponse{Body: v, Headers: api.UpdateModelProvider200ResponseHeaders{ETag: versionTag(v.Version)}}, err
 	}, func(c int, pb api.Problem) api.UpdateModelProviderResponseObject {
@@ -100,7 +100,7 @@ func (h *handlers) UpdateModelProvider(ctx context.Context, req api.UpdateModelP
 
 func (h *handlers) DeleteModelProvider(ctx context.Context, req api.DeleteModelProviderRequestObject) (api.DeleteModelProviderResponseObject, error) {
 	return aiCall(h, ctx, true, func(user uuid.UUID) (api.DeleteModelProviderResponseObject, error) {
-		return api.DeleteModelProvider204Response{}, h.tenancy.DeleteModelProvider(ctx, user, req.Org, req.Provider, tenancyMeta(ctx), req.Params.IfMatch)
+		return api.DeleteModelProvider204Response{}, h.tenancy.DeleteModelProvider(ctx, user, req.Workspace, req.Provider, tenancyMeta(ctx), req.Params.IfMatch)
 	}, func(c int, pb api.Problem) api.DeleteModelProviderResponseObject {
 		return api.DeleteModelProviderdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -108,7 +108,7 @@ func (h *handlers) DeleteModelProvider(ctx context.Context, req api.DeleteModelP
 
 func (h *handlers) ListAssistProviders(ctx context.Context, req api.ListAssistProvidersRequestObject) (api.ListAssistProvidersResponseObject, error) {
 	return aiCall(h, ctx, false, func(user uuid.UUID) (api.ListAssistProvidersResponseObject, error) {
-		items, err := h.tenancy.ListAssistProviders(ctx, user, req.Org)
+		items, err := h.tenancy.ListAssistProviders(ctx, user, req.Workspace)
 		return api.ListAssistProviders200JSONResponse{Items: items}, err
 	}, func(c int, pb api.Problem) api.ListAssistProvidersResponseObject {
 		return api.ListAssistProvidersdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -117,7 +117,7 @@ func (h *handlers) ListAssistProviders(ctx context.Context, req api.ListAssistPr
 
 func (h *handlers) ListBudgets(ctx context.Context, req api.ListBudgetsRequestObject) (api.ListBudgetsResponseObject, error) {
 	return aiCall(h, ctx, false, func(user uuid.UUID) (api.ListBudgetsResponseObject, error) {
-		items, err := h.tenancy.ListBudgets(ctx, user, req.Org)
+		items, err := h.tenancy.ListBudgets(ctx, user, req.Workspace)
 		return api.ListBudgets200JSONResponse{Items: items}, err
 	}, func(c int, pb api.Problem) api.ListBudgetsResponseObject {
 		return api.ListBudgetsdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -126,7 +126,7 @@ func (h *handlers) ListBudgets(ctx context.Context, req api.ListBudgetsRequestOb
 
 func (h *handlers) CreateBudget(ctx context.Context, req api.CreateBudgetRequestObject) (api.CreateBudgetResponseObject, error) {
 	return aiCall(h, ctx, true, func(user uuid.UUID) (api.CreateBudgetResponseObject, error) {
-		v, err := h.tenancy.CreateBudget(ctx, user, req.Org, tenancyMeta(ctx), *req.Body)
+		v, err := h.tenancy.CreateBudget(ctx, user, req.Workspace, tenancyMeta(ctx), *req.Body)
 		return api.CreateBudget201JSONResponse{Body: v, Headers: api.CreateBudget201ResponseHeaders{ETag: versionTag(v.Version)}}, err
 	}, func(c int, pb api.Problem) api.CreateBudgetResponseObject {
 		return api.CreateBudgetdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -135,7 +135,7 @@ func (h *handlers) CreateBudget(ctx context.Context, req api.CreateBudgetRequest
 
 func (h *handlers) UpdateBudget(ctx context.Context, req api.UpdateBudgetRequestObject) (api.UpdateBudgetResponseObject, error) {
 	return aiCall(h, ctx, true, func(user uuid.UUID) (api.UpdateBudgetResponseObject, error) {
-		v, err := h.tenancy.UpdateBudget(ctx, user, req.Org, req.Budget, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
+		v, err := h.tenancy.UpdateBudget(ctx, user, req.Workspace, req.Budget, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
 		return api.UpdateBudget200JSONResponse{Body: v, Headers: api.UpdateBudget200ResponseHeaders{ETag: versionTag(v.Version)}}, err
 	}, func(c int, pb api.Problem) api.UpdateBudgetResponseObject {
 		return api.UpdateBudgetdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -144,7 +144,7 @@ func (h *handlers) UpdateBudget(ctx context.Context, req api.UpdateBudgetRequest
 
 func (h *handlers) DeleteBudget(ctx context.Context, req api.DeleteBudgetRequestObject) (api.DeleteBudgetResponseObject, error) {
 	return aiCall(h, ctx, true, func(user uuid.UUID) (api.DeleteBudgetResponseObject, error) {
-		return api.DeleteBudget204Response{}, h.tenancy.DeleteBudget(ctx, user, req.Org, req.Budget, tenancyMeta(ctx), req.Params.IfMatch)
+		return api.DeleteBudget204Response{}, h.tenancy.DeleteBudget(ctx, user, req.Workspace, req.Budget, tenancyMeta(ctx), req.Params.IfMatch)
 	}, func(c int, pb api.Problem) api.DeleteBudgetResponseObject {
 		return api.DeleteBudgetdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -152,7 +152,7 @@ func (h *handlers) DeleteBudget(ctx context.Context, req api.DeleteBudgetRequest
 
 func (h *handlers) SummarizeIssue(ctx context.Context, req api.SummarizeIssueRequestObject) (api.SummarizeIssueResponseObject, error) {
 	return aiCall(h, ctx, false, func(user uuid.UUID) (api.SummarizeIssueResponseObject, error) {
-		r, err := h.tenancy.Assist(ctx, user, req.Org, req.Issue, ai.PurposeSummary, req.Body.ProviderId, req.Body.Fields)
+		r, err := h.tenancy.Assist(ctx, user, req.Workspace, req.Issue, ai.PurposeSummary, req.Body.ProviderId, req.Body.Fields)
 		return api.SummarizeIssue200JSONResponse{Summary: r.Summary, Usage: r.Usage}, err
 	}, func(c int, pb api.Problem) api.SummarizeIssueResponseObject {
 		return api.SummarizeIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -161,7 +161,7 @@ func (h *handlers) SummarizeIssue(ctx context.Context, req api.SummarizeIssueReq
 
 func (h *handlers) SuggestSubtasks(ctx context.Context, req api.SuggestSubtasksRequestObject) (api.SuggestSubtasksResponseObject, error) {
 	return aiCall(h, ctx, false, func(user uuid.UUID) (api.SuggestSubtasksResponseObject, error) {
-		r, err := h.tenancy.Assist(ctx, user, req.Org, req.Issue, ai.PurposeSubtasks, req.Body.ProviderId, req.Body.Fields)
+		r, err := h.tenancy.Assist(ctx, user, req.Workspace, req.Issue, ai.PurposeSubtasks, req.Body.ProviderId, req.Body.Fields)
 		return api.SuggestSubtasks200JSONResponse{Subtasks: r.Subtasks, Usage: r.Usage}, err
 	}, func(c int, pb api.Problem) api.SuggestSubtasksResponseObject {
 		return api.SuggestSubtasksdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}

@@ -28,7 +28,7 @@ import (
 )
 
 // The MCP endpoint (V4-4, ADR 0047): streamable HTTP at /mcp, authenticated by an API
-// token with the mcp scope, bound to the token's organization. Each tool calls the same
+// token with the mcp scope, bound to the token's workspace. Each tool calls the same
 // tenancy service as REST with the token's principal and also needs the REST scope.
 const (
 	mcpCallsPerMinute  = 120
@@ -116,7 +116,7 @@ type mcpTools struct {
 
 func mcpHandler(h *handlers) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: "schoty", Version: h.Version}, &mcp.ServerOptions{
-		Instructions: "Schoty issues and agent runs in the token's organization." + mcpUntrusted,
+		Instructions: "Schoty issues and agent runs in the token's workspace." + mcpUntrusted,
 	})
 	t := &mcpTools{h: h, calls: ratelimit.New(mcpCallsPerMinute, time.Minute), writes: ratelimit.New(mcpWritesPerMinute, time.Minute)}
 	t.register(server)
@@ -145,10 +145,10 @@ func mcpHandler(h *handlers) http.Handler {
 	// New sessions are rate-limited and capped per token; the session id the SDK returns
 	// is remembered with the token that opened it.
 	limited := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The whole endpoint is the token's organization: its two-factor policy (ADR 0057)
+		// The whole endpoint is the token's workspace: its two-factor policy (ADR 0057)
 		// applies to every request of a person's token.
 		if info := auth.TokenInfoFromContext(r.Context()); info != nil {
-			if c, ok := info.Extra["caller"].(mcpCaller); ok && !h.twoFactorAllowed(w, r, c.p, c.p.TokenOrg) {
+			if c, ok := info.Extra["caller"].(mcpCaller); ok && !h.twoFactorAllowed(w, r, c.p, c.p.TokenWorkspace) {
 				return
 			}
 		}
@@ -343,9 +343,9 @@ func (t *mcpTools) issue(ctx context.Context, p identity.Principal, ref string) 
 	var row tenancy.Issue
 	var err error
 	if id, perr := uuid.Parse(ref); perr == nil {
-		row, err = t.h.tenancy.GetIssue(ctx, p.UserID, p.TokenOrg, id)
+		row, err = t.h.tenancy.GetIssue(ctx, p.UserID, p.TokenWorkspace, id)
 	} else {
-		row, err = t.h.tenancy.GetIssueByKey(ctx, p.UserID, p.TokenOrg, strings.ToUpper(strings.TrimSpace(ref)))
+		row, err = t.h.tenancy.GetIssueByKey(ctx, p.UserID, p.TokenWorkspace, strings.ToUpper(strings.TrimSpace(ref)))
 	}
 	if err == nil && !inRunProject(p, row.ProjectID) {
 		return tenancy.Issue{}, tenancy.ErrNotFound
@@ -578,7 +578,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 			}
 			var cursor *string
 			for range 20 {
-				page, err := t.h.tenancy.ListProjects(ctx, p.UserID, p.TokenOrg, cursor, 100, in.IncludeArchived)
+				page, err := t.h.tenancy.ListProjects(ctx, p.UserID, p.TokenWorkspace, cursor, 100, in.IncludeArchived)
 				if err != nil {
 					return nil, out, t.fail(ctx, err, t.h.fieldProblem)
 				}
@@ -642,7 +642,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 				if len(filters) > 0 {
 					query.Filter = &api.IssueFilter{Kind: api.IssueFilterKindAnd, Children: &filters}
 				}
-				page, err := t.h.tenancy.QueryIssues(ctx, p.UserID, p.TokenOrg, query, nil, limit)
+				page, err := t.h.tenancy.QueryIssues(ctx, p.UserID, p.TokenWorkspace, query, nil, limit)
 				if err != nil {
 					return nil, out, t.fail(ctx, err, t.h.viewProblem)
 				}
@@ -653,7 +653,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 			}
 			// Text search ranks readable issues; typed filters then narrow the hits. At most
 			// 3×limit hits are read issue by issue.
-			hits, err := t.h.tenancy.SearchOrganization(ctx, p.UserID, p.TokenOrg, in.Text, "issue", nil, 100)
+			hits, err := t.h.tenancy.SearchWorkspace(ctx, p.UserID, p.TokenWorkspace, in.Text, "issue", nil, 100)
 			if err != nil {
 				return nil, out, t.fail(ctx, err, t.h.viewProblem)
 			}
@@ -666,7 +666,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 					continue
 				}
 				read++
-				row, err := t.h.tenancy.GetIssue(ctx, p.UserID, p.TokenOrg, hit.Id)
+				row, err := t.h.tenancy.GetIssue(ctx, p.UserID, p.TokenWorkspace, hit.Id)
 				if errors.Is(err, tenancy.ErrNotFound) {
 					continue
 				} else if err != nil {
@@ -698,7 +698,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 				return nil, out, t.fail(ctx, err, t.h.fieldProblem)
 			}
 			out = getIssueOut{mcpIssue: issueOut(row), Description: richtext.Markdown(doc), RecentComments: []mcpComment{}}
-			comments, err := t.h.tenancy.RecentIssueComments(ctx, p.UserID, p.TokenOrg, row.ID, mcpRecentComments)
+			comments, err := t.h.tenancy.RecentIssueComments(ctx, p.UserID, p.TokenWorkspace, row.ID, mcpRecentComments)
 			if err != nil {
 				return nil, out, t.fail(ctx, err, t.h.fieldProblem)
 			}
@@ -743,7 +743,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 					return nil, mcpIssue{}, err
 				}
 			}
-			row, err := t.h.tenancy.CreateIssue(ctx, p.UserID, p.TokenOrg, tenancyMeta(ctx), in.IdempotencyKey, input)
+			row, err := t.h.tenancy.CreateIssue(ctx, p.UserID, p.TokenWorkspace, tenancyMeta(ctx), in.IdempotencyKey, input)
 			if err != nil {
 				return nil, mcpIssue{}, t.fail(ctx, err, t.h.fieldProblem)
 			}
@@ -773,7 +773,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 			if err != nil {
 				return nil, mcpIssue{}, t.fail(ctx, err, t.h.fieldProblem)
 			}
-			row, err = t.h.tenancy.UpdateIssue(ctx, p.UserID, p.TokenOrg, row.ID, tenancyMeta(ctx), version(in.ExpectedVersion), changes)
+			row, err = t.h.tenancy.UpdateIssue(ctx, p.UserID, p.TokenWorkspace, row.ID, tenancyMeta(ctx), version(in.ExpectedVersion), changes)
 			if err != nil {
 				return nil, mcpIssue{}, t.fail(ctx, err, t.h.fieldProblem)
 			}
@@ -792,7 +792,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 			if err != nil {
 				return nil, mcpIssue{}, t.fail(ctx, err, t.h.fieldProblem)
 			}
-			options, _, err := t.h.tenancy.ListIssueTransitions(ctx, p.UserID, p.TokenOrg, row.ID)
+			options, _, err := t.h.tenancy.ListIssueTransitions(ctx, p.UserID, p.TokenWorkspace, row.ID)
 			if err != nil {
 				return nil, mcpIssue{}, t.fail(ctx, err, t.h.workflowProblem)
 			}
@@ -814,7 +814,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 				return nil, mcpIssue{}, fmt.Errorf("The workflow has no available transition from %s to %s; available: %s. (transition_unavailable, 409)",
 					row.Status, in.Status, strings.Join(available, ", "))
 			}
-			row, err = t.h.tenancy.TransitionIssue(ctx, p.UserID, p.TokenOrg, row.ID, tenancyMeta(ctx), version(in.ExpectedVersion),
+			row, err = t.h.tenancy.TransitionIssue(ctx, p.UserID, p.TokenWorkspace, row.ID, tenancyMeta(ctx), version(in.ExpectedVersion),
 				idempotency(in.IdempotencyKey), api.IssueTransition{TransitionId: *transition})
 			if err != nil {
 				return nil, mcpIssue{}, t.fail(ctx, err, t.h.workflowProblem)
@@ -834,7 +834,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 			if err != nil {
 				return nil, addCommentOut{}, t.fail(ctx, err, t.h.fieldProblem)
 			}
-			c, err := t.h.tenancy.CreateIssueComment(ctx, p.UserID, p.TokenOrg, row.ID, tenancyMeta(ctx), version(in.ExpectedVersion),
+			c, err := t.h.tenancy.CreateIssueComment(ctx, p.UserID, p.TokenWorkspace, row.ID, tenancyMeta(ctx), version(in.ExpectedVersion),
 				idempotency(in.IdempotencyKey), api.CommentCreate{Body: richtext.FromText(in.Body)})
 			if err != nil {
 				return nil, addCommentOut{}, t.fail(ctx, err, t.h.fieldProblem)
@@ -857,7 +857,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 				if in.State != "" {
 					f.State = &in.State
 				}
-				items, _, err := t.h.tenancy.ListAgentRuns(ctx, user, p.TokenOrg, f)
+				items, _, err := t.h.tenancy.ListAgentRuns(ctx, user, p.TokenWorkspace, f)
 				out := listAgentRunsOut{Runs: []mcpAgentRun{}}
 				for _, r := range items {
 					out.Runs = append(out.Runs, runOut(r))
@@ -875,7 +875,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 				return nil, leaseOut{}, err
 			}
 			out, err := agent(t, ctx, func(user uuid.UUID) (leaseOut, error) {
-				l, err := t.h.tenancy.ClaimAgentRun(ctx, user, p.TokenOrg, in.RunID, tenancyMeta(ctx))
+				l, err := t.h.tenancy.ClaimAgentRun(ctx, user, p.TokenWorkspace, in.RunID, tenancyMeta(ctx))
 				return leaseOut{RunID: l.RunId, Fence: l.Fence, LeaseSecret: l.LeaseSecret, NextSeq: l.NextSeq, LeaseExpiresAt: l.LeaseExpiresAt,
 					HeartbeatIntervalSeconds: l.HeartbeatIntervalSeconds}, err
 			})
@@ -891,7 +891,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 				return nil, heartbeatOut{}, err
 			}
 			out, err := agent(t, ctx, func(user uuid.UUID) (heartbeatOut, error) {
-				b, err := t.h.tenancy.HeartbeatAgentRun(ctx, user, p.TokenOrg, in.RunID, tenancyMeta(ctx), tenancy.LeaseProof{Fence: in.Fence, Secret: in.LeaseSecret})
+				b, err := t.h.tenancy.HeartbeatAgentRun(ctx, user, p.TokenWorkspace, in.RunID, tenancyMeta(ctx), tenancy.LeaseProof{Fence: in.Fence, Secret: in.LeaseSecret})
 				out := heartbeatOut{State: string(b.State), CancelRequested: b.CancelRequested, LeaseExpiresAt: b.LeaseExpiresAt}
 				if a := b.Approval; a != nil {
 					out.Approval = &mcpApprovalState{a.Id, string(a.Kind), string(a.State), deref(a.StageId)}
@@ -934,7 +934,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 				body.PullRequest = &api.AgentPullRequest{Number: in.PullRequest.Number, Url: in.PullRequest.URL}
 			}
 			out, err := agent(t, ctx, func(user uuid.UUID) (reportAgentRunOut, error) {
-				e, err := t.h.tenancy.ReportAgentRunEvent(ctx, user, p.TokenOrg, in.RunID, tenancyMeta(ctx), body)
+				e, err := t.h.tenancy.ReportAgentRunEvent(ctx, user, p.TokenWorkspace, in.RunID, tenancyMeta(ctx), body)
 				return reportAgentRunOut{Seq: e.Seq, CreatedAt: e.CreatedAt}, err
 			})
 			return nil, out, err
@@ -956,7 +956,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 				body.Outputs = &in.Outputs
 			}
 			out, err := agent(t, ctx, func(user uuid.UUID) (mcpAgentRun, error) {
-				r, err := t.h.tenancy.CompleteAgentRun(ctx, user, p.TokenOrg, in.RunID, tenancyMeta(ctx), body)
+				r, err := t.h.tenancy.CompleteAgentRun(ctx, user, p.TokenWorkspace, in.RunID, tenancyMeta(ctx), body)
 				return runOut(r), err
 			})
 			return nil, out, err

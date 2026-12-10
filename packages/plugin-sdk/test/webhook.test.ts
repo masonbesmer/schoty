@@ -79,7 +79,7 @@ describe("parseWebhookEvent", () => {
     expect(parseWebhookEvent((vectors[1] as Vector).body)).toMatchObject({ type: "plugin.ping", project: null });
   });
   it("refuses unknown types and wrong shapes", () => {
-    const e = { id: "i", occurredAt: "t", org: "o", project: "p", issue: "x", comment: null };
+    const e = { id: "i", occurredAt: "t", workspace: "o", project: "p", issue: "x", comment: null };
     expect(() => parseWebhookEvent(JSON.stringify({ ...e, type: "issue.exploded" }))).toThrow(TypeError);
     expect(() => parseWebhookEvent(JSON.stringify({ ...e, type: "comment.created" }))).toThrow(TypeError);
     expect(() => parseWebhookEvent(JSON.stringify({ ...e, type: "plugin.ping" }))).toThrow(TypeError);

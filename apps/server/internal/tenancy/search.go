@@ -68,16 +68,16 @@ func validSearchKind(kind string) bool {
 	return false
 }
 
-func (s *Service) SearchOrganization(ctx context.Context, actor, org uuid.UUID, term, kind string, cursor *string, limit int32) (api.SearchPage, error) {
+func (s *Service) SearchWorkspace(ctx context.Context, actor, workspace uuid.UUID, term, kind string, cursor *string, limit int32) (api.SearchPage, error) {
 	page := api.SearchPage{Items: []api.SearchResult{}}
 	term = strings.TrimSpace(term)
 	if term == "" || strings.ContainsRune(term, 0) || utf8.RuneCountInString(term) > 200 || kind != "" && !validSearchKind(kind) {
 		return page, ErrInvalidSearch
 	}
 	identity, err := resultIdentity(struct {
-		Actor, Org uuid.UUID
-		Term, Kind string
-	}{actor, org, term, kind})
+		Actor, Workspace uuid.UUID
+		Term, Kind       string
+	}{actor, workspace, term, kind})
 	if err != nil {
 		return page, err
 	}
@@ -88,13 +88,13 @@ func (s *Service) SearchOrganization(ctx context.Context, actor, org uuid.UUID, 
 	if cursor != nil && (!validSearchKind(after.Kind) || after.Score < 0) {
 		return page, ErrInvalidPage
 	}
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		projects, _, err := issueProjects(ctx, q, actor, org, current.policy(), nil, false)
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		projects, _, err := issueProjects(ctx, q, actor, workspace, current.policy(), nil, false)
 		if err != nil {
 			return err
 		}
-		rows, err := q.SearchOrganization(ctx, sqlcdb.SearchOrganizationParams{
-			OrgID: org, ProjectIds: projects, SearchTerm: term, SearchKind: kind, IncludeOrgLabels: current.policy().Role != access.Guest || len(projects) > 0,
+		rows, err := q.SearchWorkspace(ctx, sqlcdb.SearchWorkspaceParams{
+			WorkspaceID: workspace, ProjectIds: projects, SearchTerm: term, SearchKind: kind, IncludeWorkspaceLabels: current.policy().Role != access.Guest || len(projects) > 0,
 			HasCursor: cursor != nil, AfterScore: after.Score, AfterKind: after.Kind, AfterID: after.ID, PageSize: limit + 1,
 		})
 		if err != nil {

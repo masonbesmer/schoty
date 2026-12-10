@@ -56,7 +56,7 @@ const manifestInput: PluginManifestInput = {
   publisher: "Schoty examples",
   version: "1.0.0",
   description: `Comments "${COMMENT_TEXT}" on new issues.`,
-  apiVersion: 1,
+  apiVersion: 2,
   endpoint: publicUrl + "/webhook",
   scopes: ["issues:read", "issues:write"],
   events: ["issue.created", "plugin.ping"],
@@ -82,11 +82,11 @@ async function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
 async function comment(event: WebhookEvent, token: string): Promise<void> {
   if (event.type !== "issue.created") return;
   const client = createPluginClient({ baseUrl: schotyUrl, token });
-  const path = { org: event.org, issue: event.issue };
-  const issue = await client.GET("/orgs/{org}/issues/{issue}", { params: { path } });
+  const path = { workspace: event.workspace, issue: event.issue };
+  const issue = await client.GET("/workspaces/{workspace}/issues/{issue}", { params: { path } });
   const etag = issue.response.headers.get("ETag");
   if (!issue.response.ok || !etag) throw new Error(`read issue: HTTP ${String(issue.response.status)}`);
-  const created = await client.POST("/orgs/{org}/issues/{issue}/comments", {
+  const created = await client.POST("/workspaces/{workspace}/issues/{issue}/comments", {
     // The delivery id is the same on every attempt, so a retry cannot comment twice.
     params: { path, header: { "If-Match": etag, "Idempotency-Key": `plugin-hello-${event.id}` } },
     body: { body: { type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text: COMMENT_TEXT }] }] } },

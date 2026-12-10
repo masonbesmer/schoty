@@ -243,27 +243,27 @@ func Create(ctx context.Context, src Source, out io.Writer) (*Result, error) {
 
 	// Every attachment whose committed state implies stored bytes must be included and
 	// intact; a missing or changed object fails the backup rather than being omitted.
-	rows, err = tx.Query(ctx, `SELECT org_id, id, byte_size, sha256 FROM issue_attachments
-WHERE state IN ('staged', 'ready', 'deleting') ORDER BY org_id, id`)
+	rows, err = tx.Query(ctx, `SELECT workspace_id, id, byte_size, sha256 FROM issue_attachments
+WHERE state IN ('staged', 'ready', 'deleting') ORDER BY workspace_id, id`)
 	if err != nil {
 		return nil, err
 	}
 	type object struct {
-		org, id uuid.UUID
-		size    int64
-		sum     string
+		workspace, id uuid.UUID
+		size          int64
+		sum           string
 	}
 	objects, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (object, error) {
 		var o object
-		return o, r.Scan(&o.org, &o.id, &o.size, &o.sum)
+		return o, r.Scan(&o.workspace, &o.id, &o.size, &o.sum)
 	})
 	if err != nil {
 		return nil, err
 	}
 	for _, o := range objects {
-		name := fileEntry(o.org, o.id)
+		name := fileEntry(o.workspace, o.id)
 		// Non-blocking, so a FIFO planted under the root cannot stall the backup.
-		f, err := root.OpenFile(o.org.String()+"/"+o.id.String()+".blob", os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		f, err := root.OpenFile(o.workspace.String()+"/"+o.id.String()+".blob", os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			return nil, fmt.Errorf("attachment %s: %w", name, err)
 		}

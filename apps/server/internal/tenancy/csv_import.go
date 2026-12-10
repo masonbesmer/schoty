@@ -31,31 +31,31 @@ var errCSVRollback = errors.New("csv: rolled back")
 
 // PreviewCSVImport runs the import in a transaction that is always rolled back, so its
 // per-row outcomes are exactly those of ImportCSV and nothing is written (ADR 0058).
-func (s *Service) PreviewCSVImport(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, in CSVImportInput) (api.CsvImportResult, error) {
-	return s.runCSVImport(ctx, actor, org, project, meta, "", in)
+func (s *Service) PreviewCSVImport(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, in CSVImportInput) (api.CsvImportResult, error) {
+	return s.runCSVImport(ctx, actor, workspace, project, meta, "", in)
 }
 
 // ImportCSV creates every row's issue in one transaction, or none when any row fails. A
 // repeat with the same key returns the first committed result.
-func (s *Service) ImportCSV(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, key string, in CSVImportInput) (api.CsvImportResult, error) {
+func (s *Service) ImportCSV(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, key string, in CSVImportInput) (api.CsvImportResult, error) {
 	if !requestKeyPattern.MatchString(key) {
 		return api.CsvImportResult{}, IssueFieldError{Field: "Idempotency-Key", Code: "invalid_idempotency_key"}
 	}
-	return s.runCSVImport(ctx, actor, org, project, meta, key, in)
+	return s.runCSVImport(ctx, actor, workspace, project, meta, key, in)
 }
 
-// ErrCSVImportBusy: another CSV import or preview runs in the organization (409).
+// ErrCSVImportBusy: another CSV import or preview runs in the workspace (409).
 var ErrCSVImportBusy = errors.New("csv: another import is in progress")
 
-func (s *Service) runCSVImport(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, key string, in CSVImportInput) (api.CsvImportResult, error) {
+func (s *Service) runCSVImport(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, key string, in CSVImportInput) (api.CsvImportResult, error) {
 	commit := key != ""
 	digest := sha256.Sum256(in.File)
 	var result api.CsvImportResult
 	// Authorization (and a repeat) first in a short read transaction, so that a viewer
 	// learns nothing from the file; then the file is parsed outside any lock.
 	replayed := false
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
 		if _, err := m.project(ctx, project, false); err != nil {
 			return err
 		}
@@ -70,8 +70,8 @@ func (s *Service) runCSVImport(ctx context.Context, actor, org, project uuid.UUI
 	if err != nil {
 		return result, err
 	}
-	err = s.inOrganization(ctx, actor, org, commit, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
+	err = s.inWorkspace(ctx, actor, workspace, commit, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
 		p, err := m.project(ctx, project, false)
 		if err != nil {
 			return err
@@ -79,9 +79,9 @@ func (s *Service) runCSVImport(ctx context.Context, actor, org, project uuid.UUI
 		if replayed, err = csvReplay(ctx, m, project, key, digest, &result); err != nil || replayed {
 			return err
 		}
-		// One import or preview per organization at a time, bounded in time (ADR 0058).
+		// One import or preview per workspace at a time, bounded in time (ADR 0058).
 		var locked bool
-		if err := q.tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('csv-import:' || $1::text, 0))`, org).Scan(&locked); err != nil {
+		if err := q.tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('csv-import:' || $1::text, 0))`, workspace).Scan(&locked); err != nil {
 			return err
 		}
 		if !locked {
@@ -126,8 +126,8 @@ func (s *Service) runCSVImport(ctx context.Context, actor, org, project uuid.UUI
 		if err != nil {
 			return err
 		}
-		_, err = q.tx.Exec(ctx, `INSERT INTO csv_imports (org_id, project_id, user_id, request_key, file_sha256, result) VALUES ($1, $2, $3, $4, $5, $6)`,
-			org, project, actor, key, digest[:], raw)
+		_, err = q.tx.Exec(ctx, `INSERT INTO csv_imports (workspace_id, project_id, user_id, request_key, file_sha256, result) VALUES ($1, $2, $3, $4, $5, $6)`,
+			workspace, project, actor, key, digest[:], raw)
 		return err
 	})
 	if errors.Is(err, errCSVRollback) {
@@ -144,8 +144,8 @@ func csvReplay(ctx context.Context, m issueMutation, project uuid.UUID, key stri
 	}
 	var stored []byte
 	var storedProject uuid.UUID
-	err := m.q.tx.QueryRow(ctx, `SELECT project_id, file_sha256, result FROM csv_imports WHERE org_id = $1 AND user_id = $2 AND request_key = $3`,
-		m.org, m.actor, key).Scan(&storedProject, &stored, result)
+	err := m.q.tx.QueryRow(ctx, `SELECT project_id, file_sha256, result FROM csv_imports WHERE workspace_id = $1 AND user_id = $2 AND request_key = $3`,
+		m.workspace, m.actor, key).Scan(&storedProject, &stored, result)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -160,7 +160,7 @@ func csvReplay(ctx context.Context, m issueMutation, project uuid.UUID, key stri
 		if row.IssueId == nil {
 			continue
 		}
-		issue, p, err := getReadableIssue(ctx, m.q, m.actor, m.org, *row.IssueId, m.policy)
+		issue, p, err := getReadableIssue(ctx, m.q, m.actor, m.workspace, *row.IssueId, m.policy)
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
 			continue
 		}
@@ -185,8 +185,8 @@ type csvLookups struct {
 }
 
 func (l *csvLookups) load(ctx context.Context, plan csvPlan) error {
-	rows, err := l.m.q.tx.Query(ctx, `SELECT t.key, t.name FROM project_type_configs c JOIN org_issue_types t ON (t.org_id, t.key) = (c.org_id, c.type_key)
-		WHERE c.org_id = $1 AND c.project_id = $2 AND c.active`, l.m.org, l.project.ID)
+	rows, err := l.m.q.tx.Query(ctx, `SELECT t.key, t.name FROM project_type_configs c JOIN workspace_issue_types t ON (t.workspace_id, t.key) = (c.workspace_id, c.type_key)
+		WHERE c.workspace_id = $1 AND c.project_id = $2 AND c.active`, l.m.workspace, l.project.ID)
 	if err != nil {
 		return err
 	}
@@ -198,9 +198,9 @@ func (l *csvLookups) load(ctx context.Context, plan csvPlan) error {
 	}); err != nil {
 		return err
 	}
-	// Project labels win over organization labels of the same name.
-	rows, err = l.m.q.tx.Query(ctx, `SELECT id, name FROM labels WHERE org_id = $1 AND (project_id IS NULL OR project_id = $2) ORDER BY project_id NULLS FIRST`,
-		l.m.org, l.project.ID)
+	// Project labels win over workspace labels of the same name.
+	rows, err = l.m.q.tx.Query(ctx, `SELECT id, name FROM labels WHERE workspace_id = $1 AND (project_id IS NULL OR project_id = $2) ORDER BY project_id NULLS FIRST`,
+		l.m.workspace, l.project.ID)
 	if err != nil {
 		return err
 	}
@@ -214,7 +214,7 @@ func (l *csvLookups) load(ctx context.Context, plan csvPlan) error {
 	return l.loadAssignees(ctx, plan)
 }
 
-// loadAssignees looks up the file's (at most 200) distinct emails among the organization's
+// loadAssignees looks up the file's (at most 200) distinct emails among the workspace's
 // members in one query and keeps those who pass the normal assignee rule. Unknown
 // addresses and people who cannot be assigned are simply absent, so a row error reveals
 // nothing about other accounts.
@@ -231,8 +231,8 @@ func (l *csvLookups) loadAssignees(ctx context.Context, plan csvPlan) error {
 	if len(emails) == 0 {
 		return nil
 	}
-	rows, err := l.m.q.tx.Query(ctx, `SELECT u.email_normalized, m.user_id FROM org_memberships m JOIN users u ON u.id = m.user_id
-		WHERE m.org_id = $1 AND u.email_normalized = ANY($2::text[])`, l.m.org, emails)
+	rows, err := l.m.q.tx.Query(ctx, `SELECT u.email_normalized, m.user_id FROM workspace_memberships m JOIN users u ON u.id = m.user_id
+		WHERE m.workspace_id = $1 AND u.email_normalized = ANY($2::text[])`, l.m.workspace, emails)
 	if err != nil {
 		return err
 	}
@@ -269,7 +269,7 @@ func (l *csvLookups) workflow(ctx context.Context, typeKey string) (api.Workflow
 
 // importCSVRow resolves a row's names and creates its issue (and transition) under a
 // savepoint, through the same code as a person's create and transition.
-func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Organization, meta AuditMeta, l *csvLookups, row csvRow, fallback, commit bool) (api.CsvRowResult, error) {
+func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspace, meta AuditMeta, l *csvLookups, row csvRow, fallback, commit bool) (api.CsvRowResult, error) {
 	m := l.m
 	out := api.CsvRowResult{Errors: row.errors, Outcome: api.CsvRowResultOutcomeFailed}
 	if row.externalKey != "" {
@@ -342,11 +342,11 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Organiz
 	// Labels are created at transaction level so later rows reuse them; a failed row in an
 	// import rolls everything back anyway.
 	for _, name := range newLabels {
-		label, err := q.CreateIssueLabel(ctx, sqlcdb.CreateIssueLabelParams{OrgID: m.org, ProjectID: &l.project.ID, Name: name})
+		label, err := q.CreateIssueLabel(ctx, sqlcdb.CreateIssueLabelParams{WorkspaceID: m.workspace, ProjectID: &l.project.ID, Name: name})
 		if err != nil {
 			return out, err
 		}
-		if err := record(ctx, q, m.actor, meta, m.org, "label.created", "label", label.ID, 1); err != nil {
+		if err := record(ctx, q, m.actor, meta, m.workspace, "label.created", "label", label.ID, 1); err != nil {
 			return out, err
 		}
 		l.labels[strings.ToLower(name)] = label.ID
@@ -382,7 +382,7 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Organiz
 // createCSVIssue creates the issue at the initial status and, when the row names another
 // status, applies the first transition from the initial status into it whose condition and
 // validator pass for the importer. With fallback the issue stays at the initial status.
-func createCSVIssue(ctx context.Context, q *tenantTx, current Organization, actor uuid.UUID, meta AuditMeta, p Project, row csvRow,
+func createCSVIssue(ctx context.Context, q *tenantTx, current Workspace, actor uuid.UUID, meta AuditMeta, p Project, row csvRow,
 	typeKey, target string, labels, assignees []uuid.UUID, fallback bool,
 ) (Issue, string, error) {
 	changes := IssueChanges{Title: &row.title, StartDate: row.start, DueDate: row.due,
@@ -394,13 +394,13 @@ func createCSVIssue(ctx context.Context, q *tenantTx, current Organization, acto
 		doc := richtext.FromText(row.description)
 		changes.Description = &doc
 	}
-	org := current.ID
-	issue, err := issueMutationIn(ctx, q, current, actor, org, meta, "issue.created", "", false, [32]byte{},
+	workspace := current.ID
+	issue, err := issueMutationIn(ctx, q, current, actor, workspace, meta, "issue.created", "", false, [32]byte{},
 		createIssueChange(ctx, IssueCreate{ProjectID: p.ID, TypeKey: &typeKey, Changes: changes}))
 	if err != nil || issue.Status == target {
 		return issue, issue.Status, err
 	}
-	moved, err := issueMutationIn(ctx, q, current, actor, org, meta, "issue.transitioned", "", false, [32]byte{},
+	moved, err := issueMutationIn(ctx, q, current, actor, workspace, meta, "issue.transitioned", "", false, [32]byte{},
 		func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
 			tag := `"` + strconv.FormatInt(issue.Version, 10) + `"`
 			row, p, err := m.issue(ctx, issue.ID, &tag, false)

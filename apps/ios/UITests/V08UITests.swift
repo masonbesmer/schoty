@@ -39,12 +39,12 @@ final class V08UITests: XCTestCase {
 
     /// A private project of a new team.
     @MainActor
-    private func makeProject(_ org: String) async throws -> (id: String, key: String) {
+    private func makeProject(_ workspace: String) async throws -> (id: String, key: String) {
         let tag = UUID().uuidString.prefix(6).lowercased()
-        let (team, teamMade) = try await server.send("POST", "orgs/\(org)/teams", ["slug": "t-\(tag)", "name": "Team \(tag)"])
+        let (team, teamMade) = try await server.send("POST", "workspaces/\(workspace)/teams", ["slug": "t-\(tag)", "name": "Team \(tag)"])
         XCTAssertEqual(teamMade, 201, "\(team)")
         let key = "E" + String(tag.filter(\.isLetter).prefix(3)).uppercased() + String(tag.filter(\.isNumber).prefix(3))
-        let (project, made) = try await server.send("POST", "orgs/\(org)/projects", [
+        let (project, made) = try await server.send("POST", "workspaces/\(workspace)/projects", [
             "owningTeamId": try XCTUnwrap(team["id"] as? String), "slug": "p-\(tag)", "key": key, "name": "Eight \(tag)",
         ])
         XCTAssertEqual(made, 201, "\(project)")
@@ -55,20 +55,20 @@ final class V08UITests: XCTestCase {
     /// target as the neutral chip); "Referenced by" on the target.
     @MainActor
     func testChecklistProgressAndReferences() async throws {
-        let org = try await server.organization()
-        let source = try await makeProject(org)
-        let other = try await makeProject(org)
-        let target = try await server.createIssue(org, project: other.id, title: "Referenced target")
-        let gone = try await server.createIssue(org, project: other.id, title: "Trashed target")
+        let workspace = try await server.workspace()
+        let source = try await makeProject(workspace)
+        let other = try await makeProject(workspace)
+        let target = try await server.createIssue(workspace, project: other.id, title: "Referenced target")
+        let gone = try await server.createIssue(workspace, project: other.id, title: "Trashed target")
         let targetKey = try XCTUnwrap(target["key"] as? String)
-        let (issue, made) = try await server.send("POST", "orgs/\(org)/issues", [
+        let (issue, made) = try await server.send("POST", "workspaces/\(workspace)/issues", [
             "projectId": source.id, "title": "Has a checklist",
             "description": Server.document(checked: [true, false], references: [target, gone]),
         ], headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(made, 201, "\(issue)")
         let key = try XCTUnwrap(issue["key"] as? String)
         let goneID = try XCTUnwrap(gone["id"] as? String)
-        let (_, trashed) = try await server.send("DELETE", "orgs/\(org)/issues/\(goneID)",
+        let (_, trashed) = try await server.send("DELETE", "workspaces/\(workspace)/issues/\(goneID)",
                                                  headers: ["If-Match": "\"\(try XCTUnwrap(gone["version"] as? Int))\"", "Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(trashed, 204)
 
@@ -101,12 +101,12 @@ final class V08UITests: XCTestCase {
     /// The board shows its uploaded image, fetched with the account's credentials.
     @MainActor
     func testBoardBackgroundImage() async throws {
-        let org = try await server.organization()
-        let project = try await makeProject(org)
-        _ = try await server.createIssue(org, project: project.id, title: "On an image")
+        let workspace = try await server.workspace()
+        let project = try await makeProject(workspace)
+        _ = try await server.createIssue(workspace, project: project.id, title: "On an image")
         let name = "Image board \(UUID().uuidString.prefix(4))"
-        _ = try await server.createBoard(org, project: project.id, name: name)
-        try await server.uploadBackground(org, view: name, png: Server.magentaPNG())
+        _ = try await server.createBoard(workspace, project: project.id, name: name)
+        try await server.uploadBackground(workspace, view: name, png: Server.magentaPNG())
 
         let app = try await launch()
         open("board-\(name)", in: app)
@@ -117,11 +117,11 @@ final class V08UITests: XCTestCase {
     /// A saved view the app cannot decode is listed with the update message; the others still load.
     @MainActor
     func testNewerSavedViewIsListedWithTheUpdateMessage() async throws {
-        let org = try await server.organization()
-        let project = try await makeProject(org)
+        let workspace = try await server.workspace()
+        let project = try await makeProject(workspace)
         let tag = UUID().uuidString.prefix(4)
-        _ = try await server.createBoard(org, project: project.id, name: "Readable \(tag)")
-        _ = try await server.createBoard(org, project: project.id, name: "Future \(tag)")
+        _ = try await server.createBoard(workspace, project: project.id, name: "Readable \(tag)")
+        _ = try await server.createBoard(workspace, project: project.id, name: "Future \(tag)")
 
         let app = try await launch(environment: ["SCHOTY_UITEST_NEWER_VIEW": "Future \(tag)"])
         let newer = app.descendants(matching: .any)["newerBoard-Future \(tag)"].firstMatch
@@ -138,15 +138,15 @@ final class V08UITests: XCTestCase {
     @MainActor
     func testAppIntents() async throws {
         guard #available(iOS 27.0, *) else { throw XCTSkip("AppIntentsTesting needs iOS 27") }
-        let org = try await server.organization()
-        let project = try await makeProject(org)
+        let workspace = try await server.workspace()
+        let project = try await makeProject(workspace)
         let app = try await launch()
         let bundle = try XCTUnwrap(Bundle(for: Self.self).bundleIdentifier?.replacingOccurrences(of: ".uitests", with: ""))
         let intents = IntentDefinitions(bundleIdentifier: bundle).intents
         let title = "From Shortcuts \(UUID().uuidString.prefix(4))"
 
         try await intents["CreateIssueIntent"].makeIntent(project: project.key.lowercased(), issueTitle: title, details: "Made by an intent").run()
-        let found = try await server.issue(org, project: project.id, title: title)
+        let found = try await server.issue(workspace, project: project.id, title: title)
         let created = try XCTUnwrap(found, "intent did not create the issue")
         let key = try XCTUnwrap(created["key"] as? String)
 
@@ -179,13 +179,13 @@ extension Server {
     }
 
     /// Uploads `png` as the background of the view named `name`.
-    func uploadBackground(_ org: String, view name: String, png: Data) async throws {
-        let (views, _) = try await send("GET", "orgs/\(org)/views")
+    func uploadBackground(_ workspace: String, view name: String, png: Data) async throws {
+        let (views, _) = try await send("GET", "workspaces/\(workspace)/views")
         let view = try XCTUnwrap((views["items"] as? [[String: Any]])?.first { $0["name"] as? String == name })
         let boundary = "schoty-\(UUID().uuidString)"
         var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"background.png\"\r\nContent-Type: image/png\r\n\r\n".utf8)
         body += png + Data("\r\n--\(boundary)--\r\n".utf8)
-        let (saved, status) = try await send("POST", "orgs/\(org)/views/\(try XCTUnwrap(view["id"] as? String))/background-image", headers: [
+        let (saved, status) = try await send("POST", "workspaces/\(workspace)/views/\(try XCTUnwrap(view["id"] as? String))/background-image", headers: [
             "Content-Type": "multipart/form-data; boundary=\(boundary)", "If-Match": "\"\(try XCTUnwrap(view["version"] as? Int))\"",
         ], body: body)
         XCTAssertEqual(status, 200, "\(saved)")

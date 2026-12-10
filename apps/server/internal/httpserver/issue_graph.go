@@ -11,7 +11,7 @@ func (h *handlers) ListIssueChildren(ctx context.Context, req api.ListIssueChild
 	if problem != nil {
 		return api.ListIssueChildrendefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	page, err := h.tenancy.ListIssueChildren(ctx, p.UserID, req.Org, req.Issue, req.Params.Cursor, pageLimit(req.Params.Limit))
+	page, err := h.tenancy.ListIssueChildren(ctx, p.UserID, req.Workspace, req.Issue, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.issueProblem(ctx, err); status != 0 {
 		return api.ListIssueChildrendefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -26,7 +26,7 @@ func (h *handlers) ListIssueRelations(ctx context.Context, req api.ListIssueRela
 	if problem != nil {
 		return api.ListIssueRelationsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	page, err := h.tenancy.ListIssueRelations(ctx, p.UserID, req.Org, req.Issue, req.Params.Cursor, pageLimit(req.Params.Limit))
+	page, err := h.tenancy.ListIssueRelations(ctx, p.UserID, req.Workspace, req.Issue, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.issueProblem(ctx, err); status != 0 {
 		return api.ListIssueRelationsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -40,7 +40,7 @@ func (h *handlers) ListIssueReferencedBy(ctx context.Context, req api.ListIssueR
 	if problem != nil {
 		return api.ListIssueReferencedBydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	page, err := h.tenancy.ListIssueReferencedBy(ctx, p.UserID, req.Org, req.Issue, req.Params.Cursor, pageLimit(req.Params.Limit))
+	page, err := h.tenancy.ListIssueReferencedBy(ctx, p.UserID, req.Workspace, req.Issue, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.issueProblem(ctx, err); status != 0 {
 		return api.ListIssueReferencedBydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -54,7 +54,7 @@ func (h *handlers) CreateIssueRelation(ctx context.Context, req api.CreateIssueR
 	if problem != nil {
 		return api.CreateIssueRelationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	edge, version, err := h.tenancy.CreateIssueRelation(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, *req.Body)
+	edge, version, err := h.tenancy.CreateIssueRelation(ctx, p.UserID, req.Workspace, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, *req.Body)
 	if status, problem := h.issueProblem(ctx, err); status != 0 {
 		return api.CreateIssueRelationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -68,7 +68,7 @@ func (h *handlers) DeleteIssueRelation(ctx context.Context, req api.DeleteIssueR
 	if problem != nil {
 		return api.DeleteIssueRelationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	version, err := h.tenancy.DeleteIssueRelation(ctx, p.UserID, req.Org, req.Issue, req.Relation, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey)
+	version, err := h.tenancy.DeleteIssueRelation(ctx, p.UserID, req.Workspace, req.Issue, req.Relation, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey)
 	if status, problem := h.issueProblem(ctx, err); status != 0 {
 		return api.DeleteIssueRelationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {

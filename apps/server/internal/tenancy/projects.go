@@ -21,8 +21,8 @@ var (
 )
 
 const (
-	privateProject      = "private"
-	organizationProject = "organization"
+	privateProject   = "private"
+	workspaceProject = "workspace"
 )
 
 var projectKeyPattern = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}$`)
@@ -48,15 +48,15 @@ type ProjectUpdate struct {
 	OwningTeamID     *uuid.UUID
 }
 
-func (s *Service) ListProjects(ctx context.Context, actor, org uuid.UUID, cursor *string, limit int32, includeArchived bool) (ProjectPage, error) {
+func (s *Service) ListProjects(ctx context.Context, actor, workspace uuid.UUID, cursor *string, limit int32, includeArchived bool) (ProjectPage, error) {
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return ProjectPage{}, err
 	}
 	var page ProjectPage
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
 		const batch = 100
-		params := sqlcdb.ListProjectAccessParams{ActorID: actor, OrgID: org, AfterID: after, IncludeArchived: includeArchived, PageSize: batch}
+		params := sqlcdb.ListProjectAccessParams{ActorID: actor, WorkspaceID: workspace, AfterID: after, IncludeArchived: includeArchived, PageSize: batch}
 		for {
 			rows, err := q.ListProjectAccess(ctx, params)
 			if err != nil {
@@ -82,27 +82,27 @@ func (s *Service) ListProjects(ctx context.Context, actor, org uuid.UUID, cursor
 	return page, err
 }
 
-func (s *Service) GetProject(ctx context.Context, actor, org, project uuid.UUID) (Project, error) {
+func (s *Service) GetProject(ctx context.Context, actor, workspace, project uuid.UUID) (Project, error) {
 	var result Project
-	err := s.inProject(ctx, actor, org, project, false, func(_ *tenantTx, row Project) error {
+	err := s.inProject(ctx, actor, workspace, project, false, func(_ *tenantTx, row Project) error {
 		result = row
 		return nil
 	})
 	return result, err
 }
 
-func (s *Service) CreateProject(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, input ProjectCreate) (Project, error) {
+func (s *Service) CreateProject(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, input ProjectCreate) (Project, error) {
 	var result Project
-	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		team := access.Team{Organization: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		team := access.Team{Workspace: current.policy()}
 		if !team.CanRead() {
 			return ErrForbidden
 		}
-		if _, err := getTeam(ctx, q, org, input.OwningTeamID); err != nil {
+		if _, err := getTeam(ctx, q, workspace, input.OwningTeamID); err != nil {
 			return err
 		}
 		var err error
-		team.Role, err = teamRole(ctx, q, org, input.OwningTeamID, actor)
+		team.Role, err = teamRole(ctx, q, workspace, input.OwningTeamID, actor)
 		if err != nil {
 			return err
 		}
@@ -127,23 +127,23 @@ func (s *Service) CreateProject(ctx context.Context, actor, org uuid.UUID, meta 
 			return ErrInvalidVisibility
 		}
 
-		row, err := q.CreateProject(ctx, sqlcdb.CreateProjectParams{OrgID: org, OwningTeamID: input.OwningTeamID,
+		row, err := q.CreateProject(ctx, sqlcdb.CreateProjectParams{WorkspaceID: workspace, OwningTeamID: input.OwningTeamID,
 			Name: name, Slug: input.Slug, Key: input.Key, Visibility: visibility})
 		if err = projectCreateError(err); err != nil {
 			return err
 		}
-		if err := q.CreateProjectCounter(ctx, sqlcdb.CreateProjectCounterParams{OrgID: org, ProjectID: row.ID}); err != nil {
+		if err := q.CreateProjectCounter(ctx, sqlcdb.CreateProjectCounterParams{WorkspaceID: workspace, ProjectID: row.ID}); err != nil {
 			return err
 		}
 		result = projectWithAccess(sqlcdb.ListProjectAccessRow{Project: row, OwningTeamRole: team.Role}, current.policy())
-		return record(ctx, q, actor, meta, org, "project.created", "project", row.ID, row.Version)
+		return record(ctx, q, actor, meta, workspace, "project.created", "project", row.ID, row.Version)
 	})
 	return result, err
 }
 
-func (s *Service) UpdateProject(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, input ProjectUpdate, tag *string) (Project, error) {
+func (s *Service) UpdateProject(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, input ProjectUpdate, tag *string) (Project, error) {
 	var result Project
-	err := s.inProject(ctx, actor, org, project, true, func(q *tenantTx, current Project) error {
+	err := s.inProject(ctx, actor, workspace, project, true, func(q *tenantTx, current Project) error {
 		if err := manageProject(current, tag); err != nil {
 			return err
 		}
@@ -165,11 +165,11 @@ func (s *Service) UpdateProject(ctx context.Context, actor, org, project uuid.UU
 			}
 		}
 		if input.OwningTeamID != nil && *input.OwningTeamID != team {
-			if !current.Policy.Organization.CanManage() {
+			if !current.Policy.Workspace.CanManage() {
 				return ErrForbidden
 			}
 			team = *input.OwningTeamID
-			if _, err := getTeam(ctx, q, org, team); err != nil {
+			if _, err := getTeam(ctx, q, workspace, team); err != nil {
 				return err
 			}
 		}
@@ -177,20 +177,20 @@ func (s *Service) UpdateProject(ctx context.Context, actor, org, project uuid.UU
 		if name == current.Name && visibility == current.Visibility && team == current.OwningTeamID {
 			return nil
 		}
-		row, err := q.UpdateProjectSettings(ctx, sqlcdb.UpdateProjectSettingsParams{OrgID: org, ID: project, Name: name, Visibility: visibility, OwningTeamID: team})
+		row, err := q.UpdateProjectSettings(ctx, sqlcdb.UpdateProjectSettingsParams{WorkspaceID: workspace, ID: project, Name: name, Visibility: visibility, OwningTeamID: team})
 		if err != nil {
 			return err
 		}
 		result.Project = row
-		result.Policy.OrganizationVisible = visibility == organizationProject
-		return record(ctx, q, actor, meta, org, "project.updated", "project", project, row.Version)
+		result.Policy.WorkspaceVisible = visibility == workspaceProject
+		return record(ctx, q, actor, meta, workspace, "project.updated", "project", project, row.Version)
 	})
 	return result, err
 }
 
-func (s *Service) SetProjectArchived(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, archive bool, tag *string) (Project, error) {
+func (s *Service) SetProjectArchived(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, archive bool, tag *string) (Project, error) {
 	var result Project
-	err := s.inProject(ctx, actor, org, project, true, func(q *tenantTx, current Project) error {
+	err := s.inProject(ctx, actor, workspace, project, true, func(q *tenantTx, current Project) error {
 		if err := manageProject(current, tag); err != nil {
 			return err
 		}
@@ -198,7 +198,7 @@ func (s *Service) SetProjectArchived(ctx context.Context, actor, org, project uu
 		if current.Policy.Archived == archive {
 			return nil
 		}
-		row, err := q.SetProjectArchiveState(ctx, sqlcdb.SetProjectArchiveStateParams{OrgID: org, ID: project, Archive: archive})
+		row, err := q.SetProjectArchiveState(ctx, sqlcdb.SetProjectArchiveStateParams{WorkspaceID: workspace, ID: project, Archive: archive})
 		if err != nil {
 			return err
 		}
@@ -207,14 +207,14 @@ func (s *Service) SetProjectArchived(ctx context.Context, actor, org, project uu
 			action = "project.archived"
 		}
 		result.Project, result.Policy.Archived = row, archive
-		return record(ctx, q, actor, meta, org, action, "project", project, row.Version)
+		return record(ctx, q, actor, meta, workspace, action, "project", project, row.Version)
 	})
 	return result, err
 }
 
-func (s *Service) inProject(ctx context.Context, actor, org, id uuid.UUID, write bool, fn func(*tenantTx, Project) error) error {
-	return s.inOrganization(ctx, actor, org, write, getOrganization, func(q *tenantTx, current Organization) error {
-		project, err := getProject(ctx, q, actor, org, id, current.policy())
+func (s *Service) inProject(ctx context.Context, actor, workspace, id uuid.UUID, write bool, fn func(*tenantTx, Project) error) error {
+	return s.inWorkspace(ctx, actor, workspace, write, getWorkspace, func(q *tenantTx, current Workspace) error {
+		project, err := getProject(ctx, q, actor, workspace, id, current.policy())
 		if err != nil {
 			return err
 		}
@@ -222,9 +222,9 @@ func (s *Service) inProject(ctx context.Context, actor, org, id uuid.UUID, write
 	})
 }
 
-func getProject(ctx context.Context, q *tenantTx, actor, org, id uuid.UUID, policy access.Organization) (Project, error) {
+func getProject(ctx context.Context, q *tenantTx, actor, workspace, id uuid.UUID, policy access.Workspace) (Project, error) {
 	rows, err := q.ListProjectAccess(ctx, sqlcdb.ListProjectAccessParams{
-		ActorID: actor, OrgID: org, ProjectID: &id, IncludeArchived: true, PageSize: 1,
+		ActorID: actor, WorkspaceID: workspace, ProjectID: &id, IncludeArchived: true, PageSize: 1,
 	})
 	if err != nil {
 		return Project{}, err
@@ -239,8 +239,8 @@ func getProject(ctx context.Context, q *tenantTx, actor, org, id uuid.UUID, poli
 	return project, nil
 }
 
-func projectWithAccess(row sqlcdb.ListProjectAccessRow, org access.Organization) Project {
-	return Project{Project: row.Project, Policy: access.ProjectFromRow(row, org)}
+func projectWithAccess(row sqlcdb.ListProjectAccessRow, workspace access.Workspace) Project {
+	return Project{Project: row.Project, Policy: access.ProjectFromRow(row, workspace)}
 }
 
 func manageProject(p Project, tag *string) error {
@@ -251,16 +251,16 @@ func manageProject(p Project, tag *string) error {
 }
 
 func validVisibility(v string) bool {
-	return v == privateProject || v == organizationProject
+	return v == privateProject || v == workspaceProject
 }
 
 func projectCreateError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		switch pgErr.ConstraintName {
-		case "projects_org_id_key_key":
+		case "projects_workspace_id_key_key":
 			return ErrProjectKeyTaken
-		case "projects_org_id_slug_key":
+		case "projects_workspace_id_slug_key":
 			return ErrSlugTaken
 		}
 	}

@@ -19,7 +19,7 @@ var (
 	ErrInviteCredentials = errors.New("identity: supply account details only when signed out")
 )
 
-func (s *Service) CreateOrganizationInvite(ctx context.Context, m Meta, p Principal, org uuid.UUID, email, role string) (tenancy.Invite, string, error) {
+func (s *Service) CreateWorkspaceInvite(ctx context.Context, m Meta, p Principal, workspace uuid.UUID, email, role string) (tenancy.Invite, string, error) {
 	if err := s.RequireRecentAuth(p); err != nil {
 		return tenancy.Invite{}, "", err
 	}
@@ -31,8 +31,8 @@ func (s *Service) CreateOrganizationInvite(ctx context.Context, m Meta, p Princi
 		return tenancy.Invite{}, "", err
 	}
 	token, hash := NewSecret()
-	invite, err := s.tenant.CreateOrganizationInvite(ctx, sqlcdb.InsertOrgInviteParams{
-		OrgID: org, TokenHash: hash, EmailNormalized: normalized, Role: role, CreatedBy: p.UserID, ExpiresAt: s.now().Add(InviteTTL),
+	invite, err := s.tenant.CreateWorkspaceInvite(ctx, sqlcdb.InsertWorkspaceInviteParams{
+		WorkspaceID: workspace, TokenHash: hash, EmailNormalized: normalized, Role: role, CreatedBy: p.UserID, ExpiresAt: s.now().Add(InviteTTL),
 	}, tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID})
 	if err != nil {
 		return tenancy.Invite{}, "", err
@@ -40,7 +40,7 @@ func (s *Service) CreateOrganizationInvite(ctx context.Context, m Meta, p Princi
 	return invite, token, nil
 }
 
-func (s *Service) RedeemOrganizationInvite(ctx context.Context, m Meta, p *Principal, org uuid.UUID, token string, name, password *string) (SessionResult, string, error) {
+func (s *Service) RedeemWorkspaceInvite(ctx context.Context, m Meta, p *Principal, workspace uuid.UUID, token string, name, password *string) (SessionResult, string, error) {
 	if !s.inviteLimiter.Allow("redeem:" + m.IP.String()) {
 		return SessionResult{}, "", ErrRateLimited
 	}
@@ -57,10 +57,10 @@ func (s *Service) RedeemOrganizationInvite(ctx context.Context, m Meta, p *Princ
 	}
 
 	// A new account's password is hashed before the redemption transaction, so no Argon2
-	// slot is awaited while it holds the organization lock, and only for an open invitation.
+	// slot is awaited while it holds the workspace lock, and only for an open invitation.
 	var hash string
 	if p == nil && name != nil && password != nil && ValidatePassword(*password) == nil {
-		if err := s.tenant.OrganizationInviteOpen(ctx, org, HashSecret(token)); err != nil {
+		if err := s.tenant.WorkspaceInviteOpen(ctx, workspace, HashSecret(token)); err != nil {
 			return SessionResult{}, "", err
 		}
 		var err error
@@ -70,7 +70,7 @@ func (s *Service) RedeemOrganizationInvite(ctx context.Context, m Meta, p *Princ
 	}
 
 	var session SessionResult
-	role, err := s.tenant.RedeemOrganizationInvite(ctx, org, HashSecret(token), tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID},
+	role, err := s.tenant.RedeemWorkspaceInvite(ctx, workspace, HashSecret(token), tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID},
 		func(q *sqlcdb.Queries, email string) (uuid.UUID, error) {
 			if p != nil {
 				id, err := q.LockInvitedAccount(ctx, sqlcdb.LockInvitedAccountParams{ID: p.UserID, EmailNormalized: email})
@@ -80,7 +80,7 @@ func (s *Service) RedeemOrganizationInvite(ctx context.Context, m Meta, p *Princ
 				return id, err
 			}
 
-			user, err := s.registerOrgInvitee(ctx, q, email, name, password, hash)
+			user, err := s.registerWorkspaceInvitee(ctx, q, email, name, password, hash)
 			if err != nil {
 				return uuid.Nil, err
 			}
@@ -93,9 +93,9 @@ func (s *Service) RedeemOrganizationInvite(ctx context.Context, m Meta, p *Princ
 	return session, role, nil
 }
 
-// registerOrgInvitee creates the invited account; hash is password's hash, made before the
+// registerWorkspaceInvitee creates the invited account; hash is password's hash, made before the
 // transaction whenever password is valid.
-func (s *Service) registerOrgInvitee(ctx context.Context, q *sqlcdb.Queries, email string, name, password *string, hash string) (sqlcdb.User, error) {
+func (s *Service) registerWorkspaceInvitee(ctx context.Context, q *sqlcdb.Queries, email string, name, password *string, hash string) (sqlcdb.User, error) {
 	if _, err := q.GetUserByEmail(ctx, email); err == nil {
 		return sqlcdb.User{}, ErrInviteSignIn
 	} else if !errors.Is(err, pgx.ErrNoRows) {

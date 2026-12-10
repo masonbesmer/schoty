@@ -83,7 +83,7 @@ type Sequence struct {
 	IsCalled  bool   `json:"is_called"`
 }
 
-// File is an attachment object at files/<org>/<id>.blob.
+// File is an attachment object at files/<workspace>/<id>.blob.
 type File struct {
 	Path   string `json:"path"`
 	Size   int64  `json:"size"`
@@ -107,13 +107,13 @@ func masterKeyCheck(key []byte) string {
 var tableName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 
 func tableEntry(name string) string { return "db/" + name + ".copy" }
-func fileEntry(org, id uuid.UUID) string {
-	return "files/" + org.String() + "/" + id.String() + ".blob"
+func fileEntry(workspace, id uuid.UUID) string {
+	return "files/" + workspace.String() + "/" + id.String() + ".blob"
 }
 
 // parseEntry accepts only the names this package writes; anything else is rejected
 // before it can reach the database or the filesystem.
-func parseEntry(name string) (table string, org, id uuid.UUID, ok bool) {
+func parseEntry(name string) (table string, workspace, id uuid.UUID, ok bool) {
 	if t, found := strings.CutPrefix(name, "db/"); found {
 		t, found = strings.CutSuffix(t, ".copy")
 		return t, uuid.Nil, uuid.Nil, found && tableName.MatchString(t)
@@ -124,12 +124,12 @@ func parseEntry(name string) (table string, org, id uuid.UUID, ok bool) {
 	if !found || !found2 || !found3 {
 		return "", uuid.Nil, uuid.Nil, false
 	}
-	org, err1 := uuid.Parse(o)
+	workspace, err1 := uuid.Parse(o)
 	id, err2 := uuid.Parse(i)
-	if err1 != nil || err2 != nil || fileEntry(org, id) != name {
+	if err1 != nil || err2 != nil || fileEntry(workspace, id) != name {
 		return "", uuid.Nil, uuid.Nil, false
 	}
-	return "", org, id, true
+	return "", workspace, id, true
 }
 
 // writer streams tar → gzip → (age) → out.
@@ -186,11 +186,11 @@ func (w *writer) close() error {
 // entry is one data entry seen while scanning. Body must be read by the visitor or it
 // is drained; the checksum always covers the full entry.
 type entry struct {
-	Name  string
-	Table string
-	Org   uuid.UUID
-	ID    uuid.UUID
-	Body  io.Reader
+	Name      string
+	Table     string
+	Workspace uuid.UUID
+	ID        uuid.UUID
+	Body      io.Reader
 }
 
 // scan reads an archive, hands each data entry to visit, and checks every entry
@@ -242,7 +242,7 @@ func scan(in io.Reader, identities []age.Identity, visit func(entry) error) (*Ma
 			}
 			continue
 		}
-		table, org, id, ok := parseEntry(hdr.Name)
+		table, workspace, id, ok := parseEntry(hdr.Name)
 		if !ok {
 			return nil, nil, fmt.Errorf("%w: unexpected entry %q", ErrCorrupt, hdr.Name)
 		}
@@ -252,7 +252,7 @@ func scan(in io.Reader, identities []age.Identity, visit func(entry) error) (*Ma
 		h := sha256.New()
 		body := io.TeeReader(tr, h)
 		if visit != nil {
-			if err := visit(entry{Name: hdr.Name, Table: table, Org: org, ID: id, Body: body}); err != nil {
+			if err := visit(entry{Name: hdr.Name, Table: table, Workspace: workspace, ID: id, Body: body}); err != nil {
 				return nil, nil, err
 			}
 		}

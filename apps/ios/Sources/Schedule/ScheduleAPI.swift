@@ -8,10 +8,10 @@ typealias Dashboard = Components.Schemas.Dashboard
 typealias DashboardData = Components.Schemas.DashboardData
 
 /// Schedule and reschedule (ADR 0049), dashboards (ADR 0050), push and Live Activity
-/// tokens (ADR 0051) for one organization.
+/// tokens (ADR 0051) for one workspace.
 extension IssueAPI {
     func schedule(from: String, to: String, view: String?) async throws -> Schedule {
-        switch try await session.run({ try await $0.getSchedule(path: .init(org: org), query: .init(from: from, to: to, viewId: view)) }) {
+        switch try await session.run({ try await $0.getSchedule(path: .init(workspace: workspace), query: .init(from: from, to: to, viewId: view)) }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -19,7 +19,7 @@ extension IssueAPI {
 
     func previewReschedule(_ issue: String, startDate: String?, dueDate: String?) async throws -> ReschedulePreview {
         switch try await session.run({
-            try await $0.previewReschedule(path: .init(org: org, issue: issue), body: .json(.init(startDate: startDate, dueDate: dueDate)))
+            try await $0.previewReschedule(path: .init(workspace: workspace, issue: issue), body: .json(.init(startDate: startDate, dueDate: dueDate)))
         }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -27,7 +27,7 @@ extension IssueAPI {
     }
 
     func applyReschedule(_ issue: String, token: String) async throws -> [Issue] {
-        switch try await session.run({ try await $0.applyReschedule(path: .init(org: org, issue: issue), body: .json(.init(token: token))) }) {
+        switch try await session.run({ try await $0.applyReschedule(path: .init(workspace: workspace, issue: issue), body: .json(.init(token: token))) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -37,7 +37,7 @@ extension IssueAPI {
         var items: [Dashboard] = []
         var cursor: String?
         repeat {
-            switch try await session.run({ try await $0.listDashboards(path: .init(org: org), query: .init(cursor: cursor)) }) {
+            switch try await session.run({ try await $0.listDashboards(path: .init(workspace: workspace), query: .init(cursor: cursor)) }) {
             case .ok(let r): let page = try r.body.json; items += page.items; cursor = page.nextCursor
             case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
             }
@@ -47,7 +47,7 @@ extension IssueAPI {
 
     func dashboardData(_ id: String) async throws -> DashboardData {
         switch try await session.run({
-            try await $0.getDashboardData(path: .init(org: org, dashboard: id), query: .init(timeZone: TimeZone.current.identifier))
+            try await $0.getDashboardData(path: .init(workspace: workspace, dashboard: id), query: .init(timeZone: TimeZone.current.identifier))
         }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -59,21 +59,21 @@ extension IssueAPI {
     }
 
     func registerPushDevice(_ token: String) async throws {
-        switch try await session.run({ try await $0.registerPushDevice(path: .init(org: org), body: .json(Self.pushToken(token))) }) {
+        switch try await session.run({ try await $0.registerPushDevice(path: .init(workspace: workspace), body: .json(Self.pushToken(token))) }) {
         case .noContent: return
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
     }
 
     func removePushDevice(_ token: String) async throws {
-        switch try await session.run({ try await $0.removePushDevice(path: .init(org: org), body: .json(.init(token: token))) }) {
+        switch try await session.run({ try await $0.removePushDevice(path: .init(workspace: workspace), body: .json(.init(token: token))) }) {
         case .noContent: return
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
     }
 
     func registerLiveActivity(run: String, token: String) async throws {
-        switch try await session.run({ try await $0.registerLiveActivity(path: .init(org: org, agentRun: run), body: .json(Self.pushToken(token))) }) {
+        switch try await session.run({ try await $0.registerLiveActivity(path: .init(workspace: workspace, agentRun: run), body: .json(Self.pushToken(token))) }) {
         case .noContent: return
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }

@@ -31,7 +31,7 @@ func backupAdminRequest(t *testing.T, c *client, want int, method, path, body st
 	if method != "GET" {
 		hdr = sameOrigin
 	}
-	code, out, _ := c.do(method, "/api/v1/admin/backups"+path, body, hdr)
+	code, out, _ := c.do(method, "/api/v2/admin/backups"+path, body, hdr)
 	if code != want {
 		t.Fatalf("%s %s: got %d want %d: %v", method, path, code, want, out)
 	}
@@ -55,16 +55,16 @@ func TestBackupAdministration(t *testing.T) {
 	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	adm := &backup.Admin{Target: target, Now: func() time.Time { return now },
 		Defaults: backup.Settings{Enabled: false, Time: "02:00", KeepDaily: 7, KeepWeekly: 4}}
-	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Attachments: storage, Backups: adm, MetricsToken: token})
+	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Attachments: storage, Backups: adm, MetricsToken: token})
 	adm.Pool = d.App
 	adm.Job = &backup.Job{Source: backup.Source{Owner: d.Owner, AttachmentRoot: files, MasterKey: make([]byte, 32), AppVersion: "test"},
 		Store: store, KeepDaily: 7, KeepWeekly: 4, Log: log, Now: func() time.Time { clock = clock.Add(time.Minute); return clock }}
 	sched := &backup.Scheduler{Admin: adm}
 
-	// Authorization: signed-out 401, organization owner without instance admin 403.
+	// Authorization: signed-out 401, workspace owner without instance admin 403.
 	anon := &client{t: t, srv: owner.srv}
 	backupAdminRequest(t, anon, 401, "GET", "", "")
-	member, _ := registerOrgMember(t, owner, org, "member@example.com", "admin")
+	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.com", "admin")
 	backupAdminRequest(t, member, 403, "GET", "", "")
 	backupAdminRequest(t, member, 403, "POST", "/runs", "")
 	backupAdminRequest(t, member, 403, "PUT", "/settings", `{"enabled":true,"time":"03:00","keepDaily":7,"keepWeekly":4}`)
@@ -185,14 +185,14 @@ func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 		Plugins: &tenancy.PluginConfig{MasterKey: pluginMasterKey, HTTP: http.DefaultClient}}))
 	t.Cleanup(srv.Close)
 	owner := &client{t: t, srv: srv, cookie: f.owner.cookie}
-	org := f.issuePath[:strings.Index(f.issuePath, "/issues/")]
+	workspace := f.issuePath[:strings.Index(f.issuePath, "/issues/")]
 	issue, _ := issueRequest(t, owner, 200, "GET", f.issuePath, nil, "", "")
-	project := org + "/projects/" + issue["projectId"].(string)
-	issueRequest(t, owner, 201, "POST", org+"/plugins", fieldObject{"manifest": testManifest("https://hooks.example.com/hook", []string{"issues:read"}, []string{"issue.created"}),
+	project := workspace + "/projects/" + issue["projectId"].(string)
+	issueRequest(t, owner, 201, "POST", workspace+"/plugins", fieldObject{"manifest": testManifest("https://hooks.example.com/hook", []string{"issues:read"}, []string{"issue.created"}),
 		"scopes": []string{"issues:read"}, "events": []string{"issue.created"}, "projects": []string{issue["projectId"].(string)}, "grant": "viewer",
 		"config": fieldObject{"greeting": "hi"}}, "", "")
-	createGraphIssue(t, owner, org, project, "Queued-webhook", nil)
-	orgRequest(t, owner, 200, "PATCH", org, map[string]string{"name": "Workspace", "publicBoards": "admins"}, orgPrecondition(orgVersion(t, owner, org)))
+	createGraphIssue(t, owner, workspace, project, "Queued-webhook", nil)
+	workspaceRequest(t, owner, 200, "PATCH", workspace, map[string]string{"name": "Workspace", "publicBoards": "admins"}, workspacePrecondition(workspaceVersion(t, owner, workspace)))
 	issueRequest(t, owner, 201, "POST", project+"/publications", fieldObject{"name": "Shared", "layout": "list", "fields": []string{},
 		"issueIds": []string{issue["id"].(string)}}, "", "")
 	for _, check := range []string{`SELECT count(*) FROM plugin_deliveries WHERE status = 'pending'`, `SELECT count(*) FROM river_job WHERE kind = 'schoty_plugin_webhook'`,
@@ -204,8 +204,8 @@ func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 	if _, err := f.d.Owner.Exec(t.Context(), `INSERT INTO backup_runs (trigger, state, started_at, heartbeat_at) VALUES ('manual', 'running', now(), now())`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.d.Owner.Exec(t.Context(), `INSERT INTO git_connections (org_id, name, kind, base_url, credential, webhook_secret, created_by)
-		SELECT o.id, 'GitHub', 'pat', 'https://api.github.com', '\x00', '\x00', u.id FROM organizations o, users u LIMIT 1`); err != nil {
+	if _, err := f.d.Owner.Exec(t.Context(), `INSERT INTO git_connections (workspace_id, name, kind, base_url, credential, webhook_secret, created_by)
+		SELECT o.id, 'GitHub', 'pat', 'https://api.github.com', '\x00', '\x00', u.id FROM workspaces o, users u LIMIT 1`); err != nil {
 		t.Fatal(err)
 	}
 	// An active recurrence, which would catch up and notify after a restore.
@@ -215,15 +215,15 @@ func TestRestoreClosesActiveBackupRuns(t *testing.T) {
 	// An enabled automation rule with a queued run, a notification with pending email and
 	// queued jobs that would send outward, plus one internal job that must survive (FS-2).
 	for _, stmt := range []string{
-		`INSERT INTO automation_rules (org_id, id, project_id, name, draft, published_version, trigger_type, enabled, owner_id, next_run_at)
-			SELECT org_id, '00000000-0000-7000-8000-00000000a001', project_id, 'Nightly', '{}', 1, 'schedule', true,
+		`INSERT INTO automation_rules (workspace_id, id, project_id, name, draft, published_version, trigger_type, enabled, owner_id, next_run_at)
+			SELECT workspace_id, '00000000-0000-7000-8000-00000000a001', project_id, 'Nightly', '{}', 1, 'schedule', true,
 			(SELECT id FROM users WHERE email = 'owner@example.com'), now() FROM issues WHERE id = $1`,
-		`INSERT INTO automation_rule_versions (org_id, rule_id, number, definition, published_by)
-			SELECT org_id, id, 1, '{}', owner_id FROM automation_rules`,
-		`INSERT INTO automation_runs (org_id, rule_id, rule_version, trigger_key, trigger_type, issue_id)
-			SELECT org_id, id, 1, 'restore-drill', 'schedule', $1 FROM automation_rules`,
-		`INSERT INTO notifications (org_id, recipient_id, kind, issue_id, actor_id, cause, in_app, email_state)
-			SELECT i.org_id, p.user_id, 'assigned', i.id, r.owner_id, 'restore-drill', true, 'pending' FROM issues i, plugin_installs p, automation_rules r WHERE i.id = $1`,
+		`INSERT INTO automation_rule_versions (workspace_id, rule_id, number, definition, published_by)
+			SELECT workspace_id, id, 1, '{}', owner_id FROM automation_rules`,
+		`INSERT INTO automation_runs (workspace_id, rule_id, rule_version, trigger_key, trigger_type, issue_id)
+			SELECT workspace_id, id, 1, 'restore-drill', 'schedule', $1 FROM automation_rules`,
+		`INSERT INTO notifications (workspace_id, recipient_id, kind, issue_id, actor_id, cause, in_app, email_state)
+			SELECT i.workspace_id, p.user_id, 'assigned', i.id, r.owner_id, 'restore-drill', true, 'pending' FROM issues i, plugin_installs p, automation_rules r WHERE i.id = $1`,
 		`INSERT INTO river_job (kind, args, max_attempts, queue) SELECT k, '{}', 1, 'default' FROM unnest(ARRAY['schoty_automation_run',
 			'schoty_automation_schedule', 'schoty_notification_email', 'schoty_push_notification', 'schoty_push_live_activity', 'schoty_recurrence']) k`,
 	} {

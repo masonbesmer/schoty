@@ -30,7 +30,7 @@ type documentLinks struct {
 func (m issueMutation) documentReference(ctx context.Context, issue sqlcdb.Issue, ref richtext.Reference, write bool) (documentReference, error) {
 	switch ref.Kind {
 	case "mention":
-		member, err := m.q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: m.org, UserID: ref.ID})
+		member, err := m.q.GetWorkspaceMember(ctx, sqlcdb.GetWorkspaceMemberParams{WorkspaceID: m.workspace, UserID: ref.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return documentReference{}, nil
 		}
@@ -40,13 +40,13 @@ func (m issueMutation) documentReference(ctx context.Context, issue sqlcdb.Issue
 		if !member.Active {
 			return documentReference{}, nil
 		}
-		_, err = getProject(ctx, m.q, ref.ID, m.org, issue.ProjectID, access.Organization{Role: access.OrgRole(member.Role), Active: true})
+		_, err = getProject(ctx, m.q, ref.ID, m.workspace, issue.ProjectID, access.Workspace{Role: access.WorkspaceRole(member.Role), Active: true})
 		if errors.Is(err, ErrNotFound) {
 			return documentReference{}, nil
 		}
 		return documentReference{map[string]any{"label": member.DisplayName}, err == nil}, err
 	case "issueRef":
-		row, project, err := getReadableIssue(ctx, m.q, m.actor, m.org, ref.ID, m.policy)
+		row, project, err := getReadableIssue(ctx, m.q, m.actor, m.workspace, ref.ID, m.policy)
 		if errors.Is(err, ErrNotFound) {
 			return documentReference{}, nil
 		}
@@ -66,7 +66,7 @@ func (m issueMutation) documentReference(ctx context.Context, issue sqlcdb.Issue
 		}
 		return documentReference{attrs, true}, nil
 	case "image":
-		row, err := m.q.GetIssueAttachment(ctx, sqlcdb.GetIssueAttachmentParams{OrgID: m.org, ID: ref.ID})
+		row, err := m.q.GetIssueAttachment(ctx, sqlcdb.GetIssueAttachmentParams{WorkspaceID: m.workspace, ID: ref.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return documentReference{}, nil
 		}
@@ -222,11 +222,11 @@ func (m issueMutation) readDocument(ctx context.Context, issue sqlcdb.Issue, raw
 func (m issueMutation) indexDocument(ctx context.Context, issue uuid.UUID, comment *uuid.UUID, links documentLinks) error {
 	// keep must not be nil: a nil slice is sent as NULL, and `<> ALL(NULL)` deletes nothing.
 	keep := append(append([]uuid.UUID{}, links.issues...), links.kept...)
-	if err := m.q.DeleteIssueReferences(ctx, sqlcdb.DeleteIssueReferencesParams{OrgID: m.org, SourceIssueID: issue, CommentID: comment, KeepIds: keep}); err != nil {
+	if err := m.q.DeleteIssueReferences(ctx, sqlcdb.DeleteIssueReferencesParams{WorkspaceID: m.workspace, SourceIssueID: issue, CommentID: comment, KeepIds: keep}); err != nil {
 		return err
 	}
 	if len(keep) > 0 {
-		if err := m.q.InsertIssueReferences(ctx, sqlcdb.InsertIssueReferencesParams{OrgID: m.org, SourceIssueID: issue, CommentID: comment, TargetIds: keep}); err != nil {
+		if err := m.q.InsertIssueReferences(ctx, sqlcdb.InsertIssueReferencesParams{WorkspaceID: m.workspace, SourceIssueID: issue, CommentID: comment, TargetIds: keep}); err != nil {
 			return err
 		}
 	}
@@ -234,8 +234,8 @@ func (m issueMutation) indexDocument(ctx context.Context, issue uuid.UUID, comme
 }
 
 func (m issueMutation) replaceMentions(ctx context.Context, issue uuid.UUID, comment *uuid.UUID, mentions []uuid.UUID) error {
-	rows, err := m.q.tx.Query(ctx, `SELECT user_id FROM document_mentions WHERE org_id = $1 AND issue_id = $2 AND comment_id IS NOT DISTINCT FROM $3`,
-		m.org, issue, comment)
+	rows, err := m.q.tx.Query(ctx, `SELECT user_id FROM document_mentions WHERE workspace_id = $1 AND issue_id = $2 AND comment_id IS NOT DISTINCT FROM $3`,
+		m.workspace, issue, comment)
 	if err != nil {
 		return err
 	}
@@ -243,13 +243,13 @@ func (m issueMutation) replaceMentions(ctx context.Context, issue uuid.UUID, com
 	if err != nil {
 		return err
 	}
-	if err := m.q.DeleteDocumentMentions(ctx, sqlcdb.DeleteDocumentMentionsParams{OrgID: m.org, IssueID: issue, CommentID: comment}); err != nil {
+	if err := m.q.DeleteDocumentMentions(ctx, sqlcdb.DeleteDocumentMentionsParams{WorkspaceID: m.workspace, IssueID: issue, CommentID: comment}); err != nil {
 		return err
 	}
 	if len(mentions) == 0 {
 		return nil
 	}
-	if err := m.q.InsertDocumentMentions(ctx, sqlcdb.InsertDocumentMentionsParams{OrgID: m.org, IssueID: issue, CommentID: comment, UserIds: mentions}); err != nil {
+	if err := m.q.InsertDocumentMentions(ctx, sqlcdb.InsertDocumentMentionsParams{WorkspaceID: m.workspace, IssueID: issue, CommentID: comment, UserIds: mentions}); err != nil {
 		return err
 	}
 	// Only people newly mentioned in this document hear about it.
@@ -258,7 +258,7 @@ func (m issueMutation) replaceMentions(ctx context.Context, issue uuid.UUID, com
 		return nil
 	}
 	var project uuid.UUID
-	if err := m.q.tx.QueryRow(ctx, `SELECT project_id FROM issues WHERE org_id = $1 AND id = $2`, m.org, issue).Scan(&project); err != nil {
+	if err := m.q.tx.QueryRow(ctx, `SELECT project_id FROM issues WHERE workspace_id = $1 AND id = $2`, m.workspace, issue).Scan(&project); err != nil {
 		return err
 	}
 	return m.notify(ctx, "mentioned", issue, project, comment, added)

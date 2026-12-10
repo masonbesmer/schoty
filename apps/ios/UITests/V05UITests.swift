@@ -49,30 +49,30 @@ final class V05UITests: XCTestCase {
         row.tap()
     }
 
-    @MainActor private func createIssue(_ org: String, _ project: String, _ title: String, start: String? = nil, due: String? = nil) async throws -> [String: Any] {
+    @MainActor private func createIssue(_ workspace: String, _ project: String, _ title: String, start: String? = nil, due: String? = nil) async throws -> [String: Any] {
         var fields: [String: Any] = ["projectId": project, "title": title]
         fields["startDate"] = start
         fields["dueDate"] = due
-        let (issue, created) = try await server.send("POST", "orgs/\(org)/issues", fields,
+        let (issue, created) = try await server.send("POST", "workspaces/\(workspace)/issues", fields,
                                                      headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(created, 201, "\(issue)")
         return issue
     }
 
-    @MainActor private func issue(_ org: String, _ id: String) async throws -> [String: Any] {
-        try await server.send("GET", "orgs/\(org)/issues/\(id)").0
+    @MainActor private func issue(_ workspace: String, _ id: String) async throws -> [String: Any] {
+        try await server.send("GET", "workspaces/\(workspace)/issues/\(id)").0
     }
 
     /// The agenda lists an issue on its start and due days; the timeline shows its bar.
     @MainActor
     func testAgendaShowsDatedIssues() async throws {
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         // Inside the current month whatever today is.
         let first = Calendar.current.dateInterval(of: .month, for: .now)!.start
         let start = first.formatted(Self.day)
         let due = Calendar.current.date(byAdding: .day, value: 20, to: first)!.formatted(Self.day)
-        let made = try await createIssue(org, project, "Agenda \(UUID().uuidString.prefix(6))", start: start, due: due)
+        let made = try await createIssue(workspace, project, "Agenda \(UUID().uuidString.prefix(6))", start: start, due: due)
         let key = try XCTUnwrap(made["key"] as? String)
 
         let app = try await launch()
@@ -89,17 +89,17 @@ final class V05UITests: XCTestCase {
     /// gone stale is refused with nothing applied, and a fresh preview applies.
     @MainActor
     func testReschedulePreviewAndApply() async throws {
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let tag = UUID().uuidString.prefix(6)
-        let a = try await createIssue(org, project, "Root \(tag)", start: date(-5))
-        let b = try await createIssue(org, project, "Next \(tag)", start: date(-1), due: date(1))
-        let c = try await createIssue(org, project, "Undated \(tag)")
+        let a = try await createIssue(workspace, project, "Root \(tag)", start: date(-5))
+        let b = try await createIssue(workspace, project, "Next \(tag)", start: date(-1), due: date(1))
+        let c = try await createIssue(workspace, project, "Undated \(tag)")
         let aID = try XCTUnwrap(a["id"] as? String), bID = try XCTUnwrap(b["id"] as? String)
         for successor in [bID, try XCTUnwrap(c["id"] as? String)] {
-            let current = try await issue(org, aID)
+            let current = try await issue(workspace, aID)
             let version = try XCTUnwrap(current["version"] as? Int)
-            let (_, linked) = try await server.send("POST", "orgs/\(org)/issues/\(aID)/relations", ["kind": "blocks", "issueId": successor],
+            let (_, linked) = try await server.send("POST", "workspaces/\(workspace)/issues/\(aID)/relations", ["kind": "blocks", "issueId": successor],
                                                     headers: ["If-Match": "\"\(version)\"", "Idempotency-Key": UUID().uuidString])
             XCTAssertEqual(linked, 201)
         }
@@ -119,23 +119,23 @@ final class V05UITests: XCTestCase {
         XCTAssertTrue(element("rescheduleConflict-\(cKey)", in: app).label.contains("Missing a start or due date"))
 
         // Someone edits the successor after the preview: the plan is stale.
-        let bNow = try await issue(org, bID)
+        let bNow = try await issue(workspace, bID)
         let bVersion = try XCTUnwrap(bNow["version"] as? Int)
-        let (_, edited) = try await server.send("PATCH", "orgs/\(org)/issues/\(bID)", ["title": "Next \(tag) edited"],
+        let (_, edited) = try await server.send("PATCH", "workspaces/\(workspace)/issues/\(bID)", ["title": "Next \(tag) edited"],
                                                 headers: ["If-Match": "\"\(bVersion)\""])
         XCTAssertEqual(edited, 200)
         app.buttons["applyReschedule"].tap()
         XCTAssertTrue(element("rescheduleError", in: app).label.contains("Preview again"))
-        let unchanged = try await issue(org, bID)
+        let unchanged = try await issue(workspace, bID)
         XCTAssertEqual(unchanged["startDate"] as? String, date(-1))
         XCTAssertFalse(app.buttons["applyReschedule"].isEnabled, "a stale plan can still be applied")
 
         app.buttons["previewReschedule"].tap()
         XCTAssertTrue(element("rescheduleChange-\(bKey)", in: app).exists)
         app.buttons["applyReschedule"].tap()
-        try await eventually { try await self.issue(org, bID)["startDate"] as? String == self.date(1) }
-        let (movedB, movedA) = (try await issue(org, bID), try await issue(org, aID))
-        let keptC = try await issue(org, try XCTUnwrap(c["id"] as? String))
+        try await eventually { try await self.issue(workspace, bID)["startDate"] as? String == self.date(1) }
+        let (movedB, movedA) = (try await issue(workspace, bID), try await issue(workspace, aID))
+        let keptC = try await issue(workspace, try XCTUnwrap(c["id"] as? String))
         XCTAssertEqual(movedB["dueDate"] as? String, date(3))
         XCTAssertEqual(movedA["dueDate"] as? String, date(0))
         XCTAssertNil(keptC["startDate"])
@@ -144,12 +144,12 @@ final class V05UITests: XCTestCase {
     /// A dashboard renders each widget: counts and lists, and a widget whose view is gone as forbidden.
     @MainActor
     func testDashboardRenders() async throws {
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let tag = UUID().uuidString.prefix(6)
-        let made = try await createIssue(org, project, "Dash \(tag)")
+        let made = try await createIssue(workspace, project, "Dash \(tag)")
         func view(_ name: String) async throws -> [String: Any] {
-            let (view, created) = try await server.send("POST", "orgs/\(org)/views", [
+            let (view, created) = try await server.send("POST", "workspaces/\(workspace)/views", [
                 "name": name, "scope": "personal", "query": ["filter": ["kind": "project", "id": project]],
             ], headers: ["Idempotency-Key": UUID().uuidString])
             XCTAssertEqual(created, 201)
@@ -159,19 +159,19 @@ final class V05UITests: XCTestCase {
         let kept = try XCTUnwrap(keptView["id"] as? String)
         let gone = try await view("Gone \(tag)")
         let name = "Dashboard \(tag)"
-        let (dashboard, created) = try await server.send("POST", "orgs/\(org)/dashboards", ["name": name, "scope": "personal", "widgets": [
+        let (dashboard, created) = try await server.send("POST", "workspaces/\(workspace)/dashboards", ["name": name, "scope": "personal", "widgets": [
             ["kind": "view_count", "viewId": kept, "x": 0, "y": 0, "w": 6, "h": 2],
             ["kind": "view_list", "viewId": kept, "limit": 50, "x": 6, "y": 0, "w": 6, "h": 4],
             ["kind": "view_list", "viewId": try XCTUnwrap(gone["id"] as? String), "limit": 5, "x": 0, "y": 4, "w": 6, "h": 2],
         ]])
         XCTAssertEqual(created, 201, "\(dashboard)")
-        let (_, deleted) = try await server.send("DELETE", "orgs/\(org)/views/\(try XCTUnwrap(gone["id"] as? String))",
+        let (_, deleted) = try await server.send("DELETE", "workspaces/\(workspace)/views/\(try XCTUnwrap(gone["id"] as? String))",
                                                  headers: ["If-Match": "\"\(try XCTUnwrap(gone["version"] as? Int))\""])
         XCTAssertEqual(deleted, 204)
 
         // The count the server computes for this person, which the app must show.
         let dashboardID = try XCTUnwrap(dashboard["id"] as? String)
-        let (data, _) = try await server.send("GET", "orgs/\(org)/dashboards/\(dashboardID)/data?timeZone=UTC")
+        let (data, _) = try await server.send("GET", "workspaces/\(workspace)/dashboards/\(dashboardID)/data?timeZone=UTC")
         let widgets = try XCTUnwrap(data["widgets"] as? [[String: Any]])
         let total = try XCTUnwrap((widgets.first?["count"] as? [String: Any])?["total"] as? Int)
         XCTAssertGreaterThan(total, 0)
@@ -216,41 +216,41 @@ final class V05UITests: XCTestCase {
 
     /// A notification by someone else, for the push tests.
     @MainActor
-    private func notification() async throws -> (org: String, id: String, key: String) {
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+    private func notification() async throws -> (workspace: String, id: String, key: String) {
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let (me, _) = try await server.send("GET", "me")
         let myID = try XCTUnwrap(me["id"] as? String)
         let email = "pusher-\(UUID().uuidString.prefix(6).lowercased())@example.test"
-        let (invite, invited) = try await server.send("POST", "orgs/\(org)/invites", ["email": email, "role": "member"])
+        let (invite, invited) = try await server.send("POST", "workspaces/\(workspace)/invites", ["email": email, "role": "member"])
         XCTAssertEqual(invited, 201)
-        let other = try await Server(server.address, signUp: (org: org, token: try XCTUnwrap(invite["token"] as? String)))
+        let other = try await Server(server.address, signUp: (workspace: workspace, token: try XCTUnwrap(invite["token"] as? String)))
         defer { other.close() }
-        let (projectRow, _) = try await server.send("GET", "orgs/\(org)/projects/\(project)")
+        let (projectRow, _) = try await server.send("GET", "workspaces/\(workspace)/projects/\(project)")
         let (otherMe, _) = try await other.send("GET", "me")
-        let (_, granted) = try await server.send("POST", "orgs/\(org)/projects/\(project)/grants",
+        let (_, granted) = try await server.send("POST", "workspaces/\(workspace)/projects/\(project)/grants",
                                                  ["userId": try XCTUnwrap(otherMe["id"] as? String), "role": "contributor"],
                                                  headers: ["If-Match": "\"\(try XCTUnwrap(projectRow["version"] as? Int))\""])
         XCTAssertEqual(granted, 201)
-        let (issue, created) = try await other.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": "Push \(UUID().uuidString.prefix(6))",
+        let (issue, created) = try await other.send("POST", "workspaces/\(workspace)/issues", ["projectId": project, "title": "Push \(UUID().uuidString.prefix(6))",
                                                                                    "assigneeIds": [myID]], headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(created, 201)
         let key = try XCTUnwrap(issue["key"] as? String)
-        let (page, _) = try await server.send("GET", "orgs/\(org)/notifications?unread=true")
+        let (page, _) = try await server.send("GET", "workspaces/\(workspace)/notifications?unread=true")
         let id = try XCTUnwrap((page["items"] as? [[String: Any]])?.first { $0["issueKey"] as? String == key }?["id"] as? String)
-        return (org, id, key)
+        return (workspace, id, key)
     }
 
-    private func payload(instance: String, org: String, notification: String) throws -> String {
+    private func payload(instance: String, workspace: String, notification: String) throws -> String {
         let body: [String: Any] = [
-            "aps": ["alert": ["title-loc-key": "SCHOTY_NOTIFICATION_ASSIGNED"], "badge": 1, "thread-id": org],
-            "schoty": ["instance": instance, "org": org, "notification": notification],
+            "aps": ["alert": ["title-loc-key": "SCHOTY_NOTIFICATION_ASSIGNED"], "badge": 1, "thread-id": workspace],
+            "schoty": ["instance": instance, "workspace": workspace, "notification": notification],
         ]
         return String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self)
     }
 
-    @MainActor private func unread(_ org: String, _ id: String) async throws -> Bool {
-        let (page, _) = try await server.send("GET", "orgs/\(org)/notifications?unread=true")
+    @MainActor private func unread(_ workspace: String, _ id: String) async throws -> Bool {
+        let (page, _) = try await server.send("GET", "workspaces/\(workspace)/notifications?unread=true")
         return ((page["items"] as? [[String: Any]]) ?? []).contains { $0["id"] as? String == id }
     }
 
@@ -260,19 +260,19 @@ final class V05UITests: XCTestCase {
         let n = try await notification()
         let (info, _) = try await server.send("GET", "instance")
         let instance = try XCTUnwrap(info["instanceId"] as? String)
-        let app = try await launch(push: try payload(instance: instance, org: n.org, notification: n.id))
+        let app = try await launch(push: try payload(instance: instance, workspace: n.workspace, notification: n.id))
         XCTAssertTrue(app.navigationBars[n.key].waitForExistence(timeout: 30), "the pushed issue did not open")
-        try await eventually { try await !self.unread(n.org, n.id) }
+        try await eventually { try await !self.unread(n.workspace, n.id) }
     }
 
     /// A push naming an installation no saved profile belongs to is ignored without any request.
     @MainActor
     func testPushForUnknownInstanceIsIgnored() async throws {
         let n = try await notification()
-        let app = try await launch(push: try payload(instance: UUID().uuidString.lowercased(), org: n.org, notification: n.id))
+        let app = try await launch(push: try payload(instance: UUID().uuidString.lowercased(), workspace: n.workspace, notification: n.id))
         XCTAssertTrue(app.buttons["myWorkSection"].waitForExistence(timeout: 20), "workspace did not open")
         XCTAssertFalse(app.navigationBars[n.key].waitForExistence(timeout: 5), "an unknown instance's push opened an issue")
-        let stillUnread = try await unread(n.org, n.id)
+        let stillUnread = try await unread(n.workspace, n.id)
         XCTAssertTrue(stillUnread, "the notification was fetched for an unknown instance")
     }
 }

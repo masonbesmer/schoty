@@ -9,5 +9,5 @@ export type RichTextDoc = components["schemas"]["RichTextDoc"];
 
 /** Typed API client. Browser auth is cookie-based; callers never pass bearer tokens from storage. */
 export function createSchotyClient(options: ClientOptions = {}) {
-  return createClient<paths>({ baseUrl: "/api/v1", credentials: "same-origin", ...options });
+  return createClient<paths>({ baseUrl: "/api/v2", credentials: "same-origin", ...options });
 }

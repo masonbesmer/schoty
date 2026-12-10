@@ -23,7 +23,7 @@ async function settled(page: Page) {
 }
 
 async function api<T>(page: Page, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v1${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}`).toBe(status);
   return (status === 204 ? undefined : await response.json()) as T;
 }
@@ -55,23 +55,23 @@ async function reauthIfAsked(page: Page, done: Locator) {
 type Issue = { id: string; key: string; version: number };
 
 let page: Page;
-let org = "";
+let workspace = "";
 let project = "";
 let issues: Record<"roadmap" | "release" | "hidden" | "trashed", Issue>;
 let publicURL = "";
-let orgName = "";
+let workspaceName = "";
 
 test.beforeAll(async ({ browser }) => {
   page = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const orgs = await api<{ items: { id: string; slug: string }[] }>(page, "GET", "/orgs");
-  org = orgs.items.find((item) => item.slug === "workspace")?.id ?? orgs.items[0]?.id ?? "";
-  orgName = (await api<{ name: string }>(page, "GET", `/orgs/${org}`)).name;
-  const team = (await api<{ items: { id: string }[] }>(page, "GET", `/orgs/${org}/teams`)).items[0]?.id;
-  project = (await api<{ id: string }>(page, "POST", `/orgs/${org}/projects`, { owningTeamId: team, slug: "public-demo", key: "PUB", name: "Public demo" }, {}, 201)).id;
-  const create = (title: string, extra: object = {}) => api<Issue>(page, "POST", `/orgs/${org}/issues`,
+  const workspaces = await api<{ items: { id: string; slug: string }[] }>(page, "GET", "/workspaces");
+  workspace = workspaces.items.find((item) => item.slug === "workspace")?.id ?? workspaces.items[0]?.id ?? "";
+  workspaceName = (await api<{ name: string }>(page, "GET", `/workspaces/${workspace}`)).name;
+  const team = (await api<{ items: { id: string }[] }>(page, "GET", `/workspaces/${workspace}/teams`)).items[0]?.id;
+  project = (await api<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`, { owningTeamId: team, slug: "public-demo", key: "PUB", name: "Public demo" }, {}, 201)).id;
+  const create = (title: string, extra: object = {}) => api<Issue>(page, "POST", `/workspaces/${workspace}/issues`,
     { projectId: project, title, ...extra }, { "Idempotency-Key": crypto.randomUUID() }, 201);
   issues = {
     roadmap: await create("Public roadmap item", { priority: "high", description: { type: "doc", schemaVersion: 1,
@@ -91,7 +91,7 @@ function record(target: Page) {
   target.on("request", (request) => { requests.push({ url: request.url(), headers: request.allHeaders() }); });
   target.on("websocket", (socket) => { sockets.push(socket.url()); });
   target.on("response", (response) => {
-    if (new URL(response.url()).pathname.startsWith("/api/v1/public/boards/") && response.ok()) boards.push(response.json());
+    if (new URL(response.url()).pathname.startsWith("/api/v2/public/boards/") && response.ok()) boards.push(response.json());
   });
   return { requests, sockets, boards };
 }
@@ -118,41 +118,41 @@ async function expectAnonymous({ requests, sockets }: Recording, apiOnly = false
   expect(sockets, "no realtime socket").toEqual([]);
   for (const request of requests) {
     const path = new URL(request.url).pathname;
-    expect(path, "no event stream").not.toBe("/api/v1/events");
+    expect(path, "no event stream").not.toBe("/api/v2/events");
     expect(path, "only the public API").not.toMatch(/^\/api\/v1\/(?!public\/)/u);
     expect(path).not.toMatch(/^\/mcp/u);
     const headers = await request.headers;
     if (!apiOnly || path.startsWith("/api/")) expect(headers.cookie, `cookie on ${path}`).toBeUndefined();
     expect(headers.authorization).toBeUndefined();
   }
-  expect(requests.some((request) => new URL(request.url).pathname.startsWith("/api/v1/public/boards/"))).toBe(true);
+  expect(requests.some((request) => new URL(request.url).pathname.startsWith("/api/v2/public/boards/"))).toBe(true);
 }
 
 /** The public API answer has exactly the board keys, and each issue the title plus the chosen fields. */
 async function expectProjection(recording: Recording, fields: string[]) {
   expect(recording.boards.length).toBeGreaterThan(0);
-  const body = await recording.boards[0] as { name: string; organizationName: string; layout: string; fields: string[]; issues: object[] };
-  expect(Object.keys(body).sort()).toEqual(["fields", "issues", "layout", "name", "organizationName"]);
+  const body = await recording.boards[0] as { name: string; workspaceName: string; layout: string; fields: string[]; issues: object[] };
+  expect(Object.keys(body).sort()).toEqual(["fields", "issues", "layout", "name", "workspaceName"]);
   expect(body.issues.length).toBeGreaterThan(0);
   for (const issue of body.issues) expect(Object.keys(issue).sort()).toEqual(["title", ...fields].sort());
   return body;
 }
 
 test("keyboard-only publishing: two issues, two fields; public page shows exactly those; revoke → not found (V6-5, E01)", async ({ browser }) => {
-  // Settings › Organization: allow owners and admins to publish.
-  await page.goto(`/?org=${org}&settings=organization`);
+  // Settings › Workspace: allow owners and admins to publish.
+  await page.goto(`/?workspace=${workspace}&settings=workspace`);
   await settled(page);
   const setting = page.getByLabel("Who may publish public boards");
   await tabTo(page, setting);
-  await page.keyboard.type("Organization owners");
+  await page.keyboard.type("Workspace owners");
   await expect(setting).toHaveValue("admins");
-  await pressOn(page, page.getByRole("button", { name: "Save organization settings" }));
+  await pressOn(page, page.getByRole("button", { name: "Save workspace settings" }));
   await reauthIfAsked(page, page.getByRole("status").filter({ hasText: "Saved." }));
-  await noViolations(page, "organization settings", ".settings");
-  expect((await api<{ publicBoards: string }>(page, "GET", `/orgs/${org}`)).publicBoards).toBe("admins");
+  await noViolations(page, "workspace settings", ".settings");
+  expect((await api<{ publicBoards: string }>(page, "GET", `/workspaces/${workspace}`)).publicBoards).toBe("admins");
 
   // Settings › Projects › Public demo › Public boards.
-  await page.goto(`/?org=${org}&settings=projects`);
+  await page.goto(`/?workspace=${workspace}&settings=projects`);
   await settled(page);
   await pressOn(page, page.getByRole("button", { name: "PUB Public demo" }));
   const section = page.getByRole("region", { name: "Public boards" });
@@ -171,7 +171,7 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
     await pressOn(page, form.getByRole("checkbox", { name: new RegExp(`^${issue.key} `, "u") }), "Space");
   }
   // An issue trashed after the form loaded is refused and named next to the issue list.
-  await api(page, "DELETE", `/orgs/${org}/issues/${issues.trashed.id}`, undefined,
+  await api(page, "DELETE", `/workspaces/${workspace}/issues/${issues.trashed.id}`, undefined,
     { "If-Match": `"${String(issues.trashed.version)}"`, "Idempotency-Key": crypto.randomUUID() }, 204);
   await pressOn(page, form.getByRole("button", { name: "Publish" }));
   const fieldError = form.getByRole("alert").filter({ hasText: issues.trashed.key });
@@ -194,7 +194,7 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
   const visit = await openPublic(browser, publicURL);
   const { visitor } = visit;
   await expect(visitor.getByRole("heading", { level: 1 })).toHaveText("Roadmap");
-  await expect(visitor.getByText(`Published by ${orgName}`)).toBeVisible();
+  await expect(visitor.getByText(`Published by ${workspaceName}`)).toBeVisible();
   const table = visitor.getByRole("table", { name: "Roadmap" });
   await expect(table.getByRole("columnheader")).toHaveText(["Title", "Key", "Priority"]);
   await expect(table.locator("tbody tr")).toHaveCount(2);
@@ -205,7 +205,7 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
   await expect(visitor.getByRole("navigation")).toHaveCount(0);
   await expectAnonymous(visit.recording);
   const listBody = await expectProjection(visit.recording, ["key", "priority"]);
-  expect(listBody).toEqual({ name: "Roadmap", organizationName: orgName, layout: "list", fields: ["key", "priority"], issues: [
+  expect(listBody).toEqual({ name: "Roadmap", workspaceName: workspaceName, layout: "list", fields: ["key", "priority"], issues: [
     { title: "Public roadmap item", key: issues.roadmap.key, priority: "high" }, { title: "Public release date", key: issues.release.key, priority: "low" }] });
   await noViolations(visitor, "public board");
   await visit.close();
@@ -230,7 +230,7 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
 });
 
 test("public boards: reactivate, rotate shows a new URL once, slug, slow down, delete (V6-5, E01)", async ({ browser }) => {
-  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   const section = page.getByRole("region", { name: "Public boards" });
   await section.getByRole("button", { name: "Reactivate Roadmap" }).click();
   await reauthIfAsked(page, section.getByRole("button", { name: "Rotate link of Roadmap" }));
@@ -249,7 +249,7 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
   const fresh = await openPublic(browser, rotated);
   await expect(fresh.visitor.getByRole("heading", { level: 1 })).toHaveText("Roadmap");
   // The rate limit answer is shown as its own state.
-  await fresh.visitor.route("**/api/v1/public/boards/**", (route) => route.fulfill({ status: 429, contentType: "application/problem+json", body: "{}" }));
+  await fresh.visitor.route("**/api/v2/public/boards/**", (route) => route.fulfill({ status: 429, contentType: "application/problem+json", body: "{}" }));
   await fresh.visitor.reload();
   await expect(fresh.visitor.getByRole("heading", { level: 1 })).toHaveText("Slow down");
   await noViolations(fresh.visitor, "public board slow down");
@@ -288,14 +288,14 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
 
 test("public boards hidden while the instance turns them off (V6-5, ADR 0052)", async () => {
   const other = await page.context().newPage();
-  await other.route("**/api/v1/instance", async (route) => {
+  await other.route("**/api/v2/instance", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json() as object, publicBoardsEnabled: false } });
   });
-  await other.goto(`/?org=${org}&settings=organization`);
+  await other.goto(`/?workspace=${workspace}&settings=workspace`);
   await expect(other.getByText("Public boards are turned off on this server")).toBeVisible();
   await expect(other.getByLabel("Who may publish public boards")).toHaveCount(0);
-  await other.goto(`/?org=${org}&settings=projects&item=${project}`);
+  await other.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   const section = other.getByRole("region", { name: "Public boards" });
   await expect(section.getByText("You can still revoke and delete existing public boards.")).toBeVisible();
   await expect(section.getByRole("group", { name: "New public board" })).toHaveCount(0);
@@ -306,7 +306,7 @@ test("public boards hidden while the instance turns them off (V6-5, ADR 0052)", 
 
 const manifest = {
   manifestVersion: 1, id: "com.example.hello", name: "Hello plugin", publisher: "Example Publisher", version: "1.0.0",
-  description: "Greets new issues.", apiVersion: 1, endpoint: "https://hello.example.com/webhooks",
+  description: "Greets new issues.", apiVersion: 2, endpoint: "https://hello.example.com/webhooks",
   scopes: ["issues:read", "issues:write"], events: ["issue.created", "plugin.ping"],
   configSchema: { type: "object", properties: {
     greeting: { type: "string", title: "Greeting", description: "Text of the comment.", maxLength: 50 },
@@ -314,12 +314,12 @@ const manifest = {
     retries: { type: "number", title: "Retries", minimum: 0, maximum: 5 },
     loud: { type: "boolean", title: "Loud" },
   }, required: ["greeting"] },
-  links: [{ label: "Open in Hello", url: "https://hello.example.com/issues/{issue}?org={org}" }],
+  links: [{ label: "Open in Hello", url: "https://hello.example.com/issues/{issue}?workspace={workspace}" }],
 };
 let installId = "";
 
 test("keyboard-only plugin install through the review screen; token and secret shown once (V6-5, E03)", async () => {
-  await page.goto(`/?org=${org}&settings=plugins`);
+  await page.goto(`/?workspace=${workspace}&settings=plugins`);
   await settled(page);
   await expect(page.getByText("No plugins installed.")).toBeVisible();
   const textarea = page.getByLabel("Plugin manifest (JSON)");
@@ -348,7 +348,7 @@ test("keyboard-only plugin install through the review screen; token and secret s
   await pressOn(page, page.getByRole("button", { name: "Review plugin" }));
   await expect(reviewed.getByRole("heading", { name: "Review Hello plugin" })).toBeFocused();
   for (const fact of ["Example Publisher", "com.example.hello", "hello.example.com", "issues:read", "issues:write", "issue.created", "plugin.ping",
-    "Open in Hello: https://hello.example.com/issues/{issue}?org={org}"]) await expect(reviewed).toContainText(fact);
+    "Open in Hello: https://hello.example.com/issues/{issue}?workspace={workspace}"]) await expect(reviewed).toContainText(fact);
   await noViolations(page, "plugin review", ".settings");
   await pressOn(page, reviewed.getByRole("checkbox", { name: "PUB Public demo" }), "Space");
   // A radio group is one Tab stop; the arrow keys choose within it.
@@ -369,7 +369,7 @@ test("keyboard-only plugin install through the review screen; token and secret s
   await expect(page.getByText(token ?? "")).toHaveCount(0);
   await expect(page.getByText(secret ?? "")).toHaveCount(0);
 
-  const installs = await api<{ items: { id: string; projects: { id: string }[]; grant: string; config: object }[] }>(page, "GET", `/orgs/${org}/plugins`);
+  const installs = await api<{ items: { id: string; projects: { id: string }[]; grant: string; config: object }[] }>(page, "GET", `/workspaces/${workspace}/plugins`);
   expect(installs.items).toHaveLength(1);
   installId = installs.items[0]?.id ?? "";
   expect(installs.items[0]?.projects.map((p) => p.id)).toEqual([project]);
@@ -377,17 +377,17 @@ test("keyboard-only plugin install through the review screen; token and secret s
   expect(installs.items[0]?.config).toEqual({ greeting: "Hello from the plugin", loud: false });
   // The token works only through its scopes and project.
   const bearer = { headers: { Authorization: `Bearer ${token ?? ""}` } };
-  expect((await page.request.get(`/api/v1/orgs/${org}/projects/${project}`, bearer)).status()).toBe(200);
-  const ungranted = (await api<{ items: { id: string; key: string }[] }>(page, "GET", `/orgs/${org}/projects`)).items.find((p) => p.key === "START")?.id ?? "";
+  expect((await page.request.get(`/api/v2/workspaces/${workspace}/projects/${project}`, bearer)).status()).toBe(200);
+  const ungranted = (await api<{ items: { id: string; key: string }[] }>(page, "GET", `/workspaces/${workspace}/projects`)).items.find((p) => p.key === "START")?.id ?? "";
   expect(ungranted).not.toBe("");
-  expect((await page.request.get(`/api/v1/orgs/${org}/projects/${ungranted}`, bearer)).status()).toBe(404);
+  expect((await page.request.get(`/api/v2/workspaces/${workspace}/projects/${ungranted}`, bearer)).status()).toBe(404);
   await page.reload();
   await expect(page.getByRole("row", { name: /Hello plugin/u })).toContainText("Enabled");
   await expect(page.getByText(token ?? "")).toHaveCount(0);
 });
 
 test("plugin detail: settings with server errors inline, grants, ping, deliveries, disable, links on issues (V6-5, E03)", async () => {
-  await page.goto(`/?org=${org}&settings=plugins&item=${installId}`);
+  await page.goto(`/?workspace=${workspace}&settings=plugins&item=${installId}`);
   const detail = page.getByRole("region", { name: "Hello plugin" });
   await expect(detail.getByText("Token schoty_pat_", { exact: false })).toBeVisible();
   // A value the browser would block is sent anyway: the server's field error appears next to the field.
@@ -400,27 +400,27 @@ test("plugin detail: settings with server errors inline, grants, ping, deliverie
   await detail.getByLabel("Tone (optional)").selectOption("long");
   await detail.getByRole("button", { name: "Save settings" }).click();
   await expect(detail.getByRole("status").filter({ hasText: "Settings saved." })).toBeVisible();
-  const saved = await api<{ config: object; version: number }>(page, "GET", `/orgs/${org}/plugins/${installId}`);
+  const saved = await api<{ config: object; version: number }>(page, "GET", `/workspaces/${workspace}/plugins/${installId}`);
   expect(saved.config).toEqual({ greeting: "Hello from the plugin", tone: "long", retries: 3, loud: false });
 
   await detail.getByRole("radio", { name: /Viewer/u }).check();
   await detail.getByRole("button", { name: "Save project access" }).click();
   await expect(detail.getByRole("status").filter({ hasText: "Project access saved." })).toBeVisible();
-  expect((await api<{ grant: string }>(page, "GET", `/orgs/${org}/plugins/${installId}`)).grant).toBe("viewer");
+  expect((await api<{ grant: string }>(page, "GET", `/workspaces/${workspace}/plugins/${installId}`)).grant).toBe("viewer");
 
   await detail.getByRole("button", { name: "Send ping" }).click();
   await expect(detail.getByRole("table", { name: "Recent deliveries of Hello plugin" })).toContainText("Ping");
   await noViolations(page, "plugin detail", ".settings");
 
   // Plugin links in the issue view: new tab, no opener or referrer, label as text, ids only.
-  await page.goto(`/?org=${org}&project=${project}&issue=${issues.roadmap.key}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&issue=${issues.roadmap.key}`);
   const link = page.getByRole("link", { name: /Open in Hello/u });
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
-  await expect(link).toHaveAttribute("href", `https://hello.example.com/issues/${issues.roadmap.id}?org=${org}`);
+  await expect(link).toHaveAttribute("href", `https://hello.example.com/issues/${issues.roadmap.id}?workspace=${workspace}`);
   await noViolations(page, "issue view with plugin links", ".issue-view");
 
-  await page.goto(`/?org=${org}&settings=plugins&item=${installId}`);
+  await page.goto(`/?workspace=${workspace}&settings=plugins&item=${installId}`);
   await detail.getByRole("button", { name: "Disable Hello plugin" }).click();
   await reauthIfAsked(page, detail.getByText("Disabled: no webhooks are sent"));
   await detail.getByRole("button", { name: "Enable Hello plugin" }).click();
@@ -437,13 +437,13 @@ test("plugin detail: settings with server errors inline, grants, ping, deliverie
 });
 
 test("keyboard-only audit log: filters, details as text, load more (V6-5, E05)", async () => {
-  await page.goto(`/?org=${org}&settings=audit`);
+  await page.goto(`/?workspace=${workspace}&settings=audit`);
   await settled(page);
   const section = page.getByRole("region", { name: "Audit log" });
   const rows = section.locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   // More than one page of publication events: rename the Roadmap board 55 times.
-  const pubs = `/orgs/${org}/projects/${project}/publications`;
+  const pubs = `/workspaces/${workspace}/projects/${project}/publications`;
   type Pub = { id: string; name: string; version: number; layout: string; fields: string[]; issueIds: string[]; indexable: boolean; active: boolean };
   let roadmap: Pub | undefined = (await api<{ items: Pub[] }>(page, "GET", pubs)).items.find((item) => item.name === "Roadmap");
   if (!roadmap) throw new Error("Roadmap publication missing");
@@ -452,7 +452,7 @@ test("keyboard-only audit log: filters, details as text, load more (V6-5, E05)",
     roadmap = await api<Pub>(page, "PUT", `${pubs}/${id}`, { name: `Roadmap ${String(i)}`, layout, fields, issueIds, indexable, active, slug: null },
       { "If-Match": `"${String(version)}"` });
   }
-  const total = (await api<{ items: unknown[] }>(page, "GET", `/orgs/${org}/audit-events?action=publication.&limit=200`)).items.length;
+  const total = (await api<{ items: unknown[] }>(page, "GET", `/workspaces/${workspace}/audit-events?action=publication.&limit=200`)).items.length;
   expect(total).toBeGreaterThan(55);
   const actionFilter = section.getByLabel("Action starts with");
   await tabTo(page, actionFilter);
@@ -486,7 +486,7 @@ test("keyboard-only audit log: filters, details as text, load more (V6-5, E05)",
 });
 
 test("plugin uninstall needs the typed name; the audit log records it (V6-5, E03)", async () => {
-  await page.goto(`/?org=${org}&settings=plugins&item=${installId}`);
+  await page.goto(`/?workspace=${workspace}&settings=plugins&item=${installId}`);
   const detail = page.getByRole("region", { name: "Hello plugin" });
   const uninstall = detail.getByRole("button", { name: "Uninstall Hello plugin" });
   await expect(uninstall).toBeDisabled();
@@ -496,10 +496,10 @@ test("plugin uninstall needs the typed name; the audit log records it (V6-5, E03
   await uninstall.click();
   await reauthIfAsked(page, page.getByText("No plugins installed."));
   await expect(page.getByRole("heading", { name: "Plugins", level: 2 })).toBeFocused();
-  await page.goto(`/?org=${org}&project=${project}&issue=${issues.roadmap.key}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&issue=${issues.roadmap.key}`);
   await expect(page.getByRole("textbox", { name: "Description" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Open in Hello/u })).toHaveCount(0);
-  const events = await api<{ items: { action: string }[] }>(page, "GET", `/orgs/${org}/audit-events?action=plugin.`);
+  const events = await api<{ items: { action: string }[] }>(page, "GET", `/workspaces/${workspace}/audit-events?action=plugin.`);
   expect(events.items.map((e) => e.action)).toEqual(expect.arrayContaining(["plugin.installed", "plugin.uninstalled", "plugin.secret_rotated"]));
 });
 
@@ -514,19 +514,19 @@ test("axe: every page of the app and the public page (V6-5, E05)", async ({ brow
   }
   await anonymous.close();
 
-  const view = (await api<{ items: { id: string; name: string; display: { layout: string } }[] }>(page, "GET", `/orgs/${org}/views`)).items;
+  const view = (await api<{ items: { id: string; name: string; display: { layout: string } }[] }>(page, "GET", `/workspaces/${workspace}/views`)).items;
   const board = view.find((v) => v.display.layout !== "list");
   const list = view.find((v) => v.display.layout === "list");
   const pages: [string, string][] = [
     ["/account", "account"], ["/nowhere", "page not found"],
-    [`/?org=${org}`, "projects"], [`/?org=${org}&page=home`, "my work"], [`/?org=${org}&page=inbox`, "inbox"],
-    [`/?org=${org}&page=approvals`, "approvals"], [`/?org=${org}&page=agents`, "agents"], [`/?org=${org}&page=dashboards`, "dashboards"],
-    [`/?org=${org}&project=${project}`, "project issues"], [`/?org=${org}&project=${project}&trash=1`, "trash"],
-    [`/?org=${org}&q=Public`, "search results"], [`/?org=${org}&project=${project}&issue=${issues.roadmap.key}`, "issue panel"],
-    ...(board ? [[`/?org=${org}&view=${board.id}`, "board"], [`/?org=${org}&view=${board.id}&as=calendar`, "calendar"],
-      [`/?org=${org}&view=${board.id}&as=timeline`, "timeline"]] as [string, string][] : []),
-    ...(list ? [[`/?org=${org}&view=${list.id}`, "list view"]] as [string, string][] : []),
-    [`/?org=${org}&settings=projects&item=${project}`, "project settings"],
+    [`/?workspace=${workspace}`, "projects"], [`/?workspace=${workspace}&page=home`, "my work"], [`/?workspace=${workspace}&page=inbox`, "inbox"],
+    [`/?workspace=${workspace}&page=approvals`, "approvals"], [`/?workspace=${workspace}&page=agents`, "agents"], [`/?workspace=${workspace}&page=dashboards`, "dashboards"],
+    [`/?workspace=${workspace}&project=${project}`, "project issues"], [`/?workspace=${workspace}&project=${project}&trash=1`, "trash"],
+    [`/?workspace=${workspace}&q=Public`, "search results"], [`/?workspace=${workspace}&project=${project}&issue=${issues.roadmap.key}`, "issue panel"],
+    ...(board ? [[`/?workspace=${workspace}&view=${board.id}`, "board"], [`/?workspace=${workspace}&view=${board.id}&as=calendar`, "calendar"],
+      [`/?workspace=${workspace}&view=${board.id}&as=timeline`, "timeline"]] as [string, string][] : []),
+    ...(list ? [[`/?workspace=${workspace}&view=${list.id}`, "list view"]] as [string, string][] : []),
+    [`/?workspace=${workspace}&settings=projects&item=${project}`, "project settings"],
   ];
   for (const [path, name] of pages) {
     await page.goto(path);
@@ -534,7 +534,7 @@ test("axe: every page of the app and the public page (V6-5, E05)", async ({ brow
     await noViolations(page, name);
   }
   // Every settings section the owner (an instance administrator) sees.
-  await page.goto(`/?org=${org}&settings=projects`);
+  await page.goto(`/?workspace=${workspace}&settings=projects`);
   await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Audit log" })).toBeVisible();
   const sections = await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link").evaluateAll((links) => links.map((l) => l.getAttribute("href") ?? ""));
   expect(sections.length).toBeGreaterThanOrEqual(16);

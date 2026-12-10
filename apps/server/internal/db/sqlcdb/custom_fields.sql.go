@@ -12,20 +12,20 @@ import (
 )
 
 const addIssueFieldOptionRefs = `-- name: AddIssueFieldOptionRefs :exec
-INSERT INTO issue_field_option_values (org_id, issue_id, field_id, option_id)
+INSERT INTO issue_field_option_values (workspace_id, issue_id, field_id, option_id)
 SELECT $1, $2, $3, unnest($4::uuid[])
 `
 
 type AddIssueFieldOptionRefsParams struct {
-	OrgID     uuid.UUID
-	IssueID   uuid.UUID
-	FieldID   uuid.UUID
-	OptionIds []uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	FieldID     uuid.UUID
+	OptionIds   []uuid.UUID
 }
 
 func (q *Queries) AddIssueFieldOptionRefs(ctx context.Context, arg AddIssueFieldOptionRefsParams) error {
 	_, err := q.db.Exec(ctx, addIssueFieldOptionRefs,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.IssueID,
 		arg.FieldID,
 		arg.OptionIds,
@@ -34,20 +34,20 @@ func (q *Queries) AddIssueFieldOptionRefs(ctx context.Context, arg AddIssueField
 }
 
 const addIssueFieldUserRefs = `-- name: AddIssueFieldUserRefs :exec
-INSERT INTO issue_field_user_values (org_id, issue_id, field_id, user_id)
+INSERT INTO issue_field_user_values (workspace_id, issue_id, field_id, user_id)
 SELECT $1, $2, $3, unnest($4::uuid[])
 `
 
 type AddIssueFieldUserRefsParams struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	FieldID uuid.UUID
-	UserIds []uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	FieldID     uuid.UUID
+	UserIds     []uuid.UUID
 }
 
 func (q *Queries) AddIssueFieldUserRefs(ctx context.Context, arg AddIssueFieldUserRefsParams) error {
 	_, err := q.db.Exec(ctx, addIssueFieldUserRefs,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.IssueID,
 		arg.FieldID,
 		arg.UserIds,
@@ -57,117 +57,117 @@ func (q *Queries) AddIssueFieldUserRefs(ctx context.Context, arg AddIssueFieldUs
 
 const bumpProjectsForFieldDefinition = `-- name: BumpProjectsForFieldDefinition :exec
 UPDATE projects p SET version = p.version + 1
-WHERE p.org_id = $1 AND EXISTS (
-  SELECT FROM field_bindings b WHERE (b.org_id,b.project_id) = (p.org_id,p.id) AND b.field_id = $2
+WHERE p.workspace_id = $1 AND EXISTS (
+  SELECT FROM field_bindings b WHERE (b.workspace_id,b.project_id) = (p.workspace_id,p.id) AND b.field_id = $2
 )
 `
 
 type BumpProjectsForFieldDefinitionParams struct {
-	OrgID   uuid.UUID
-	FieldID uuid.UUID
+	WorkspaceID uuid.UUID
+	FieldID     uuid.UUID
 }
 
 func (q *Queries) BumpProjectsForFieldDefinition(ctx context.Context, arg BumpProjectsForFieldDefinitionParams) error {
-	_, err := q.db.Exec(ctx, bumpProjectsForFieldDefinition, arg.OrgID, arg.FieldID)
+	_, err := q.db.Exec(ctx, bumpProjectsForFieldDefinition, arg.WorkspaceID, arg.FieldID)
 	return err
 }
 
 const bumpProjectsForIssueType = `-- name: BumpProjectsForIssueType :exec
 UPDATE projects p SET version = p.version + 1
-WHERE p.org_id = $1 AND EXISTS (
-  SELECT FROM project_type_configs t WHERE (t.org_id,t.project_id) = (p.org_id,p.id) AND t.type_key = $2
+WHERE p.workspace_id = $1 AND EXISTS (
+  SELECT FROM project_type_configs t WHERE (t.workspace_id,t.project_id) = (p.workspace_id,p.id) AND t.type_key = $2
 )
 `
 
 type BumpProjectsForIssueTypeParams struct {
-	OrgID   uuid.UUID
-	TypeKey string
+	WorkspaceID uuid.UUID
+	TypeKey     string
 }
 
 func (q *Queries) BumpProjectsForIssueType(ctx context.Context, arg BumpProjectsForIssueTypeParams) error {
-	_, err := q.db.Exec(ctx, bumpProjectsForIssueType, arg.OrgID, arg.TypeKey)
+	_, err := q.db.Exec(ctx, bumpProjectsForIssueType, arg.WorkspaceID, arg.TypeKey)
 	return err
 }
 
 const clearIssueFieldRefs = `-- name: ClearIssueFieldRefs :exec
 WITH removed_options AS (
-  DELETE FROM issue_field_option_values o WHERE o.org_id = $1 AND o.issue_id = $2 AND o.field_id = $3
+  DELETE FROM issue_field_option_values o WHERE o.workspace_id = $1 AND o.issue_id = $2 AND o.field_id = $3
 )
-DELETE FROM issue_field_user_values u WHERE u.org_id = $1 AND u.issue_id = $2 AND u.field_id = $3
+DELETE FROM issue_field_user_values u WHERE u.workspace_id = $1 AND u.issue_id = $2 AND u.field_id = $3
 `
 
 type ClearIssueFieldRefsParams struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	FieldID uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	FieldID     uuid.UUID
 }
 
 func (q *Queries) ClearIssueFieldRefs(ctx context.Context, arg ClearIssueFieldRefsParams) error {
-	_, err := q.db.Exec(ctx, clearIssueFieldRefs, arg.OrgID, arg.IssueID, arg.FieldID)
+	_, err := q.db.Exec(ctx, clearIssueFieldRefs, arg.WorkspaceID, arg.IssueID, arg.FieldID)
 	return err
 }
 
 const clearIssueFieldValue = `-- name: ClearIssueFieldValue :exec
-DELETE FROM issue_field_values WHERE org_id = $1 AND issue_id = $2 AND field_id = $3
+DELETE FROM issue_field_values WHERE workspace_id = $1 AND issue_id = $2 AND field_id = $3
 `
 
 type ClearIssueFieldValueParams struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	FieldID uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	FieldID     uuid.UUID
 }
 
 func (q *Queries) ClearIssueFieldValue(ctx context.Context, arg ClearIssueFieldValueParams) error {
-	_, err := q.db.Exec(ctx, clearIssueFieldValue, arg.OrgID, arg.IssueID, arg.FieldID)
+	_, err := q.db.Exec(ctx, clearIssueFieldValue, arg.WorkspaceID, arg.IssueID, arg.FieldID)
 	return err
 }
 
 const clearTypeFieldBindings = `-- name: ClearTypeFieldBindings :exec
-DELETE FROM field_bindings WHERE org_id = $1 AND project_id = $2 AND type_key = $3
+DELETE FROM field_bindings WHERE workspace_id = $1 AND project_id = $2 AND type_key = $3
 `
 
 type ClearTypeFieldBindingsParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	TypeKey   string
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	TypeKey     string
 }
 
 func (q *Queries) ClearTypeFieldBindings(ctx context.Context, arg ClearTypeFieldBindingsParams) error {
-	_, err := q.db.Exec(ctx, clearTypeFieldBindings, arg.OrgID, arg.ProjectID, arg.TypeKey)
+	_, err := q.db.Exec(ctx, clearTypeFieldBindings, arg.WorkspaceID, arg.ProjectID, arg.TypeKey)
 	return err
 }
 
 const countProjectTypes = `-- name: CountProjectTypes :one
-SELECT count(*) FROM project_type_configs WHERE org_id = $1 AND project_id = $2
+SELECT count(*) FROM project_type_configs WHERE workspace_id = $1 AND project_id = $2
 `
 
 type CountProjectTypesParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
 }
 
 func (q *Queries) CountProjectTypes(ctx context.Context, arg CountProjectTypesParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countProjectTypes, arg.OrgID, arg.ProjectID)
+	row := q.db.QueryRow(ctx, countProjectTypes, arg.WorkspaceID, arg.ProjectID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const createFieldDefinition = `-- name: CreateFieldDefinition :one
-INSERT INTO custom_field_defs (org_id, kind, definition) VALUES ($1, $2, $3) RETURNING org_id, id, kind, definition, version
+INSERT INTO custom_field_defs (workspace_id, kind, definition) VALUES ($1, $2, $3) RETURNING workspace_id, id, kind, definition, version
 `
 
 type CreateFieldDefinitionParams struct {
-	OrgID      uuid.UUID
-	Kind       string
-	Definition []byte
+	WorkspaceID uuid.UUID
+	Kind        string
+	Definition  []byte
 }
 
 func (q *Queries) CreateFieldDefinition(ctx context.Context, arg CreateFieldDefinitionParams) (CustomFieldDef, error) {
-	row := q.db.QueryRow(ctx, createFieldDefinition, arg.OrgID, arg.Kind, arg.Definition)
+	row := q.db.QueryRow(ctx, createFieldDefinition, arg.WorkspaceID, arg.Kind, arg.Definition)
 	var i CustomFieldDef
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Kind,
 		&i.Definition,
@@ -176,42 +176,13 @@ func (q *Queries) CreateFieldDefinition(ctx context.Context, arg CreateFieldDefi
 	return i, err
 }
 
-const createOrgIssueType = `-- name: CreateOrgIssueType :one
-INSERT INTO org_issue_types (org_id, key, name, icon) VALUES ($1, $2, $3, $4) RETURNING org_id, key, name, icon, version
-`
-
-type CreateOrgIssueTypeParams struct {
-	OrgID uuid.UUID
-	Key   string
-	Name  string
-	Icon  string
-}
-
-func (q *Queries) CreateOrgIssueType(ctx context.Context, arg CreateOrgIssueTypeParams) (OrgIssueType, error) {
-	row := q.db.QueryRow(ctx, createOrgIssueType,
-		arg.OrgID,
-		arg.Key,
-		arg.Name,
-		arg.Icon,
-	)
-	var i OrgIssueType
-	err := row.Scan(
-		&i.OrgID,
-		&i.Key,
-		&i.Name,
-		&i.Icon,
-		&i.Version,
-	)
-	return i, err
-}
-
 const createTypeFieldBinding = `-- name: CreateTypeFieldBinding :exec
-INSERT INTO field_bindings (org_id, project_id, type_key, field_id, required, default_value)
+INSERT INTO field_bindings (workspace_id, project_id, type_key, field_id, required, default_value)
 VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type CreateTypeFieldBindingParams struct {
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	ProjectID    uuid.UUID
 	TypeKey      string
 	FieldID      uuid.UUID
@@ -221,7 +192,7 @@ type CreateTypeFieldBindingParams struct {
 
 func (q *Queries) CreateTypeFieldBinding(ctx context.Context, arg CreateTypeFieldBindingParams) error {
 	_, err := q.db.Exec(ctx, createTypeFieldBinding,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.TypeKey,
 		arg.FieldID,
@@ -231,20 +202,49 @@ func (q *Queries) CreateTypeFieldBinding(ctx context.Context, arg CreateTypeFiel
 	return err
 }
 
+const createWorkspaceIssueType = `-- name: CreateWorkspaceIssueType :one
+INSERT INTO workspace_issue_types (workspace_id, key, name, icon) VALUES ($1, $2, $3, $4) RETURNING workspace_id, key, name, icon, version
+`
+
+type CreateWorkspaceIssueTypeParams struct {
+	WorkspaceID uuid.UUID
+	Key         string
+	Name        string
+	Icon        string
+}
+
+func (q *Queries) CreateWorkspaceIssueType(ctx context.Context, arg CreateWorkspaceIssueTypeParams) (WorkspaceIssueType, error) {
+	row := q.db.QueryRow(ctx, createWorkspaceIssueType,
+		arg.WorkspaceID,
+		arg.Key,
+		arg.Name,
+		arg.Icon,
+	)
+	var i WorkspaceIssueType
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.Key,
+		&i.Name,
+		&i.Icon,
+		&i.Version,
+	)
+	return i, err
+}
+
 const getFieldDefinition = `-- name: GetFieldDefinition :one
-SELECT org_id, id, kind, definition, version FROM custom_field_defs WHERE org_id = $1 AND id = $2
+SELECT workspace_id, id, kind, definition, version FROM custom_field_defs WHERE workspace_id = $1 AND id = $2
 `
 
 type GetFieldDefinitionParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetFieldDefinition(ctx context.Context, arg GetFieldDefinitionParams) (CustomFieldDef, error) {
-	row := q.db.QueryRow(ctx, getFieldDefinition, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getFieldDefinition, arg.WorkspaceID, arg.ID)
 	var i CustomFieldDef
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Kind,
 		&i.Definition,
@@ -253,20 +253,20 @@ func (q *Queries) GetFieldDefinition(ctx context.Context, arg GetFieldDefinition
 	return i, err
 }
 
-const getOrgIssueType = `-- name: GetOrgIssueType :one
-SELECT org_id, key, name, icon, version FROM org_issue_types WHERE org_id = $1 AND key = $2
+const getWorkspaceIssueType = `-- name: GetWorkspaceIssueType :one
+SELECT workspace_id, key, name, icon, version FROM workspace_issue_types WHERE workspace_id = $1 AND key = $2
 `
 
-type GetOrgIssueTypeParams struct {
-	OrgID uuid.UUID
-	Key   string
+type GetWorkspaceIssueTypeParams struct {
+	WorkspaceID uuid.UUID
+	Key         string
 }
 
-func (q *Queries) GetOrgIssueType(ctx context.Context, arg GetOrgIssueTypeParams) (OrgIssueType, error) {
-	row := q.db.QueryRow(ctx, getOrgIssueType, arg.OrgID, arg.Key)
-	var i OrgIssueType
+func (q *Queries) GetWorkspaceIssueType(ctx context.Context, arg GetWorkspaceIssueTypeParams) (WorkspaceIssueType, error) {
+	row := q.db.QueryRow(ctx, getWorkspaceIssueType, arg.WorkspaceID, arg.Key)
+	var i WorkspaceIssueType
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.Key,
 		&i.Name,
 		&i.Icon,
@@ -278,35 +278,35 @@ func (q *Queries) GetOrgIssueType(ctx context.Context, arg GetOrgIssueTypeParams
 const hasIssueFieldFilterBinding = `-- name: HasIssueFieldFilterBinding :one
 SELECT EXISTS (
   SELECT FROM field_bindings b JOIN project_type_configs p
-    ON (p.org_id,p.project_id,p.type_key) = (b.org_id,b.project_id,b.type_key)
-  WHERE b.org_id = $1 AND b.project_id = $2 AND b.field_id = $3 AND p.active
+    ON (p.workspace_id,p.project_id,p.type_key) = (b.workspace_id,b.project_id,b.type_key)
+  WHERE b.workspace_id = $1 AND b.project_id = $2 AND b.field_id = $3 AND p.active
 )
 `
 
 type HasIssueFieldFilterBindingParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	FieldID   uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	FieldID     uuid.UUID
 }
 
 func (q *Queries) HasIssueFieldFilterBinding(ctx context.Context, arg HasIssueFieldFilterBindingParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasIssueFieldFilterBinding, arg.OrgID, arg.ProjectID, arg.FieldID)
+	row := q.db.QueryRow(ctx, hasIssueFieldFilterBinding, arg.WorkspaceID, arg.ProjectID, arg.FieldID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
 }
 
 const listBindingsForField = `-- name: ListBindingsForField :many
-SELECT org_id, project_id, type_key, field_id, required, default_value FROM field_bindings WHERE org_id = $1 AND field_id = $2 ORDER BY project_id, type_key LIMIT 1001
+SELECT workspace_id, project_id, type_key, field_id, required, default_value FROM field_bindings WHERE workspace_id = $1 AND field_id = $2 ORDER BY project_id, type_key LIMIT 1001
 `
 
 type ListBindingsForFieldParams struct {
-	OrgID   uuid.UUID
-	FieldID uuid.UUID
+	WorkspaceID uuid.UUID
+	FieldID     uuid.UUID
 }
 
 func (q *Queries) ListBindingsForField(ctx context.Context, arg ListBindingsForFieldParams) ([]FieldBinding, error) {
-	rows, err := q.db.Query(ctx, listBindingsForField, arg.OrgID, arg.FieldID)
+	rows, err := q.db.Query(ctx, listBindingsForField, arg.WorkspaceID, arg.FieldID)
 	if err != nil {
 		return nil, err
 	}
@@ -315,7 +315,7 @@ func (q *Queries) ListBindingsForField(ctx context.Context, arg ListBindingsForF
 	for rows.Next() {
 		var i FieldBinding
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ProjectID,
 			&i.TypeKey,
 			&i.FieldID,
@@ -333,25 +333,25 @@ func (q *Queries) ListBindingsForField(ctx context.Context, arg ListBindingsForF
 }
 
 const listBoundProjectTypes = `-- name: ListBoundProjectTypes :many
-SELECT t.org_id, t.key, t.name, t.icon, t.version, p.active, p.workflow_id, p.workflow_version
-FROM project_type_configs p JOIN org_issue_types t ON (p.org_id, p.type_key) = (t.org_id, t.key)
-WHERE p.org_id = $1 AND p.project_id = $2 ORDER BY t.key
+SELECT t.workspace_id, t.key, t.name, t.icon, t.version, p.active, p.workflow_id, p.workflow_version
+FROM project_type_configs p JOIN workspace_issue_types t ON (p.workspace_id, p.type_key) = (t.workspace_id, t.key)
+WHERE p.workspace_id = $1 AND p.project_id = $2 ORDER BY t.key
 `
 
 type ListBoundProjectTypesParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
 }
 
 type ListBoundProjectTypesRow struct {
-	OrgIssueType    OrgIssueType
-	Active          bool
-	WorkflowID      *uuid.UUID
-	WorkflowVersion *int64
+	WorkspaceIssueType WorkspaceIssueType
+	Active             bool
+	WorkflowID         *uuid.UUID
+	WorkflowVersion    *int64
 }
 
 func (q *Queries) ListBoundProjectTypes(ctx context.Context, arg ListBoundProjectTypesParams) ([]ListBoundProjectTypesRow, error) {
-	rows, err := q.db.Query(ctx, listBoundProjectTypes, arg.OrgID, arg.ProjectID)
+	rows, err := q.db.Query(ctx, listBoundProjectTypes, arg.WorkspaceID, arg.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -360,11 +360,11 @@ func (q *Queries) ListBoundProjectTypes(ctx context.Context, arg ListBoundProjec
 	for rows.Next() {
 		var i ListBoundProjectTypesRow
 		if err := rows.Scan(
-			&i.OrgIssueType.OrgID,
-			&i.OrgIssueType.Key,
-			&i.OrgIssueType.Name,
-			&i.OrgIssueType.Icon,
-			&i.OrgIssueType.Version,
+			&i.WorkspaceIssueType.WorkspaceID,
+			&i.WorkspaceIssueType.Key,
+			&i.WorkspaceIssueType.Name,
+			&i.WorkspaceIssueType.Icon,
+			&i.WorkspaceIssueType.Version,
 			&i.Active,
 			&i.WorkflowID,
 			&i.WorkflowVersion,
@@ -380,18 +380,18 @@ func (q *Queries) ListBoundProjectTypes(ctx context.Context, arg ListBoundProjec
 }
 
 const listFieldDefinitions = `-- name: ListFieldDefinitions :many
-SELECT org_id, id, kind, definition, version FROM custom_field_defs WHERE org_id = $1 AND id > $2
+SELECT workspace_id, id, kind, definition, version FROM custom_field_defs WHERE workspace_id = $1 AND id > $2
 ORDER BY id LIMIT $3
 `
 
 type ListFieldDefinitionsParams struct {
-	OrgID    uuid.UUID
-	AfterID  uuid.UUID
-	PageSize int32
+	WorkspaceID uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
 }
 
 func (q *Queries) ListFieldDefinitions(ctx context.Context, arg ListFieldDefinitionsParams) ([]CustomFieldDef, error) {
-	rows, err := q.db.Query(ctx, listFieldDefinitions, arg.OrgID, arg.AfterID, arg.PageSize)
+	rows, err := q.db.Query(ctx, listFieldDefinitions, arg.WorkspaceID, arg.AfterID, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -400,7 +400,7 @@ func (q *Queries) ListFieldDefinitions(ctx context.Context, arg ListFieldDefinit
 	for rows.Next() {
 		var i CustomFieldDef
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ID,
 			&i.Kind,
 			&i.Definition,
@@ -417,17 +417,17 @@ func (q *Queries) ListFieldDefinitions(ctx context.Context, arg ListFieldDefinit
 }
 
 const listIssueFieldValues = `-- name: ListIssueFieldValues :many
-SELECT org_id, issue_id, field_id, kind, value FROM issue_field_values WHERE org_id = $1 AND issue_id = ANY($2::uuid[])
+SELECT workspace_id, issue_id, field_id, kind, value FROM issue_field_values WHERE workspace_id = $1 AND issue_id = ANY($2::uuid[])
 ORDER BY issue_id, field_id
 `
 
 type ListIssueFieldValuesParams struct {
-	OrgID    uuid.UUID
-	IssueIds []uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueIds    []uuid.UUID
 }
 
 func (q *Queries) ListIssueFieldValues(ctx context.Context, arg ListIssueFieldValuesParams) ([]IssueFieldValue, error) {
-	rows, err := q.db.Query(ctx, listIssueFieldValues, arg.OrgID, arg.IssueIds)
+	rows, err := q.db.Query(ctx, listIssueFieldValues, arg.WorkspaceID, arg.IssueIds)
 	if err != nil {
 		return nil, err
 	}
@@ -436,7 +436,7 @@ func (q *Queries) ListIssueFieldValues(ctx context.Context, arg ListIssueFieldVa
 	for rows.Next() {
 		var i IssueFieldValue
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.IssueID,
 			&i.FieldID,
 			&i.Kind,
@@ -452,54 +452,17 @@ func (q *Queries) ListIssueFieldValues(ctx context.Context, arg ListIssueFieldVa
 	return items, nil
 }
 
-const listOrgIssueTypes = `-- name: ListOrgIssueTypes :many
-SELECT org_id, key, name, icon, version FROM org_issue_types WHERE org_id = $1 AND key > $2
-ORDER BY key LIMIT $3
-`
-
-type ListOrgIssueTypesParams struct {
-	OrgID    uuid.UUID
-	AfterKey string
-	PageSize int32
-}
-
-func (q *Queries) ListOrgIssueTypes(ctx context.Context, arg ListOrgIssueTypesParams) ([]OrgIssueType, error) {
-	rows, err := q.db.Query(ctx, listOrgIssueTypes, arg.OrgID, arg.AfterKey, arg.PageSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []OrgIssueType
-	for rows.Next() {
-		var i OrgIssueType
-		if err := rows.Scan(
-			&i.OrgID,
-			&i.Key,
-			&i.Name,
-			&i.Icon,
-			&i.Version,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listTypeFieldBindings = `-- name: ListTypeFieldBindings :many
-SELECT b.org_id, b.project_id, b.type_key, b.field_id, b.required, b.default_value, d.org_id, d.id, d.kind, d.definition, d.version
-FROM field_bindings b JOIN custom_field_defs d ON (d.org_id, d.id) = (b.org_id, b.field_id)
-WHERE b.org_id = $1 AND b.project_id = $2 AND ($3::text IS NULL OR b.type_key = $3)
+SELECT b.workspace_id, b.project_id, b.type_key, b.field_id, b.required, b.default_value, d.workspace_id, d.id, d.kind, d.definition, d.version
+FROM field_bindings b JOIN custom_field_defs d ON (d.workspace_id, d.id) = (b.workspace_id, b.field_id)
+WHERE b.workspace_id = $1 AND b.project_id = $2 AND ($3::text IS NULL OR b.type_key = $3)
 ORDER BY b.type_key, b.field_id
 `
 
 type ListTypeFieldBindingsParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	TypeKey   *string
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	TypeKey     *string
 }
 
 type ListTypeFieldBindingsRow struct {
@@ -508,7 +471,7 @@ type ListTypeFieldBindingsRow struct {
 }
 
 func (q *Queries) ListTypeFieldBindings(ctx context.Context, arg ListTypeFieldBindingsParams) ([]ListTypeFieldBindingsRow, error) {
-	rows, err := q.db.Query(ctx, listTypeFieldBindings, arg.OrgID, arg.ProjectID, arg.TypeKey)
+	rows, err := q.db.Query(ctx, listTypeFieldBindings, arg.WorkspaceID, arg.ProjectID, arg.TypeKey)
 	if err != nil {
 		return nil, err
 	}
@@ -517,13 +480,13 @@ func (q *Queries) ListTypeFieldBindings(ctx context.Context, arg ListTypeFieldBi
 	for rows.Next() {
 		var i ListTypeFieldBindingsRow
 		if err := rows.Scan(
-			&i.FieldBinding.OrgID,
+			&i.FieldBinding.WorkspaceID,
 			&i.FieldBinding.ProjectID,
 			&i.FieldBinding.TypeKey,
 			&i.FieldBinding.FieldID,
 			&i.FieldBinding.Required,
 			&i.FieldBinding.DefaultValue,
-			&i.CustomFieldDef.OrgID,
+			&i.CustomFieldDef.WorkspaceID,
 			&i.CustomFieldDef.ID,
 			&i.CustomFieldDef.Kind,
 			&i.CustomFieldDef.Definition,
@@ -540,14 +503,14 @@ func (q *Queries) ListTypeFieldBindings(ctx context.Context, arg ListTypeFieldBi
 }
 
 const listValuesForField = `-- name: ListValuesForField :many
-SELECT v.org_id, v.issue_id, v.field_id, v.kind, v.value, i.project_id, i.type_key, i.version
-FROM issue_field_values v JOIN issues i ON (i.org_id, i.id) = (v.org_id, v.issue_id)
-WHERE v.org_id = $1 AND v.field_id = $2 ORDER BY v.issue_id LIMIT 1001
+SELECT v.workspace_id, v.issue_id, v.field_id, v.kind, v.value, i.project_id, i.type_key, i.version
+FROM issue_field_values v JOIN issues i ON (i.workspace_id, i.id) = (v.workspace_id, v.issue_id)
+WHERE v.workspace_id = $1 AND v.field_id = $2 ORDER BY v.issue_id LIMIT 1001
 `
 
 type ListValuesForFieldParams struct {
-	OrgID   uuid.UUID
-	FieldID uuid.UUID
+	WorkspaceID uuid.UUID
+	FieldID     uuid.UUID
 }
 
 type ListValuesForFieldRow struct {
@@ -558,7 +521,7 @@ type ListValuesForFieldRow struct {
 }
 
 func (q *Queries) ListValuesForField(ctx context.Context, arg ListValuesForFieldParams) ([]ListValuesForFieldRow, error) {
-	rows, err := q.db.Query(ctx, listValuesForField, arg.OrgID, arg.FieldID)
+	rows, err := q.db.Query(ctx, listValuesForField, arg.WorkspaceID, arg.FieldID)
 	if err != nil {
 		return nil, err
 	}
@@ -567,7 +530,7 @@ func (q *Queries) ListValuesForField(ctx context.Context, arg ListValuesForField
 	for rows.Next() {
 		var i ListValuesForFieldRow
 		if err := rows.Scan(
-			&i.IssueFieldValue.OrgID,
+			&i.IssueFieldValue.WorkspaceID,
 			&i.IssueFieldValue.IssueID,
 			&i.IssueFieldValue.FieldID,
 			&i.IssueFieldValue.Kind,
@@ -587,35 +550,35 @@ func (q *Queries) ListValuesForField(ctx context.Context, arg ListValuesForField
 }
 
 const listVisibleIssueFieldValues = `-- name: ListVisibleIssueFieldValues :many
-SELECT v.org_id, v.issue_id, v.field_id, v.kind,
+SELECT v.workspace_id, v.issue_id, v.field_id, v.kind,
   (CASE WHEN v.kind IN ('user','multi-user') THEN
     (SELECT jsonb_build_object('ids', jsonb_agg(u.user_id ORDER BY u.user_id))
       FROM issue_field_user_values u
-      JOIN org_memberships m ON (m.org_id,m.user_id) = (u.org_id,u.user_id) AND m.role <> 'guest'
+      JOIN workspace_memberships m ON (m.workspace_id,m.user_id) = (u.workspace_id,u.user_id) AND m.role <> 'guest'
       JOIN users account ON account.id = u.user_id AND account.status = 'active'
-      WHERE (u.org_id,u.issue_id,u.field_id) = (v.org_id,v.issue_id,v.field_id)
+      WHERE (u.workspace_id,u.issue_id,u.field_id) = (v.workspace_id,v.issue_id,v.field_id)
       HAVING count(*) > 0)
   ELSE v.value END)::jsonb AS value
 FROM issue_field_values v
-WHERE v.org_id = $1 AND v.issue_id = ANY($2::uuid[])
+WHERE v.workspace_id = $1 AND v.issue_id = ANY($2::uuid[])
 ORDER BY v.issue_id, v.field_id
 `
 
 type ListVisibleIssueFieldValuesParams struct {
-	OrgID    uuid.UUID
-	IssueIds []uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueIds    []uuid.UUID
 }
 
 type ListVisibleIssueFieldValuesRow struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	FieldID uuid.UUID
-	Kind    string
-	Value   []byte
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	FieldID     uuid.UUID
+	Kind        string
+	Value       []byte
 }
 
 func (q *Queries) ListVisibleIssueFieldValues(ctx context.Context, arg ListVisibleIssueFieldValuesParams) ([]ListVisibleIssueFieldValuesRow, error) {
-	rows, err := q.db.Query(ctx, listVisibleIssueFieldValues, arg.OrgID, arg.IssueIds)
+	rows, err := q.db.Query(ctx, listVisibleIssueFieldValues, arg.WorkspaceID, arg.IssueIds)
 	if err != nil {
 		return nil, err
 	}
@@ -624,7 +587,7 @@ func (q *Queries) ListVisibleIssueFieldValues(ctx context.Context, arg ListVisib
 	for rows.Next() {
 		var i ListVisibleIssueFieldValuesRow
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.IssueID,
 			&i.FieldID,
 			&i.Kind,
@@ -640,40 +603,77 @@ func (q *Queries) ListVisibleIssueFieldValues(ctx context.Context, arg ListVisib
 	return items, nil
 }
 
+const listWorkspaceIssueTypes = `-- name: ListWorkspaceIssueTypes :many
+SELECT workspace_id, key, name, icon, version FROM workspace_issue_types WHERE workspace_id = $1 AND key > $2
+ORDER BY key LIMIT $3
+`
+
+type ListWorkspaceIssueTypesParams struct {
+	WorkspaceID uuid.UUID
+	AfterKey    string
+	PageSize    int32
+}
+
+func (q *Queries) ListWorkspaceIssueTypes(ctx context.Context, arg ListWorkspaceIssueTypesParams) ([]WorkspaceIssueType, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceIssueTypes, arg.WorkspaceID, arg.AfterKey, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WorkspaceIssueType
+	for rows.Next() {
+		var i WorkspaceIssueType
+		if err := rows.Scan(
+			&i.WorkspaceID,
+			&i.Key,
+			&i.Name,
+			&i.Icon,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reserveFieldOptionIDs = `-- name: ReserveFieldOptionIDs :exec
-INSERT INTO custom_field_options (org_id, field_id, option_id)
+INSERT INTO custom_field_options (workspace_id, field_id, option_id)
 SELECT $1, $2, unnest($3::uuid[])
 ON CONFLICT DO NOTHING
 `
 
 type ReserveFieldOptionIDsParams struct {
-	OrgID     uuid.UUID
-	FieldID   uuid.UUID
-	OptionIds []uuid.UUID
+	WorkspaceID uuid.UUID
+	FieldID     uuid.UUID
+	OptionIds   []uuid.UUID
 }
 
 func (q *Queries) ReserveFieldOptionIDs(ctx context.Context, arg ReserveFieldOptionIDsParams) error {
-	_, err := q.db.Exec(ctx, reserveFieldOptionIDs, arg.OrgID, arg.FieldID, arg.OptionIds)
+	_, err := q.db.Exec(ctx, reserveFieldOptionIDs, arg.WorkspaceID, arg.FieldID, arg.OptionIds)
 	return err
 }
 
 const setIssueFieldValue = `-- name: SetIssueFieldValue :exec
-INSERT INTO issue_field_values (org_id, issue_id, field_id, kind, value)
+INSERT INTO issue_field_values (workspace_id, issue_id, field_id, kind, value)
 VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (org_id, issue_id, field_id) DO UPDATE SET kind = EXCLUDED.kind, value = EXCLUDED.value
+ON CONFLICT (workspace_id, issue_id, field_id) DO UPDATE SET kind = EXCLUDED.kind, value = EXCLUDED.value
 `
 
 type SetIssueFieldValueParams struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	FieldID uuid.UUID
-	Kind    string
-	Value   []byte
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	FieldID     uuid.UUID
+	Kind        string
+	Value       []byte
 }
 
 func (q *Queries) SetIssueFieldValue(ctx context.Context, arg SetIssueFieldValueParams) error {
 	_, err := q.db.Exec(ctx, setIssueFieldValue,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.IssueID,
 		arg.FieldID,
 		arg.Kind,
@@ -684,11 +684,11 @@ func (q *Queries) SetIssueFieldValue(ctx context.Context, arg SetIssueFieldValue
 
 const setMigratedFieldDefault = `-- name: SetMigratedFieldDefault :exec
 UPDATE field_bindings SET default_value = $5
-WHERE org_id = $1 AND project_id = $2 AND type_key = $3 AND field_id = $4
+WHERE workspace_id = $1 AND project_id = $2 AND type_key = $3 AND field_id = $4
 `
 
 type SetMigratedFieldDefaultParams struct {
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	ProjectID    uuid.UUID
 	TypeKey      string
 	FieldID      uuid.UUID
@@ -697,7 +697,7 @@ type SetMigratedFieldDefaultParams struct {
 
 func (q *Queries) SetMigratedFieldDefault(ctx context.Context, arg SetMigratedFieldDefaultParams) error {
 	_, err := q.db.Exec(ctx, setMigratedFieldDefault,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.TypeKey,
 		arg.FieldID,
@@ -707,21 +707,21 @@ func (q *Queries) SetMigratedFieldDefault(ctx context.Context, arg SetMigratedFi
 }
 
 const setProjectTypeActive = `-- name: SetProjectTypeActive :exec
-INSERT INTO project_type_configs (org_id, project_id, type_key, active)
+INSERT INTO project_type_configs (workspace_id, project_id, type_key, active)
 VALUES ($1, $2, $3, $4)
-ON CONFLICT (org_id, project_id, type_key) DO UPDATE SET active = EXCLUDED.active
+ON CONFLICT (workspace_id, project_id, type_key) DO UPDATE SET active = EXCLUDED.active
 `
 
 type SetProjectTypeActiveParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	TypeKey   string
-	Active    bool
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	TypeKey     string
+	Active      bool
 }
 
 func (q *Queries) SetProjectTypeActive(ctx context.Context, arg SetProjectTypeActiveParams) error {
 	_, err := q.db.Exec(ctx, setProjectTypeActive,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.TypeKey,
 		arg.Active,
@@ -731,26 +731,26 @@ func (q *Queries) SetProjectTypeActive(ctx context.Context, arg SetProjectTypeAc
 
 const updateFieldDefinition = `-- name: UpdateFieldDefinition :one
 UPDATE custom_field_defs SET kind = $3, definition = $4, version = version + 1
-WHERE org_id = $1 AND id = $2 RETURNING org_id, id, kind, definition, version
+WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, kind, definition, version
 `
 
 type UpdateFieldDefinitionParams struct {
-	OrgID      uuid.UUID
-	ID         uuid.UUID
-	Kind       string
-	Definition []byte
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	Kind        string
+	Definition  []byte
 }
 
 func (q *Queries) UpdateFieldDefinition(ctx context.Context, arg UpdateFieldDefinitionParams) (CustomFieldDef, error) {
 	row := q.db.QueryRow(ctx, updateFieldDefinition,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.Kind,
 		arg.Definition,
 	)
 	var i CustomFieldDef
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Kind,
 		&i.Definition,
@@ -759,28 +759,28 @@ func (q *Queries) UpdateFieldDefinition(ctx context.Context, arg UpdateFieldDefi
 	return i, err
 }
 
-const updateOrgIssueType = `-- name: UpdateOrgIssueType :one
-UPDATE org_issue_types SET name = $3, icon = $4, version = version + 1
-WHERE org_id = $1 AND key = $2 RETURNING org_id, key, name, icon, version
+const updateWorkspaceIssueType = `-- name: UpdateWorkspaceIssueType :one
+UPDATE workspace_issue_types SET name = $3, icon = $4, version = version + 1
+WHERE workspace_id = $1 AND key = $2 RETURNING workspace_id, key, name, icon, version
 `
 
-type UpdateOrgIssueTypeParams struct {
-	OrgID uuid.UUID
-	Key   string
-	Name  string
-	Icon  string
+type UpdateWorkspaceIssueTypeParams struct {
+	WorkspaceID uuid.UUID
+	Key         string
+	Name        string
+	Icon        string
 }
 
-func (q *Queries) UpdateOrgIssueType(ctx context.Context, arg UpdateOrgIssueTypeParams) (OrgIssueType, error) {
-	row := q.db.QueryRow(ctx, updateOrgIssueType,
-		arg.OrgID,
+func (q *Queries) UpdateWorkspaceIssueType(ctx context.Context, arg UpdateWorkspaceIssueTypeParams) (WorkspaceIssueType, error) {
+	row := q.db.QueryRow(ctx, updateWorkspaceIssueType,
+		arg.WorkspaceID,
 		arg.Key,
 		arg.Name,
 		arg.Icon,
 	)
-	var i OrgIssueType
+	var i WorkspaceIssueType
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.Key,
 		&i.Name,
 		&i.Icon,

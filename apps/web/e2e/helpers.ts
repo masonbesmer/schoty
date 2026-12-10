@@ -17,7 +17,7 @@ export async function login(page: Page, email = ownerEmail, password = ownerPass
 }
 
 export async function post(page: Page, path: string, body: object, status = 201) {
-  const response = await page.request.post("/api/v1" + path, { headers: { Origin: base }, data: body });
+  const response = await page.request.post("/api/v2" + path, { headers: { Origin: base }, data: body });
   expect(response.status(), path).toBe(status);
   return response;
 }

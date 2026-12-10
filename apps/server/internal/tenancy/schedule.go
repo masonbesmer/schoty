@@ -26,7 +26,7 @@ const (
 	scheduleMaxIssues     = 2000
 	scheduleMaxMilestones = 500
 	rescheduleMaxIssues   = 500
-	rescheduleMaxPlans    = 20 // live plans per caller and organization
+	rescheduleMaxPlans    = 20 // live plans per caller and workspace
 )
 
 var (
@@ -111,7 +111,7 @@ func dateArg(t time.Time) pgtype.Date { return pgtype.Date{Time: t, Valid: true}
 
 // Schedule returns dated issues of readable projects matching the filter or view that
 // overlap [From, To], their projects' milestones in range, and blocks relations among them.
-func (s *Service) Schedule(ctx context.Context, actor, org uuid.UUID, in ScheduleQuery) (Schedule, error) {
+func (s *Service) Schedule(ctx context.Context, actor, workspace uuid.UUID, in ScheduleQuery) (Schedule, error) {
 	// At most scheduleMaxDays days, both ends included.
 	if in.To.Before(in.From) || in.To.Sub(in.From) >= scheduleMaxDays*24*time.Hour {
 		return Schedule{}, IssueFieldError{Field: "to", Code: "invalid_range"}
@@ -121,9 +121,9 @@ func (s *Service) Schedule(ctx context.Context, actor, org uuid.UUID, in Schedul
 	}
 	in.maxIssues = scheduleMaxIssues
 	var out Schedule
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
 		var err error
-		out, err = issueMutation{q: q, org: org, actor: actor, policy: current.policy()}.schedule(ctx, in)
+		out, err = issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}.schedule(ctx, in)
 		return err
 	})
 	return out, err
@@ -131,7 +131,7 @@ func (s *Service) Schedule(ctx context.Context, actor, org uuid.UUID, in Schedul
 
 func (m issueMutation) schedule(ctx context.Context, in ScheduleQuery) (Schedule, error) {
 	out := Schedule{From: in.From, To: in.To, Issues: []ScheduleIssue{}, Milestones: []Milestone{}, Dependencies: [][2]uuid.UUID{}}
-	q, org := m.q, m.org
+	q, workspace := m.q, m.workspace
 	filter := in.Filter
 	if in.ViewID != nil {
 		row, _, err := m.visibleView(ctx, *in.ViewID)
@@ -154,7 +154,7 @@ func (m issueMutation) schedule(ctx context.Context, in ScheduleQuery) (Schedule
 	}
 	out.FilterRedacted = b.redacted
 	from, to := b.arg(dateArg(in.From), "date"), b.arg(dateArg(in.To), "date")
-	rows, err := m.scheduleRows(ctx, `WHERE i.org_id = $1 AND i.project_id = ANY($2::uuid[]) AND i.deleted_at IS NULL
+	rows, err := m.scheduleRows(ctx, `WHERE i.workspace_id = $1 AND i.project_id = ANY($2::uuid[]) AND i.deleted_at IS NULL
 		AND COALESCE(i.start_date, i.due_date) <= `+to+` AND COALESCE(i.due_date, i.start_date) >= `+from+` AND (`+where+`)
 		ORDER BY COALESCE(i.start_date, i.due_date), i.id LIMIT `+b.arg(in.maxIssues+1, "int"), b.args...)
 	if err != nil {
@@ -182,7 +182,7 @@ func (m issueMutation) schedule(ctx context.Context, in ScheduleQuery) (Schedule
 			projects = append(projects, r.ProjectID)
 		}
 	}
-	assignees, err := q.ListIssueAssignments(ctx, sqlcdb.ListIssueAssignmentsParams{OrgID: org, IssueIds: ids})
+	assignees, err := q.ListIssueAssignments(ctx, sqlcdb.ListIssueAssignmentsParams{WorkspaceID: workspace, IssueIds: ids})
 	if err != nil {
 		return out, err
 	}
@@ -190,8 +190,8 @@ func (m issueMutation) schedule(ctx context.Context, in ScheduleQuery) (Schedule
 		i := index[a.IssueID]
 		out.Issues[i].AssigneeIDs = append(out.Issues[i].AssigneeIDs, a.UserID)
 	}
-	edges, err := q.tx.Query(ctx, `SELECT from_issue_id, to_issue_id FROM issue_relations WHERE org_id = $1 AND kind = 'blocks'
-		AND removed_at IS NULL AND from_issue_id = ANY($2) AND to_issue_id = ANY($2) ORDER BY from_issue_id, to_issue_id`, org, ids)
+	edges, err := q.tx.Query(ctx, `SELECT from_issue_id, to_issue_id FROM issue_relations WHERE workspace_id = $1 AND kind = 'blocks'
+		AND removed_at IS NULL AND from_issue_id = ANY($2) AND to_issue_id = ANY($2) ORDER BY from_issue_id, to_issue_id`, workspace, ids)
 	if err != nil {
 		return out, err
 	}
@@ -201,9 +201,9 @@ func (m issueMutation) schedule(ctx context.Context, in ScheduleQuery) (Schedule
 	}); err != nil {
 		return out, err
 	}
-	milestones, err := q.tx.Query(ctx, milestoneQuery+` WHERE m.org_id = $1 AND m.project_id = ANY($2)
+	milestones, err := q.tx.Query(ctx, milestoneQuery+` WHERE m.workspace_id = $1 AND m.project_id = ANY($2)
 		AND COALESCE(m.start_date, m.target_date) <= $4 AND COALESCE(m.target_date, m.start_date) >= $3
-		ORDER BY COALESCE(m.start_date, m.target_date), m.id LIMIT $5`, org, projects, dateArg(in.From), dateArg(in.To), scheduleMaxMilestones+1)
+		ORDER BY COALESCE(m.start_date, m.target_date), m.id LIMIT $5`, workspace, projects, dateArg(in.From), dateArg(in.To), scheduleMaxMilestones+1)
 	if err != nil {
 		return out, err
 	}
@@ -329,7 +329,7 @@ func onCycle(succ [][]int, i int) bool {
 // reschedulePlan authorizes an edit of the issue, applies the requested dates (nil keeps
 // the current one) and plans its readable blocks successors breadth-first.
 func (m issueMutation) reschedulePlan(ctx context.Context, id uuid.UUID, start, due *pgtype.Date) (ReschedulePlan, sqlcdb.Issue, error) {
-	row, p, err := getReadableIssue(ctx, m.q, m.actor, m.org, id, m.policy)
+	row, p, err := getReadableIssue(ctx, m.q, m.actor, m.workspace, id, m.policy)
 	if err != nil {
 		return ReschedulePlan{}, row, err
 	}
@@ -340,7 +340,7 @@ func (m issueMutation) reschedulePlan(ctx context.Context, id uuid.UUID, start, 
 	if err := applyIssueChanges(&target, IssueChanges{StartDate: start, DueDate: due}); err != nil {
 		return ReschedulePlan{}, row, err
 	}
-	projects, prefixes, err := issueProjects(ctx, m.q, m.actor, m.org, m.policy, nil, false)
+	projects, prefixes, err := issueProjects(ctx, m.q, m.actor, m.workspace, m.policy, nil, false)
 	if err != nil {
 		return ReschedulePlan{}, row, err
 	}
@@ -349,9 +349,9 @@ func (m issueMutation) reschedulePlan(ctx context.Context, id uuid.UUID, start, 
 	var edges [][2]int
 	for frontier := ids; len(frontier) > 0; {
 		rows, err := m.q.tx.Query(ctx, `SELECT r.from_issue_id, r.to_issue_id FROM issue_relations r
-			JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.to_issue_id)
-			WHERE r.org_id = $1 AND r.kind = 'blocks' AND r.removed_at IS NULL AND r.from_issue_id = ANY($2)
-			AND i.deleted_at IS NULL AND i.project_id = ANY($3) ORDER BY r.from_issue_id, r.to_issue_id`, m.org, frontier, projects)
+			JOIN issues i ON (i.workspace_id, i.id) = (r.workspace_id, r.to_issue_id)
+			WHERE r.workspace_id = $1 AND r.kind = 'blocks' AND r.removed_at IS NULL AND r.from_issue_id = ANY($2)
+			AND i.deleted_at IS NULL AND i.project_id = ANY($3) ORDER BY r.from_issue_id, r.to_issue_id`, m.workspace, frontier, projects)
 		if err != nil {
 			return ReschedulePlan{}, row, err
 		}
@@ -374,7 +374,7 @@ func (m issueMutation) reschedulePlan(ctx context.Context, id uuid.UUID, start, 
 			edges = append(edges, [2]int{index[pair.From], j})
 		}
 	}
-	rows, err := m.scheduleRows(ctx, `WHERE i.org_id = $1 AND i.id = ANY($2)`, m.org, ids)
+	rows, err := m.scheduleRows(ctx, `WHERE i.workspace_id = $1 AND i.id = ANY($2)`, m.workspace, ids)
 	if err != nil {
 		return ReschedulePlan{}, row, err
 	}
@@ -394,7 +394,7 @@ func planDigest(plan ReschedulePlan) ([]byte, error) {
 
 // PreviewReschedule plans the change and stores it for the caller for 10 minutes. Only
 // the token's SHA-256 is stored.
-func (s *Service) PreviewReschedule(ctx context.Context, actor, org, id uuid.UUID, start, due *pgtype.Date) (ReschedulePreview, error) {
+func (s *Service) PreviewReschedule(ctx context.Context, actor, workspace, id uuid.UUID, start, due *pgtype.Date) (ReschedulePreview, error) {
 	var out ReschedulePreview
 	if start == nil && due == nil {
 		return out, IssueFieldError{Field: "body", Code: "empty_patch"}
@@ -405,8 +405,8 @@ func (s *Service) PreviewReschedule(ctx context.Context, actor, org, id uuid.UUI
 	}
 	out.Token = base64.RawURLEncoding.EncodeToString(secret)
 	hash := sha256.Sum256([]byte(out.Token))
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		plan, target, err := m.reschedulePlan(ctx, id, start, due)
 		if err != nil {
 			return err
@@ -416,35 +416,35 @@ func (s *Service) PreviewReschedule(ctx context.Context, actor, org, id uuid.UUI
 		if err != nil {
 			return err
 		}
-		if _, err := q.tx.Exec(ctx, `DELETE FROM reschedule_plans WHERE org_id = $1 AND expires_at < now()`, org); err != nil {
+		if _, err := q.tx.Exec(ctx, `DELETE FROM reschedule_plans WHERE workspace_id = $1 AND expires_at < now()`, workspace); err != nil {
 			return err
 		}
-		if err := q.tx.QueryRow(ctx, `INSERT INTO reschedule_plans (org_id, token_hash, actor_id, issue_id, start_date, due_date, plan_digest, expires_at)
+		if err := q.tx.QueryRow(ctx, `INSERT INTO reschedule_plans (workspace_id, token_hash, actor_id, issue_id, start_date, due_date, plan_digest, expires_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, now() + interval '10 minutes') RETURNING expires_at`,
-			org, hash[:], actor, id, target.StartDate, target.DueDate, digest).Scan(&out.ExpiresAt); err != nil {
+			workspace, hash[:], actor, id, target.StartDate, target.DueDate, digest).Scan(&out.ExpiresAt); err != nil {
 			return err
 		}
-		// At most rescheduleMaxPlans live plans per caller in the organization; the oldest go.
-		_, err = q.tx.Exec(ctx, `DELETE FROM reschedule_plans WHERE org_id = $1 AND token_hash IN (SELECT token_hash FROM reschedule_plans
-			WHERE org_id = $1 AND actor_id = $2 ORDER BY expires_at DESC OFFSET $3)`, org, actor, rescheduleMaxPlans)
+		// At most rescheduleMaxPlans live plans per caller in the workspace; the oldest go.
+		_, err = q.tx.Exec(ctx, `DELETE FROM reschedule_plans WHERE workspace_id = $1 AND token_hash IN (SELECT token_hash FROM reschedule_plans
+			WHERE workspace_id = $1 AND actor_id = $2 ORDER BY expires_at DESC OFFSET $3)`, workspace, actor, rescheduleMaxPlans)
 		return err
 	})
 	return out, err
 }
 
-// ApplyReschedule consumes the caller's plan, recomputes it under the organization write
+// ApplyReschedule consumes the caller's plan, recomputes it under the workspace write
 // lock and, if nothing changed, updates every planned issue through the ordinary issue
 // update in this one transaction.
-func (s *Service) ApplyReschedule(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, token string) ([]Issue, error) {
+func (s *Service) ApplyReschedule(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, token string) ([]Issue, error) {
 	hash := sha256.Sum256([]byte(token))
 	out := []Issue{}
-	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
+	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
 		var owner, issue uuid.UUID
 		var start, due pgtype.Date
 		var digest []byte
 		var live bool
-		err := q.tx.QueryRow(ctx, `DELETE FROM reschedule_plans WHERE org_id = $1 AND token_hash = $2
-			RETURNING actor_id, issue_id, start_date, due_date, plan_digest, expires_at > now()`, org, hash[:]).
+		err := q.tx.QueryRow(ctx, `DELETE FROM reschedule_plans WHERE workspace_id = $1 AND token_hash = $2
+			RETURNING actor_id, issue_id, start_date, due_date, plan_digest, expires_at > now()`, workspace, hash[:]).
 			Scan(&owner, &issue, &start, &due, &digest, &live)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrReschedulePlan
@@ -457,7 +457,7 @@ func (s *Service) ApplyReschedule(ctx context.Context, actor, org, id uuid.UUID,
 		if !live || issue != id {
 			return ErrReschedulePlan
 		}
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		plan, _, err := m.reschedulePlan(ctx, id, &start, &due)
 		if err != nil {
 			return err
@@ -470,7 +470,7 @@ func (s *Service) ApplyReschedule(ctx context.Context, actor, org, id uuid.UUID,
 		for _, c := range plan.Changes {
 			tag := `"` + strconv.FormatInt(c.Version, 10) + `"`
 			changes := IssueChanges{StartDate: &c.Start, DueDate: &c.Due}
-			updated, err := issueMutationIn(ctx, q, current, actor, org, meta, "issue.updated", "", false, [32]byte{}, updateIssueChange(ctx, c.Issue.Id, &tag, changes))
+			updated, err := issueMutationIn(ctx, q, current, actor, workspace, meta, "issue.updated", "", false, [32]byte{}, updateIssueChange(ctx, c.Issue.Id, &tag, changes))
 			var stale IssueVersionError
 			if errors.As(err, &stale) {
 				return ErrReschedulePlanStale

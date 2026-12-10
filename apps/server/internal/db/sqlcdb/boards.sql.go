@@ -12,35 +12,35 @@ import (
 )
 
 const bumpBoardVersion = `-- name: BumpBoardVersion :one
-UPDATE saved_views SET board_version=board_version+1 WHERE org_id=$1 AND id=$2 RETURNING board_version
+UPDATE saved_views SET board_version=board_version+1 WHERE workspace_id=$1 AND id=$2 RETURNING board_version
 `
 
 type BumpBoardVersionParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) BumpBoardVersion(ctx context.Context, arg BumpBoardVersionParams) (int64, error) {
-	row := q.db.QueryRow(ctx, bumpBoardVersion, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, bumpBoardVersion, arg.WorkspaceID, arg.ID)
 	var board_version int64
 	err := row.Scan(&board_version)
 	return board_version, err
 }
 
 const bumpViewVersion = `-- name: BumpViewVersion :one
-UPDATE saved_views SET version=version+1 WHERE org_id=$1 AND id=$2 RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
+UPDATE saved_views SET version=version+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
 `
 
 type BumpViewVersionParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) BumpViewVersion(ctx context.Context, arg BumpViewVersionParams) (SavedView, error) {
-	row := q.db.QueryRow(ctx, bumpViewVersion, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, bumpViewVersion, arg.WorkspaceID, arg.ID)
 	var i SavedView
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Name,
 		&i.Version,
@@ -57,35 +57,35 @@ func (q *Queries) BumpViewVersion(ctx context.Context, arg BumpViewVersionParams
 }
 
 const deleteBoardColumns = `-- name: DeleteBoardColumns :exec
-DELETE FROM board_columns WHERE org_id=$1 AND view_id=$2 AND NOT (id=ANY($3::uuid[]))
+DELETE FROM board_columns WHERE workspace_id=$1 AND view_id=$2 AND NOT (id=ANY($3::uuid[]))
 `
 
 type DeleteBoardColumnsParams struct {
-	OrgID  uuid.UUID
-	ViewID uuid.UUID
-	Keep   []uuid.UUID
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	Keep        []uuid.UUID
 }
 
 func (q *Queries) DeleteBoardColumns(ctx context.Context, arg DeleteBoardColumnsParams) error {
-	_, err := q.db.Exec(ctx, deleteBoardColumns, arg.OrgID, arg.ViewID, arg.Keep)
+	_, err := q.db.Exec(ctx, deleteBoardColumns, arg.WorkspaceID, arg.ViewID, arg.Keep)
 	return err
 }
 
 const deleteColumnMapping = `-- name: DeleteColumnMapping :exec
-DELETE FROM column_status_mappings WHERE org_id=$1 AND view_id=$2 AND project_id=$3 AND type_key=$4 AND status=$5
+DELETE FROM column_status_mappings WHERE workspace_id=$1 AND view_id=$2 AND project_id=$3 AND type_key=$4 AND status=$5
 `
 
 type DeleteColumnMappingParams struct {
-	OrgID     uuid.UUID
-	ViewID    uuid.UUID
-	ProjectID uuid.UUID
-	TypeKey   string
-	Status    string
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ProjectID   uuid.UUID
+	TypeKey     string
+	Status      string
 }
 
 func (q *Queries) DeleteColumnMapping(ctx context.Context, arg DeleteColumnMappingParams) error {
 	_, err := q.db.Exec(ctx, deleteColumnMapping,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ViewID,
 		arg.ProjectID,
 		arg.TypeKey,
@@ -95,35 +95,35 @@ func (q *Queries) DeleteColumnMapping(ctx context.Context, arg DeleteColumnMappi
 }
 
 const deleteViewMappings = `-- name: DeleteViewMappings :exec
-DELETE FROM column_status_mappings WHERE org_id=$1 AND view_id=$2 AND project_id=ANY($3::uuid[])
+DELETE FROM column_status_mappings WHERE workspace_id=$1 AND view_id=$2 AND project_id=ANY($3::uuid[])
 `
 
 type DeleteViewMappingsParams struct {
-	OrgID      uuid.UUID
-	ViewID     uuid.UUID
-	ProjectIds []uuid.UUID
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ProjectIds  []uuid.UUID
 }
 
 func (q *Queries) DeleteViewMappings(ctx context.Context, arg DeleteViewMappingsParams) error {
-	_, err := q.db.Exec(ctx, deleteViewMappings, arg.OrgID, arg.ViewID, arg.ProjectIds)
+	_, err := q.db.Exec(ctx, deleteViewMappings, arg.WorkspaceID, arg.ViewID, arg.ProjectIds)
 	return err
 }
 
 const getBoardColumn = `-- name: GetBoardColumn :one
-SELECT org_id, view_id, id, name, position FROM board_columns WHERE org_id=$1 AND view_id=$2 AND id=$3
+SELECT workspace_id, view_id, id, name, position FROM board_columns WHERE workspace_id=$1 AND view_id=$2 AND id=$3
 `
 
 type GetBoardColumnParams struct {
-	OrgID  uuid.UUID
-	ViewID uuid.UUID
-	ID     uuid.UUID
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetBoardColumn(ctx context.Context, arg GetBoardColumnParams) (BoardColumn, error) {
-	row := q.db.QueryRow(ctx, getBoardColumn, arg.OrgID, arg.ViewID, arg.ID)
+	row := q.db.QueryRow(ctx, getBoardColumn, arg.WorkspaceID, arg.ViewID, arg.ID)
 	var i BoardColumn
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ViewID,
 		&i.ID,
 		&i.Name,
@@ -134,14 +134,14 @@ func (q *Queries) GetBoardColumn(ctx context.Context, arg GetBoardColumnParams) 
 
 const getColumnRanks = `-- name: GetColumnRanks :many
 SELECT issue_id, rank::text AS rank FROM board_ranks
-WHERE org_id=$1 AND view_id=$2 AND column_id=$3::uuid AND issue_id=ANY($4::uuid[])
+WHERE workspace_id=$1 AND view_id=$2 AND column_id=$3::uuid AND issue_id=ANY($4::uuid[])
 `
 
 type GetColumnRanksParams struct {
-	OrgID    uuid.UUID
-	ViewID   uuid.UUID
-	ColumnID uuid.UUID
-	IssueIds []uuid.UUID
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ColumnID    uuid.UUID
+	IssueIds    []uuid.UUID
 }
 
 type GetColumnRanksRow struct {
@@ -151,7 +151,7 @@ type GetColumnRanksRow struct {
 
 func (q *Queries) GetColumnRanks(ctx context.Context, arg GetColumnRanksParams) ([]GetColumnRanksRow, error) {
 	rows, err := q.db.Query(ctx, getColumnRanks,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ViewID,
 		arg.ColumnID,
 		arg.IssueIds,
@@ -176,20 +176,20 @@ func (q *Queries) GetColumnRanks(ctx context.Context, arg GetColumnRanksParams) 
 
 const getIssueColumn = `-- name: GetIssueColumn :one
 SELECT column_id FROM column_status_mappings
-WHERE org_id=$1 AND view_id=$2 AND project_id=$3 AND type_key=$4 AND status=$5
+WHERE workspace_id=$1 AND view_id=$2 AND project_id=$3 AND type_key=$4 AND status=$5
 `
 
 type GetIssueColumnParams struct {
-	OrgID     uuid.UUID
-	ViewID    uuid.UUID
-	ProjectID uuid.UUID
-	TypeKey   string
-	Status    string
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ProjectID   uuid.UUID
+	TypeKey     string
+	Status      string
 }
 
 func (q *Queries) GetIssueColumn(ctx context.Context, arg GetIssueColumnParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, getIssueColumn,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ViewID,
 		arg.ProjectID,
 		arg.TypeKey,
@@ -201,23 +201,23 @@ func (q *Queries) GetIssueColumn(ctx context.Context, arg GetIssueColumnParams) 
 }
 
 const insertColumnMapping = `-- name: InsertColumnMapping :exec
-INSERT INTO column_status_mappings (org_id,view_id,column_id,project_id,type_key,status,is_default)
+INSERT INTO column_status_mappings (workspace_id,view_id,column_id,project_id,type_key,status,is_default)
 VALUES ($1,$2,$3,$4,$5,$6,$7)
 `
 
 type InsertColumnMappingParams struct {
-	OrgID     uuid.UUID
-	ViewID    uuid.UUID
-	ColumnID  uuid.UUID
-	ProjectID uuid.UUID
-	TypeKey   string
-	Status    string
-	IsDefault bool
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ColumnID    uuid.UUID
+	ProjectID   uuid.UUID
+	TypeKey     string
+	Status      string
+	IsDefault   bool
 }
 
 func (q *Queries) InsertColumnMapping(ctx context.Context, arg InsertColumnMappingParams) error {
 	_, err := q.db.Exec(ctx, insertColumnMapping,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ViewID,
 		arg.ColumnID,
 		arg.ProjectID,
@@ -230,20 +230,20 @@ func (q *Queries) InsertColumnMapping(ctx context.Context, arg InsertColumnMappi
 
 const lastColumnRank = `-- name: LastColumnRank :one
 SELECT rank::text FROM board_ranks
-WHERE org_id=$1 AND view_id=$2 AND column_id=$3::uuid AND issue_id<>$4
+WHERE workspace_id=$1 AND view_id=$2 AND column_id=$3::uuid AND issue_id<>$4
 ORDER BY rank DESC LIMIT 1
 `
 
 type LastColumnRankParams struct {
-	OrgID    uuid.UUID
-	ViewID   uuid.UUID
-	ColumnID uuid.UUID
-	IssueID  uuid.UUID
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ColumnID    uuid.UUID
+	IssueID     uuid.UUID
 }
 
 func (q *Queries) LastColumnRank(ctx context.Context, arg LastColumnRankParams) (string, error) {
 	row := q.db.QueryRow(ctx, lastColumnRank,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ViewID,
 		arg.ColumnID,
 		arg.IssueID,
@@ -254,16 +254,16 @@ func (q *Queries) LastColumnRank(ctx context.Context, arg LastColumnRankParams) 
 }
 
 const listBoardColumns = `-- name: ListBoardColumns :many
-SELECT org_id, view_id, id, name, position FROM board_columns WHERE org_id=$1 AND view_id=$2 ORDER BY position, id
+SELECT workspace_id, view_id, id, name, position FROM board_columns WHERE workspace_id=$1 AND view_id=$2 ORDER BY position, id
 `
 
 type ListBoardColumnsParams struct {
-	OrgID  uuid.UUID
-	ViewID uuid.UUID
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
 }
 
 func (q *Queries) ListBoardColumns(ctx context.Context, arg ListBoardColumnsParams) ([]BoardColumn, error) {
-	rows, err := q.db.Query(ctx, listBoardColumns, arg.OrgID, arg.ViewID)
+	rows, err := q.db.Query(ctx, listBoardColumns, arg.WorkspaceID, arg.ViewID)
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +272,7 @@ func (q *Queries) ListBoardColumns(ctx context.Context, arg ListBoardColumnsPara
 	for rows.Next() {
 		var i BoardColumn
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ViewID,
 			&i.ID,
 			&i.Name,
@@ -290,15 +290,15 @@ func (q *Queries) ListBoardColumns(ctx context.Context, arg ListBoardColumnsPara
 
 const listColumnStatuses = `-- name: ListColumnStatuses :many
 SELECT status, is_default FROM column_status_mappings
-WHERE org_id=$1 AND view_id=$2 AND column_id=$3 AND project_id=$4 AND type_key=$5 ORDER BY status
+WHERE workspace_id=$1 AND view_id=$2 AND column_id=$3 AND project_id=$4 AND type_key=$5 ORDER BY status
 `
 
 type ListColumnStatusesParams struct {
-	OrgID     uuid.UUID
-	ViewID    uuid.UUID
-	ColumnID  uuid.UUID
-	ProjectID uuid.UUID
-	TypeKey   string
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ColumnID    uuid.UUID
+	ProjectID   uuid.UUID
+	TypeKey     string
 }
 
 type ListColumnStatusesRow struct {
@@ -308,7 +308,7 @@ type ListColumnStatusesRow struct {
 
 func (q *Queries) ListColumnStatuses(ctx context.Context, arg ListColumnStatusesParams) ([]ListColumnStatusesRow, error) {
 	rows, err := q.db.Query(ctx, listColumnStatuses,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ViewID,
 		arg.ColumnID,
 		arg.ProjectID,
@@ -333,16 +333,16 @@ func (q *Queries) ListColumnStatuses(ctx context.Context, arg ListColumnStatuses
 }
 
 const listViewMappings = `-- name: ListViewMappings :many
-SELECT org_id, view_id, column_id, project_id, type_key, status, is_default FROM column_status_mappings WHERE org_id=$1 AND view_id=$2 ORDER BY project_id, type_key, status
+SELECT workspace_id, view_id, column_id, project_id, type_key, status, is_default FROM column_status_mappings WHERE workspace_id=$1 AND view_id=$2 ORDER BY project_id, type_key, status
 `
 
 type ListViewMappingsParams struct {
-	OrgID  uuid.UUID
-	ViewID uuid.UUID
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
 }
 
 func (q *Queries) ListViewMappings(ctx context.Context, arg ListViewMappingsParams) ([]ColumnStatusMapping, error) {
-	rows, err := q.db.Query(ctx, listViewMappings, arg.OrgID, arg.ViewID)
+	rows, err := q.db.Query(ctx, listViewMappings, arg.WorkspaceID, arg.ViewID)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +351,7 @@ func (q *Queries) ListViewMappings(ctx context.Context, arg ListViewMappingsPara
 	for rows.Next() {
 		var i ColumnStatusMapping
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ViewID,
 			&i.ColumnID,
 			&i.ProjectID,
@@ -370,19 +370,19 @@ func (q *Queries) ListViewMappings(ctx context.Context, arg ListViewMappingsPara
 }
 
 const listWorkflowBoardMappings = `-- name: ListWorkflowBoardMappings :many
-SELECT m.org_id, m.view_id, m.column_id, m.project_id, m.type_key, m.status, m.is_default FROM column_status_mappings m
-JOIN project_type_configs t ON (t.org_id,t.project_id,t.type_key)=(m.org_id,m.project_id,m.type_key)
-WHERE m.org_id=$1 AND t.workflow_id=$2::uuid
+SELECT m.workspace_id, m.view_id, m.column_id, m.project_id, m.type_key, m.status, m.is_default FROM column_status_mappings m
+JOIN project_type_configs t ON (t.workspace_id,t.project_id,t.type_key)=(m.workspace_id,m.project_id,m.type_key)
+WHERE m.workspace_id=$1 AND t.workflow_id=$2::uuid
 ORDER BY m.view_id, m.project_id, m.type_key, m.status
 `
 
 type ListWorkflowBoardMappingsParams struct {
-	OrgID      uuid.UUID
-	WorkflowID uuid.UUID
+	WorkspaceID uuid.UUID
+	WorkflowID  uuid.UUID
 }
 
 func (q *Queries) ListWorkflowBoardMappings(ctx context.Context, arg ListWorkflowBoardMappingsParams) ([]ColumnStatusMapping, error) {
-	rows, err := q.db.Query(ctx, listWorkflowBoardMappings, arg.OrgID, arg.WorkflowID)
+	rows, err := q.db.Query(ctx, listWorkflowBoardMappings, arg.WorkspaceID, arg.WorkflowID)
 	if err != nil {
 		return nil, err
 	}
@@ -391,7 +391,7 @@ func (q *Queries) ListWorkflowBoardMappings(ctx context.Context, arg ListWorkflo
 	for rows.Next() {
 		var i ColumnStatusMapping
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ViewID,
 			&i.ColumnID,
 			&i.ProjectID,
@@ -410,19 +410,19 @@ func (q *Queries) ListWorkflowBoardMappings(ctx context.Context, arg ListWorkflo
 }
 
 const lockView = `-- name: LockView :one
-SELECT org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display FROM saved_views WHERE org_id=$1 AND id=$2 FOR UPDATE
+SELECT workspace_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display FROM saved_views WHERE workspace_id=$1 AND id=$2 FOR UPDATE
 `
 
 type LockViewParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) LockView(ctx context.Context, arg LockViewParams) (SavedView, error) {
-	row := q.db.QueryRow(ctx, lockView, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, lockView, arg.WorkspaceID, arg.ID)
 	var i SavedView
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Name,
 		&i.Version,
@@ -440,22 +440,22 @@ func (q *Queries) LockView(ctx context.Context, arg LockViewParams) (SavedView, 
 
 const nextColumnRank = `-- name: NextColumnRank :one
 SELECT rank::text FROM board_ranks
-WHERE org_id=$1 AND view_id=$2 AND column_id=$3::uuid AND issue_id<>$4
+WHERE workspace_id=$1 AND view_id=$2 AND column_id=$3::uuid AND issue_id<>$4
   AND rank > $5::text COLLATE "C"
 ORDER BY rank LIMIT 1
 `
 
 type NextColumnRankParams struct {
-	OrgID    uuid.UUID
-	ViewID   uuid.UUID
-	ColumnID uuid.UUID
-	IssueID  uuid.UUID
-	After    string
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ColumnID    uuid.UUID
+	IssueID     uuid.UUID
+	After       string
 }
 
 func (q *Queries) NextColumnRank(ctx context.Context, arg NextColumnRankParams) (string, error) {
 	row := q.db.QueryRow(ctx, nextColumnRank,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ViewID,
 		arg.ColumnID,
 		arg.IssueID,
@@ -468,22 +468,22 @@ func (q *Queries) NextColumnRank(ctx context.Context, arg NextColumnRankParams) 
 
 const previousColumnRank = `-- name: PreviousColumnRank :one
 SELECT rank::text FROM board_ranks
-WHERE org_id=$1 AND view_id=$2 AND column_id=$3::uuid AND issue_id<>$4
+WHERE workspace_id=$1 AND view_id=$2 AND column_id=$3::uuid AND issue_id<>$4
   AND rank < $5::text COLLATE "C"
 ORDER BY rank DESC LIMIT 1
 `
 
 type PreviousColumnRankParams struct {
-	OrgID    uuid.UUID
-	ViewID   uuid.UUID
-	ColumnID uuid.UUID
-	IssueID  uuid.UUID
-	Before   string
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ColumnID    uuid.UUID
+	IssueID     uuid.UUID
+	Before      string
 }
 
 func (q *Queries) PreviousColumnRank(ctx context.Context, arg PreviousColumnRankParams) (string, error) {
 	row := q.db.QueryRow(ctx, previousColumnRank,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ViewID,
 		arg.ColumnID,
 		arg.IssueID,
@@ -497,28 +497,28 @@ func (q *Queries) PreviousColumnRank(ctx context.Context, arg PreviousColumnRank
 const repointColumnMapping = `-- name: RepointColumnMapping :execrows
 UPDATE column_status_mappings m SET status=$1::text,
   is_default = m.is_default AND NOT EXISTS (
-    SELECT FROM column_status_mappings d WHERE (d.org_id,d.column_id,d.project_id,d.type_key)=(m.org_id,m.column_id,m.project_id,m.type_key)
+    SELECT FROM column_status_mappings d WHERE (d.workspace_id,d.column_id,d.project_id,d.type_key)=(m.workspace_id,m.column_id,m.project_id,m.type_key)
       AND d.is_default AND d.status<>m.status)
-WHERE m.org_id=$2 AND m.view_id=$3 AND m.project_id=$4
+WHERE m.workspace_id=$2 AND m.view_id=$3 AND m.project_id=$4
   AND m.type_key=$5 AND m.status=$6::text
   AND NOT EXISTS (
-    SELECT FROM column_status_mappings e WHERE e.org_id=m.org_id AND e.view_id=m.view_id
+    SELECT FROM column_status_mappings e WHERE e.workspace_id=m.workspace_id AND e.view_id=m.view_id
       AND e.project_id=m.project_id AND e.type_key=m.type_key AND e.status=$1::text)
 `
 
 type RepointColumnMappingParams struct {
-	Target    string
-	OrgID     uuid.UUID
-	ViewID    uuid.UUID
-	ProjectID uuid.UUID
-	TypeKey   string
-	Source    string
+	Target      string
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ProjectID   uuid.UUID
+	TypeKey     string
+	Source      string
 }
 
 func (q *Queries) RepointColumnMapping(ctx context.Context, arg RepointColumnMappingParams) (int64, error) {
 	result, err := q.db.Exec(ctx, repointColumnMapping,
 		arg.Target,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ViewID,
 		arg.ProjectID,
 		arg.TypeKey,
@@ -531,21 +531,21 @@ func (q *Queries) RepointColumnMapping(ctx context.Context, arg RepointColumnMap
 }
 
 const saveBoardColumn = `-- name: SaveBoardColumn :exec
-INSERT INTO board_columns (org_id,view_id,id,name,position) VALUES ($1,$2,$3,$4,$5)
-ON CONFLICT (org_id,id) DO UPDATE SET name=excluded.name, position=excluded.position
+INSERT INTO board_columns (workspace_id,view_id,id,name,position) VALUES ($1,$2,$3,$4,$5)
+ON CONFLICT (workspace_id,id) DO UPDATE SET name=excluded.name, position=excluded.position
 `
 
 type SaveBoardColumnParams struct {
-	OrgID    uuid.UUID
-	ViewID   uuid.UUID
-	ID       uuid.UUID
-	Name     string
-	Position int32
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ID          uuid.UUID
+	Name        string
+	Position    int32
 }
 
 func (q *Queries) SaveBoardColumn(ctx context.Context, arg SaveBoardColumnParams) error {
 	_, err := q.db.Exec(ctx, saveBoardColumn,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ViewID,
 		arg.ID,
 		arg.Name,
@@ -555,21 +555,21 @@ func (q *Queries) SaveBoardColumn(ctx context.Context, arg SaveBoardColumnParams
 }
 
 const setBoardRank = `-- name: SetBoardRank :exec
-INSERT INTO board_ranks (org_id,view_id,issue_id,column_id,rank) VALUES ($1,$2,$3,$5::uuid,$4)
+INSERT INTO board_ranks (workspace_id,view_id,issue_id,column_id,rank) VALUES ($1,$2,$3,$5::uuid,$4)
 ON CONFLICT (view_id,issue_id) DO UPDATE SET column_id=excluded.column_id, rank=excluded.rank
 `
 
 type SetBoardRankParams struct {
-	OrgID    uuid.UUID
-	ViewID   uuid.UUID
-	IssueID  uuid.UUID
-	Rank     string
-	ColumnID uuid.UUID
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	IssueID     uuid.UUID
+	Rank        string
+	ColumnID    uuid.UUID
 }
 
 func (q *Queries) SetBoardRank(ctx context.Context, arg SetBoardRankParams) error {
 	_, err := q.db.Exec(ctx, setBoardRank,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ViewID,
 		arg.IssueID,
 		arg.Rank,

@@ -35,7 +35,7 @@ export interface ConfigSchema {
 
 export interface ManifestLink {
   label: string;
-  /** https URL on the endpoint's origin; {org}, {project} and {issue} are filled with IDs. */
+  /** https URL on the endpoint's origin; {workspace}, {project} and {issue} are filled with IDs. */
   url: string;
 }
 
@@ -47,7 +47,7 @@ export interface PluginManifest {
   publisher: string;
   version: string;
   description: string;
-  apiVersion: 1;
+  apiVersion: 2;
   endpoint: string;
   scopes: Scope[];
   events: EventType[];
@@ -342,7 +342,7 @@ export function validateManifest(input: unknown): ValidationResult<PluginManifes
   if (!display(m.publisher, 1, 100)) return fail("publisher", "invalid");
   if (m.version.length > 40 || !VERSION_PATTERN.test(m.version)) return fail("version", "invalid");
   if (!display(m.description, 0, 1000)) return fail("description", "too_long");
-  if (m.apiVersion !== 1) return fail("apiVersion", "unsupported");
+  if (m.apiVersion !== 2) return fail("apiVersion", "unsupported");
   if (m.scopes.length === 0 || !subset(m.scopes, SCOPES)) return fail("scopes", "unknown_or_duplicate");
   if (!subset(m.events, EVENT_TYPES)) return fail("events", "unknown_or_duplicate");
 
@@ -361,7 +361,7 @@ export function validateManifest(input: unknown): ValidationResult<PluginManifes
     if (!display(l.label, 1, 60)) return fail(field + ".label", "invalid");
     // Placeholders only in the path and query: the template's own origin must be the endpoint's.
     const link = origin(l.url);
-    const filled = link?.rest.replaceAll("{org}", "org").replaceAll("{project}", "project").replaceAll("{issue}", "issue");
+    const filled = link?.rest.replaceAll("{workspace}", "workspace").replaceAll("{project}", "project").replaceAll("{issue}", "issue");
     if (!link || filled === undefined || /[{}]/.test(filled) || !validRest(filled) || bytes(`https://${link.authority}${filled}`) > 2000) {
       return fail(field + ".url", "https_url_required");
     }

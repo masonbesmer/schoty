@@ -5,7 +5,7 @@ import SwiftUI
 /// Agent runs on the issue, newest first, with their state, current stage and pull request.
 /// Queueing runs is on the web.
 struct AgentRunsSection: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let issue: Issue
     @State private var runs: [AgentRun] = []
     @State private var error: String?
@@ -77,7 +77,7 @@ private struct PullRequestLink: View {
 
 /// A run's stages, approvals and recent events; contributors can cancel it.
 struct AgentRunDetailView: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let runID: String
     @State private var run: AgentRun?
     @State private var events: [Components.Schemas.AgentRunEvent] = []

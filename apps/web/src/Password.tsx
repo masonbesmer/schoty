@@ -9,7 +9,7 @@ export function Password({ user }: { user: Me }) {
   const [has, setHas] = useState(user.hasPassword !== false);
   const [done, setDone] = useState("");
   const [needSSO, setNeedSSO] = useState(false);
-  const sso = "/api/v1/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: "/account" }).toString();
+  const sso = "/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: "/account" }).toString();
   return <section className="panel" aria-labelledby="password-title">
     <h2 id="password-title">Password</h2>
     {!has && <p>You signed in with single sign-on and have no password yet. Set one to also sign in with your email.</p>}

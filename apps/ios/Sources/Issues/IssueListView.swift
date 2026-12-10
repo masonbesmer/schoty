@@ -56,7 +56,7 @@ struct ChecklistProgress: View {
 }
 
 struct IssueListView: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let project: ProductProject
     @Binding var selection: String?
     @State private var order = IssueOrder.created

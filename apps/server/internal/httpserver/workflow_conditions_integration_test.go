@@ -63,28 +63,28 @@ func TestWorkflowGitConditions(t *testing.T) {
 	defer gh.Close()
 	fake.web = gh.URL
 	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: gh.Client()}
-	_, owner, org, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	writer, writerID := registerOrgMember(t, owner, org, "writer@example.test", "member")
-	putTeamFixture(t, owner, org, team, writerID, "member")
+	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
+	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
+	putTeamFixture(t, owner, workspace, team, writerID, "member")
 
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("review", "active"), workflowStatus("done", "done")}
-	flow := draftWorkflow(t, owner, org, workflowBody("backlog", statuses, []fieldObject{
+	flow := draftWorkflow(t, owner, workspace, workflowBody("backlog", statuses, []fieldObject{
 		{"id": gitShipTransition, "name": "Ship", "from": "backlog", "to": "done", "validator": fieldObject{"kind": "git-pull-request", "prState": "merged"}},
 		{"id": gitVerifyTransition, "name": "Verify", "from": "backlog", "to": "review", "validator": fieldObject{"kind": "git-ci-passing"}},
 		{"id": gitReviewTransition, "name": "Review", "from": "backlog", "to": "review", "condition": fieldObject{"kind": "git-pull-request", "prState": "open"}},
 	}))
 	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
 	bindWorkflow(t, owner, eng, flow, 1)
-	_, eng1 := createGraphIssue(t, owner, org, eng, "Merge-me", nil)
-	_, eng2 := createGraphIssue(t, owner, org, eng, "Check-me", nil)
-	_, eng3 := createGraphIssue(t, owner, org, eng, "Closed-one", nil)
-	_, eng4 := createGraphIssue(t, owner, org, eng, "Unmapped-one", nil)
+	_, eng1 := createGraphIssue(t, owner, workspace, eng, "Merge-me", nil)
+	_, eng2 := createGraphIssue(t, owner, workspace, eng, "Check-me", nil)
+	_, eng3 := createGraphIssue(t, owner, workspace, eng, "Closed-one", nil)
+	_, eng4 := createGraphIssue(t, owner, workspace, eng, "Unmapped-one", nil)
 
-	created, _ := issueRequest(t, owner, 201, "POST", org+"/git/connections", fieldObject{"name": "GitHub", "kind": "pat", "token": fakeToken, "baseUrl": gh.URL}, "", "")
+	created, _ := issueRequest(t, owner, 201, "POST", workspace+"/git/connections", fieldObject{"name": "GitHub", "kind": "pat", "token": fakeToken, "baseUrl": gh.URL}, "", "")
 	secret, hook := created["webhookSecret"].(string), created["connection"].(map[string]any)["webhookPath"].(string)
-	repo, _ := issueRequest(t, owner, 201, "POST", org+"/git/repositories", fieldObject{"connectionId": created["connection"].(map[string]any)["id"], "fullName": "acme/widgets"}, "", "")
+	repo, _ := issueRequest(t, owner, 201, "POST", workspace+"/git/repositories", fieldObject{"connectionId": created["connection"].(map[string]any)["id"], "fullName": "acme/widgets"}, "", "")
 	issueRequest(t, owner, 204, "PUT", eng+"/repositories/"+repo["id"].(string), nil, "", "")
 	now := time.Now().UTC().Truncate(time.Second)
 	delivery := 0
@@ -147,37 +147,37 @@ func TestWorkflowGitConditions(t *testing.T) {
 func TestWorkflowApprovals(t *testing.T) {
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
-	d, owner, org, orgB, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 300 * time.Millisecond})
+	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 300 * time.Millisecond})
 	svc := tenancy.New(d.App)
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	alice, aliceID := registerOrgMember(t, owner, org, "alice@example.test", "member")
-	bob, bobID := registerOrgMember(t, owner, org, "bob@example.test", "member")
-	carol, carolID := registerOrgMember(t, owner, org, "carol@example.test", "member")
-	dave, daveID := registerOrgMember(t, owner, org, "dave@example.test", "member")
-	viewer, viewerID := registerOrgMember(t, owner, org, "viewer@example.test", "member")
-	guest, guestID := registerOrgMember(t, owner, org, "guest@example.test", "guest")
-	nobody, _ := registerOrgMember(t, owner, org, "nobody@example.test", "member")
-	outsider, _ := registerOrgMember(t, owner, orgB, "outsider@example.test", "member")
-	putTeamFixture(t, owner, org, team, aliceID, "member")
-	putTeamFixture(t, owner, org, team, bobID, "member")
+	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	alice, aliceID := registerWorkspaceMember(t, owner, workspace, "alice@example.test", "member")
+	bob, bobID := registerWorkspaceMember(t, owner, workspace, "bob@example.test", "member")
+	carol, carolID := registerWorkspaceMember(t, owner, workspace, "carol@example.test", "member")
+	dave, daveID := registerWorkspaceMember(t, owner, workspace, "dave@example.test", "member")
+	viewer, viewerID := registerWorkspaceMember(t, owner, workspace, "viewer@example.test", "member")
+	guest, guestID := registerWorkspaceMember(t, owner, workspace, "guest@example.test", "guest")
+	nobody, _ := registerWorkspaceMember(t, owner, workspace, "nobody@example.test", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, workspaceB, "outsider@example.test", "member")
+	putTeamFixture(t, owner, workspace, team, aliceID, "member")
+	putTeamFixture(t, owner, workspace, team, bobID, "member")
 	carolGrant := grantFixture(t, owner, eng, "userId", carolID, "manager")
 	daveGrant := grantFixture(t, owner, eng, "userId", daveID, "contributor")
 	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
 	grantFixture(t, owner, eng, "userId", guestID, "guest-commenter")
-	botID, bot := agentToken(t, owner, org, "Bot", []string{"mcp", "issues:read", "issues:write"}, eng)
+	botID, bot := agentToken(t, owner, workspace, "Bot", []string{"mcp", "issues:read", "issues:write"}, eng)
 
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("active", "active"), workflowStatus("done", "done")}
-	issueRequest(t, owner, 422, "POST", org+"/workflows", workflowBody("backlog", statuses, []fieldObject{
+	issueRequest(t, owner, 422, "POST", workspace+"/workflows", workflowBody("backlog", statuses, []fieldObject{
 		{"id": approveStart, "name": "Start", "from": "backlog", "to": "active", "validator": fieldObject{"kind": "approvals", "count": 11}}}), "", "bad")
-	flow := draftWorkflow(t, owner, org, workflowBody("backlog", statuses, []fieldObject{
+	flow := draftWorkflow(t, owner, workspace, workflowBody("backlog", statuses, []fieldObject{
 		{"id": approveStart, "name": "Start", "from": "backlog", "to": "active", "validator": fieldObject{"kind": "approvals", "count": 2}},
 		{"id": approveFinish, "name": "Finish", "from": "active", "to": "done", "condition": fieldObject{"kind": "approvals", "count": 1, "role": "manager"}},
 	}))
 	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
 	bindWorkflow(t, owner, eng, flow, 1)
-	i1, i1Path := createGraphIssue(t, owner, org, eng, "Approve-me", fieldObject{"assigneeIds": []string{bobID, daveID}})
-	orgRequest(t, owner, 204, "DELETE", eng+"/grants/"+daveGrant, nil, orgPrecondition(orgVersion(t, owner, eng)))
+	i1, i1Path := createGraphIssue(t, owner, workspace, eng, "Approve-me", fieldObject{"assigneeIds": []string{bobID, daveID}})
+	workspaceRequest(t, owner, 204, "DELETE", eng+"/grants/"+daveGrant, nil, workspacePrecondition(workspaceVersion(t, owner, eng)))
 	approvals := i1Path + "/approvals"
 	approvers := func(c *client, path string) []string {
 		t.Helper()
@@ -209,7 +209,7 @@ func TestWorkflowApprovals(t *testing.T) {
 		}
 	}
 	// Below the HTTP layer the service refuses service identities too.
-	if _, _, err := svc.SetIssueApproval(t.Context(), uuid.MustParse(botID), uuid.MustParse(leafID(org)), uuid.MustParse(i1["id"].(string)),
+	if _, _, err := svc.SetIssueApproval(t.Context(), uuid.MustParse(botID), uuid.MustParse(leafID(workspace)), uuid.MustParse(i1["id"].(string)),
 		tenancy.AuditMeta{}, &tag, true); !errors.Is(err, tenancy.ErrForbidden) {
 		t.Fatalf("service identity approval: %v", err)
 	}
@@ -217,14 +217,14 @@ func TestWorkflowApprovals(t *testing.T) {
 	issueRequest(t, nobody, 404, "GET", approvals, nil, "", "")
 	issueRequest(t, dave, 404, "POST", approvals, nil, tag, "")
 	issueRequest(t, outsider, 404, "POST", approvals, nil, tag, "")
-	issueRequest(t, owner, 404, "POST", strings.Replace(approvals, org, orgB, 1), nil, tag, "")
-	issueRequest(t, owner, 404, "GET", strings.Replace(approvals, org, orgB, 1), nil, "", "")
+	issueRequest(t, owner, 404, "POST", strings.Replace(approvals, workspace, workspaceB, 1), nil, tag, "")
+	issueRequest(t, owner, 404, "GET", strings.Replace(approvals, workspace, workspaceB, 1), nil, "", "")
 	if got := approvers(viewer, i1Path); len(got) != 0 {
 		t.Fatalf("approvals: %v", got)
 	}
 
 	// Events go to readers only; assignees who can read are notified, others not.
-	readerStream, daveStream := openStream(t, viewer, org), openStream(t, dave, org)
+	readerStream, daveStream := openStream(t, viewer, workspace), openStream(t, dave, workspace)
 	approve(bob, i1Path)
 	approve(alice, i1Path)
 	approve(alice, i1Path)
@@ -236,7 +236,7 @@ func TestWorkflowApprovals(t *testing.T) {
 			break
 		}
 	}
-	marker := createTeamFixture(t, owner, org, "marker", "Marker")
+	marker := createTeamFixture(t, owner, workspace, "marker", "Marker")
 	daveStream.event(marker)
 	if daveStream.leaked(i1["id"].(string)) {
 		t.Fatal("approval event reached a user who cannot read the issue")
@@ -274,19 +274,19 @@ func TestWorkflowApprovals(t *testing.T) {
 	if listed, _ := issueRequest(t, bob, 200, "GET", i1Path+"/transitions", nil, "", ""); len(listed["items"].([]any)) != 1 {
 		t.Fatalf("manager approval: %v", listed)
 	}
-	orgRequest(t, owner, 204, "DELETE", eng+"/grants/"+carolGrant, nil, orgPrecondition(orgVersion(t, owner, eng)))
+	workspaceRequest(t, owner, 204, "DELETE", eng+"/grants/"+carolGrant, nil, workspacePrecondition(workspaceVersion(t, owner, eng)))
 	carolGrant = grantFixture(t, owner, eng, "userId", carolID, "contributor")
 	transitionFails(t, bob, i1Path, approveFinish, "transition_unavailable", []string{"approvals"})
 	approve(owner, i1Path)
 	transitionTo(t, bob, i1Path, approveFinish, "done")
 
 	// Bulk edit: cannot bypass, and its status change clears approvals.
-	i2, i2Path := createGraphIssue(t, owner, org, eng, "Bulk-approved", nil)
-	i3, i3Path := createGraphIssue(t, owner, org, eng, "Bulk-unapproved", nil)
+	i2, i2Path := createGraphIssue(t, owner, workspace, eng, "Bulk-approved", nil)
+	i3, i3Path := createGraphIssue(t, owner, workspace, eng, "Bulk-unapproved", nil)
 	approve(alice, i2Path)
 	approve(carol, i2Path)
 	approve(alice, i3Path)
-	body, _ := issueRequest(t, owner, 200, "POST", org+"/issues/bulk", fieldObject{"items": []fieldObject{{"id": i2["id"], "version": 1}, {"id": i3["id"], "version": 1}},
+	body, _ := issueRequest(t, owner, 200, "POST", workspace+"/issues/bulk", fieldObject{"items": []fieldObject{{"id": i2["id"], "version": 1}, {"id": i3["id"], "version": 1}},
 		"changes": fieldObject{"status": "active"}}, "", "bulk")
 	results := bulkResults(t, body)
 	if results[i2["id"].(string)]["outcome"] != "updated" || results[i3["id"].(string)]["problem"].(map[string]any)["code"] != "transition_validation_failed" {
@@ -300,8 +300,8 @@ func TestWorkflowApprovals(t *testing.T) {
 	}
 
 	// Board move cannot bypass.
-	view, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Board", "scope": "organization", "query": fieldObject{}}, "", "board")
-	board := org + "/views/" + view["id"].(string)
+	view, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Board", "scope": "workspace", "query": fieldObject{}}, "", "board")
+	board := workspace + "/views/" + view["id"].(string)
 	columns, _ := issueRequest(t, owner, 200, "PUT", board+"/columns", fieldObject{"columns": []fieldObject{
 		boardColumn(nil, "Backlog", boardMapping(eng, "backlog", true)), boardColumn(nil, "Active", boardMapping(eng, "active", true)),
 	}}, `"1"`, "")
@@ -321,8 +321,8 @@ func TestWorkflowApprovals(t *testing.T) {
 	}
 
 	// Moving to another project resets approvals (the status id means another workflow there).
-	ops := createProjectFixture(t, owner, org, team, "ops", "OPS", "Operations")
-	_, i5Path := createGraphIssue(t, owner, org, eng, "Moved-approved", nil)
+	ops := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Operations")
+	_, i5Path := createGraphIssue(t, owner, workspace, eng, "Moved-approved", nil)
 	approve(alice, i5Path)
 	issueRequest(t, owner, 200, "POST", i5Path+"/move", fieldObject{"projectId": leafID(ops)}, issueTag(t, owner, i5Path), "move-i5")
 	if got := approvers(owner, i5Path); len(got) != 0 {
@@ -331,7 +331,7 @@ func TestWorkflowApprovals(t *testing.T) {
 
 	// A person demoted to viewer can still withdraw their approval.
 	approve(carol, i2Path)
-	orgRequest(t, owner, 204, "DELETE", eng+"/grants/"+carolGrant, nil, orgPrecondition(orgVersion(t, owner, eng)))
+	workspaceRequest(t, owner, 204, "DELETE", eng+"/grants/"+carolGrant, nil, workspacePrecondition(workspaceVersion(t, owner, eng)))
 	grantFixture(t, owner, eng, "userId", carolID, "viewer")
 	issueRequest(t, carol, 403, "POST", i2Path+"/approvals", nil, issueTag(t, carol, i2Path), "")
 	issueRequest(t, carol, 200, "DELETE", i2Path+"/approvals/mine", nil, issueTag(t, carol, i2Path), "")
@@ -346,7 +346,7 @@ func TestWorkflowApprovals(t *testing.T) {
 		{"id": "start", "type": "action", "action": map[string]any{"type": "issue.transition", "toStatus": "active"}},
 	}, [3]string{"trigger", "urgent", ""}, [3]string{"urgent", "start", "true"}))
 	publish(t, owner, rules+"/"+r["id"].(string), r["version"])
-	_, i4Path := createGraphIssue(t, owner, org, eng, "Automated-approved", nil)
+	_, i4Path := createGraphIssue(t, owner, workspace, eng, "Automated-approved", nil)
 	approve(alice, i4Path)
 	approve(bob, i4Path)
 	issueRequest(t, owner, 200, "PATCH", i3Path, fieldObject{"priority": "urgent"}, issueTag(t, owner, i3Path), "")
@@ -367,21 +367,21 @@ func TestWorkflowApprovals(t *testing.T) {
 // identity transitions: the requester of its unfinished agent runs, the creator of its
 // live tokens, and the owner of an automation rule that runs as it.
 func TestWorkflowApprovalsBehindServiceIdentity(t *testing.T) {
-	d, owner, org, _, _ := bootServer(t, httpserver.Deps{})
+	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	svc := tenancy.New(d.App)
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	carol, carolID := registerOrgMember(t, owner, org, "carol@example.test", "member")
-	dave, daveID := registerOrgMember(t, owner, org, "dave@example.test", "member")
+	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	carol, carolID := registerWorkspaceMember(t, owner, workspace, "carol@example.test", "member")
+	dave, daveID := registerWorkspaceMember(t, owner, workspace, "dave@example.test", "member")
 	grantFixture(t, owner, eng, "userId", carolID, "contributor")
 	grantFixture(t, owner, eng, "userId", daveID, "contributor")
-	botID, bot := agentToken(t, owner, org, "Bot", []string{"agent", "issues:read", "issues:write"}, eng)
-	profile, _ := issueRequest(t, owner, 201, "POST", org+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Bot",
+	botID, bot := agentToken(t, owner, workspace, "Bot", []string{"agent", "issues:read", "issues:write"}, eng)
+	profile, _ := issueRequest(t, owner, 201, "POST", workspace+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Bot",
 		"avatarColor": "#336699", "capabilities": []string{"planning"}}, "", "")
 	pipeline := publishedPipeline(t, owner, eng, "Plan", pipelineDef(stage("plan", "planning", nil, false, nil, nil)))
 
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("active", "active")}
-	flow := draftWorkflow(t, owner, org, workflowBody("backlog", statuses, []fieldObject{
+	flow := draftWorkflow(t, owner, workspace, workflowBody("backlog", statuses, []fieldObject{
 		{"id": approveStart, "name": "Start", "from": "backlog", "to": "active", "condition": fieldObject{"kind": "approvals", "count": 1}}}))
 	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
 	bindWorkflow(t, owner, eng, flow, 1)
@@ -391,12 +391,12 @@ func TestWorkflowApprovalsBehindServiceIdentity(t *testing.T) {
 	}
 
 	// Carol's approval counts for the agent until she queues one of its runs.
-	_, before := createGraphIssue(t, owner, org, eng, "Before-run", nil)
+	_, before := createGraphIssue(t, owner, workspace, eng, "Before-run", nil)
 	approve(carol, before)
 	transitionTo(t, bot, before, approveStart, "active")
-	issue, path := createGraphIssue(t, owner, org, eng, "Agent-run", nil)
+	issue, path := createGraphIssue(t, owner, workspace, eng, "Agent-run", nil)
 	approve(carol, path)
-	issueRequest(t, carol, 201, "POST", org+"/issues/"+issue["id"].(string)+"/agent-runs", fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")
+	issueRequest(t, carol, 201, "POST", workspace+"/issues/"+issue["id"].(string)+"/agent-runs", fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")
 	transitionFails(t, bot, path, approveStart, "transition_unavailable", []string{"approvals"})
 	// The owner created the agent's token: their approval does not count either.
 	approve(owner, path)
@@ -405,7 +405,7 @@ func TestWorkflowApprovalsBehindServiceIdentity(t *testing.T) {
 	transitionTo(t, bot, path, approveStart, "active")
 
 	// An automation rule running as the agent: its owner's approval does not count.
-	lead, leadID := registerOrgMember(t, owner, org, "lead@example.test", "member")
+	lead, leadID := registerWorkspaceMember(t, owner, workspace, "lead@example.test", "member")
 	grantFixture(t, owner, eng, "userId", leadID, "manager")
 	rules := eng + "/automations"
 	def := definition(map[string]any{"type": "issue.updated"}, []map[string]any{
@@ -414,7 +414,7 @@ func TestWorkflowApprovalsBehindServiceIdentity(t *testing.T) {
 	}, [3]string{"trigger", "urgent", ""}, [3]string{"urgent", "start", "true"})
 	r, _ := issueRequest(t, lead, 201, "POST", rules, fieldObject{"name": "Start urgent", "draft": def, "runAs": botID}, "", "")
 	publish(t, lead, rules+"/"+r["id"].(string), r["version"])
-	automated, automatedPath := createGraphIssue(t, owner, org, eng, "Automated", nil)
+	automated, automatedPath := createGraphIssue(t, owner, workspace, eng, "Automated", nil)
 	approve(lead, automatedPath)
 	issueRequest(t, dave, 200, "PATCH", automatedPath, fieldObject{"priority": "urgent"}, issueTag(t, dave, automatedPath), "")
 	drain(t, d, svc)

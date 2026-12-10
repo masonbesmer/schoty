@@ -6,7 +6,7 @@ typealias NotificationLevel = Components.Schemas.NotificationLevel
 /// The caller's notification level per project (ADR 0056). No stored rule means `participating`.
 extension IssueAPI {
     func notificationLevels() async throws -> [String: NotificationLevel] {
-        switch try await session.run({ try await $0.listNotificationRules(path: .init(org: org)) }) {
+        switch try await session.run({ try await $0.listNotificationRules(path: .init(workspace: workspace)) }) {
         case .ok(let r): return Dictionary(try r.body.json.items.map { ($0.projectId, $0.level) }) { a, _ in a }
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -14,7 +14,7 @@ extension IssueAPI {
 
     func setNotificationLevel(_ project: String, _ level: NotificationLevel) async throws {
         switch try await session.run({
-            try await $0.setNotificationRule(path: .init(org: org, project: project), body: .json(.init(level: level)))
+            try await $0.setNotificationRule(path: .init(workspace: workspace, project: project), body: .json(.init(level: level)))
         }) {
         case .ok: return
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -40,7 +40,7 @@ extension NotificationLevel {
     }
 }
 
-/// Settings › Notifications by project, for the open organization.
+/// Settings › Notifications by project, for the open workspace.
 struct NotificationLevelsSection: View {
     let model: AccountScreenModel
 

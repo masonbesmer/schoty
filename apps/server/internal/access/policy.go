@@ -1,25 +1,25 @@
 // Package access decides permissions from current, tenant-scoped facts.
 package access
 
-type OrgRole string
+type WorkspaceRole string
 
 const (
-	Owner  OrgRole = "owner"
-	Admin  OrgRole = "admin"
-	Member OrgRole = "member"
-	Guest  OrgRole = "guest"
+	Owner  WorkspaceRole = "owner"
+	Admin  WorkspaceRole = "admin"
+	Member WorkspaceRole = "member"
+	Guest  WorkspaceRole = "guest"
 )
 
-type Organization struct {
+type Workspace struct {
 	Active bool
-	Role   OrgRole
+	Role   WorkspaceRole
 }
 
-func (o Organization) CanRead() bool {
+func (o Workspace) CanRead() bool {
 	return o.Active && (o.Role == Owner || o.Role == Admin || o.Role == Member || o.Role == Guest)
 }
 
-func (o Organization) CanManage() bool {
+func (o Workspace) CanManage() bool {
 	return o.Active && (o.Role == Owner || o.Role == Admin)
 }
 
@@ -33,19 +33,19 @@ const (
 )
 
 type Project struct {
-	Organization
-	OrganizationVisible bool
-	Archived            bool
-	OwningTeamRole      string
-	UserGrant           ProjectRole
-	TeamGrants          []ProjectRole
+	Workspace
+	WorkspaceVisible bool
+	Archived         bool
+	OwningTeamRole   string
+	UserGrant        ProjectRole
+	TeamGrants       []ProjectRole
 	// GrantsOnly limits a plugin's service identity to its direct project grants: no
-	// organization visibility, owning team or team grants (ADR 0053).
+	// workspace visibility, owning team or team grants (ADR 0053).
 	GrantsOnly bool
 }
 
 func (p Project) EffectiveRole() ProjectRole {
-	if !p.Organization.CanRead() {
+	if !p.Workspace.CanRead() {
 		return ""
 	}
 	if p.GrantsOnly {
@@ -54,13 +54,13 @@ func (p Project) EffectiveRole() ProjectRole {
 		}
 		return ""
 	}
-	if p.Organization.Role == Guest {
+	if p.Workspace.Role == Guest {
 		if p.UserGrant.GuestAllowed() {
 			return p.UserGrant
 		}
 		return ""
 	}
-	if p.Organization.CanManage() || p.OwningTeamRole == TeamLead {
+	if p.Workspace.CanManage() || p.OwningTeamRole == TeamLead {
 		return Manager
 	}
 
@@ -76,7 +76,7 @@ func (p Project) EffectiveRole() ProjectRole {
 	if p.OwningTeamRole == TeamMember {
 		return Contributor
 	}
-	if p.OrganizationVisible {
+	if p.WorkspaceVisible {
 		return Viewer
 	}
 	return ""
@@ -101,13 +101,13 @@ func (p Project) CanRead() bool { return p.EffectiveRole() != "" }
 
 func (p Project) CanAdminister() bool { return p.EffectiveRole() == Manager }
 
-// CanPublish decides "Public publish" (docs/03) under the organization's publicBoards
+// CanPublish decides "Public publish" (docs/03) under the workspace's publicBoards
 // setting: owners and admins when it is admins or managers, project managers only when it
 // is managers. Archived projects are checked by the caller.
 func (p Project) CanPublish(setting string) bool {
 	switch setting {
 	case "admins":
-		return p.Organization.CanManage()
+		return p.Workspace.CanManage()
 	case "managers":
 		return p.CanAdminister()
 	}
@@ -125,7 +125,7 @@ func (p Project) CanComment() bool {
 }
 
 // CanManageRole controls both the current and proposed role in a membership change.
-func (o Organization) CanManageRole(role OrgRole) bool {
+func (o Workspace) CanManageRole(role WorkspaceRole) bool {
 	return o.CanManage() && (role == Member || role == Guest ||
 		o.Role == Owner && (role == Owner || role == Admin))
 }
@@ -136,24 +136,24 @@ const (
 )
 
 type Team struct {
-	Organization
+	Workspace
 	Role string
 }
 
 func (t Team) CanRead() bool {
-	return t.Organization.CanRead() && t.Organization.Role != Guest
+	return t.Workspace.CanRead() && t.Workspace.Role != Guest
 }
 
 func (t Team) CanReadRoster() bool {
-	return t.CanRead() && (t.Organization.CanManage() || t.Role == TeamLead || t.Role == TeamMember)
+	return t.CanRead() && (t.Workspace.CanManage() || t.Role == TeamLead || t.Role == TeamMember)
 }
 
 func (t Team) CanAdminister() bool {
-	return t.CanRead() && (t.Organization.CanManage() || t.Role == TeamLead)
+	return t.CanRead() && (t.Workspace.CanManage() || t.Role == TeamLead)
 }
 
 func (t Team) CanChangeMember(old, next string) bool {
-	return t.CanAdminister() && (t.Organization.CanManage() || old != TeamLead && next != TeamLead)
+	return t.CanAdminister() && (t.Workspace.CanManage() || old != TeamLead && next != TeamLead)
 }
 
 func (r ProjectRole) Valid() bool { return projectRank(r) > 0 }

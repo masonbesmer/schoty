@@ -12,12 +12,12 @@ import (
 	"schoty/internal/tenancy"
 )
 
-// DefaultImportMaxBytes bounds an uploaded organization archive (SCHOTY_IMPORT_MAX_BYTES).
+// DefaultImportMaxBytes bounds an uploaded workspace archive (SCHOTY_IMPORT_MAX_BYTES).
 const DefaultImportMaxBytes = 2 << 30
 
-func (h *handlers) ImportOrganization(ctx context.Context, req api.ImportOrganizationRequestObject) (api.ImportOrganizationResponseObject, error) {
-	fail := func(code int, p api.Problem) (api.ImportOrganizationResponseObject, error) {
-		return api.ImportOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: p}, nil
+func (h *handlers) ImportWorkspace(ctx context.Context, req api.ImportWorkspaceRequestObject) (api.ImportWorkspaceResponseObject, error) {
+	fail := func(code int, p api.Problem) (api.ImportWorkspaceResponseObject, error) {
+		return api.ImportWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: p}, nil
 	}
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {
@@ -31,7 +31,7 @@ func (h *handlers) ImportOrganization(ctx context.Context, req api.ImportOrganiz
 	if ok, err := h.tenancy.IsInstanceAdmin(ctx, p.UserID); err != nil {
 		return nil, err
 	} else if !ok {
-		return fail(403, h.prob(ctx, 403, "forbidden", "Only instance administrators can import organizations."))
+		return fail(403, h.prob(ctx, 403, "forbidden", "Only instance administrators can import workspaces."))
 	}
 	limit := h.ImportMaxBytes
 	if limit <= 0 {
@@ -51,9 +51,9 @@ func (h *handlers) ImportOrganization(ctx context.Context, req api.ImportOrganiz
 	}
 	archive, err := zip.NewReader(tmp, n)
 	if err != nil {
-		return fail(422, h.prob(ctx, 422, "invalid_archive", "The upload is not a Schoty organization archive."))
+		return fail(422, h.prob(ctx, 422, "invalid_archive", "The upload is not a Schoty workspace archive."))
 	}
-	result, err := h.tenancy.ImportOrganization(ctx, p.UserID, tenancyMeta(ctx), archive, req.Params.Slug, req.Params.Name, limit)
+	result, err := h.tenancy.ImportWorkspace(ctx, p.UserID, tenancyMeta(ctx), archive, req.Params.Slug, req.Params.Name, limit)
 	switch {
 	case errors.Is(err, tenancy.ErrImportArchive):
 		pb := h.prob(ctx, 422, "invalid_archive", "The archive cannot be imported.")
@@ -68,7 +68,7 @@ func (h *handlers) ImportOrganization(ctx context.Context, req api.ImportOrganiz
 		}
 		return nil, err
 	}
-	out := api.OrganizationImport{Organization: organizationValue(result.Organization, p), Rows: result.Rows, MatchedMembers: result.MatchedMembers,
+	out := api.WorkspaceImport{Workspace: workspaceValue(result.Workspace, p), Rows: result.Rows, MatchedMembers: result.MatchedMembers,
 		CreatedAccounts: []struct {
 			DisplayName string `json:"displayName"`
 			Email       string `json:"email"`
@@ -79,7 +79,7 @@ func (h *handlers) ImportOrganization(ctx context.Context, req api.ImportOrganiz
 			Email       string `json:"email"`
 		}{a.DisplayName, a.Email})
 	}
-	return api.ImportOrganization201JSONResponse(out), nil
+	return api.ImportWorkspace201JSONResponse(out), nil
 }
 
 func (h *handlers) ExportIssueMarkdown(ctx context.Context, req api.ExportIssueMarkdownRequestObject) (api.ExportIssueMarkdownResponseObject, error) {
@@ -87,7 +87,7 @@ func (h *handlers) ExportIssueMarkdown(ctx context.Context, req api.ExportIssueM
 	if problem != nil {
 		return api.ExportIssueMarkdowndefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	key, text, err := h.tenancy.IssueMarkdown(ctx, p.UserID, req.Org, req.Issue)
+	key, text, err := h.tenancy.IssueMarkdown(ctx, p.UserID, req.Workspace, req.Issue)
 	if code, pb := h.fieldProblem(ctx, err); code != 0 {
 		return api.ExportIssueMarkdowndefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
 	} else if err != nil {

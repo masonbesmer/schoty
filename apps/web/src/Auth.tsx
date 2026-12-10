@@ -85,7 +85,7 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
           onClick={() => void action.run(async () => { await passkeyLogin(); finish(next); })}>Use a passkey</button>}
         {instance.oidcProvider && <button className="secondary" disabled={action.busy} onClick={() => {
           sessionStorage.setItem(ssoNext, next);
-          location.assign("/api/v1/auth/oidc/start?" + new URLSearchParams({ mode: "login", next }).toString());
+          location.assign("/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "login", next }).toString());
         }}>Continue with {instance.oidcProvider}</button>}
       </div>}
       <nav className="auth-links"><a href="/invite">Accept an invitation</a><a href="/reset">Reset password</a></nav>
@@ -98,7 +98,7 @@ export function Setup({ instance }: { instance: Instance }) {
   return <AuthFrame title="Set up Schoty">
     <p>Create the first administrator.</p>
     {instance.oidcProvider && <p><button className="secondary" onClick={() => {
-      location.assign("/api/v1/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: "/" }).toString());
+      location.assign("/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: "/" }).toString());
     }}>Set up with {instance.oidcProvider}</button> <span className="muted">Only members of the configured admin group can set up Schoty this way.</span></p>}
     <p className="instruction">Generate the setup token with <code>schoty admin setup-token</code>.</p>
     <Alert>{action.error}</Alert>
@@ -122,7 +122,7 @@ export function Invite({ user }: { user?: Me | undefined }) {
   const action = useAction();
   const [scoped, setScoped] = useState(Boolean(user));
   return <AuthFrame title="Accept an invitation">
-    <p>Enter the token from your administrator. For an organization invitation, also enter its organization ID.</p>
+    <p>Enter the token from your administrator. For a workspace invitation, also enter its workspace ID.</p>
     {user && <p>Accepting as {user.email}. <button className="quiet" disabled={action.busy} onClick={() => void action.run(async () => {
       check(await api.POST("/auth/logout"));
       location.reload();
@@ -132,10 +132,10 @@ export function Invite({ user }: { user?: Me | undefined }) {
       const token = val(fields, "token").trim();
       const credentials = user ? {} : { displayName: val(fields, "name"), password: val(fields, "password") };
       if (scoped) {
-        const joined = data(await api.POST("/orgs/{org}/invites/redeem", {
-          params: { path: { org: val(fields, "org").trim() } }, body: { token, ...credentials },
+        const joined = data(await api.POST("/workspaces/{workspace}/invites/redeem", {
+          params: { path: { workspace: val(fields, "workspace").trim() } }, body: { token, ...credentials },
         }));
-        finish("/?org=" + encodeURIComponent(joined.organizationId));
+        finish("/?workspace=" + encodeURIComponent(joined.workspaceId));
       } else {
         check(await api.POST("/invites/redeem", {
           body: { token, displayName: val(fields, "name"), password: val(fields, "password") },
@@ -143,8 +143,8 @@ export function Invite({ user }: { user?: Me | undefined }) {
         finish("/");
       }
     })}>
-      {!user && <label className="check"><input type="checkbox" checked={scoped} onChange={(event) => { setScoped(event.target.checked); }} /> Organization invitation</label>}
-      {scoped && <Field name="org" label="Organization ID" autoComplete="off"
+      {!user && <label className="check"><input type="checkbox" checked={scoped} onChange={(event) => { setScoped(event.target.checked); }} /> Workspace invitation</label>}
+      {scoped && <Field name="workspace" label="Workspace ID" autoComplete="off"
         pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" />}
       <Field name="token" label="Invitation token" type="password" autoComplete="off" />
       {!user && <>

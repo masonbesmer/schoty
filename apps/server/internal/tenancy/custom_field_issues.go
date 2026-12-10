@@ -18,21 +18,21 @@ type IssueFieldFilter struct {
 	Value    *string
 }
 
-func prepareIssueFieldFilter(ctx context.Context, q *tenantTx, org uuid.UUID, project *uuid.UUID, filter IssueFieldFilter, params *sqlcdb.ListIssuesParams) error {
+func prepareIssueFieldFilter(ctx context.Context, q *tenantTx, workspace uuid.UUID, project *uuid.UUID, filter IssueFieldFilter, params *sqlcdb.ListIssuesParams) error {
 	if filter.Field == nil && filter.Operator == nil && filter.Value == nil {
 		return nil
 	}
 	if project == nil || filter.Field == nil || filter.Operator == nil || filter.Value == nil {
 		return customfield.ErrFilter
 	}
-	bound, err := q.HasIssueFieldFilterBinding(ctx, sqlcdb.HasIssueFieldFilterBindingParams{OrgID: org, ProjectID: *project, FieldID: *filter.Field})
+	bound, err := q.HasIssueFieldFilterBinding(ctx, sqlcdb.HasIssueFieldFilterBindingParams{WorkspaceID: workspace, ProjectID: *project, FieldID: *filter.Field})
 	if err != nil {
 		return err
 	}
 	if !bound {
 		return ErrNotFound
 	}
-	row, err := q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{OrgID: org, ID: *filter.Field})
+	row, err := q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{WorkspaceID: workspace, ID: *filter.Field})
 	if err != nil {
 		return missingIssue(err)
 	}
@@ -75,21 +75,21 @@ func (m issueMutation) storeFieldValue(ctx context.Context, issue, field uuid.UU
 		return err
 	}
 	if err := m.q.SetIssueFieldValue(ctx, sqlcdb.SetIssueFieldValueParams{
-		OrgID: m.org, IssueID: issue, FieldID: field, Kind: string(kind), Value: raw,
+		WorkspaceID: m.workspace, IssueID: issue, FieldID: field, Kind: string(kind), Value: raw,
 	}); err != nil {
 		return err
 	}
-	if err := m.q.ClearIssueFieldRefs(ctx, sqlcdb.ClearIssueFieldRefsParams{OrgID: m.org, IssueID: issue, FieldID: field}); err != nil {
+	if err := m.q.ClearIssueFieldRefs(ctx, sqlcdb.ClearIssueFieldRefsParams{WorkspaceID: m.workspace, IssueID: issue, FieldID: field}); err != nil {
 		return err
 	}
 	switch {
 	case customfield.IsSelection(kind):
 		return m.q.AddIssueFieldOptionRefs(ctx, sqlcdb.AddIssueFieldOptionRefsParams{
-			OrgID: m.org, IssueID: issue, FieldID: field, OptionIds: *value.Ids,
+			WorkspaceID: m.workspace, IssueID: issue, FieldID: field, OptionIds: *value.Ids,
 		})
 	case customfield.IsUser(kind):
 		return m.q.AddIssueFieldUserRefs(ctx, sqlcdb.AddIssueFieldUserRefsParams{
-			OrgID: m.org, IssueID: issue, FieldID: field, UserIds: *value.Ids,
+			WorkspaceID: m.workspace, IssueID: issue, FieldID: field, UserIds: *value.Ids,
 		})
 	default:
 		return nil
@@ -102,7 +102,7 @@ type issueFieldRule struct {
 }
 
 func (m issueMutation) fieldRules(ctx context.Context, project uuid.UUID, typeKey string) (map[uuid.UUID]issueFieldRule, error) {
-	bindings, err := m.q.ListTypeFieldBindings(ctx, sqlcdb.ListTypeFieldBindingsParams{OrgID: m.org, ProjectID: project, TypeKey: &typeKey})
+	bindings, err := m.q.ListTypeFieldBindings(ctx, sqlcdb.ListTypeFieldBindingsParams{WorkspaceID: m.workspace, ProjectID: project, TypeKey: &typeKey})
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +128,7 @@ func (m issueMutation) applyCustomFields(ctx context.Context, row sqlcdb.Issue, 
 		return err
 	}
 	prior := map[uuid.UUID]*api.FieldValue{}
-	rows, err := m.q.ListIssueFieldValues(ctx, sqlcdb.ListIssueFieldValuesParams{OrgID: m.org, IssueIds: []uuid.UUID{row.ID}})
+	rows, err := m.q.ListIssueFieldValues(ctx, sqlcdb.ListIssueFieldValuesParams{WorkspaceID: m.workspace, IssueIds: []uuid.UUID{row.ID}})
 	if err != nil {
 		return err
 	}
@@ -211,7 +211,7 @@ func (m issueMutation) applyCustomFields(ctx context.Context, row sqlcdb.Issue, 
 	}
 	for id := range changed {
 		if final[id] == nil {
-			if err := m.q.ClearIssueFieldValue(ctx, sqlcdb.ClearIssueFieldValueParams{OrgID: m.org, IssueID: row.ID, FieldID: id}); err != nil {
+			if err := m.q.ClearIssueFieldValue(ctx, sqlcdb.ClearIssueFieldValueParams{WorkspaceID: m.workspace, IssueID: row.ID, FieldID: id}); err != nil {
 				return err
 			}
 		}

@@ -108,10 +108,10 @@ func TestViewBackgroundImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = storage.Close() })
-	d, owner, org, otherOrg, _ := bootServer(t, httpserver.Deps{Attachments: storage, PublicBoards: true})
-	member, _ := registerOrgMember(t, owner, org, "member@example.test", "member")
-	created, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Roadmap", "scope": "organization", "query": fieldObject{}}, "", "roadmap")
-	view := org + "/views/" + created["id"].(string)
+	d, owner, workspace, otherWorkspace, _ := bootServer(t, httpserver.Deps{Attachments: storage, PublicBoards: true})
+	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
+	created, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Roadmap", "scope": "workspace", "query": fieldObject{}}, "", "roadmap")
+	view := workspace + "/views/" + created["id"].(string)
 	state := func(id string) string {
 		var s string
 		if err := d.Owner.QueryRow(t.Context(), `SELECT state FROM issue_attachments WHERE id = $1`, id).Scan(&s); err != nil {
@@ -119,7 +119,7 @@ func TestViewBackgroundImages(t *testing.T) {
 		}
 		return s
 	}
-	object := func(id string) string { return filepath.Join(files, leafID(org), id+".blob") }
+	object := func(id string) string { return filepath.Join(files, leafID(workspace), id+".blob") }
 
 	// Version preconditions, then an editor uploads a PNG.
 	pngBytes := encodedImage(t, "png", 4096, 4096)
@@ -136,16 +136,16 @@ func TestViewBackgroundImages(t *testing.T) {
 		t.Fatalf("view.updated event %d, audit %d: %v", events, audits, err)
 	}
 
-	// A reader of the view gets the bytes; other organizations and unreadable views 404.
+	// A reader of the view gets the bytes; other workspaces and unreadable views 404.
 	header, got := downloadFixture(t, member, view+"/background-image", 200)
 	sum := sha256.Sum256(pngBytes)
 	if !bytes.Equal(got, pngBytes) || header.Get("Content-Type") != "image/png" || header.Get("X-Content-Type-Options") != "nosniff" ||
 		header.Get("Content-Disposition") != "inline" || header.Get("Cache-Control") != "private, no-store" || header.Get("Content-Security-Policy") != "default-src 'none'; sandbox" || header.Get("ETag") != strconv.Quote(hex.EncodeToString(sum[:])) {
 		t.Fatalf("served image: %v", header)
 	}
-	downloadFixture(t, owner, otherOrg+"/views/"+created["id"].(string)+"/background-image", 404)
-	personal, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Mine", "scope": "personal", "query": fieldObject{}}, "", "mine")
-	mine := org + "/views/" + personal["id"].(string)
+	downloadFixture(t, owner, otherWorkspace+"/views/"+created["id"].(string)+"/background-image", 404)
+	personal, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Mine", "scope": "personal", "query": fieldObject{}}, "", "mine")
+	mine := workspace + "/views/" + personal["id"].(string)
 	mineImage := backgroundID(backgroundUpload(t, owner, mine, `"1"`, webpPixel, 200))
 	downloadFixture(t, member, mine+"/background-image", 404)
 	backgroundUpload(t, member, mine, `"2"`, webpPixel, 404)
@@ -153,7 +153,7 @@ func TestViewBackgroundImages(t *testing.T) {
 	backgroundUpload(t, member, view, `"2"`, pngBytes, 403)
 	issueRequest(t, member, 403, "DELETE", view+"/background-image", nil, `"2"`, "")
 	// API tokens cannot use the endpoints.
-	token, _ := issueRequest(t, owner, 201, "POST", org+"/me/api-tokens", fieldObject{"name": "cli", "scopes": []string{"issues:read", "issues:write"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
+	token, _ := issueRequest(t, owner, 201, "POST", workspace+"/me/api-tokens", fieldObject{"name": "cli", "scopes": []string{"issues:read", "issues:write"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
 	bearer := &client{t: t, srv: owner.srv, bearer: token["secret"].(string)}
 	if refused := backgroundUpload(t, bearer, view, `"2"`, pngBytes, 403); refused["code"] != "token_not_allowed" {
 		t.Fatalf("token upload: %v", refused)
@@ -195,7 +195,7 @@ func TestViewBackgroundImages(t *testing.T) {
 
 	// Saving the view keeps the image; it cannot be forged, combined with a preset or created.
 	save := func(display fieldObject, want int, tag string) map[string]any {
-		row, _ := issueRequest(t, owner, want, "PUT", view, fieldObject{"name": "Roadmap 2", "scope": "organization", "query": fieldObject{}, "display": display}, tag, "")
+		row, _ := issueRequest(t, owner, want, "PUT", view, fieldObject{"name": "Roadmap 2", "scope": "workspace", "query": fieldObject{}, "display": display}, tag, "")
 		return row
 	}
 	board := fieldObject{"layout": "board", "grouping": "none", "columns": []string{}}
@@ -218,13 +218,13 @@ func TestViewBackgroundImages(t *testing.T) {
 	if kept := save(with(fieldObject{"backgroundImage": third}), 200, `"5"`); backgroundID(kept) != third {
 		t.Fatalf("save with the id: %v", kept)
 	}
-	issueRequest(t, owner, 422, "POST", org+"/views", fieldObject{"name": "Forged", "scope": "organization", "query": fieldObject{}, "display": with(fieldObject{"backgroundImage": third})}, "", "forged")
+	issueRequest(t, owner, 422, "POST", workspace+"/views", fieldObject{"name": "Forged", "scope": "workspace", "query": fieldObject{}, "display": with(fieldObject{"backgroundImage": third})}, "", "forged")
 	if copied, _ := issueRequest(t, owner, 201, "POST", view+"/duplicate", nil, "", "copy"); backgroundID(copied) != "" {
 		t.Fatalf("duplicate kept the image: %v", copied)
 	}
 	// Uploading to a view with a preset replaces the preset.
-	preset, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Preset", "scope": "organization", "query": fieldObject{}, "display": with(fieldObject{"background": "sky"})}, "", "preset")
-	presetView := org + "/views/" + preset["id"].(string)
+	preset, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Preset", "scope": "workspace", "query": fieldObject{}, "display": with(fieldObject{"background": "sky"})}, "", "preset")
+	presetView := workspace + "/views/" + preset["id"].(string)
 	if swapped := backgroundUpload(t, owner, presetView, `"1"`, webpPixel, 200); swapped["display"].(map[string]any)["background"] != nil || backgroundID(swapped) == "" {
 		t.Fatalf("preset not replaced: %v", swapped)
 	}
@@ -242,18 +242,18 @@ func TestViewBackgroundImages(t *testing.T) {
 	downloadFixture(t, member, presetView+"/background-image", 404)
 
 	// Public boards show no image.
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	project := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	issue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(project), "title": "Public"}, "", "public")
-	orgRequest(t, owner, 200, "PATCH", org, map[string]string{"name": "Primary", "publicBoards": "admins"}, orgPrecondition(orgVersion(t, owner, org)))
+	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
+	project := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	issue, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(project), "title": "Public"}, "", "public")
+	workspaceRequest(t, owner, 200, "PATCH", workspace, map[string]string{"name": "Primary", "publicBoards": "admins"}, workspacePrecondition(workspaceVersion(t, owner, workspace)))
 	pub, _ := issueRequest(t, owner, 201, "POST", project+"/publications", fieldObject{"name": "Public", "layout": "board", "fields": []string{"status"}, "issueIds": []any{issue["id"]}}, "", "")
-	if code, _, raw, _ := publicGet(t, owner.srv, "/api/v1/public/boards/"+strings.TrimPrefix(pub["url"].(string), origin+"/p/"), "198.51.100.1", ""); code != 200 ||
+	if code, _, raw, _ := publicGet(t, owner.srv, "/api/v2/public/boards/"+strings.TrimPrefix(pub["url"].(string), origin+"/p/"), "198.51.100.1", ""); code != 200 ||
 		strings.Contains(raw, third) || strings.Contains(raw, "background") {
 		t.Fatalf("public board: %d %s", code, raw)
 	}
 
 	// A view image is not an issue attachment: not reachable through issue routes or documents.
-	issuePath := org + "/issues/" + issue["id"].(string)
+	issuePath := workspace + "/issues/" + issue["id"].(string)
 	issueRequest(t, owner, 404, "GET", issuePath+"/attachments/"+third, nil, "", "")
 	downloadFixture(t, owner, issuePath+"/attachments/"+third+"/content?inline=true", 404)
 	issueRequest(t, owner, 404, "DELETE", issuePath+"/attachments/"+third, nil, `"1"`, "")
@@ -264,12 +264,12 @@ func TestViewBackgroundImages(t *testing.T) {
 	}
 
 	// A project view: readers 200, readers who may not edit 403, no project access 404; guests
-	// do not read organization views.
-	reader, readerID := registerOrgMember(t, owner, org, "reader@example.test", "member")
+	// do not read workspace views.
+	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
 	grantFixture(t, owner, project, "userId", readerID, "contributor")
-	guest, _ := registerOrgMember(t, owner, org, "guest@example.test", "guest")
-	projectView, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Project", "scope": "project", "scopeId": leafID(project), "query": fieldObject{}}, "", "project-view")
-	projectPath := org + "/views/" + projectView["id"].(string)
+	guest, _ := registerWorkspaceMember(t, owner, workspace, "guest@example.test", "guest")
+	projectView, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Project", "scope": "project", "scopeId": leafID(project), "query": fieldObject{}}, "", "project-view")
+	projectPath := workspace + "/views/" + projectView["id"].(string)
 	projectImage := backgroundID(backgroundUpload(t, owner, projectPath, `"1"`, webpPixel, 200))
 	downloadFixture(t, reader, projectPath+"/background-image", 200)
 	// Only image types are served, whatever the row says.
@@ -286,18 +286,18 @@ func TestViewBackgroundImages(t *testing.T) {
 	backgroundUpload(t, member, projectPath, `"2"`, webpPixel, 404)
 	downloadFixture(t, guest, view+"/background-image", 404)
 
-	// Organization archive: images of the organization and project views travel, the personal one does not.
-	code, archive := rawRequest(t, owner, "GET", org+"/export?format=archive", "", nil)
+	// Workspace archive: images of the workspace and project views travel, the personal one does not.
+	code, archive := rawRequest(t, owner, "GET", workspace+"/export?format=archive", "", nil)
 	if code != 200 {
 		t.Fatalf("archive export: %d", code)
 	}
-	code, body := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=imported&name=Imported", "application/zip", archive)
+	code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=imported&name=Imported", "application/zip", archive)
 	if code != 201 {
 		t.Fatalf("import: %d %s", code, body)
 	}
 	var result struct {
-		Organization struct{ ID string } `json:"organization"`
-		Rows         map[string]int      `json:"rows"`
+		Workspace struct{ ID string } `json:"workspace"`
+		Rows      map[string]int      `json:"rows"`
 	}
 	mustDecode(t, body, &result)
 	// Archives whose view image row is malformed or whose bytes are not an image are refused.
@@ -330,11 +330,11 @@ func TestViewBackgroundImages(t *testing.T) {
 			return regexp.MustCompile(`"sha256": ?"[0-9a-f]{64}"`).ReplaceAllString(l, `"sha256":"`+hex.EncodeToString(htmlSum[:])+`"`)
 		}, html),
 	} {
-		if code, body := rawRequest(t, owner, "POST", "/api/v1/orgs/import?slug=bad-"+strings.ReplaceAll(name, " ", "-")+"&name=Bad", "application/zip", bad); code != 422 {
+		if code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=bad-"+strings.ReplaceAll(name, " ", "-")+"&name=Bad", "application/zip", bad); code != 422 {
 			t.Errorf("%s: %d %s", name, code, body)
 		}
 	}
-	imported := "/api/v1/orgs/" + result.Organization.ID
+	imported := "/api/v2/workspaces/" + result.Workspace.ID
 	views, _ := issueRequest(t, owner, 200, "GET", imported+"/views", nil, "", "")
 	var copyPath, copyImage string
 	for _, v := range views["items"].([]any) {

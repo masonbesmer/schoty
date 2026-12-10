@@ -13,7 +13,7 @@ import (
 )
 
 // opsCollector reads operational state at scrape time. Labels are fixed job kinds and
-// states only; never organization, user, or issue identifiers.
+// states only; never workspace, user, or issue identifiers.
 type opsCollector struct {
 	pool       *pgxpool.Pool
 	hub        *realtime.Hub
@@ -29,10 +29,10 @@ var (
 	jobsByState       = prometheus.NewDesc("schoty_jobs", "Background jobs by kind and state (completed jobs excluded).", []string{"kind", "state"}, nil)
 	jobsOldestWait    = prometheus.NewDesc("schoty_jobs_oldest_wait_seconds", "Age of the oldest runnable job by kind; outbox dispatch lag is kind schoty_outbox_dispatch.", []string{"kind"}, nil)
 	realtimeClients   = prometheus.NewDesc("schoty_realtime_clients", "Connected event streams on this process.", nil, nil)
-	attachmentBytes   = prometheus.NewDesc("schoty_attachment_bytes", "Attachment bytes counted against organization quotas, all organizations.", nil, nil)
-	quotaBytes        = prometheus.NewDesc("schoty_attachment_quota_bytes", "Attachment quota per organization.", nil, nil)
+	attachmentBytes   = prometheus.NewDesc("schoty_attachment_bytes", "Attachment bytes counted against workspace quotas, all workspaces.", nil, nil)
+	quotaBytes        = prometheus.NewDesc("schoty_attachment_quota_bytes", "Attachment quota per workspace.", nil, nil)
 	pushAuthFailure   = prometheus.NewDesc("schoty_push_provider_auth_failure_timestamp_seconds", "Time of the newest APNs provider authentication failure on this process, labelled with the APNs reason (ADR 0051).", []string{"reason"}, nil)
-	quotaMaxRatio     = prometheus.NewDesc("schoty_attachment_quota_max_used_ratio", "Highest fraction of the quota used by any organization.", nil, nil)
+	quotaMaxRatio     = prometheus.NewDesc("schoty_attachment_quota_max_used_ratio", "Highest fraction of the quota used by any workspace.", nil, nil)
 )
 
 func (opsCollector) Describe(ch chan<- *prometheus.Desc) {
@@ -119,7 +119,7 @@ func (c opsCollector) jobs(ctx context.Context, ch chan<- prometheus.Metric) err
 
 func (c opsCollector) storage(ctx context.Context, ch chan<- prometheus.Metric) error {
 	var total, top int64
-	if err := c.pool.QueryRow(ctx, `SELECT COALESCE(sum(bytes), 0)::bigint, COALESCE(max(bytes), 0)::bigint FROM attachment_usage_by_org()`).
+	if err := c.pool.QueryRow(ctx, `SELECT COALESCE(sum(bytes), 0)::bigint, COALESCE(max(bytes), 0)::bigint FROM attachment_usage_by_workspace()`).
 		Scan(&total, &top); err != nil {
 		return err
 	}

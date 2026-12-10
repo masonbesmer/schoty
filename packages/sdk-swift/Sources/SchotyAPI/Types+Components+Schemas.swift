@@ -10,37 +10,37 @@ public import Foundation
 extension Components {
     /// Types generated from the `#/components/schemas` section of the OpenAPI document.
     public enum Schemas {
-        /// - Remark: Generated from `#/components/schemas/OrgRole`.
-        @frozen public enum OrgRole: String, Codable, Hashable, Sendable, CaseIterable {
+        /// - Remark: Generated from `#/components/schemas/WorkspaceRole`.
+        @frozen public enum WorkspaceRole: String, Codable, Hashable, Sendable, CaseIterable {
             case owner = "owner"
             case admin = "admin"
             case member = "member"
             case guest = "guest"
         }
-        /// - Remark: Generated from `#/components/schemas/OrgMember`.
-        public struct OrgMember: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/OrgMember/userId`.
+        /// - Remark: Generated from `#/components/schemas/WorkspaceMember`.
+        public struct WorkspaceMember: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceMember/userId`.
             public var userId: Swift.String
-            /// - Remark: Generated from `#/components/schemas/OrgMember/email`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceMember/email`.
             public var email: Swift.String
-            /// - Remark: Generated from `#/components/schemas/OrgMember/displayName`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceMember/displayName`.
             public var displayName: Swift.String
-            /// - Remark: Generated from `#/components/schemas/OrgMember/role`.
-            public var role: Components.Schemas.OrgRole
-            /// - Remark: Generated from `#/components/schemas/OrgMember/active`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceMember/role`.
+            public var role: Components.Schemas.WorkspaceRole
+            /// - Remark: Generated from `#/components/schemas/WorkspaceMember/active`.
             public var active: Swift.Bool
             /// Service identities cannot sign in; their role and membership are fixed.
             ///
-            /// - Remark: Generated from `#/components/schemas/OrgMember/kind`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceMember/kind`.
             @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case person = "person"
                 case service = "service"
             }
             /// Service identities cannot sign in; their role and membership are fixed.
             ///
-            /// - Remark: Generated from `#/components/schemas/OrgMember/kind`.
-            public var kind: Components.Schemas.OrgMember.KindPayload
-            /// Creates a new `OrgMember`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceMember/kind`.
+            public var kind: Components.Schemas.WorkspaceMember.KindPayload
+            /// Creates a new `WorkspaceMember`.
             ///
             /// - Parameters:
             ///   - userId:
@@ -53,9 +53,9 @@ extension Components {
                 userId: Swift.String,
                 email: Swift.String,
                 displayName: Swift.String,
-                role: Components.Schemas.OrgRole,
+                role: Components.Schemas.WorkspaceRole,
                 active: Swift.Bool,
-                kind: Components.Schemas.OrgMember.KindPayload
+                kind: Components.Schemas.WorkspaceMember.KindPayload
             ) {
                 self.userId = userId
                 self.email = email
@@ -91,7 +91,7 @@ extension Components {
             public var targetType: Swift.String?
             /// - Remark: Generated from `#/components/schemas/AuditEvent/targetId`.
             public var targetId: Swift.String?
-            /// Instance route only; the organization route omits client addresses.
+            /// Instance route only; the workspace route omits client addresses.
             ///
             /// - Remark: Generated from `#/components/schemas/AuditEvent/clientIp`.
             public var clientIp: Swift.String?
@@ -127,7 +127,7 @@ extension Components {
             ///   - action:
             ///   - targetType:
             ///   - targetId:
-            ///   - clientIp: Instance route only; the organization route omits client addresses.
+            ///   - clientIp: Instance route only; the workspace route omits client addresses.
             ///   - requestId:
             ///   - details:
             public init(
@@ -189,19 +189,19 @@ extension Components {
                 case nextCursor
             }
         }
-        /// - Remark: Generated from `#/components/schemas/OrgMemberPage`.
-        public struct OrgMemberPage: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/OrgMemberPage/items`.
-            public var items: [Components.Schemas.OrgMember]
-            /// - Remark: Generated from `#/components/schemas/OrgMemberPage/nextCursor`.
+        /// - Remark: Generated from `#/components/schemas/WorkspaceMemberPage`.
+        public struct WorkspaceMemberPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceMemberPage/items`.
+            public var items: [Components.Schemas.WorkspaceMember]
+            /// - Remark: Generated from `#/components/schemas/WorkspaceMemberPage/nextCursor`.
             public var nextCursor: Swift.String?
-            /// Creates a new `OrgMemberPage`.
+            /// Creates a new `WorkspaceMemberPage`.
             ///
             /// - Parameters:
             ///   - items:
             ///   - nextCursor:
             public init(
-                items: [Components.Schemas.OrgMember],
+                items: [Components.Schemas.WorkspaceMember],
                 nextCursor: Swift.String? = nil
             ) {
                 self.items = items
@@ -212,40 +212,40 @@ extension Components {
                 case nextCursor
             }
         }
-        /// - Remark: Generated from `#/components/schemas/OrgMemberUpdate`.
-        public struct OrgMemberUpdate: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/OrgMemberUpdate/role`.
-            public var role: Components.Schemas.OrgRole
-            /// Creates a new `OrgMemberUpdate`.
+        /// - Remark: Generated from `#/components/schemas/WorkspaceMemberUpdate`.
+        public struct WorkspaceMemberUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceMemberUpdate/role`.
+            public var role: Components.Schemas.WorkspaceRole
+            /// Creates a new `WorkspaceMemberUpdate`.
             ///
             /// - Parameters:
             ///   - role:
-            public init(role: Components.Schemas.OrgRole) {
+            public init(role: Components.Schemas.WorkspaceRole) {
                 self.role = role
             }
             public enum CodingKeys: String, CodingKey {
                 case role
             }
         }
-        /// - Remark: Generated from `#/components/schemas/OrgInvitedRole`.
-        @frozen public enum OrgInvitedRole: String, Codable, Hashable, Sendable, CaseIterable {
+        /// - Remark: Generated from `#/components/schemas/WorkspaceInvitedRole`.
+        @frozen public enum WorkspaceInvitedRole: String, Codable, Hashable, Sendable, CaseIterable {
             case admin = "admin"
             case member = "member"
             case guest = "guest"
         }
-        /// - Remark: Generated from `#/components/schemas/OrgInvite`.
-        public struct OrgInvite: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/OrgInvite/id`.
+        /// - Remark: Generated from `#/components/schemas/WorkspaceInvite`.
+        public struct WorkspaceInvite: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInvite/id`.
             public var id: Swift.String
-            /// - Remark: Generated from `#/components/schemas/OrgInvite/email`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInvite/email`.
             public var email: Swift.String
-            /// - Remark: Generated from `#/components/schemas/OrgInvite/role`.
-            public var role: Components.Schemas.OrgInvitedRole
-            /// - Remark: Generated from `#/components/schemas/OrgInvite/createdAt`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInvite/role`.
+            public var role: Components.Schemas.WorkspaceInvitedRole
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInvite/createdAt`.
             public var createdAt: Foundation.Date
-            /// - Remark: Generated from `#/components/schemas/OrgInvite/expiresAt`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInvite/expiresAt`.
             public var expiresAt: Foundation.Date
-            /// Creates a new `OrgInvite`.
+            /// Creates a new `WorkspaceInvite`.
             ///
             /// - Parameters:
             ///   - id:
@@ -256,7 +256,7 @@ extension Components {
             public init(
                 id: Swift.String,
                 email: Swift.String,
-                role: Components.Schemas.OrgInvitedRole,
+                role: Components.Schemas.WorkspaceInvitedRole,
                 createdAt: Foundation.Date,
                 expiresAt: Foundation.Date
             ) {
@@ -274,19 +274,19 @@ extension Components {
                 case expiresAt
             }
         }
-        /// - Remark: Generated from `#/components/schemas/OrgInvitePage`.
-        public struct OrgInvitePage: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/OrgInvitePage/items`.
-            public var items: [Components.Schemas.OrgInvite]
-            /// - Remark: Generated from `#/components/schemas/OrgInvitePage/nextCursor`.
+        /// - Remark: Generated from `#/components/schemas/WorkspaceInvitePage`.
+        public struct WorkspaceInvitePage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInvitePage/items`.
+            public var items: [Components.Schemas.WorkspaceInvite]
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInvitePage/nextCursor`.
             public var nextCursor: Swift.String?
-            /// Creates a new `OrgInvitePage`.
+            /// Creates a new `WorkspaceInvitePage`.
             ///
             /// - Parameters:
             ///   - items:
             ///   - nextCursor:
             public init(
-                items: [Components.Schemas.OrgInvite],
+                items: [Components.Schemas.WorkspaceInvite],
                 nextCursor: Swift.String? = nil
             ) {
                 self.items = items
@@ -297,20 +297,20 @@ extension Components {
                 case nextCursor
             }
         }
-        /// - Remark: Generated from `#/components/schemas/OrgInviteCreate`.
-        public struct OrgInviteCreate: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/OrgInviteCreate/email`.
+        /// - Remark: Generated from `#/components/schemas/WorkspaceInviteCreate`.
+        public struct WorkspaceInviteCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInviteCreate/email`.
             public var email: Swift.String
-            /// - Remark: Generated from `#/components/schemas/OrgInviteCreate/role`.
-            public var role: Components.Schemas.OrgInvitedRole
-            /// Creates a new `OrgInviteCreate`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInviteCreate/role`.
+            public var role: Components.Schemas.WorkspaceInvitedRole
+            /// Creates a new `WorkspaceInviteCreate`.
             ///
             /// - Parameters:
             ///   - email:
             ///   - role:
             public init(
                 email: Swift.String,
-                role: Components.Schemas.OrgInvitedRole
+                role: Components.Schemas.WorkspaceInvitedRole
             ) {
                 self.email = email
                 self.role = role
@@ -320,19 +320,19 @@ extension Components {
                 case role
             }
         }
-        /// - Remark: Generated from `#/components/schemas/OrgInviteCreated`.
-        public struct OrgInviteCreated: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/OrgInviteCreated/invite`.
-            public var invite: Components.Schemas.OrgInvite
-            /// - Remark: Generated from `#/components/schemas/OrgInviteCreated/token`.
+        /// - Remark: Generated from `#/components/schemas/WorkspaceInviteCreated`.
+        public struct WorkspaceInviteCreated: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInviteCreated/invite`.
+            public var invite: Components.Schemas.WorkspaceInvite
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInviteCreated/token`.
             public var token: Swift.String
-            /// Creates a new `OrgInviteCreated`.
+            /// Creates a new `WorkspaceInviteCreated`.
             ///
             /// - Parameters:
             ///   - invite:
             ///   - token:
             public init(
-                invite: Components.Schemas.OrgInvite,
+                invite: Components.Schemas.WorkspaceInvite,
                 token: Swift.String
             ) {
                 self.invite = invite
@@ -343,15 +343,15 @@ extension Components {
                 case token
             }
         }
-        /// - Remark: Generated from `#/components/schemas/OrgInviteRedeem`.
-        public struct OrgInviteRedeem: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/OrgInviteRedeem/token`.
+        /// - Remark: Generated from `#/components/schemas/WorkspaceInviteRedeem`.
+        public struct WorkspaceInviteRedeem: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInviteRedeem/token`.
             public var token: Swift.String
-            /// - Remark: Generated from `#/components/schemas/OrgInviteRedeem/displayName`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInviteRedeem/displayName`.
             public var displayName: Swift.String?
-            /// - Remark: Generated from `#/components/schemas/OrgInviteRedeem/password`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInviteRedeem/password`.
             public var password: Swift.String?
-            /// Creates a new `OrgInviteRedeem`.
+            /// Creates a new `WorkspaceInviteRedeem`.
             ///
             /// - Parameters:
             ///   - token:
@@ -372,52 +372,52 @@ extension Components {
                 case password
             }
         }
-        /// - Remark: Generated from `#/components/schemas/OrgInviteRedeemed`.
-        public struct OrgInviteRedeemed: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/OrgInviteRedeemed/organizationId`.
-            public var organizationId: Swift.String
-            /// - Remark: Generated from `#/components/schemas/OrgInviteRedeemed/role`.
-            public var role: Components.Schemas.OrgInvitedRole
-            /// Creates a new `OrgInviteRedeemed`.
+        /// - Remark: Generated from `#/components/schemas/WorkspaceInviteRedeemed`.
+        public struct WorkspaceInviteRedeemed: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInviteRedeemed/workspaceId`.
+            public var workspaceId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkspaceInviteRedeemed/role`.
+            public var role: Components.Schemas.WorkspaceInvitedRole
+            /// Creates a new `WorkspaceInviteRedeemed`.
             ///
             /// - Parameters:
-            ///   - organizationId:
+            ///   - workspaceId:
             ///   - role:
             public init(
-                organizationId: Swift.String,
-                role: Components.Schemas.OrgInvitedRole
+                workspaceId: Swift.String,
+                role: Components.Schemas.WorkspaceInvitedRole
             ) {
-                self.organizationId = organizationId
+                self.workspaceId = workspaceId
                 self.role = role
             }
             public enum CodingKeys: String, CodingKey {
-                case organizationId
+                case workspaceId
                 case role
             }
         }
-        /// - Remark: Generated from `#/components/schemas/Organization`.
-        public struct Organization: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/Organization/id`.
+        /// - Remark: Generated from `#/components/schemas/Workspace`.
+        public struct Workspace: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Workspace/id`.
             public var id: Swift.String
-            /// - Remark: Generated from `#/components/schemas/Organization/slug`.
+            /// - Remark: Generated from `#/components/schemas/Workspace/slug`.
             public var slug: Swift.String
-            /// - Remark: Generated from `#/components/schemas/Organization/name`.
+            /// - Remark: Generated from `#/components/schemas/Workspace/name`.
             public var name: Swift.String
-            /// - Remark: Generated from `#/components/schemas/Organization/role`.
-            public var role: Components.Schemas.OrgRole
-            /// - Remark: Generated from `#/components/schemas/Organization/version`.
+            /// - Remark: Generated from `#/components/schemas/Workspace/role`.
+            public var role: Components.Schemas.WorkspaceRole
+            /// - Remark: Generated from `#/components/schemas/Workspace/version`.
             public var version: Swift.Int64
-            /// - Remark: Generated from `#/components/schemas/Organization/publicBoards`.
+            /// - Remark: Generated from `#/components/schemas/Workspace/publicBoards`.
             public var publicBoards: Components.Schemas.PublicBoardsSetting?
-            /// Members and guests must have TOTP or a passkey (ADR 0057) and sign in with it (ADR 0066). While true, a person without either, or whose session or native token did not sign in with a passkey or a TOTP or recovery code, gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream.
+            /// Members and guests must have TOTP or a passkey (ADR 0057) and sign in with it (ADR 0066). While true, a person without either, or whose session or native token did not sign in with a passkey or a TOTP or recovery code, gets 403 `two_factor_required` on every workspace route except reading the workspace, and on the event stream.
             ///
-            /// - Remark: Generated from `#/components/schemas/Organization/requireTwoFactor`.
+            /// - Remark: Generated from `#/components/schemas/Workspace/requireTwoFactor`.
             public var requireTwoFactor: Swift.Bool?
             /// The caller has TOTP or a passkey and, for a session or native token, signed in with it (ADR 0066); or is a service identity. Read-only.
             ///
-            /// - Remark: Generated from `#/components/schemas/Organization/callerCompliant`.
+            /// - Remark: Generated from `#/components/schemas/Workspace/callerCompliant`.
             public var callerCompliant: Swift.Bool?
-            /// Creates a new `Organization`.
+            /// Creates a new `Workspace`.
             ///
             /// - Parameters:
             ///   - id:
@@ -426,13 +426,13 @@ extension Components {
             ///   - role:
             ///   - version:
             ///   - publicBoards:
-            ///   - requireTwoFactor: Members and guests must have TOTP or a passkey (ADR 0057) and sign in with it (ADR 0066). While true, a person without either, or whose session or native token did not sign in with a passkey or a TOTP or recovery code, gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream.
+            ///   - requireTwoFactor: Members and guests must have TOTP or a passkey (ADR 0057) and sign in with it (ADR 0066). While true, a person without either, or whose session or native token did not sign in with a passkey or a TOTP or recovery code, gets 403 `two_factor_required` on every workspace route except reading the workspace, and on the event stream.
             ///   - callerCompliant: The caller has TOTP or a passkey and, for a session or native token, signed in with it (ADR 0066); or is a service identity. Read-only.
             public init(
                 id: Swift.String,
                 slug: Swift.String,
                 name: Swift.String,
-                role: Components.Schemas.OrgRole,
+                role: Components.Schemas.WorkspaceRole,
                 version: Swift.Int64,
                 publicBoards: Components.Schemas.PublicBoardsSetting? = nil,
                 requireTwoFactor: Swift.Bool? = nil,
@@ -458,7 +458,7 @@ extension Components {
                 case callerCompliant
             }
         }
-        /// Who may publish public boards in the organization (docs/03 "Public publish").
+        /// Who may publish public boards in the workspace (docs/03 "Public publish").
         ///
         /// - Remark: Generated from `#/components/schemas/PublicBoardsSetting`.
         @frozen public enum PublicBoardsSetting: String, Codable, Hashable, Sendable, CaseIterable {
@@ -687,10 +687,10 @@ extension Components {
         public struct PublicBoard: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/PublicBoard/name`.
             public var name: Swift.String
-            /// Display name of the organization that published the board.
+            /// Display name of the workspace that published the board.
             ///
-            /// - Remark: Generated from `#/components/schemas/PublicBoard/organizationName`.
-            public var organizationName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PublicBoard/workspaceName`.
+            public var workspaceName: Swift.String
             /// - Remark: Generated from `#/components/schemas/PublicBoard/layout`.
             public var layout: Components.Schemas.PublicationLayout
             /// - Remark: Generated from `#/components/schemas/PublicBoard/fields`.
@@ -701,26 +701,26 @@ extension Components {
             ///
             /// - Parameters:
             ///   - name:
-            ///   - organizationName: Display name of the organization that published the board.
+            ///   - workspaceName: Display name of the workspace that published the board.
             ///   - layout:
             ///   - fields:
             ///   - issues:
             public init(
                 name: Swift.String,
-                organizationName: Swift.String,
+                workspaceName: Swift.String,
                 layout: Components.Schemas.PublicationLayout,
                 fields: [Components.Schemas.PublicationField],
                 issues: [Components.Schemas.PublicIssue]
             ) {
                 self.name = name
-                self.organizationName = organizationName
+                self.workspaceName = workspaceName
                 self.layout = layout
                 self.fields = fields
                 self.issues = issues
             }
             public enum CodingKeys: String, CodingKey {
                 case name
-                case organizationName
+                case workspaceName
                 case layout
                 case fields
                 case issues
@@ -787,19 +787,19 @@ extension Components {
                 case assignees
             }
         }
-        /// - Remark: Generated from `#/components/schemas/OrganizationPage`.
-        public struct OrganizationPage: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/OrganizationPage/items`.
-            public var items: [Components.Schemas.Organization]
-            /// - Remark: Generated from `#/components/schemas/OrganizationPage/nextCursor`.
+        /// - Remark: Generated from `#/components/schemas/WorkspacePage`.
+        public struct WorkspacePage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspacePage/items`.
+            public var items: [Components.Schemas.Workspace]
+            /// - Remark: Generated from `#/components/schemas/WorkspacePage/nextCursor`.
             public var nextCursor: Swift.String?
-            /// Creates a new `OrganizationPage`.
+            /// Creates a new `WorkspacePage`.
             ///
             /// - Parameters:
             ///   - items:
             ///   - nextCursor:
             public init(
-                items: [Components.Schemas.Organization],
+                items: [Components.Schemas.Workspace],
                 nextCursor: Swift.String? = nil
             ) {
                 self.items = items
@@ -810,19 +810,19 @@ extension Components {
                 case nextCursor
             }
         }
-        /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage`.
-        public struct AdminOrganizationPage: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload`.
+        /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage`.
+        public struct AdminWorkspacePage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/ItemsPayload`.
             public struct ItemsPayloadPayload: Codable, Hashable, Sendable {
-                /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload/deletedAt`.
+                /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/ItemsPayload/deletedAt`.
                 public var deletedAt: Foundation.Date?
-                /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload/id`.
+                /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/ItemsPayload/id`.
                 public var id: Swift.String
-                /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload/slug`.
+                /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/ItemsPayload/slug`.
                 public var slug: Swift.String
-                /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload/name`.
+                /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/ItemsPayload/name`.
                 public var name: Swift.String
-                /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/ItemsPayload/isMember`.
+                /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/ItemsPayload/isMember`.
                 public var isMember: Swift.Bool
                 /// Creates a new `ItemsPayloadPayload`.
                 ///
@@ -853,19 +853,19 @@ extension Components {
                     case isMember
                 }
             }
-            /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/items`.
-            public typealias ItemsPayload = [Components.Schemas.AdminOrganizationPage.ItemsPayloadPayload]
-            /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/items`.
-            public var items: Components.Schemas.AdminOrganizationPage.ItemsPayload
-            /// - Remark: Generated from `#/components/schemas/AdminOrganizationPage/nextCursor`.
+            /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/items`.
+            public typealias ItemsPayload = [Components.Schemas.AdminWorkspacePage.ItemsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/items`.
+            public var items: Components.Schemas.AdminWorkspacePage.ItemsPayload
+            /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/nextCursor`.
             public var nextCursor: Swift.String?
-            /// Creates a new `AdminOrganizationPage`.
+            /// Creates a new `AdminWorkspacePage`.
             ///
             /// - Parameters:
             ///   - items:
             ///   - nextCursor:
             public init(
-                items: Components.Schemas.AdminOrganizationPage.ItemsPayload,
+                items: Components.Schemas.AdminWorkspacePage.ItemsPayload,
                 nextCursor: Swift.String? = nil
             ) {
                 self.items = items
@@ -1015,13 +1015,13 @@ extension Components {
                 case isInstanceAdmin
             }
         }
-        /// - Remark: Generated from `#/components/schemas/OrganizationCreate`.
-        public struct OrganizationCreate: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/OrganizationCreate/slug`.
+        /// - Remark: Generated from `#/components/schemas/WorkspaceCreate`.
+        public struct WorkspaceCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceCreate/slug`.
             public var slug: Swift.String
-            /// - Remark: Generated from `#/components/schemas/OrganizationCreate/name`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceCreate/name`.
             public var name: Swift.String
-            /// Creates a new `OrganizationCreate`.
+            /// Creates a new `WorkspaceCreate`.
             ///
             /// - Parameters:
             ///   - slug:
@@ -1038,15 +1038,15 @@ extension Components {
                 case name
             }
         }
-        /// - Remark: Generated from `#/components/schemas/OrganizationUpdate`.
-        public struct OrganizationUpdate: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/OrganizationUpdate/name`.
+        /// - Remark: Generated from `#/components/schemas/WorkspaceUpdate`.
+        public struct WorkspaceUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceUpdate/name`.
             public var name: Swift.String
-            /// - Remark: Generated from `#/components/schemas/OrganizationUpdate/publicBoards`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceUpdate/publicBoards`.
             public var publicBoards: Components.Schemas.PublicBoardsSetting?
-            /// - Remark: Generated from `#/components/schemas/OrganizationUpdate/requireTwoFactor`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceUpdate/requireTwoFactor`.
             public var requireTwoFactor: Swift.Bool?
-            /// Creates a new `OrganizationUpdate`.
+            /// Creates a new `WorkspaceUpdate`.
             ///
             /// - Parameters:
             ///   - name:
@@ -1075,7 +1075,7 @@ extension Components {
         /// - Remark: Generated from `#/components/schemas/ProjectVisibility`.
         @frozen public enum ProjectVisibility: String, Codable, Hashable, Sendable, CaseIterable {
             case _private = "private"
-            case organization = "organization"
+            case workspace = "workspace"
         }
         /// - Remark: Generated from `#/components/schemas/ProjectGrantRole`.
         @frozen public enum ProjectGrantRole: String, Codable, Hashable, Sendable, CaseIterable {
@@ -1955,7 +1955,7 @@ extension Components {
         public struct PluginLink: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/PluginLink/label`.
             public var label: Swift.String
-            /// On the endpoint's origin; may contain `{org}`, `{project}` and `{issue}`.
+            /// On the endpoint's origin; may contain `{workspace}`, `{project}` and `{issue}`.
             ///
             /// - Remark: Generated from `#/components/schemas/PluginLink/url`.
             public var url: Swift.String
@@ -1963,7 +1963,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - label:
-            ///   - url: On the endpoint's origin; may contain `{org}`, `{project}` and `{issue}`.
+            ///   - url: On the endpoint's origin; may contain `{workspace}`, `{project}` and `{issue}`.
             public init(
                 label: Swift.String,
                 url: Swift.String
@@ -3227,7 +3227,7 @@ extension Components {
         }
         /// - Remark: Generated from `#/components/schemas/BudgetScope`.
         @frozen public enum BudgetScope: String, Codable, Hashable, Sendable, CaseIterable {
-            case org = "org"
+            case workspace = "workspace"
             case project = "project"
             case user = "user"
             case agent = "agent"
@@ -3238,7 +3238,7 @@ extension Components {
             public var id: Swift.String
             /// - Remark: Generated from `#/components/schemas/Budget/scope`.
             public var scope: Components.Schemas.BudgetScope
-            /// The project, user, or agent (service identity) id; absent for org.
+            /// The project, user, or agent (service identity) id; absent for workspace.
             ///
             /// - Remark: Generated from `#/components/schemas/Budget/scopeId`.
             public var scopeId: Swift.String?
@@ -3282,7 +3282,7 @@ extension Components {
             /// - Parameters:
             ///   - id:
             ///   - scope:
-            ///   - scopeId: The project, user, or agent (service identity) id; absent for org.
+            ///   - scopeId: The project, user, or agent (service identity) id; absent for workspace.
             ///   - period: Monthly budgets count from the first of the current month (UTC).
             ///   - limitMinor: Limit in minor units of currency.
             ///   - limitTokens:
@@ -4073,17 +4073,17 @@ extension Components {
                 case runs
             }
         }
-        /// - Remark: Generated from `#/components/schemas/OrganizationUsage`.
-        public struct OrganizationUsage: Codable, Hashable, Sendable {
+        /// - Remark: Generated from `#/components/schemas/WorkspaceUsage`.
+        public struct WorkspaceUsage: Codable, Hashable, Sendable {
             /// Bytes of uploaded and reserved attachments counted against the quota.
             ///
-            /// - Remark: Generated from `#/components/schemas/OrganizationUsage/attachmentBytes`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceUsage/attachmentBytes`.
             public var attachmentBytes: Swift.Int64
-            /// - Remark: Generated from `#/components/schemas/OrganizationUsage/attachmentQuotaBytes`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceUsage/attachmentQuotaBytes`.
             public var attachmentQuotaBytes: Swift.Int64
-            /// - Remark: Generated from `#/components/schemas/OrganizationUsage/attachmentMaxFileBytes`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceUsage/attachmentMaxFileBytes`.
             public var attachmentMaxFileBytes: Swift.Int64
-            /// Creates a new `OrganizationUsage`.
+            /// Creates a new `WorkspaceUsage`.
             ///
             /// - Parameters:
             ///   - attachmentBytes: Bytes of uploaded and reserved attachments counted against the quota.
@@ -6489,7 +6489,7 @@ extension Components {
             case personal = "personal"
             case team = "team"
             case project = "project"
-            case organization = "organization"
+            case workspace = "workspace"
         }
         /// - Remark: Generated from `#/components/schemas/SavedViewInput`.
         public struct SavedViewInput: Codable, Hashable, Sendable {
@@ -7080,7 +7080,7 @@ extension Components {
             public var parentId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssueComment/authorId`.
             public var authorId: Swift.String?
-            /// The author's display name while they are a member of the organization, else "Former member"; present with authorId. Never an email address.
+            /// The author's display name while they are a member of the workspace, else "Former member"; present with authorId. Never an email address.
             ///
             /// - Remark: Generated from `#/components/schemas/IssueComment/authorName`.
             public var authorName: Swift.String?
@@ -7100,7 +7100,7 @@ extension Components {
             ///   - id:
             ///   - parentId:
             ///   - authorId:
-            ///   - authorName: The author's display name while they are a member of the organization, else "Former member"; present with authorId. Never an email address.
+            ///   - authorName: The author's display name while they are a member of the workspace, else "Former member"; present with authorId. Never an email address.
             ///   - body:
             ///   - version:
             ///   - createdAt:
@@ -9239,7 +9239,7 @@ extension Components {
             public var name: Swift.String
             /// - Remark: Generated from `#/components/schemas/AutomationRuleInput/draft`.
             public var draft: Components.Schemas.AutomationDefinition
-            /// A service identity of the organization that can edit issues in the project; the rule then runs as it. Omit to run as the owner (replaces the stored value).
+            /// A service identity of the workspace that can edit issues in the project; the rule then runs as it. Omit to run as the owner (replaces the stored value).
             ///
             /// - Remark: Generated from `#/components/schemas/AutomationRuleInput/runAs`.
             public var runAs: Swift.String?
@@ -9248,7 +9248,7 @@ extension Components {
             /// - Parameters:
             ///   - name:
             ///   - draft:
-            ///   - runAs: A service identity of the organization that can edit issues in the project; the rule then runs as it. Omit to run as the owner (replaces the stored value).
+            ///   - runAs: A service identity of the workspace that can edit issues in the project; the rule then runs as it. Omit to run as the owner (replaces the stored value).
             public init(
                 name: Swift.String,
                 draft: Components.Schemas.AutomationDefinition,
@@ -11165,11 +11165,11 @@ extension Components {
                 case unreadNotifications
             }
         }
-        /// - Remark: Generated from `#/components/schemas/OrganizationImport`.
-        public struct OrganizationImport: Codable, Hashable, Sendable {
-            /// - Remark: Generated from `#/components/schemas/OrganizationImport/organization`.
-            public var organization: Components.Schemas.Organization
-            /// - Remark: Generated from `#/components/schemas/OrganizationImport/rows`.
+        /// - Remark: Generated from `#/components/schemas/WorkspaceImport`.
+        public struct WorkspaceImport: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceImport/workspace`.
+            public var workspace: Components.Schemas.Workspace
+            /// - Remark: Generated from `#/components/schemas/WorkspaceImport/rows`.
             public struct RowsPayload: Codable, Hashable, Sendable {
                 /// A container of undocumented properties.
                 public var additionalProperties: [String: Swift.Int]
@@ -11187,17 +11187,17 @@ extension Components {
                     try encoder.encodeAdditionalProperties(additionalProperties)
                 }
             }
-            /// - Remark: Generated from `#/components/schemas/OrganizationImport/rows`.
-            public var rows: Components.Schemas.OrganizationImport.RowsPayload
+            /// - Remark: Generated from `#/components/schemas/WorkspaceImport/rows`.
+            public var rows: Components.Schemas.WorkspaceImport.RowsPayload
             /// Members matched to existing accounts by email.
             ///
-            /// - Remark: Generated from `#/components/schemas/OrganizationImport/matchedMembers`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceImport/matchedMembers`.
             public var matchedMembers: Swift.Int
-            /// - Remark: Generated from `#/components/schemas/OrganizationImport/CreatedAccountsPayload`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceImport/CreatedAccountsPayload`.
             public struct CreatedAccountsPayloadPayload: Codable, Hashable, Sendable {
-                /// - Remark: Generated from `#/components/schemas/OrganizationImport/CreatedAccountsPayload/email`.
+                /// - Remark: Generated from `#/components/schemas/WorkspaceImport/CreatedAccountsPayload/email`.
                 public var email: Swift.String
-                /// - Remark: Generated from `#/components/schemas/OrganizationImport/CreatedAccountsPayload/displayName`.
+                /// - Remark: Generated from `#/components/schemas/WorkspaceImport/CreatedAccountsPayload/displayName`.
                 public var displayName: Swift.String
                 /// Creates a new `CreatedAccountsPayloadPayload`.
                 ///
@@ -11218,32 +11218,32 @@ extension Components {
             }
             /// Disabled accounts created for members without one; invite or reset them to give access.
             ///
-            /// - Remark: Generated from `#/components/schemas/OrganizationImport/createdAccounts`.
-            public typealias CreatedAccountsPayload = [Components.Schemas.OrganizationImport.CreatedAccountsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/WorkspaceImport/createdAccounts`.
+            public typealias CreatedAccountsPayload = [Components.Schemas.WorkspaceImport.CreatedAccountsPayloadPayload]
             /// Disabled accounts created for members without one; invite or reset them to give access.
             ///
-            /// - Remark: Generated from `#/components/schemas/OrganizationImport/createdAccounts`.
-            public var createdAccounts: Components.Schemas.OrganizationImport.CreatedAccountsPayload
-            /// Creates a new `OrganizationImport`.
+            /// - Remark: Generated from `#/components/schemas/WorkspaceImport/createdAccounts`.
+            public var createdAccounts: Components.Schemas.WorkspaceImport.CreatedAccountsPayload
+            /// Creates a new `WorkspaceImport`.
             ///
             /// - Parameters:
-            ///   - organization:
+            ///   - workspace:
             ///   - rows:
             ///   - matchedMembers: Members matched to existing accounts by email.
             ///   - createdAccounts: Disabled accounts created for members without one; invite or reset them to give access.
             public init(
-                organization: Components.Schemas.Organization,
-                rows: Components.Schemas.OrganizationImport.RowsPayload,
+                workspace: Components.Schemas.Workspace,
+                rows: Components.Schemas.WorkspaceImport.RowsPayload,
                 matchedMembers: Swift.Int,
-                createdAccounts: Components.Schemas.OrganizationImport.CreatedAccountsPayload
+                createdAccounts: Components.Schemas.WorkspaceImport.CreatedAccountsPayload
             ) {
-                self.organization = organization
+                self.workspace = workspace
                 self.rows = rows
                 self.matchedMembers = matchedMembers
                 self.createdAccounts = createdAccounts
             }
             public enum CodingKeys: String, CodingKey {
-                case organization
+                case workspace
                 case rows
                 case matchedMembers
                 case createdAccounts
@@ -11403,7 +11403,7 @@ extension Components {
         @frozen public enum DashboardScope: String, Codable, Hashable, Sendable, CaseIterable {
             case personal = "personal"
             case project = "project"
-            case organization = "organization"
+            case workspace = "workspace"
         }
         /// - Remark: Generated from `#/components/schemas/DashboardWidgetKind`.
         @frozen public enum DashboardWidgetKind: String, Codable, Hashable, Sendable, CaseIterable {
@@ -12536,7 +12536,7 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/AgentProfile/harness`.
             public var harness: Swift.String
-            /// Git repositories (mappings of this organization) the agent may use.
+            /// Git repositories (mappings of this workspace) the agent may use.
             ///
             /// - Remark: Generated from `#/components/schemas/AgentProfile/repositoryIds`.
             public var repositoryIds: [Swift.String]
@@ -12569,7 +12569,7 @@ extension Components {
             ///   - avatarColor: #rrggbb
             ///   - capabilities:
             ///   - harness: Free-text label of the harness the adapter runs (for people).
-            ///   - repositoryIds: Git repositories (mappings of this organization) the agent may use.
+            ///   - repositoryIds: Git repositories (mappings of this workspace) the agent may use.
             ///   - concurrency: Runs the agent may hold at once.
             ///   - startApproval: Runs wait for a person to approve the start.
             ///   - mergePolicy:

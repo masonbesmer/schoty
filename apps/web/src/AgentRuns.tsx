@@ -12,13 +12,13 @@ const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" |
 
 /** Issue › Agent runs (ADR 0046): queue a run and follow its state and pull request. */
 export function IssueAgentRuns({ issue }: { issue: Issue }) {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const key = useKey();
   const [open, setOpen] = useState(false);
   const project = projects.find((p) => p.id === issue.projectId);
   const runs = useQuery({
     queryKey: key("agent-runs", "issue", issue.id),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/agent-runs", { params: { path: { org, issue: issue.id } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/agent-runs", { params: { path: { workspace, issue: issue.id } }, signal })).items,
     refetchInterval: usePoll(),
   });
   const hasAgents = (useAgentProfiles().data ?? []).length > 0;
@@ -32,7 +32,7 @@ export function IssueAgentRuns({ issue }: { issue: Issue }) {
       <span><strong>{run.agentName}</strong> · {run.pipelineName} v{run.pipelineVersion}: <RunState run={run} />
         {isHttps(run.pullRequestUrl) && <> · <a href={run.pullRequestUrl} target="_blank" rel="noreferrer">Pull request #{run.pullRequestNumber}</a></>}
         {run.error && <span className="muted"> — {run.error}</span>}
-        {" · "}<a href={href({ org, page: "agents", item: run.id })} onClick={(e) => { e.preventDefault(); navigate({ org, page: "agents", item: run.id }); }}>
+        {" · "}<a href={href({ workspace, page: "agents", item: run.id })} onClick={(e) => { e.preventDefault(); navigate({ workspace, page: "agents", item: run.id }); }}>
           Details<span className="visually-hidden"> of the run of {run.pipelineName}</span></a></span>
       {canRun && <RunControls run={run} />}
     </li>)}</ul>}
@@ -57,14 +57,14 @@ export function RunState({ run }: { run: AgentRun }) {
 
 /** Cancel and requeue for people who can edit issues in the run's project. */
 export function RunControls({ run }: { run: AgentRun }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   const control = (op: "cancel" | "requeue") => {
     void action.run(async () => {
-      const path = { org, agentRun: run.id };
-      data(op === "cancel" ? await api.POST("/orgs/{org}/agent-runs/{agentRun}/cancel", { params: { path } })
-        : await api.POST("/orgs/{org}/agent-runs/{agentRun}/requeue", { params: { path } }));
+      const path = { workspace, agentRun: run.id };
+      data(op === "cancel" ? await api.POST("/workspaces/{workspace}/agent-runs/{agentRun}/cancel", { params: { path } })
+        : await api.POST("/workspaces/{workspace}/agent-runs/{agentRun}/requeue", { params: { path } }));
       await refresh();
     });
   };
@@ -79,7 +79,7 @@ export function RunControls({ run }: { run: AgentRun }) {
 }
 
 function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   const profiles = (useAgentProfiles().data ?? []).filter((p) => p.enabled && p.serviceIdentityActive);
@@ -89,14 +89,14 @@ function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void 
       event.preventDefault();
       const f = new FormData(event.currentTarget);
       void action.run(async () => {
-        data(await api.POST("/orgs/{org}/issues/{issue}/agent-runs", { params: { path: { org, issue: issue.id } },
+        data(await api.POST("/workspaces/{workspace}/issues/{issue}/agent-runs", { params: { path: { workspace, issue: issue.id } },
           body: { agentProfileId: val(f, "profile"), pipelineId: val(f, "pipeline") } }));
         await refresh();
         onClose();
       });
     }}>
       <fieldset disabled={action.busy}>
-        {profiles.length === 0 && <p className="notice">No enabled agent profiles. An organization admin adds them in settings.</p>}
+        {profiles.length === 0 && <p className="notice">No enabled agent profiles. A workspace admin adds them in settings.</p>}
         {pipelines.length === 0 && <p className="notice">This project has no published pipelines. A project manager publishes them in project settings.</p>}
         <label className="field"><span>Agent</span><select name="profile" required data-autofocus>
           {profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.startApproval ? " (needs start approval)" : ""}</option>)}</select></label>
@@ -122,7 +122,7 @@ export function Approvals() {
 }
 
 export function ApprovalItem({ approval: a }: { approval: Approval }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   const [comment, setComment] = useState("");
@@ -130,10 +130,10 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
   const question = a.kind === "question" ? questionText(a) : undefined;
   const decide = (approve: boolean) => {
     void action.run(async () => {
-      const params = { path: { org, approval: a.id } };
+      const params = { path: { workspace, approval: a.id } };
       const body = { ...(comment.trim() ? { comment: comment.trim() } : {}), ...(question !== undefined && approve ? { answer: answer.trim() } : {}) };
-      data(approve ? await api.POST("/orgs/{org}/approvals/{approval}/approve", { params, body })
-        : await api.POST("/orgs/{org}/approvals/{approval}/reject", { params, body }));
+      data(approve ? await api.POST("/workspaces/{workspace}/approvals/{approval}/approve", { params, body })
+        : await api.POST("/workspaces/{workspace}/approvals/{approval}/reject", { params, body }));
       await refresh();
     });
   };

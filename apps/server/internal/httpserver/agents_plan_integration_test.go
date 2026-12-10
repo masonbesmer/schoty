@@ -13,22 +13,22 @@ import (
 // ADR 0078: a plan stage, a person's approval of the plan as the gate of the stages that
 // need it, and out-of-plan permission requests.
 func TestAgentPlanApproval(t *testing.T) {
-	d, owner, org, _, _ := bootServer(t, httpserver.Deps{})
-	team := createTeamFixture(t, owner, org, "ops", "Operations")
-	ops := createProjectFixture(t, owner, org, team, "ops", "OPS", "Operations")
-	dev, devID := registerOrgMember(t, owner, org, "dev@example.com", "member")
+	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
+	team := createTeamFixture(t, owner, workspace, "ops", "Operations")
+	ops := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Operations")
+	dev, devID := registerWorkspaceMember(t, owner, workspace, "dev@example.com", "member")
 	grantFixture(t, owner, ops, "userId", devID, "contributor")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	botID, bot := agentToken(t, owner, org, "Triager", []string{"agent"}, ops, eng)
-	profile, _ := issueRequest(t, owner, 201, "POST", org+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Triager",
+	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	botID, bot := agentToken(t, owner, workspace, "Triager", []string{"agent"}, ops, eng)
+	profile, _ := issueRequest(t, owner, 201, "POST", workspace+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Triager",
 		"avatarColor": "#336699", "capabilities": []string{"ops"}, "startApproval": false}, "", "")
 	// ADR 0080: manual by default; an admin opts in to auto-merge, audited with old and new.
 	if profile["mergePolicy"] != "manual" {
 		t.Fatalf("default merge policy: %v", profile)
 	}
-	issueRequest(t, owner, 422, "PATCH", org+"/agent-profiles/"+profile["id"].(string), fieldObject{"mergePolicy": "always"}, fmt.Sprintf(`"%v"`, profile["version"]), "")
-	issueRequest(t, dev, 403, "PATCH", org+"/agent-profiles/"+profile["id"].(string), fieldObject{"mergePolicy": "auto"}, fmt.Sprintf(`"%v"`, profile["version"]), "")
-	if p, _ := issueRequest(t, owner, 200, "PATCH", org+"/agent-profiles/"+profile["id"].(string), fieldObject{"mergePolicy": "auto"}, fmt.Sprintf(`"%v"`, profile["version"]), ""); p["mergePolicy"] != "auto" {
+	issueRequest(t, owner, 422, "PATCH", workspace+"/agent-profiles/"+profile["id"].(string), fieldObject{"mergePolicy": "always"}, fmt.Sprintf(`"%v"`, profile["version"]), "")
+	issueRequest(t, dev, 403, "PATCH", workspace+"/agent-profiles/"+profile["id"].(string), fieldObject{"mergePolicy": "auto"}, fmt.Sprintf(`"%v"`, profile["version"]), "")
+	if p, _ := issueRequest(t, owner, 200, "PATCH", workspace+"/agent-profiles/"+profile["id"].(string), fieldObject{"mergePolicy": "auto"}, fmt.Sprintf(`"%v"`, profile["version"]), ""); p["mergePolicy"] != "auto" {
 		t.Fatalf("auto-merge profile: %v", p)
 	}
 	if count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'agent_profile.updated' AND details->'mergePolicy'->>'old' = 'manual' AND details->'mergePolicy'->>'new' = 'auto'`) != 1 {
@@ -47,12 +47,12 @@ func TestAgentPlanApproval(t *testing.T) {
 	}
 	pipeline := publishedPipeline(t, owner, ops, "Triage", pipelineDef(planStage, act))
 
-	issue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(ops), "title": "Tidy the backlog"}, "", "p1")
-	run, _ := issueRequest(t, dev, 201, "POST", org+"/issues/"+issue["id"].(string)+"/agent-runs",
+	issue, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(ops), "title": "Tidy the backlog"}, "", "p1")
+	run, _ := issueRequest(t, dev, 201, "POST", workspace+"/issues/"+issue["id"].(string)+"/agent-runs",
 		fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")
 	runID := run["id"].(string)
-	l := claim(t, bot, org, runID)
-	runPath := org + "/agent-runs/" + runID
+	l := claim(t, bot, workspace, runID)
+	runPath := workspace + "/agent-runs/" + runID
 	asks := runPath + "/approval-requests"
 	plan := fieldObject{"summary": "Label stale issues", "steps": []string{"List issues", "Label the stale ones"},
 		"grants": []fieldObject{{"tool": "mcp__schoty__update_issue", "why": "add labels"}, {"tool": "mcp__schoty__get_issue", "why": "read"},
@@ -84,7 +84,7 @@ func TestAgentPlanApproval(t *testing.T) {
 	if out, _ := issueRequest(t, bot, 409, "POST", runPath+"/run-token", l.with(fieldObject{}), "", ""); out["code"] != "plan_not_approved" {
 		t.Fatalf("run token before the plan is approved: %v", out)
 	}
-	issueRequest(t, dev, 200, "POST", org+"/approvals/"+asked["id"].(string)+"/approve", fieldObject{}, "", "")
+	issueRequest(t, dev, 200, "POST", workspace+"/approvals/"+asked["id"].(string)+"/approve", fieldObject{}, "", "")
 	issueRequest(t, bot, 200, "POST", runPath+"/heartbeat", l.with(fieldObject{}), "", "")
 	issueRequest(t, bot, 200, "POST", runPath+"/events", l.with(fieldObject{"seq": 3, "stageId": "act", "stageState": "running"}), "", "")
 
@@ -97,10 +97,10 @@ func TestAgentPlanApproval(t *testing.T) {
 		t.Fatalf("run token grants: %v", tok)
 	}
 	runClient := &client{t: t, srv: owner.srv, bearer: token}
-	if out, _ := issueRequest(t, runClient, 403, "GET", org+"/issues/"+issue["id"].(string), nil, "", ""); out["code"] != "token_not_allowed" {
+	if out, _ := issueRequest(t, runClient, 403, "GET", workspace+"/issues/"+issue["id"].(string), nil, "", ""); out["code"] != "token_not_allowed" {
 		t.Fatalf("a run token on the REST API: %v", out)
 	}
-	other, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Elsewhere"}, "", "e1")
+	other, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Elsewhere"}, "", "e1")
 	cs := mcpConnect(t, owner.srv, token)
 	got, _ := mcpCall(t, cs, "get_issue", map[string]any{"issue": issue["id"]}, false)
 	mcpCall(t, cs, "update_issue", map[string]any{"issue": issue["id"], "expectedVersion": got["version"], "title": "Tidy the backlog (triaged)"}, false)
@@ -121,7 +121,7 @@ func TestAgentPlanApproval(t *testing.T) {
 	if perm["kind"] != "permission" {
 		t.Fatalf("permission: %v", perm)
 	}
-	issueRequest(t, dev, 200, "POST", org+"/approvals/"+perm["id"].(string)+"/reject", fieldObject{"comment": "Not that"}, "", "")
+	issueRequest(t, dev, 200, "POST", workspace+"/approvals/"+perm["id"].(string)+"/reject", fieldObject{"comment": "Not that"}, "", "")
 	beat, _ := issueRequest(t, bot, 200, "POST", runPath+"/heartbeat", l.with(fieldObject{}), "", "")
 	if a, _ := beat["approval"].(map[string]any); beat["state"] != "running" || a["kind"] != "permission" || a["state"] != "rejected" {
 		t.Fatalf("a rejected permission denies the call and the stage goes on: %v", beat)

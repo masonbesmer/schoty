@@ -19,8 +19,8 @@ func bulkResults(t *testing.T, body map[string]any) map[string]map[string]any {
 
 func TestBulkEdit(t *testing.T) {
 	_, owner, a, b, ownerID := bootMembershipServer(t)
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
 	team := createTeamFixture(t, owner, a, "eng", "Engineering")
 	other := createTeamFixture(t, owner, a, "secret", "Secret")
 	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")

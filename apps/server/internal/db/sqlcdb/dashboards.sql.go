@@ -12,21 +12,21 @@ import (
 )
 
 const createDashboard = `-- name: CreateDashboard :one
-INSERT INTO dashboards (org_id,owner_id,scope,project_id,name,widgets) VALUES ($1,$2,$3,$4,$5,$6) RETURNING org_id, id, owner_id, scope, project_id, name, widgets, version, created_at, updated_at, deleted_at
+INSERT INTO dashboards (workspace_id,owner_id,scope,project_id,name,widgets) VALUES ($1,$2,$3,$4,$5,$6) RETURNING workspace_id, id, owner_id, scope, project_id, name, widgets, version, created_at, updated_at, deleted_at
 `
 
 type CreateDashboardParams struct {
-	OrgID     uuid.UUID
-	OwnerID   uuid.UUID
-	Scope     string
-	ProjectID *uuid.UUID
-	Name      string
-	Widgets   []byte
+	WorkspaceID uuid.UUID
+	OwnerID     uuid.UUID
+	Scope       string
+	ProjectID   *uuid.UUID
+	Name        string
+	Widgets     []byte
 }
 
 func (q *Queries) CreateDashboard(ctx context.Context, arg CreateDashboardParams) (Dashboard, error) {
 	row := q.db.QueryRow(ctx, createDashboard,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.OwnerID,
 		arg.Scope,
 		arg.ProjectID,
@@ -35,7 +35,7 @@ func (q *Queries) CreateDashboard(ctx context.Context, arg CreateDashboardParams
 	)
 	var i Dashboard
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.OwnerID,
 		&i.Scope,
@@ -51,19 +51,19 @@ func (q *Queries) CreateDashboard(ctx context.Context, arg CreateDashboardParams
 }
 
 const deleteDashboard = `-- name: DeleteDashboard :one
-UPDATE dashboards SET deleted_at=now(),version=version+1,updated_at=now() WHERE org_id=$1 AND id=$2 RETURNING org_id, id, owner_id, scope, project_id, name, widgets, version, created_at, updated_at, deleted_at
+UPDATE dashboards SET deleted_at=now(),version=version+1,updated_at=now() WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, owner_id, scope, project_id, name, widgets, version, created_at, updated_at, deleted_at
 `
 
 type DeleteDashboardParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) DeleteDashboard(ctx context.Context, arg DeleteDashboardParams) (Dashboard, error) {
-	row := q.db.QueryRow(ctx, deleteDashboard, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, deleteDashboard, arg.WorkspaceID, arg.ID)
 	var i Dashboard
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.OwnerID,
 		&i.Scope,
@@ -79,19 +79,19 @@ func (q *Queries) DeleteDashboard(ctx context.Context, arg DeleteDashboardParams
 }
 
 const getDashboard = `-- name: GetDashboard :one
-SELECT org_id, id, owner_id, scope, project_id, name, widgets, version, created_at, updated_at, deleted_at FROM dashboards WHERE org_id=$1 AND id=$2
+SELECT workspace_id, id, owner_id, scope, project_id, name, widgets, version, created_at, updated_at, deleted_at FROM dashboards WHERE workspace_id=$1 AND id=$2
 `
 
 type GetDashboardParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetDashboard(ctx context.Context, arg GetDashboardParams) (Dashboard, error) {
-	row := q.db.QueryRow(ctx, getDashboard, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getDashboard, arg.WorkspaceID, arg.ID)
 	var i Dashboard
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.OwnerID,
 		&i.Scope,
@@ -107,16 +107,16 @@ func (q *Queries) GetDashboard(ctx context.Context, arg GetDashboardParams) (Das
 }
 
 const scanDashboards = `-- name: ScanDashboards :many
-SELECT org_id, id, owner_id, scope, project_id, name, widgets, version, created_at, updated_at, deleted_at FROM dashboards WHERE org_id=$1 AND id>$2 AND deleted_at IS NULL ORDER BY id LIMIT 100
+SELECT workspace_id, id, owner_id, scope, project_id, name, widgets, version, created_at, updated_at, deleted_at FROM dashboards WHERE workspace_id=$1 AND id>$2 AND deleted_at IS NULL ORDER BY id LIMIT 100
 `
 
 type ScanDashboardsParams struct {
-	OrgID   uuid.UUID
-	AfterID uuid.UUID
+	WorkspaceID uuid.UUID
+	AfterID     uuid.UUID
 }
 
 func (q *Queries) ScanDashboards(ctx context.Context, arg ScanDashboardsParams) ([]Dashboard, error) {
-	rows, err := q.db.Query(ctx, scanDashboards, arg.OrgID, arg.AfterID)
+	rows, err := q.db.Query(ctx, scanDashboards, arg.WorkspaceID, arg.AfterID)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func (q *Queries) ScanDashboards(ctx context.Context, arg ScanDashboardsParams) 
 	for rows.Next() {
 		var i Dashboard
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ID,
 			&i.OwnerID,
 			&i.Scope,
@@ -149,21 +149,21 @@ func (q *Queries) ScanDashboards(ctx context.Context, arg ScanDashboardsParams) 
 
 const updateDashboard = `-- name: UpdateDashboard :one
 UPDATE dashboards SET scope=$3,project_id=$4,name=$5,widgets=$6,version=version+1,updated_at=now()
-WHERE org_id=$1 AND id=$2 RETURNING org_id, id, owner_id, scope, project_id, name, widgets, version, created_at, updated_at, deleted_at
+WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, owner_id, scope, project_id, name, widgets, version, created_at, updated_at, deleted_at
 `
 
 type UpdateDashboardParams struct {
-	OrgID     uuid.UUID
-	ID        uuid.UUID
-	Scope     string
-	ProjectID *uuid.UUID
-	Name      string
-	Widgets   []byte
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	Scope       string
+	ProjectID   *uuid.UUID
+	Name        string
+	Widgets     []byte
 }
 
 func (q *Queries) UpdateDashboard(ctx context.Context, arg UpdateDashboardParams) (Dashboard, error) {
 	row := q.db.QueryRow(ctx, updateDashboard,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.Scope,
 		arg.ProjectID,
@@ -172,7 +172,7 @@ func (q *Queries) UpdateDashboard(ctx context.Context, arg UpdateDashboardParams
 	)
 	var i Dashboard
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.OwnerID,
 		&i.Scope,

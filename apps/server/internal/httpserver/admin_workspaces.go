@@ -10,7 +10,7 @@ import (
 	"schoty/internal/identity"
 )
 
-type adminOrgRow = struct {
+type adminWorkspaceRow = struct {
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 	Id        uuid.UUID  `json:"id"`
 	IsMember  bool       `json:"isMember"`
@@ -41,25 +41,25 @@ func (h *handlers) problemOf(ctx context.Context, err error) (int, api.Problem) 
 	return h.identityProblem(ctx, err)
 }
 
-func (h *handlers) ListAllOrganizations(ctx context.Context, req api.ListAllOrganizationsRequestObject) (api.ListAllOrganizationsResponseObject, error) {
-	fail := func(code int, p api.Problem) (api.ListAllOrganizationsResponseObject, error) {
-		return api.ListAllOrganizationsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: p}, nil
+func (h *handlers) ListAllWorkspaces(ctx context.Context, req api.ListAllWorkspacesRequestObject) (api.ListAllWorkspacesResponseObject, error) {
+	fail := func(code int, p api.Problem) (api.ListAllWorkspacesResponseObject, error) {
+		return api.ListAllWorkspacesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: p}, nil
 	}
 	p, pr, status, err := h.admin(ctx)
 	if pr != nil || err != nil {
 		return fail(status, deref(pr))
 	}
-	rows, next, err := h.tenancy.ListAllOrganizations(ctx, p.UserID, req.Params.Cursor, pageLimit(req.Params.Limit))
+	rows, next, err := h.tenancy.ListAllWorkspaces(ctx, p.UserID, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if code, pb := h.tenancyProblem(ctx, err); code != 0 {
 		return fail(code, pb)
 	} else if err != nil {
 		return nil, err
 	}
-	page := api.AdminOrganizationPage{NextCursor: next, Items: make([]adminOrgRow, 0, len(rows))}
+	page := api.AdminWorkspacePage{NextCursor: next, Items: make([]adminWorkspaceRow, 0, len(rows))}
 	for _, r := range rows {
-		page.Items = append(page.Items, adminOrgRow{DeletedAt: r.DeletedAt, Id: r.ID, IsMember: r.IsMember, Name: r.Name, Slug: r.Slug})
+		page.Items = append(page.Items, adminWorkspaceRow{DeletedAt: r.DeletedAt, Id: r.ID, IsMember: r.IsMember, Name: r.Name, Slug: r.Slug})
 	}
-	return api.ListAllOrganizations200JSONResponse(page), nil
+	return api.ListAllWorkspaces200JSONResponse(page), nil
 }
 
 // recentAdmin is admin plus recent authentication, for changes.
@@ -93,54 +93,58 @@ func done[R any](ctx context.Context, h *handlers, pr *api.Problem, status int, 
 	return ok, nil
 }
 
-func (h *handlers) JoinOrganizationAsAdmin(ctx context.Context, req api.JoinOrganizationAsAdminRequestObject) (api.JoinOrganizationAsAdminResponseObject, error) {
+func (h *handlers) JoinWorkspaceAsAdmin(ctx context.Context, req api.JoinWorkspaceAsAdminRequestObject) (api.JoinWorkspaceAsAdminResponseObject, error) {
 	p, pr, status, err := h.recentAdmin(ctx)
-	return done(ctx, h, pr, status, err, func() error { return h.tenancy.JoinOrganization(ctx, p.UserID, req.Org, tenancyMeta(ctx)) },
-		api.JoinOrganizationAsAdminResponseObject(api.JoinOrganizationAsAdmin204Response{}),
-		func(c int, b api.Problem) api.JoinOrganizationAsAdminResponseObject {
-			return api.JoinOrganizationAsAdmindefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
+	return done(ctx, h, pr, status, err, func() error { return h.tenancy.JoinWorkspace(ctx, p.UserID, req.Workspace, tenancyMeta(ctx)) },
+		api.JoinWorkspaceAsAdminResponseObject(api.JoinWorkspaceAsAdmin204Response{}),
+		func(c int, b api.Problem) api.JoinWorkspaceAsAdminResponseObject {
+			return api.JoinWorkspaceAsAdmindefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
 		})
 }
 
-func (h *handlers) RestoreOrganization(ctx context.Context, req api.RestoreOrganizationRequestObject) (api.RestoreOrganizationResponseObject, error) {
+func (h *handlers) RestoreWorkspace(ctx context.Context, req api.RestoreWorkspaceRequestObject) (api.RestoreWorkspaceResponseObject, error) {
 	p, pr, status, err := h.recentAdmin(ctx)
-	return done(ctx, h, pr, status, err, func() error { return h.tenancy.RestoreOrganization(ctx, p.UserID, req.Org, tenancyMeta(ctx)) },
-		api.RestoreOrganizationResponseObject(api.RestoreOrganization204Response{}),
-		func(c int, b api.Problem) api.RestoreOrganizationResponseObject {
-			return api.RestoreOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
+	return done(ctx, h, pr, status, err, func() error { return h.tenancy.RestoreWorkspace(ctx, p.UserID, req.Workspace, tenancyMeta(ctx)) },
+		api.RestoreWorkspaceResponseObject(api.RestoreWorkspace204Response{}),
+		func(c int, b api.Problem) api.RestoreWorkspaceResponseObject {
+			return api.RestoreWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
 		})
 }
 
-func (h *handlers) PurgeOrganization(ctx context.Context, req api.PurgeOrganizationRequestObject) (api.PurgeOrganizationResponseObject, error) {
+func (h *handlers) PurgeWorkspace(ctx context.Context, req api.PurgeWorkspaceRequestObject) (api.PurgeWorkspaceResponseObject, error) {
 	p, pr, status, err := h.recentAdmin(ctx)
-	return done(ctx, h, pr, status, err, func() error { return h.tenancy.PurgeOrganization(ctx, p.UserID, req.Org, tenancyMeta(ctx)) },
-		api.PurgeOrganizationResponseObject(api.PurgeOrganization204Response{}),
-		func(c int, b api.Problem) api.PurgeOrganizationResponseObject {
-			return api.PurgeOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
+	return done(ctx, h, pr, status, err, func() error { return h.tenancy.PurgeWorkspace(ctx, p.UserID, req.Workspace, tenancyMeta(ctx)) },
+		api.PurgeWorkspaceResponseObject(api.PurgeWorkspace204Response{}),
+		func(c int, b api.Problem) api.PurgeWorkspaceResponseObject {
+			return api.PurgeWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
 		})
 }
 
 func (h *handlers) PurgeProject(ctx context.Context, req api.PurgeProjectRequestObject) (api.PurgeProjectResponseObject, error) {
 	p, pr, status := h.recentlySignedIn(ctx)
-	return done(ctx, h, pr, status, nil, func() error { return h.tenancy.PurgeProject(ctx, p.UserID, req.Org, req.Project, tenancyMeta(ctx)) },
+	return done(ctx, h, pr, status, nil, func() error {
+		return h.tenancy.PurgeProject(ctx, p.UserID, req.Workspace, req.Project, tenancyMeta(ctx))
+	},
 		api.PurgeProjectResponseObject(api.PurgeProject204Response{}),
 		func(c int, b api.Problem) api.PurgeProjectResponseObject {
 			return api.PurgeProjectdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
 		})
 }
 
-func (h *handlers) DeleteOrganization(ctx context.Context, req api.DeleteOrganizationRequestObject) (api.DeleteOrganizationResponseObject, error) {
+func (h *handlers) DeleteWorkspace(ctx context.Context, req api.DeleteWorkspaceRequestObject) (api.DeleteWorkspaceResponseObject, error) {
 	p, pr, status := h.recentlySignedIn(ctx)
-	return done(ctx, h, pr, status, nil, func() error { return h.tenancy.DeleteOrganization(ctx, p.UserID, req.Org, tenancyMeta(ctx)) },
-		api.DeleteOrganizationResponseObject(api.DeleteOrganization204Response{}),
-		func(c int, b api.Problem) api.DeleteOrganizationResponseObject {
-			return api.DeleteOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
+	return done(ctx, h, pr, status, nil, func() error { return h.tenancy.DeleteWorkspace(ctx, p.UserID, req.Workspace, tenancyMeta(ctx)) },
+		api.DeleteWorkspaceResponseObject(api.DeleteWorkspace204Response{}),
+		func(c int, b api.Problem) api.DeleteWorkspaceResponseObject {
+			return api.DeleteWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
 		})
 }
 
 func (h *handlers) DeleteProject(ctx context.Context, req api.DeleteProjectRequestObject) (api.DeleteProjectResponseObject, error) {
 	p, pr, status := h.recentlySignedIn(ctx)
-	return done(ctx, h, pr, status, nil, func() error { return h.tenancy.DeleteProject(ctx, p.UserID, req.Org, req.Project, tenancyMeta(ctx)) },
+	return done(ctx, h, pr, status, nil, func() error {
+		return h.tenancy.DeleteProject(ctx, p.UserID, req.Workspace, req.Project, tenancyMeta(ctx))
+	},
 		api.DeleteProjectResponseObject(api.DeleteProject204Response{}),
 		func(c int, b api.Problem) api.DeleteProjectResponseObject {
 			return api.DeleteProjectdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
@@ -149,7 +153,9 @@ func (h *handlers) DeleteProject(ctx context.Context, req api.DeleteProjectReque
 
 func (h *handlers) UndeleteProject(ctx context.Context, req api.UndeleteProjectRequestObject) (api.UndeleteProjectResponseObject, error) {
 	p, pr, status := h.recentlySignedIn(ctx)
-	return done(ctx, h, pr, status, nil, func() error { return h.tenancy.RestoreProject(ctx, p.UserID, req.Org, req.Project, tenancyMeta(ctx)) },
+	return done(ctx, h, pr, status, nil, func() error {
+		return h.tenancy.RestoreProject(ctx, p.UserID, req.Workspace, req.Project, tenancyMeta(ctx))
+	},
 		api.UndeleteProjectResponseObject(api.UndeleteProject204Response{}),
 		func(c int, b api.Problem) api.UndeleteProjectResponseObject {
 			return api.UndeleteProjectdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
@@ -164,7 +170,7 @@ func (h *handlers) ListDeletedProjects(ctx context.Context, req api.ListDeletedP
 	if pr != nil {
 		return fail(status, *pr)
 	}
-	rows, err := h.tenancy.DeletedProjects(ctx, p.UserID, req.Org)
+	rows, err := h.tenancy.DeletedProjects(ctx, p.UserID, req.Workspace)
 	if code, pb := h.tenancyProblem(ctx, err); code != 0 {
 		return fail(code, pb)
 	} else if err != nil {

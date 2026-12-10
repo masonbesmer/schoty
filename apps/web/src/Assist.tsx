@@ -13,12 +13,12 @@ type Mode = "summary" | "subtasks";
 
 /** Issue AI assist: summary and subtask suggestions from the fields the user chooses (ADR 0045). */
 export function Assist({ issue }: { issue: Issue }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const [mode, setMode] = useState<Mode>();
   const providers = useQuery({
     queryKey: key("assist-providers"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/assist-providers", { params: { path: { org } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/assist-providers", { params: { path: { workspace } }, signal })).items,
   });
   const usable = (providers.data ?? []).filter((p) => p.allowedFields.length > 0);
   if (usable.length === 0) return null;
@@ -35,7 +35,7 @@ export function Assist({ issue }: { issue: Issue }) {
 function AssistDialog({ issue, mode, providers, onClose }: {
   issue: Issue; mode: Mode; providers: components["schemas"]["AssistProvider"][]; onClose: () => void;
 }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   const create = useAction();
@@ -46,7 +46,7 @@ function AssistDialog({ issue, mode, providers, onClose }: {
   const provider = providers.find((p) => p.id === providerId);
   const allowed = assistFields.filter((f) => provider?.allowedFields.includes(f.id));
   const chosen = fields.filter((f) => provider?.allowedFields.includes(f));
-  const path = { org, issue: issue.id };
+  const path = { workspace, issue: issue.id };
 
   return <Dialog title={mode === "summary" ? "Summarize issue" : "Suggest subtasks"} onClose={onClose}>
     <form onSubmit={(event) => {
@@ -55,8 +55,8 @@ function AssistDialog({ issue, mode, providers, onClose }: {
       void action.run(async () => {
         const body = { providerId, fields: chosen };
         setResult(mode === "summary"
-          ? data(await api.POST("/orgs/{org}/issues/{issue}/ai/summary", { params: { path }, body }))
-          : data(await api.POST("/orgs/{org}/issues/{issue}/ai/subtasks", { params: { path }, body })));
+          ? data(await api.POST("/workspaces/{workspace}/issues/{issue}/ai/summary", { params: { path }, body }))
+          : data(await api.POST("/workspaces/{workspace}/issues/{issue}/ai/subtasks", { params: { path }, body })));
       });
     }}>
       <fieldset disabled={action.busy}>
@@ -84,8 +84,8 @@ function AssistDialog({ issue, mode, providers, onClose }: {
         {created[title]
           ? <span className="muted">Created {created[title]}</span>
           : <button type="button" className="secondary" disabled={create.busy} onClick={() => void create.run(async () => {
-            const child = data(await api.POST("/orgs/{org}/issues", {
-              params: { path: { org }, header: { "Idempotency-Key": requestKey() } }, body: { projectId: issue.projectId, parentId: issue.id, title },
+            const child = data(await api.POST("/workspaces/{workspace}/issues", {
+              params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } }, body: { projectId: issue.projectId, parentId: issue.id, title },
             }));
             setCreated((c) => ({ ...c, [title]: child.key }));
             await refresh();

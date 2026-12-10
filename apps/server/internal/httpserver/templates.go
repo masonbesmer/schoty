@@ -26,7 +26,7 @@ func (h *handlers) ListIssueTemplates(ctx context.Context, req api.ListIssueTemp
 	if problem != nil {
 		return api.ListIssueTemplatesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	page, err := h.tenancy.ListIssueTemplates(ctx, p.UserID, req.Org, req.Project, req.Params.Cursor, pageLimit(req.Params.Limit))
+	page, err := h.tenancy.ListIssueTemplates(ctx, p.UserID, req.Workspace, req.Project, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.ListIssueTemplatesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -46,7 +46,7 @@ func (h *handlers) GetIssueTemplate(ctx context.Context, req api.GetIssueTemplat
 	if problem != nil {
 		return api.GetIssueTemplatedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.GetIssueTemplate(ctx, p.UserID, req.Org, req.Project, req.Template)
+	row, err := h.tenancy.GetIssueTemplate(ctx, p.UserID, req.Workspace, req.Project, req.Template)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.GetIssueTemplatedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -61,7 +61,7 @@ func (h *handlers) CreateIssueTemplate(ctx context.Context, req api.CreateIssueT
 	if problem != nil {
 		return api.CreateIssueTemplatedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.CreateIssueTemplate(ctx, p.UserID, req.Org, req.Project, tenancyMeta(ctx), *req.Body)
+	row, err := h.tenancy.CreateIssueTemplate(ctx, p.UserID, req.Workspace, req.Project, tenancyMeta(ctx), *req.Body)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.CreateIssueTemplatedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -76,7 +76,7 @@ func (h *handlers) UpdateIssueTemplate(ctx context.Context, req api.UpdateIssueT
 	if problem != nil {
 		return api.UpdateIssueTemplatedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.UpdateIssueTemplate(ctx, p.UserID, req.Org, req.Project, req.Template, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
+	row, err := h.tenancy.UpdateIssueTemplate(ctx, p.UserID, req.Workspace, req.Project, req.Template, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.UpdateIssueTemplatedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -91,7 +91,7 @@ func (h *handlers) DeleteIssueTemplate(ctx context.Context, req api.DeleteIssueT
 	if problem != nil {
 		return api.DeleteIssueTemplatedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	err := h.tenancy.DeleteIssueTemplate(ctx, p.UserID, req.Org, req.Project, req.Template, tenancyMeta(ctx), req.Params.IfMatch)
+	err := h.tenancy.DeleteIssueTemplate(ctx, p.UserID, req.Workspace, req.Project, req.Template, tenancyMeta(ctx), req.Params.IfMatch)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.DeleteIssueTemplatedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {

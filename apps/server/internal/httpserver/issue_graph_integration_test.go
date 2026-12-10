@@ -12,23 +12,23 @@ import (
 	"testing"
 )
 
-func createGraphIssue(t *testing.T, owner *client, org, project, title string, options fieldObject) (fieldObject, string) {
+func createGraphIssue(t *testing.T, owner *client, workspace, project, title string, options fieldObject) (fieldObject, string) {
 	t.Helper()
 	body := fieldObject{"projectId": leafID(project), "title": title}
 	for key, value := range options {
 		body[key] = value
 	}
-	row, _ := issueRequest(t, owner, 201, "POST", org+"/issues", body, "", title)
-	return row, org + "/issues/" + row["id"].(string)
+	row, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", body, "", title)
+	return row, workspace + "/issues/" + row["id"].(string)
 }
 
 func TestConcurrentIssueParentAndBlockerCycles(t *testing.T) {
-	d, owner, org, _, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
-	project := createProjectFixture(t, owner, org, team, "engineering", "ENG", "Engineering")
+	d, owner, workspace, _, _ := bootMembershipServer(t)
+	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
+	project := createProjectFixture(t, owner, workspace, team, "engineering", "ENG", "Engineering")
 	var issues []string
 	for _, title := range []string{"Alpha", "Beta", "Gamma"} {
-		_, path := createGraphIssue(t, owner, org, project, title, nil)
+		_, path := createGraphIssue(t, owner, workspace, project, title, nil)
 		issues = append(issues, path)
 	}
 	for _, mode := range []string{"parent", "blocker"} {
@@ -42,7 +42,7 @@ func TestConcurrentIssueParentAndBlockerCycles(t *testing.T) {
 			results := make(chan result, len(issues))
 			for index, issue := range issues {
 				next := leafID(issues[(index+1)%len(issues)])
-				tag := orgVersion(t, owner, issue)
+				tag := workspaceVersion(t, owner, issue)
 				method, path, expected := "PATCH", issue, 200
 				body := fieldObject{"parentId": fieldObject{"value": next}}
 				if mode == "blocker" {
@@ -93,19 +93,19 @@ func TestConcurrentIssueParentAndBlockerCycles(t *testing.T) {
 }
 
 func TestIssueParentRulesAndLifecycle(t *testing.T) {
-	_, owner, org, otherOrg, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
-	project := createProjectFixture(t, owner, org, team, "engineering", "ENG", "Engineering")
-	target := createProjectFixture(t, owner, org, team, "product", "PROD", "Product")
-	foreignTeam := createTeamFixture(t, owner, otherOrg, "foreign", "Foreign")
-	foreignProject := createProjectFixture(t, owner, otherOrg, foreignTeam, "foreign", "FRN", "Foreign")
-	foreign, _ := createGraphIssue(t, owner, otherOrg, foreignProject, "Foreign", nil)
-	other, _ := createGraphIssue(t, owner, org, target, "Other", nil)
+	_, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
+	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
+	project := createProjectFixture(t, owner, workspace, team, "engineering", "ENG", "Engineering")
+	target := createProjectFixture(t, owner, workspace, team, "product", "PROD", "Product")
+	foreignTeam := createTeamFixture(t, owner, otherWorkspace, "foreign", "Foreign")
+	foreignProject := createProjectFixture(t, owner, otherWorkspace, foreignTeam, "foreign", "FRN", "Foreign")
+	foreign, _ := createGraphIssue(t, owner, otherWorkspace, foreignProject, "Foreign", nil)
+	other, _ := createGraphIssue(t, owner, workspace, target, "Other", nil)
 
-	root, rootPath := createGraphIssue(t, owner, org, project, "Root", fieldObject{"type": "bug"})
-	child, childPath := createGraphIssue(t, owner, org, project, "Child", fieldObject{"parentId": root["id"]})
-	sibling, siblingPath := createGraphIssue(t, owner, org, project, "Sibling", fieldObject{"parentId": root["id"]})
-	grand, grandPath := createGraphIssue(t, owner, org, project, "Grandchild", fieldObject{"parentId": child["id"], "type": "story"})
+	root, rootPath := createGraphIssue(t, owner, workspace, project, "Root", fieldObject{"type": "bug"})
+	child, childPath := createGraphIssue(t, owner, workspace, project, "Child", fieldObject{"parentId": root["id"]})
+	sibling, siblingPath := createGraphIssue(t, owner, workspace, project, "Sibling", fieldObject{"parentId": root["id"]})
+	grand, grandPath := createGraphIssue(t, owner, workspace, project, "Grandchild", fieldObject{"parentId": child["id"], "type": "story"})
 	if child["type"] != "bug" || child["parentId"] != root["id"] || grand["type"] != "story" {
 		t.Fatal("subtask creation did not inherit defaults or respect explicit type")
 	}
@@ -124,7 +124,7 @@ func TestIssueParentRulesAndLifecycle(t *testing.T) {
 		parent any
 		code   int
 	}{{"foreign", foreign["id"], 404}, {"project", other["id"], 422}} {
-		issueRequest(t, owner, tc.code, "POST", org+"/issues", fieldObject{
+		issueRequest(t, owner, tc.code, "POST", workspace+"/issues", fieldObject{
 			"projectId": leafID(project), "title": tc.name, "parentId": tc.parent,
 		}, "", tc.name)
 	}
@@ -162,11 +162,11 @@ func TestIssueParentRulesAndLifecycle(t *testing.T) {
 	if detached["parentId"] != nil || detached["version"] != float64(4) {
 		t.Fatal("explicit trash did not make the surviving child a root")
 	}
-	issueRequest(t, owner, 404, "POST", org+"/issues", fieldObject{
+	issueRequest(t, owner, 404, "POST", workspace+"/issues", fieldObject{
 		"projectId": leafID(project), "title": "Missing parent", "parentId": root["id"],
 	}, "", "trashed-parent")
 	issueRequest(t, owner, 200, "POST", rootPath+"/restore", nil, `"2"`, "restore-root")
-	leaf, leafPath := createGraphIssue(t, owner, org, project, "Leaf", fieldObject{"parentId": root["id"]})
+	leaf, leafPath := createGraphIssue(t, owner, workspace, project, "Leaf", fieldObject{"parentId": root["id"]})
 	issueRequest(t, owner, 204, "DELETE", leafPath, nil, `"1"`, "trash-leaf")
 	empty, _ := issueRequest(t, owner, 200, "GET", rootPath+"/children", nil, "", "")
 	if len(empty["items"].([]any)) != 0 {
@@ -179,23 +179,23 @@ func TestIssueParentRulesAndLifecycle(t *testing.T) {
 }
 
 func TestInaccessibleIssueRelationRedaction(t *testing.T) {
-	d, owner, org, otherOrg, _ := bootMembershipServer(t)
-	writer, writerID := registerOrgMember(t, owner, org, "writer@example.test", "member")
-	team := createTeamFixture(t, owner, org, "visible", "Visible")
-	hiddenTeam := createTeamFixture(t, owner, org, "hidden", "Hidden")
-	project := createProjectFixture(t, owner, org, team, "visible", "VIS", "Visible")
-	privateProject := createProjectFixture(t, owner, org, hiddenTeam, "hidden", "HID", "Hidden")
-	foreignTeam := createTeamFixture(t, owner, otherOrg, "foreign", "Foreign")
-	foreignProject := createProjectFixture(t, owner, otherOrg, foreignTeam, "foreign", "FRN", "Foreign")
-	putTeamFixture(t, owner, org, team, writerID, "member")
-	first, firstPath := createGraphIssue(t, owner, org, project, "Visible-first", nil)
-	second, secondPath := createGraphIssue(t, owner, org, project, "Visible-second", nil)
-	secret, secretPath := createGraphIssue(t, owner, org, privateProject, "Secret-title", nil)
-	foreign, _ := createGraphIssue(t, owner, otherOrg, foreignProject, "Foreign", nil)
+	d, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
+	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
+	team := createTeamFixture(t, owner, workspace, "visible", "Visible")
+	hiddenTeam := createTeamFixture(t, owner, workspace, "hidden", "Hidden")
+	project := createProjectFixture(t, owner, workspace, team, "visible", "VIS", "Visible")
+	privateProject := createProjectFixture(t, owner, workspace, hiddenTeam, "hidden", "HID", "Hidden")
+	foreignTeam := createTeamFixture(t, owner, otherWorkspace, "foreign", "Foreign")
+	foreignProject := createProjectFixture(t, owner, otherWorkspace, foreignTeam, "foreign", "FRN", "Foreign")
+	putTeamFixture(t, owner, workspace, team, writerID, "member")
+	first, firstPath := createGraphIssue(t, owner, workspace, project, "Visible-first", nil)
+	second, secondPath := createGraphIssue(t, owner, workspace, project, "Visible-second", nil)
+	secret, secretPath := createGraphIssue(t, owner, workspace, privateProject, "Secret-title", nil)
+	foreign, _ := createGraphIssue(t, owner, otherWorkspace, foreignProject, "Foreign", nil)
 
 	add := func(c *client, a string, b any, kind, key string, code int) fieldObject {
 		t.Helper()
-		result, _ := issueRequest(t, c, code, "POST", a+"/relations", fieldObject{"issueId": b, "kind": kind}, orgVersion(t, owner, a), key)
+		result, _ := issueRequest(t, c, code, "POST", a+"/relations", fieldObject{"issueId": b, "kind": kind}, workspaceVersion(t, owner, a), key)
 		return result
 	}
 	missing := add(writer, firstPath, secret["id"], "blocks", "hidden", 404)
@@ -210,11 +210,11 @@ func TestInaccessibleIssueRelationRedaction(t *testing.T) {
 	if cycle["code"] != "issue_graph_cycle" {
 		t.Fatalf("cycle error disclosed hidden path: %v", cycle)
 	}
-	visibleTag := orgVersion(t, owner, firstPath)
+	visibleTag := workspaceVersion(t, owner, firstPath)
 	visibleLink := add(writer, firstPath, second["id"], "relates", "visible", 201)
 	retried, retriedResponse := issueRequest(t, writer, 201, "POST", firstPath+"/relations",
 		fieldObject{"issueId": second["id"], "kind": "relates"}, visibleTag, "visible")
-	if retried["id"] != visibleLink["id"] || retriedResponse.Header.Get("ETag") != orgVersion(t, owner, firstPath) {
+	if retried["id"] != visibleLink["id"] || retriedResponse.Header.Get("ETag") != workspaceVersion(t, owner, firstPath) {
 		t.Fatal("create retry did not preserve the committed relation and issue version")
 	}
 	// A reversed symmetric relation has the same identity.
@@ -236,14 +236,14 @@ func TestInaccessibleIssueRelationRedaction(t *testing.T) {
 		t.Fatalf("incorrect inverse or pagination: %v", next)
 	}
 	linkPath := firstPath + "/relations/" + hiddenLink["id"].(string)
-	issueRequest(t, writer, 404, "DELETE", linkPath, nil, orgVersion(t, owner, firstPath), "hidden")
+	issueRequest(t, writer, 404, "DELETE", linkPath, nil, workspaceVersion(t, owner, firstPath), "hidden")
 	grant := grantFixture(t, owner, privateProject, "userId", writerID, "viewer")
 	visible, _ := issueRequest(t, writer, 200, "GET", firstPath+"/relations", nil, "", "")
 	if len(visible["items"].([]any)) != 3 {
 		t.Fatal("viewer grant should make the related endpoint readable")
 	}
-	issueRequest(t, writer, 403, "DELETE", linkPath, nil, orgVersion(t, owner, firstPath), "read-only")
-	orgRequest(t, owner, 204, "DELETE", privateProject+"/grants/"+grant, nil, orgPrecondition(orgVersion(t, owner, privateProject)))
+	issueRequest(t, writer, 403, "DELETE", linkPath, nil, workspaceVersion(t, owner, firstPath), "read-only")
+	workspaceRequest(t, owner, 204, "DELETE", privateProject+"/grants/"+grant, nil, workspacePrecondition(workspaceVersion(t, owner, privateProject)))
 	view, _ = issueRequest(t, writer, 200, "GET", firstPath+"/relations", nil, "", "")
 	if len(view["items"].([]any)) != 2 {
 		t.Fatal("relation survived permission revocation in the same session")
@@ -254,14 +254,14 @@ func TestInaccessibleIssueRelationRedaction(t *testing.T) {
 		t.Fatalf("incorrect blocker inverse: %v", inverse)
 	}
 	inversePath := secretPath + "/relations/" + hiddenLink["id"].(string)
-	tag := orgVersion(t, owner, secretPath)
+	tag := workspaceVersion(t, owner, secretPath)
 	_, removed := issueRequest(t, owner, 204, "DELETE", inversePath, nil, tag, "remove")
 	_, retry := issueRequest(t, owner, 204, "DELETE", inversePath, nil, tag, "remove")
 	if removed.Header.Get("ETag") != retry.Header.Get("ETag") {
 		t.Fatal("delete retry did not preserve the committed version")
 	}
 	add(writer, secondPath, first["id"], "blocks", "last-first", 201)
-	_, trashed := issueRequest(t, owner, 204, "DELETE", secondPath, nil, orgVersion(t, owner, secondPath), "trash-endpoint")
+	_, trashed := issueRequest(t, owner, 204, "DELETE", secondPath, nil, workspaceVersion(t, owner, secondPath), "trash-endpoint")
 	afterTrash, _ := issueRequest(t, writer, 200, "GET", firstPath+"/relations", nil, "", "")
 	if len(afterTrash["items"].([]any)) != 0 || afterTrash["nextCursor"] != nil {
 		t.Fatal("trashed relations still affected the readable page")
@@ -279,20 +279,20 @@ func TestInaccessibleIssueRelationRedaction(t *testing.T) {
 
 // Cards and rows mark an issue blocked only by an open, live blocker the reader can read (ADR 0074).
 func TestIssueBlockedFlag(t *testing.T) {
-	_, owner, org, _, _ := bootMembershipServer(t)
-	writer, writerID := registerOrgMember(t, owner, org, "blocked@example.test", "member")
-	team := createTeamFixture(t, owner, org, "visible", "Visible")
-	hiddenTeam := createTeamFixture(t, owner, org, "hidden", "Hidden")
-	project := createProjectFixture(t, owner, org, team, "visible", "VIS", "Visible")
-	privateProject := createProjectFixture(t, owner, org, hiddenTeam, "hidden", "HID", "Hidden")
-	putTeamFixture(t, owner, org, team, writerID, "member")
-	_, blockedPath := createGraphIssue(t, owner, org, project, "Blocked", nil)
-	_, blockerPath := createGraphIssue(t, owner, org, project, "Blocker", nil)
-	_, hiddenBlockedPath := createGraphIssue(t, owner, org, project, "Blocked-by-secret", nil)
-	_, secretPath := createGraphIssue(t, owner, org, privateProject, "Secret", nil)
+	_, owner, workspace, _, _ := bootMembershipServer(t)
+	writer, writerID := registerWorkspaceMember(t, owner, workspace, "blocked@example.test", "member")
+	team := createTeamFixture(t, owner, workspace, "visible", "Visible")
+	hiddenTeam := createTeamFixture(t, owner, workspace, "hidden", "Hidden")
+	project := createProjectFixture(t, owner, workspace, team, "visible", "VIS", "Visible")
+	privateProject := createProjectFixture(t, owner, workspace, hiddenTeam, "hidden", "HID", "Hidden")
+	putTeamFixture(t, owner, workspace, team, writerID, "member")
+	_, blockedPath := createGraphIssue(t, owner, workspace, project, "Blocked", nil)
+	_, blockerPath := createGraphIssue(t, owner, workspace, project, "Blocker", nil)
+	_, hiddenBlockedPath := createGraphIssue(t, owner, workspace, project, "Blocked-by-secret", nil)
+	_, secretPath := createGraphIssue(t, owner, workspace, privateProject, "Secret", nil)
 	relate := func(from, to, key string) {
 		t.Helper()
-		issueRequest(t, owner, 201, "POST", from+"/relations", fieldObject{"issueId": leafID(to), "kind": "blocks"}, orgVersion(t, owner, from), key)
+		issueRequest(t, owner, 201, "POST", from+"/relations", fieldObject{"issueId": leafID(to), "kind": "blocks"}, workspaceVersion(t, owner, from), key)
 	}
 	relate(blockerPath, blockedPath, "b1")
 	relate(secretPath, hiddenBlockedPath, "b2")
@@ -307,7 +307,7 @@ func TestIssueBlockedFlag(t *testing.T) {
 	if blocked(writer, hiddenBlockedPath) || !blocked(owner, hiddenBlockedPath) {
 		t.Fatal("a blocker in an unreadable project must not mark the issue for that reader")
 	}
-	page, _ := issueRequest(t, writer, 200, "POST", org+"/issues/query?limit=100",
+	page, _ := issueRequest(t, writer, 200, "POST", workspace+"/issues/query?limit=100",
 		fieldObject{"filter": fieldObject{"kind": "project", "id": leafID(project)}}, "", "")
 	marked := map[string]bool{}
 	for _, item := range page["items"].([]any) {

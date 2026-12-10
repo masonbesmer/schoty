@@ -15,20 +15,20 @@ import (
 
 const advanceRecurrence = `-- name: AdvanceRecurrence :one
 UPDATE recurrence_rules SET next_date=$3, next_at=$4, last_date=$5, version=version+1, updated_at=statement_timestamp()
-WHERE org_id=$1 AND id=$2 RETURNING org_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at
+WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at
 `
 
 type AdvanceRecurrenceParams struct {
-	OrgID    uuid.UUID
-	ID       uuid.UUID
-	NextDate pgtype.Date
-	NextAt   *time.Time
-	LastDate pgtype.Date
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	NextDate    pgtype.Date
+	NextAt      *time.Time
+	LastDate    pgtype.Date
 }
 
 func (q *Queries) AdvanceRecurrence(ctx context.Context, arg AdvanceRecurrenceParams) (RecurrenceRule, error) {
 	row := q.db.QueryRow(ctx, advanceRecurrence,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.NextDate,
 		arg.NextAt,
@@ -36,7 +36,7 @@ func (q *Queries) AdvanceRecurrence(ctx context.Context, arg AdvanceRecurrencePa
 	)
 	var i RecurrenceRule
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.TemplateID,
@@ -61,29 +61,29 @@ func (q *Queries) AdvanceRecurrence(ctx context.Context, arg AdvanceRecurrencePa
 }
 
 const countSkippedOccurrences = `-- name: CountSkippedOccurrences :one
-SELECT count(*) FROM recurrence_occurrences WHERE org_id=$1 AND rule_id=$2 AND state='skipped'
+SELECT count(*) FROM recurrence_occurrences WHERE workspace_id=$1 AND rule_id=$2 AND state='skipped'
 `
 
 type CountSkippedOccurrencesParams struct {
-	OrgID  uuid.UUID
-	RuleID uuid.UUID
+	WorkspaceID uuid.UUID
+	RuleID      uuid.UUID
 }
 
 func (q *Queries) CountSkippedOccurrences(ctx context.Context, arg CountSkippedOccurrencesParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countSkippedOccurrences, arg.OrgID, arg.RuleID)
+	row := q.db.QueryRow(ctx, countSkippedOccurrences, arg.WorkspaceID, arg.RuleID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const createRecurrence = `-- name: CreateRecurrence :one
-INSERT INTO recurrence_rules (org_id,project_id,template_id,owner_id,frequency,interval_count,by_day,by_month_day,
+INSERT INTO recurrence_rules (workspace_id,project_id,template_id,owner_id,frequency,interval_count,by_day,by_month_day,
   start_date,local_time,time_zone,next_date,next_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING org_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING workspace_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at
 `
 
 type CreateRecurrenceParams struct {
-	OrgID         uuid.UUID
+	WorkspaceID   uuid.UUID
 	ProjectID     uuid.UUID
 	TemplateID    uuid.UUID
 	OwnerID       uuid.UUID
@@ -100,7 +100,7 @@ type CreateRecurrenceParams struct {
 
 func (q *Queries) CreateRecurrence(ctx context.Context, arg CreateRecurrenceParams) (RecurrenceRule, error) {
 	row := q.db.QueryRow(ctx, createRecurrence,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.TemplateID,
 		arg.OwnerID,
@@ -116,7 +116,7 @@ func (q *Queries) CreateRecurrence(ctx context.Context, arg CreateRecurrencePara
 	)
 	var i RecurrenceRule
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.TemplateID,
@@ -141,26 +141,26 @@ func (q *Queries) CreateRecurrence(ctx context.Context, arg CreateRecurrencePara
 }
 
 const deleteRecurrence = `-- name: DeleteRecurrence :exec
-DELETE FROM recurrence_rules WHERE org_id=$1 AND id=$2
+DELETE FROM recurrence_rules WHERE workspace_id=$1 AND id=$2
 `
 
 type DeleteRecurrenceParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) DeleteRecurrence(ctx context.Context, arg DeleteRecurrenceParams) error {
-	_, err := q.db.Exec(ctx, deleteRecurrence, arg.OrgID, arg.ID)
+	_, err := q.db.Exec(ctx, deleteRecurrence, arg.WorkspaceID, arg.ID)
 	return err
 }
 
 const fillSkippedOccurrence = `-- name: FillSkippedOccurrence :exec
 UPDATE recurrence_occurrences SET state='created', issue_id=$4, recorded_at=statement_timestamp()
-WHERE org_id=$1 AND rule_id=$2 AND occurrence_date=$3 AND state='skipped'
+WHERE workspace_id=$1 AND rule_id=$2 AND occurrence_date=$3 AND state='skipped'
 `
 
 type FillSkippedOccurrenceParams struct {
-	OrgID          uuid.UUID
+	WorkspaceID    uuid.UUID
 	RuleID         uuid.UUID
 	OccurrenceDate pgtype.Date
 	IssueID        *uuid.UUID
@@ -168,7 +168,7 @@ type FillSkippedOccurrenceParams struct {
 
 func (q *Queries) FillSkippedOccurrence(ctx context.Context, arg FillSkippedOccurrenceParams) error {
 	_, err := q.db.Exec(ctx, fillSkippedOccurrence,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.RuleID,
 		arg.OccurrenceDate,
 		arg.IssueID,
@@ -177,19 +177,19 @@ func (q *Queries) FillSkippedOccurrence(ctx context.Context, arg FillSkippedOccu
 }
 
 const getRecurrence = `-- name: GetRecurrence :one
-SELECT org_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at FROM recurrence_rules WHERE org_id=$1 AND id=$2
+SELECT workspace_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at FROM recurrence_rules WHERE workspace_id=$1 AND id=$2
 `
 
 type GetRecurrenceParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetRecurrence(ctx context.Context, arg GetRecurrenceParams) (RecurrenceRule, error) {
-	row := q.db.QueryRow(ctx, getRecurrence, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getRecurrence, arg.WorkspaceID, arg.ID)
 	var i RecurrenceRule
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.TemplateID,
@@ -214,21 +214,21 @@ func (q *Queries) GetRecurrence(ctx context.Context, arg GetRecurrenceParams) (R
 }
 
 const listOccurrences = `-- name: ListOccurrences :many
-SELECT org_id, rule_id, occurrence_date, occurs_at, state, issue_id, recorded_at FROM recurrence_occurrences WHERE org_id=$1 AND rule_id=$2
+SELECT workspace_id, rule_id, occurrence_date, occurs_at, state, issue_id, recorded_at FROM recurrence_occurrences WHERE workspace_id=$1 AND rule_id=$2
 AND ($3::date IS NULL OR occurrence_date < $3::date)
 ORDER BY occurrence_date DESC LIMIT $4
 `
 
 type ListOccurrencesParams struct {
-	OrgID    uuid.UUID
-	RuleID   uuid.UUID
-	Before   pgtype.Date
-	PageSize int32
+	WorkspaceID uuid.UUID
+	RuleID      uuid.UUID
+	Before      pgtype.Date
+	PageSize    int32
 }
 
 func (q *Queries) ListOccurrences(ctx context.Context, arg ListOccurrencesParams) ([]RecurrenceOccurrence, error) {
 	rows, err := q.db.Query(ctx, listOccurrences,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.RuleID,
 		arg.Before,
 		arg.PageSize,
@@ -241,7 +241,7 @@ func (q *Queries) ListOccurrences(ctx context.Context, arg ListOccurrencesParams
 	for rows.Next() {
 		var i RecurrenceOccurrence
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.RuleID,
 			&i.OccurrenceDate,
 			&i.OccursAt,
@@ -260,20 +260,20 @@ func (q *Queries) ListOccurrences(ctx context.Context, arg ListOccurrencesParams
 }
 
 const listRecurrences = `-- name: ListRecurrences :many
-SELECT org_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at FROM recurrence_rules WHERE org_id=$1 AND project_id=$2 AND id > $3
+SELECT workspace_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at FROM recurrence_rules WHERE workspace_id=$1 AND project_id=$2 AND id > $3
 ORDER BY id LIMIT $4
 `
 
 type ListRecurrencesParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	AfterID   uuid.UUID
-	PageSize  int32
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
 }
 
 func (q *Queries) ListRecurrences(ctx context.Context, arg ListRecurrencesParams) ([]RecurrenceRule, error) {
 	rows, err := q.db.Query(ctx, listRecurrences,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.AfterID,
 		arg.PageSize,
@@ -286,7 +286,7 @@ func (q *Queries) ListRecurrences(ctx context.Context, arg ListRecurrencesParams
 	for rows.Next() {
 		var i RecurrenceRule
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ID,
 			&i.ProjectID,
 			&i.TemplateID,
@@ -318,18 +318,18 @@ func (q *Queries) ListRecurrences(ctx context.Context, arg ListRecurrencesParams
 }
 
 const listSkippedOccurrences = `-- name: ListSkippedOccurrences :many
-SELECT org_id, rule_id, occurrence_date, occurs_at, state, issue_id, recorded_at FROM recurrence_occurrences WHERE org_id=$1 AND rule_id=$2 AND state='skipped'
+SELECT workspace_id, rule_id, occurrence_date, occurs_at, state, issue_id, recorded_at FROM recurrence_occurrences WHERE workspace_id=$1 AND rule_id=$2 AND state='skipped'
 ORDER BY occurrence_date LIMIT $3
 `
 
 type ListSkippedOccurrencesParams struct {
-	OrgID   uuid.UUID
-	RuleID  uuid.UUID
-	MaxRows int32
+	WorkspaceID uuid.UUID
+	RuleID      uuid.UUID
+	MaxRows     int32
 }
 
 func (q *Queries) ListSkippedOccurrences(ctx context.Context, arg ListSkippedOccurrencesParams) ([]RecurrenceOccurrence, error) {
-	rows, err := q.db.Query(ctx, listSkippedOccurrences, arg.OrgID, arg.RuleID, arg.MaxRows)
+	rows, err := q.db.Query(ctx, listSkippedOccurrences, arg.WorkspaceID, arg.RuleID, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -338,7 +338,7 @@ func (q *Queries) ListSkippedOccurrences(ctx context.Context, arg ListSkippedOcc
 	for rows.Next() {
 		var i RecurrenceOccurrence
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.RuleID,
 			&i.OccurrenceDate,
 			&i.OccursAt,
@@ -357,19 +357,19 @@ func (q *Queries) ListSkippedOccurrences(ctx context.Context, arg ListSkippedOcc
 }
 
 const lockRecurrence = `-- name: LockRecurrence :one
-SELECT org_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at FROM recurrence_rules WHERE org_id=$1 AND id=$2 FOR UPDATE
+SELECT workspace_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at FROM recurrence_rules WHERE workspace_id=$1 AND id=$2 FOR UPDATE
 `
 
 type LockRecurrenceParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) LockRecurrence(ctx context.Context, arg LockRecurrenceParams) (RecurrenceRule, error) {
-	row := q.db.QueryRow(ctx, lockRecurrence, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, lockRecurrence, arg.WorkspaceID, arg.ID)
 	var i RecurrenceRule
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.TemplateID,
@@ -394,11 +394,11 @@ func (q *Queries) LockRecurrence(ctx context.Context, arg LockRecurrenceParams) 
 }
 
 const recordOccurrence = `-- name: RecordOccurrence :exec
-INSERT INTO recurrence_occurrences (org_id,rule_id,occurrence_date,occurs_at,state,issue_id) VALUES ($1,$2,$3,$4,$5,$6)
+INSERT INTO recurrence_occurrences (workspace_id,rule_id,occurrence_date,occurs_at,state,issue_id) VALUES ($1,$2,$3,$4,$5,$6)
 `
 
 type RecordOccurrenceParams struct {
-	OrgID          uuid.UUID
+	WorkspaceID    uuid.UUID
 	RuleID         uuid.UUID
 	OccurrenceDate pgtype.Date
 	OccursAt       time.Time
@@ -408,7 +408,7 @@ type RecordOccurrenceParams struct {
 
 func (q *Queries) RecordOccurrence(ctx context.Context, arg RecordOccurrenceParams) error {
 	_, err := q.db.Exec(ctx, recordOccurrence,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.RuleID,
 		arg.OccurrenceDate,
 		arg.OccursAt,
@@ -421,11 +421,11 @@ func (q *Queries) RecordOccurrence(ctx context.Context, arg RecordOccurrencePara
 const setRecurrenceState = `-- name: SetRecurrenceState :one
 UPDATE recurrence_rules SET state=$3, pause_reason=$4, owner_id=$5, next_date=$6, next_at=$7,
   version=version+1, updated_at=statement_timestamp()
-WHERE org_id=$1 AND id=$2 RETURNING org_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at
+WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at
 `
 
 type SetRecurrenceStateParams struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	ID          uuid.UUID
 	State       string
 	PauseReason *string
@@ -436,7 +436,7 @@ type SetRecurrenceStateParams struct {
 
 func (q *Queries) SetRecurrenceState(ctx context.Context, arg SetRecurrenceStateParams) (RecurrenceRule, error) {
 	row := q.db.QueryRow(ctx, setRecurrenceState,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.State,
 		arg.PauseReason,
@@ -446,7 +446,7 @@ func (q *Queries) SetRecurrenceState(ctx context.Context, arg SetRecurrenceState
 	)
 	var i RecurrenceRule
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.TemplateID,
@@ -471,19 +471,19 @@ func (q *Queries) SetRecurrenceState(ctx context.Context, arg SetRecurrenceState
 }
 
 const touchRecurrence = `-- name: TouchRecurrence :one
-UPDATE recurrence_rules SET version=version+1, updated_at=statement_timestamp() WHERE org_id=$1 AND id=$2 RETURNING org_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at
+UPDATE recurrence_rules SET version=version+1, updated_at=statement_timestamp() WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at
 `
 
 type TouchRecurrenceParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) TouchRecurrence(ctx context.Context, arg TouchRecurrenceParams) (RecurrenceRule, error) {
-	row := q.db.QueryRow(ctx, touchRecurrence, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, touchRecurrence, arg.WorkspaceID, arg.ID)
 	var i RecurrenceRule
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.TemplateID,
@@ -511,11 +511,11 @@ const updateRecurrence = `-- name: UpdateRecurrence :one
 UPDATE recurrence_rules SET template_id=$3, owner_id=$4, frequency=$5, interval_count=$6, by_day=$7, by_month_day=$8,
   start_date=$9, local_time=$10, time_zone=$11, state='active', pause_reason=NULL, next_date=$12, next_at=$13,
   version=version+1, updated_at=statement_timestamp()
-WHERE org_id=$1 AND id=$2 RETURNING org_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at
+WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, project_id, template_id, owner_id, frequency, interval_count, by_day, by_month_day, start_date, local_time, time_zone, state, pause_reason, next_date, next_at, last_date, version, created_at, updated_at
 `
 
 type UpdateRecurrenceParams struct {
-	OrgID         uuid.UUID
+	WorkspaceID   uuid.UUID
 	ID            uuid.UUID
 	TemplateID    uuid.UUID
 	OwnerID       uuid.UUID
@@ -532,7 +532,7 @@ type UpdateRecurrenceParams struct {
 
 func (q *Queries) UpdateRecurrence(ctx context.Context, arg UpdateRecurrenceParams) (RecurrenceRule, error) {
 	row := q.db.QueryRow(ctx, updateRecurrence,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.TemplateID,
 		arg.OwnerID,
@@ -548,7 +548,7 @@ func (q *Queries) UpdateRecurrence(ctx context.Context, arg UpdateRecurrencePara
 	)
 	var i RecurrenceRule
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.TemplateID,

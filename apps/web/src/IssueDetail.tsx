@@ -23,18 +23,18 @@ type IssueBacklinkPage = components["schemas"]["IssueBacklinkPage"];
 
 /** Approvals of the issue's current status (ADR 0055): who approved, approve, withdraw. */
 function Approvals({ issue, canApprove, onStale }: { issue: Issue; canApprove: boolean; onStale: () => Promise<void> }) {
-  const { org, user } = useScope();
+  const { workspace, user } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
   const list = useQuery({
     queryKey: key("issue", issue.id, "approvals"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/approvals", { params: { path: { org, issue: issue.id } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/approvals", { params: { path: { workspace, issue: issue.id } }, signal })).items,
   });
   const mine = list.data?.some((item) => item.userId === user) ?? false;
   const change = (approve: boolean) => void action.run(async () => {
-    const params = { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } };
-    const result = approve ? await api.POST("/orgs/{org}/issues/{issue}/approvals", { params }) : await api.DELETE("/orgs/{org}/issues/{issue}/approvals/mine", { params });
+    const params = { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } };
+    const result = approve ? await api.POST("/workspaces/{workspace}/issues/{issue}/approvals", { params }) : await api.DELETE("/workspaces/{workspace}/issues/{issue}/approvals/mine", { params });
     if (result.response.status === 412) {
       await onStale();
       throw new Error("The issue changed since you opened it. Review it, then try again.");
@@ -58,20 +58,20 @@ function Approvals({ issue, canApprove, onStale }: { issue: Issue; canApprove: b
 
 /** Watching sends comment, status and approval notifications about the issue (ADR 0056). */
 function WatchToggle({ issue }: { issue: Issue }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
   const watch = useQuery({
     queryKey: key("issue", issue.id, "watch"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/watch", { params: { path: { org, issue: issue.id } }, signal })).watching,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/watch", { params: { path: { workspace, issue: issue.id } }, signal })).watching,
   });
   if (watch.data === undefined) return watch.error ? <Alert>{message(watch.error)}</Alert> : null;
   const watching = watch.data;
   return <>
     <button className="secondary" aria-pressed={watching} disabled={action.busy} onClick={() => void action.run(async () => {
-      const params = { params: { path: { org, issue: issue.id } } };
-      const next = data(watching ? await api.DELETE("/orgs/{org}/issues/{issue}/watch", params) : await api.PUT("/orgs/{org}/issues/{issue}/watch", params));
+      const params = { params: { path: { workspace, issue: issue.id } } };
+      const next = data(watching ? await api.DELETE("/workspaces/{workspace}/issues/{issue}/watch", params) : await api.PUT("/workspaces/{workspace}/issues/{issue}/watch", params));
       client.setQueryData(key("issue", issue.id, "watch"), next.watching);
     })}>Watch issue</button>
     <Alert>{action.error}</Alert>
@@ -80,11 +80,11 @@ function WatchToggle({ issue }: { issue: Issue }) {
 
 /** Links of installed plugins (ADR 0053), built by the server from ids only; opened in a new tab without referrer. */
 function PluginLinks({ issue }: { issue: Issue }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const links = useQuery({
     queryKey: key("issue", issue.id, "plugin-links"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/plugin-links", { params: { path: { org, issue: issue.id } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/plugin-links", { params: { path: { workspace, issue: issue.id } }, signal })).items,
   });
   // Only https links are rendered, whatever the server sends.
   const safe = (links.data ?? []).filter((link) => { try { return new URL(link.url).protocol === "https:"; } catch { return false; } });
@@ -100,13 +100,13 @@ function PluginLinks({ issue }: { issue: Issue }) {
 
 /** Direct children, with "New child issue…" and the parent action of the "…" menu (V12-8). */
 function Children({ issue, project, parentButton }: { issue: Issue; project: Project | undefined; parentButton: ReactNode }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const route = useRoute();
   const [creating, setCreating] = useState(false);
   const children = useQuery({
     queryKey: key("issue", issue.id, "children"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/children", { params: { path: { org, issue: issue.id } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/children", { params: { path: { workspace, issue: issue.id } }, signal })).items,
   });
   const canCreate = project?.capabilities.mutateIssues ?? false;
   if (!children.data?.length && !canCreate && !parentButton) return children.error ? <Alert>{message(children.error)}</Alert> : null;
@@ -126,15 +126,15 @@ function Children({ issue, project, parentButton }: { issue: Issue; project: Pro
 
 /** Readable issues whose description or comments reference this one (ADR 0060), newest first. */
 function ReferencedBy({ issue }: { issue: Issue }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const route = useRoute();
   const sources = useInfiniteQuery({
     queryKey: key("issue", issue.id, "referenced-by"),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssueBacklinkPage) => page.nextCursor,
-    queryFn: async ({ pageParam, signal }): Promise<IssueBacklinkPage> => data(await api.GET("/orgs/{org}/issues/{issue}/referenced-by", {
-      params: { path: { org, issue: issue.id }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
+    queryFn: async ({ pageParam, signal }): Promise<IssueBacklinkPage> => data(await api.GET("/workspaces/{workspace}/issues/{issue}/referenced-by", {
+      params: { path: { workspace, issue: issue.id }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
     })),
   });
   const items = sources.data?.pages.flatMap((page) => page.items) ?? [];
@@ -167,17 +167,17 @@ let stepped: "previous" | "next" | undefined;
 /** The parent, as a breadcrumb chip, and arrows through its children (the issue's siblings). */
 function Lineage({ issue }: { issue: Issue }) {
   const arrows = useRef<HTMLLIElement>(null);
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const route = useRoute();
   const parentId = issue.parentId ?? "";
   const parent = useQuery({
     queryKey: key("issue", parentId), enabled: Boolean(issue.parentId),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}", { params: { path: { org, issue: parentId } }, signal })),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: parentId } }, signal })),
   });
   const siblings = useQuery({
     queryKey: key("issue", parentId, "children"), enabled: Boolean(issue.parentId),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/children", { params: { path: { org, issue: parentId } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/children", { params: { path: { workspace, issue: parentId } }, signal })).items,
   });
   useEffect(() => {
     if (!stepped || !siblings.data) return;
@@ -215,7 +215,7 @@ function Lineage({ issue }: { issue: Issue }) {
  * watch; the title and description edit in place; properties sit in an aside that stacks under 650px.
  */
 export function IssueView({ reference }: { reference: string }) {
-  const { org, projects, user } = useScope();
+  const { workspace, projects, user } = useScope();
   const key = useKey();
   const refresh = useRefresh();
   const route = useRoute();
@@ -223,8 +223,8 @@ export function IssueView({ reference }: { reference: string }) {
   const issue = useQuery({
     queryKey: key("issue", reference),
     queryFn: async ({ signal }) => isUUID(reference)
-      ? data(await api.GET("/orgs/{org}/issues/{issue}", { params: { path: { org, issue: reference } }, signal }))
-      : data(await api.GET("/orgs/{org}/issues/by-key/{issueKey}", { params: { path: { org, issueKey: reference } }, signal })),
+      ? data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: reference } }, signal }))
+      : data(await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: reference } }, signal })),
   });
   const current = issue.data;
   const types = useProjectTypes(current?.projectId).data;
@@ -242,7 +242,7 @@ export function IssueView({ reference }: { reference: string }) {
     focused.current = true;
     if (!stepped && !ref.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true });
   }, [current]);
-  const link = current ? new URL(href({ org, issue: current.key }), location.origin).href : "";
+  const link = current ? new URL(href({ workspace, issue: current.key }), location.origin).href : "";
   // Closing once: a second × or a repeated Escape before the history moves must not go back twice.
   const closing = useRef(false);
   const close = () => {
@@ -267,7 +267,7 @@ export function IssueView({ reference }: { reference: string }) {
   return <section ref={ref} className="issue-view" tabIndex={-1} aria-labelledby="issue-heading" data-aside={aside}>
     <header className="issue-head" {...menu.contextProps}>
       <nav className="crumbs" aria-label="Issue path"><ol>
-        {project && <li><a href={href({ org, project: project.id })} onClick={(event) => { event.preventDefault(); navigate({ org, project: project.id }); }}>{project.name}</a></li>}
+        {project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, project: project.id }); }}>{project.name}</a></li>}
         {current && <Lineage issue={current} />}
         <li aria-current="page"><code>{current?.key ?? reference}</code></li>
       </ol></nav>
@@ -314,7 +314,7 @@ export function IssueView({ reference }: { reference: string }) {
         <Alert>{action.error}</Alert>
         <div className="actions">
           <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-            const blob = data(await api.GET("/orgs/{org}/issues/{issue}/markdown", { params: { path: { org, issue: current.id } }, parseAs: "blob" }));
+            const blob = data(await api.GET("/workspaces/{workspace}/issues/{issue}/markdown", { params: { path: { workspace, issue: current.id } }, parseAs: "blob" }));
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement("a");
             anchor.href = url;

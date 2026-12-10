@@ -9,16 +9,16 @@ describe("contract fixtures", () => {
   it("round-trips issue through the generated client unchanged", async () => {
     const body = fixture("issue.json");
     const client = createSchotyClient({
-      baseUrl: "http://test/api/v1",
+      baseUrl: "http://test/api/v2",
       fetch: async (req: Request) => {
         expect(new URL(req.url).pathname).toBe(
-          "/api/v1/orgs/7c1d2b40-0000-4000-8000-000000000001/issues/0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11",
+          "/api/v2/workspaces/7c1d2b40-0000-4000-8000-000000000001/issues/0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11",
         );
         return new Response(JSON.stringify(body), { headers: { "content-type": "application/json", etag: '"17"' } });
       },
     });
-    const { data, response } = await client.GET("/orgs/{org}/issues/{issue}", {
-      params: { path: { org: "7c1d2b40-0000-4000-8000-000000000001", issue: "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11" } },
+    const { data, response } = await client.GET("/workspaces/{workspace}/issues/{issue}", {
+      params: { path: { workspace: "7c1d2b40-0000-4000-8000-000000000001", issue: "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11" } },
     });
     const issue: Issue | undefined = data;
     expect(issue).toEqual(body);
@@ -30,7 +30,7 @@ describe("contract fixtures", () => {
     const patch: IssuePatch = { title: "Board drag keeps rank", dueDate: { value: null }, parentId: { value: null } };
     expect(patch).toEqual(fixture("issue-patch.json"));
     const client = createSchotyClient({
-      baseUrl: "http://test/api/v1",
+      baseUrl: "http://test/api/v2",
       fetch: async (req: Request) => {
         expect(req.method).toBe("PATCH");
         expect(req.headers.get("if-match")).toBe('"17"');
@@ -38,8 +38,8 @@ describe("contract fixtures", () => {
         return new Response(JSON.stringify(fixture("issue.json")), { headers: { "content-type": "application/json" } });
       },
     });
-    const { error } = await client.PATCH("/orgs/{org}/issues/{issue}", {
-      params: { path: { org: "o", issue: "i" }, header: { "If-Match": '"17"' } },
+    const { error } = await client.PATCH("/workspaces/{workspace}/issues/{issue}", {
+      params: { path: { workspace: "o", issue: "i" }, header: { "If-Match": '"17"' } },
       body: patch,
     });
     expect(error).toBeUndefined();
@@ -48,78 +48,78 @@ describe("contract fixtures", () => {
   it("moves an issue with version and retry headers and preserves an empty label replacement", async () => {
     const projectId = "d2c6092c-b7f4-4634-b431-bc8214c4aa1b";
     const client = createSchotyClient({
-      baseUrl: "http://test/api/v1",
+      baseUrl: "http://test/api/v2",
       fetch: async (req: Request) => {
-        expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/issues/i/move");
+        expect(new URL(req.url).pathname).toBe("/api/v2/workspaces/o/issues/i/move");
         expect(req.headers.get("if-match")).toBe('"16"');
         expect(req.headers.get("idempotency-key")).toBe("move-issue-1");
         expect(await req.json()).toEqual({ projectId, labelIds: [] });
         return Response.json(fixture("issue.json"), { headers: { etag: '"17"' } });
       },
     });
-    const { data, response } = await client.POST("/orgs/{org}/issues/{issue}/move", {
-      params: { path: { org: "o", issue: "i" }, header: { "If-Match": '"16"', "Idempotency-Key": "move-issue-1" } },
+    const { data, response } = await client.POST("/workspaces/{workspace}/issues/{issue}/move", {
+      params: { path: { workspace: "o", issue: "i" }, header: { "If-Match": '"16"', "Idempotency-Key": "move-issue-1" } },
       body: { projectId, labelIds: [] },
     });
     expect(data?.projectId).toBe(projectId);
     expect(response.headers.get("etag")).toBe('"17"');
   });
 
-  it("renames an organization with a strong ETag and returns the caller's role", async () => {
+  it("renames a workspace with a strong ETag and returns the caller's role", async () => {
     const id = "7c1d2b40-0000-4000-8000-000000000001";
-    const org = { id, slug: "workspace", name: "Renamed", role: "owner", version: 17 };
+    const workspace = { id, slug: "workspace", name: "Renamed", role: "owner", version: 17 };
     const client = createSchotyClient({
-      baseUrl: "http://test/api/v1",
+      baseUrl: "http://test/api/v2",
       fetch: async (req: Request) => {
-        expect(new URL(req.url).pathname).toBe(`/api/v1/orgs/${id}`);
+        expect(new URL(req.url).pathname).toBe(`/api/v2/workspaces/${id}`);
         expect(req.headers.get("if-match")).toBe('"16"');
-        expect(await req.json()).toEqual({ name: org.name });
-        return Response.json(org, { headers: { etag: '"17"' } });
+        expect(await req.json()).toEqual({ name: workspace.name });
+        return Response.json(workspace, { headers: { etag: '"17"' } });
       },
     });
-    const { data, response } = await client.PATCH("/orgs/{org}", {
-      params: { path: { org: id }, header: { "If-Match": '"16"' } },
-      body: { name: org.name },
+    const { data, response } = await client.PATCH("/workspaces/{workspace}", {
+      params: { path: { workspace: id }, header: { "If-Match": '"16"' } },
+      body: { name: workspace.name },
     });
-    expect(data).toEqual(org);
+    expect(data).toEqual(workspace);
     expect(response.headers.get("etag")).toBe('"17"');
   });
 
   it("accepts a scoped invitation with a token-only body and an existing session", async () => {
-    const organizationId = "7c1d2b40-0000-4000-8000-000000000001";
+    const workspaceId = "7c1d2b40-0000-4000-8000-000000000001";
     const token = "a".repeat(43);
     const client = createSchotyClient({
-      baseUrl: "http://test/api/v1",
+      baseUrl: "http://test/api/v2",
       fetch: async (req: Request) => {
-        expect(new URL(req.url).pathname).toBe(`/api/v1/orgs/${organizationId}/invites/redeem`);
+        expect(new URL(req.url).pathname).toBe(`/api/v2/workspaces/${workspaceId}/invites/redeem`);
         expect(await req.json()).toEqual({ token });
-        return Response.json({ organizationId, role: "guest" }, { status: 201 });
+        return Response.json({ workspaceId, role: "guest" }, { status: 201 });
       },
     });
-    const { data, response } = await client.POST("/orgs/{org}/invites/redeem", {
-      params: { path: { org: organizationId } },
+    const { data, response } = await client.POST("/workspaces/{workspace}/invites/redeem", {
+      params: { path: { workspace: workspaceId } },
       body: { token },
     });
-    expect(data).toEqual({ organizationId, role: "guest" });
+    expect(data).toEqual({ workspaceId, role: "guest" });
     expect(response.headers.get("set-cookie")).toBeNull();
   });
 
   it("sends a versioned project grant to a team", async () => {
-    const org = "7c1d2b40-0000-4000-8000-000000000001";
+    const workspace = "7c1d2b40-0000-4000-8000-000000000001";
     const project = "7c1d2b40-0000-4000-8000-000000000002";
     const teamId = "7c1d2b40-0000-4000-8000-000000000003";
     const grant = { id: "7c1d2b40-0000-4000-8000-000000000004", teamId, role: "viewer" };
     const client = createSchotyClient({
-      baseUrl: "http://test/api/v1",
+      baseUrl: "http://test/api/v2",
       fetch: async (req: Request) => {
-        expect(new URL(req.url).pathname).toBe(`/api/v1/orgs/${org}/projects/${project}/grants`);
+        expect(new URL(req.url).pathname).toBe(`/api/v2/workspaces/${workspace}/projects/${project}/grants`);
         expect(req.headers.get("if-match")).toBe('"4"');
         expect(await req.json()).toEqual({ teamId, role: "viewer" });
         return Response.json(grant, { status: 201, headers: { etag: '"5"' } });
       },
     });
-    const { data, response } = await client.POST("/orgs/{org}/projects/{project}/grants", {
-      params: { path: { org, project }, header: { "If-Match": '"4"' } },
+    const { data, response } = await client.POST("/workspaces/{workspace}/projects/{project}/grants", {
+      params: { path: { workspace, project }, header: { "If-Match": '"4"' } },
       body: { teamId, role: "viewer" },
     });
     expect(data).toEqual(grant);
@@ -130,14 +130,14 @@ describe("contract fixtures", () => {
 it("reads a recursive workflow validator through the generated client", async () => {
   const flow = fixture("workflow.json");
   const client = createSchotyClient({
-    baseUrl: "http://test/api/v1",
+    baseUrl: "http://test/api/v2",
     fetch: async (req: Request) => {
-      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/workflows/flow");
+      expect(new URL(req.url).pathname).toBe("/api/v2/workspaces/o/workflows/flow");
       return Response.json(flow, { headers: { etag: '"4"' } });
     },
   });
-  const { data, response } = await client.GET("/orgs/{org}/workflows/{workflow}", {
-    params: { path: { org: "o", workflow: "flow" } },
+  const { data, response } = await client.GET("/workspaces/{workspace}/workflows/{workflow}", {
+    params: { path: { workspace: "o", workflow: "flow" } },
   });
   expect(data).toEqual(flow);
   expect(data?.draft?.transitions[0]?.validator?.rules?.[1]?.value?.boolean).toBe(true);
@@ -147,11 +147,11 @@ it("reads a recursive workflow validator through the generated client", async ()
 it("preserves rich comment content through the generated client", async () => {
   const comment = fixture("comment.json");
   const client = createSchotyClient({
-    baseUrl: "http://test/api/v1",
+    baseUrl: "http://test/api/v2",
     fetch: async () => Response.json({ items: [comment] }),
   });
-  const result = await client.GET("/orgs/{org}/issues/{issue}/comments", {
-    params: { path: { org: "o", issue: "i" } },
+  const result = await client.GET("/workspaces/{workspace}/issues/{issue}/comments", {
+    params: { path: { workspace: "o", issue: "i" } },
   });
   expect(result.data?.items).toEqual([comment]);
   expect(result.data?.items[0]?.authorName).toBe("Sam");
@@ -160,16 +160,16 @@ it("preserves rich comment content through the generated client", async () => {
 it("reads issues referencing an issue through the generated client", async () => {
   const body = fixture("referenced-by.json");
   const client = createSchotyClient({
-    baseUrl: "http://test/api/v1",
+    baseUrl: "http://test/api/v2",
     fetch: async (req: Request) => {
       const url = new URL(req.url);
-      expect(url.pathname).toBe("/api/v1/orgs/o/issues/i/referenced-by");
+      expect(url.pathname).toBe("/api/v2/workspaces/o/issues/i/referenced-by");
       expect(url.searchParams.get("limit")).toBe("2");
       return Response.json(body);
     },
   });
-  const { data } = await client.GET("/orgs/{org}/issues/{issue}/referenced-by", {
-    params: { path: { org: "o", issue: "i" }, query: { limit: 2 } },
+  const { data } = await client.GET("/workspaces/{workspace}/issues/{issue}/referenced-by", {
+    params: { path: { workspace: "o", issue: "i" }, query: { limit: 2 } },
   });
   expect(data).toEqual(body);
   expect(data?.items.map((item) => item.source)).toEqual(["comment", "description"]);
@@ -185,14 +185,14 @@ it("reads checklist progress on an issue", () => {
 it("reads saved view permissions and a recursive query through the generated client", async () => {
   const view = fixture("saved-view.json");
   const client = createSchotyClient({
-    baseUrl: "http://test/api/v1",
+    baseUrl: "http://test/api/v2",
     fetch: async (req: Request) => {
-      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/views/v");
+      expect(new URL(req.url).pathname).toBe("/api/v2/workspaces/o/views/v");
       return Response.json(view, { headers: { etag: '"4"' } });
     },
   });
-  const { data, response } = await client.GET("/orgs/{org}/views/{view}", {
-    params: { path: { org: "o", view: "v" } },
+  const { data, response } = await client.GET("/workspaces/{workspace}/views/{view}", {
+    params: { path: { workspace: "o", view: "v" } },
   });
   expect(data).toEqual(view);
   expect(data?.query?.filter?.children?.[1]?.value).toBe("2.5");
@@ -206,10 +206,10 @@ it("reads saved view permissions and a recursive query through the generated cli
 it("uploads a board background image and reads the view through the generated client", async () => {
   const view = fixture("saved-view-background-image.json");
   const client = createSchotyClient({
-    baseUrl: "http://test/api/v1",
+    baseUrl: "http://test/api/v2",
     fetch: async (req: Request) => {
       expect(req.method).toBe("POST");
-      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/views/v/background-image");
+      expect(new URL(req.url).pathname).toBe("/api/v2/workspaces/o/views/v/background-image");
       expect(req.headers.get("if-match")).toBe('"4"');
       expect(req.headers.get("content-type")).toMatch(/^multipart\/form-data; boundary=/);
       const file = (await req.formData()).get("file");
@@ -219,8 +219,8 @@ it("uploads a board background image and reads the view through the generated cl
   });
   const form = new FormData();
   form.append("file", new Blob([new Uint8Array([1, 2, 3])]), "board.png");
-  const { data, response } = await client.POST("/orgs/{org}/views/{view}/background-image", {
-    params: { path: { org: "o", view: "v" }, header: { "If-Match": '"4"' } }, body: { file: "" }, bodySerializer: () => form,
+  const { data, response } = await client.POST("/workspaces/{workspace}/views/{view}/background-image", {
+    params: { path: { workspace: "o", view: "v" }, header: { "If-Match": '"4"' } }, body: { file: "" }, bodySerializer: () => form,
   });
   expect(data).toEqual(view);
   expect(data?.display.backgroundImage).toBe("00000000-0000-7000-8000-000000000006");
@@ -231,10 +231,10 @@ it("uploads a board background image and reads the view through the generated cl
 it("sends an accent change and reads preferences through the generated client", async () => {
   const body = fixture("preferences.json");
   const client = createSchotyClient({
-    baseUrl: "http://test/api/v1",
+    baseUrl: "http://test/api/v2",
     fetch: async (req: Request) => {
       expect(req.method).toBe("PATCH");
-      expect(new URL(req.url).pathname).toBe("/api/v1/me/preferences");
+      expect(new URL(req.url).pathname).toBe("/api/v2/me/preferences");
       expect(await req.json()).toEqual(body);
       return Response.json(body);
     },
@@ -246,13 +246,13 @@ it("sends an accent change and reads preferences through the generated client", 
 it("reads assignable users through the generated client", async () => {
   const body = fixture("assignable-users.json");
   const client = createSchotyClient({
-    baseUrl: "http://test/api/v1",
+    baseUrl: "http://test/api/v2",
     fetch: async (req: Request) => {
-      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/projects/p/assignable-users");
+      expect(new URL(req.url).pathname).toBe("/api/v2/workspaces/o/projects/p/assignable-users");
       return Response.json(body);
     },
   });
-  const { data } = await client.GET("/orgs/{org}/projects/{project}/assignable-users", { params: { path: { org: "o", project: "p" } } });
+  const { data } = await client.GET("/workspaces/{workspace}/projects/{project}/assignable-users", { params: { path: { workspace: "o", project: "p" } } });
   expect(data).toEqual(body);
   expect(data?.items[1]?.displayName).toBe("Kim Ode");
 });
@@ -260,14 +260,14 @@ it("reads assignable users through the generated client", async () => {
 it("reads board columns and mappings through the generated client", async () => {
   const board = fixture("board-columns.json");
   const client = createSchotyClient({
-    baseUrl: "http://test/api/v1",
+    baseUrl: "http://test/api/v2",
     fetch: async (req: Request) => {
-      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/views/v/columns");
+      expect(new URL(req.url).pathname).toBe("/api/v2/workspaces/o/views/v/columns");
       return Response.json(board, { headers: { etag: '"3"' } });
     },
   });
-  const { data } = await client.GET("/orgs/{org}/views/{view}/columns", {
-    params: { path: { org: "o", view: "v" } },
+  const { data } = await client.GET("/workspaces/{workspace}/views/{view}/columns", {
+    params: { path: { workspace: "o", view: "v" } },
   });
   expect(data).toEqual(board);
   expect(data?.columns[0]?.mappings[0]?.default).toBe(true);
@@ -277,7 +277,7 @@ it("sends a JSON filter to the schedule and reads a reschedule preview through t
   const filter = { kind: "project", id: "d2c6092c-b7f4-4634-b431-bc8214c4aa1b" } as const;
   const plan = fixture("reschedule-preview.json");
   const client = createSchotyClient({
-    baseUrl: "http://test/api/v1",
+    baseUrl: "http://test/api/v2",
     fetch: async (req: Request) => {
       const url = new URL(req.url);
       if (url.pathname.endsWith("/schedule")) {
@@ -285,17 +285,17 @@ it("sends a JSON filter to the schedule and reads a reschedule preview through t
         expect(JSON.parse(url.searchParams.get("filter") ?? "")).toEqual(filter);
         return Response.json({ from: "2027-01-01", to: "2027-01-31", issues: [], milestones: [], dependencies: [], truncated: false, milestonesTruncated: false, filterRedacted: false });
       }
-      expect(url.pathname).toBe("/api/v1/orgs/o/issues/i/reschedule-preview");
+      expect(url.pathname).toBe("/api/v2/workspaces/o/issues/i/reschedule-preview");
       expect(await req.json()).toEqual({ dueDate: "2027-01-10" });
       return Response.json(plan);
     },
   });
-  const schedule = await client.GET("/orgs/{org}/schedule", {
-    params: { path: { org: "o" }, query: { from: "2027-01-01", to: "2027-01-31", filter: JSON.stringify(filter) } },
+  const schedule = await client.GET("/workspaces/{workspace}/schedule", {
+    params: { path: { workspace: "o" }, query: { from: "2027-01-01", to: "2027-01-31", filter: JSON.stringify(filter) } },
   });
   expect(schedule.data?.truncated).toBe(false);
-  const { data } = await client.POST("/orgs/{org}/issues/{issue}/reschedule-preview", {
-    params: { path: { org: "o", issue: "i" } },
+  const { data } = await client.POST("/workspaces/{workspace}/issues/{issue}/reschedule-preview", {
+    params: { path: { workspace: "o", issue: "i" } },
     body: { dueDate: "2027-01-10" },
   });
   expect(data).toEqual(plan);
@@ -305,16 +305,16 @@ it("sends a JSON filter to the schedule and reads a reschedule preview through t
 it("reads dashboard data with a forbidden widget through the generated client", async () => {
   const body = fixture("dashboard-data.json");
   const client = createSchotyClient({
-    baseUrl: "http://test/api/v1",
+    baseUrl: "http://test/api/v2",
     fetch: async (req: Request) => {
       const url = new URL(req.url);
-      expect(url.pathname).toBe("/api/v1/orgs/o/dashboards/d/data");
+      expect(url.pathname).toBe("/api/v2/workspaces/o/dashboards/d/data");
       expect(url.searchParams.get("timeZone")).toBe("Europe/Berlin");
       return Response.json(body);
     },
   });
-  const { data } = await client.GET("/orgs/{org}/dashboards/{dashboard}/data", {
-    params: { path: { org: "o", dashboard: "d" }, query: { timeZone: "Europe/Berlin" } },
+  const { data } = await client.GET("/workspaces/{workspace}/dashboards/{dashboard}/data", {
+    params: { path: { workspace: "o", dashboard: "d" }, query: { timeZone: "Europe/Berlin" } },
   });
   expect(data).toEqual(body);
   expect(data?.widgets[0]).toEqual({ kind: "view_list", status: "forbidden" });
@@ -326,25 +326,25 @@ it("registers and removes a push device with the token in the body, not the URL"
   const body = fixture("push-token.json") as { token: string; environment: "sandbox" | "production"; topic: string };
   const seen: string[] = [];
   const client = createSchotyClient({
-    baseUrl: "http://test/api/v1",
+    baseUrl: "http://test/api/v2",
     fetch: async (req: Request) => {
-      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/o/me/push-devices");
+      expect(new URL(req.url).pathname).toBe("/api/v2/workspaces/o/me/push-devices");
       seen.push(req.method);
       expect(await req.json()).toEqual(req.method === "POST" ? body : { token: body.token });
       return new Response(null, { status: 204 });
     },
   });
-  await client.POST("/orgs/{org}/me/push-devices", { params: { path: { org: "o" } }, body });
-  await client.DELETE("/orgs/{org}/me/push-devices", { params: { path: { org: "o" } }, body: { token: body.token } });
+  await client.POST("/workspaces/{workspace}/me/push-devices", { params: { path: { workspace: "o" } }, body });
+  await client.DELETE("/workspaces/{workspace}/me/push-devices", { params: { path: { workspace: "o" } }, body: { token: body.token } });
   expect(seen).toEqual(["POST", "DELETE"]);
 });
 
 it("reads a public board through the generated client", async () => {
   const body = fixture("public-board.json");
   const client = createSchotyClient({
-    baseUrl: "http://test/api/v1",
+    baseUrl: "http://test/api/v2",
     fetch: async (req: Request) => {
-      expect(new URL(req.url).pathname).toBe("/api/v1/public/boards/t0k");
+      expect(new URL(req.url).pathname).toBe("/api/v2/public/boards/t0k");
       return Response.json(body);
     },
   });
@@ -357,13 +357,13 @@ it("reads a public board through the generated client", async () => {
 it("reads a plugin install's own view through the generated client", async () => {
   const body = fixture("plugin-self.json");
   const client = createSchotyClient({
-    baseUrl: "http://test/api/v1",
+    baseUrl: "http://test/api/v2",
     fetch: async (req: Request) => {
-      expect(new URL(req.url).pathname).toBe("/api/v1/orgs/0193a1b2-0000-7000-8000-00000000000a/plugins/self");
+      expect(new URL(req.url).pathname).toBe("/api/v2/workspaces/0193a1b2-0000-7000-8000-00000000000a/plugins/self");
       return Response.json(body);
     },
   });
-  const { data } = await client.GET("/orgs/{org}/plugins/self", { params: { path: { org: "0193a1b2-0000-7000-8000-00000000000a" } } });
+  const { data } = await client.GET("/workspaces/{workspace}/plugins/self", { params: { path: { workspace: "0193a1b2-0000-7000-8000-00000000000a" } } });
   expect(data).toEqual(body);
   expect(data?.manifest.configSchema.properties.tone?.enum).toEqual(["formal", "casual"]);
   expect(data?.manifest.links[0]?.url).toContain("{issue}");

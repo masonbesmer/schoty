@@ -4,7 +4,7 @@ import SwiftUI
 /// Dated issues of one month (V5-1 `/schedule`), as an agenda by day or a read-only
 /// timeline, for every readable issue or one saved view. Rescheduling is on issue detail.
 struct ScheduleView: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let views: [SavedView]
     @Binding var selection: String?
     @State private var timeline = false

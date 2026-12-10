@@ -1,9 +1,9 @@
 import SchotyAPI
 import SwiftUI
 
-/// AI assist on the issue: a summary from a provider the organization enabled (V4-2).
+/// AI assist on the issue: a summary from a provider the workspace enabled (V4-2).
 struct AssistSection: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let issue: Issue
     @State private var summarizing = false
 
@@ -20,7 +20,7 @@ struct AssistSection: View {
 
 /// Chooses a provider and the issue fields it may receive, then shows the summary as plain text.
 private struct SummarizeView: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let issue: Issue
     @Environment(\.dismiss) private var dismiss
     @State private var providers: [AssistProvider]?

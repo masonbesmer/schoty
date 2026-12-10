@@ -52,9 +52,9 @@ func sniffBackground(data []byte) (string, error) {
 }
 
 // editView runs fn in a write transaction on a view the caller may edit at version tag.
-func (s *Service) editView(ctx context.Context, actor, org, id uuid.UUID, tag *string, fn func(m issueMutation, row sqlcdb.SavedView) error) error {
-	return s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+func (s *Service) editView(ctx context.Context, actor, workspace, id uuid.UUID, tag *string, fn func(m issueMutation, row sqlcdb.SavedView) error) error {
+	return s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		row, edit, err := m.visibleView(ctx, id)
 		if err != nil {
 			return err
@@ -72,7 +72,7 @@ func (s *Service) editView(ctx context.Context, actor, org, id uuid.UUID, tag *s
 // releaseViewBackgrounds marks the view's images for deletion; the cleanup job removes the
 // objects after commit.
 func (s *Service) releaseViewBackgrounds(ctx context.Context, m issueMutation, view uuid.UUID) error {
-	ids, err := m.q.ReleaseViewBackgrounds(ctx, sqlcdb.ReleaseViewBackgroundsParams{OrgID: m.org, ViewID: &view})
+	ids, err := m.q.ReleaseViewBackgrounds(ctx, sqlcdb.ReleaseViewBackgroundsParams{WorkspaceID: m.workspace, ViewID: &view})
 	if err != nil || len(ids) == 0 {
 		return err
 	}
@@ -80,7 +80,7 @@ func (s *Service) releaseViewBackgrounds(ctx context.Context, m issueMutation, v
 		return ErrStorageUnavailable
 	}
 	for _, id := range ids {
-		if err := s.attachments.Schedule(ctx, m.q.tx, m.org, id, time.Time{}); err != nil {
+		if err := s.attachments.Schedule(ctx, m.q.tx, m.workspace, id, time.Time{}); err != nil {
 			return err
 		}
 	}
@@ -93,17 +93,17 @@ func (m issueMutation) saveViewDisplay(ctx context.Context, meta AuditMeta, row 
 	if err != nil {
 		return api.SavedView{}, err
 	}
-	row, err = m.q.UpdateViewDisplay(ctx, sqlcdb.UpdateViewDisplayParams{OrgID: m.org, ID: row.ID, Display: raw})
+	row, err = m.q.UpdateViewDisplay(ctx, sqlcdb.UpdateViewDisplayParams{WorkspaceID: m.workspace, ID: row.ID, Display: raw})
 	if err != nil {
 		return api.SavedView{}, err
 	}
-	if err := record(ctx, m.q, m.actor, meta, m.org, "view.updated", "view", row.ID, row.Version); err != nil {
+	if err := record(ctx, m.q, m.actor, meta, m.workspace, "view.updated", "view", row.ID, row.Version); err != nil {
 		return api.SavedView{}, err
 	}
 	return m.viewValue(ctx, row, true)
 }
 
-func (s *Service) SetViewBackgroundImage(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, data []byte) (api.SavedView, error) {
+func (s *Service) SetViewBackgroundImage(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, data []byte) (api.SavedView, error) {
 	var value api.SavedView
 	if s.attachments == nil {
 		return value, ErrStorageUnavailable
@@ -120,37 +120,37 @@ func (s *Service) SetViewBackgroundImage(ctx context.Context, actor, org, id uui
 	// A reservation with its expiry cleanup job is committed first, so bytes and quota of an
 	// upload that fails later are always released.
 	var reserved sqlcdb.IssueAttachment
-	err = s.editView(ctx, actor, org, id, tag, func(m issueMutation, _ sqlcdb.SavedView) error {
-		used, err := m.q.AttachmentQuotaBytes(ctx, org)
+	err = s.editView(ctx, actor, workspace, id, tag, func(m issueMutation, _ sqlcdb.SavedView) error {
+		used, err := m.q.AttachmentQuotaBytes(ctx, workspace)
 		if err != nil {
 			return err
 		}
 		if size > s.attachments.QuotaBytes-used {
 			return ErrAttachmentQuota
 		}
-		reserved, err = m.q.InitiateViewBackground(ctx, sqlcdb.InitiateViewBackgroundParams{OrgID: org, ViewID: &id, UploaderID: actor,
+		reserved, err = m.q.InitiateViewBackground(ctx, sqlcdb.InitiateViewBackgroundParams{WorkspaceID: workspace, ViewID: &id, UploaderID: actor,
 			Name: "background", ByteSize: size, Sha256: digest, MediaType: &media})
 		if err != nil {
 			return err
 		}
-		return s.attachments.Schedule(ctx, m.q.tx, org, reserved.ID, *reserved.ExpiresAt)
+		return s.attachments.Schedule(ctx, m.q.tx, workspace, reserved.ID, *reserved.ExpiresAt)
 	})
 	if err != nil {
 		return value, err
 	}
-	staged, err := s.attachments.Stage(org, reserved.ID, size, digest, bytes.NewReader(data))
+	staged, err := s.attachments.Stage(workspace, reserved.ID, size, digest, bytes.NewReader(data))
 	if err != nil {
 		return value, err
 	}
 	defer staged.Abort()
-	err = s.editView(ctx, actor, org, id, tag, func(m issueMutation, row sqlcdb.SavedView) error {
+	err = s.editView(ctx, actor, workspace, id, tag, func(m issueMutation, row sqlcdb.SavedView) error {
 		if err := s.releaseViewBackgrounds(ctx, m, id); err != nil {
 			return err
 		}
 		if err := staged.Commit(); err != nil {
 			return err
 		}
-		if _, err := m.q.SetIssueAttachmentState(ctx, sqlcdb.SetIssueAttachmentStateParams{OrgID: org, ID: reserved.ID, State: "ready"}); err != nil {
+		if _, err := m.q.SetIssueAttachmentState(ctx, sqlcdb.SetIssueAttachmentStateParams{WorkspaceID: workspace, ID: reserved.ID, State: "ready"}); err != nil {
 			return err
 		}
 		display := viewDisplay(row.ID, row.Display)
@@ -161,9 +161,9 @@ func (s *Service) SetViewBackgroundImage(ctx context.Context, actor, org, id uui
 	return value, err
 }
 
-func (s *Service) DeleteViewBackgroundImage(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string) (api.SavedView, error) {
+func (s *Service) DeleteViewBackgroundImage(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string) (api.SavedView, error) {
 	var value api.SavedView
-	err := s.editView(ctx, actor, org, id, tag, func(m issueMutation, row sqlcdb.SavedView) error {
+	err := s.editView(ctx, actor, workspace, id, tag, func(m issueMutation, row sqlcdb.SavedView) error {
 		display := viewDisplay(row.ID, row.Display)
 		if display.BackgroundImage == nil {
 			return ErrNotFound
@@ -181,12 +181,12 @@ func (s *Service) DeleteViewBackgroundImage(ctx context.Context, actor, org, id 
 
 // OpenViewBackgroundImage returns the image of a view the caller can read. The row must be a
 // ready image of this very view, so a display naming any other object serves nothing.
-func (s *Service) OpenViewBackgroundImage(ctx context.Context, actor, org, id uuid.UUID) (media, digest string, size int64, file *os.File, err error) {
+func (s *Service) OpenViewBackgroundImage(ctx context.Context, actor, workspace, id uuid.UUID) (media, digest string, size int64, file *os.File, err error) {
 	if s.attachments == nil {
 		return "", "", 0, nil, ErrStorageUnavailable
 	}
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		view, _, err := m.visibleView(ctx, id)
 		if err != nil {
 			return err
@@ -195,7 +195,7 @@ func (s *Service) OpenViewBackgroundImage(ctx context.Context, actor, org, id uu
 		if display.BackgroundImage == nil {
 			return ErrNotFound
 		}
-		row, err := q.GetIssueAttachment(ctx, sqlcdb.GetIssueAttachmentParams{OrgID: org, ID: *display.BackgroundImage})
+		row, err := q.GetIssueAttachment(ctx, sqlcdb.GetIssueAttachmentParams{WorkspaceID: workspace, ID: *display.BackgroundImage})
 		if err != nil {
 			return missingIssue(err)
 		}
@@ -203,7 +203,7 @@ func (s *Service) OpenViewBackgroundImage(ctx context.Context, actor, org, id uu
 			return ErrNotFound
 		}
 		media, digest, size = *row.MediaType, row.Sha256, row.ByteSize
-		file, err = s.attachments.Read(org, row.ID, row.ByteSize)
+		file, err = s.attachments.Read(workspace, row.ID, row.ByteSize)
 		return err
 	})
 	if err != nil && file != nil {

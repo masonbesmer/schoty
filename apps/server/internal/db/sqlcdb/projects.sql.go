@@ -13,52 +13,52 @@ import (
 )
 
 const bumpProjectVersion = `-- name: BumpProjectVersion :one
-UPDATE projects SET version = version + 1 WHERE org_id = $1 AND id = $2 RETURNING version
+UPDATE projects SET version = version + 1 WHERE workspace_id = $1 AND id = $2 RETURNING version
 `
 
 type BumpProjectVersionParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) BumpProjectVersion(ctx context.Context, arg BumpProjectVersionParams) (int64, error) {
-	row := q.db.QueryRow(ctx, bumpProjectVersion, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, bumpProjectVersion, arg.WorkspaceID, arg.ID)
 	var version int64
 	err := row.Scan(&version)
 	return version, err
 }
 
-const bumpProjectsForRemovedOrgGrants = `-- name: BumpProjectsForRemovedOrgGrants :exec
+const bumpProjectsForRemovedWorkspaceGrants = `-- name: BumpProjectsForRemovedWorkspaceGrants :exec
 UPDATE projects p SET version = p.version + 1
 FROM project_grants g
-WHERE p.org_id = $1 AND g.org_id = p.org_id AND g.project_id = p.id
+WHERE p.workspace_id = $1 AND g.workspace_id = p.workspace_id AND g.project_id = p.id
   AND g.user_id = $2
   AND (NOT $3::boolean OR g.role IN ('manager', 'contributor'))
 `
 
-type BumpProjectsForRemovedOrgGrantsParams struct {
-	OrgID        uuid.UUID
+type BumpProjectsForRemovedWorkspaceGrantsParams struct {
+	WorkspaceID  uuid.UUID
 	UserID       *uuid.UUID
 	ElevatedOnly bool
 }
 
-func (q *Queries) BumpProjectsForRemovedOrgGrants(ctx context.Context, arg BumpProjectsForRemovedOrgGrantsParams) error {
-	_, err := q.db.Exec(ctx, bumpProjectsForRemovedOrgGrants, arg.OrgID, arg.UserID, arg.ElevatedOnly)
+func (q *Queries) BumpProjectsForRemovedWorkspaceGrants(ctx context.Context, arg BumpProjectsForRemovedWorkspaceGrantsParams) error {
+	_, err := q.db.Exec(ctx, bumpProjectsForRemovedWorkspaceGrants, arg.WorkspaceID, arg.UserID, arg.ElevatedOnly)
 	return err
 }
 
 const deleteProjectGrant = `-- name: DeleteProjectGrant :execrows
-DELETE FROM project_grants WHERE org_id = $1 AND project_id = $2 AND id = $3
+DELETE FROM project_grants WHERE workspace_id = $1 AND project_id = $2 AND id = $3
 `
 
 type DeleteProjectGrantParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	ID        uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) DeleteProjectGrant(ctx context.Context, arg DeleteProjectGrantParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteProjectGrant, arg.OrgID, arg.ProjectID, arg.ID)
+	result, err := q.db.Exec(ctx, deleteProjectGrant, arg.WorkspaceID, arg.ProjectID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -66,21 +66,21 @@ func (q *Queries) DeleteProjectGrant(ctx context.Context, arg DeleteProjectGrant
 }
 
 const insertProjectGrant = `-- name: InsertProjectGrant :one
-INSERT INTO project_grants (org_id, project_id, user_id, team_id, role)
-VALUES ($1, $2, $3, $4, $5) RETURNING org_id, id, project_id, user_id, team_id, role, created_at
+INSERT INTO project_grants (workspace_id, project_id, user_id, team_id, role)
+VALUES ($1, $2, $3, $4, $5) RETURNING workspace_id, id, project_id, user_id, team_id, role, created_at
 `
 
 type InsertProjectGrantParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	UserID    *uuid.UUID
-	TeamID    *uuid.UUID
-	Role      string
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	UserID      *uuid.UUID
+	TeamID      *uuid.UUID
+	Role        string
 }
 
 func (q *Queries) InsertProjectGrant(ctx context.Context, arg InsertProjectGrantParams) (ProjectGrant, error) {
 	row := q.db.QueryRow(ctx, insertProjectGrant,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.UserID,
 		arg.TeamID,
@@ -88,7 +88,7 @@ func (q *Queries) InsertProjectGrant(ctx context.Context, arg InsertProjectGrant
 	)
 	var i ProjectGrant
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.UserID,
@@ -100,31 +100,31 @@ func (q *Queries) InsertProjectGrant(ctx context.Context, arg InsertProjectGrant
 }
 
 const listAssigneeCandidates = `-- name: ListAssigneeCandidates :many
-SELECT m.user_id, u.display_name, m.role, p.org_id, p.id, p.key, p.name, p.created_at, p.owning_team_id, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
+SELECT m.user_id, u.display_name, m.role, p.workspace_id, p.id, p.key, p.name, p.created_at, p.owning_team_id, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
   COALESCE(own.role, '') AS owning_team_role,
   COALESCE(direct.role, '') AS user_grant,
   ARRAY(SELECT g.role FROM project_grants g
-        JOIN team_memberships tm ON tm.org_id = g.org_id AND tm.team_id = g.team_id
-        WHERE g.org_id = p.org_id AND g.project_id = p.id AND tm.user_id = m.user_id)::text[] AS team_grants
-FROM org_memberships m
+        JOIN team_memberships tm ON tm.workspace_id = g.workspace_id AND tm.team_id = g.team_id
+        WHERE g.workspace_id = p.workspace_id AND g.project_id = p.id AND tm.user_id = m.user_id)::text[] AS team_grants
+FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
-JOIN projects p ON p.org_id = m.org_id AND p.id = $1 AND p.deleted_at IS NULL
-LEFT JOIN team_memberships own ON own.org_id = p.org_id AND own.team_id = p.owning_team_id
+JOIN projects p ON p.workspace_id = m.workspace_id AND p.id = $1 AND p.deleted_at IS NULL
+LEFT JOIN team_memberships own ON own.workspace_id = p.workspace_id AND own.team_id = p.owning_team_id
   AND own.user_id = m.user_id
-LEFT JOIN project_grants direct ON direct.org_id = p.org_id AND direct.project_id = p.id
+LEFT JOIN project_grants direct ON direct.workspace_id = p.workspace_id AND direct.project_id = p.id
   AND direct.user_id = m.user_id
-WHERE m.org_id = $2 AND m.role <> 'guest' AND m.user_id > $3
+WHERE m.workspace_id = $2 AND m.role <> 'guest' AND m.user_id > $3
   AND ($4::uuid[] IS NULL OR m.user_id = ANY($4::uuid[]))
-  AND NOT EXISTS (SELECT FROM plugin_installs pi WHERE pi.org_id = m.org_id AND pi.user_id = m.user_id)
+  AND NOT EXISTS (SELECT FROM plugin_installs pi WHERE pi.workspace_id = m.workspace_id AND pi.user_id = m.user_id)
 ORDER BY m.user_id LIMIT $5
 `
 
 type ListAssigneeCandidatesParams struct {
-	ProjectID uuid.UUID
-	OrgID     uuid.UUID
-	AfterID   uuid.UUID
-	UserIds   []uuid.UUID
-	PageSize  int32
+	ProjectID   uuid.UUID
+	WorkspaceID uuid.UUID
+	AfterID     uuid.UUID
+	UserIds     []uuid.UUID
+	PageSize    int32
 }
 
 type ListAssigneeCandidatesRow struct {
@@ -143,7 +143,7 @@ type ListAssigneeCandidatesRow struct {
 func (q *Queries) ListAssigneeCandidates(ctx context.Context, arg ListAssigneeCandidatesParams) ([]ListAssigneeCandidatesRow, error) {
 	rows, err := q.db.Query(ctx, listAssigneeCandidates,
 		arg.ProjectID,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.AfterID,
 		arg.UserIds,
 		arg.PageSize,
@@ -159,7 +159,7 @@ func (q *Queries) ListAssigneeCandidates(ctx context.Context, arg ListAssigneeCa
 			&i.UserID,
 			&i.DisplayName,
 			&i.Role,
-			&i.Project.OrgID,
+			&i.Project.WorkspaceID,
 			&i.Project.ID,
 			&i.Project.Key,
 			&i.Project.Name,
@@ -186,7 +186,7 @@ func (q *Queries) ListAssigneeCandidates(ctx context.Context, arg ListAssigneeCa
 }
 
 const listDeletedProjects = `-- name: ListDeletedProjects :many
-SELECT id, key, name, deleted_at FROM projects WHERE org_id = $1 AND deleted_at IS NOT NULL AND purged_at IS NULL ORDER BY deleted_at DESC LIMIT 200
+SELECT id, key, name, deleted_at FROM projects WHERE workspace_id = $1 AND deleted_at IS NOT NULL AND purged_at IS NULL ORDER BY deleted_at DESC LIMIT 200
 `
 
 type ListDeletedProjectsRow struct {
@@ -196,8 +196,8 @@ type ListDeletedProjectsRow struct {
 	DeletedAt *time.Time
 }
 
-func (q *Queries) ListDeletedProjects(ctx context.Context, orgID uuid.UUID) ([]ListDeletedProjectsRow, error) {
-	rows, err := q.db.Query(ctx, listDeletedProjects, orgID)
+func (q *Queries) ListDeletedProjects(ctx context.Context, workspaceID uuid.UUID) ([]ListDeletedProjectsRow, error) {
+	rows, err := q.db.Query(ctx, listDeletedProjects, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -222,33 +222,33 @@ func (q *Queries) ListDeletedProjects(ctx context.Context, orgID uuid.UUID) ([]L
 }
 
 const listNotificationRecipients = `-- name: ListNotificationRecipients :many
-SELECT m.user_id, m.role, u.status = 'active' AS active, u.kind = 'person' AS person, p.org_id, p.id, p.key, p.name, p.created_at, p.owning_team_id, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
+SELECT m.user_id, m.role, u.status = 'active' AS active, u.kind = 'person' AS person, p.workspace_id, p.id, p.key, p.name, p.created_at, p.owning_team_id, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
   COALESCE(own.role, '') AS owning_team_role,
   COALESCE(direct.role, '') AS user_grant,
   ARRAY(SELECT g.role FROM project_grants g
-        JOIN team_memberships tm ON tm.org_id = g.org_id AND tm.team_id = g.team_id
-        WHERE g.org_id = p.org_id AND g.project_id = p.id AND tm.user_id = m.user_id)::text[] AS team_grants,
-  EXISTS (SELECT FROM plugin_installs pi WHERE pi.org_id = p.org_id AND pi.user_id = m.user_id) AS grants_only,
+        JOIN team_memberships tm ON tm.workspace_id = g.workspace_id AND tm.team_id = g.team_id
+        WHERE g.workspace_id = p.workspace_id AND g.project_id = p.id AND tm.user_id = m.user_id)::text[] AS team_grants,
+  EXISTS (SELECT FROM plugin_installs pi WHERE pi.workspace_id = p.workspace_id AND pi.user_id = m.user_id) AS grants_only,
   COALESCE(r.level = 'mute', false)::boolean AS muted, pref.in_app, pref.email, pref.push,
   (o.require_two_factor AND NOT two_factor_compliant(m.user_id))::boolean AS two_factor_refused
-FROM org_memberships m
-JOIN organizations o ON o.id = m.org_id
+FROM workspace_memberships m
+JOIN workspaces o ON o.id = m.workspace_id
 JOIN users u ON u.id = m.user_id
-JOIN projects p ON p.org_id = m.org_id AND p.id = $1 AND p.deleted_at IS NULL
-LEFT JOIN team_memberships own ON own.org_id = p.org_id AND own.team_id = p.owning_team_id
+JOIN projects p ON p.workspace_id = m.workspace_id AND p.id = $1 AND p.deleted_at IS NULL
+LEFT JOIN team_memberships own ON own.workspace_id = p.workspace_id AND own.team_id = p.owning_team_id
   AND own.user_id = m.user_id
-LEFT JOIN project_grants direct ON direct.org_id = p.org_id AND direct.project_id = p.id
+LEFT JOIN project_grants direct ON direct.workspace_id = p.workspace_id AND direct.project_id = p.id
   AND direct.user_id = m.user_id
-LEFT JOIN notification_rules r ON r.org_id = m.org_id AND r.user_id = m.user_id AND r.project_id = p.id
-LEFT JOIN notification_preferences pref ON pref.org_id = m.org_id AND pref.user_id = m.user_id AND pref.kind = $2
-WHERE m.org_id = $3 AND m.user_id = ANY($4::uuid[])
+LEFT JOIN notification_rules r ON r.workspace_id = m.workspace_id AND r.user_id = m.user_id AND r.project_id = p.id
+LEFT JOIN notification_preferences pref ON pref.workspace_id = m.workspace_id AND pref.user_id = m.user_id AND pref.kind = $2
+WHERE m.workspace_id = $3 AND m.user_id = ANY($4::uuid[])
 `
 
 type ListNotificationRecipientsParams struct {
-	ProjectID uuid.UUID
-	Kind      string
-	OrgID     uuid.UUID
-	UserIds   []uuid.UUID
+	ProjectID   uuid.UUID
+	Kind        string
+	WorkspaceID uuid.UUID
+	UserIds     []uuid.UUID
 }
 
 type ListNotificationRecipientsRow struct {
@@ -275,7 +275,7 @@ func (q *Queries) ListNotificationRecipients(ctx context.Context, arg ListNotifi
 	rows, err := q.db.Query(ctx, listNotificationRecipients,
 		arg.ProjectID,
 		arg.Kind,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.UserIds,
 	)
 	if err != nil {
@@ -290,7 +290,7 @@ func (q *Queries) ListNotificationRecipients(ctx context.Context, arg ListNotifi
 			&i.Role,
 			&i.Active,
 			&i.Person,
-			&i.Project.OrgID,
+			&i.Project.WorkspaceID,
 			&i.Project.ID,
 			&i.Project.Key,
 			&i.Project.Name,
@@ -323,20 +323,20 @@ func (q *Queries) ListNotificationRecipients(ctx context.Context, arg ListNotifi
 }
 
 const listProjectAccess = `-- name: ListProjectAccess :many
-SELECT p.org_id, p.id, p.key, p.name, p.created_at, p.owning_team_id, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
+SELECT p.workspace_id, p.id, p.key, p.name, p.created_at, p.owning_team_id, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
   COALESCE(own.role, '') AS owning_team_role,
   COALESCE(direct.role, '') AS user_grant,
   ARRAY(SELECT g.role FROM project_grants g
-        JOIN team_memberships tm ON tm.org_id = g.org_id AND tm.team_id = g.team_id
-        WHERE g.org_id = p.org_id AND g.project_id = p.id AND tm.user_id = $1)::text[] AS team_grants,
+        JOIN team_memberships tm ON tm.workspace_id = g.workspace_id AND tm.team_id = g.team_id
+        WHERE g.workspace_id = p.workspace_id AND g.project_id = p.id AND tm.user_id = $1)::text[] AS team_grants,
   -- A plugin's service identity reaches only projects granted to it directly (ADR 0053).
-  EXISTS (SELECT FROM plugin_installs pi WHERE pi.org_id = p.org_id AND pi.user_id = $1) AS grants_only
+  EXISTS (SELECT FROM plugin_installs pi WHERE pi.workspace_id = p.workspace_id AND pi.user_id = $1) AS grants_only
 FROM projects p
-LEFT JOIN team_memberships own ON own.org_id = p.org_id AND own.team_id = p.owning_team_id
+LEFT JOIN team_memberships own ON own.workspace_id = p.workspace_id AND own.team_id = p.owning_team_id
   AND own.user_id = $1
-LEFT JOIN project_grants direct ON direct.org_id = p.org_id AND direct.project_id = p.id
+LEFT JOIN project_grants direct ON direct.workspace_id = p.workspace_id AND direct.project_id = p.id
   AND direct.user_id = $1
-WHERE p.org_id = $2 AND p.id > $3
+WHERE p.workspace_id = $2 AND p.id > $3
   AND ($4::uuid IS NULL OR p.id = $4::uuid)
   AND ($5::boolean OR p.archived_at IS NULL) AND p.deleted_at IS NULL
 ORDER BY p.id LIMIT $6
@@ -344,7 +344,7 @@ ORDER BY p.id LIMIT $6
 
 type ListProjectAccessParams struct {
 	ActorID         uuid.UUID
-	OrgID           uuid.UUID
+	WorkspaceID     uuid.UUID
 	AfterID         uuid.UUID
 	ProjectID       *uuid.UUID
 	IncludeArchived bool
@@ -362,7 +362,7 @@ type ListProjectAccessRow struct {
 func (q *Queries) ListProjectAccess(ctx context.Context, arg ListProjectAccessParams) ([]ListProjectAccessRow, error) {
 	rows, err := q.db.Query(ctx, listProjectAccess,
 		arg.ActorID,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.AfterID,
 		arg.ProjectID,
 		arg.IncludeArchived,
@@ -376,7 +376,7 @@ func (q *Queries) ListProjectAccess(ctx context.Context, arg ListProjectAccessPa
 	for rows.Next() {
 		var i ListProjectAccessRow
 		if err := rows.Scan(
-			&i.Project.OrgID,
+			&i.Project.WorkspaceID,
 			&i.Project.ID,
 			&i.Project.Key,
 			&i.Project.Name,
@@ -404,21 +404,21 @@ func (q *Queries) ListProjectAccess(ctx context.Context, arg ListProjectAccessPa
 }
 
 const listProjectGrants = `-- name: ListProjectGrants :many
-SELECT org_id, id, project_id, user_id, team_id, role, created_at FROM project_grants
-WHERE org_id = $1 AND project_id = $2 AND id > $3
+SELECT workspace_id, id, project_id, user_id, team_id, role, created_at FROM project_grants
+WHERE workspace_id = $1 AND project_id = $2 AND id > $3
 ORDER BY id LIMIT $4
 `
 
 type ListProjectGrantsParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	AfterID   uuid.UUID
-	PageSize  int32
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
 }
 
 func (q *Queries) ListProjectGrants(ctx context.Context, arg ListProjectGrantsParams) ([]ProjectGrant, error) {
 	rows, err := q.db.Query(ctx, listProjectGrants,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.AfterID,
 		arg.PageSize,
@@ -431,7 +431,7 @@ func (q *Queries) ListProjectGrants(ctx context.Context, arg ListProjectGrantsPa
 	for rows.Next() {
 		var i ProjectGrant
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ID,
 			&i.ProjectID,
 			&i.UserID,
@@ -454,12 +454,12 @@ SELECT id::uuid FROM purge_project($1::uuid, $2::uuid) AS id
 `
 
 type PurgeProjectParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) PurgeProject(ctx context.Context, arg PurgeProjectParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, purgeProject, arg.OrgID, arg.ID)
+	rows, err := q.db.Query(ctx, purgeProject, arg.WorkspaceID, arg.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -479,16 +479,16 @@ func (q *Queries) PurgeProject(ctx context.Context, arg PurgeProjectParams) ([]u
 }
 
 const restoreProject = `-- name: RestoreProject :one
-UPDATE projects SET deleted_at = NULL, version = version + 1 WHERE org_id = $1 AND id = $2 AND deleted_at IS NOT NULL AND purged_at IS NULL RETURNING version
+UPDATE projects SET deleted_at = NULL, version = version + 1 WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NOT NULL AND purged_at IS NULL RETURNING version
 `
 
 type RestoreProjectParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) RestoreProject(ctx context.Context, arg RestoreProjectParams) (int64, error) {
-	row := q.db.QueryRow(ctx, restoreProject, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, restoreProject, arg.WorkspaceID, arg.ID)
 	var version int64
 	err := row.Scan(&version)
 	return version, err
@@ -497,20 +497,20 @@ func (q *Queries) RestoreProject(ctx context.Context, arg RestoreProjectParams) 
 const setProjectArchiveState = `-- name: SetProjectArchiveState :one
 UPDATE projects SET archived_at = CASE WHEN $3::boolean THEN statement_timestamp() ELSE NULL END,
   version = version + 1
-WHERE org_id = $1 AND id = $2 RETURNING org_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version, deleted_at, purged_at
+WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version, deleted_at, purged_at
 `
 
 type SetProjectArchiveStateParams struct {
-	OrgID   uuid.UUID
-	ID      uuid.UUID
-	Archive bool
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	Archive     bool
 }
 
 func (q *Queries) SetProjectArchiveState(ctx context.Context, arg SetProjectArchiveStateParams) (Project, error) {
-	row := q.db.QueryRow(ctx, setProjectArchiveState, arg.OrgID, arg.ID, arg.Archive)
+	row := q.db.QueryRow(ctx, setProjectArchiveState, arg.WorkspaceID, arg.ID, arg.Archive)
 	var i Project
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Key,
 		&i.Name,
@@ -527,16 +527,16 @@ func (q *Queries) SetProjectArchiveState(ctx context.Context, arg SetProjectArch
 }
 
 const softDeleteProject = `-- name: SoftDeleteProject :one
-UPDATE projects SET deleted_at = statement_timestamp(), version = version + 1 WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL RETURNING version
+UPDATE projects SET deleted_at = statement_timestamp(), version = version + 1 WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL RETURNING version
 `
 
 type SoftDeleteProjectParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) SoftDeleteProject(ctx context.Context, arg SoftDeleteProjectParams) (int64, error) {
-	row := q.db.QueryRow(ctx, softDeleteProject, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, softDeleteProject, arg.WorkspaceID, arg.ID)
 	var version int64
 	err := row.Scan(&version)
 	return version, err
@@ -544,11 +544,11 @@ func (q *Queries) SoftDeleteProject(ctx context.Context, arg SoftDeleteProjectPa
 
 const updateProjectSettings = `-- name: UpdateProjectSettings :one
 UPDATE projects SET name = $3, visibility = $4, owning_team_id = $5, version = version + 1
-WHERE org_id = $1 AND id = $2 RETURNING org_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version, deleted_at, purged_at
+WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version, deleted_at, purged_at
 `
 
 type UpdateProjectSettingsParams struct {
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	ID           uuid.UUID
 	Name         string
 	Visibility   string
@@ -557,7 +557,7 @@ type UpdateProjectSettingsParams struct {
 
 func (q *Queries) UpdateProjectSettings(ctx context.Context, arg UpdateProjectSettingsParams) (Project, error) {
 	row := q.db.QueryRow(ctx, updateProjectSettings,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.Name,
 		arg.Visibility,
@@ -565,7 +565,7 @@ func (q *Queries) UpdateProjectSettings(ctx context.Context, arg UpdateProjectSe
 	)
 	var i Project
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Key,
 		&i.Name,

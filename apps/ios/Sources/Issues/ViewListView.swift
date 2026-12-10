@@ -7,7 +7,7 @@ extension IssueAPI {
         var items: [Issue] = []
         var cursor: String?
         repeat {
-            switch try await session.run({ try await $0.listSavedViewResults(path: .init(org: org, view: view), query: .init(cursor: cursor, limit: 100)) }) {
+            switch try await session.run({ try await $0.listSavedViewResults(path: .init(workspace: workspace, view: view), query: .init(cursor: cursor, limit: 100)) }) {
             case .ok(let r): let page = try r.body.json; items += page.items; cursor = page.nextCursor
             case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
             }
@@ -50,7 +50,7 @@ func fieldGroups(_ field: Components.Schemas.FieldDefinitionInput, value: FieldV
 /// A saved view whose display layout is a list, grouped as the view says (V2-7). An issue
 /// with several assignees or labels appears under each.
 struct ViewListView: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let view: SavedView
     @Binding var selection: String?
     @State private var items: [Issue] = []

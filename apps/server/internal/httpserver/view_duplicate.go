@@ -11,7 +11,7 @@ func (h *handlers) DuplicateSavedView(ctx context.Context, req api.DuplicateSave
 	if problem != nil {
 		return api.DuplicateSavedViewdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	view, err := h.tenancy.DuplicateSavedView(ctx, p.UserID, req.Org, req.View, tenancyMeta(ctx), req.Params.IdempotencyKey)
+	view, err := h.tenancy.DuplicateSavedView(ctx, p.UserID, req.Workspace, req.View, tenancyMeta(ctx), req.Params.IdempotencyKey)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.DuplicateSavedViewdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {

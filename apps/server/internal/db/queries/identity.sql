@@ -80,7 +80,7 @@ FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND absolute_expires_at 
 ORDER BY last_seen_at DESC LIMIT 100;
 
 -- name: InsertAudit :exec
-INSERT INTO audit_events (actor_user_id, org_id, action, target_type, target_id, client_ip, request_id, details)
+INSERT INTO audit_events (actor_user_id, workspace_id, action, target_type, target_id, client_ip, request_id, details)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: InsertInvite :one

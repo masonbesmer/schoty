@@ -47,10 +47,10 @@ func issueResponse(t *testing.T, c *client, want int, method, path, raw string, 
 
 func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
 	d, owner, a, b, ownerID := bootMembershipServer(t)
-	sourceUser, sourceUserID := registerOrgMember(t, owner, a, "engineering@example.test", "member")
-	targetUser, targetUserID := registerOrgMember(t, owner, a, "product@example.test", "member")
-	guest, guestID := registerOrgMember(t, owner, a, "guest@example.test", "guest")
-	outsider, outsiderID := registerOrgMember(t, owner, b, "outside@example.test", "member")
+	sourceUser, sourceUserID := registerWorkspaceMember(t, owner, a, "engineering@example.test", "member")
+	targetUser, targetUserID := registerWorkspaceMember(t, owner, a, "product@example.test", "member")
+	guest, guestID := registerWorkspaceMember(t, owner, a, "guest@example.test", "guest")
+	outsider, outsiderID := registerWorkspaceMember(t, owner, b, "outside@example.test", "member")
 	sourceTeam := createTeamFixture(t, owner, a, "engineering", "Engineering")
 	targetTeam := createTeamFixture(t, owner, a, "product", "Product")
 	foreignTeam := createTeamFixture(t, owner, b, "outside", "Outside")
@@ -61,19 +61,19 @@ func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
 	putTeamFixture(t, owner, a, targetTeam, targetUserID, "member")
 	grantFixture(t, owner, target, "userId", guestID, "viewer")
 	srcLabel, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"projectId": leafID(source), "name": "Engineering"}, "", "")
-	orgLabel, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"name": "Triaged"}, "", "")
+	workspaceLabel, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"name": "Triaged"}, "", "")
 	issueRequest(t, owner, 409, "POST", a+"/labels", map[string]string{"name": "triaged"}, "", "")
 	issueRequest(t, sourceUser, 403, "POST", a+"/labels", map[string]string{"projectId": leafID(source), "name": "Settings"}, "", "")
 	issueRequest(t, targetUser, 404, "GET", a+"/labels?projectId="+leafID(source), nil, "", "")
 	labels, _ := issueRequest(t, sourceUser, 200, "GET", a+"/labels?projectId="+leafID(source), nil, "", "")
 	if len(labels["items"].([]any)) != 2 {
-		t.Fatal("expected both project and organization labels")
+		t.Fatal("expected both project and workspace labels")
 	}
 	path := a + "/issues"
 	quick := map[string]any{"projectId": leafID(source), "title": "Quick"}
 	issueRequest(t, sourceUser, 400, "POST", path, quick, "", "")
 	issueRequest(t, sourceUser, 422, "POST", path, quick, "", "bad/key")
-	issueRequest(t, outsider, 404, "POST", path, quick, "", "org")
+	issueRequest(t, outsider, 404, "POST", path, quick, "", "workspace")
 	issueRequest(t, sourceUser, 404, "POST", path, map[string]any{"projectId": leafID(foreign), "title": "Foreign"}, "", "foreign")
 	issueRequest(t, sourceUser, 422, "POST", path, map[string]any{"projectId": leafID(source), "title": "Rollback", "assigneeIds": []string{outsiderID}}, "", "bad-assignee")
 	issueRequest(t, sourceUser, 422, "POST", path, map[string]any{"projectId": leafID(source), "title": "Workflow", "type": "unsupported"}, "", "bad-type")
@@ -83,7 +83,7 @@ func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
 		"projectId": leafID(source), "title": "  Reproduction  ", "type": "bug", "priority": "high",
 		"startDate": "2026-12-01", "dueDate": "2026-12-03",
 		"description": json.RawMessage(`{"type":"doc","schemaVersion":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Reproduce locally"}]}]}`),
-		"assigneeIds": []string{ownerID, sourceUserID}, "labelIds": []any{srcLabel["id"], orgLabel["id"]},
+		"assigneeIds": []string{ownerID, sourceUserID}, "labelIds": []any{srcLabel["id"], workspaceLabel["id"]},
 	}
 	row, created := issueRequest(t, sourceUser, 201, "POST", path, input, "", "full")
 	if row["key"] != "ENG-1" || row["status"] != "backlog" || row["title"] != "Reproduction" || row["type"] != "bug" ||
@@ -102,9 +102,9 @@ func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
 	if next["key"] != "ENG-2" || next["type"] != "task" || next["status"] != "backlog" {
 		t.Fatalf("incorrect quick-create defaults: %v", next)
 	}
-	anotherOrg, _ := issueRequest(t, owner, 201, "POST", b+"/issues", map[string]any{"projectId": leafID(foreign), "title": "Independent"}, "", "full")
-	if anotherOrg["key"] != "ENG-1" || anotherOrg["id"] == id {
-		t.Fatal("independent organizations must have independent key spaces")
+	anotherWorkspace, _ := issueRequest(t, owner, 201, "POST", b+"/issues", map[string]any{"projectId": leafID(foreign), "title": "Independent"}, "", "full")
+	if anotherWorkspace["key"] != "ENG-1" || anotherWorkspace["id"] == id {
+		t.Fatal("independent workspaces must have independent key spaces")
 	}
 
 	issueRequest(t, targetUser, 404, "GET", alias, nil, "", "")
@@ -113,7 +113,7 @@ func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
 	issueRequest(t, sourceUser, 400, "PATCH", resource, map[string]any{"title": "weak"}, `W/"1"`, "")
 	issueRequest(t, sourceUser, 422, "PATCH", resource, map[string]any{"status": "done"}, `"1"`, "")
 	issueResponse(t, sourceUser, 413, "PATCH", resource,
-		`{"title":"`+strings.Repeat("a", 1<<20)+`"}`, orgPrecondition(`"1"`))
+		`{"title":"`+strings.Repeat("a", 1<<20)+`"}`, workspacePrecondition(`"1"`))
 	issueRequest(t, sourceUser, 422, "PATCH", resource, map[string]any{
 		"description": json.RawMessage(`{"type":"doc","schemaVersion":1,"content":[{"type":"image","attrs":{"src":"javascript:alert(1)"}}]}`),
 	}, `"1"`, "")
@@ -129,11 +129,11 @@ func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
 	}
 
 	issueRequest(t, sourceUser, 404, "POST", resource+"/move", map[string]any{"projectId": leafID(target)}, `"2"`, "private")
-	issueRequest(t, owner, 404, "POST", resource+"/move", map[string]any{"projectId": leafID(foreign)}, `"2"`, "cross-org")
+	issueRequest(t, owner, 404, "POST", resource+"/move", map[string]any{"projectId": leafID(foreign)}, `"2"`, "cross-workspace")
 	issueRequest(t, owner, 422, "POST", resource+"/move", map[string]any{"projectId": leafID(target)}, `"2"`, "incompatible-assignee")
 	issueRequest(t, owner, 422, "POST", resource+"/move", map[string]any{"projectId": leafID(target), "assigneeIds": []string{targetUserID}}, `"2"`, "incompatible-label")
 	issueRequest(t, sourceUser, 409, "POST", path, input, "", "full")
-	move := map[string]any{"projectId": leafID(target), "assigneeIds": []string{targetUserID}, "labelIds": []any{orgLabel["id"]}}
+	move := map[string]any{"projectId": leafID(target), "assigneeIds": []string{targetUserID}, "labelIds": []any{workspaceLabel["id"]}}
 	moved, _ := issueRequest(t, owner, 200, "POST", resource+"/move", move, `"2"`, "move")
 	if moved["id"] != id || moved["key"] != "PROD-1" || moved["version"] != float64(3) || len(moved["labelIds"].([]any)) != 1 {
 		t.Fatalf("invalid moved issue: %v", moved)
@@ -174,9 +174,9 @@ func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
 	if items := trash["items"].([]any); len(items) != 1 || items[0].(map[string]any)["deletedAt"] == nil {
 		t.Fatal("authorized trash list did not expose the issue and timestamp")
 	}
-	orgRequest(t, owner, 200, "POST", target+"/archive", nil, orgPrecondition(orgVersion(t, owner, target)))
+	workspaceRequest(t, owner, 200, "POST", target+"/archive", nil, workspacePrecondition(workspaceVersion(t, owner, target)))
 	issueRequest(t, targetUser, 404, "POST", resource+"/restore", nil, `"4"`, "restore")
-	orgRequest(t, owner, 200, "POST", target+"/restore", nil, orgPrecondition(orgVersion(t, owner, target)))
+	workspaceRequest(t, owner, 200, "POST", target+"/restore", nil, workspacePrecondition(workspaceVersion(t, owner, target)))
 	issueRequest(t, targetUser, 412, "POST", resource+"/restore", nil, `"3"`, "restore")
 	restored, _ := issueRequest(t, targetUser, 200, "POST", resource+"/restore", nil, `"4"`, "restore")
 	if restored["id"] != id || restored["key"] != "PROD-1" || restored["deletedAt"] != nil || restored["version"] != float64(5) {
@@ -237,7 +237,7 @@ func TestConcurrentIssueCreateAndStaleUpdate(t *testing.T) {
 	codes := make(chan int, 2)
 	for _, title := range []string{"First", "Second"} {
 		wg.Go(func() {
-			code, _, _ := owner.do("PATCH", path+"/"+duplicateID, fmt.Sprintf(`{"title":%q}`, title), orgPrecondition(`"1"`))
+			code, _, _ := owner.do("PATCH", path+"/"+duplicateID, fmt.Sprintf(`{"title":%q}`, title), workspacePrecondition(`"1"`))
 			codes <- code
 		})
 	}

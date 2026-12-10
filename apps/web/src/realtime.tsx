@@ -5,12 +5,12 @@ export type StreamStatus = "connecting" | "live" | "offline" | "revoked";
 export type Viewer = { userId: string; displayName: string };
 
 type Message = {
-  type: string; org?: string; cursor?: string; reason?: string; code?: string; heartbeatMs?: number; presenceTtlMs?: number;
+  type: string; workspace?: string; cursor?: string; reason?: string; code?: string; heartbeatMs?: number; presenceTtlMs?: number;
   eventId?: string; eventType?: string; resourceType?: string; resourceId?: string; version?: number;
   issueId?: string; viewers?: Viewer[];
 };
 
-// Query key segments (after ["schoty", user, org]) that an issue event can affect.
+// Query key segments (after ["schoty", user, workspace]) that an issue event can affect.
 const issueKeys = new Set(["issues", "board", "search", "trash", "issue", "home", "notifications", "schedule", "dashboard"]);
 const viewKeys = new Set(["views", "view", "board", "schedule", "dashboard"]);
 const notificationKeys = new Set(["notifications", "home"]);
@@ -34,7 +34,7 @@ export function invalidateScope(client: QueryClient, scope: QueryKey, segments?:
 
 /**
  * One WebSocket per signed-in workspace. It subscribes to the current
- * organization, resumes from its last cursor after a disconnect, and turns
+ * workspace, resumes from its last cursor after a disconnect, and turns
  * events into query refetches. Events carry no issue content; the client always
  * refetches canonical state, ignoring duplicates and stale versions.
  */
@@ -53,7 +53,7 @@ class Stream {
   private presenceEvery = 20_000;
   private listeners = new Set<() => void>();
 
-  constructor(private readonly client: QueryClient, private readonly user: string, private readonly org: string) {}
+  constructor(private readonly client: QueryClient, private readonly user: string, private readonly workspace: string) {}
 
   start() {
     if (this.status === "revoked") return;
@@ -76,7 +76,7 @@ class Stream {
   }
 
   private connect() {
-    const url = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/v1/events`;
+    const url = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/api/v2/events`;
     const socket = new WebSocket(url);
     this.socket = socket;
     socket.onmessage = (event) => {
@@ -99,15 +99,15 @@ class Stream {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
   }
 
-  private key(...parts: unknown[]): QueryKey { return ["schoty", this.user, this.org, ...parts]; }
+  private key(...parts: unknown[]): QueryKey { return ["schoty", this.user, this.workspace, ...parts]; }
 
   private invalidate(segments?: Set<string>) {
     invalidateScope(this.client, this.key(), segments);
   }
 
-  /** The organization list carries the caller's role and two-factor state; Workspace reads them from it. */
-  private refreshOrganizations() {
-    void this.client.invalidateQueries({ queryKey: ["schoty", this.user, "orgs"] });
+  /** The workspace list carries the caller's role and two-factor state; Workspace reads them from it. */
+  private refreshWorkspaces() {
+    void this.client.invalidateQueries({ queryKey: ["schoty", this.user, "workspaces"] });
   }
 
   private revoke() {
@@ -121,7 +121,7 @@ class Stream {
     switch (m.type) {
       case "hello":
         if (m.presenceTtlMs) this.presenceEvery = Math.max(1_000, m.presenceTtlMs / 3);
-        this.send({ type: "subscribe", org: this.org, ...(this.cursor && { cursor: this.cursor }) });
+        this.send({ type: "subscribe", workspace: this.workspace, ...(this.cursor && { cursor: this.cursor }) });
         return;
       case "subscribed":
         this.attempts = 0;
@@ -138,7 +138,7 @@ class Stream {
           // drop it everywhere and refetch what is on screen.
           this.presence.clear();
           this.watch(this.watching);
-          this.refreshOrganizations();
+          this.refreshWorkspaces();
           void this.client.resetQueries({ queryKey: this.key() });
           return;
         }
@@ -146,9 +146,9 @@ class Stream {
         return;
       case "permission_revoked":
         this.revoke();
-        // Refused by the two-factor policy (ADR 0057): the organization read now says so, and
+        // Refused by the two-factor policy (ADR 0057): the workspace read now says so, and
         // Workspace shows the enrollment screen, then a new subscription once the person enrolls.
-        if (m.code === "two_factor_required") this.refreshOrganizations();
+        if (m.code === "two_factor_required") this.refreshWorkspaces();
         return;
       case "presence":
         if (m.issueId) {
@@ -166,7 +166,7 @@ class Stream {
           if (known !== undefined && known >= m.version) return;
           this.versions.set(m.resourceId, m.version);
         }
-        if (m.resourceType === "organization") this.refreshOrganizations();
+        if (m.resourceType === "workspace") this.refreshWorkspaces();
         this.invalidate(m.resourceType === "issue" ? issueKeys : m.resourceType === "view" ? viewKeys
           : m.resourceType === "notification" ? notificationKeys : m.resourceType === "agent_run" ? agentRunKeys : undefined);
         return;
@@ -196,10 +196,10 @@ class Stream {
 
 const StreamContext = createContext<Stream | undefined>(undefined);
 
-export function RealtimeProvider({ user, org, children }: { user: string; org: string; children: ReactNode }) {
+export function RealtimeProvider({ user, workspace, children }: { user: string; workspace: string; children: ReactNode }) {
   const client = useQueryClient();
-  // The provider is keyed by user and organization, so one stream serves one scope.
-  const [stream] = useState(() => new Stream(client, user, org));
+  // The provider is keyed by user and workspace, so one stream serves one scope.
+  const [stream] = useState(() => new Stream(client, user, workspace));
   useEffect(() => {
     stream.start();
     return () => { stream.close(); };

@@ -40,7 +40,7 @@ func (h *handlers) ListRecurrences(ctx context.Context, req api.ListRecurrencesR
 	if problem != nil {
 		return api.ListRecurrencesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	page, err := h.tenancy.ListRecurrences(ctx, p.UserID, req.Org, req.Project, req.Params.Cursor, pageLimit(req.Params.Limit))
+	page, err := h.tenancy.ListRecurrences(ctx, p.UserID, req.Workspace, req.Project, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.ListRecurrencesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -58,7 +58,7 @@ func (h *handlers) GetRecurrence(ctx context.Context, req api.GetRecurrenceReque
 	if problem != nil {
 		return api.GetRecurrencedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.GetRecurrence(ctx, p.UserID, req.Org, req.Project, req.Recurrence)
+	row, err := h.tenancy.GetRecurrence(ctx, p.UserID, req.Workspace, req.Project, req.Recurrence)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.GetRecurrencedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -72,7 +72,7 @@ func (h *handlers) CreateRecurrence(ctx context.Context, req api.CreateRecurrenc
 	if problem != nil {
 		return api.CreateRecurrencedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.CreateRecurrence(ctx, p.UserID, req.Org, req.Project, tenancyMeta(ctx), *req.Body)
+	row, err := h.tenancy.CreateRecurrence(ctx, p.UserID, req.Workspace, req.Project, tenancyMeta(ctx), *req.Body)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.CreateRecurrencedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -86,7 +86,7 @@ func (h *handlers) UpdateRecurrence(ctx context.Context, req api.UpdateRecurrenc
 	if problem != nil {
 		return api.UpdateRecurrencedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.UpdateRecurrence(ctx, p.UserID, req.Org, req.Project, req.Recurrence, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
+	row, err := h.tenancy.UpdateRecurrence(ctx, p.UserID, req.Workspace, req.Project, req.Recurrence, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.UpdateRecurrencedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -100,7 +100,7 @@ func (h *handlers) DeleteRecurrence(ctx context.Context, req api.DeleteRecurrenc
 	if problem != nil {
 		return api.DeleteRecurrencedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	err := h.tenancy.DeleteRecurrence(ctx, p.UserID, req.Org, req.Project, req.Recurrence, tenancyMeta(ctx), req.Params.IfMatch)
+	err := h.tenancy.DeleteRecurrence(ctx, p.UserID, req.Workspace, req.Project, req.Recurrence, tenancyMeta(ctx), req.Params.IfMatch)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.DeleteRecurrencedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -114,7 +114,7 @@ func (h *handlers) SetRecurrenceState(ctx context.Context, req api.SetRecurrence
 	if problem != nil {
 		return api.SetRecurrenceStatedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.SetRecurrenceState(ctx, p.UserID, req.Org, req.Project, req.Recurrence, tenancyMeta(ctx), req.Params.IfMatch, req.Body.State)
+	row, err := h.tenancy.SetRecurrenceState(ctx, p.UserID, req.Workspace, req.Project, req.Recurrence, tenancyMeta(ctx), req.Params.IfMatch, req.Body.State)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.SetRecurrenceStatedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -128,7 +128,7 @@ func (h *handlers) CatchUpRecurrence(ctx context.Context, req api.CatchUpRecurre
 	if problem != nil {
 		return api.CatchUpRecurrencedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.CatchUpRecurrence(ctx, p.UserID, req.Org, req.Project, req.Recurrence, tenancyMeta(ctx), req.Params.IfMatch, req.Body.Limit)
+	row, err := h.tenancy.CatchUpRecurrence(ctx, p.UserID, req.Workspace, req.Project, req.Recurrence, tenancyMeta(ctx), req.Params.IfMatch, req.Body.Limit)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.CatchUpRecurrencedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -142,7 +142,7 @@ func (h *handlers) ListRecurrenceOccurrences(ctx context.Context, req api.ListRe
 	if problem != nil {
 		return api.ListRecurrenceOccurrencesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	page, err := h.tenancy.ListRecurrenceOccurrences(ctx, p.UserID, req.Org, req.Project, req.Recurrence, req.Params.Cursor, pageLimit(req.Params.Limit))
+	page, err := h.tenancy.ListRecurrenceOccurrences(ctx, p.UserID, req.Workspace, req.Project, req.Recurrence, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.ListRecurrenceOccurrencesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {

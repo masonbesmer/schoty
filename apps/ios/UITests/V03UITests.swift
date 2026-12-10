@@ -37,8 +37,8 @@ final class V03UITests: XCTestCase {
         row.tap()
     }
 
-    private static func createIssue(_ server: Server, _ org: String, _ project: String, _ title: String) async throws -> [String: Any] {
-        let (issue, status) = try await server.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": title],
+    private static func createIssue(_ server: Server, _ workspace: String, _ project: String, _ title: String) async throws -> [String: Any] {
+        let (issue, status) = try await server.send("POST", "workspaces/\(workspace)/issues", ["projectId": project, "title": title],
                                                     headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(status, 201)
         return issue
@@ -48,12 +48,12 @@ final class V03UITests: XCTestCase {
     @MainActor
     func testSetMilestone() async throws {
         let server = try XCTUnwrap(self.server)
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let tag = UUID().uuidString.prefix(6)
-        let (milestone, made) = try await server.send("POST", "orgs/\(org)/projects/\(project)/milestones", ["name": "Native \(tag)"])
+        let (milestone, made) = try await server.send("POST", "workspaces/\(workspace)/projects/\(project)/milestones", ["name": "Native \(tag)"])
         XCTAssertEqual(made, 201)
-        let issue = try await Self.createIssue(server, org, project, "Milestone \(tag)")
+        let issue = try await Self.createIssue(server, workspace, project, "Milestone \(tag)")
         let key = try XCTUnwrap(issue["key"] as? String)
 
         let app = try await launch(server)
@@ -65,7 +65,7 @@ final class V03UITests: XCTestCase {
         app.buttons["Native \(tag)"].firstMatch.tap()
         app.buttons["saveIssue"].tap()
         let id = try XCTUnwrap(milestone["id"] as? String)
-        try await eventually { try await server.issue(org, project: project, title: "Milestone \(tag)")?["milestoneId"] as? String == id }
+        try await eventually { try await server.issue(workspace, project: project, title: "Milestone \(tag)")?["milestoneId"] as? String == id }
     }
 
     /// B03, B05: CI checks under a linked pull request, and a branch created from the issue.
@@ -73,23 +73,23 @@ final class V03UITests: XCTestCase {
     func testGitChecksAndBranch() async throws {
         let server = try XCTUnwrap(self.server)
         let fakegit = try XCTUnwrap(ProcessInfo.processInfo.environment["SCHOTY_FAKEGIT_URL"], "fake Git host not configured")
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
-        let (created, made) = try await server.send("POST", "orgs/\(org)/git/connections", [
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
+        let (created, made) = try await server.send("POST", "workspaces/\(workspace)/git/connections", [
             "name": "Fake", "kind": "pat", "token": "fakegit-token", "baseUrl": "https://fakegit:8443",
         ])
         XCTAssertEqual(made, 201, "\(created)")
         let connection = try XCTUnwrap((created["connection"] as? [String: Any])?["id"] as? String)
-        let (_, enabled) = try await server.send("PATCH", "orgs/\(org)/git/connections/\(connection)", ["branchCreation": true])
+        let (_, enabled) = try await server.send("PATCH", "workspaces/\(workspace)/git/connections/\(connection)", ["branchCreation": true])
         XCTAssertEqual(enabled, 200)
-        let (repo, added) = try await server.send("POST", "orgs/\(org)/git/repositories", ["connectionId": connection, "fullName": "acme/widgets"])
+        let (repo, added) = try await server.send("POST", "workspaces/\(workspace)/git/repositories", ["connectionId": connection, "fullName": "acme/widgets"])
         XCTAssertEqual(added, 201)
         let repoID = try XCTUnwrap(repo["id"] as? String)
-        let (_, mapped) = try await server.send("PUT", "orgs/\(org)/projects/\(project)/repositories/\(repoID)")
+        let (_, mapped) = try await server.send("PUT", "workspaces/\(workspace)/projects/\(project)/repositories/\(repoID)")
         XCTAssertEqual(mapped, 204)
 
         let tag = UUID().uuidString.prefix(6)
-        let issue = try await Self.createIssue(server, org, project, "Native git \(tag)")
+        let issue = try await Self.createIssue(server, workspace, project, "Native git \(tag)")
         let key = try XCTUnwrap(issue["key"] as? String)
         let id = try XCTUnwrap(issue["id"] as? String)
         let sha = String(repeating: "c", count: 40)
@@ -97,7 +97,7 @@ final class V03UITests: XCTestCase {
         try await Self.fixture(fakegit, "statuses", ["sha": sha, "context": "unit", "state": "success"])
         try await Self.fixture(fakegit, "statuses", ["sha": sha, "context": "lint", "state": "failure"])
         try await Self.fixture(fakegit, "pulls", ["number": number, "title": "\(key) native", "ref": "native", "sha": sha])
-        let (_, linked) = try await server.send("POST", "orgs/\(org)/issues/\(id)/git-links", ["repositoryId": repoID, "pullRequest": number])
+        let (_, linked) = try await server.send("POST", "workspaces/\(workspace)/issues/\(id)/git-links", ["repositoryId": repoID, "pullRequest": number])
         XCTAssertEqual(linked, 201)
 
         let app = try await launch(server)
@@ -119,7 +119,7 @@ final class V03UITests: XCTestCase {
         XCTAssertEqual(name.value as? String, "\(key)-native-git-\(tag.lowercased())")
         app.buttons["confirmBranch"].tap()
         try await eventually {
-            let links = try await server.send("GET", "orgs/\(org)/issues/\(id)/git-links").0["items"] as? [[String: Any]] ?? []
+            let links = try await server.send("GET", "workspaces/\(workspace)/issues/\(id)/git-links").0["items"] as? [[String: Any]] ?? []
             return links.contains { $0["kind"] as? String == "branch" }
         }
     }

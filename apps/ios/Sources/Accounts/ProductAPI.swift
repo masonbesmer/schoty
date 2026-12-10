@@ -4,7 +4,7 @@ import HTTPTypes
 import OpenAPIRuntime
 import OpenAPIURLSession
 
-typealias ProductOrg = Components.Schemas.Organization
+typealias ProductWorkspace = Components.Schemas.Workspace
 typealias ProductProject = Components.Schemas.Project
 typealias ProductTokens = Components.Schemas.TokenResponse
 

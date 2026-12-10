@@ -20,16 +20,16 @@ The manifest is JSON (`packages/api-contract/plugin-manifest.schema.json`, at mo
 | Member | Rule |
 |---|---|
 | `manifestVersion` | `1` |
-| `id` | Reverse-DNS, lowercase: `dev.example.hello`. One install per organization. |
+| `id` | Reverse-DNS, lowercase: `dev.example.hello`. One install per workspace. |
 | `name`, `publisher` | 1–100 characters. |
 | `description` | Optional, at most 1000 characters. |
 | `version` | Semver: `1.2.3`, `1.2.3-beta.1`. |
-| `apiVersion` | `1` |
+| `apiVersion` | `2` |
 | `endpoint` | `https://` URL that receives the webhooks. No credentials, query or fragment. The host is stored in IDNA ASCII form (`xn--…`). |
 | `scopes` | Non-empty, without duplicates: `issues:read`, `issues:write`, `agent`, `mcp`. Request only what you use. |
 | `events` | Optional, without duplicates: see [Events](#events). |
 | `configSchema` | `{ "type": "object", "properties": {...}, "required": [...] }`, at most 50 flat properties and 16 KiB. Each property has `type` `string` (optional `enum`, `minLength`, `maxLength` ≤ 10000), `number` (`minimum`, `maximum`) or `boolean`, and a `title` (optional `description`). No other keywords: no `$ref`, nesting or secret fields. |
-| `links` | At most 5 `{ "label", "url" }` links shown on issue detail. The URL must have the endpoint's scheme, host and port. It may hold `{org}`, `{project}` and `{issue}` only in the path and query, and these are filled with IDs. |
+| `links` | At most 5 `{ "label", "url" }` links shown on issue detail. The URL must have the endpoint's scheme, host and port. It may hold `{workspace}`, `{project}` and `{issue}` only in the path and query, and these are filled with IDs. |
 
 Names, publishers, descriptions, link labels, config titles, config descriptions and enum values may not contain control or format characters (line breaks, zero-width characters, bidi controls). This keeps the install review from being disguised.
 
@@ -43,22 +43,22 @@ if (!result.ok) throw new Error(`${result.field}: ${result.code}`);
 
 The SDK runs every case in `packages/api-contract/fixtures/plugin-manifests.json`, the same cases the server tests, including those marked `serverOnly` (same origin for links, look-alike hosts, schema size).
 
-Configuration values set at install or later are checked against `configSchema`: only known keys, required keys present, correct types, enum and limits, and strings at most 1000 characters unless `maxLength` says otherwise. Read them with `GET /orgs/{org}/plugins/self`.
+Configuration values set at install or later are checked against `configSchema`: only known keys, required keys present, correct types, enum and limits, and strings at most 1000 characters unless `maxLength` says otherwise. Read them with `GET /workspaces/{workspace}/plugins/self`.
 
 ## Install review
 
-Schoty never fetches a manifest. An organization owner or admin pastes it, and the server validates it and shows a review: publisher, endpoint host, scopes, events, links, and the projects that can be granted. The admin chooses projects and a grant level (`viewer` or `contributor`), confirms their password, and installs. The install request must repeat exactly the reviewed scopes and events.
+Schoty never fetches a manifest. A workspace owner or admin pastes it, and the server validates it and shows a review: publisher, endpoint host, scopes, events, links, and the projects that can be granted. The admin chooses projects and a grant level (`viewer` or `contributor`), confirms their password, and installs. The install request must repeat exactly the reviewed scopes and events.
 
 The install creates a service identity for the plugin. Its API token (`schoty_pat_…`) and webhook secret (`schoty_whs_…`) are shown **once**. Store both as secrets (files or a secret manager). Never put them in code, logs or URLs.
 
 ## Scopes and project access
 
-The token reaches only the granted projects. Other projects answer 404, even ones visible to the whole organization. It can use only the manifest's scopes: a missing scope answers 403 `insufficient_scope`. Plugin and organization management are always refused to tokens. `GET /orgs/{org}/plugins/self` returns the install's manifest, configuration and granted projects.
+The token reaches only the granted projects. Other projects answer 404, even ones visible to the whole workspace. It can use only the manifest's scopes: a missing scope answers 403 `insufficient_scope`. Plugin and workspace management are always refused to tokens. `GET /workspaces/{workspace}/plugins/self` returns the install's manifest, configuration and granted projects.
 
 ```ts
 import { createPluginClient } from "@schoty/plugin-sdk";
 const client = createPluginClient({ baseUrl: "https://schoty.example.com", token });
-const { data } = await client.GET("/orgs/{org}/issues/{issue}", { params: { path: { org, issue } } });
+const { data } = await client.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue } } });
 ```
 
 Mutations follow the normal API rules. For example, creating a comment needs `If-Match` with the issue's `ETag` and an `Idempotency-Key`. Derive the key from the webhook ID so that a retried delivery cannot act twice.
@@ -72,7 +72,7 @@ Mutations follow the normal API rules. For example, creating a comment needs `If
 | `comment.created` | ID | ID | ID |
 | `plugin.ping` (sent from the admin page) | `null` | `null` | `null` |
 
-The body is `{ id, type, occurredAt, org, project, issue, comment }` and carries IDs only. `id` equals the `Schoty-Webhook-Id` header. Fetch anything else through the API. Events are delivered only for projects the install was granted when the event happened, and only while the plugin's identity can still read them. Issue events (other than `issue.deleted`) for an issue trashed before delivery are skipped.
+The body is `{ id, type, occurredAt, workspace, project, issue, comment }` and carries IDs only. `id` equals the `Schoty-Webhook-Id` header. Fetch anything else through the API. Events are delivered only for projects the install was granted when the event happened, and only while the plugin's identity can still read them. Issue events (other than `issue.deleted`) for an issue trashed before delivery are skipped.
 
 ## Verifying webhooks
 
