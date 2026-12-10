@@ -58,11 +58,9 @@ Project access then comes from three sources only:
 `access.Project.EffectiveRole` loses `OwningTeamRole` and `TeamGrants`. The guest and `GrantsOnly` rules do not change.
 
 - **Creating a project.** Workspace owners and admins create projects. There is no `owningTeamId`. The creator gets a direct manager grant, so a later demotion from admin does not lock them out of their own project. The create form asks for name, key and visibility, and visibility defaults to private.
-- **The 2.0 migration converts team access and drops teams.** Before dropping anything, it gives every workspace member who is not a guest the highest of:
-  - the direct grant they already have;
-  - manager, if they lead the owning team;
-  - contributor, if they are a member of the owning team;
-  - the role of each team grant on a team they belong to.
+- **The 2.0 migration converts team access and drops teams.** Before dropping anything, it gives every workspace member who is not a guest a direct grant with exactly the role they had through 1.x access rules:
+  - their direct grant, where they have one: in 1.x it decides alone, even when it is lower than their team access;
+  - otherwise the highest of manager (they lead the owning team), contributor (they are a member of the owning team) and the role of each team grant on a team they belong to.
 
   Nobody loses access and nobody gains any. Each new grant is audited as `project.grant_created`, with the system as the actor and `"reason": "adr-0083"`. Guests are skipped, because team access never applied to them.
 
