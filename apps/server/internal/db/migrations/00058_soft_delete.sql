@@ -74,10 +74,14 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp SET row_s
 $$;
 
 CREATE OR REPLACE FUNCTION api_token_principal(hash bytea)
-RETURNS TABLE (id uuid, org_id uuid, user_id uuid, scopes text[], last_used_at timestamptz)
+RETURNS TABLE (id uuid, org_id uuid, user_id uuid, scopes text[], last_used_at timestamptz,
+  run_id uuid, run_project uuid, run_tools text[], plan_hash bytea)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp SET row_security = off AS $$
-  SELECT t.id, t.org_id, t.user_id, t.scopes, t.last_used_at FROM api_tokens t JOIN users u ON u.id = t.user_id
+  SELECT t.id, t.org_id, t.user_id, t.scopes, t.last_used_at, t.run_id, r.project_id, t.run_tools, t.plan_hash
+  FROM api_tokens t JOIN users u ON u.id = t.user_id
+  LEFT JOIN agent_runs r ON r.org_id = t.org_id AND r.id = t.run_id
   WHERE t.token_hash = hash AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at > now()) AND u.status = 'active'
+    AND (t.run_id IS NULL OR r.fence = t.run_fence AND r.state IN ('leased', 'running', 'waiting_approval') AND r.lease_expires_at > now())
     AND NOT EXISTS (SELECT FROM organizations o WHERE o.id = t.org_id AND o.deleted_at IS NOT NULL)
 $$;
 -- +goose StatementEnd
@@ -138,10 +142,14 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp SET row_s
 $$;
 
 CREATE OR REPLACE FUNCTION api_token_principal(hash bytea)
-RETURNS TABLE (id uuid, org_id uuid, user_id uuid, scopes text[], last_used_at timestamptz)
+RETURNS TABLE (id uuid, org_id uuid, user_id uuid, scopes text[], last_used_at timestamptz,
+  run_id uuid, run_project uuid, run_tools text[], plan_hash bytea)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp SET row_security = off AS $$
-  SELECT t.id, t.org_id, t.user_id, t.scopes, t.last_used_at FROM api_tokens t JOIN users u ON u.id = t.user_id
+  SELECT t.id, t.org_id, t.user_id, t.scopes, t.last_used_at, t.run_id, r.project_id, t.run_tools, t.plan_hash
+  FROM api_tokens t JOIN users u ON u.id = t.user_id
+  LEFT JOIN agent_runs r ON r.org_id = t.org_id AND r.id = t.run_id
   WHERE t.token_hash = hash AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at > now()) AND u.status = 'active'
+    AND (t.run_id IS NULL OR r.fence = t.run_fence AND r.state IN ('leased', 'running', 'waiting_approval') AND r.lease_expires_at > now())
 $$;
 -- +goose StatementEnd
 REVOKE UPDATE (deleted_at) ON organizations FROM schoty_app;
