@@ -244,10 +244,14 @@ struct ShellView: View {
     @State private var pendingApprovals = 0
     @State private var dashboards: [Dashboard] = []
     @State private var dashboardsError: String?
+    @State private var upgradeNotice: UpgradeNotice?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
+            if let upgradeNotice, !store.revoked {
+                UpgradeNoticeBanner(session: store.api.session, notice: upgradeNotice) { self.upgradeNotice = nil }
+            }
             if store.revoked {
                 ContentUnavailableView {
                     Label("Access removed", systemImage: "lock")
@@ -272,6 +276,8 @@ struct ShellView: View {
             onOpened()
         }
         .task { await DeviceData.refreshActivities(store.api) }
+        // Advisory: without the list the workspace still works, so a failure shows nothing.
+        .task { upgradeNotice = try? await store.api.session.notices().first { $0.key == "workspaces-2.0" } }
         .onChange(of: scenePhase) { if scenePhase == .active { Task { await DeviceData.refreshActivities(store.api) } } }
     }
 
@@ -479,6 +485,44 @@ struct ShellView: View {
         } else {
             ContentUnavailableView("No issue selected", systemImage: "doc.text")
         }
+    }
+}
+
+/// The 2.0 upgrade notice (ADR 0083), above the workspace until the person dismisses it or the
+/// server stops listing it after 30 days.
+struct UpgradeNoticeBanner: View {
+    let session: APISession
+    let notice: UpgradeNotice
+    let onDismissed: () -> Void
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Schoty 2.0").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("Organizations are now workspaces.")
+            Text("Teams are gone. Team access became direct project grants, listed under Settings → Projects on the web.")
+            Text("API clients, plugins and agent adapters must move to /api/v2. Plugins must be enabled again after review.")
+            Link("Schoty 2.0 release notes", destination: URL(string: "https://github.com/masonbesmer/schoty/releases/tag/v2.0.0")!)
+            if let error { Text(error).foregroundStyle(.readableRed) }
+            Button("Dismiss") {
+                busy = true
+                Task {
+                    do { try await session.dismissNotice(notice.id); onDismissed() }
+                    catch { self.error = describe(error) }
+                    busy = false
+                }
+            }
+            .buttonStyle(.bordered)
+            .disabled(busy)
+            .accessibilityIdentifier("dismissUpgradeNotice")
+        }
+        .font(.subheadline)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(Color(.secondarySystemBackground))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("upgradeNotice")
     }
 }
 

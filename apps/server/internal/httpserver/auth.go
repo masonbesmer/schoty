@@ -369,6 +369,37 @@ func (h *handlers) GetMyPreferences(ctx context.Context, _ api.GetMyPreferencesR
 	return api.GetMyPreferences200JSONResponse{Accent: api.Accent(accent)}, nil
 }
 
+func (h *handlers) ListMyNotices(ctx context.Context, _ api.ListMyNoticesRequestObject) (api.ListMyNoticesResponseObject, error) {
+	p, pr, code := h.signedIn(ctx)
+	if pr != nil {
+		return api.ListMyNoticesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
+	}
+	rows, err := h.Identity.UpgradeNotices(ctx, p.UserID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]api.UpgradeNotice, len(rows))
+	for i, r := range rows {
+		items[i] = api.UpgradeNotice{Id: r.ID, Key: r.Key, CreatedAt: r.CreatedAt}
+	}
+	return api.ListMyNotices200JSONResponse{Items: items}, nil
+}
+
+func (h *handlers) DismissMyNotice(ctx context.Context, req api.DismissMyNoticeRequestObject) (api.DismissMyNoticeResponseObject, error) {
+	p, pr, code := h.signedIn(ctx)
+	if pr != nil {
+		return api.DismissMyNoticedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
+	}
+	found, err := h.Identity.DismissUpgradeNotice(ctx, p.UserID, uuid.UUID(req.Notice))
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return api.DismissMyNoticedefaultApplicationProblemPlusJSONResponse{StatusCode: 404, Body: h.prob(ctx, 404, "not_found", "Not found.")}, nil
+	}
+	return api.DismissMyNotice204Response{}, nil
+}
+
 func (h *handlers) UpdateMyPreferences(ctx context.Context, req api.UpdateMyPreferencesRequestObject) (api.UpdateMyPreferencesResponseObject, error) {
 	p, pr, code := h.signedIn(ctx)
 	if pr != nil {

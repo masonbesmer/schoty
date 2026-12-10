@@ -241,3 +241,11 @@ WHERE id = $1 AND kind = 'person' RETURNING *;
 
 -- name: DeleteUserPasskeys :exec
 DELETE FROM passkey_credentials WHERE user_id = $1;
+
+-- name: ListUpgradeNotices :many
+SELECT id, key, created_at FROM upgrade_notices
+WHERE user_id = $1 AND dismissed_at IS NULL AND created_at > now() - interval '30 days'
+ORDER BY created_at, id;
+
+-- name: DismissUpgradeNotice :execrows
+UPDATE upgrade_notices SET dismissed_at = coalesce(dismissed_at, now()) WHERE id = $1 AND user_id = $2;

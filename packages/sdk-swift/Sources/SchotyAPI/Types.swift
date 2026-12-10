@@ -52,6 +52,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PATCH /me/preferences`.
     /// - Remark: Generated from `#/paths//me/preferences/patch(updateMyPreferences)`.
     func updateMyPreferences(_ input: Operations.UpdateMyPreferences.Input) async throws -> Operations.UpdateMyPreferences.Output
+    /// Upgrade notices for the signed-in account that are not dismissed and not older than 30 days (ADR 0083). Clients show the keys they know. Sessions only.
+    ///
+    /// - Remark: HTTP `GET /me/notices`.
+    /// - Remark: Generated from `#/paths//me/notices/get(listMyNotices)`.
+    func listMyNotices(_ input: Operations.ListMyNotices.Input) async throws -> Operations.ListMyNotices.Output
+    /// Hides one of the caller's notices for good. Another person's notice is not found. Sessions only.
+    ///
+    /// - Remark: HTTP `POST /me/notices/{notice}/dismiss`.
+    /// - Remark: Generated from `#/paths//me/notices/{notice}/dismiss/post(dismissMyNotice)`.
+    func dismissMyNotice(_ input: Operations.DismissMyNotice.Input) async throws -> Operations.DismissMyNotice.Output
     /// Sets the caller's password without email. With a password already set, currentPassword is required; an account made through single sign-on without one needs a recent sign-in instead (sign in again with single sign-on). Other sessions are signed out. Sessions only.
     ///
     /// - Remark: HTTP `PUT /me/password`.
@@ -1450,6 +1460,26 @@ extension APIProtocol {
         try await updateMyPreferences(Operations.UpdateMyPreferences.Input(
             headers: headers,
             body: body
+        ))
+    }
+    /// Upgrade notices for the signed-in account that are not dismissed and not older than 30 days (ADR 0083). Clients show the keys they know. Sessions only.
+    ///
+    /// - Remark: HTTP `GET /me/notices`.
+    /// - Remark: Generated from `#/paths//me/notices/get(listMyNotices)`.
+    public func listMyNotices(headers: Operations.ListMyNotices.Input.Headers = .init()) async throws -> Operations.ListMyNotices.Output {
+        try await listMyNotices(Operations.ListMyNotices.Input(headers: headers))
+    }
+    /// Hides one of the caller's notices for good. Another person's notice is not found. Sessions only.
+    ///
+    /// - Remark: HTTP `POST /me/notices/{notice}/dismiss`.
+    /// - Remark: Generated from `#/paths//me/notices/{notice}/dismiss/post(dismissMyNotice)`.
+    public func dismissMyNotice(
+        path: Operations.DismissMyNotice.Input.Path,
+        headers: Operations.DismissMyNotice.Input.Headers = .init()
+    ) async throws -> Operations.DismissMyNotice.Output {
+        try await dismissMyNotice(Operations.DismissMyNotice.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// Sets the caller's password without email. With a password already set, currentPassword is required; an account made through single sign-on without one needs a recent sign-in instead (sign in again with single sign-on). Other sessions are signed out. Sessions only.

@@ -7,6 +7,7 @@ This is a logical schema with normative constraints; Phase 1 turns it into execu
 |---|---|
 | instance_settings, users | singleton bootstrap state; user email normalized unique, display name, status; no plaintext passwords |
 | credentials, passkeys, totp_factors, recovery_codes, sessions, oidc_connections, oidc_identities | user/issuer/subject binding; hashed token/recovery data; encrypted TOTP; device-scoped sessions, expiry/revocation |
+| upgrade_notices | user-level, no workspace: user, notice key (`workspaces-2.0`), created_at, dismissed_at; unique user/key; listed for 30 days until dismissed (ADR 0083) |
 | workspaces, workspace_memberships, invites, workspace_invites | workspace slug unique; membership role owner/admin/member/guest, unique workspace/user; invite token hash expiry and intended recipient; scoped invite grants |
 | teams, team_memberships | workspace, name/slug, team role lead/member, membership FK; guest grants explicit only |
 | projects, project_grants | workspace, owning_team_id, stable slug, current key, visibility, archived state; grants to user/team with role; unique workspace/key incl reserved historical prefixes |
