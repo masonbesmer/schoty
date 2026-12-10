@@ -20,60 +20,60 @@ async function signIn(page: Page) {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const orgs = await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string }[] };
-  for (const org of orgs.items) {
-    const projects = await (await page.request.get(`/api/v1/orgs/${org.id}/projects`)).json() as { items: { id: string; key: string }[] };
+  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  for (const workspace of workspaces.items) {
+    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
     const project = projects.items.find((item) => item.key === "START");
-    if (project) return { org: org.id, project: project.id };
+    if (project) return { workspace: workspace.id, project: project.id };
   }
-  throw new Error("starter organization not found");
+  throw new Error("starter workspace not found");
 }
 
 async function api<T>(page: Page, method: "POST" | "PUT" | "PATCH", path: string, body: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v1${path}`, { method, headers: { Origin: base, ...headers }, data: body });
+  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, data: body });
   expect(response.status(), `${method} ${path}`).toBe(status);
   return await response.json() as T;
 }
-const get = async <T>(page: Page, path: string) => await (await page.request.get(`/api/v1${path}`)).json() as T;
+const get = async <T>(page: Page, path: string) => await (await page.request.get(`/api/v2${path}`)).json() as T;
 
-async function createIssue(page: Page, org: string, project: string, title: string, dates: { startDate?: string; dueDate?: string }) {
-  return api<Issue>(page, "POST", `/orgs/${org}/issues`, { projectId: project, title, ...dates }, { "Idempotency-Key": crypto.randomUUID() }, 201);
+async function createIssue(page: Page, workspace: string, project: string, title: string, dates: { startDate?: string; dueDate?: string }) {
+  return api<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title, ...dates }, { "Idempotency-Key": crypto.randomUUID() }, 201);
 }
 
-async function createView(page: Page, org: string, project: string, name: string, scope: "personal" | "organization") {
-  return api<{ id: string }>(page, "POST", `/orgs/${org}/views`, { name, scope, query: { filter: { kind: "project", id: project } } },
+async function createView(page: Page, workspace: string, project: string, name: string, scope: "personal" | "workspace") {
+  return api<{ id: string }>(page, "POST", `/workspaces/${workspace}/views`, { name, scope, query: { filter: { kind: "project", id: project } } },
     { "Idempotency-Key": crypto.randomUUID() }, 201);
 }
 
-async function blocks(page: Page, org: string, from: Issue, to: Issue) {
-  const current = await get<Issue>(page, `/orgs/${org}/issues/${from.id}`);
-  await api(page, "POST", `/orgs/${org}/issues/${from.id}/relations`, { kind: "blocks", issueId: to.id },
+async function blocks(page: Page, workspace: string, from: Issue, to: Issue) {
+  const current = await get<Issue>(page, `/workspaces/${workspace}/issues/${from.id}`);
+  await api(page, "POST", `/workspaces/${workspace}/issues/${from.id}/relations`, { kind: "blocks", issueId: to.id },
     { "If-Match": `"${String(current.version)}"`, "Idempotency-Key": crypto.randomUUID() }, 201);
 }
 
 /** Walks the issue's workflow until it reaches a done or canceled status. */
-async function close(page: Page, org: string, issue: Issue) {
+async function close(page: Page, workspace: string, issue: Issue) {
   for (let attempt = 0; attempt < 6; attempt++) {
-    const current = await get<Issue>(page, `/orgs/${org}/issues/${issue.id}`);
-    const page_ = await get<{ items: { id: string; to: string }[]; statuses: { id: string; category: string }[] }>(page, `/orgs/${org}/issues/${issue.id}/transitions`);
+    const current = await get<Issue>(page, `/workspaces/${workspace}/issues/${issue.id}`);
+    const page_ = await get<{ items: { id: string; to: string }[]; statuses: { id: string; category: string }[] }>(page, `/workspaces/${workspace}/issues/${issue.id}/transitions`);
     const closedStatus = (status: string) => ["done", "canceled"].includes(page_.statuses.find((s) => s.id === status)?.category ?? "");
     if (closedStatus(current.status)) return;
     const next = page_.items.find((t) => closedStatus(t.to)) ?? page_.items[0];
     if (!next) break;
-    await api(page, "POST", `/orgs/${org}/issues/${issue.id}/transition`, { transitionId: next.id },
+    await api(page, "POST", `/workspaces/${workspace}/issues/${issue.id}/transition`, { transitionId: next.id },
       { "If-Match": `"${String(current.version)}"`, "Idempotency-Key": crypto.randomUUID() });
   }
-  const final = await get<Issue>(page, `/orgs/${org}/issues/${issue.id}`);
+  const final = await get<Issue>(page, `/workspaces/${workspace}/issues/${issue.id}`);
   throw new Error(`could not close ${issue.key} (status ${final.status})`);
 }
 
 // One sign-in for the file: the login rate limit is shared with later specs.
 let page: Page;
-let org = "";
+let workspace = "";
 let project = "";
 test.beforeAll(async ({ browser }) => {
   page = await (await browser.newContext({ baseURL: base })).newPage();
-  ({ org, project } = await signIn(page));
+  ({ workspace, project } = await signIn(page));
 });
 test.afterAll(async () => { await page.context().close(); });
 
@@ -83,11 +83,11 @@ async function noViolations(page: Page, include = "#main-content") {
 }
 
 test("calendar shows dated issues, moves one by drag and by date fields (V5-4, D01)", async () => {
-  const view = await createView(page, org, project, "Calendar view", "personal");
-  const issue = await createIssue(page, org, project, "Calendar: plan launch", { startDate: day(0), dueDate: day(1) });
-  const url = `/?org=${org}&view=${view.id}&as=calendar`;
+  const view = await createView(page, workspace, project, "Calendar view", "personal");
+  const issue = await createIssue(page, workspace, project, "Calendar: plan launch", { startDate: day(0), dueDate: day(1) });
+  const url = `/?workspace=${workspace}&view=${view.id}&as=calendar`;
 
-  await page.goto(`/?org=${org}&view=${view.id}`);
+  await page.goto(`/?workspace=${workspace}&view=${view.id}`);
   await page.getByRole("navigation", { name: "Show view as" }).getByRole("link", { name: "Calendar" }).click();
   const calendar = page.getByRole("table", { name: "Calendar view · Calendar" });
   const cell = (date: string) => calendar.locator(`td:has([data-day="${date}"])`);
@@ -130,7 +130,7 @@ test("calendar shows dated issues, moves one by drag and by date fields (V5-4, D
   const offset = await dayButton(day(-1)).count() > 0 ? -1 : 1;
   await cell(day(0)).locator("li.chip", { hasText: issue.key }).dragTo(cell(day(offset)));
   await expect.poll(async () => {
-    const moved = await get<Issue>(page, `/orgs/${org}/issues/${issue.id}`);
+    const moved = await get<Issue>(page, `/workspaces/${workspace}/issues/${issue.id}`);
     return [moved.startDate, moved.dueDate];
   }).toEqual([day(offset), day(offset + 1)]);
   await expect(cell(day(offset)).getByRole("link", { name: new RegExp(issue.key, "u") })).toBeVisible();
@@ -149,13 +149,13 @@ test("calendar shows dated issues, moves one by drag and by date fields (V5-4, D
   await dialog.getByLabel("Start date").fill(day(offset));
   await dialog.getByLabel("Due date").fill(day(offset + 2));
   await page.keyboard.press("Enter");
-  await expect.poll(async () => (await get<Issue>(page, `/orgs/${org}/issues/${issue.id}`)).dueDate).toBe(day(offset + 2));
+  await expect.poll(async () => (await get<Issue>(page, `/workspaces/${workspace}/issues/${issue.id}`)).dueDate).toBe(day(offset + 2));
   await expect(dayButton(day(offset))).toBeFocused();
 
   // A move whose successor has to follow opens the preview; a plan used elsewhere is refused with its own text.
-  const p = await createIssue(page, org, project, "Calendar: write spec", { startDate: day(0), dueDate: day(0) });
-  const q = await createIssue(page, org, project, "Calendar: review spec", { startDate: day(1), dueDate: day(1) });
-  await blocks(page, org, p, q);
+  const p = await createIssue(page, workspace, project, "Calendar: write spec", { startDate: day(0), dueDate: day(0) });
+  const q = await createIssue(page, workspace, project, "Calendar: review spec", { startDate: day(1), dueDate: day(1) });
+  await blocks(page, workspace, p, q);
   await page.goto(url);
   await dayButton(day(0)).click();
   await page.getByRole("button", { name: `Change dates for ${p.key}` }).click();
@@ -166,29 +166,29 @@ test("calendar shows dated issues, moves one by drag and by date fields (V5-4, D
   const token = (await (await preview).json() as { token: string }).token;
   const plan = page.getByRole("dialog", { name: `Reschedule ${p.key}` });
   await expect(plan.getByRole("table", { name: "Changes" }).getByRole("row", { name: new RegExp(q.key, "u") })).toContainText(`${day(1)} → ${day(1)}${day(2)} → ${day(2)}`);
-  await api(page, "POST", `/orgs/${org}/issues/${p.id}/reschedule`, { token });
+  await api(page, "POST", `/workspaces/${workspace}/issues/${p.id}/reschedule`, { token });
   await plan.getByRole("button", { name: "Apply 2 changes" }).click();
   await expect(plan.getByRole("alert")).toContainText("This preview expired or was already used");
   await plan.getByRole("button", { name: "Preview again" }).click();
   await expect(plan.getByText("No issue changes.")).toBeVisible();
   await plan.getByRole("button", { name: "Cancel" }).click();
-  const after = await get<Issue>(page, `/orgs/${org}/issues/${q.id}`);
+  const after = await get<Issue>(page, `/workspaces/${workspace}/issues/${q.id}`);
   expect([after.startDate, after.dueDate]).toEqual([day(2), day(2)]);
 });
 
 test("timeline drag previews a successor change and a locked conflict, survives a stale plan, applies (V5-4, D02)", async () => {
-  const view = await createView(page, org, project, "Timeline view", "personal");
+  const view = await createView(page, workspace, project, "Timeline view", "personal");
   // Offsets from this week's Monday keep every date inside the week the timeline opens on.
   const monday = -((new Date().getDay() + 6) % 7);
   const d = (offset: number) => day(monday + offset);
-  const a = await createIssue(page, org, project, "Timeline: design", { startDate: d(0), dueDate: d(2) });
-  const b = await createIssue(page, org, project, "Timeline: build", { startDate: d(3), dueDate: d(5) });
-  const c = await createIssue(page, org, project, "Timeline: shipped already", { startDate: d(1), dueDate: d(1) });
-  await close(page, org, c);
-  await blocks(page, org, a, b);
-  await blocks(page, org, a, c);
+  const a = await createIssue(page, workspace, project, "Timeline: design", { startDate: d(0), dueDate: d(2) });
+  const b = await createIssue(page, workspace, project, "Timeline: build", { startDate: d(3), dueDate: d(5) });
+  const c = await createIssue(page, workspace, project, "Timeline: shipped already", { startDate: d(1), dueDate: d(1) });
+  await close(page, workspace, c);
+  await blocks(page, workspace, a, b);
+  await blocks(page, workspace, a, c);
 
-  await page.goto(`/?org=${org}&view=${view.id}&as=timeline`);
+  await page.goto(`/?workspace=${workspace}&view=${view.id}&as=timeline`);
   await page.getByRole("combobox", { name: "Zoom" }).selectOption("week");
   const bar = page.locator(`.bar[data-issue="${a.key}"]`);
   await expect(bar).toBeVisible();
@@ -210,16 +210,16 @@ test("timeline drag previews a successor change and a locked conflict, survives 
   await noViolations(page, "dialog");
 
   // Someone edits B after the preview: applying is refused and a fresh preview is offered.
-  const current = await get<Issue>(page, `/orgs/${org}/issues/${b.id}`);
-  await api(page, "PATCH", `/orgs/${org}/issues/${b.id}`, { title: "Timeline: build it" }, { "If-Match": `"${String(current.version)}"` });
+  const current = await get<Issue>(page, `/workspaces/${workspace}/issues/${b.id}`);
+  await api(page, "PATCH", `/workspaces/${workspace}/issues/${b.id}`, { title: "Timeline: build it" }, { "If-Match": `"${String(current.version)}"` });
   await dialog.getByRole("button", { name: "Apply 2 changes" }).click();
   await expect(dialog.getByRole("alert")).toContainText("changed after the preview, so nothing was applied");
-  expect((await get<Issue>(page, `/orgs/${org}/issues/${a.id}`)).dueDate).toBe(d(2));
+  expect((await get<Issue>(page, `/workspaces/${workspace}/issues/${a.id}`)).dueDate).toBe(d(2));
   await dialog.getByRole("button", { name: "Preview again" }).click();
   await dialog.getByRole("button", { name: "Apply 2 changes" }).click();
   await expect(dialog).toHaveCount(0);
 
-  const [na, nb, nc] = await Promise.all([a, b, c].map((i) => get<Issue>(page, `/orgs/${org}/issues/${i.id}`)));
+  const [na, nb, nc] = await Promise.all([a, b, c].map((i) => get<Issue>(page, `/workspaces/${workspace}/issues/${i.id}`)));
   expect([na?.startDate, na?.dueDate]).toEqual([d(0), d(3)]);
   expect([nb?.startDate, nb?.dueDate]).toEqual([d(4), d(6)]);
   expect([nc?.startDate, nc?.dueDate]).toEqual([d(1), d(1)]);
@@ -233,7 +233,7 @@ test("timeline drag previews a successor change and a locked conflict, survives 
   const dates = page.getByRole("dialog", { name: `Dates for ${b.key}` });
   await dates.getByLabel("Due date").fill(d(7));
   await page.keyboard.press("Enter");
-  await expect.poll(async () => (await get<Issue>(page, `/orgs/${org}/issues/${b.id}`)).dueDate).toBe(d(7));
+  await expect.poll(async () => (await get<Issue>(page, `/workspaces/${workspace}/issues/${b.id}`)).dueDate).toBe(d(7));
   await expect(datesB).toBeFocused();
 
   // Submitting unchanged dates says so instead of doing nothing.
@@ -243,13 +243,13 @@ test("timeline drag previews a successor change and a locked conflict, survives 
 });
 
 test("dashboard built with the keyboard; a hidden view's widget is forbidden for others (V5-4, D03)", async ({ browser }) => {
-  const hidden = await createView(page, org, project, "Owner private plans", "personal");
-  const shared = await createView(page, org, project, "Everyone’s work", "organization");
+  const hidden = await createView(page, workspace, project, "Owner private plans", "personal");
+  const shared = await createView(page, workspace, project, "Everyone’s work", "workspace");
 
-  await page.goto(`/?org=${org}&page=dashboards`);
+  await page.goto(`/?workspace=${workspace}&page=dashboards`);
   await page.getByLabel("Dashboard name").focus();
   await page.keyboard.type("Team overview");
-  await page.getByRole("combobox", { name: "Visible to" }).selectOption("organization");
+  await page.getByRole("combobox", { name: "Visible to" }).selectOption("workspace");
   await page.getByRole("button", { name: "Create dashboard" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Team overview" })).toBeVisible();
@@ -280,7 +280,7 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   await press("Save dashboard");
   await expect(page.getByRole("button", { name: "Edit dashboard" })).toBeVisible();
 
-  const saved = await get<{ widgets: { kind: string; viewId?: string; x: number; y: number; w: number; h: number }[] }>(page, `/orgs/${org}/dashboards/${dashboardId}`);
+  const saved = await get<{ widgets: { kind: string; viewId?: string; x: number; y: number; w: number; h: number }[] }>(page, `/workspaces/${workspace}/dashboards/${dashboardId}`);
   expect(saved.widgets).toEqual([
     expect.objectContaining({ kind: "view_list", viewId: hidden.id, x: 0, y: 1, w: 6, h: 4 }),
     expect.objectContaining({ kind: "view_count", viewId: shared.id, x: 7, y: 0, w: 4, h: 2 }),
@@ -289,14 +289,14 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   await expect(page.getByRole("region", { name: "Issue count · Everyone’s work" })).toContainText("issues");
   await noViolations(page);
 
-  const invite = await api<{ token: string }>(page, "POST", `/orgs/${org}/invites`, { email: "dashboards@example.test", role: "member" }, {}, 201);
+  const invite = await api<{ token: string }>(page, "POST", `/workspaces/${workspace}/invites`, { email: "dashboards@example.test", role: "member" }, {}, 201);
   const context = await browser.newContext({ baseURL: base });
   const member = await context.newPage();
   try {
-    expect((await member.request.post(`/api/v1/orgs/${org}/invites/redeem`, {
+    expect((await member.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
       headers: { Origin: base }, data: { token: invite.token, displayName: "Dashboard Reader", password: "dashboard fixture password only" },
     })).status()).toBe(201);
-    await member.goto(`/?org=${org}&page=dashboards&item=${dashboardId}`);
+    await member.goto(`/?workspace=${workspace}&page=dashboards&item=${dashboardId}`);
     await expect(member.getByRole("heading", { name: "Team overview" })).toBeVisible();
     await expect(member.getByRole("region", { name: "Issue list" })).toContainText("You don’t have access to this widget’s view.");
     await expect(member.getByRole("region", { name: "Issue count · Everyone’s work" })).toContainText("issues");
@@ -326,8 +326,8 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   type Stored = { version: number; name: string; scope: string; widgets: object[] };
   await page.reload();
   await press("Edit dashboard");
-  const before = await get<Stored>(page, `/orgs/${org}/dashboards/${dashboardId}`);
-  await api(page, "PUT", `/orgs/${org}/dashboards/${dashboardId}`, { name: "Team overview (renamed)", scope: before.scope, widgets: before.widgets },
+  const before = await get<Stored>(page, `/workspaces/${workspace}/dashboards/${dashboardId}`);
+  await api(page, "PUT", `/workspaces/${workspace}/dashboards/${dashboardId}`, { name: "Team overview (renamed)", scope: before.scope, widgets: before.widgets },
     { "If-Match": `"${String(before.version)}"` });
   await expect(page.getByRole("heading", { name: "Team overview (renamed)" })).toBeVisible();
   await expect(page.getByLabel("Dashboard name")).toHaveValue("Team overview");
@@ -335,7 +335,7 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   await press("Remove widget 1");
   await press("Save dashboard");
   await expect(page.getByRole("alert")).toContainText("Someone else changed this dashboard");
-  const kept = await get<Stored>(page, `/orgs/${org}/dashboards/${dashboardId}`);
+  const kept = await get<Stored>(page, `/workspaces/${workspace}/dashboards/${dashboardId}`);
   expect([kept.version, kept.name, kept.widgets.length]).toEqual([before.version + 1, "Team overview (renamed)", 2]);
   await press("Discard my changes and reload");
 
@@ -344,13 +344,13 @@ test("dashboard built with the keyboard; a hidden view's widget is forbidden for
   await press("Remove widget 1");
   await press("Save dashboard");
   await expect(page.getByRole("button", { name: "Edit dashboard" })).toBeVisible();
-  const removed = await get<{ widgets: { kind: string; x: number; y: number; w: number; h: number }[] }>(page, `/orgs/${org}/dashboards/${dashboardId}`);
+  const removed = await get<{ widgets: { kind: string; x: number; y: number; w: number; h: number }[] }>(page, `/workspaces/${workspace}/dashboards/${dashboardId}`);
   expect(removed.widgets).toEqual([expect.objectContaining({ kind: "view_count", x: 7, y: 0, w: 4, h: 2 })]);
 });
 
 test("board background applied from view settings; push column only when configured (V5-4, D03, D04)", async () => {
-  const view = await createView(page, org, project, "Colorful board", "personal");
-  await page.goto(`/?org=${org}&view=${view.id}`);
+  const view = await createView(page, workspace, project, "Colorful board", "personal");
+  await page.goto(`/?workspace=${workspace}&view=${view.id}`);
   await page.getByRole("button", { name: "Add status columns" }).click();
   await expect(page.locator(".board")).toBeVisible();
   await page.getByRole("button", { name: "View settings" }).click();
@@ -360,15 +360,15 @@ test("board background applied from view settings; push column only when configu
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".board")).toHaveAttribute("data-background", "lagoon");
   expect(await page.locator(".board").evaluate((element) => getComputedStyle(element).backgroundImage)).toContain("linear-gradient");
-  expect((await get<{ display: { background?: string } }>(page, `/orgs/${org}/views/${view.id}`)).display.background).toBe("lagoon");
+  expect((await get<{ display: { background?: string } }>(page, `/workspaces/${workspace}/views/${view.id}`)).display.background).toBe("lagoon");
   await page.getByRole("button", { name: "View settings" }).click();
   await dialog.getByRole("combobox", { name: "Board background" }).selectOption({ label: "Default" });
   await dialog.getByRole("button", { name: "Save view" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator(".board")).not.toHaveAttribute("data-background");
-  expect((await get<{ display: { background?: string } }>(page, `/orgs/${org}/views/${view.id}`)).display.background).toBeUndefined();
+  expect((await get<{ display: { background?: string } }>(page, `/workspaces/${workspace}/views/${view.id}`)).display.background).toBeUndefined();
 
-  await page.goto(`/?org=${org}&settings=notifications`);
+  await page.goto(`/?workspace=${workspace}&settings=notifications`);
   const table = page.getByRole("table");
   await expect(table.getByRole("checkbox", { name: "Assigned by email" })).toBeVisible();
   await expect(table.getByRole("columnheader", { name: "Push" })).toHaveCount(0);

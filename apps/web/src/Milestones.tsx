@@ -13,7 +13,7 @@ type Milestone = components["schemas"]["Milestone"];
 export { useMilestones };
 
 function MilestoneForm({ project, milestone, onClose }: { project: Project; milestone?: Milestone | undefined; onClose: () => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
   return <Dialog title={milestone ? `Edit ${milestone.name}` : "New milestone"} onClose={onClose}>
@@ -27,12 +27,12 @@ function MilestoneForm({ project, milestone, onClose }: { project: Project; mile
         ...(milestone && { state: milestone.state }),
       };
       action.run(async () => {
-        const path = { org, project: project.id };
+        const path = { workspace, project: project.id };
         if (milestone) {
-          data(await api.PUT("/orgs/{org}/projects/{project}/milestones/{milestone}", {
+          data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
             params: { path: { ...path, milestone: milestone.id }, header: { "If-Match": versionTag(milestone.version) } }, body }));
         } else {
-          data(await api.POST("/orgs/{org}/projects/{project}/milestones", { params: { path }, body }));
+          data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", { params: { path }, body }));
         }
         await refresh();
         onClose();
@@ -53,7 +53,7 @@ function MilestoneForm({ project, milestone, onClose }: { project: Project; mile
 }
 
 function ReleaseForm({ project, milestone, onClose }: { project: Project; milestone: Milestone; onClose: () => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
   const open = milestone.progress.total - milestone.progress.done - milestone.progress.canceled;
@@ -63,8 +63,8 @@ function ReleaseForm({ project, milestone, onClose }: { project: Project; milest
       event.preventDefault();
       const name = val(new FormData(event.currentTarget), "releaseName").trim();
       action.run(async () => {
-        data(await api.POST("/orgs/{org}/projects/{project}/milestones/{milestone}/release", {
-          params: { path: { org, project: project.id, milestone: milestone.id }, header: { "If-Match": versionTag(milestone.version) } },
+        data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones/{milestone}/release", {
+          params: { path: { workspace, project: project.id, milestone: milestone.id }, header: { "If-Match": versionTag(milestone.version) } },
           body: name ? { releaseName: name } : {} }));
         await refresh();
         onClose();
@@ -81,12 +81,12 @@ function ReleaseForm({ project, milestone, onClose }: { project: Project; milest
 }
 
 function Notes({ project, milestone, onClose }: { project: Project; milestone: Milestone; onClose: () => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const notes = useQuery({
     queryKey: key("milestones", project.id, milestone.id, "notes", milestone.version),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/milestones/{milestone}/release-notes", {
-      params: { path: { org, project: project.id, milestone: milestone.id } }, signal })).markdown,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes", {
+      params: { path: { workspace, project: project.id, milestone: milestone.id } }, signal })).markdown,
   });
   return <Dialog title={`Release notes: ${milestone.name}`} onClose={onClose}>
     {notes.data === undefined ? <p role="status">Loading…</p> : <>
@@ -105,7 +105,7 @@ function Notes({ project, milestone, onClose }: { project: Project; milestone: M
 
 /** Project settings: milestones with progress, release, and release notes. */
 export function Milestones({ project, hideTitle = false }: { project: Project; hideTitle?: boolean }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
   const milestones = useMilestones(project.id);
@@ -132,8 +132,8 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
             {m.state === "open" && <button className="quiet" onClick={() => { setReleasing(m); }}>Release…</button>}
             {m.state === "closed" && <button className="quiet" disabled={action.busy} onClick={() => {
               action.run(async () => {
-                data(await api.PUT("/orgs/{org}/projects/{project}/milestones/{milestone}", {
-                  params: { path: { org, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } },
+                data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
+                  params: { path: { workspace, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } },
                   body: { name: m.name, description: m.description, state: "open", ...(m.startDate && { startDate: m.startDate }), ...(m.targetDate && { targetDate: m.targetDate }) } }));
                 await refresh();
               });
@@ -142,8 +142,8 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
             <button className="quiet danger" disabled={action.busy} onClick={() => {
               ask({ title: `Delete ${m.name}?`, detail: "Its issues stay and lose the milestone.", action: "Delete" }, () => {
                 action.run(async () => {
-                  check(await api.DELETE("/orgs/{org}/projects/{project}/milestones/{milestone}", {
-                    params: { path: { org, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } } }));
+                  check(await api.DELETE("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
+                    params: { path: { workspace, project: project.id, milestone: m.id }, header: { "If-Match": versionTag(m.version) } } }));
                   await refresh();
                 });
               });

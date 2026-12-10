@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Account } from "./Account.tsx";
 import { InstanceAdmin } from "./InstanceAdmin.tsx";
 import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me } from "./Auth.tsx";
-import { Workspace } from "./Workspace.tsx";
+import { Shell } from "./Shell.tsx";
 import { Confirmer } from "./confirm.tsx";
 import { api, data, message, safeNext } from "./api.ts";
 import { Alert } from "./forms.tsx";
@@ -56,7 +56,7 @@ export function App() {
       case "/authorize": view = user && <Consent user={user} />; break;
       case "/account": view = user && <Account instance={instance} user={user} />; break;
       case "/admin": view = user && <InstanceAdmin user={user} />; break;
-      case "/": view = user && <Workspace user={user} />; break;
+      case "/": view = user && <Shell user={user} />; break;
       default: view = <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>;
     }
   }

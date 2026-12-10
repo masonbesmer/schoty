@@ -23,7 +23,7 @@ export type Save = (patch: IssuePatch, version?: number) => Promise<Outcome>;
  * issue goes straight into the cache.
  */
 export function useSave(issue: Issue | undefined, reference: string): Save {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const refresh = useRefresh();
@@ -36,8 +36,8 @@ export function useSave(issue: Issue | undefined, reference: string): Save {
       const latest = cached.version;
       let sent = version ?? latest;
       while (sent < latest && own.current.has(sent + 1)) sent += 1;
-      const result = await api.PATCH("/orgs/{org}/issues/{issue}", {
-        params: { path: { org, issue: cached.id }, header: { "If-Match": versionTag(sent) } }, body: patch,
+      const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}", {
+        params: { path: { workspace, issue: cached.id }, header: { "If-Match": versionTag(sent) } }, body: patch,
       });
       if (result.response.status === 412) {
         // Load the newer version, so the conflict choice can be reviewed against it.

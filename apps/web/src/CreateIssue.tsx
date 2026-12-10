@@ -19,11 +19,11 @@ const isEmpty = (doc: RichTextDoc | undefined) => !doc || doc.content.every((nod
 
 /**
  * The unsent title and description of a New issue dialog (V12-9). It is kept on this device only, per user and
- * organization (and per parent for a child issue), survives closing the dialog, and is cleared once the issue exists.
+ * workspace (and per parent for a child issue), survives closing the dialog, and is cleared once the issue exists.
  */
 function useDraft(parent: Issue | undefined) {
-  const { user, org } = useScope();
-  const key = `draft:new-issue:${user}:${org}${parent ? `:${parent.id}` : ""}`;
+  const { user, workspace } = useScope();
+  const key = `draft:new-issue:${user}:${workspace}${parent ? `:${parent.id}` : ""}`;
   const [draft, setDraft] = useState<Draft>(() => {
     try { return JSON.parse(readPreference(key) ?? "{}") as Draft; } catch { return {}; }
   });
@@ -42,7 +42,7 @@ function useDraft(parent: Issue | undefined) {
  * (the sidebar button and the `C` shortcut, V12-9). With `parent` it creates a child and stays on the parent (V12-8).
  */
 export function CreateIssue({ project: fixed, parent, onClose }: { project?: Project; parent?: Issue; onClose: () => void }) {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const route = useRoute();
   const writable = projects.filter((item) => item.capabilities.mutateIssues);
   const { draft, update, clear } = useDraft(parent);
@@ -50,7 +50,7 @@ export function CreateIssue({ project: fixed, parent, onClose }: { project?: Pro
   const project = fixed ?? writable.find((item) => item.id === chosen);
   const title = parent ? `New child issue of ${parent.key}` : fixed ? `New issue in ${fixed.name}` : "New issue";
   return <Dialog title={title} onClose={onClose}>
-    {!fixed && (writable.length === 0 ? <p>You cannot create issues in any project of this organization.</p> :
+    {!fixed && (writable.length === 0 ? <p>You cannot create issues in any project of this workspace.</p> :
       <label className="field"><span>Project</span><select value={chosen} onChange={(event) => { setChosen(event.target.value); update({ project: event.target.value }); }}>
         {writable.map((item) => <option key={item.id} value={item.id}>{item.key} {item.name}</option>)}
       </select></label>)}
@@ -58,7 +58,7 @@ export function CreateIssue({ project: fixed, parent, onClose }: { project?: Pro
       clear();
       onClose();
       if (parent) announce(`Created ${issue.key} under ${parent.key}.`);
-      else navigate({ org, project: project.id, issue: issue.key });
+      else navigate({ workspace, project: project.id, issue: issue.key });
     }} />}
   </Dialog>;
 }
@@ -66,7 +66,7 @@ export function CreateIssue({ project: fixed, parent, onClose }: { project?: Pro
 function IssueForm({ project, parent, draft, update, done }: {
   project: Project; parent: Issue | undefined; draft: Draft; update: (next: Partial<Draft>) => void; done: (issue: Issue) => void;
 }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const types = useProjectTypes(project.id).data?.filter((item) => item.active);
   const templates = useTemplates(project.id).data;
@@ -86,8 +86,8 @@ function IssueForm({ project, parent, draft, update, done }: {
     void action.run(async () => {
       const due = val(form, "dueDate");
       const name = (draft.title ?? "").trim();
-      const issue = data(await api.POST("/orgs/{org}/issues", {
-        params: { path: { org }, header: { "Idempotency-Key": requestKey() } },
+      const issue = data(await api.POST("/workspaces/{workspace}/issues", {
+        params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
         body: {
           projectId: project.id, ...(parent && { parentId: parent.id }), ...(name && { title: name }), ...(template ? { templateId: template.id } : config && { type: config.type.key }),
           ...(Object.keys(fields).length > 0 && { customFields: fieldChanges(fields) }),

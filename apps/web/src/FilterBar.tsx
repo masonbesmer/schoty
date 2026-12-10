@@ -214,7 +214,7 @@ export function useURLFilter() {
 
 /** Adds the URL chips to the view's own filter; shown only to people who may edit the view. */
 export function SaveToView({ view, chips }: { view: SavedView; chips: Chip[] }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   const route = useRoute();
@@ -222,8 +222,8 @@ export function SaveToView({ view, chips }: { view: SavedView; chips: Chip[] }) 
   const query = view.query;
   return <>
     <button type="button" disabled={action.busy} onClick={() => void action.run(async () => {
-      data(await api.PUT("/orgs/{org}/views/{view}", {
-        params: { path: { org, view: view.id }, header: { "If-Match": versionTag(view.version) } },
+      data(await api.PUT("/workspaces/{workspace}/views/{view}", {
+        params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } },
         body: { name: view.name, scope: view.scope, ...(view.scopeId && { scopeId: view.scopeId }), display: view.display,
           query: withFilter(query, combine(query.filter, toFilter(chips))) },
       }));

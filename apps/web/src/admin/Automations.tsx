@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { api, check, data, message, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { useMilestones } from "../Milestones.tsx";
-import { isOrgAdmin, priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
+import { isWorkspaceAdmin, priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAgentProfiles, usePipelines } from "../agents.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
@@ -100,7 +100,7 @@ function newID(d: Definition, prefix: string) {
 
 /** Project settings: automation rules (V3-5, V3-6). */
 export function Automations({ project }: { project: Project }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const refresh = useRefresh();
   const action = useAdminAction();
@@ -108,10 +108,10 @@ export function Automations({ project }: { project: Project }) {
   const rules = useQuery({
     queryKey: key("automations", project.id),
     enabled: project.capabilities.administer,
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/automations", { params: { path: { org, project: project.id } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/automations", { params: { path: { workspace, project: project.id } }, signal })).items,
   });
   if (!project.capabilities.administer) return null;
-  const path = { org, project: project.id };
+  const path = { workspace, project: project.id };
   const current = rules.data?.find((r) => r.id === open);
   return <section className="panel" aria-labelledby="automations-title">
     {action.dialog}
@@ -130,7 +130,7 @@ export function Automations({ project }: { project: Project }) {
       const form = event.currentTarget;
       const name = val(new FormData(form), "name").trim();
       action.run(async () => {
-        const created = data(await api.POST("/orgs/{org}/projects/{project}/automations", { params: { path }, body: { name, draft: emptyDefinition() } }));
+        const created = data(await api.POST("/workspaces/{workspace}/projects/{project}/automations", { params: { path }, body: { name, draft: emptyDefinition() } }));
         form.reset();
         await refresh();
         setOpen(created.id);
@@ -143,7 +143,7 @@ export function Automations({ project }: { project: Project }) {
         if (!file) return;
         action.run(async () => {
           const body = JSON.parse(await file.text()) as components["schemas"]["AutomationExport"];
-          const result = data(await api.POST("/orgs/{org}/projects/{project}/automations/import", { params: { path }, body }));
+          const result = data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/import", { params: { path }, body }));
           if (result.missing.length > 0) alert(`Imported as a disabled draft. Not found in this project: ${result.missing.join(", ")}`);
           await refresh();
           setOpen(result.rule.id);
@@ -156,7 +156,7 @@ export function Automations({ project }: { project: Project }) {
 }
 
 function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; onClose: () => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
   const [name, setName] = useState(rule.name);
@@ -165,7 +165,7 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
   const [selected, setSelected] = useState<string>("trigger");
   const [secret, setSecret] = useState<string>();
   const dirty = name !== rule.name || runAs !== (rule.runAs ?? "") || JSON.stringify(def) !== JSON.stringify(rule.draft);
-  const path = { org, project: project.id, automation: rule.id };
+  const path = { workspace, project: project.id, automation: rule.id };
   const header = { "If-Match": versionTag(rule.version) };
   const problems = useMemo(() => new Map(rule.draftProblems.filter((p) => p.nodeId).map((p) => [p.nodeId ?? "", p.message])), [rule.draftProblems]);
   const pos = positions(def);
@@ -199,25 +199,25 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
       <div className="actions">
         <button disabled={action.busy || !dirty} onClick={() => {
           action.run(async () => {
-            data(await api.PUT("/orgs/{org}/projects/{project}/automations/{automation}", { params: { path, header }, body: { name: name.trim(), draft: def, ...(runAs && { runAs }) } }));
+            data(await api.PUT("/workspaces/{workspace}/projects/{project}/automations/{automation}", { params: { path, header }, body: { name: name.trim(), draft: def, ...(runAs && { runAs }) } }));
             await refresh();
           });
         }}>Save draft</button>
         <button className="secondary" disabled={action.busy || dirty || rule.draftProblems.length > 0} onClick={() => {
           action.run(async () => {
-            data(await api.POST("/orgs/{org}/projects/{project}/automations/{automation}/publish", { params: { path, header } }));
+            data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/publish", { params: { path, header } }));
             await refresh();
           });
         }}>Publish</button>
         <button className="secondary" disabled={action.busy || dirty || !rule.publishedVersion} onClick={() => {
           action.run(async () => {
-            data(await api.POST("/orgs/{org}/projects/{project}/automations/{automation}/state", { params: { path, header }, body: { enabled: !rule.enabled } }));
+            data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/state", { params: { path, header }, body: { enabled: !rule.enabled } }));
             await refresh();
           });
         }}>{rule.enabled ? "Disable" : "Enable"}</button>
         <button className="quiet" onClick={() => {
           action.run(async () => {
-            const exported = data(await api.GET("/orgs/{org}/projects/{project}/automations/{automation}/export", { params: { path } }));
+            const exported = data(await api.GET("/workspaces/{workspace}/projects/{project}/automations/{automation}/export", { params: { path } }));
             const url = URL.createObjectURL(new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" }));
             const a = document.createElement("a");
             a.href = url;
@@ -229,7 +229,7 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
         <button className="quiet danger" disabled={action.busy} onClick={() => {
           ask({ title: `Delete ${rule.name}?`, detail: "Its versions and runs are deleted too.", action: "Delete" }, () => {
             action.run(async () => {
-              check(await api.DELETE("/orgs/{org}/projects/{project}/automations/{automation}", { params: { path, header } }));
+              check(await api.DELETE("/workspaces/{workspace}/projects/{project}/automations/{automation}", { params: { path, header } }));
               onClose();
               await refresh();
             });
@@ -278,7 +278,7 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
         </select></label>
         {selected === "trigger"
           ? <TriggerForm trigger={def.trigger} onChange={(trigger) => { update({ trigger }); }} onSecret={rule.publishedVersion ? () => {
-            action.run(async () => { setSecret(data(await api.POST("/orgs/{org}/projects/{project}/automations/{automation}/webhook-secret", { params: { path } })).secret); });
+            action.run(async () => { setSecret(data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/webhook-secret", { params: { path } })).secret); });
           } : undefined} />
           : def.nodes.filter((n) => n.id === selected).map((n) => <StepForm key={n.id} project={project} node={n} onChange={setNode} onRemove={() => {
             update({ nodes: def.nodes.filter((x) => x.id !== n.id), edges: def.edges.filter((e) => e.from !== n.id && e.to !== n.id) });
@@ -294,15 +294,15 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
 
 /**
  * Who the rule acts as (V4-1): its publisher, or a service identity. Only
- * organization admins can list identities; others keep the stored choice.
+ * workspace admins can list identities; others keep the stored choice.
  */
 function RunAs({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const { org, role } = useScope();
+  const { workspace, role } = useScope();
   const identities = useQuery({
-    queryKey: useKey()("admin", "service-identities"), enabled: isOrgAdmin(role),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/service-identities", { params: { path: { org } }, signal })).items,
+    queryKey: useKey()("admin", "service-identities"), enabled: isWorkspaceAdmin(role),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/service-identities", { params: { path: { workspace } }, signal })).items,
   });
-  if (!isOrgAdmin(role)) return value ? <p className="muted">Runs as a service identity. An organization admin can change it.</p> : null;
+  if (!isWorkspaceAdmin(role)) return value ? <p className="muted">Runs as a service identity. A workspace admin can change it.</p> : null;
   const options = (identities.data ?? []).filter((i) => i.active || i.id === value);
   return <label className="field"><span>Run as</span><select value={value} onChange={(e) => { onChange(e.target.value); }}>
     <option value="">The person who publishes or enables it</option>
@@ -486,7 +486,7 @@ function ActionForm({ project, action: a, onChange }: { project: Project; action
 }
 
 function DryRun({ project, rule }: { project: Project; rule: Rule }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const action = useAdminAction();
   const [result, setResult] = useState<components["schemas"]["AutomationDryRun"]>();
   return <section aria-labelledby="dry-run-title">
@@ -496,9 +496,9 @@ function DryRun({ project, rule }: { project: Project; rule: Rule }) {
       const issueKey = val(new FormData(event.currentTarget), "issueKey").trim().toUpperCase();
       action.run(async () => {
         let issueId: string | undefined;
-        if (issueKey) issueId = data(await api.GET("/orgs/{org}/issues/by-key/{issueKey}", { params: { path: { org, issueKey } } })).id;
-        setResult(data(await api.POST("/orgs/{org}/projects/{project}/automations/{automation}/dry-run", {
-          params: { path: { org, project: project.id, automation: rule.id } }, body: issueId ? { issueId } : {} })));
+        if (issueKey) issueId = data(await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey } } })).id;
+        setResult(data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/dry-run", {
+          params: { path: { workspace, project: project.id, automation: rule.id } }, body: issueId ? { issueId } : {} })));
       });
     }}>
       <label className="field"><span>Issue key</span><input name="issueKey" placeholder={`${project.key}-1`} /></label>
@@ -514,14 +514,14 @@ function DryRun({ project, rule }: { project: Project; rule: Rule }) {
 const runStatus: Record<Run["status"], string> = { queued: "Queued", running: "Running", waiting: "Waiting", succeeded: "Succeeded", failed: "Failed", canceled: "Canceled" };
 
 function Runs({ project, rule }: { project: Project; rule: Rule }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const action = useAdminAction();
-  const path = { org, project: project.id, automation: rule.id };
+  const path = { workspace, project: project.id, automation: rule.id };
   const runs = useQuery({
     queryKey: key("automations", project.id, rule.id, "runs"),
     refetchInterval: 5000,
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/automations/{automation}/runs", { params: { path }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/automations/{automation}/runs", { params: { path }, signal })).items,
   });
   return <section aria-labelledby="runs-title">
     <h4 id="runs-title">Runs</h4>
@@ -537,10 +537,10 @@ function Runs({ project, rule }: { project: Project; rule: Rule }) {
         <td>{r.steps.map((s) => `${s.nodeId}: ${s.status}${s.outcome && s.outcome !== "done" ? ` (${s.outcome})` : ""}`).join(", ") || "—"}</td>
         <td>
           {r.status === "failed" && <button className="quiet" disabled={action.busy} onClick={() => {
-            action.run(async () => { data(await api.POST("/orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry", { params: { path: { ...path, run: r.id } } })); await runs.refetch(); });
+            action.run(async () => { data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/retry", { params: { path: { ...path, run: r.id } } })); await runs.refetch(); });
           }}>Retry</button>}
           {(r.status === "queued" || r.status === "running" || r.status === "waiting") && <button className="quiet danger" disabled={action.busy} onClick={() => {
-            action.run(async () => { data(await api.POST("/orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel", { params: { path: { ...path, run: r.id } } })); await runs.refetch(); });
+            action.run(async () => { data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/cancel", { params: { path: { ...path, run: r.id } } })); await runs.refetch(); });
           }}>Cancel</button>}
         </td>
       </tr>)}</tbody>

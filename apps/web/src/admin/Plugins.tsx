@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { APIError, api, check, data, message, pages, versionTag } from "../api.ts";
 import { Alert, focusSoon, val } from "../forms.tsx";
-import { isOrgAdmin, useKey, useScope } from "../issues.ts";
+import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
@@ -153,9 +153,9 @@ function ManifestFacts({ manifest, endpointHost }: { manifest: Manifest; endpoin
   </dl>;
 }
 
-/** Organization settings › Plugins (ADR 0053): review and install manifests, manage installs. */
+/** Workspace settings › Plugins (ADR 0053): review and install manifests, manage installs. */
 export function Plugins() {
-  const { org, role } = useScope();
+  const { workspace, role } = useScope();
   const route = useRoute();
   const key = useKey()("admin", "plugins");
   const client = useQueryClient();
@@ -166,10 +166,10 @@ export function Plugins() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const list = useQuery({
     queryKey: key,
-    enabled: isOrgAdmin(role),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/plugins", { params: { path: { org } }, signal })).items,
+    enabled: isWorkspaceAdmin(role),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/plugins", { params: { path: { workspace } }, signal })).items,
   });
-  if (!isOrgAdmin(role)) return <Forbidden />;
+  if (!isWorkspaceAdmin(role)) return <Forbidden />;
   const refresh = () => client.invalidateQueries({ queryKey: key });
   const selected = list.data?.find((item) => item.id === route.item);
 
@@ -180,7 +180,7 @@ export function Plugins() {
       <p className="muted">Plugins are external services. Each install gets its own service identity and API token, limited to the scopes and projects you approve, and receives signed webhooks with ids only.</p>
       {list.error && <Alert>{message(list.error)}</Alert>}
       {installed && <Secrets token={installed.token} secret={installed.webhookSecret} onDone={() => {
-        navigate({ org, settings: "plugins", item: installed.install.id });
+        navigate({ workspace, settings: "plugins", item: installed.install.id });
         setInstalled(undefined);
         focusSoon("plugin-detail-title");
       }} />}
@@ -194,7 +194,7 @@ export function Plugins() {
           <td><code>{host(item.manifest)}</code></td>
           <td>{item.enabled ? "Enabled" : "Disabled"}</td>
           <td><button className="secondary" aria-current={item.id === route.item ? "true" : undefined}
-            onClick={() => { navigate({ org, settings: "plugins", item: item.id }); }}>Manage<span className="visually-hidden"> {item.manifest.name}</span></button></td>
+            onClick={() => { navigate({ workspace, settings: "plugins", item: item.id }); }}>Manage<span className="visually-hidden"> {item.manifest.name}</span></button></td>
         </tr>)}</tbody>
       </table>}
     </section>
@@ -210,7 +210,7 @@ export function Plugins() {
         setPasteError({ text: "", fields: {} });
         action.run(async () => {
           try {
-            const review = data(await api.POST("/orgs/{org}/plugins/review", { params: { path: { org } }, body: { manifest: object } }));
+            const review = data(await api.POST("/workspaces/{workspace}/plugins/review", { params: { path: { workspace } }, body: { manifest: object } }));
             setErrors({});
             setPasted({ manifest: object, review });
           } catch (error) {
@@ -243,8 +243,8 @@ export function Plugins() {
         const { manifest, review } = pasted;
         action.run(async () => {
           try {
-            const created = data(await api.POST("/orgs/{org}/plugins", {
-              params: { path: { org } },
+            const created = data(await api.POST("/workspaces/{workspace}/plugins", {
+              params: { path: { workspace } },
               body: { manifest, scopes: review.manifest.scopes, events: review.manifest.events, projects: chosenProjects(fields), grant: chosenGrant(fields),
                 config: readConfig(review.manifest.configSchema, fields) },
             }));
@@ -279,7 +279,7 @@ function ReviewHeading({ name }: { name: string }) {
 }
 
 function PluginDetail({ install, onChanged }: { install: Install; onChanged: () => Promise<void> }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const action = useAdminAction();
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -287,16 +287,16 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
   const [notice, setNotice] = useState("");
   const [confirmName, setConfirmName] = useState("");
   const name = install.manifest.name;
-  const params = { path: { org, install: install.id }, header: { "If-Match": versionTag(install.version) } };
+  const params = { path: { workspace, install: install.id }, header: { "If-Match": versionTag(install.version) } };
   const projects = useQuery({
     queryKey: key("admin", "plugin-projects"),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects", {
-      params: { path: { org }, query: cursor ? { cursor } : {} }, signal,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects", {
+      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
   const deliveries = useQuery({
     queryKey: key("admin", "plugin-deliveries", install.id),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/plugins/{install}/deliveries", { params: { path: { org, install: install.id } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/plugins/{install}/deliveries", { params: { path: { workspace, install: install.id } }, signal })).items,
   });
   // Projects granted earlier stay listed even if the caller cannot see them in the project list.
   const grantable = [...install.projects, ...(projects.data ?? []).filter((p) => !p.archivedAt && !install.projects.some((g) => g.id === p.id))];
@@ -304,7 +304,7 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     setNotice("");
     action.run(async () => {
       try {
-        data(await api.PATCH("/orgs/{org}/plugins/{install}", { params, body }));
+        data(await api.PATCH("/workspaces/{workspace}/plugins/{install}", { params, body }));
       } catch (error) {
         setErrors(fieldErrors(error));
         throw error;
@@ -330,7 +330,7 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
         ask({ title: `Rotate the webhook secret of ${name}?`, detail: "Webhooks are signed with the new secret from now on.", action: "Rotate secret" }, () => {
           setNotice("");
           action.run(async () => {
-            const rotated = data(await api.POST("/orgs/{org}/plugins/{install}/rotate-secret", { params }));
+            const rotated = data(await api.POST("/workspaces/{workspace}/plugins/{install}/rotate-secret", { params }));
             setSecret(rotated.webhookSecret);
             await onChanged();
           });
@@ -339,7 +339,7 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
       <button className="secondary" disabled={action.busy || !install.enabled} onClick={() => {
         setNotice("");
         action.run(async () => {
-          check(await api.POST("/orgs/{org}/plugins/{install}/ping", { params: { path: { org, install: install.id } } }));
+          check(await api.POST("/workspaces/{workspace}/plugins/{install}/ping", { params: { path: { workspace, install: install.id } } }));
           setNotice("Ping queued. Its delivery appears below.");
           await deliveries.refetch();
         });
@@ -381,8 +381,8 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
       event.preventDefault();
       if (confirmName !== name) return;
       action.run(async () => {
-        check(await api.DELETE("/orgs/{org}/plugins/{install}", { params }));
-        navigate({ org, settings: "plugins" });
+        check(await api.DELETE("/workspaces/{workspace}/plugins/{install}", { params }));
+        navigate({ workspace, settings: "plugins" });
         await onChanged();
         focusSoon("plugins-title");
       });

@@ -6,7 +6,7 @@ import { ScheduleFlags } from "./Schedule.tsx";
 import { APIError, api, check, data, message, pages, problemCode, versionTag } from "./api.ts";
 import { adjust, freeSpot, type Box } from "./grid.ts";
 import { Alert, useAction, val } from "./forms.tsx";
-import { isOrgAdmin, priorityLabel, useKey, useRefresh, useScope, useViews } from "./issues.ts";
+import { isWorkspaceAdmin, priorityLabel, useKey, useRefresh, useScope, useViews } from "./issues.ts";
 import { href, navigate, useRoute } from "./route.ts";
 
 type Dashboard = components["schemas"]["Dashboard"];
@@ -20,7 +20,7 @@ const kindLabel: Record<Kind, string> = { view_list: "Issue list", view_count: "
 const sizes: Record<Kind, Pick<Widget, "w" | "h" | "limit" | "days">> = {
   view_list: { w: 6, h: 4, limit: 10 }, view_count: { w: 3, h: 2 }, calendar: { w: 6, h: 4, days: 14 }, my_work: { w: 6, h: 3 },
 };
-const scopeLabel: Record<DashboardScope, string> = { personal: "Only me", project: "Everyone in a project", organization: "Everyone in the organization" };
+const scopeLabel: Record<DashboardScope, string> = { personal: "Only me", project: "Everyone in a project", workspace: "Everyone in the workspace" };
 const categoryLabel: Record<string, string> = { backlog: "Backlog", todo: "To do", active: "In progress", done: "Done", canceled: "Canceled" };
 const place = (w: Box): CSSProperties => ({ "--x": w.x + 1, "--y": w.y + 1, "--w": w.w, "--h": w.h } as CSSProperties);
 const where = (w: Box) => `column ${String(w.x + 1)}, row ${String(w.y + 1)}, ${String(w.w)} wide, ${String(w.h)} tall`;
@@ -35,8 +35,8 @@ function ScopeFields({ scope, project, onScope, onProject }: {
 }) {
   const { role, projects } = useScope();
   const managed = projects.filter((p) => p.capabilities.administer && !p.archivedAt);
-  const allowed = (["personal", "project", "organization"] as const).filter((item) => item === scope || item === "personal" ||
-    (item === "project" && managed.length > 0) || (item === "organization" && isOrgAdmin(role)));
+  const allowed = (["personal", "project", "workspace"] as const).filter((item) => item === scope || item === "personal" ||
+    (item === "project" && managed.length > 0) || (item === "workspace" && isWorkspaceAdmin(role)));
   return <>
     <label className="field"><span>Visible to</span><select value={scope} onChange={(event) => {
       const next = allowed.find((item) => item === event.target.value) ?? "personal";
@@ -52,15 +52,15 @@ function ScopeFields({ scope, project, onScope, onProject }: {
 }
 
 function DashboardList() {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const action = useAction();
   const [scope, setScope] = useState<DashboardScope>("personal");
   const [project, setProject] = useState("");
   const list = useQuery({
     queryKey: key("dashboard", "list"),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/dashboards", {
-      params: { path: { org }, query: cursor ? { cursor } : {} }, signal,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/dashboards", {
+      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
   return <>
@@ -68,7 +68,7 @@ function DashboardList() {
     {list.isPending && <p role="status">Loading dashboards…</p>}
     {list.data?.length === 0 && <p>No dashboards yet.</p>}
     {list.data && list.data.length > 0 && <ul className="records" aria-label="Dashboards">{list.data.map((d) => <li key={d.id}>
-      <a href={href({ org, page: "dashboards", item: d.id })} onClick={(event) => { event.preventDefault(); navigate({ org, page: "dashboards", item: d.id }); }}>{d.name}</a>
+      <a href={href({ workspace, page: "dashboards", item: d.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, page: "dashboards", item: d.id }); }}>{d.name}</a>
       {" "}<span className="muted">{scopeLabel[d.scope]}</span>
     </li>)}</ul>}
     <section className="panel" aria-labelledby="new-dashboard">
@@ -77,11 +77,11 @@ function DashboardList() {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         void action.run(async () => {
-          const created = data(await api.POST("/orgs/{org}/dashboards", {
-            params: { path: { org } },
+          const created = data(await api.POST("/workspaces/{workspace}/dashboards", {
+            params: { path: { workspace } },
             body: { name: val(fields, "name").trim(), scope, ...(scope === "project" && { scopeId: project }), widgets: [] },
           }));
-          navigate({ org, page: "dashboards", item: created.id });
+          navigate({ workspace, page: "dashboards", item: created.id });
         });
       }}>
         <fieldset disabled={action.busy}>
@@ -96,21 +96,21 @@ function DashboardList() {
 }
 
 function DashboardPage({ id }: { id: string }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const views = useViews();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const dashboard = useQuery({
     queryKey: key("dashboard", id),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/dashboards/{dashboard}", { params: { path: { org, dashboard: id } }, signal })),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/dashboards/{dashboard}", { params: { path: { workspace, dashboard: id } }, signal })),
   });
   const d = dashboard.data;
   const result = useQuery({
     queryKey: key("dashboard", id, "data", d?.version),
     enabled: Boolean(d),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/dashboards/{dashboard}/data", {
-      params: { path: { org, dashboard: id }, query: { timeZone: zone } }, signal,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/dashboards/{dashboard}/data", {
+      params: { path: { workspace, dashboard: id }, query: { timeZone: zone } }, signal,
     })),
   });
   // Data for another version than the dashboard shown: fetch whichever side is older.
@@ -119,7 +119,7 @@ function DashboardPage({ id }: { id: string }) {
     if (behind === "dashboard") void dashboard.refetch();
     else if (behind === "data") void result.refetch();
   }, [behind]); // eslint-disable-line react-hooks/exhaustive-deps
-  const back = <a href={href({ org, page: "dashboards" })} onClick={(event) => { event.preventDefault(); navigate({ org, page: "dashboards" }); }}>All dashboards</a>;
+  const back = <a href={href({ workspace, page: "dashboards" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, page: "dashboards" }); }}>All dashboards</a>;
   if (dashboard.error) {
     return <>{back}<Alert>{dashboard.error instanceof APIError && dashboard.error.status === 404 ? "This dashboard is not available." : message(dashboard.error)}</Alert></>;
   }
@@ -153,7 +153,7 @@ function DashboardPage({ id }: { id: string }) {
 }
 
 function DeleteDashboard({ dashboard, onClose }: { dashboard: Dashboard; onClose: () => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   // The version the person confirmed, not whatever a refetch brings in while the dialog is open.
   const [version] = useState(dashboard.version);
   const refresh = useRefresh();
@@ -164,12 +164,12 @@ function DeleteDashboard({ dashboard, onClose }: { dashboard: Dashboard; onClose
     <div className="actions">
       <button className="danger-fill" disabled={action.busy} onClick={() => void action.run(async () => {
         try {
-          check(await api.DELETE("/orgs/{org}/dashboards/{dashboard}", { params: { path: { org, dashboard: dashboard.id }, header: { "If-Match": versionTag(version) } } }));
+          check(await api.DELETE("/workspaces/{workspace}/dashboards/{dashboard}", { params: { path: { workspace, dashboard: dashboard.id }, header: { "If-Match": versionTag(version) } } }));
         } catch (error) {
           if (problemCode(error) === "stale_version") { await refresh(); throw new Error("Someone changed this dashboard after you opened it. Review it and try again.", { cause: error }); }
           throw error;
         }
-        navigate({ org, page: "dashboards" });
+        navigate({ workspace, page: "dashboards" });
         await refresh();
       })}>Delete</button>
       <button className="secondary" onClick={onClose}>Cancel</button>
@@ -188,11 +188,11 @@ function IssueLinks({ items }: { items: { id: string; key: string; title: string
 const redactedNote = <p className="muted">The view’s filter refers to things you can’t see; those conditions match nothing for you.</p>;
 
 function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) {
-  const { user, org, role } = useScope();
+  const { user, workspace, role } = useScope();
   const key = useKey();
   const members = useQuery({
-    queryKey: key("admin", "members"), enabled: widget.groupBy === "assignee" && isOrgAdmin(role),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/members", { params: { path: { org }, query: cursor ? { cursor } : {} }, signal }))),
+    queryKey: key("admin", "members"), enabled: widget.groupBy === "assignee" && isWorkspaceAdmin(role),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/members", { params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal }))),
   });
   if (result.status === "forbidden") return <p className="notice">You don’t have access to this widget’s view.</p>;
   if (result.status === "error") {
@@ -231,7 +231,7 @@ type Drag = { index: number; edge: "move" | "resize"; x: number; y: number; dx: 
 
 /** Edits name, scope and the widget layout. Every pointer operation has a button or field alternative. */
 function DashboardEditor({ dashboard, title, onDone }: { dashboard: Dashboard; title: (w: Widget) => string; onDone: () => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const views = useViews();
   const action = useAction();
@@ -294,8 +294,8 @@ function DashboardEditor({ dashboard, title, onDone }: { dashboard: Dashboard; t
     event.preventDefault();
     void action.run(async () => {
       try {
-        data(await api.PUT("/orgs/{org}/dashboards/{dashboard}", {
-          params: { path: { org, dashboard: dashboard.id }, header: { "If-Match": versionTag(version) } },
+        data(await api.PUT("/workspaces/{workspace}/dashboards/{dashboard}", {
+          params: { path: { workspace, dashboard: dashboard.id }, header: { "If-Match": versionTag(version) } },
           body: { name: name.trim(), scope, ...(scope === "project" && { scopeId: project }), widgets },
         }));
       } catch (error) {

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Dialog } from "../Dialog.tsx";
 import { api, data, message, pages, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
-import { isOrgAdmin, useKey, useScope } from "../issues.ts";
+import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 
 type Field = components["schemas"]["FieldDefinition"];
@@ -23,43 +23,43 @@ const kindLabel = (kind: FieldKind) => fieldKinds.find((item) => item.kind === k
 const isSelect = (kind: FieldKind) => kind === "single-select" || kind === "multi-select";
 
 export function useFields() {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("admin", "fields"),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/fields", {
-      params: { path: { org }, query: cursor ? { cursor } : {} }, signal,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/fields", {
+      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
 }
 
 export function useWorkflows(enabled = true) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("admin", "workflows"),
     enabled,
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/workflows", {
-      params: { path: { org }, query: cursor ? { cursor } : {} }, signal,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/workflows", {
+      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
 }
 
 function useConfigRefresh() {
   const client = useQueryClient();
-  const { user, org } = useScope();
-  return () => client.invalidateQueries({ queryKey: ["schoty", user, org] });
+  const { user, workspace } = useScope();
+  return () => client.invalidateQueries({ queryKey: ["schoty", user, workspace] });
 }
 
 function IssueTypes() {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const refresh = useConfigRefresh();
   const action = useAdminAction();
   const types = useQuery({
     queryKey: key("admin", "issue-types"),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/issue-types", {
-      params: { path: { org }, query: cursor ? { cursor } : {} }, signal,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/issue-types", {
+      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
   return <section className="panel" aria-labelledby="types-admin">
@@ -71,8 +71,8 @@ function IssueTypes() {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         action.run(async () => {
-          data(await api.PUT("/orgs/{org}/issue-types/{typeId}", {
-            params: { path: { org, typeId: type.key }, header: { "If-Match": versionTag(type.version) } },
+          data(await api.PUT("/workspaces/{workspace}/issue-types/{typeId}", {
+            params: { path: { workspace, typeId: type.key }, header: { "If-Match": versionTag(type.version) } },
             body: { name: val(fields, "name").trim(), icon: type.settings.icon },
           }));
           await refresh();
@@ -89,7 +89,7 @@ function IssueTypes() {
       action.run(async () => {
         const name = val(fields, "name").trim();
         const typeKey = val(fields, "key");
-        data(await api.POST("/orgs/{org}/issue-types", { params: { path: { org } }, body: { key: typeKey, settings: { name, icon: typeKey } } }));
+        data(await api.POST("/workspaces/{workspace}/issue-types", { params: { path: { workspace } }, body: { key: typeKey, settings: { name, icon: typeKey } } }));
         form.reset();
         await refresh();
       });
@@ -103,7 +103,7 @@ function IssueTypes() {
 }
 
 function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useConfigRefresh();
   const action = useAdminAction();
   const [kind, setKind] = useState<FieldKind>(field?.definition.kind ?? "short-text");
@@ -112,15 +112,15 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
 
   async function apply(input: FieldInput, preview?: Preview) {
     if (!field) {
-      data(await api.POST("/orgs/{org}/fields", { params: { path: { org } }, body: input }));
+      data(await api.POST("/workspaces/{workspace}/fields", { params: { path: { workspace } }, body: input }));
     } else {
       const tag = versionTag(field.version);
-      const plan = preview ?? data(await api.POST("/orgs/{org}/fields/{field}/preview", {
-        params: { path: { org, field: field.id }, header: { "If-Match": tag } }, body: input,
+      const plan = preview ?? data(await api.POST("/workspaces/{workspace}/fields/{field}/preview", {
+        params: { path: { workspace, field: field.id }, header: { "If-Match": tag } }, body: input,
       }));
       if (!preview && (plan.issueIds.length > 0 || plan.incompatibleDefaults.length > 0)) { setPending({ input, preview: plan }); return; }
-      data(await api.PUT("/orgs/{org}/fields/{field}", {
-        params: { path: { org, field: field.id }, header: { "If-Match": tag } },
+      data(await api.PUT("/workspaces/{workspace}/fields/{field}", {
+        params: { path: { workspace, field: field.id }, header: { "If-Match": tag } },
         body: { definition: input, previewToken: plan.previewToken,
           mappings: plan.issueIds.map((issueId) => ({ issueId })),
           defaultMappings: plan.incompatibleDefaults.map((item) => ({ projectId: item.projectId, type: item.type })) },
@@ -204,6 +204,6 @@ function Fields() {
 
 export function TypesAndFields() {
   const { role } = useScope();
-  if (!isOrgAdmin(role)) return <Forbidden />;
+  if (!isWorkspaceAdmin(role)) return <Forbidden />;
   return <><IssueTypes /><Fields /></>;
 }

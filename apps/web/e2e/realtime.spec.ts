@@ -7,17 +7,17 @@ const memberEmail = "member@example.test"; // invited by admin.spec.ts
 const memberPassword = "member fixture password only";
 
 async function starter(page: Page) {
-  const orgs = await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string }[] };
-  for (const org of orgs.items) {
-    const projects = await (await page.request.get(`/api/v1/orgs/${org.id}/projects`)).json() as { items: { id: string; key: string }[] };
+  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  for (const workspace of workspaces.items) {
+    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
     const project = projects.items.find((item) => item.key === "START");
-    if (project) return { org: org.id, project: project.id };
+    if (project) return { workspace: workspace.id, project: project.id };
   }
-  throw new Error("starter organization not found");
+  throw new Error("starter workspace not found");
 }
 
 async function etag(page: Page, path: string) {
-  const response = await page.request.get("/api/v1" + path);
+  const response = await page.request.get("/api/v2" + path);
   expect(response.ok(), path).toBe(true);
   return response.headers().etag ?? "";
 }
@@ -26,12 +26,12 @@ test("two browsers converge, see presence, keep drafts, and stop after revocatio
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const { org, project } = await starter(page);
-  const members = await (await page.request.get(`/api/v1/orgs/${org}/members`)).json() as { items: { userId: string; email: string }[] };
+  const { workspace, project } = await starter(page);
+  const members = await (await page.request.get(`/api/v2/workspaces/${workspace}/members`)).json() as { items: { userId: string; email: string }[] };
   const member = members.items.find((item) => item.email === memberEmail);
   if (!member) throw new Error("member fixture missing");
-  const grant = await page.request.post(`/api/v1/orgs/${org}/projects/${project}/grants`, {
-    headers: { Origin: base, "If-Match": await etag(page, `/orgs/${org}/projects/${project}`) }, data: { userId: member.userId, role: "contributor" },
+  const grant = await page.request.post(`/api/v2/workspaces/${workspace}/projects/${project}/grants`, {
+    headers: { Origin: base, "If-Match": await etag(page, `/workspaces/${workspace}/projects/${project}`) }, data: { userId: member.userId, role: "contributor" },
   });
   expect(grant.status()).toBe(201);
   const grantId = (await grant.json() as { id: string }).id;
@@ -41,8 +41,8 @@ test("two browsers converge, see presence, keep drafts, and stop after revocatio
     await other.goto("/login");
     await login(other, memberEmail, memberPassword);
     await expect(other.getByRole("link", { name: "Plain Member" })).toBeVisible();
-    await other.goto(`/?org=${org}&project=${project}`);
-    await page.goto(`/?org=${org}&project=${project}`);
+    await other.goto(`/?workspace=${workspace}&project=${project}`);
+    await page.goto(`/?workspace=${workspace}&project=${project}`);
     await expect(other.getByText("Live", { exact: true })).toBeVisible();
     await expect(page.getByText("Live", { exact: true })).toBeVisible();
 
@@ -77,17 +77,17 @@ test("two browsers converge, see presence, keep drafts, and stop after revocatio
     await expect(theirs.getByRole("button", { name: "Priority Urgent" })).toBeVisible();
 
     // Losing project access clears the other browser's cached issues.
-    const revoke = await page.request.delete(`/api/v1/orgs/${org}/projects/${project}/grants/${grantId}`, {
-      headers: { Origin: base, "If-Match": await etag(page, `/orgs/${org}/projects/${project}`) },
+    const revoke = await page.request.delete(`/api/v2/workspaces/${workspace}/projects/${project}/grants/${grantId}`, {
+      headers: { Origin: base, "If-Match": await etag(page, `/workspaces/${workspace}/projects/${project}`) },
     });
     expect(revoke.status()).toBe(204);
     await expect(other.getByText("Realtime card from member")).toHaveCount(0);
     await expect(other.getByRole("link", { name: "START Starter" })).toHaveCount(0);
 
-    // Removal from the organization ends the stream and clears the workspace.
-    const orgTag = await etag(page, `/orgs/${org}`);
-    const removed = await page.request.delete(`/api/v1/orgs/${org}/members/${member.userId}`, { headers: { Origin: base, "If-Match": orgTag } });
+    // Removal from the workspace ends the stream and clears the workspace.
+    const workspaceTag = await etag(page, `/workspaces/${workspace}`);
+    const removed = await page.request.delete(`/api/v2/workspaces/${workspace}/members/${member.userId}`, { headers: { Origin: base, "If-Match": workspaceTag } });
     expect(removed.status()).toBe(204);
-    await expect(other.getByRole("alert")).toContainText("Your access to this organization changed");
+    await expect(other.getByRole("alert")).toContainText("Your access to this workspace changed");
   } finally { await other.close(); }
 });

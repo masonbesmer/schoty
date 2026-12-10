@@ -1,4 +1,4 @@
-import { Organizations } from "./Organizations.tsx";
+import { Workspaces } from "./Workspaces.tsx";
 import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -32,7 +32,7 @@ import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, useKey, useScope, useViews, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
 import { href, navigate, useRoute, type Route } from "./route.ts";
 
-type Org = components["schemas"]["Organization"];
+type Workspace = components["schemas"]["Workspace"];
 
 type NavIconName = Parameters<typeof NavIcon>[0]["name"];
 
@@ -57,7 +57,7 @@ function projectOfView(view: SavedView) {
  * by itself when the user enters the project and otherwise stays as the user left it.
  */
 function ProjectLink({ project }: { project: Project }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const route = useRoute();
   const here = route.project === project.id && !route.view && !route.q && !route.page && !route.settings;
   const [open, setOpen] = useState(here);
@@ -66,7 +66,7 @@ function ProjectLink({ project }: { project: Project }) {
     setWasHere(here);
     if (here) setOpen(true);
   }
-  const base = { org, project: project.id };
+  const base = { workspace, project: project.id };
   const pages = [
     { label: "Issues", icon: "issues", to: base, current: here && !route.tab && !route.trash && !route.csv },
     { label: "Boards", icon: "boards", to: { ...base, tab: "boards" }, current: here && route.tab === "boards" },
@@ -86,7 +86,7 @@ function ProjectLink({ project }: { project: Project }) {
 }
 
 function Sidebar({ open, collapsed, onNewIssue }: { open: boolean; collapsed: boolean; onNewIssue: () => void }) {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const route = useRoute();
   const [creating, setCreating] = useState(false);
   const views = useViews();
@@ -96,15 +96,15 @@ function Sidebar({ open, collapsed, onNewIssue }: { open: boolean; collapsed: bo
     {projects.some((item) => item.capabilities.mutateIssues) && <button type="button" className="new-issue" aria-keyshortcuts={ariaKeys("new-issue")}
       title="New issue" onClick={onNewIssue}><NavIcon name="plus" /><span className="nav-label">New issue</span> <Keys keys={shortcutOf("new-issue") ?? []} /></button>}
     <nav aria-label="Personal">
-      <Link to={{ org, page: "home" }} current={route.page === "home"} icon="my-work" label="My work" />
-      <Link to={{ org, page: "inbox" }} current={route.page === "inbox"} icon="inbox" label="Inbox">
+      <Link to={{ workspace, page: "home" }} current={route.page === "home"} icon="my-work" label="My work" />
+      <Link to={{ workspace, page: "inbox" }} current={route.page === "inbox"} icon="inbox" label="Inbox">
         {unread > 0 && <span className="badge" aria-label={`${String(unread)} unread`}>{unread}</span>}
       </Link>
-      <Link to={{ org, page: "approvals" }} current={route.page === "approvals"} icon="approvals" label="Approvals">
+      <Link to={{ workspace, page: "approvals" }} current={route.page === "approvals"} icon="approvals" label="Approvals">
         {pending > 0 && <span className="badge" aria-label={`${String(pending)} pending`}>{pending}</span>}
       </Link>
-      <Link to={{ org, page: "agents" }} current={route.page === "agents"} icon="agents" label="Agents" />
-      <Link to={{ org, page: "dashboards" }} current={route.page === "dashboards"} icon="dashboards" label="Dashboards" />
+      <Link to={{ workspace, page: "agents" }} current={route.page === "agents"} icon="agents" label="Agents" />
+      <Link to={{ workspace, page: "dashboards" }} current={route.page === "dashboards"} icon="dashboards" label="Dashboards" />
     </nav>
     <nav aria-labelledby="nav-projects">
       <h2 id="nav-projects">Projects</h2>
@@ -115,14 +115,14 @@ function Sidebar({ open, collapsed, onNewIssue }: { open: boolean; collapsed: bo
       <h2 id="nav-boards">Boards and views</h2>
       {views.error && <Alert>{message(views.error)}</Alert>}
       {/* Collapsed, a view shows its initials instead of the shared board icon, so views stay apart without labels. */}
-      {views.data?.map((item) => <Link key={item.id} to={{ org, view: item.id }} current={route.view === item.id} icon="boards" label={item.name}>
+      {views.data?.map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon="boards" label={item.name}>
         <span className="nav-initials" aria-hidden="true">{initials(item.name)}</span>
       </Link>)}
       {projects.length > 0 && <button className="secondary new-board" title="New board" onClick={() => { setCreating(true); }}>
         <NavIcon name="plus" /><span className="nav-label">New board</span></button>}
     </nav>
     <nav aria-label="Administration">
-      <Link to={{ org, settings: "projects" }} current={Boolean(route.settings)} icon="settings" label="Settings" />
+      <Link to={{ workspace, settings: "projects" }} current={Boolean(route.settings)} icon="settings" label="Settings" />
     </nav>
     {creating && <NewBoard onClose={() => { setCreating(false); }} />}
   </aside>;
@@ -130,7 +130,7 @@ function Sidebar({ open, collapsed, onNewIssue }: { open: boolean; collapsed: bo
 
 /** A project's boards and views (V12-10): those shared with it and the user's own that show it. */
 function ProjectBoards({ project }: { project: Project }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const views = useViews();
   const [creating, setCreating] = useState(false);
   const boards = views.data?.filter((view) => projectOfView(view) === project.id);
@@ -139,7 +139,7 @@ function ProjectBoards({ project }: { project: Project }) {
     {views.error && <Alert>{message(views.error)}</Alert>}
     {!boards ? !views.error && <p role="status">Loading boards…</p> : boards.length === 0 ? <p className="muted">No boards or views show this project yet.</p> :
       <ul className="records">{boards.map((view) => <li key={view.id}>
-        <a href={href({ org, view: view.id })} onClick={(event) => { event.preventDefault(); navigate({ org, view: view.id }); }}>{view.name}</a>
+        <a href={href({ workspace, view: view.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, view: view.id }); }}>{view.name}</a>
         <span className="muted"> · {view.display.layout === "list" ? "List" : "Board"} · {view.scope === "project" ? "Shared with the project" : "Only you"}</span>
       </li>)}</ul>}
     <button className="secondary" onClick={() => { setCreating(true); }}>New board</button>
@@ -153,17 +153,17 @@ const ProjectMilestones = ({ project }: { project: Project }) => <>
 </>;
 
 function useView(id: string | undefined) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("view", id ?? ""),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/views/{view}", { params: { path: { org, view: id ?? "" } }, signal })),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/views/{view}", { params: { path: { workspace, view: id ?? "" } }, signal })),
     enabled: id !== undefined,
   });
 }
 
 function ViewPage({ id }: { id: string }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const route = useRoute();
   const view = useView(id);
   if (view.error) return <Alert>{view.error instanceof APIError && view.error.status === 404 ? "This view is not available." : message(view.error)}</Alert>;
@@ -171,8 +171,8 @@ function ViewPage({ id }: { id: string }) {
   const modes = [{ as: undefined, label: view.data.display.layout === "list" ? "List" : "Board" }, { as: "calendar", label: "Calendar" }, { as: "timeline", label: "Timeline" }] as const;
   return <>
     <div className="view-bar">
-      <nav className="tabs" aria-label="Show view as">{modes.map((mode) => <a key={mode.label} href={href({ org, view: id, as: mode.as })} aria-current={route.as === mode.as ? "page" : undefined}
-        onClick={(event) => { event.preventDefault(); navigate({ org, view: id, as: mode.as }); }}>{mode.label}</a>)}</nav>
+      <nav className="tabs" aria-label="Show view as">{modes.map((mode) => <a key={mode.label} href={href({ workspace, view: id, as: mode.as })} aria-current={route.as === mode.as ? "page" : undefined}
+        onClick={(event) => { event.preventDefault(); navigate({ workspace, view: id, as: mode.as }); }}>{mode.label}</a>)}</nav>
       <ExportCsv view={view.data} />
     </div>
     {route.as === "calendar" ? <Calendar key={view.data.id} view={view.data} /> : route.as === "timeline" ? <Timeline key={view.data.id} view={view.data} /> :
@@ -213,7 +213,7 @@ function Behind({ issue, children }: { issue: string | undefined; children: Reac
   return <div ref={page} hidden={Boolean(issue)} onFocus={(event) => { focus.current = event.target; }}>{children}</div>;
 }
 
-function Main({ org }: { org: Org }) {
+function Main({ workspace }: { workspace: Workspace }) {
   const { projects } = useScope();
   const route = useRoute();
   const project = projects.find((item) => item.id === route.project);
@@ -238,18 +238,18 @@ function Main({ org }: { org: Org }) {
     <h2>Projects</h2>
     {projects.length === 0 ? <p>No projects are available to this account.</p> :
       <ul className="project-grid">{projects.map((item) => <li key={item.id}>
-        <button className="project-card" onClick={() => { navigate({ org: org.id, project: item.id }); }}><code>{item.key}</code><strong>{item.name}</strong></button>
+        <button className="project-card" onClick={() => { navigate({ workspace: workspace.id, project: item.id }); }}><code>{item.key}</code><strong>{item.name}</strong></button>
       </li>)}</ul>}
   </>;
   return <div className="content">
     <article className="workspace-main" id="main-content">
       <Behind issue={route.issue}>
       {titled && <nav className="crumbs" aria-label="Breadcrumb"><ol>
-        <li><a href={href({ org: org.id })} onClick={(event) => { event.preventDefault(); navigate({ org: org.id }); }}>Projects</a></li>
-        <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ org: org.id, project: titled.id })}
-          onClick={(event) => { event.preventDefault(); navigate({ org: org.id, project: titled.id }); }}>{titled.name}</a>}</li>
+        <li><a href={href({ workspace: workspace.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id }); }}>Projects</a></li>
+        <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ workspace: workspace.id, project: titled.id })}
+          onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
       </ol></nav>}
-      <h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? org.name}</h1>
+      <h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? workspace.name}</h1>
       {content}
       </Behind>
       {route.issue && <IssueView key={route.issue} reference={route.issue} />}
@@ -263,35 +263,35 @@ type Layout = {
   sidebar: number; setSidebar: (width: number) => void;
 };
 
-function WorkspaceContents({ user, org, layout }: { user: Me; org: Org; layout: Layout }) {
+function ShellContents({ user, workspace, layout }: { user: Me; workspace: Workspace; layout: Layout }) {
   // A query, so access changes reported by the event stream refetch the project list.
   const projects = useQuery({
-    queryKey: ["schoty", user.id, org.id, "projects"],
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects", {
-      params: { path: { org: org.id }, query: cursor ? { cursor } : {} }, signal,
+    queryKey: ["schoty", user.id, workspace.id, "projects"],
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects", {
+      params: { path: { workspace: workspace.id }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
 
   const stream = useStreamStatus();
   if (stream === "revoked") {
     return <article className="workspace-main" id="main-content">
-      <h1>{org.name}</h1>
-      <p className="notice error" role="alert">Your access to this organization changed or your session ended. Cached data was cleared.</p>
+      <h1>{workspace.name}</h1>
+      <p className="notice error" role="alert">Your access to this workspace changed or your session ended. Cached data was cleared.</p>
       <button onClick={() => { location.reload(); }}>Reload</button>
     </article>;
   }
   if (!projects.data) {
     return <article className="workspace-main" id="main-content">
-      <h1>{org.name}</h1>
+      <h1>{workspace.name}</h1>
       {projects.error ? <><Alert>{message(projects.error)}</Alert><button onClick={() => void projects.refetch()}>Retry</button></> :
         <p role="status">Loading projects…</p>}
     </article>;
   }
-  const scope: Scope = { user: user.id, org: org.id, role: org.role, projects: projects.data, instanceAdmin: user.isInstanceAdmin };
+  const scope: Scope = { user: user.id, workspace: workspace.id, role: workspace.role, projects: projects.data, instanceAdmin: user.isInstanceAdmin };
   return <ScopeContext value={scope}>
-    <Shortcuts org={org.id} navOpen={layout.navOpen} collapsed={layout.collapsed} palette={layout.palette} closePalette={layout.closePalette} setTheme={layout.setTheme} />
+    <Shortcuts workspace={workspace.id} navOpen={layout.navOpen} collapsed={layout.collapsed} palette={layout.palette} closePalette={layout.closePalette} setTheme={layout.setTheme} />
     {!layout.collapsed && <Resizer label="Resize navigation" value={layout.sidebar} min={176} max={480} edge="start" onChange={layout.setSidebar} />}
-    <Main org={org} />
+    <Main workspace={workspace} />
   </ScopeContext>;
 }
 
@@ -300,8 +300,8 @@ function WorkspaceContents({ user, org, layout }: { user: Me; org: Org; layout: 
  * the shortcut list, and the command palette,
  * which lists the same actions with their keys. Closing a dialog returns focus to what opened it.
  */
-function Shortcuts({ org, navOpen, collapsed, palette, closePalette, setTheme }: {
-  org: string; navOpen: boolean; collapsed: boolean; palette: boolean; closePalette: () => void; setTheme: (theme: Theme) => void;
+function Shortcuts({ workspace, navOpen, collapsed, palette, closePalette, setTheme }: {
+  workspace: string; navOpen: boolean; collapsed: boolean; palette: boolean; closePalette: () => void; setTheme: (theme: Theme) => void;
 }) {
   const { projects } = useScope();
   const [open, setOpen] = useState<"new-issue" | "help">();
@@ -312,11 +312,11 @@ function Shortcuts({ org, navOpen, collapsed, palette, closePalette, setTheme }:
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setOpen(action as "new-issue" | "help");
     }
-    else if (action === "home" || action === "inbox") navigate({ org, page: action });
-    else if (action === "settings") navigate({ org, settings: "projects" });
+    else if (action === "home" || action === "inbox") navigate({ workspace, page: action });
+    else if (action === "settings") navigate({ workspace, settings: "projects" });
     // On narrow screens the sidebar is closed, so this moves nothing there.
     else if (action === "boards") document.querySelector<HTMLElement>("#nav-boards ~ :is(a, button)")?.focus();
-  }, [org, creatable]);
+  }, [workspace, creatable]);
   useShortcuts(run);
   // The dialog leaves the page before focus goes back to what opened it (the button, or the page for a key).
   const close = () => {
@@ -331,19 +331,19 @@ function Shortcuts({ org, navOpen, collapsed, palette, closePalette, setTheme }:
   </>;
 }
 
-export function Workspace({ user }: { user: Me }) {
+export function Shell({ user }: { user: Me }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } }));
-  // A query, so organization and access events refresh the caller's role and two-factor state (realtime.tsx).
-  const orgList = useQuery({
-    queryKey: ["schoty", user.id, "orgs"],
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs", { params: { query: cursor ? { cursor } : {} }, signal }))),
+  // A query, so workspace and access events refresh the caller's role and two-factor state (realtime.tsx).
+  const workspaceList = useQuery({
+    queryKey: ["schoty", user.id, "workspaces"],
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces", { params: { query: cursor ? { cursor } : {} }, signal }))),
   }, client);
-  const orgs = orgList.data;
-  const error = orgList.error && !orgs ? message(orgList.error) : "";
+  const workspaces = workspaceList.data;
+  const error = workspaceList.error && !workspaces ? message(workspaceList.error) : "";
   const action = useAction();
   const route = useRoute();
-  const org = route.org ? orgs?.find((item) => item.id === route.org) : orgs?.[0];
-  const refused = org?.requireTwoFactor === true && org.callerCompliant === false;
+  const workspace = route.workspace ? workspaces?.find((item) => item.id === route.workspace) : workspaces?.[0];
+  const refused = workspace?.requireTwoFactor === true && workspace.callerCompliant === false;
   const [theme, setTheme] = usePreference("theme", "system");
   const [sidebar, setSidebar] = usePreference("sidebar-width", "240");
   // Desktop only: on narrow screens the Menu button shows the whole sidebar instead (V12-10).
@@ -360,21 +360,21 @@ export function Workspace({ user }: { user: Me }) {
 
   const shell = <div className="shell">
     <header className="toolbar">
-      {org && <button className="quiet menu-toggle" aria-expanded={navOpen} aria-controls="workspace-nav"
+      {workspace && <button className="quiet menu-toggle" aria-expanded={navOpen} aria-controls="workspace-nav"
         onClick={() => { setNavOpenAt(navOpen ? undefined : here); }}>Menu</button>}
-      {org && !refused && <button className="quiet nav-collapse" aria-controls="workspace-nav" aria-expanded={!collapsed} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      {workspace && !refused && <button className="quiet nav-collapse" aria-controls="workspace-nav" aria-expanded={!collapsed} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         onClick={() => { setCollapsed(String(!collapsed)); }}><NavIcon name="sidebar" /><span className="visually-hidden">Sidebar</span></button>}
       <a className="brand" href="/"><span className="mark" aria-hidden="true">S</span>Schoty</a>
-      {orgs && orgs.length > 0 && <label className="switcher"><span>Organization</span>
-        <select value={org?.id ?? ""} onChange={(event) => { navigate({ org: event.target.value }); }}>
-          {!org && <option value="" disabled>Choose an organization</option>}
-          {orgs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      {workspaces && workspaces.length > 0 && <label className="switcher"><span>Workspace</span>
+        <select value={workspace?.id ?? ""} onChange={(event) => { navigate({ workspace: event.target.value }); }}>
+          {!workspace && <option value="" disabled>Choose a workspace</option>}
+          {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>}
-      {org && !refused && <ScopeContext value={{ user: user.id, org: org.id, role: org.role, projects: [] }}><SearchBox key={org.id} /></ScopeContext>}
+      {workspace && !refused && <ScopeContext value={{ user: user.id, workspace: workspace.id, role: workspace.role, projects: [] }}><SearchBox key={workspace.id} /></ScopeContext>}
       <nav aria-label="Account" className="toolbar-actions">
-        {org && !refused && <StreamIndicator />}
-        {org && !refused && <button className="quiet" aria-keyshortcuts="Control+K Meta+K" onClick={openPalette}>Commands <kbd>{/Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd></button>}
+        {workspace && !refused && <StreamIndicator />}
+        {workspace && !refused && <button className="quiet" aria-keyshortcuts="Control+K Meta+K" onClick={openPalette}>Commands <kbd>{/Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd></button>}
         <label className="switcher theme"><span className="visually-hidden">Theme</span>
           <select aria-label="Theme" value={theme} onChange={(event) => { setTheme(event.target.value); }}>
             <option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option>
@@ -390,19 +390,19 @@ export function Workspace({ user }: { user: Me }) {
     </header>
     <Alert>{action.error}</Alert>
     <div className="workspace-layout" style={{ "--sidebar": collapsed ? "var(--rail-collapsed)" : `${sidebar}px` } as CSSProperties}>
-      {org && refused ? <TwoFactorRequired user={user.id} org={org} recheck={() => orgList.refetch()} /> : org ? <WorkspaceContents key={`${user.id}:${org.id}`} user={user} org={org}
+      {workspace && refused ? <TwoFactorRequired user={user.id} workspace={workspace} recheck={() => workspaceList.refetch()} /> : workspace ? <ShellContents key={`${user.id}:${workspace.id}`} user={user} workspace={workspace}
         layout={{ navOpen, collapsed, palette, closePalette: () => { setPalette(false); }, setTheme, sidebar: Number(sidebar), setSidebar: (next) => { setSidebar(String(next)); } }} /> :
         <article className="workspace-main" id="main-content">
           <h1>Workspace</h1>
           <Alert>{error}</Alert>
-          {error ? <button onClick={() => void orgList.refetch()}>Retry</button> :
-            !orgs ? <p role="status">Loading organizations…</p> :
-            orgs.length === 0 ? <><p>You haven’t joined an organization. Create one below, or <a href="/invite">accept an invitation</a>.</p><Organizations user={user} /></> :
-              <p>This organization is unavailable. Choose another organization to continue.</p>}
+          {error ? <button onClick={() => void workspaceList.refetch()}>Retry</button> :
+            !workspaces ? <p role="status">Loading workspaces…</p> :
+            workspaces.length === 0 ? <><p>You haven’t joined a workspace. Create one below, or <a href="/invite">accept an invitation</a>.</p><Workspaces user={user} /></> :
+              <p>This workspace is unavailable. Choose another workspace to continue.</p>}
         </article>}
     </div>
   </div>;
   return <QueryClientProvider client={client}>
-    {org && !refused ? <RealtimeProvider key={`${user.id}:${org.id}`} user={user.id} org={org.id}>{shell}</RealtimeProvider> : shell}
+    {workspace && !refused ? <RealtimeProvider key={`${user.id}:${workspace.id}`} user={user.id} workspace={workspace.id}>{shell}</RealtimeProvider> : shell}
   </QueryClientProvider>;
 }

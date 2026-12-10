@@ -20,7 +20,7 @@ const slot = (m: Pick<Mapping, "projectId" | "type" | "status">) => `${m.project
 
 /** Edits a board's columns and the column of every readable project status. */
 export function BoardSettings({ view, board, onClose }: { view: SavedView; board: Columns; onClose: () => void }) {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const key = useKey();
   const refresh = useRefresh();
   const action = useAction();
@@ -36,8 +36,8 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
     queries: included.map((project) => ({
       queryKey: key("project-types", project),
       staleTime: 60_000,
-      queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/orgs/{org}/projects/{project}/issue-types", {
-        params: { path: { org, project } }, signal,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", {
+        params: { path: { workspace, project } }, signal,
       })).items,
     })),
   });
@@ -65,8 +65,8 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
             return { projectId, type, status, default: value.isDefault };
           }).filter((m) => included.includes(m.projectId)),
         }));
-        data(await api.PUT("/orgs/{org}/views/{view}/columns", {
-          params: { path: { org, view: view.id }, header: { "If-Match": versionTag(board.viewVersion) } }, body: { columns: body },
+        data(await api.PUT("/workspaces/{workspace}/views/{view}/columns", {
+          params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(board.viewVersion) } }, body: { columns: body },
         }));
         await refresh();
         onClose();
@@ -127,21 +127,21 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
 const backgrounds: Background[] = ["slate", "sand", "sage", "sky", "lavender", "rose", "dawn", "lagoon", "meadow", "dusk"];
 
 /** The view's background image (ADR 0061); the image id makes a replaced image a new URL. */
-export const backgroundImageURL = (org: string, view: SavedView) =>
-  `/api/v1/orgs/${encodeURIComponent(org)}/views/${encodeURIComponent(view.id)}/background-image?v=${encodeURIComponent(view.display.backgroundImage ?? "")}`;
+export const backgroundImageURL = (workspace: string, view: SavedView) =>
+  `/api/v2/workspaces/${encodeURIComponent(workspace)}/views/${encodeURIComponent(view.id)}/background-image?v=${encodeURIComponent(view.display.backgroundImage ?? "")}`;
 
 /** Uploads, previews and removes a board's background image; each change is saved at once. */
 function BackgroundImage({ view, onUploaded }: { view: SavedView; onUploaded: () => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
-  const params = { path: { org, view: view.id }, header: { "If-Match": versionTag(view.version) } };
+  const params = { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } };
   return <div className="field">
     <span>Background image</span>
     {view.display.backgroundImage && <>
-      <img className="background-preview" src={backgroundImageURL(org, view)} alt="Current background image" />
+      <img className="background-preview" src={backgroundImageURL(workspace, view)} alt="Current background image" />
       <button type="button" className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-        data(await api.DELETE("/orgs/{org}/views/{view}/background-image", { params }));
+        data(await api.DELETE("/workspaces/{workspace}/views/{view}/background-image", { params }));
         await refresh();
       })}>Remove background image</button>
     </>}
@@ -154,7 +154,7 @@ function BackgroundImage({ view, onUploaded }: { view: SavedView; onUploaded: ()
           const form = new FormData();
           form.set("file", file);
           try {
-            data(await api.POST("/orgs/{org}/views/{view}/background-image", { params, body: { file: "" }, bodySerializer: () => form }));
+            data(await api.POST("/workspaces/{workspace}/views/{view}/background-image", { params, body: { file: "" }, bodySerializer: () => form }));
           } finally { input.value = ""; }
           onUploaded();
           await refresh();
@@ -167,7 +167,7 @@ function BackgroundImage({ view, onUploaded }: { view: SavedView; onUploaded: ()
 
 /** Renames a view and changes who can see it. */
 export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () => void }) {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const key = useKey();
   const refresh = useRefresh();
   const action = useAction();
@@ -177,8 +177,8 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
   const types = useQueries({
     queries: projects.map((project) => ({
       queryKey: key("project-types", project.id), staleTime: 60_000,
-      queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/orgs/{org}/projects/{project}/issue-types", {
-        params: { path: { org, project: project.id } }, signal,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", {
+        params: { path: { workspace, project: project.id } }, signal,
       })).items,
     })),
   });
@@ -210,14 +210,14 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
         const removed = Boolean(background && view.display.backgroundImage);
         let version = view.version;
         if (removed) {
-          version = data(await api.DELETE("/orgs/{org}/views/{view}/background-image", {
-            params: { path: { org, view: view.id }, header: { "If-Match": versionTag(view.version) } },
+          version = data(await api.DELETE("/workspaces/{workspace}/views/{view}/background-image", {
+            params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } },
           })).version;
           await refresh();
         }
         try {
-          data(await api.PUT("/orgs/{org}/views/{view}", {
-            params: { path: { org, view: view.id }, header: { "If-Match": versionTag(version) } },
+          data(await api.PUT("/workspaces/{workspace}/views/{view}", {
+            params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(version) } },
             body: { name: val(form, "name").trim(), scope, query: withFilter(view.query, joinFilter(rest, chips)),
               display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns,
                 ...(stored && { cardFields: stored }), ...(background && { background }) },
@@ -235,7 +235,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
         <label className="field"><span>View name</span><input name="name" defaultValue={view.name} required maxLength={200} /></label>
         <label className="field"><span>Visible to</span><select value={scope} onChange={(event) => { setScope(event.target.value as SavedView["scope"]); }}>
           <option value="personal">Only the owner</option><option value="team">A team</option>
-          <option value="project">Everyone in a project</option><option value="organization">Everyone in the organization</option>
+          <option value="project">Everyone in a project</option><option value="workspace">Everyone in the workspace</option>
         </select></label>
         {scope === "team" && <label className="field"><span>Team</span><select name="scopeId" defaultValue={view.scope === "team" ? view.scopeId : undefined}>
           {(teams.data ?? []).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}

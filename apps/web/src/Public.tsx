@@ -10,9 +10,9 @@ type State = { kind: "loading" } | { kind: "ok"; board: Board } | { kind: "not-f
 /** API path of a public page (`/p/{token}`, `/p/s/{slug}`), or undefined for anything else. */
 export function publicSource(path: string): string | undefined {
   const slug = /^\/p\/s\/([a-z0-9-]{3,40})$/u.exec(path)?.[1];
-  if (slug) return `/api/v1/public/boards/s/${slug}`;
+  if (slug) return `/api/v2/public/boards/s/${slug}`;
   const token = /^\/p\/([A-Za-z0-9_-]{1,100})$/u.exec(path)?.[1];
-  return token ? `/api/v1/public/boards/${token}` : undefined;
+  return token ? `/api/v2/public/boards/${token}` : undefined;
 }
 
 /**
@@ -47,7 +47,7 @@ export function PublicBoardPage({ source }: { source: string | undefined }) {
       <button onClick={() => { setState({ kind: "loading" }); setRetry(retry + 1); }}>Try again</button></>; break;
     case "ok": content = <>
       <h1>{state.board.name}</h1>
-      <p className="muted">Published by {state.board.organizationName}</p>
+      <p className="muted">Published by {state.board.workspaceName}</p>
       {state.board.issues.length === 0 ? <p>No issues are shared on this board.</p> :
         state.board.layout === "board" ? <Columns board={state.board} /> : <List board={state.board} />}
     </>;

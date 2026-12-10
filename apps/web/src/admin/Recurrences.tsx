@@ -15,7 +15,7 @@ const unit = { daily: ["day", "days"], weekly: ["week", "weeks"], monthly: ["mon
 const reasons: Record<string, string> = {
   manual: "Paused", owner_lost_access: "Paused: its owner can no longer create issues here. Resume to take it over.",
   template_invalid: "Paused: the template no longer validates. Fix the template, then resume.",
-  owner_two_factor: "Paused: its owner must enable two-factor authentication, which this organization requires.",
+  owner_two_factor: "Paused: its owner must enable two-factor authentication, which this workspace requires.",
 };
 
 /** Human summary such as "Every 2 weeks on Mon, Thu at 09:00 (Europe/Berlin)". */
@@ -27,18 +27,18 @@ export function describeRule(r: Recurrence): string {
 }
 
 function useRecurrences(project: string) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("recurrences", project),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects/{project}/recurrences", {
-      params: { path: { org, project }, query: cursor ? { cursor } : {} }, signal,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/recurrences", {
+      params: { path: { workspace, project }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
 }
 
 function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurrence | undefined; onClose: () => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
   const templates = useTemplates(project.id).data;
@@ -57,13 +57,13 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
           ...(frequency === "weekly" && { byDay: fields.getAll("byDay") as Weekday[] }),
           ...(frequency === "monthly" && monthDays.length > 0 && { byMonthDay: monthDays }),
         };
-        const path = { org, project: project.id };
+        const path = { workspace, project: project.id };
         if (rule) {
-          data(await api.PUT("/orgs/{org}/projects/{project}/recurrences/{recurrence}", {
+          data(await api.PUT("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}", {
             params: { path: { ...path, recurrence: rule.id }, header: { "If-Match": versionTag(rule.version) } }, body,
           }));
         } else {
-          data(await api.POST("/orgs/{org}/projects/{project}/recurrences", { params: { path }, body }));
+          data(await api.POST("/workspaces/{workspace}/projects/{project}/recurrences", { params: { path }, body }));
         }
         await refresh();
         onClose();
@@ -98,13 +98,13 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
 }
 
 export function Recurrences({ project }: { project: Project }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const rules = useRecurrences(project.id);
   const templates = useTemplates(project.id).data;
   const refresh = useRefresh();
   const action = useAdminAction();
   const [editing, setEditing] = useState<Recurrence | "new">();
-  const path = (r: Recurrence) => ({ path: { org, project: project.id, recurrence: r.id }, header: { "If-Match": versionTag(r.version) } });
+  const path = (r: Recurrence) => ({ path: { workspace, project: project.id, recurrence: r.id }, header: { "If-Match": versionTag(r.version) } });
   return <section className="panel" aria-labelledby="recurrences-title">
     {action.dialog}
     <h3 id="recurrences-title">Recurring issues</h3>
@@ -117,20 +117,20 @@ export function Recurrences({ project }: { project: Project }) {
         <button className="secondary" onClick={() => { setEditing(r); }}>Edit</button>
         <button className="secondary" disabled={action.busy} onClick={() => {
           action.run(async () => {
-            data(await api.PUT("/orgs/{org}/projects/{project}/recurrences/{recurrence}/state", { params: path(r), body: { state: r.state === "active" ? "paused" : "active" } }));
+            data(await api.PUT("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/state", { params: path(r), body: { state: r.state === "active" ? "paused" : "active" } }));
             await refresh();
           });
         }}>{r.state === "active" ? "Pause" : "Resume"}</button>
         {(r.skippedCount ?? 0) > 0 && <button className="secondary" disabled={action.busy} onClick={() => {
           action.run(async () => {
-            data(await api.POST("/orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up", { params: path(r), body: { limit: Math.min(20, r.skippedCount ?? 1) } }));
+            data(await api.POST("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/catch-up", { params: path(r), body: { limit: Math.min(20, r.skippedCount ?? 1) } }));
             await refresh();
           });
         }}>Catch up {String(Math.min(20, r.skippedCount ?? 0))}</button>}
         <button className="secondary danger" disabled={action.busy} onClick={() => {
           ask({ title: "Delete this recurring issue?", detail: "Issues it created are kept.", action: "Delete" }, () => {
             action.run(async () => {
-              check(await api.DELETE("/orgs/{org}/projects/{project}/recurrences/{recurrence}", { params: path(r) }));
+              check(await api.DELETE("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}", { params: path(r) }));
               await refresh();
             });
           });

@@ -6,7 +6,7 @@ import { approvalKindLabel, isHttps, runStateLabel, stageStateLabel, useAgentPro
 import { money } from "./admin/AI.tsx";
 import { api, data, message, pages } from "./api.ts";
 import { Alert } from "./forms.tsx";
-import { isOrgAdmin, useKey, useScope } from "./issues.ts";
+import { isWorkspaceAdmin, useKey, useScope } from "./issues.ts";
 import { href, navigate, type Route } from "./route.ts";
 
 type State = AgentRun["state"];
@@ -19,11 +19,11 @@ function Go({ to, children }: { to: Route; children: ReactNode }) {
 
 /** Who asked for the run: "You", an automation, or a member name (admins see names; ADR 0022). */
 function useRequester() {
-  const { user, org, role } = useScope();
+  const { user, workspace, role } = useScope();
   const key = useKey();
   const members = useQuery({
-    queryKey: key("admin", "members"), enabled: isOrgAdmin(role),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/members", { params: { path: { org }, query: cursor ? { cursor } : {} }, signal }))),
+    queryKey: key("admin", "members"), enabled: isWorkspaceAdmin(role),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/members", { params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal }))),
   });
   return (run: AgentRun) => run.automationRunId ? "Automation" : run.requestedBy === user ? "You"
     : members.data?.find((m) => m.userId === run.requestedBy)?.displayName ?? `Person ${run.requestedBy.slice(-4)}`;
@@ -35,7 +35,7 @@ export function Agents({ run }: { run: string | undefined }) {
 }
 
 function RunList() {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const key = useKey();
   const profiles = useAgentProfiles().data ?? [];
   const requester = useRequester();
@@ -44,10 +44,10 @@ function RunList() {
   const [profile, setProfile] = useState("");
   const filters = { ...(state && { state: state as State }), ...(project && { projectId: project }), ...(profile && { agentProfileId: profile }) };
   const runs = useInfiniteQuery({
-    queryKey: key("agent-runs", "org", filters),
+    queryKey: key("agent-runs", "workspace", filters),
     initialPageParam: "",
-    queryFn: async ({ pageParam, signal }) => data(await api.GET("/orgs/{org}/agent-runs", {
-      params: { path: { org }, query: { ...filters, ...(pageParam && { cursor: pageParam }), limit: 50 } }, signal })),
+    queryFn: async ({ pageParam, signal }) => data(await api.GET("/workspaces/{workspace}/agent-runs", {
+      params: { path: { workspace }, query: { ...filters, ...(pageParam && { cursor: pageParam }), limit: 50 } }, signal })),
     getNextPageParam: (last) => last.nextCursor,
     refetchInterval: usePoll(),
   });
@@ -68,8 +68,8 @@ function RunList() {
     {items.length > 0 && <div className="table-scroll" tabIndex={0} role="region" aria-label="Runs table"><table className="runs">
       <thead><tr><th scope="col">Issue</th><th scope="col">Agent and pipeline</th><th scope="col">State</th><th scope="col">Requested by</th><th scope="col">Pull request</th><th scope="col">Updated</th></tr></thead>
       <tbody>{items.map((r) => <tr key={r.id}>
-        <td><Go to={{ org, project: r.projectId, issue: r.issueId }}><code>{r.issueKey}</code></Go> {r.issueTitle}</td>
-        <td><Go to={{ org, page: "agents", item: r.id }}>{r.agentName} · {r.pipelineName} v{r.pipelineVersion}</Go></td>
+        <td><Go to={{ workspace, project: r.projectId, issue: r.issueId }}><code>{r.issueKey}</code></Go> {r.issueTitle}</td>
+        <td><Go to={{ workspace, page: "agents", item: r.id }}>{r.agentName} · {r.pipelineName} v{r.pipelineVersion}</Go></td>
         <td><RunState run={r} /></td>
         <td>{requester(r)}</td>
         <td>{isHttps(r.pullRequestUrl) ? <a href={r.pullRequestUrl} target="_blank" rel="noreferrer">#{r.pullRequestNumber}</a> : "—"}</td>
@@ -81,14 +81,14 @@ function RunList() {
 }
 
 function RunDetail({ id }: { id: string }) {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const key = useKey();
   const poll = usePoll();
   const requester = useRequester();
   const heading = useRef<HTMLHeadingElement>(null);
   const query = useQuery({
     queryKey: key("agent-runs", "run", id),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/agent-runs/{agentRun}", { params: { path: { org, agentRun: id } }, signal })),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/agent-runs/{agentRun}", { params: { path: { workspace, agentRun: id } }, signal })),
     refetchInterval: poll,
   });
   const run = query.data;
@@ -100,10 +100,10 @@ function RunDetail({ id }: { id: string }) {
   const versions = useQuery({
     queryKey: key("pipeline-versions", run?.pipelineId, "run"),
     enabled: Boolean(run) && (contributor || (project?.capabilities.administer ?? false)),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/pipelines/{pipeline}/versions", {
-      params: { path: { org, project: run?.projectId ?? "", pipeline: run?.pipelineId ?? "" } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/versions", {
+      params: { path: { workspace, project: run?.projectId ?? "", pipeline: run?.pipelineId ?? "" } }, signal })).items,
   });
-  const back = <p><Go to={{ org, page: "agents" }}>All runs</Go></p>;
+  const back = <p><Go to={{ workspace, page: "agents" }}>All runs</Go></p>;
   if (query.error) return <>{back}<Alert>{message(query.error)}</Alert></>;
   if (!run) return <>{back}<p role="status">Loading run…</p></>;
   const definition = versions.data?.find((v) => v.number === run.pipelineVersion)?.definition;
@@ -116,7 +116,7 @@ function RunDetail({ id }: { id: string }) {
     <h2 id="run-title" ref={heading} tabIndex={-1}>{run.agentName} · {run.pipelineName} v{run.pipelineVersion} on <code>{run.issueKey}</code></h2>
     <p><RunState run={run} />{run.error && <span className="muted"> — {run.error}</span>}</p>
     <dl className="run-facts">
-      <dt>Issue</dt><dd><Go to={{ org, project: run.projectId, issue: run.issueId }}><code>{run.issueKey}</code> {run.issueTitle}</Go></dd>
+      <dt>Issue</dt><dd><Go to={{ workspace, project: run.projectId, issue: run.issueId }}><code>{run.issueKey}</code> {run.issueTitle}</Go></dd>
       <dt>Requested by</dt><dd>{requester(run)}</dd>
       <dt>Pull request</dt><dd>{isHttps(run.pullRequestUrl) ? <a href={run.pullRequestUrl} target="_blank" rel="noreferrer">Pull request #{run.pullRequestNumber}</a> : "None yet"}</dd>
       <dt>Created</dt><dd>{when(run.createdAt)}</dd>
@@ -172,13 +172,13 @@ function RunDetail({ id }: { id: string }) {
 }
 
 function EventLog({ run, poll }: { run: AgentRun; poll: number | false }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const events = useInfiniteQuery({
     queryKey: key("agent-runs", "events", run.id),
     initialPageParam: 0,
-    queryFn: async ({ pageParam, signal }) => data(await api.GET("/orgs/{org}/agent-runs/{agentRun}/events", {
-      params: { path: { org, agentRun: run.id }, query: { after: pageParam, limit: 50 } }, signal })),
+    queryFn: async ({ pageParam, signal }) => data(await api.GET("/workspaces/{workspace}/agent-runs/{agentRun}/events", {
+      params: { path: { workspace, agentRun: run.id }, query: { after: pageParam, limit: 50 } }, signal })),
     getNextPageParam: (last) => last.hasMore ? last.items.at(-1)?.seq : undefined,
     refetchInterval: poll,
   });

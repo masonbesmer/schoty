@@ -25,16 +25,16 @@ test("board and issue panel", async ({ page }) => {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const org = (await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string; slug: string }[] })
+  const workspace = (await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string; slug: string }[] })
     .items.find((o) => o.slug === "workspace")?.id ?? "";
-  const team = (await (await page.request.get(`/api/v1/orgs/${org}/teams`)).json() as { items: { id: string }[] }).items[0]?.id;
-  const created = await page.request.post(`/api/v1/orgs/${org}/projects`, {
+  const team = (await (await page.request.get(`/api/v2/workspaces/${workspace}/teams`)).json() as { items: { id: string }[] }).items[0]?.id;
+  const created = await page.request.post(`/api/v2/workspaces/${workspace}/projects`, {
     headers: { Origin: base }, data: { owningTeamId: team, slug: "visual", key: "VIS", name: "Visual fixtures" },
   });
   expect(created.status()).toBe(201);
   const project = (await created.json() as { id: string }).id;
-  const me = (await (await page.request.get("/api/v1/me")).json() as { id: string }).id;
-  const label = async (name: string) => (await (await page.request.post(`/api/v1/orgs/${org}/labels`, {
+  const me = (await (await page.request.get("/api/v2/me")).json() as { id: string }).id;
+  const label = async (name: string) => (await (await page.request.post(`/api/v2/workspaces/${workspace}/labels`, {
     headers: { Origin: base }, data: { projectId: project, name },
   })).json() as { id: string }).id;
   const labels = [await label("docs"), await label("release"), await label("web")];
@@ -46,12 +46,12 @@ test("board and issue panel", async ({ page }) => {
     { title: "Review backup schedule", priority: "low", type: "task" },
   ];
   for (const issue of fixtures) {
-    const res = await page.request.post(`/api/v1/orgs/${org}/issues`, {
+    const res = await page.request.post(`/api/v2/workspaces/${workspace}/issues`, {
       headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, ...issue },
     });
     expect(res.status(), issue.title).toBe(201);
   }
-  const issuePath = async (key: string) => `/api/v1/orgs/${org}/issues/${(await (await page.request.get(`/api/v1/orgs/${org}/issues/by-key/${key}`)).json() as { id: string }).id}`;
+  const issuePath = async (key: string) => `/api/v2/workspaces/${workspace}/issues/${(await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/by-key/${key}`)).json() as { id: string }).id}`;
   const blocker = await issuePath("VIS-4");
   const blocks = await page.request.post(`${blocker}/relations`, {
     headers: { Origin: base, "Idempotency-Key": crypto.randomUUID(), "If-Match": (await page.request.get(blocker)).headers().etag ?? "" },
@@ -59,7 +59,7 @@ test("board and issue panel", async ({ page }) => {
   });
   expect(blocks.status(), await blocks.text()).toBe(201);
 
-  await page.goto(`/?org=${org}`);
+  await page.goto(`/?workspace=${workspace}`);
   await page.getByRole("link", { name: "VIS Visual fixtures" }).click();
   await page.getByRole("button", { name: "New board" }).click();
   const dialog = page.getByRole("dialog", { name: "New board" });
@@ -92,7 +92,7 @@ test("board and issue panel", async ({ page }) => {
   }
 
   // The same board with every card field off, through the view's stored display (ADR 0074).
-  const viewPath = `/api/v1/orgs/${org}/views/${new URL(boardUrl).searchParams.get("view") ?? ""}`;
+  const viewPath = `/api/v2/workspaces/${workspace}/views/${new URL(boardUrl).searchParams.get("view") ?? ""}`;
   const stored = await page.request.get(viewPath);
   const view = await stored.json() as { name: string; scope: string; scopeId: string; query: object; display: object };
   expect((await page.request.put(viewPath, {
@@ -108,7 +108,7 @@ test("board and issue panel", async ({ page }) => {
   }
 
   // List rows with every field column and the blocker mark, then with only key and title.
-  const list = `/?org=${org}&project=${project}`;
+  const list = `/?workspace=${workspace}&project=${project}`;
   for (const [name, query] of [["on", "&columns=key,title,type,status,priority,assignees,labels,start-date,due-date"], ["off", "&columns=key,title&blocked=hide"]] as const) {
     for (const theme of themes) {
       await page.emulateMedia({ colorScheme: theme });

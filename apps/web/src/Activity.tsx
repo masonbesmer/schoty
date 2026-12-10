@@ -41,7 +41,7 @@ const UNAVAILABLE = "Unavailable reference";
  * references as chips with the title and status the server added for readers who may see them.
  */
 function RichText({ doc }: { doc: RichTextDoc }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const route = useRoute();
   const render = (node: Node, at: number, code = false): ReactNode => {
     const children = node.content?.map((child, index) => render(child, index, code || node.type === "codeBlock"));
@@ -70,7 +70,7 @@ function RichText({ doc }: { doc: RichTextDoc }) {
         const key = text(node.attrs?.key) ?? "";
         const title = text(node.attrs?.title);
         const status = text(node.attrs?.statusName);
-        return <a key={at} className="issue-ref" href={href({ org, issue: key })} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: key }); }}>
+        return <a key={at} className="issue-ref" href={href({ workspace, issue: key })} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: key }); }}>
           <span className="issue-ref-key">{key}</span>{title && <> <span className="issue-ref-title">{title}</span></>}{status && <> <span className="issue-ref-status">{status}</span></>}
         </a>;
       }
@@ -89,7 +89,7 @@ function rights(comment: Comment, user: string, can: Capabilities) {
 }
 
 function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comment; onClose: () => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
@@ -99,8 +99,8 @@ function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comme
       event.preventDefault();
       void action.run(async () => {
         if (!body) { onClose(); return; }
-        const result = await api.PATCH("/orgs/{org}/issues/{issue}/comments/{comment}", {
-          params: { path: { org, issue: issue.id, comment: comment.id }, header: { "If-Match": versionTag(comment.version) } }, body: { body },
+        const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}/comments/{comment}", {
+          params: { path: { workspace, issue: issue.id, comment: comment.id }, header: { "If-Match": versionTag(comment.version) } }, body: { body },
         });
         if (result.response.status === 412) {
           await client.invalidateQueries({ queryKey: key("issue", issue.id, "comments") });
@@ -126,7 +126,7 @@ function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comme
 }
 
 function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Comment; onClose: () => void }) {
-  const { org, user } = useScope();
+  const { workspace, user } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
@@ -135,8 +135,8 @@ function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Com
     <Alert>{action.error}</Alert>
     <div className="actions">
       <button type="button" className="danger-fill" data-autofocus disabled={action.busy} onClick={() => void action.run(async () => {
-        const result = await api.DELETE("/orgs/{org}/issues/{issue}/comments/{comment}", {
-          params: { path: { org, issue: issue.id, comment: comment.id }, header: { "If-Match": versionTag(comment.version) } },
+        const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}/comments/{comment}", {
+          params: { path: { workspace, issue: issue.id, comment: comment.id }, header: { "If-Match": versionTag(comment.version) } },
         });
         if (result.response.status === 412) {
           await client.invalidateQueries({ queryKey: key("issue", issue.id, "comments") });
@@ -153,7 +153,7 @@ function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Com
 
 /** A plain-text comment box; `parent` makes it a reply. */
 function CommentForm({ issue, parent, label, onDone }: { issue: Issue; parent?: string; label: string; onDone?: () => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
@@ -161,8 +161,8 @@ function CommentForm({ issue, parent, label, onDone }: { issue: Issue; parent?: 
   return <form className="comment-form" onSubmit={(event) => {
     event.preventDefault();
     void action.run(async () => {
-      data(await api.POST("/orgs/{org}/issues/{issue}/comments", {
-        params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+      data(await api.POST("/workspaces/{workspace}/issues/{issue}/comments", {
+        params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
         body: { body: textDoc(text), ...(parent && { parentId: parent }) },
       }));
       setText("");
@@ -187,15 +187,15 @@ type Open = { kind: "edit" | "delete"; comment: Comment } | undefined;
 function CommentItem({ issue, comment, can, onOpen, replies = true }: {
   issue: Issue; comment: Comment; can: Capabilities; onOpen: (open: Open) => void; replies?: boolean;
 }) {
-  const { org, user } = useScope();
+  const { workspace, user } = useScope();
   const key = useKey();
   const [replying, setReplying] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const allowed = rights(comment, user, can);
   const thread = useQuery({
     queryKey: key("issue", issue.id, "comments", comment.id), enabled: replies,
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/comments", {
-      params: { path: { org, issue: issue.id }, query: { parentId: comment.id, limit: 100 } }, signal,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/comments", {
+      params: { path: { workspace, issue: issue.id }, query: { parentId: comment.id, limit: 100 } }, signal,
     })).items,
   });
   const author = comment.authorId === user ? "You" : comment.authorName ?? "Someone";
@@ -221,7 +221,7 @@ function CommentItem({ issue, comment, can, onOpen, replies = true }: {
  * an "All / Comments / History" filter. History lists the audited issue events, so it matches the audit log.
  */
 export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
-  const { org, user } = useScope();
+  const { workspace, user } = useScope();
   const key = useKey();
   const id = useId();
   const [filter, setFilter] = useState<Filter>("all");
@@ -229,14 +229,14 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const people = usePeople([issue.projectId]);
   const comments = useQuery({
     queryKey: key("issue", issue.id, "comments"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/comments", { params: { path: { org, issue: issue.id }, query: { limit: 100 } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/comments", { params: { path: { workspace, issue: issue.id }, query: { limit: 100 } }, signal })).items,
   });
   const history = useInfiniteQuery({
     queryKey: key("issue", issue.id, "activity"),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: ActivityPage) => page.nextCursor,
-    queryFn: async ({ pageParam, signal }): Promise<ActivityPage> => data(await api.GET("/orgs/{org}/issues/{issue}/activity", {
-      params: { path: { org, issue: issue.id }, query: { limit: 100, ...(pageParam && { cursor: pageParam }) } }, signal,
+    queryFn: async ({ pageParam, signal }): Promise<ActivityPage> => data(await api.GET("/workspaces/{workspace}/issues/{issue}/activity", {
+      params: { path: { workspace, issue: issue.id }, query: { limit: 100, ...(pageParam && { cursor: pageParam }) } }, signal,
     })),
   });
   const entries = history.data?.pages.flatMap((page) => page.items) ?? [];

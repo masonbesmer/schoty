@@ -12,9 +12,9 @@ it("calls the API with the install token, without cookies", async () => {
     return Promise.resolve(new Response(self, { headers: { "Content-Type": "application/json" } }));
   });
   const client = createPluginClient({ baseUrl: "https://schoty.example/", token: "schoty_pat_test" });
-  const { data } = await client.GET("/orgs/{org}/plugins/self", { params: { path: { org: "0193a1b2-0000-7000-8000-00000000000a" } } });
+  const { data } = await client.GET("/workspaces/{workspace}/plugins/self", { params: { path: { workspace: "0193a1b2-0000-7000-8000-00000000000a" } } });
   expect(data?.manifest.id).toBe("dev.schoty.hello");
-  expect(requests[0]?.url).toBe("https://schoty.example/api/v1/orgs/0193a1b2-0000-7000-8000-00000000000a/plugins/self");
+  expect(requests[0]?.url).toBe("https://schoty.example/api/v2/workspaces/0193a1b2-0000-7000-8000-00000000000a/plugins/self");
   expect(requests[0]?.headers.get("Authorization")).toBe("Bearer schoty_pat_test");
   expect(requests[0]?.credentials).toBe("omit");
 });

@@ -15,24 +15,24 @@ export const runStateLabel: Record<components["schemas"]["AgentRunState"], strin
 
 export const approvalKindLabel: Record<Approval["kind"], string> = { start: "Start", stage: "Stage", merge: "Merge", custom: "Other", question: "Question", plan: "Plan", permission: "Tool outside the plan" };
 
-/** Agent profiles of the organization (every member may read them). */
+/** Agent profiles of the workspace (every member may read them). */
 export function useAgentProfiles() {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("agent-profiles"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/agent-profiles", { params: { path: { org } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/agent-profiles", { params: { path: { workspace } }, signal })).items,
   });
 }
 
 /** Pipelines of a project; contributors and managers may read them. */
 export function usePipelines(project: string | undefined, enabled = true) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("pipelines", project),
     enabled: Boolean(project) && enabled,
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/pipelines", { params: { path: { org, project: project ?? "" } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/pipelines", { params: { path: { workspace, project: project ?? "" } }, signal })).items,
   });
 }
 
@@ -47,10 +47,10 @@ export function isHttps(url: string | undefined): url is string {
 
 /** Pending approvals in projects where the person contributes; shared by the page and the navigation badge. */
 export function usePendingApprovals() {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("approvals", "pending"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/approvals", { params: { path: { org }, query: { state: "pending" } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/approvals", { params: { path: { workspace }, query: { state: "pending" } }, signal })).items,
   });
 }

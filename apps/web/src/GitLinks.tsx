@@ -22,7 +22,7 @@ function age(at: string) {
 
 /** Pull requests and commits linked to the issue, with CI status and a manual refresh. */
 export function GitLinks({ issue }: { issue: Issue }) {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
@@ -32,22 +32,22 @@ export function GitLinks({ issue }: { issue: Issue }) {
   const linksKey = key("issue", issue.id, "git-links");
   const links = useQuery({
     queryKey: linksKey,
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/git-links", { params: { path: { org, issue: issue.id } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/git-links", { params: { path: { workspace, issue: issue.id } }, signal })).items,
   });
   const repos = useQuery({
     queryKey: key("project", issue.projectId, "repositories"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/repositories", { params: { path: { org, project: issue.projectId } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/repositories", { params: { path: { workspace, project: issue.projectId } }, signal })).items,
   });
   // Nothing to show when the project has no repositories and nothing is linked.
   if (!links.data?.length && !repos.data?.length && !links.error) return null;
-  const path = { org, issue: issue.id };
+  const path = { workspace, issue: issue.id };
 
   return <section aria-labelledby="git-title">
     <div className="section-head">
       <h3 id="git-title">Git</h3>
       {(links.data?.length ?? 0) > 0 && <button className="quiet" disabled={action.busy} onClick={() => {
         void action.run(async () => {
-          client.setQueryData(linksKey, data(await api.POST("/orgs/{org}/issues/{issue}/git-links/refresh", { params: { path } })).items);
+          client.setQueryData(linksKey, data(await api.POST("/workspaces/{workspace}/issues/{issue}/git-links/refresh", { params: { path } })).items);
         });
       }}>{action.busy ? "Refreshing…" : "Refresh"}</button>}
     </div>
@@ -77,7 +77,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
       {canEdit && <button className="quiet danger" disabled={action.busy} aria-label={`Unlink ${link.kind === "pull_request" ? "pull request #" + link.remoteId : link.kind === "branch" ? "branch " + link.remoteId : "commit " + link.remoteId.slice(0, 7)}`}
         onClick={() => {
           void action.run(async () => {
-            const res = await api.DELETE("/orgs/{org}/issues/{issue}/git-links/{link}", { params: { path: { ...path, link: link.id } } });
+            const res = await api.DELETE("/workspaces/{workspace}/issues/{issue}/git-links/{link}", { params: { path: { ...path, link: link.id } } });
             if (!res.response.ok) data(res);
             await links.refetch();
           });
@@ -90,7 +90,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
       const ref = val(fields, "ref").trim().replace(/^#/u, "");
       const body = { repositoryId: val(fields, "repository"), ...(/^\d+$/u.test(ref) ? { pullRequest: Number(ref) } : { commit: ref.toLowerCase() }) };
       void action.run(async () => {
-        const res = await api.POST("/orgs/{org}/issues/{issue}/git-links", { params: { path }, body });
+        const res = await api.POST("/workspaces/{workspace}/issues/{issue}/git-links", { params: { path }, body });
         if (res.error?.code === "git_remote_not_found") throw new Error("The Git host has no such pull request or commit, or this connection cannot read it.");
         data(res);
         setAdding(false);
@@ -116,21 +116,21 @@ function BranchForm({ issue, repositories, repository, onRepository, onDone }: {
   issue: Issue; repositories: components["schemas"]["ProjectRepository"][]; repository: string;
   onRepository: (id: string) => void; onDone: (created: boolean) => Promise<void>;
 }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const action = useAction();
   const suggestion = useQuery({
     queryKey: key("issue", issue.id, "branch", repository),
     enabled: repository !== "",
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/git-branches", {
-      params: { path: { org, issue: issue.id }, query: { repositoryId: repository } }, signal })),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/git-branches", {
+      params: { path: { workspace, issue: issue.id }, query: { repositoryId: repository } }, signal })),
   });
   const enabled = suggestion.data?.enabled ?? false;
   return <form onSubmit={(event) => {
     event.preventDefault();
     const name = val(new FormData(event.currentTarget), "branch").trim();
     void action.run(async () => {
-      const res = await api.POST("/orgs/{org}/issues/{issue}/git-branches", { params: { path: { org, issue: issue.id } },
+      const res = await api.POST("/workspaces/{workspace}/issues/{issue}/git-branches", { params: { path: { workspace, issue: issue.id } },
         body: { repositoryId: repository, ...(name && name !== suggestion.data?.name && { name }) } });
       if (res.error?.code === "git_branch_exists") throw new Error("A branch with that name already exists.");
       data(res);

@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { base, login, ownerEmail, ownerPassword, post, requiredEnv } from "./helpers.ts";
 
 const secondary = "second browser fixture only";
-let org: string;
+let workspace: string;
 
 test.describe.configure({ mode: "serial" });
 
@@ -14,7 +14,7 @@ async function noViolations(page: Page) {
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
 
-test("guarded setup, organization switch, and password sign-in", async ({ page }) => {
+test("guarded setup, workspace switch, and password sign-in", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByLabel("Setup token")).toBeVisible();
@@ -26,12 +26,12 @@ test("guarded setup, organization switch, and password sign-in", async ({ page }
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
   await expect(page.getByRole("button", { name: "START Starter" }).first()).toBeVisible();
-  const secondOrg = await (await post(page, "/orgs", { slug: "east", name: "East" })).json() as { id: string };
-  org = secondOrg.id;
-  const team = await (await post(page, `/orgs/${org}/teams`, { slug: "engineering", name: "Engineering" })).json() as { id: string };
-  await post(page, `/orgs/${org}/projects`, { slug: "east-project", key: "EAST", name: "East project", owningTeamId: team.id });
+  const secondWorkspace = await (await post(page, "/workspaces", { slug: "east", name: "East" })).json() as { id: string };
+  workspace = secondWorkspace.id;
+  const team = await (await post(page, `/workspaces/${workspace}/teams`, { slug: "engineering", name: "Engineering" })).json() as { id: string };
+  await post(page, `/workspaces/${workspace}/projects`, { slug: "east-project", key: "EAST", name: "East project", owningTeamId: team.id });
   await page.reload();
-  await page.getByRole("combobox", { name: "Organization", exact: true }).selectOption(org);
+  await page.getByRole("combobox", { name: "Workspace", exact: true }).selectOption(workspace);
   await expect(page.getByRole("heading", { name: "East", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "EAST East project" }).first()).toBeVisible();
   await expect(page.getByText("Starter", { exact: true })).toHaveCount(0);
@@ -71,24 +71,24 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
   await expect(page.getByText("No passkeys registered.")).toBeVisible();
 });
 
-test("redeems an organization invitation and resets a password without URL secrets", async ({ page, browser }) => {
+test("redeems a workspace invitation and resets a password without URL secrets", async ({ page, browser }) => {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
   const email = "invited@example.test";
-  const invite = await (await post(page, `/orgs/${org}/invites`, { email, role: "member" })).json() as { token: string };
+  const invite = await (await post(page, `/workspaces/${workspace}/invites`, { email, role: "member" })).json() as { token: string };
   const guest = await browser.newPage({ baseURL: base, viewport: { width: 390, height: 844 }, colorScheme: "dark" });
   try {
     await guest.goto("/invite");
-    await guest.getByLabel("Organization invitation").check();
-    await guest.getByLabel("Organization ID").fill(org);
+    await guest.getByLabel("Workspace invitation").check();
+    await guest.getByLabel("Workspace ID").fill(workspace);
     await guest.getByLabel("Invitation token").fill(invite.token);
     await guest.getByLabel("Display name").fill("Invited Account");
     await guest.getByLabel("Password", { exact: true }).fill(secondary);
     await guest.getByRole("button", { name: "Accept invitation" }).click();
     await expect(guest.getByRole("heading", { name: "East" })).toBeVisible();
     await expect(guest.getByText("Starter", { exact: true })).toHaveCount(0);
-    const me = await (await guest.request.get("/api/v1/me")).json() as { id: string };
+    const me = await (await guest.request.get("/api/v2/me")).json() as { id: string };
     const reset = await (await post(page, `/admin/users/${me.id}/password-reset`, {})).json() as { token: string };
     await guest.goto("/reset");
     await guest.getByLabel("Recovery token").fill(reset.token);
@@ -108,12 +108,12 @@ test("native consent issues a product PKCE grant only after approval", async ({ 
     client_id: "schoty-ios", redirect_uri: "schoty://auth/callback", code_challenge: createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method: "S256", state,
   });
-  await page.goto("/api/v1/auth/authorize?" + params.toString());
+  await page.goto("/api/v2/auth/authorize?" + params.toString());
   await login(page);
   await expect(page.getByRole("heading", { name: "Connect Schoty for iOS" })).toBeVisible();
   await expect(page.getByText(ownerEmail, { exact: false })).toBeVisible();
   await noViolations(page);
-  const response = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/v1/auth/authorize"));
+  const response = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/v2/auth/authorize"));
   await page.getByRole("button", { name: "Allow sign-in" }).click();
   const { redirectTo } = await (await response).json() as { redirectTo: string };
   const callback = new URL(redirectTo);
@@ -122,7 +122,7 @@ test("native consent issues a product PKCE grant only after approval", async ({ 
     grantType: "authorization_code", code: callback.searchParams.get("code"), codeVerifier: verifier,
     clientId: "schoty-ios", redirectUri: "schoty://auth/callback",
   }, 200)).json() as { accessToken: string };
-  const me = await page.request.get("/api/v1/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
+  const me = await page.request.get("/api/v2/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
   expect(me.status()).toBe(200);
   await post(page, "/auth/token", {
     grantType: "authorization_code", code: callback.searchParams.get("code"), codeVerifier: verifier,
@@ -133,20 +133,20 @@ test("native consent issues a product PKCE grant only after approval", async ({ 
   const native = page.getByRole("listitem").filter({ hasText: "Schoty for iOS" });
   await native.getByRole("button", { name: "Revoke session" }).click();
   await expect(page.getByRole("status")).toContainText("Session revoked");
-  const revoked = await page.request.get("/api/v1/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
+  const revoked = await page.request.get("/api/v2/me", { headers: { Authorization: `Bearer ${tokens.accessToken}` } });
   expect(revoked.status()).toBe(401);
 });
 
 test("offers configured SSO and explains an unavailable provider", async ({ page }) => {
   // Exercise the advertised capability and the real server's failure redirect.
   // IdP exchanges are covered by the server's separate OIDC integration tests.
-  await page.route("**/api/v1/instance", async (route) => {
+  await page.route("**/api/v2/instance", async (route) => {
     const response = await route.fetch();
     const caps = await response.json() as Record<string, unknown>;
     await route.fulfill({ response, json: { ...caps, oidcProvider: "Fixture SSO" } });
   });
   await page.goto("/login?next=%2Faccount");
-  const start = page.waitForRequest((request) => request.url().includes("/api/v1/auth/oidc/start"));
+  const start = page.waitForRequest((request) => request.url().includes("/api/v2/auth/oidc/start"));
   await page.getByRole("button", { name: "Continue with Fixture SSO" }).click();
   const params = new URL((await start).url()).searchParams;
   expect(params.get("mode")).toBe("login");

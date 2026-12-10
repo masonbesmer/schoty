@@ -20,7 +20,7 @@ const COMMENT_TEXT = "Hello from plugin-hello";
 
 let cookie = "";
 async function api(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
-  const response = await fetch(base + "/api/v1" + path, {
+  const response = await fetch(base + "/api/v2" + path, {
     method,
     headers: { Origin: base, Cookie: cookie, ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -58,17 +58,17 @@ function step(name: string) {
   console.info(`plugin test: ${name}`);
 }
 
-step("bootstrap the organization admin");
-const setup = await fetch(base + "/api/v1/setup", {
+step("bootstrap the workspace admin");
+const setup = await fetch(base + "/api/v2/setup", {
   method: "POST",
   headers: { Origin: base, "Content-Type": "application/json" },
   body: JSON.stringify({ setupToken, email: "plugin-admin@example.test", displayName: "Plugin admin", password: "plugin test fixture password" }),
 });
 assert.equal(setup.status, 201, "setup");
 cookie = setup.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
-const org = ((await api("GET", "/orgs")).json.items as { id: string }[])[0]?.id;
-const project = ((await api("GET", `/orgs/${String(org)}/projects`)).json.items as { id: string }[])[0]?.id;
-assert.ok(org && project, "organization and project from setup");
+const workspace = ((await api("GET", "/workspaces")).json.items as { id: string }[])[0]?.id;
+const project = ((await api("GET", `/workspaces/${String(workspace)}/projects`)).json.items as { id: string }[])[0]?.id;
+assert.ok(workspace && project, "workspace and project from setup");
 
 step("fetch, validate, review and install the manifest");
 const served = await plugin("GET", "/manifest.json");
@@ -76,11 +76,11 @@ assert.equal(served.status, 200, "manifest served");
 const checked = validateManifest(served.body);
 assert.ok(checked.ok, "manifest valid for the SDK");
 const manifest = checked.value;
-const review = await api("POST", `/orgs/${org}/plugins/review`, { manifest });
+const review = await api("POST", `/workspaces/${workspace}/plugins/review`, { manifest });
 assert.equal(review.status, 200, `review: ${JSON.stringify(review.json)}`);
 assert.equal(review.json.endpointHost, "plugin:8443");
 assert.ok((review.json.projects as { id: string }[]).some((p) => p.id === project), "project grantable");
-const installed = await api("POST", `/orgs/${org}/plugins`, { manifest, scopes: manifest.scopes, events: manifest.events, projects: [project], grant: "contributor" });
+const installed = await api("POST", `/workspaces/${workspace}/plugins`, { manifest, scopes: manifest.scopes, events: manifest.events, projects: [project], grant: "contributor" });
 assert.equal(installed.status, 201, `install: ${JSON.stringify(installed.json)}`);
 const installId = (installed.json.install as { id: string }).id;
 const token = installed.json.token as string;
@@ -88,27 +88,27 @@ const webhookSecret = installed.json.webhookSecret as string;
 writeFileSync(`${credentialsDir}/token`, token, { mode: 0o600 });
 writeFileSync(`${credentialsDir}/webhook_secret`, webhookSecret, { mode: 0o600 });
 const client = createPluginClient({ baseUrl: base, token });
-const self = await client.GET("/orgs/{org}/plugins/self", { params: { path: { org } } });
+const self = await client.GET("/workspaces/{workspace}/plugins/self", { params: { path: { workspace } } });
 assert.equal(self.response.status, 200, "token reaches plugins/self");
 assert.equal(self.data?.installId, installId);
 
 step("create an issue and wait for the plugin's comment");
-const issue = await api("POST", `/orgs/${org}/issues`, { projectId: project, title: "Plugin test issue" }, { "Idempotency-Key": randomUUID() });
+const issue = await api("POST", `/workspaces/${workspace}/issues`, { projectId: project, title: "Plugin test issue" }, { "Idempotency-Key": randomUUID() });
 assert.equal(issue.status, 201, "issue created");
 const issueId = issue.json.id as string;
 const comments = await eventually("the plugin comment", async () => {
-  const items = (await api("GET", `/orgs/${org}/issues/${issueId}/comments`)).json.items as unknown[];
+  const items = (await api("GET", `/workspaces/${workspace}/issues/${issueId}/comments`)).json.items as unknown[];
   return items.some((c) => JSON.stringify(c).includes(COMMENT_TEXT)) ? items : undefined;
 });
 assert.equal(comments.length, 1, "exactly one comment");
 await eventually("the delivery recorded as delivered", async () => {
-  const items = (await api("GET", `/orgs/${org}/plugins/${installId}/deliveries`)).json.items as { eventType: string; status: string }[];
+  const items = (await api("GET", `/workspaces/${workspace}/plugins/${installId}/deliveries`)).json.items as { eventType: string; status: string }[];
   return items.some((d) => d.eventType === "issue.created" && d.status === "delivered") ? true : undefined;
 }, 15);
 
 step("refuse unsigned, mis-signed, stale, replayed and malformed webhooks");
 const id = randomUUID();
-const body = JSON.stringify({ id, type: "plugin.ping", occurredAt: new Date().toISOString(), org, project: null, issue: null, comment: null });
+const body = JSON.stringify({ id, type: "plugin.ping", occurredAt: new Date().toISOString(), workspace, project: null, issue: null, comment: null });
 const signed = (timestamp: number, secret = webhookSecret) => ({
   "Content-Type": "application/json",
   "Schoty-Webhook-Id": id,
@@ -128,11 +128,11 @@ const oddHeaders = { "Content-Type": "application/json", "Schoty-Webhook-Id": od
 assert.equal((await plugin("POST", "/webhook", odd, oddHeaders)).status, 400, "signed body of the wrong shape");
 
 step("uninstall and check the token is refused");
-const current = await api("GET", `/orgs/${org}/plugins/${installId}`);
-const removed = await api("DELETE", `/orgs/${org}/plugins/${installId}`, undefined, { "If-Match": String(current.headers.get("ETag")) });
+const current = await api("GET", `/workspaces/${workspace}/plugins/${installId}`);
+const removed = await api("DELETE", `/workspaces/${workspace}/plugins/${installId}`, undefined, { "If-Match": String(current.headers.get("ETag")) });
 assert.equal(removed.status, 204, `uninstall: ${JSON.stringify(removed.json)}`);
-const after = await client.GET("/orgs/{org}/plugins/self", { params: { path: { org } } });
+const after = await client.GET("/workspaces/{workspace}/plugins/self", { params: { path: { workspace } } });
 assert.equal(after.response.status, 401, "token refused after uninstall");
-const finalComments = (await api("GET", `/orgs/${org}/issues/${issueId}/comments`)).json.items as unknown[];
+const finalComments = (await api("GET", `/workspaces/${workspace}/issues/${issueId}/comments`)).json.items as unknown[];
 assert.equal(finalComments.length, 1, "still exactly one comment");
 step("passed");

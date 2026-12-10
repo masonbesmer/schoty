@@ -13,7 +13,7 @@ export interface PluginClientOptions {
  */
 export function createPluginClient({ baseUrl, token }: PluginClientOptions) {
   return createSchotyClient({
-    baseUrl: baseUrl.replace(/\/+$/, "") + "/api/v1",
+    baseUrl: baseUrl.replace(/\/+$/, "") + "/api/v2",
     credentials: "omit",
     headers: { Authorization: `Bearer ${token}` },
   });

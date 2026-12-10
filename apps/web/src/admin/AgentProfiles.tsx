@@ -4,33 +4,33 @@ import { useState } from "react";
 import { useAgentProfiles, type AgentProfile } from "../agents.ts";
 import { api, check, data, message, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
-import { isOrgAdmin, useKey, useScope } from "../issues.ts";
+import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 
 type ProfileBody = components["schemas"]["AgentProfileUpdate"] & { serviceIdentityId?: string };
 
-/** Organization settings › Agent profiles (ADR 0046): the agents that act as service identities. */
+/** Workspace settings › Agent profiles (ADR 0046): the agents that act as service identities. */
 export function AgentProfiles() {
-  const { org, role } = useScope();
+  const { workspace, role } = useScope();
   const client = useQueryClient();
   const action = useAdminAction();
   const [editing, setEditing] = useState<AgentProfile | "new">();
   const profiles = useAgentProfiles();
   const identities = useQuery({
     queryKey: useKey()("admin", "service-identities"),
-    enabled: isOrgAdmin(role),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/service-identities", { params: { path: { org } }, signal })).items,
+    enabled: isWorkspaceAdmin(role),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/service-identities", { params: { path: { workspace } }, signal })).items,
   });
   const repositories = useQuery({
     queryKey: useKey()("admin", "git-repositories"),
-    enabled: isOrgAdmin(role),
+    enabled: isWorkspaceAdmin(role),
     queryFn: async ({ signal }) => {
-      const { data: body, response } = await api.GET("/orgs/{org}/git/repositories", { params: { path: { org } }, signal });
+      const { data: body, response } = await api.GET("/workspaces/{workspace}/git/repositories", { params: { path: { workspace } }, signal });
       return response.ok && body ? body.items : []; // Git may not be configured on this server
     },
   });
-  if (!isOrgAdmin(role)) return <Forbidden />;
+  if (!isWorkspaceAdmin(role)) return <Forbidden />;
   const refresh = () => client.invalidateQueries({ queryKey: ["schoty"] });
   const free = (identities.data ?? []).filter((i) => i.active && !profiles.data?.some((p) => p.serviceIdentityId === i.id));
 
@@ -57,7 +57,7 @@ export function AgentProfiles() {
           <button className="quiet danger" disabled={action.busy} onClick={() => {
             ask({ title: `Delete the agent profile ${p.displayName}?`, detail: "Profiles with runs can only be disabled.", action: "Delete" }, () => {
               action.run(async () => {
-                check(await api.DELETE("/orgs/{org}/agent-profiles/{agentProfile}", { params: { path: { org, agentProfile: p.id }, header: { "If-Match": versionTag(p.version) } } }));
+                check(await api.DELETE("/workspaces/{workspace}/agent-profiles/{agentProfile}", { params: { path: { workspace, agentProfile: p.id }, header: { "If-Match": versionTag(p.version) } } }));
                 await refresh();
               });
             });
@@ -73,10 +73,10 @@ export function AgentProfiles() {
         onSubmit={(body) => {
           action.run(async () => {
             if (editing === "new") {
-              data(await api.POST("/orgs/{org}/agent-profiles", { params: { path: { org } }, body: body as components["schemas"]["AgentProfileInput"] }));
+              data(await api.POST("/workspaces/{workspace}/agent-profiles", { params: { path: { workspace } }, body: body as components["schemas"]["AgentProfileInput"] }));
             } else {
-              data(await api.PATCH("/orgs/{org}/agent-profiles/{agentProfile}", {
-                params: { path: { org, agentProfile: editing.id }, header: { "If-Match": versionTag(editing.version) } }, body,
+              data(await api.PATCH("/workspaces/{workspace}/agent-profiles/{agentProfile}", {
+                params: { path: { workspace, agentProfile: editing.id }, header: { "If-Match": versionTag(editing.version) } }, body,
               }));
             }
             setEditing(undefined);

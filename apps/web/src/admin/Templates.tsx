@@ -11,7 +11,7 @@ const offset = (value: string) => value === "" ? undefined : Number(value);
 const selected = (fields: FormData, name: string) => fields.getAll(name).filter((v): v is string => typeof v === "string");
 
 function TemplateForm({ project, template, onClose }: { project: Project; template?: IssueTemplate | undefined; onClose: () => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
   const types = useProjectTypes(project.id).data?.filter((item) => item.active);
@@ -32,13 +32,13 @@ function TemplateForm({ project, template, onClose }: { project: Project; templa
           ...(description && { description: textDoc(description) }),
           ...(start !== undefined && { startOffsetDays: start }), ...(due !== undefined && { dueOffsetDays: due }),
         };
-        const path = { org, project: project.id };
+        const path = { workspace, project: project.id };
         if (template) {
-          data(await api.PUT("/orgs/{org}/projects/{project}/templates/{template}", {
+          data(await api.PUT("/workspaces/{workspace}/projects/{project}/templates/{template}", {
             params: { path: { ...path, template: template.id }, header: { "If-Match": versionTag(template.version) } }, body,
           }));
         } else {
-          data(await api.POST("/orgs/{org}/projects/{project}/templates", { params: { path }, body }));
+          data(await api.POST("/workspaces/{workspace}/projects/{project}/templates", { params: { path }, body }));
         }
         await refresh();
         onClose();
@@ -76,7 +76,7 @@ function TemplateForm({ project, template, onClose }: { project: Project; templa
 }
 
 export function Templates({ project }: { project: Project }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const templates = useTemplates(project.id);
   const refresh = useRefresh();
   const action = useAdminAction();
@@ -92,8 +92,8 @@ export function Templates({ project }: { project: Project }) {
       <button className="secondary danger" disabled={action.busy} onClick={() => {
         ask({ title: `Delete the template ${t.name}?`, action: "Delete" }, () => {
           action.run(async () => {
-            check(await api.DELETE("/orgs/{org}/projects/{project}/templates/{template}", {
-              params: { path: { org, project: project.id, template: t.id }, header: { "If-Match": versionTag(t.version) } },
+            check(await api.DELETE("/workspaces/{workspace}/projects/{project}/templates/{template}", {
+              params: { path: { workspace, project: project.id, template: t.id }, header: { "If-Match": versionTag(t.version) } },
             }));
             await refresh();
           });

@@ -9,9 +9,9 @@ export type WorkflowStatus = components["schemas"]["WorkflowStatus"];
 export type ProjectIssueType = components["schemas"]["ProjectIssueType"];
 export type { Issue };
 
-/** Organization scope shared by the workspace screens. Query keys start with the user and organization. */
-export type Scope = { user: string; org: string; role: OrgRole; projects: Project[]; instanceAdmin?: boolean };
-export type OrgRole = components["schemas"]["OrgRole"];
+/** Workspace scope shared by the workspace screens. Query keys start with the user and workspace. */
+export type Scope = { user: string; workspace: string; role: WorkspaceRole; projects: Project[]; instanceAdmin?: boolean };
+export type WorkspaceRole = components["schemas"]["WorkspaceRole"];
 export const ScopeContext = createContext<Scope | undefined>(undefined);
 
 export function useScope(): Scope {
@@ -20,39 +20,39 @@ export function useScope(): Scope {
   return scope;
 }
 
-export const isOrgAdmin = (role: OrgRole) => role === "owner" || role === "admin";
+export const isWorkspaceAdmin = (role: WorkspaceRole) => role === "owner" || role === "admin";
 
 export function useKey() {
-  const { user, org } = useScope();
-  return (...parts: unknown[]) => ["schoty", user, org, ...parts];
+  const { user, workspace } = useScope();
+  return (...parts: unknown[]) => ["schoty", user, workspace, ...parts];
 }
 
-/** Refetches every query for issues, boards, views and search in this organization. */
+/** Refetches every query for issues, boards, views and search in this workspace. */
 export function useRefresh() {
   const client = useQueryClient();
-  const { user, org } = useScope();
-  return () => client.invalidateQueries({ queryKey: ["schoty", user, org] });
+  const { user, workspace } = useScope();
+  return () => client.invalidateQueries({ queryKey: ["schoty", user, workspace] });
 }
 
-const typesQuery = (org: string, key: ReturnType<typeof useKey>, project: string) => ({
+const typesQuery = (workspace: string, key: ReturnType<typeof useKey>, project: string) => ({
   queryKey: key("project-types", project),
   staleTime: 60_000,
-  queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/orgs/{org}/projects/{project}/issue-types", {
-    params: { path: { org, project } }, signal,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", {
+    params: { path: { workspace, project } }, signal,
   })).items,
 });
 
 export function useProjectTypes(project: string | undefined) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
-  return useQuery({ ...typesQuery(org, key, project ?? ""), enabled: Boolean(project) });
+  return useQuery({ ...typesQuery(workspace, key, project ?? ""), enabled: Boolean(project) });
 }
 
 /** The issue types of several projects, sharing useProjectTypes' cache. */
 export function useTypesOf(projects: string[]) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
-  return useQueries({ queries: projects.map((project) => typesQuery(org, key, project)) });
+  return useQueries({ queries: projects.map((project) => typesQuery(workspace, key, project)) });
 }
 
 export function workflowStatus(types: ProjectIssueType[] | undefined, issue: Pick<Issue, "type" | "status">): WorkflowStatus | undefined {
@@ -91,12 +91,12 @@ export function docText(doc: RichTextDoc): string {
 
 /** Saved views the caller can read, shared by the sidebar and the command palette. */
 export function useViews() {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("views"),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/views", {
-      params: { path: { org }, query: cursor ? { cursor } : {} }, signal,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/views", {
+      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
 }
@@ -105,13 +105,13 @@ export type IssueTemplate = components["schemas"]["IssueTemplate"];
 
 /** Templates of a project. Only people who can create issues there may list them. */
 export function useTemplates(project: string | undefined) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("templates", project),
     enabled: Boolean(project),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects/{project}/templates", {
-      params: { path: { org, project: project ?? "" }, query: cursor ? { cursor } : {} }, signal,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/templates", {
+      params: { path: { workspace, project: project ?? "" }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
 }
@@ -120,65 +120,65 @@ export { dateAfter } from "./dates.ts";
 
 type Key = (...parts: unknown[]) => unknown[];
 
-const labelsQuery = (org: string, key: Key, project: string) => ({
+const labelsQuery = (workspace: string, key: Key, project: string) => ({
   queryKey: key("labels", project),
-  queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/labels", {
-    params: { path: { org }, query: { projectId: project, ...(cursor && { cursor }) } }, signal,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/labels", {
+    params: { path: { workspace }, query: { projectId: project, ...(cursor && { cursor }) } }, signal,
   }))),
   staleTime: 60_000,
 });
 
-/** Labels usable in a project: its own and the organization's. */
+/** Labels usable in a project: its own and the workspace's. */
 export function useProjectLabels(project: string) {
-  const { org } = useScope();
-  return useQuery(labelsQuery(org, useKey(), project));
+  const { workspace } = useScope();
+  return useQuery(labelsQuery(workspace, useKey(), project));
 }
 
 /** Labels usable in several projects, sharing useProjectLabels' cache. */
 export function useLabelsOf(projects: string[]) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
-  return useQueries({ queries: projects.map((project) => labelsQuery(org, key, project)) });
+  return useQueries({ queries: projects.map((project) => labelsQuery(workspace, key, project)) });
 }
 
-const milestonesQuery = (org: string, key: Key, project: string) => ({
+const milestonesQuery = (workspace: string, key: Key, project: string) => ({
   queryKey: key("milestones", project),
-  queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/orgs/{org}/projects/{project}/milestones", {
-    params: { path: { org, project } }, signal,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/milestones", {
+    params: { path: { workspace, project } }, signal,
   })).items,
 });
 
 /** Milestones of a readable project (V3-4). */
 export function useMilestones(project: string) {
-  const { org } = useScope();
-  return useQuery(milestonesQuery(org, useKey(), project));
+  const { workspace } = useScope();
+  return useQuery(milestonesQuery(workspace, useKey(), project));
 }
 
 /** Milestones of several projects, sharing useMilestones' cache. */
 export function useMilestonesOf(projects: string[]) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
-  return useQueries({ queries: projects.map((project) => milestonesQuery(org, key, project)) });
+  return useQueries({ queries: projects.map((project) => milestonesQuery(workspace, key, project)) });
 }
 
-const assignableQuery = (org: string, key: Key, project: string) => ({
+const assignableQuery = (workspace: string, key: Key, project: string) => ({
   queryKey: key("assignable", project),
   staleTime: 60_000,
-  queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects/{project}/assignable-users", {
-    params: { path: { org, project }, query: cursor ? { cursor } : {} }, signal,
+  queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/assignable-users", {
+    params: { path: { workspace, project }, query: cursor ? { cursor } : {} }, signal,
   }))),
 });
 
 /** People who may be assigned in a project (ADR 0059); lower project roles see at most themselves. */
 export function useAssignable(project: string) {
-  const { org } = useScope();
-  return useQuery(assignableQuery(org, useKey(), project));
+  const { workspace } = useScope();
+  return useQuery(assignableQuery(workspace, useKey(), project));
 }
 
 /** Display names of the assignable people of several projects, by user id. */
 export function usePeople(projects: string[]): Map<string, string> {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
-  const lists = useQueries({ queries: projects.map((project) => assignableQuery(org, key, project)) });
+  const lists = useQueries({ queries: projects.map((project) => assignableQuery(workspace, key, project)) });
   return new Map(lists.flatMap((list) => list.data ?? []).map((person) => [person.id, person.displayName]));
 }
