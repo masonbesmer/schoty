@@ -63,10 +63,10 @@ test "$(dc exec -T db psql -U schoty_owner -d schoty -tAc "SELECT count(*) FROM 
 step "River dispatches the committed setup events"
 for _ in {1..20}; do
   dispatches="$(dc exec -T db psql -U schoty_owner -d schoty -tAc "SELECT count(*) FROM outbox_dispatches")"
-  [ "$dispatches" = 3 ] && break
+  [ "$dispatches" = 2 ] && break
   sleep 1
 done
-test "$dispatches" = 3
+test "$dispatches" = 2 # workspace and project (no team since ADR 0083)
 step "the backup worker runs the requested backup"
 for _ in {1..90}; do
   state="$(curl -fsS -b "$cookie_jar" "$base/api/v2/admin/backups" | python3 -c '

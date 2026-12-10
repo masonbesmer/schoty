@@ -8,7 +8,7 @@ Not listed: the runtime base image `gcr.io/distroless/static-debian13` (Debian p
 
 | Name | Version | License | Source |
 |---|---|---|---|
-| Go standard library | 1.27.4 | BSD-3-Clause | https://go.dev/LICENSE |
+| Go standard library | 1.27.5 | BSD-3-Clause | https://go.dev/LICENSE |
 | filippo.io/age | v1.3.2 | BSD-3-Clause | https://pkg.go.dev/filippo.io/age@v1.3.2 |
 | filippo.io/hpke | v0.4.0 | BSD-3-Clause | https://pkg.go.dev/filippo.io/hpke@v0.4.0 |
 | github.com/apapsch/go-jsonmerge/v2 | v2.0.0 | MIT | https://pkg.go.dev/github.com/apapsch/go-jsonmerge/v2@v2.0.0 |
@@ -66,9 +66,9 @@ Not listed: the runtime base image `gcr.io/distroless/static-debian13` (Debian p
 | github.com/zeebo/xxh3 | v1.1.0 | BSD-2-Clause | https://pkg.go.dev/github.com/zeebo/xxh3@v1.1.0 |
 | go.uber.org/multierr | v1.11.0 | MIT | https://pkg.go.dev/go.uber.org/multierr@v1.11.0 |
 | go.yaml.in/yaml/v3 | v3.0.6 | Apache-2.0 AND MIT | https://pkg.go.dev/go.yaml.in/yaml/v3@v3.0.6 |
-| golang.org/x/crypto | v0.59.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/crypto@v0.59.0 |
+| golang.org/x/crypto | v0.60.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/crypto@v0.60.0 |
 | golang.org/x/image | v0.48.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/image@v0.48.0 |
-| golang.org/x/net | v0.63.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/net@v0.63.0 |
+| golang.org/x/net | v0.64.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/net@v0.64.0 |
 | golang.org/x/oauth2 | v0.38.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/oauth2@v0.38.0 |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/sync@v0.25.0 |
 | golang.org/x/sys | v0.50.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/sys@v0.50.0 |
@@ -228,4 +228,4 @@ Not listed: the runtime base image `gcr.io/distroless/static-debian13` (Debian p
 
 | Name | Version | License | Source |
 |---|---|---|---|
-| Go standard library | 1.27.4 | BSD-3-Clause | https://go.dev/LICENSE |
+| Go standard library | 1.27.5 | BSD-3-Clause | https://go.dev/LICENSE |
