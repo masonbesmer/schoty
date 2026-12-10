@@ -109,6 +109,7 @@ fi
 # turns team access into direct grants (ADR 0083, gate W03).
 member_password="$(openssl rand -hex 24)" member_jar="$work/cookie-member" team_member=
 if [ "$(curl -s -o "$work/teams.json" -w '%{http_code}' -b "$jar" "$old_api/$old_tenants/$workspace/teams")" = 200 ]; then
+  step "a member of the starter project's owning team (teams exist in $from)"
   team_member=1 team="$(json 'd["items"][0]["id"]' < "$work/teams.json")"
   invite="$(post --data '{"email":"member@example.test","role":"member"}' "$old_api/$old_tenants/$workspace/invites" | json 'd["token"]')"
   printf '{"token":"%s","displayName":"Team Member","password":"%s"}' "$invite" "$member_password" |
@@ -121,6 +122,7 @@ fi
 # member_can BASE JAR: signs the team member in at BASE and checks they still contribute to the starter project.
 member_can() {
   [ -n "$team_member" ] || return 0
+  step "the team member still contributes to the starter project at $1"
   printf '{"email":"member@example.test","password":"%s"}' "$member_password" |
     curl -fsS -o /dev/null -c "$2" -H "Origin: ${1/127.0.0.1/localhost}" -H 'Content-Type: application/json' --data-binary @- "$1/api/v2/auth/login"
   test "$(curl -fsS -b "$2" "$1/api/v2/workspaces/$workspace/projects/$project" | json '[d["capabilities"]["mutateIssues"], d["capabilities"]["administer"]]')" = "[True, False]"
