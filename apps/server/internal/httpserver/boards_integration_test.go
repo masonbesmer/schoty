@@ -56,12 +56,10 @@ func TestBoardColumnsMovesAndRanks(t *testing.T) {
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
 	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
-	engineering := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	operations := createTeamFixture(t, owner, workspace, "operations", "Operations")
-	putTeamFixture(t, owner, workspace, engineering, writerID, "member")
-	alpha := createProjectFixture(t, owner, workspace, engineering, "alpha", "ALP", "Alpha")
-	beta := createProjectFixture(t, owner, workspace, operations, "beta", "BET", "Beta")
-	grantFixture(t, owner, alpha, "userId", readerID, "viewer")
+	alpha := createProjectFixture(t, owner, workspace, "alpha", "ALP", "Alpha")
+	grantFixture(t, owner, alpha, writerID, "contributor")
+	beta := createProjectFixture(t, owner, workspace, "beta", "BET", "Beta")
+	grantFixture(t, owner, alpha, readerID, "viewer")
 
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("doing", "active"),
 		workflowStatus("review", "active"), workflowStatus("done", "done")}
@@ -234,12 +232,10 @@ func TestBoardColumnsMovesAndRanks(t *testing.T) {
 func TestBoardEditorKeepsHiddenMappings(t *testing.T) {
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	lead, leadID := registerWorkspaceMember(t, owner, workspace, "lead@example.test", "member")
-	engineering := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	operations := createTeamFixture(t, owner, workspace, "operations", "Operations")
-	putTeamFixture(t, owner, workspace, engineering, leadID, "lead")
-	alpha := createProjectFixture(t, owner, workspace, engineering, "alpha", "ALP", "Alpha")
-	beta := createProjectFixture(t, owner, workspace, operations, "beta", "BET", "Beta")
-	view, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Team", "scope": "team", "scopeId": engineering, "query": fieldObject{}}, "", "team")
+	alpha := createProjectFixture(t, owner, workspace, "alpha", "ALP", "Alpha")
+	grantFixture(t, owner, alpha, leadID, "manager")
+	beta := createProjectFixture(t, owner, workspace, "beta", "BET", "Beta")
+	view, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Alpha board", "scope": "project", "scopeId": leafID(alpha), "query": fieldObject{}}, "", "alpha-board")
 	board := workspace + "/views/" + view["id"].(string)
 	columns, _ := issueRequest(t, owner, 200, "PUT", board+"/columns", fieldObject{"columns": []fieldObject{
 		boardColumn(nil, "Shared", boardMapping(alpha, "backlog", false), boardMapping(beta, "backlog", false)),
@@ -271,8 +267,7 @@ func TestBoardEditorKeepsHiddenMappings(t *testing.T) {
 
 func TestBoardConcurrentMovesKeepUniqueRanks(t *testing.T) {
 	d, owner, workspace, _, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	project := createProjectFixture(t, owner, workspace, team, "alpha", "ALP", "Alpha")
+	project := createProjectFixture(t, owner, workspace, "alpha", "ALP", "Alpha")
 	view, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Board", "scope": "personal", "query": fieldObject{}}, "", "board")
 	board := workspace + "/views/" + view["id"].(string)
 	columns, _ := issueRequest(t, owner, 200, "PUT", board+"/columns", fieldObject{"columns": []fieldObject{
@@ -307,8 +302,7 @@ func TestBoardConcurrentMovesKeepUniqueRanks(t *testing.T) {
 
 func TestBoardMappingsFollowWorkflowPublication(t *testing.T) {
 	_, owner, workspace, _, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	project := createProjectFixture(t, owner, workspace, team, "alpha", "ALP", "Alpha")
+	project := createProjectFixture(t, owner, workspace, "alpha", "ALP", "Alpha")
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("review", "active"), workflowStatus("done", "done")}
 	edges := []fieldObject{{"id": boardStartReview, "name": "Review", "from": "backlog", "to": "review"}}
 	flow := draftWorkflow(t, owner, workspace, workflowBody("backlog", statuses, edges))

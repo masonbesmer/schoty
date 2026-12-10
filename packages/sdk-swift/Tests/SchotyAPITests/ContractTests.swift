@@ -119,29 +119,28 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
     #expect(membership.role == .guest)
 }
 
-@Test func projectTeamGrantCarriesProjectETag() async throws {
+@Test func projectGrantCarriesProjectETag() async throws {
     let workspaceID = "7c1d2b40-0000-4000-8000-000000000001"
     let projectID = "7c1d2b40-0000-4000-8000-000000000002"
-    let teamID = "7c1d2b40-0000-4000-8000-000000000003"
+    let userID = "7c1d2b40-0000-4000-8000-000000000003"
     let payload = """
-    {"id":"7c1d2b40-0000-4000-8000-000000000004","teamId":"\(teamID)","role":"viewer"}
+    {"id":"7c1d2b40-0000-4000-8000-000000000004","userId":"\(userID)","role":"viewer"}
     """
     let transport = FixtureTransport(Data(payload.utf8), status: .created)
     let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
     let response = try await client.createProjectGrant(
         path: .init(workspace: workspaceID, project: projectID),
         headers: .init(ifMatch: "\"16\""),
-        body: .json(.init(teamId: teamID, role: .viewer))
+        body: .json(.init(userId: userID, role: .viewer))
     )
     let (request, body) = try #require(transport.sent)
     #expect(request.path == "/workspaces/\(workspaceID)/projects/\(projectID)/grants")
     #expect(request.headerFields[.ifMatch] == "\"16\"")
-    #expect(try json(try #require(body)) == ["teamId": teamID, "role": "viewer"])
+    #expect(try json(try #require(body)) == ["userId": userID, "role": "viewer"])
     let created = try response.created
     let grant = try created.body.json
     #expect(created.headers.eTag == "\"17\"")
-    #expect(grant.teamId == teamID)
-    #expect(grant.userId == nil)
+    #expect(grant.userId == userID)
 }
 
 @Test func issueMoveSendsVersionRetryAndEmptyLabels() async throws {

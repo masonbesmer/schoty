@@ -69,8 +69,7 @@ test.beforeAll(async ({ browser }) => {
   const workspaces = await api<{ items: { id: string; slug: string }[] }>(page, "GET", "/workspaces");
   workspace = workspaces.items.find((item) => item.slug === "workspace")?.id ?? workspaces.items[0]?.id ?? "";
   workspaceName = (await api<{ name: string }>(page, "GET", `/workspaces/${workspace}`)).name;
-  const team = (await api<{ items: { id: string }[] }>(page, "GET", `/workspaces/${workspace}/teams`)).items[0]?.id;
-  project = (await api<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`, { owningTeamId: team, slug: "public-demo", key: "PUB", name: "Public demo" }, {}, 201)).id;
+  project = (await api<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`, { slug: "public-demo", key: "PUB", name: "Public demo" }, {}, 201)).id;
   const create = (title: string, extra: object = {}) => api<Issue>(page, "POST", `/workspaces/${workspace}/issues`,
     { projectId: project, title, ...extra }, { "Idempotency-Key": crypto.randomUUID() }, 201);
   issues = {
@@ -537,7 +536,7 @@ test("axe: every page of the app and the public page (V6-5, E05)", async ({ brow
   await page.goto(`/?workspace=${workspace}&settings=projects`);
   await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Audit log" })).toBeVisible();
   const sections = await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link").evaluateAll((links) => links.map((l) => l.getAttribute("href") ?? ""));
-  expect(sections.length).toBeGreaterThanOrEqual(16);
+  expect(sections.length).toBeGreaterThanOrEqual(15); // Teams went in 2.0 (ADR 0083)
   for (const href of sections) {
     await page.goto(href);
     await settled(page);

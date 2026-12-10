@@ -35,14 +35,13 @@ func TestScheduleAndReschedule(t *testing.T) {
 	viewer, viewerID := registerWorkspaceMember(t, owner, a, "viewer@example.test", "member")
 	planner, plannerID := registerWorkspaceMember(t, owner, a, "planner@example.test", "member")
 	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	secretTeam := createTeamFixture(t, owner, a, "secret", "Secret")
-	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	ops := createProjectFixture(t, owner, a, team, "ops", "OPS", "Operations")
-	hidden := createProjectFixture(t, owner, a, secretTeam, "secret", "SEC", "Secret")
-	putTeamFixture(t, owner, a, team, memberID, "member")
-	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
-	plannerGrant := grantFixture(t, owner, eng, "userId", plannerID, "contributor")
+	eng := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	ops := createProjectFixture(t, owner, a, "ops", "OPS", "Operations")
+	hidden := createProjectFixture(t, owner, a, "secret", "SEC", "Secret")
+	grantFixture(t, owner, eng, memberID, "contributor")
+	grantFixture(t, owner, ops, memberID, "contributor")
+	grantFixture(t, owner, eng, viewerID, "viewer")
+	plannerGrant := grantFixture(t, owner, eng, plannerID, "contributor")
 
 	ids := map[string]string{}
 	create := func(project, title, start, due string, extra fieldObject) {
@@ -305,7 +304,7 @@ func TestScheduleAndReschedule(t *testing.T) {
 	// The caller lost edit access after the preview: their own token is 403.
 	plan = preview(planner, 200, "A", move)
 	workspaceRequest(t, owner, 204, "DELETE", eng+"/grants/"+plannerGrant, nil, workspacePrecondition(workspaceVersion(t, owner, eng)))
-	grantFixture(t, owner, eng, "userId", plannerID, "viewer")
+	grantFixture(t, owner, eng, plannerID, "viewer")
 	before = counts()
 	apply(planner, 403, "A", plan["token"])
 	unchanged("downgraded caller", before)

@@ -21,7 +21,7 @@ func agentToken(t *testing.T, owner *client, workspace, name string, scopes []st
 	bot, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities", fieldObject{"name": name}, "", "")
 	id := bot["id"].(string)
 	for _, project := range grants {
-		grantFixture(t, owner, project, "userId", id, "contributor")
+		grantFixture(t, owner, project, id, "contributor")
 	}
 	tok, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities/"+id+"/tokens", fieldObject{"name": name, "scopes": scopes}, "", "")
 	return id, &client{t: t, srv: owner.srv, bearer: tok["secret"].(string)}
@@ -79,15 +79,14 @@ func runState(t *testing.T, c *client, workspace, run string) map[string]any {
 func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{})
 	svc := tenancy.New(d.App)
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
-	ops := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Operations")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
 	dev, devID := registerWorkspaceMember(t, owner, workspace, "dev@example.com", "member")
-	grantFixture(t, owner, eng, "userId", devID, "contributor")
+	grantFixture(t, owner, eng, devID, "contributor")
 	lead, leadID := registerWorkspaceMember(t, owner, workspace, "lead@example.com", "member")
-	grantFixture(t, owner, eng, "userId", leadID, "manager")
+	grantFixture(t, owner, eng, leadID, "manager")
 	watcher, watcherID := registerWorkspaceMember(t, owner, workspace, "watcher@example.com", "member")
-	grantFixture(t, owner, eng, "userId", watcherID, "viewer")
+	grantFixture(t, owner, eng, watcherID, "viewer")
 
 	coderID, coder := agentToken(t, owner, workspace, "Coder", []string{"agent"}, eng)
 	_, coderIssues := agentToken(t, owner, workspace, "Coder issues", []string{"issues:read"}, eng)
@@ -549,8 +548,7 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 func TestAutomationQueuesAgentRun(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	svc := tenancy.New(d.App)
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	botID, _ := agentToken(t, owner, workspace, "Triager", []string{"agent"}, eng)
 	profile, _ := issueRequest(t, owner, 201, "POST", workspace+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Triager",
 		"avatarColor": "#993366", "capabilities": []string{"planning"}}, "", "")

@@ -232,10 +232,6 @@ func TestWorkspaceMemberAdministrationAndLastOwner(t *testing.T) {
 
 	ctx := context.Background()
 	workspaceID := a[strings.LastIndex(a, "/")+1:]
-	if _, err := db.Owner.Exec(ctx, `INSERT INTO team_memberships (workspace_id,team_id,user_id,role)
-		SELECT workspace_id,id,$2,'lead' FROM teams WHERE workspace_id=$1`, workspaceID, memberID); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := db.Owner.Exec(ctx, `INSERT INTO project_grants (workspace_id,project_id,user_id,role)
 		SELECT workspace_id,id,$2,'contributor' FROM projects WHERE workspace_id=$1`, workspaceID, memberID); err != nil {
 		t.Fatal(err)
@@ -244,10 +240,9 @@ func TestWorkspaceMemberAdministrationAndLastOwner(t *testing.T) {
 	if updated["role"] != "guest" || res.Header.Get("ETag") == version {
 		t.Fatal("guest update must advance the workspace version")
 	}
-	var teams, grants int
-	if err := db.Owner.QueryRow(ctx, `SELECT (SELECT count(*) FROM team_memberships WHERE user_id=$1),
-		(SELECT count(*) FROM project_grants WHERE user_id=$1)`, memberID).Scan(&teams, &grants); err != nil || teams != 0 || grants != 0 {
-		t.Fatalf("guest retained team or elevated grant: %d %d (%v)", teams, grants, err)
+	var grants int
+	if err := db.Owner.QueryRow(ctx, `SELECT count(*) FROM project_grants WHERE user_id=$1`, memberID).Scan(&grants); err != nil || grants != 0 {
+		t.Fatalf("guest retained an elevated grant: %d (%v)", grants, err)
 	}
 	adminToken, _ := issueWorkspaceInvite(t, admin, a, "pending@example.com", "guest")
 	_, res = workspaceRequest(t, owner, 200, "PATCH", adminPath, map[string]string{"role": "member"}, workspacePrecondition(res.Header.Get("ETag")))

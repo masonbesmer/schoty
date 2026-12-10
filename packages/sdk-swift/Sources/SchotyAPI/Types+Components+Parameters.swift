@@ -32,10 +32,6 @@ extension Components {
         public typealias AgentRunID = Swift.String
         /// - Remark: Generated from `#/components/parameters/ApprovalID`.
         public typealias ApprovalID = Swift.String
-        /// - Remark: Generated from `#/components/parameters/TeamID`.
-        public typealias TeamID = Swift.String
-        /// - Remark: Generated from `#/components/parameters/TeamUserID`.
-        public typealias TeamUserID = Swift.String
         /// - Remark: Generated from `#/components/parameters/ProjectID`.
         public typealias ProjectID = Swift.String
         /// - Remark: Generated from `#/components/parameters/RecurrenceID`.

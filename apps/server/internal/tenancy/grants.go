@@ -13,10 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-var (
-	ErrGrantTarget = errors.New("tenancy: expected one grant target")
-	ErrGrantExists = errors.New("tenancy: grant already exists")
-)
+var ErrGrantExists = errors.New("tenancy: grant already exists")
 
 type GrantPage struct {
 	Items      []sqlcdb.ProjectGrant
@@ -55,9 +52,6 @@ func (s *Service) CreateProjectGrant(ctx context.Context, actor uuid.UUID, input
 	err := s.inProject(ctx, actor, workspace, project, true, func(q *tenantTx, current Project) error {
 		if err := manageProject(current, tag); err != nil {
 			return err
-		}
-		if (input.UserID == nil) == (input.TeamID == nil) {
-			return ErrGrantTarget
 		}
 		role := access.ProjectRole(input.Role)
 		if !role.Valid() {
@@ -101,11 +95,7 @@ func (s *Service) RevokeProjectGrant(ctx context.Context, actor, workspace, proj
 }
 
 func validateGrantTarget(ctx context.Context, q *tenantTx, input sqlcdb.InsertProjectGrantParams, role access.ProjectRole) error {
-	if input.TeamID != nil {
-		_, err := getTeam(ctx, q, input.WorkspaceID, *input.TeamID)
-		return err
-	}
-	member, err := q.GetWorkspaceMember(ctx, sqlcdb.GetWorkspaceMemberParams{WorkspaceID: input.WorkspaceID, UserID: *input.UserID})
+	member, err := q.GetWorkspaceMember(ctx, sqlcdb.GetWorkspaceMemberParams{WorkspaceID: input.WorkspaceID, UserID: input.UserID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -116,7 +106,7 @@ func validateGrantTarget(ctx context.Context, q *tenantTx, input sqlcdb.InsertPr
 		return ErrIneligibleMember
 	}
 	// A plugin's grants are its install's (PATCH /plugins/{install}).
-	if managed, err := pluginIdentity(ctx, q, input.WorkspaceID, *input.UserID); err != nil || managed {
+	if managed, err := pluginIdentity(ctx, q, input.WorkspaceID, input.UserID); err != nil || managed {
 		return cmp.Or(err, ErrIneligibleMember)
 	}
 	return nil

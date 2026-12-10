@@ -58,11 +58,9 @@ func bindWorkflow(t *testing.T, owner *client, project, workflow string, version
 func TestWorkflowTransitionRulesAndWarnings(t *testing.T) {
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "contributor@example.test", "member")
-	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	privateTeam := createTeamFixture(t, owner, workspace, "security", "Security")
-	project := createProjectFixture(t, owner, workspace, team, "engineering", "ENG", "Engineering")
-	private := createProjectFixture(t, owner, workspace, privateTeam, "security", "SEC", "Security")
-	putTeamFixture(t, owner, workspace, team, writerID, "member")
+	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")
+	private := createProjectFixture(t, owner, workspace, "security", "SEC", "Security")
+	grantFixture(t, owner, project, writerID, "contributor")
 	goField := createFieldFixture(t, owner, workspace, fieldObject{"name": "Authorized", "kind": "boolean", "active": true})
 	details := createFieldFixture(t, owner, workspace, fieldObject{"name": "Completion notes", "kind": "short-text", "active": true})
 	setProjectType(t, owner, project, "task", true, fieldObject{"fieldId": goField, "required": false}, fieldObject{"fieldId": details, "required": false})
@@ -142,9 +140,8 @@ func TestWorkflowTransitionRulesAndWarnings(t *testing.T) {
 
 func TestWorkflowPublicationAtomicAndStalePreview(t *testing.T) {
 	d, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	one := createProjectFixture(t, owner, workspace, team, "first", "FST", "First")
-	two := createProjectFixture(t, owner, workspace, team, "second", "SND", "Second")
+	one := createProjectFixture(t, owner, workspace, "first", "FST", "First")
+	two := createProjectFixture(t, owner, workspace, "second", "SND", "Second")
 	base := workflowBody("backlog", []fieldObject{workflowStatus("backlog", "backlog")}, []fieldObject{})
 	flow := draftWorkflow(t, owner, workspace, base)
 	issueRequest(t, owner, 404, "GET", otherWorkspace+"/workflows/"+leafID(flow), nil, "", "")

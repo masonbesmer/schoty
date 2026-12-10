@@ -93,15 +93,13 @@ func serviceToken(t *testing.T, owner *client, workspace, bot string, scopes []s
 func TestMCPServer(t *testing.T) {
 	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{})
 	srv := owner.srv
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
-	teamB := createTeamFixture(t, owner, workspaceB, "ops", "Operations")
-	opsB := createProjectFixture(t, owner, workspaceB, teamB, "ops", "OPS", "Operations")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	opsB := createProjectFixture(t, owner, workspaceB, "ops", "OPS", "Operations")
 	foreign, _ := issueRequest(t, owner, 201, "POST", workspaceB+"/issues", fieldObject{"projectId": leafID(opsB), "title": "Other workspace"}, "", "f1")
 
 	bot, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities", fieldObject{"name": "Assistant"}, "", "")
 	botID := bot["id"].(string)
-	grantFixture(t, owner, eng, "userId", botID, "contributor")
+	grantFixture(t, owner, eng, botID, "contributor")
 	rwID, rw := serviceToken(t, owner, workspace, botID, []string{"mcp", "issues:read", "issues:write"})
 	_, ro := serviceToken(t, owner, workspace, botID, []string{"mcp", "issues:read"})
 	_, mcpOnly := serviceToken(t, owner, workspace, botID, []string{"mcp"})
@@ -297,8 +295,7 @@ func TestMCPServer(t *testing.T) {
 // The agent protocol through MCP with an agent profile's token (ADR 0046).
 func TestMCPAgentProtocol(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	botID, _ := agentToken(t, owner, workspace, "Triager", []string{"agent"}, eng)
 	_, token := serviceToken(t, owner, workspace, botID, []string{"mcp", "agent"})
 	profile, _ := issueRequest(t, owner, 201, "POST", workspace+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Triager",
@@ -357,11 +354,10 @@ func TestMCPAgentProtocol(t *testing.T) {
 func TestMCPSessionLimits(t *testing.T) {
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	srv := owner.srv
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	bot, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities", fieldObject{"name": "Assistant"}, "", "")
 	botID := bot["id"].(string)
-	grantFixture(t, owner, eng, "userId", botID, "contributor")
+	grantFixture(t, owner, eng, botID, "contributor")
 	_, capped := serviceToken(t, owner, workspace, botID, []string{"mcp"})
 	_, churn := serviceToken(t, owner, workspace, botID, []string{"mcp"})
 	_, rw := serviceToken(t, owner, workspace, botID, []string{"mcp", "issues:read", "issues:write"})

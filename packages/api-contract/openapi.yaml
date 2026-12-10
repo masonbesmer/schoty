@@ -104,7 +104,7 @@ paths:
       operationId: completeSetup
       tags: [setup]
       security: []
-      description: Creates the first instance administrator, workspace, team, and private project with a one-time token from `schoty admin setup-token`.
+      description: Creates the first instance administrator, workspace, and private project with a one-time token from `schoty admin setup-token`.
       requestBody:
         required: true
         content:
@@ -2401,135 +2401,6 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/WorkspaceInviteRedeemed" }
         default: { $ref: "#/components/responses/Problem" }
-  /workspaces/{workspace}/teams:
-    parameters:
-      - { $ref: "#/components/parameters/WorkspaceID" }
-    get:
-      operationId: listTeams
-      tags: [workspaces]
-      description: Lists teams for non-guest workspace members.
-      parameters:
-        - { $ref: "#/components/parameters/Cursor" }
-        - { $ref: "#/components/parameters/Limit" }
-      responses:
-        "200":
-          description: The authorized result.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/TeamPage" }
-        default: { $ref: "#/components/responses/Problem" }
-    post:
-      operationId: createTeam
-      tags: [workspaces]
-      description: Creates a team as a workspace owner or admin.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/TeamCreate" }
-      responses:
-        "201":
-          description: The authorized result.
-          headers:
-            ETag: { $ref: "#/components/headers/ETag" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Team" }
-        default: { $ref: "#/components/responses/Problem" }
-  /workspaces/{workspace}/teams/{team}:
-    parameters:
-      - { $ref: "#/components/parameters/WorkspaceID" }
-      - { $ref: "#/components/parameters/TeamID" }
-    get:
-      operationId: getTeam
-      tags: [workspaces]
-      description: Returns team details to non-guest workspace members.
-      responses:
-        "200":
-          description: The authorized result.
-          headers:
-            ETag: { $ref: "#/components/headers/ETag" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Team" }
-        default: { $ref: "#/components/responses/Problem" }
-    patch:
-      operationId: updateTeam
-      tags: [workspaces]
-      description: Renames the team using its current ETag. Requires workspace administration or team leadership.
-      parameters:
-        - { $ref: "#/components/parameters/VersionPrecondition" }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/TeamUpdate" }
-      responses:
-        "200":
-          description: The authorized result.
-          headers:
-            ETag: { $ref: "#/components/headers/ETag" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Team" }
-        default: { $ref: "#/components/responses/Problem" }
-  /workspaces/{workspace}/teams/{team}/members:
-    parameters:
-      - { $ref: "#/components/parameters/WorkspaceID" }
-      - { $ref: "#/components/parameters/TeamID" }
-    get:
-      operationId: listTeamMembers
-      tags: [workspaces]
-      description: Returns the roster to workspace admins and members of the team.
-      parameters:
-        - { $ref: "#/components/parameters/Cursor" }
-        - { $ref: "#/components/parameters/Limit" }
-      responses:
-        "200":
-          description: The authorized result.
-          headers:
-            ETag: { $ref: "#/components/headers/ETag" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/TeamMemberPage" }
-        default: { $ref: "#/components/responses/Problem" }
-  /workspaces/{workspace}/teams/{team}/members/{teamUser}:
-    parameters:
-      - { $ref: "#/components/parameters/WorkspaceID" }
-      - { $ref: "#/components/parameters/TeamID" }
-      - { $ref: "#/components/parameters/TeamUserID" }
-    put:
-      operationId: setTeamMember
-      tags: [workspaces]
-      description: Adds or updates an active non-guest workspace member. Requires recent sign-in and the team ETag. Workspace owners and admins manage lead roles.
-      parameters:
-        - { $ref: "#/components/parameters/VersionPrecondition" }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/TeamMemberInput" }
-      responses:
-        "200":
-          description: The authorized result.
-          headers:
-            ETag: { $ref: "#/components/headers/ETag" }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/TeamMember" }
-        default: { $ref: "#/components/responses/Problem" }
-    delete:
-      operationId: removeTeamMember
-      tags: [workspaces]
-      description: Removes the membership using the team ETag and recent sign-in. Workspace owners and admins manage lead roles.
-      parameters:
-        - { $ref: "#/components/parameters/VersionPrecondition" }
-      responses:
-        "204":
-          description: Operation completed.
-          headers:
-            ETag: { $ref: "#/components/headers/ETag" }
-        default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/projects:
     parameters:
       - { $ref: "#/components/parameters/WorkspaceID" }
@@ -2551,7 +2422,7 @@ paths:
     post:
       operationId: createProject
       tags: [workspaces]
-      description: Creates a project as a workspace owner or admin or as lead of the owning team. Default visibility is private.
+      description: Creates a project as a workspace owner or admin. The creator gets a manager grant on it. Default visibility is private.
       requestBody:
         required: true
         content:
@@ -2595,7 +2466,7 @@ paths:
     patch:
       operationId: updateProject
       tags: [workspaces]
-      description: Updates project settings using the project ETag. Workspace owners and admins can change the owning team.
+      description: Updates project settings using the project ETag.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -2673,7 +2544,7 @@ paths:
     post:
       operationId: createProjectGrant
       tags: [workspaces]
-      description: Grants access to exactly one user or team. Requires recent sign-in and the project ETag.
+      description: Grants a workspace member access. Requires recent sign-in and the project ETag.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -5539,16 +5410,6 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
-    TeamID:
-      name: team
-      in: path
-      required: true
-      schema: { type: string, format: uuid }
-    TeamUserID:
-      name: teamUser
-      in: path
-      required: true
-      schema: { type: string, format: uuid }
     ProjectID:
       name: project
       in: path
@@ -6044,59 +5905,12 @@ components:
         name: { type: string, minLength: 1, maxLength: 200 }
         publicBoards: { $ref: "#/components/schemas/PublicBoardsSetting" }
         requireTwoFactor: { type: boolean }
-    TeamRole:
-      type: string
-      enum: [lead, member]
     ProjectVisibility:
       type: string
       enum: [private, workspace]
     ProjectGrantRole:
       type: string
       enum: [manager, contributor, viewer, guest-commenter]
-    Team:
-      type: object
-      required: [id, slug, name, version]
-      properties:
-        id: { type: string, format: uuid }
-        slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
-        name: { type: string, minLength: 1, maxLength: 200 }
-        version: { type: integer, format: int64 }
-    TeamPage:
-      type: object
-      required: [items]
-      properties:
-        items: { type: array, items: { $ref: "#/components/schemas/Team" } }
-        nextCursor: { type: string }
-    TeamCreate:
-      type: object
-      required: [slug, name]
-      properties:
-        slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
-        name: { type: string, minLength: 1, maxLength: 200 }
-    TeamUpdate:
-      type: object
-      required: [name]
-      properties:
-        name: { type: string, minLength: 1, maxLength: 200 }
-    TeamMember:
-      type: object
-      required: [userId, displayName, role, active]
-      properties:
-        userId: { type: string, format: uuid }
-        displayName: { type: string, minLength: 1, maxLength: 200 }
-        role: { $ref: "#/components/schemas/TeamRole" }
-        active: { type: boolean }
-    TeamMemberPage:
-      type: object
-      required: [items]
-      properties:
-        items: { type: array, items: { $ref: "#/components/schemas/TeamMember" } }
-        nextCursor: { type: string }
-    TeamMemberInput:
-      type: object
-      required: [role]
-      properties:
-        role: { $ref: "#/components/schemas/TeamRole" }
     ProjectCapabilities:
       type: object
       required: [administer, mutateIssues, comment]
@@ -6106,10 +5920,9 @@ components:
         comment: { type: boolean }
     Project:
       type: object
-      required: [id, owningTeamId, slug, key, name, visibility, version, capabilities]
+      required: [id, slug, key, name, visibility, version, capabilities]
       properties:
         id: { type: string, format: uuid }
-        owningTeamId: { type: string, format: uuid }
         slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
         key: { type: string, pattern: '^[A-Z][A-Z0-9]{1,9}$' }
         name: { type: string, minLength: 1, maxLength: 200 }
@@ -6125,9 +5938,8 @@ components:
         nextCursor: { type: string }
     ProjectCreate:
       type: object
-      required: [owningTeamId, slug, key, name]
+      required: [slug, key, name]
       properties:
-        owningTeamId: { type: string, format: uuid }
         slug: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' }
         key: { type: string, pattern: '^[A-Z][A-Z0-9]{1,9}$' }
         name: { type: string, minLength: 1, maxLength: 200 }
@@ -6137,14 +5949,12 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
         visibility: { $ref: "#/components/schemas/ProjectVisibility" }
-        owningTeamId: { type: string, format: uuid }
     ProjectGrant:
       type: object
-      required: [id, role]
+      required: [id, userId, role]
       properties:
         id: { type: string, format: uuid }
         userId: { type: string, format: uuid }
-        teamId: { type: string, format: uuid }
         role: { $ref: "#/components/schemas/ProjectGrantRole" }
     ProjectGrantPage:
       type: object
@@ -6154,10 +5964,9 @@ components:
         nextCursor: { type: string }
     ProjectGrantCreate:
       type: object
-      required: [role]
+      required: [userId, role]
       properties:
         userId: { type: string, format: uuid }
-        teamId: { type: string, format: uuid }
         role: { $ref: "#/components/schemas/ProjectGrantRole" }
     Health:
       type: object
@@ -7318,7 +7127,7 @@ components:
         nextCursor: { type: string }
     SavedViewScope:
       type: string
-      enum: [personal, team, project, workspace]
+      enum: [personal, project, workspace]
     SavedViewInput:
       type: object
       required: [name, scope, query]
@@ -7328,7 +7137,7 @@ components:
         scopeId:
           type: string
           format: uuid
-          description: Required for team and project scope.
+          description: Required for project scope.
         query: { $ref: "#/components/schemas/IssueQuery" }
         display: { $ref: "#/components/schemas/ViewDisplay" }
     ViewDisplay:

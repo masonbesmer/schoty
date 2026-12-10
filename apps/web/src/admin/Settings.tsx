@@ -5,7 +5,7 @@ import { AIProviders, Budgets } from "./AI.tsx";
 import { AuditLog } from "./Audit.tsx";
 import { Plugins } from "./Plugins.tsx";
 import { WorkspaceSettings } from "./Publications.tsx";
-import { Members, Teams } from "./Access.tsx";
+import { Members } from "./Access.tsx";
 import { Backups } from "./Backups.tsx";
 import { DeleteWorkspace } from "../Workspaces.tsx";
 import { useWorkspace } from "./Publications.tsx";
@@ -20,7 +20,6 @@ import { TwoFactorPolicy } from "../TwoFactor.tsx";
 
 const sections = [
   { id: "projects", label: "Projects", admin: false },
-  { id: "teams", label: "Teams", admin: false },
   { id: "notifications", label: "Notifications", admin: false },
   { id: "workspace", label: "Workspace", admin: true },
   { id: "members", label: "Members", admin: true },
@@ -51,7 +50,6 @@ export function Settings({ section }: { section: string }) {
     case "ai-providers": content = <AIProviders />; break;
     case "budgets": content = <Budgets />; break;
     case "agent-profiles": content = <AgentProfiles />; break;
-    case "teams": content = <Teams />; break;
     case "notifications": content = <><ProjectLevels /><Preferences open /></>; break;
     case "fields": content = <TypesAndFields />; break;
     case "workflows": content = <Workflows />; break;

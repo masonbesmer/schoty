@@ -121,11 +121,8 @@ func (s *Service) changeWorkspaceMember(ctx context.Context, actor, workspace, u
 
 		// Invalidate the resource tags before membership cascades or guest cleanup remove rows.
 		if next == nil || *next == access.Guest {
-			if err := q.BumpTeamsForRemovedWorkspaceMember(ctx, sqlcdb.BumpTeamsForRemovedWorkspaceMemberParams{WorkspaceID: workspace, UserID: user}); err != nil {
-				return err
-			}
 			if err := q.BumpProjectsForRemovedWorkspaceGrants(ctx, sqlcdb.BumpProjectsForRemovedWorkspaceGrantsParams{
-				WorkspaceID: workspace, UserID: &user, ElevatedOnly: next != nil,
+				WorkspaceID: workspace, UserID: user, ElevatedOnly: next != nil,
 			}); err != nil {
 				return err
 			}
@@ -151,10 +148,7 @@ func (s *Service) changeWorkspaceMember(ctx context.Context, actor, workspace, u
 
 func setMemberRole(ctx context.Context, q *tenantTx, workspace, user uuid.UUID, role access.WorkspaceRole) error {
 	if role == access.Guest {
-		if err := q.DeleteWorkspaceMemberTeamMemberships(ctx, sqlcdb.DeleteWorkspaceMemberTeamMembershipsParams{WorkspaceID: workspace, UserID: user}); err != nil {
-			return err
-		}
-		if err := q.DeleteWorkspaceMemberElevatedProjectGrants(ctx, sqlcdb.DeleteWorkspaceMemberElevatedProjectGrantsParams{WorkspaceID: workspace, UserID: &user}); err != nil {
+		if err := q.DeleteWorkspaceMemberElevatedProjectGrants(ctx, sqlcdb.DeleteWorkspaceMemberElevatedProjectGrantsParams{WorkspaceID: workspace, UserID: user}); err != nil {
 			return err
 		}
 	}

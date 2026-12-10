@@ -12,8 +12,8 @@ import (
 )
 
 const createView = `-- name: CreateView :one
-INSERT INTO saved_views (workspace_id,name,owner_id,scope,team_id,project_id,query,display)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING workspace_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
+INSERT INTO saved_views (workspace_id,name,owner_id,scope,project_id,query,display)
+VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display
 `
 
 type CreateViewParams struct {
@@ -21,7 +21,6 @@ type CreateViewParams struct {
 	Name        string
 	OwnerID     *uuid.UUID
 	Scope       string
-	TeamID      *uuid.UUID
 	ProjectID   *uuid.UUID
 	Query       []byte
 	Display     []byte
@@ -33,7 +32,6 @@ func (q *Queries) CreateView(ctx context.Context, arg CreateViewParams) (SavedVi
 		arg.Name,
 		arg.OwnerID,
 		arg.Scope,
-		arg.TeamID,
 		arg.ProjectID,
 		arg.Query,
 		arg.Display,
@@ -46,7 +44,6 @@ func (q *Queries) CreateView(ctx context.Context, arg CreateViewParams) (SavedVi
 		&i.Version,
 		&i.OwnerID,
 		&i.Scope,
-		&i.TeamID,
 		&i.ProjectID,
 		&i.Query,
 		&i.DeletedAt,
@@ -57,7 +54,7 @@ func (q *Queries) CreateView(ctx context.Context, arg CreateViewParams) (SavedVi
 }
 
 const deleteView = `-- name: DeleteView :one
-UPDATE saved_views SET deleted_at=statement_timestamp(),version=version+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
+UPDATE saved_views SET deleted_at=statement_timestamp(),version=version+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display
 `
 
 type DeleteViewParams struct {
@@ -75,7 +72,6 @@ func (q *Queries) DeleteView(ctx context.Context, arg DeleteViewParams) (SavedVi
 		&i.Version,
 		&i.OwnerID,
 		&i.Scope,
-		&i.TeamID,
 		&i.ProjectID,
 		&i.Query,
 		&i.DeletedAt,
@@ -182,7 +178,7 @@ func (q *Queries) GetIssueQueryRows(ctx context.Context, arg GetIssueQueryRowsPa
 }
 
 const getView = `-- name: GetView :one
-SELECT workspace_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display FROM saved_views WHERE workspace_id=$1 AND id=$2
+SELECT workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display FROM saved_views WHERE workspace_id=$1 AND id=$2
 `
 
 type GetViewParams struct {
@@ -200,7 +196,6 @@ func (q *Queries) GetView(ctx context.Context, arg GetViewParams) (SavedView, er
 		&i.Version,
 		&i.OwnerID,
 		&i.Scope,
-		&i.TeamID,
 		&i.ProjectID,
 		&i.Query,
 		&i.DeletedAt,
@@ -267,7 +262,7 @@ func (q *Queries) SaveViewReceipt(ctx context.Context, arg SaveViewReceiptParams
 }
 
 const scanViews = `-- name: ScanViews :many
-SELECT workspace_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display FROM saved_views WHERE workspace_id=$1 AND id>$2 AND deleted_at IS NULL AND owner_id IS NOT NULL
+SELECT workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display FROM saved_views WHERE workspace_id=$1 AND id>$2 AND deleted_at IS NULL AND owner_id IS NOT NULL
 ORDER BY id LIMIT 100
 `
 
@@ -292,7 +287,6 @@ func (q *Queries) ScanViews(ctx context.Context, arg ScanViewsParams) ([]SavedVi
 			&i.Version,
 			&i.OwnerID,
 			&i.Scope,
-			&i.TeamID,
 			&i.ProjectID,
 			&i.Query,
 			&i.DeletedAt,
@@ -355,12 +349,8 @@ WITH request AS (
         THEN EXISTS (SELECT FROM project_grants g WHERE g.workspace_id=r.workspace AND g.project_id=allowed.id
           AND g.user_id=member.user_id AND g.role IN ('viewer','contributor'))
         ELSE (member.role IN ('owner','admin') OR allowed.visibility='workspace'
-        OR EXISTS (SELECT FROM team_memberships tm WHERE tm.workspace_id=r.workspace AND tm.team_id=allowed.owning_team_id AND tm.user_id=member.user_id)
-        OR EXISTS (SELECT FROM project_grants g WHERE g.workspace_id=r.workspace AND g.project_id=allowed.id
-          AND (g.user_id=member.user_id OR EXISTS (
-            SELECT FROM team_memberships tm WHERE tm.workspace_id=r.workspace AND tm.team_id=g.team_id AND tm.user_id=member.user_id
-          ))
-        ))
+        OR EXISTS (SELECT FROM project_grants g WHERE g.workspace_id=r.workspace AND g.project_id=allowed.id AND g.user_id=member.user_id)
+        )
       END
     )
 ), page AS (
@@ -443,8 +433,8 @@ func (q *Queries) SearchWorkspace(ctx context.Context, arg SearchWorkspaceParams
 }
 
 const updateView = `-- name: UpdateView :one
-UPDATE saved_views SET name=$3,scope=$4,team_id=$5,project_id=$6,query=$7,display=$8,version=version+1
-WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
+UPDATE saved_views SET name=$3,scope=$4,project_id=$5,query=$6,display=$7,version=version+1
+WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display
 `
 
 type UpdateViewParams struct {
@@ -452,7 +442,6 @@ type UpdateViewParams struct {
 	ID          uuid.UUID
 	Name        string
 	Scope       string
-	TeamID      *uuid.UUID
 	ProjectID   *uuid.UUID
 	Query       []byte
 	Display     []byte
@@ -464,7 +453,6 @@ func (q *Queries) UpdateView(ctx context.Context, arg UpdateViewParams) (SavedVi
 		arg.ID,
 		arg.Name,
 		arg.Scope,
-		arg.TeamID,
 		arg.ProjectID,
 		arg.Query,
 		arg.Display,
@@ -477,7 +465,6 @@ func (q *Queries) UpdateView(ctx context.Context, arg UpdateViewParams) (SavedVi
 		&i.Version,
 		&i.OwnerID,
 		&i.Scope,
-		&i.TeamID,
 		&i.ProjectID,
 		&i.Query,
 		&i.DeletedAt,
@@ -488,7 +475,7 @@ func (q *Queries) UpdateView(ctx context.Context, arg UpdateViewParams) (SavedVi
 }
 
 const updateViewDisplay = `-- name: UpdateViewDisplay :one
-UPDATE saved_views SET display=$3,version=version+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
+UPDATE saved_views SET display=$3,version=version+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display
 `
 
 type UpdateViewDisplayParams struct {
@@ -507,7 +494,6 @@ func (q *Queries) UpdateViewDisplay(ctx context.Context, arg UpdateViewDisplayPa
 		&i.Version,
 		&i.OwnerID,
 		&i.Scope,
-		&i.TeamID,
 		&i.ProjectID,
 		&i.Query,
 		&i.DeletedAt,

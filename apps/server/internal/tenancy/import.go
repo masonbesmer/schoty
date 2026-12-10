@@ -197,7 +197,7 @@ func (a archive) lines(fn func(exportLine) error) error {
 
 // importMembership lists the tables whose user_id rows give a member access or work: they
 // are not imported for service identity placeholders.
-var importMembership = map[string]bool{"workspace_memberships": true, "team_memberships": true, "project_grants": true,
+var importMembership = map[string]bool{"workspace_memberships": true, "project_grants": true,
 	"issue_assignees": true, "issue_field_user_values": true}
 
 func importable(table string) bool {

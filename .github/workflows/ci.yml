@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version: "1.27.4", cache-dependency-path: apps/server/go.sum }
+        with: { go-version: "1.27.5", cache-dependency-path: apps/server/go.sum }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: "26.13.1", cache: pnpm }
@@ -46,7 +46,7 @@ jobs:
           sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           xcodebuild -version
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version: "1.27.4", cache: false }
+        with: { go-version: "1.27.5", cache: false }
       - run: go install github.com/go-task/task/v3/cmd/task@v3.55.0 # go-task, ADR 0076
       - run: task generate-swift && git diff --exit-code -- packages/sdk-swift/Sources
       - run: cd packages/sdk-swift && swift test

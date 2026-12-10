@@ -4,7 +4,7 @@ import { api, check, data, message, pages, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
-import { useMembers, useTeams } from "./Access.tsx";
+import { useMembers } from "./Access.tsx";
 import { grantRoles, roleLabel, slugify, useAdminAction } from "./common.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
 import { Recurrences } from "./Recurrences.tsx";
@@ -37,7 +37,6 @@ function useEverythingRefresh() {
 
 function ProjectSettings({ project }: { project: Project }) {
   const { workspace, role, instanceAdmin } = useScope();
-  const teams = useTeams();
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
   const tag = versionTag(project.version);
@@ -48,11 +47,9 @@ function ProjectSettings({ project }: { project: Project }) {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       action.run(async () => {
-        const owner = val(fields, "team");
         data(await api.PATCH("/workspaces/{workspace}/projects/{project}", {
           params: { path: { workspace, project: project.id }, header: { "If-Match": tag } },
-          body: { name: val(fields, "name").trim(), visibility: val(fields, "visibility") as Project["visibility"],
-            ...(isWorkspaceAdmin(role) && owner !== project.owningTeamId && { owningTeamId: owner }) },
+          body: { name: val(fields, "name").trim(), visibility: val(fields, "visibility") as Project["visibility"] },
         }));
         await refresh();
       });
@@ -60,12 +57,7 @@ function ProjectSettings({ project }: { project: Project }) {
       <fieldset disabled={action.busy || Boolean(project.archivedAt)}>
         <div className="row">
           <label className="field"><span>Project name</span><input name="name" defaultValue={project.name} required maxLength={200} /></label>
-          <label className="field"><span>Visibility</span><select name="visibility" defaultValue={project.visibility}>
-            <option value="private">Private to granted people and teams</option><option value="workspace">Everyone in the workspace</option>
-          </select></label>
-          <label className="field"><span>Owning team</span><select name="team" defaultValue={project.owningTeamId} disabled={!isWorkspaceAdmin(role)}>
-            {(teams.data ?? []).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
-          </select></label>
+          <VisibilityField defaultValue={project.visibility} />
         </div>
         <button type="submit">Save project</button>
       </fieldset>
@@ -100,10 +92,15 @@ function ProjectSettings({ project }: { project: Project }) {
   </section>;
 }
 
+function VisibilityField({ defaultValue }: { defaultValue: Project["visibility"] }) {
+  return <label className="field"><span>Visibility</span><select name="visibility" defaultValue={defaultValue}>
+    <option value="private">Private to people with access</option><option value="workspace">Everyone in the workspace</option>
+  </select></label>;
+}
+
 function Grants({ project }: { project: Project }) {
   const { workspace, role } = useScope();
   const key = useKey();
-  const teams = useTeams();
   const members = useMembers(isWorkspaceAdmin(role));
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
@@ -114,9 +111,8 @@ function Grants({ project }: { project: Project }) {
     }))),
   });
   const tag = versionTag(project.version);
-  const name = (grant: components["schemas"]["ProjectGrant"]) => grant.teamId
-    ? `Team: ${teams.data?.find((team) => team.id === grant.teamId)?.name ?? "Unknown team"}`
-    : members.data?.find((member) => member.userId === grant.userId)?.displayName ?? "Person";
+  const name = (grant: components["schemas"]["ProjectGrant"]) =>
+    members.data?.find((member) => member.userId === grant.userId)?.displayName ?? "Person";
   return <section className="panel" aria-labelledby="grants-title">
     {action.dialog}
     <h3 id="grants-title">Access grants</h3>
@@ -132,23 +128,21 @@ function Grants({ project }: { project: Project }) {
         });
       }}>Revoke</button>
     </li>)}</ul>
-    {grants.data?.length === 0 && <p className="muted">Only the owning team has access.</p>}
+    {grants.data?.length === 0 && <p className="muted">Only workspace owners and admins have access{project.visibility === "workspace" && ", and everyone in the workspace can view it"}.</p>}
     <form className="inline-form" onSubmit={(event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
-      const [kind, id = ""] = val(fields, "target").split(":");
       action.run(async () => {
         data(await api.POST("/workspaces/{workspace}/projects/{project}/grants", {
           params: { path: { workspace, project: project.id }, header: { "If-Match": tag } },
-          body: { ...(kind === "team" ? { teamId: id } : { userId: id }), role: val(fields, "role") as (typeof grantRoles)[number] },
+          body: { userId: val(fields, "target"), role: val(fields, "role") as (typeof grantRoles)[number] },
         }));
         await refresh();
       });
     }}>
       <label className="field"><span>Grant access to</span><select name="target" required>
-        <optgroup label="Teams">{(teams.data ?? []).map((team) => <option key={team.id} value={`team:${team.id}`}>{team.name}</option>)}</optgroup>
-        {members.data && <optgroup label="People">{members.data.filter((member) => member.active).map((member) =>
-          <option key={member.userId} value={`user:${member.userId}`}>{member.displayName}</option>)}</optgroup>}
+        {(members.data ?? []).filter((member) => member.active).map((member) =>
+          <option key={member.userId} value={member.userId}>{member.displayName}</option>)}
       </select></label>
       <label className="field"><span>Project role</span><select name="role" defaultValue="contributor">
         {grantRoles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
@@ -248,7 +242,6 @@ export function Projects() {
   const { workspace, role, instanceAdmin } = useScope();
   const route = useRoute();
   const projects = useAdminProjects();
-  const teams = useTeams();
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
   const manageable = (projects.data ?? []).filter((project) => project.capabilities.administer);
@@ -270,7 +263,7 @@ export function Projects() {
           const name = val(fields, "name").trim();
           const project = data(await api.POST("/workspaces/{workspace}/projects", {
             params: { path: { workspace } },
-            body: { name, slug: slugify(name), key: val(fields, "key").toUpperCase(), owningTeamId: val(fields, "team") },
+            body: { name, slug: slugify(name), key: val(fields, "key").toUpperCase(), visibility: val(fields, "visibility") as Project["visibility"] },
           }));
           await refresh();
           navigate({ workspace, settings: "projects", item: project.id });
@@ -278,9 +271,7 @@ export function Projects() {
       }}>
         <label className="field"><span>New project name</span><input name="name" required maxLength={200} /></label>
         <label className="field"><span>Key</span><input name="key" required pattern="[A-Za-z][A-Za-z0-9]{1,9}" title="2 to 10 letters or digits, starting with a letter" /></label>
-        <label className="field"><span>Owning team</span><select name="team" required>
-          {(teams.data ?? []).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
-        </select></label>
+        <VisibilityField defaultValue="private" />
         <button type="submit" disabled={action.busy}>Create project</button>
       </form>}
       <Alert>{action.error}</Alert>

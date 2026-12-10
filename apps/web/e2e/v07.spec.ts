@@ -102,9 +102,8 @@ test.beforeAll(async ({ browser }) => {
   await expect(owner.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
   const workspaces = await api<{ items: { id: string; slug: string }[] }>(owner, "GET", "/workspaces");
   workspace = workspaces.items.find((item) => item.slug === "workspace")?.id ?? workspaces.items[0]?.id ?? "";
-  const team = (await api<{ items: { id: string }[] }>(owner, "GET", `/workspaces/${workspace}/teams`)).items[0]?.id;
   projectKey = `V${run.toUpperCase()}`;
-  project = (await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/projects`, { owningTeamId: team, slug: `v07-${run}`, key: projectKey, name: `Release ${run}` }, {}, 201)).id;
+  project = (await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/projects`, { slug: `v07-${run}`, key: projectKey, name: `Release ${run}` }, {}, 201)).id;
   people.avery = await invite(browser, workspace, `Avery ${run}`);
   people.blake = await invite(browser, workspace, `Blake ${run}`);
   people.casey = await invite(browser, workspace, `Casey ${run}`, "admin");

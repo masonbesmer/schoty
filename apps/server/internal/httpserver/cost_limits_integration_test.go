@@ -12,10 +12,9 @@ import (
 // Cost caps on schedule, dashboard data and reschedule previews (V5-6 review, V56-3).
 func TestCostLimits(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
-	putTeamFixture(t, owner, workspace, team, memberID, "member")
+	grantFixture(t, owner, eng, memberID, "contributor")
 	today := time.Now().UTC().Format(time.DateOnly)
 	seed, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Seed", "startDate": today, "dueDate": today}, "", "seed")
 	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO issues (workspace_id, project_id, number, title, type_key, status, priority, description, start_date, due_date)

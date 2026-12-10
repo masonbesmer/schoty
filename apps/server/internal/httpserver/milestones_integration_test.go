@@ -11,14 +11,13 @@ import (
 // Milestones and releases (V3-4, B04).
 func TestMilestones(t *testing.T) {
 	d, owner, workspace, workspaceB, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
-	ops := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Operations")
-	hidden := createProjectFixture(t, owner, workspace, team, "sec", "SEC", "Security")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
+	hidden := createProjectFixture(t, owner, workspace, "sec", "SEC", "Security")
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
-	grantFixture(t, owner, eng, "userId", memberID, "contributor")
+	grantFixture(t, owner, eng, memberID, "contributor")
 	viewer, viewerID := registerWorkspaceMember(t, owner, workspace, "viewer@example.com", "member")
-	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
+	grantFixture(t, owner, eng, viewerID, "viewer")
 	_ = d
 
 	list := eng + "/milestones"

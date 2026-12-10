@@ -112,10 +112,9 @@ func TestWorkspaceTwoFactorPolicy(t *testing.T) {
 	// The member also belongs to workspace b.
 	token, _ := issueWorkspaceInvite(t, owner, b, "member@example.test", "member")
 	workspaceRequest(t, member, 201, "POST", b+"/invites/redeem", map[string]string{"token": token}, sameOrigin)
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, a, team, memberID, "member")
-	grantFixture(t, owner, eng, "userId", guestID, "viewer")
+	eng := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, eng, memberID, "contributor")
+	grantFixture(t, owner, eng, guestID, "viewer")
 	_, issuePath := createGraphIssue(t, owner, a, eng, "Policy", nil)
 	issues := a + "/issues"
 
@@ -366,9 +365,8 @@ func TestTwoFactorPolicyWithholdsNotifications(t *testing.T) {
 	jobs := tenancy.New(d.App)
 	jobs.EnableEmail(sender, base)
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, a, team, memberID, "member")
+	eng := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, eng, memberID, "contributor")
 	_, path := createGraphIssue(t, owner, a, eng, "Watched", nil)
 	issueRequest(t, member, 200, "PUT", path+"/watch", nil, "", "")
 	issueRequest(t, member, 200, "PUT", a+"/notification-preferences", fieldObject{"items": []any{fieldObject{"kind": "commented", "inApp": true, "email": true, "push": true}}}, "", "")
@@ -423,12 +421,11 @@ func TestTwoFactorPolicyWithholdsNotifications(t *testing.T) {
 // V77-F3: an approval by a person the two-factor policy refuses does not count.
 func TestTwoFactorPolicyRefusedApprovals(t *testing.T) {
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	alice, aliceID := registerWorkspaceMember(t, owner, workspace, "alice@example.test", "member")
 	bob, bobID := registerWorkspaceMember(t, owner, workspace, "bob@example.test", "member")
-	putTeamFixture(t, owner, workspace, team, aliceID, "member")
-	putTeamFixture(t, owner, workspace, team, bobID, "member")
+	grantFixture(t, owner, eng, aliceID, "contributor")
+	grantFixture(t, owner, eng, bobID, "contributor")
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("active", "active")}
 	flow := draftWorkflow(t, owner, workspace, workflowBody("backlog", statuses, []fieldObject{
 		{"id": approveStart, "name": "Start", "from": "backlog", "to": "active", "condition": fieldObject{"kind": "approvals", "count": 1}}}))
@@ -454,10 +451,9 @@ func TestTwoFactorPolicyStopsOwnersRules(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
 	svc := tenancy.New(d.App)
 	svc.EnableGit(*cfg)
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	manager, managerID := registerWorkspaceMember(t, owner, workspace, "manager@example.test", "member")
-	grantFixture(t, owner, eng, "userId", managerID, "manager")
+	grantFixture(t, owner, eng, managerID, "manager")
 	issue, _ := createGraphIssue(t, owner, workspace, eng, "Hooked", nil)
 
 	rules := eng + "/automations"

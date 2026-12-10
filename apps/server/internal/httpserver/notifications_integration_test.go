@@ -37,10 +37,9 @@ func TestNotifications(t *testing.T) {
 	second, secondID := registerWorkspaceMember(t, owner, a, "second@example.test", "member")
 	bystander, _ := registerWorkspaceMember(t, owner, a, "bystander@example.test", "member")
 	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, a, team, memberID, "member")
-	putTeamFixture(t, owner, a, team, secondID, "member")
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, project, memberID, "contributor")
+	secondGrant := grantFixture(t, owner, project, secondID, "contributor")
 	memberStream := openStream(t, member, a)
 	bystanderStream := openStream(t, bystander, a)
 
@@ -124,13 +123,13 @@ func TestNotifications(t *testing.T) {
 	}
 
 	// Losing access hides existing notifications and their count, and stops new ones.
-	workspaceRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+secondID, nil, workspacePrecondition(workspaceVersion(t, owner, a+"/teams/"+team)))
+	revokeGrantFixture(t, owner, project, secondGrant)
 	if got, unread := inbox(t, second, a, ""); len(got) != 0 || unread != 0 {
 		t.Fatalf("revoked user still sees %v (%v unread)", kinds(got), unread)
 	}
 	current, _ = issueRequest(t, owner, 200, "GET", id, nil, "", "")
 	issueRequest(t, member, 201, "POST", id+"/comments", fieldObject{"body": document(paragraph(richText("After")))}, fmt.Sprintf(`"%v"`, current["version"]), "c4")
-	putTeamFixture(t, owner, a, team, secondID, "member")
+	grantFixture(t, owner, project, secondID, "contributor")
 	if got, _ := inbox(t, second, a, ""); len(got) != 3 {
 		t.Fatalf("no notification may be written while access is revoked: %v", kinds(got))
 	}

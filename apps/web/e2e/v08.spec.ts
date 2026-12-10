@@ -38,9 +38,8 @@ let core = "";
 let ops = "";
 
 async function project(name: string, key: string) {
-  const team = (await api<{ items: { id: string }[] }>(owner, "GET", `/workspaces/${workspace}/teams`)).items[0]?.id;
   return (await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/projects`,
-    { owningTeamId: team, slug: `${key.toLowerCase()}-${run}`, key, name, visibility: "private" }, {}, 201)).id;
+    { slug: `${key.toLowerCase()}-${run}`, key, name, visibility: "private" }, {}, 201)).id;
 }
 const createIssue = (projectId: string, title: string, content: object[] = []) => api<Issue>(owner, "POST", `/workspaces/${workspace}/issues`,
   { projectId, title, ...(content.length > 0 && { description: { type: "doc", schemaVersion: 1, content } }) }, { "Idempotency-Key": crypto.randomUUID() }, 201);

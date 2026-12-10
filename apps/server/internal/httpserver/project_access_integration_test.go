@@ -11,35 +11,29 @@ import (
 	"testing"
 )
 
-func createTeamFixture(t *testing.T, actor *client, workspace, slug, name string) string {
-	t.Helper()
-	body, _ := workspaceRequest(t, actor, 201, "POST", workspace+"/teams", map[string]string{"slug": slug, "name": name}, sameOrigin)
-	return body["id"].(string)
-}
-
-func createProjectFixture(t *testing.T, actor *client, workspace, team, slug, key, name string) string {
+func createProjectFixture(t *testing.T, actor *client, workspace, slug, key, name string) string {
 	t.Helper()
 	body, _ := workspaceRequest(t, actor, 201, "POST", workspace+"/projects", map[string]string{
-		"owningTeamId": team, "slug": slug, "key": key, "name": name,
+		"slug": slug, "key": key, "name": name,
 	}, sameOrigin)
-	if body["visibility"] != "private" || body["owningTeamId"] != team || body["key"] != key {
-		t.Fatal("project create must return the effective private project")
+	if body["visibility"] != "private" || body["key"] != key || body["capabilities"].(map[string]any)["administer"] != true {
+		t.Fatal("project create must return the effective private project its creator manages")
 	}
 	return workspace + "/projects/" + body["id"].(string)
 }
 
-func putTeamFixture(t *testing.T, actor *client, workspace, team, member, role string) {
-	t.Helper()
-	path := workspace + "/teams/" + team
-	workspaceRequest(t, actor, 200, "PUT", path+"/members/"+member, map[string]string{"role": role}, workspacePrecondition(workspaceVersion(t, actor, path)))
-}
-
-func grantFixture(t *testing.T, actor *client, project, targetType, targetID, role string) string {
+// grantFixture gives a workspace member a direct project role and returns the grant's ID.
+func grantFixture(t *testing.T, actor *client, project, user, role string) string {
 	t.Helper()
 	body, _ := workspaceRequest(t, actor, 201, "POST", project+"/grants", map[string]string{
-		targetType: targetID, "role": role,
+		"userId": user, "role": role,
 	}, workspacePrecondition(workspaceVersion(t, actor, project)))
 	return body["id"].(string)
+}
+
+func revokeGrantFixture(t *testing.T, actor *client, project, grant string) {
+	t.Helper()
+	workspaceRequest(t, actor, 204, "DELETE", project+"/grants/"+grant, nil, workspacePrecondition(workspaceVersion(t, actor, project)))
 }
 
 func projectIDs(t *testing.T, actor *client, workspace string) []string {
@@ -72,9 +66,7 @@ func leafID(path string) string {
 func TestTwoWorkspacePermissionMatrix(t *testing.T) {
 	db, owner, a, b, _ := bootMembershipServer(t)
 	admin, _ := registerWorkspaceMember(t, owner, a, "workspace-admin@example.com", "admin")
-	lead, leadID := registerWorkspaceMember(t, owner, a, "eng-lead@example.com", "member")
-	engineer, engineerID := registerWorkspaceMember(t, owner, a, "engineer@example.com", "member")
-	product, productID := registerWorkspaceMember(t, owner, a, "product@example.com", "member")
+	creator, creatorID := registerWorkspaceMember(t, owner, a, "creator@example.com", "admin")
 	manager, managerID := registerWorkspaceMember(t, owner, a, "manager@example.com", "member")
 	contributor, contributorID := registerWorkspaceMember(t, owner, a, "contributor@example.com", "member")
 	viewer, viewerID := registerWorkspaceMember(t, owner, a, "viewer@example.com", "member")
@@ -90,39 +82,32 @@ func TestTwoWorkspacePermissionMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	engTeam := createTeamFixture(t, admin, a, "engineering", "Engineering")
-	productTeam := createTeamFixture(t, owner, a, "product", "Product")
-	otherTeam := createTeamFixture(t, owner, b, "engineering", "Independent")
-	teams := []string{a + "/teams/" + engTeam, a + "/teams/" + productTeam, b + "/teams/" + otherTeam}
-	putTeamFixture(t, owner, a, engTeam, leadID, "lead")
-	putTeamFixture(t, lead, a, engTeam, engineerID, "member")
-	putTeamFixture(t, owner, a, productTeam, productID, "member")
-	putTeamFixture(t, owner, b, otherTeam, outsiderID, "member")
-	eng := createProjectFixture(t, lead, a, engTeam, "engineering", "ENG", "Engineering")
-	prod := createProjectFixture(t, admin, a, productTeam, "product", "PROD", "Product")
-	independent := createProjectFixture(t, owner, b, otherTeam, "engineering", "ENG", "Independent")
-	shared := createProjectFixture(t, owner, a, productTeam, "shared", "SHARED", "Shared")
+	// Only workspace owners and admins create projects (ADR 0083); the creator gets a
+	// manager grant that outlasts a later demotion.
+	workspaceRequest(t, manager, 403, "POST", a+"/projects", map[string]string{"slug": "denied", "key": "DENIED", "name": "Denied"}, sameOrigin)
+	workspaceRequest(t, guest, 403, "POST", a+"/projects", map[string]string{"slug": "denied", "key": "DENIED", "name": "Denied"}, sameOrigin)
+	eng := createProjectFixture(t, creator, a, "engineering", "ENG", "Engineering")
+	prod := createProjectFixture(t, admin, a, "product", "PROD", "Product")
+	independent := createProjectFixture(t, owner, b, "engineering", "ENG", "Independent")
+	shared := createProjectFixture(t, owner, a, "shared", "SHARED", "Shared")
 	workspaceRequest(t, owner, 200, "PATCH", shared, map[string]string{"visibility": "workspace"}, workspacePrecondition(workspaceVersion(t, owner, shared)))
+	workspaceRequest(t, owner, 200, "PATCH", a+"/members/"+creatorID, map[string]string{"role": "member"}, workspacePrecondition(workspaceVersion(t, owner, a)))
 	objects := []string{eng, prod, shared, independent}
 	names := []string{"Engineering", "Product", "Shared", "Independent"}
 
-	crossTeamGrant := grantFixture(t, owner, eng, "teamId", productTeam, "contributor")
-	grantFixture(t, lead, eng, "userId", engineerID, "viewer") // overrides the owning team's default contributor
-	grantFixture(t, owner, eng, "userId", managerID, "manager")
-	grantFixture(t, owner, prod, "userId", contributorID, "contributor")
-	grantFixture(t, manager, eng, "userId", viewerID, "viewer")
-	grantFixture(t, owner, eng, "userId", guestID, "viewer")
-	grantFixture(t, owner, prod, "userId", guestID, "guest-commenter")
-	grantFixture(t, owner, eng, "userId", revokedID, "contributor")
-	grantFixture(t, owner, eng, "userId", disabledID, "manager")
+	grantFixture(t, creator, eng, managerID, "manager")
+	grantFixture(t, owner, prod, contributorID, "contributor")
+	grantFixture(t, manager, eng, viewerID, "viewer")
+	grantFixture(t, owner, shared, viewerID, "viewer") // no more than workspace visibility gives
+	grantFixture(t, owner, eng, guestID, "viewer")
+	grantFixture(t, owner, prod, guestID, "guest-commenter")
+	grantFixture(t, owner, eng, revokedID, "contributor")
+	grantFixture(t, owner, eng, disabledID, "manager")
 
-	putTeamFixture(t, owner, a, engTeam, revokedID, "member")
 	workspaceRequest(t, revoked, 200, "GET", eng, nil, nil)
 	staleProject := workspaceVersion(t, owner, eng)
-	staleTeam := workspaceVersion(t, owner, teams[0])
 	workspaceRequest(t, owner, 204, "DELETE", a+"/members/"+revokedID, nil, workspacePrecondition(workspaceVersion(t, owner, a)))
 	workspaceRequest(t, owner, 412, "PATCH", eng, map[string]string{"name": "stale"}, workspacePrecondition(staleProject))
-	workspaceRequest(t, owner, 412, "PATCH", teams[0], map[string]string{"name": "stale"}, workspacePrecondition(staleTeam))
 	workspaceRequest(t, revoked, 200, "GET", "/api/v2/me", nil, nil)
 	if _, err := db.Owner.Exec(ctx, "UPDATE users SET status='disabled' WHERE id=$1", disabledID); err != nil {
 		t.Fatal(err)
@@ -154,24 +139,20 @@ func TestTwoWorkspacePermissionMatrix(t *testing.T) {
 		aList, bList int
 		starter      bool
 		rights       [4]string
-		teamStatus   [3]int
-		rosterStatus [3]int
 	}{
-		{"owner", owner, 200, 200, true, [4]string{manage, manage, manage, manage}, [3]int{200, 200, 200}, [3]int{200, 200, 200}},
-		{"workspace admin", admin, 200, 404, true, [4]string{manage, manage, manage, hidden}, [3]int{200, 200, 404}, [3]int{200, 200, 404}},
-		{"owning team lead", lead, 200, 404, false, [4]string{manage, hidden, view, hidden}, [3]int{200, 200, 404}, [3]int{200, 403, 404}},
-		{"explicit viewer overrides owning member", engineer, 200, 404, false, [4]string{view, hidden, view, hidden}, [3]int{200, 200, 404}, [3]int{200, 403, 404}},
-		{"team grantee and owning member", product, 200, 404, false, [4]string{contribute, contribute, contribute, hidden}, [3]int{200, 200, 404}, [3]int{403, 200, 404}},
-		{"direct manager", manager, 200, 404, false, [4]string{manage, hidden, view, hidden}, [3]int{200, 200, 404}, [3]int{403, 403, 404}},
-		{"direct contributor", contributor, 200, 404, false, [4]string{hidden, contribute, view, hidden}, [3]int{200, 200, 404}, [3]int{403, 403, 404}},
-		{"direct viewer", viewer, 200, 404, false, [4]string{view, hidden, view, hidden}, [3]int{200, 200, 404}, [3]int{403, 403, 404}},
-		{"guest viewer and commenter", guest, 200, 404, false, [4]string{view, comment, hidden, hidden}, [3]int{404, 404, 404}, [3]int{404, 404, 404}},
-		{"ungranted workspace member", ungranted, 200, 404, false, [4]string{hidden, hidden, view, hidden}, [3]int{200, 200, 404}, [3]int{403, 403, 404}},
-		{"independent workspace member", outsider, 404, 200, false, [4]string{hidden, hidden, hidden, contribute}, [3]int{404, 404, 200}, [3]int{404, 404, 200}},
-		{"instance admin without membership in A", instanceAdmin, 404, 200, false, [4]string{}, [3]int{404, 404, 200}, [3]int{404, 404, 403}},
-		{"removed workspace member with active session", revoked, 404, 404, false, [4]string{}, [3]int{404, 404, 404}, [3]int{404, 404, 404}},
-		{"disabled account", disabled, 401, 401, false, [4]string{}, [3]int{401, 401, 401}, [3]int{401, 401, 401}},
-		{"anonymous", anon, 401, 401, false, [4]string{}, [3]int{401, 401, 401}, [3]int{401, 401, 401}},
+		{"owner", owner, 200, 200, true, [4]string{manage, manage, manage, manage}},
+		{"workspace admin", admin, 200, 404, true, [4]string{manage, manage, manage, hidden}},
+		{"demoted project creator", creator, 200, 404, false, [4]string{manage, hidden, view, hidden}},
+		{"direct manager", manager, 200, 404, false, [4]string{manage, hidden, view, hidden}},
+		{"direct contributor", contributor, 200, 404, false, [4]string{hidden, contribute, view, hidden}},
+		{"direct viewer", viewer, 200, 404, false, [4]string{view, hidden, view, hidden}},
+		{"guest viewer and commenter", guest, 200, 404, false, [4]string{view, comment, hidden, hidden}},
+		{"ungranted workspace member", ungranted, 200, 404, false, [4]string{hidden, hidden, view, hidden}},
+		{"independent workspace member", outsider, 404, 200, false, [4]string{hidden, hidden, hidden, hidden}},
+		{"instance admin without membership in A", instanceAdmin, 404, 200, false, [4]string{}},
+		{"removed workspace member with active session", revoked, 404, 404, false, [4]string{}},
+		{"disabled account", disabled, 401, 401, false, [4]string{}},
+		{"anonymous", anon, 401, 401, false, [4]string{}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -199,6 +180,9 @@ func TestTwoWorkspacePermissionMatrix(t *testing.T) {
 					if caps["administer"] != strings.Contains(rights, "A") ||
 						caps["mutateIssues"] != strings.Contains(rights, "M") || caps["comment"] != strings.Contains(rights, "C") {
 						t.Fatalf("capabilities for %s: %+v", names[i], caps)
+					}
+					if _, ok := body["owningTeamId"]; ok {
+						t.Fatal("project still names an owning team")
 					}
 					if i < 3 {
 						allowedA = append(allowedA, leafID(path))
@@ -230,68 +214,45 @@ func TestTwoWorkspacePermissionMatrix(t *testing.T) {
 					}
 				}
 			}
-			for i, path := range teams {
-				workspaceRequest(t, c.actor, c.teamStatus[i], "GET", path, nil, nil)
-				body, _ := workspaceRequest(t, c.actor, c.rosterStatus[i], "GET", path+"/members", nil, nil)
-				if c.rosterStatus[i] == 200 {
-					for _, member := range body["items"].([]any) {
-						if _, ok := member.(map[string]any)["email"]; ok {
-							t.Fatal("team roster exposed email")
-						}
-					}
-				}
-			}
 		})
 	}
 
+	// The team routes are gone (ADR 0083): unknown routes, for every caller.
+	for _, path := range []string{a + "/teams", a + "/teams/" + leafID(eng), a + "/teams/" + leafID(eng) + "/members", a + "/teams/" + leafID(eng) + "/members/" + managerID} {
+		workspaceRequest(t, owner, 404, "GET", path, nil, nil)
+	}
+	workspaceRequest(t, owner, 404, "POST", a+"/teams", map[string]string{"slug": "eng", "name": "Engineering"}, sameOrigin)
+	workspaceRequest(t, owner, 404, "PUT", a+"/teams/"+leafID(eng)+"/members/"+managerID, map[string]string{"role": "lead"}, sameOrigin)
+
 	tag := workspacePrecondition(workspaceVersion(t, owner, eng))
-	workspaceRequest(t, owner, 404, "POST", eng+"/grants", map[string]string{"teamId": otherTeam, "role": "manager"}, tag)
 	workspaceRequest(t, owner, 404, "POST", eng+"/grants", map[string]string{"userId": outsiderID, "role": "viewer"}, tag)
 	workspaceRequest(t, owner, 422, "POST", eng+"/grants", map[string]string{"userId": guestID, "role": "manager"}, tag)
-	workspaceRequest(t, owner, 422, "POST", eng+"/grants", map[string]string{"userId": guestID, "teamId": engTeam, "role": "viewer"}, tag)
+	workspaceRequest(t, owner, 404, "POST", eng+"/grants", map[string]string{"role": "viewer"}, tag) // nobody to grant
 	workspaceRequest(t, owner, 409, "POST", eng+"/grants", map[string]string{"userId": guestID, "role": "viewer"}, tag)
-	workspaceRequest(t, owner, 404, "DELETE", prod+"/grants/"+crossTeamGrant, nil, workspacePrecondition(workspaceVersion(t, owner, prod)))
 	workspaceRequest(t, owner, 404, "GET", b+"/projects/"+leafID(eng), nil, nil)
-	workspaceRequest(t, owner, 404, "GET", a+"/teams/"+otherTeam, nil, nil)
-	workspaceRequest(t, owner, 404, "PATCH", eng, map[string]string{"owningTeamId": otherTeam}, tag)
-	workspaceRequest(t, manager, 403, "PATCH", eng, map[string]string{"owningTeamId": productTeam}, tag)
-	workspaceRequest(t, owner, 404, "POST", a+"/projects", map[string]string{"owningTeamId": otherTeam, "slug": "invalid", "key": "ZZ", "name": "Invalid"}, sameOrigin)
-	teamTag := workspacePrecondition(workspaceVersion(t, owner, teams[0]))
-	workspaceRequest(t, owner, 404, "PUT", teams[0]+"/members/"+outsiderID, map[string]string{"role": "member"}, teamTag)
-	workspaceRequest(t, owner, 422, "PUT", teams[0]+"/members/"+guestID, map[string]string{"role": "member"}, teamTag)
-	workspaceRequest(t, lead, 403, "PUT", teams[0]+"/members/"+managerID, map[string]string{"role": "lead"}, teamTag)
-	workspaceRequest(t, lead, 403, "DELETE", teams[0]+"/members/"+leadID, nil, teamTag)
-	workspaceRequest(t, engineer, 403, "PATCH", teams[0], map[string]string{"name": "Denied"}, teamTag)
-	workspaceRequest(t, guest, 404, "PATCH", teams[0], map[string]string{"name": "Denied"}, teamTag)
-	workspaceRequest(t, lead, 200, "PATCH", teams[0], map[string]string{"name": "Engineering Team"}, teamTag)
-	workspaceRequest(t, owner, 412, "PUT", teams[0]+"/members/"+managerID, map[string]string{"role": "member"}, teamTag)
-	workspaceRequest(t, lead, 204, "DELETE", teams[0]+"/members/"+engineerID, nil, workspacePrecondition(workspaceVersion(t, lead, teams[0])))
-	workspaceRequest(t, engineer, 403, "GET", teams[0]+"/members", nil, nil)
-	workspaceRequest(t, engineer, 200, "GET", eng, nil, nil) // independent viewer grant remains
-
-	workspaceRequest(t, owner, 204, "DELETE", eng+"/grants/"+crossTeamGrant, nil, tag)
-	workspaceRequest(t, product, 404, "GET", eng, nil, nil)
-	if slices.Contains(projectIDs(t, product, a), leafID(eng)) {
-		t.Fatal("revoked team grant persisted in list with active session")
-	}
-	transfer, _ := workspaceRequest(t, owner, 200, "PATCH", eng, map[string]string{"owningTeamId": productTeam}, workspacePrecondition(workspaceVersion(t, owner, eng)))
-	if transfer["owningTeamId"] != productTeam {
-		t.Fatal("owning team transfer did not persist")
-	}
-	workspaceRequest(t, lead, 404, "GET", eng, nil, nil)
-	workspaceRequest(t, product, 200, "GET", eng, nil, nil)
 	workspaceRequest(t, manager, 200, "POST", eng+"/archive", nil, workspacePrecondition(workspaceVersion(t, manager, eng)))
 	workspaceRequest(t, ungranted, 404, "GET", eng, nil, nil)
 	if slices.Contains(projectIDs(t, ungranted, a), leafID(eng)) {
 		t.Fatal("archive disclosed the project to an unrelated member")
 	}
 	workspaceRequest(t, manager, 200, "POST", eng+"/restore", nil, workspacePrecondition(workspaceVersion(t, manager, eng)))
+
+	// Revoking the creator's grant ends their access like any other grant.
+	grants, _ := workspaceRequest(t, owner, 200, "GET", eng+"/grants", nil, nil)
+	for _, row := range grants["items"].([]any) {
+		if g := row.(map[string]any); g["userId"] == creatorID {
+			if g["role"] != "manager" {
+				t.Fatalf("creator grant: %v", g)
+			}
+			revokeGrantFixture(t, owner, eng, g["id"].(string))
+		}
+	}
+	workspaceRequest(t, creator, 404, "GET", eng, nil, nil)
 }
 
 func TestProjectArchiveRestoreAndConcurrentPreconditions(t *testing.T) {
 	db, owner, workspace, _, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	project := createProjectFixture(t, owner, workspace, team, "engine", "ENG", "Engine")
+	project := createProjectFixture(t, owner, workspace, "engine", "ENG", "Engine")
 	ctx := context.Background()
 	if _, err := db.Owner.Exec(ctx, `ALTER TABLE outbox_events ADD CONSTRAINT reject_archive_test CHECK (type <> 'project.archived')`); err != nil {
 		t.Fatal(err)

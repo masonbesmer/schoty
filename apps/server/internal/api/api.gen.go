@@ -2336,7 +2336,6 @@ func (e RichTextDocType) Valid() bool {
 const (
 	SavedViewScopePersonal  SavedViewScope = "personal"
 	SavedViewScopeProject   SavedViewScope = "project"
-	SavedViewScopeTeam      SavedViewScope = "team"
 	SavedViewScopeWorkspace SavedViewScope = "workspace"
 )
 
@@ -2346,8 +2345,6 @@ func (e SavedViewScope) Valid() bool {
 	case SavedViewScopePersonal:
 		return true
 	case SavedViewScopeProject:
-		return true
-	case SavedViewScopeTeam:
 		return true
 	case SavedViewScopeWorkspace:
 		return true
@@ -2419,24 +2416,6 @@ func (e StatusCategory) Valid() bool {
 	case StatusCategoryDone:
 		return true
 	case StatusCategoryTodo:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for TeamRole.
-const (
-	TeamRoleLead   TeamRole = "lead"
-	TeamRoleMember TeamRole = "member"
-)
-
-// Valid indicates whether the value is a known member of the TeamRole enum.
-func (e TeamRole) Valid() bool {
-	switch e {
-	case TeamRoleLead:
-		return true
-	case TeamRoleMember:
 		return true
 	default:
 		return false
@@ -5712,7 +5691,6 @@ type Project struct {
 	Id           openapi_types.UUID  `json:"id"`
 	Key          string              `json:"key"`
 	Name         string              `json:"name"`
-	OwningTeamId openapi_types.UUID  `json:"owningTeamId"`
 	Slug         string              `json:"slug"`
 	Version      int64               `json:"version"`
 	Visibility   ProjectVisibility   `json:"visibility"`
@@ -5727,26 +5705,23 @@ type ProjectCapabilities struct {
 
 // ProjectCreate defines model for ProjectCreate.
 type ProjectCreate struct {
-	Key          string             `json:"key"`
-	Name         string             `json:"name"`
-	OwningTeamId openapi_types.UUID `json:"owningTeamId"`
-	Slug         string             `json:"slug"`
-	Visibility   *ProjectVisibility `json:"visibility,omitempty"`
+	Key        string             `json:"key"`
+	Name       string             `json:"name"`
+	Slug       string             `json:"slug"`
+	Visibility *ProjectVisibility `json:"visibility,omitempty"`
 }
 
 // ProjectGrant defines model for ProjectGrant.
 type ProjectGrant struct {
-	Id     openapi_types.UUID  `json:"id"`
-	Role   ProjectGrantRole    `json:"role"`
-	TeamId *openapi_types.UUID `json:"teamId,omitempty"`
-	UserId *openapi_types.UUID `json:"userId,omitempty"`
+	Id     openapi_types.UUID `json:"id"`
+	Role   ProjectGrantRole   `json:"role"`
+	UserId openapi_types.UUID `json:"userId"`
 }
 
 // ProjectGrantCreate defines model for ProjectGrantCreate.
 type ProjectGrantCreate struct {
-	Role   ProjectGrantRole    `json:"role"`
-	TeamId *openapi_types.UUID `json:"teamId,omitempty"`
-	UserId *openapi_types.UUID `json:"userId,omitempty"`
+	Role   ProjectGrantRole   `json:"role"`
+	UserId openapi_types.UUID `json:"userId"`
 }
 
 // ProjectGrantPage defines model for ProjectGrantPage.
@@ -5801,9 +5776,8 @@ type ProjectRepositoryList struct {
 
 // ProjectUpdate defines model for ProjectUpdate.
 type ProjectUpdate struct {
-	Name         *string             `json:"name,omitempty"`
-	OwningTeamId *openapi_types.UUID `json:"owningTeamId,omitempty"`
-	Visibility   *ProjectVisibility  `json:"visibility,omitempty"`
+	Name       *string            `json:"name,omitempty"`
+	Visibility *ProjectVisibility `json:"visibility,omitempty"`
 }
 
 // ProjectVisibility defines model for ProjectVisibility.
@@ -6147,7 +6121,7 @@ type SavedViewInput struct {
 	Query   IssueQuery     `json:"query"`
 	Scope   SavedViewScope `json:"scope"`
 
-	// ScopeId Required for team and project scope.
+	// ScopeId Required for project scope.
 	ScopeId *openapi_types.UUID `json:"scopeId,omitempty"`
 }
 
@@ -6285,53 +6259,6 @@ type SetupRequest struct {
 
 // StatusCategory defines model for StatusCategory.
 type StatusCategory string
-
-// Team defines model for Team.
-type Team struct {
-	Id      openapi_types.UUID `json:"id"`
-	Name    string             `json:"name"`
-	Slug    string             `json:"slug"`
-	Version int64              `json:"version"`
-}
-
-// TeamCreate defines model for TeamCreate.
-type TeamCreate struct {
-	Name string `json:"name"`
-	Slug string `json:"slug"`
-}
-
-// TeamMember defines model for TeamMember.
-type TeamMember struct {
-	Active      bool               `json:"active"`
-	DisplayName string             `json:"displayName"`
-	Role        TeamRole           `json:"role"`
-	UserId      openapi_types.UUID `json:"userId"`
-}
-
-// TeamMemberInput defines model for TeamMemberInput.
-type TeamMemberInput struct {
-	Role TeamRole `json:"role"`
-}
-
-// TeamMemberPage defines model for TeamMemberPage.
-type TeamMemberPage struct {
-	Items      []TeamMember `json:"items"`
-	NextCursor *string      `json:"nextCursor,omitempty"`
-}
-
-// TeamPage defines model for TeamPage.
-type TeamPage struct {
-	Items      []Team  `json:"items"`
-	NextCursor *string `json:"nextCursor,omitempty"`
-}
-
-// TeamRole defines model for TeamRole.
-type TeamRole string
-
-// TeamUpdate defines model for TeamUpdate.
-type TeamUpdate struct {
-	Name string `json:"name"`
-}
 
 // TokenRequest defines model for TokenRequest.
 type TokenRequest struct {
@@ -6850,12 +6777,6 @@ type SearchQuery = string
 
 // ServiceIdentityID defines model for ServiceIdentityID.
 type ServiceIdentityID = openapi_types.UUID
-
-// TeamID defines model for TeamID.
-type TeamID = openapi_types.UUID
-
-// TeamUserID defines model for TeamUserID.
-type TeamUserID = openapi_types.UUID
 
 // TemplateID defines model for TemplateID.
 type TemplateID = openapi_types.UUID
@@ -7638,36 +7559,6 @@ type UpdateServiceIdentityParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
-// ListTeamsParams defines parameters for ListTeams.
-type ListTeamsParams struct {
-	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
-	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
-}
-
-// UpdateTeamParams defines parameters for UpdateTeam.
-type UpdateTeamParams struct {
-	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
-	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
-}
-
-// ListTeamMembersParams defines parameters for ListTeamMembers.
-type ListTeamMembersParams struct {
-	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
-	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
-}
-
-// RemoveTeamMemberParams defines parameters for RemoveTeamMember.
-type RemoveTeamMemberParams struct {
-	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
-	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
-}
-
-// SetTeamMemberParams defines parameters for SetTeamMember.
-type SetTeamMemberParams struct {
-	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
-	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
-}
-
 // ListSavedViewsParams defines parameters for ListSavedViews.
 type ListSavedViewsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -8104,15 +7995,6 @@ type UpdateServiceIdentityJSONRequestBody = ServiceIdentityUpdate
 
 // CreateServiceIdentityTokenJSONRequestBody defines body for CreateServiceIdentityToken for application/json ContentType.
 type CreateServiceIdentityTokenJSONRequestBody = APITokenInput
-
-// CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
-type CreateTeamJSONRequestBody = TeamCreate
-
-// UpdateTeamJSONRequestBody defines body for UpdateTeam for application/json ContentType.
-type UpdateTeamJSONRequestBody = TeamUpdate
-
-// SetTeamMemberJSONRequestBody defines body for SetTeamMember for application/json ContentType.
-type SetTeamMemberJSONRequestBody = TeamMemberInput
 
 // CreateSavedViewJSONRequestBody defines body for CreateSavedView for application/json ContentType.
 type CreateSavedViewJSONRequestBody = SavedViewInput
@@ -8977,27 +8859,6 @@ type ServerInterface interface {
 
 	// (DELETE /workspaces/{workspace}/service-identities/{serviceIdentity}/tokens/{token})
 	RevokeServiceIdentityToken(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, serviceIdentity ServiceIdentityID, token APITokenID)
-
-	// (GET /workspaces/{workspace}/teams)
-	ListTeams(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListTeamsParams)
-
-	// (POST /workspaces/{workspace}/teams)
-	CreateTeam(w http.ResponseWriter, r *http.Request, workspace WorkspaceID)
-
-	// (GET /workspaces/{workspace}/teams/{team})
-	GetTeam(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID)
-
-	// (PATCH /workspaces/{workspace}/teams/{team})
-	UpdateTeam(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID, params UpdateTeamParams)
-
-	// (GET /workspaces/{workspace}/teams/{team}/members)
-	ListTeamMembers(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID, params ListTeamMembersParams)
-
-	// (DELETE /workspaces/{workspace}/teams/{team}/members/{teamUser})
-	RemoveTeamMember(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID, teamUser TeamUserID, params RemoveTeamMemberParams)
-
-	// (PUT /workspaces/{workspace}/teams/{team}/members/{teamUser})
-	SetTeamMember(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID, teamUser TeamUserID, params SetTeamMemberParams)
 
 	// (GET /workspaces/{workspace}/usage)
 	GetWorkspaceUsage(w http.ResponseWriter, r *http.Request, workspace WorkspaceID)
@@ -10455,41 +10316,6 @@ func (_ Unimplemented) CreateServiceIdentityToken(w http.ResponseWriter, r *http
 
 // (DELETE /workspaces/{workspace}/service-identities/{serviceIdentity}/tokens/{token})
 func (_ Unimplemented) RevokeServiceIdentityToken(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, serviceIdentity ServiceIdentityID, token APITokenID) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (GET /workspaces/{workspace}/teams)
-func (_ Unimplemented) ListTeams(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListTeamsParams) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (POST /workspaces/{workspace}/teams)
-func (_ Unimplemented) CreateTeam(w http.ResponseWriter, r *http.Request, workspace WorkspaceID) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (GET /workspaces/{workspace}/teams/{team})
-func (_ Unimplemented) GetTeam(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (PATCH /workspaces/{workspace}/teams/{team})
-func (_ Unimplemented) UpdateTeam(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID, params UpdateTeamParams) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (GET /workspaces/{workspace}/teams/{team}/members)
-func (_ Unimplemented) ListTeamMembers(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID, params ListTeamMembersParams) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (DELETE /workspaces/{workspace}/teams/{team}/members/{teamUser})
-func (_ Unimplemented) RemoveTeamMember(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID, teamUser TeamUserID, params RemoveTeamMemberParams) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// (PUT /workspaces/{workspace}/teams/{team}/members/{teamUser})
-func (_ Unimplemented) SetTeamMember(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID, teamUser TeamUserID, params SetTeamMemberParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -22523,381 +22349,6 @@ func (siw *ServerInterfaceWrapper) RevokeServiceIdentityToken(w http.ResponseWri
 	handler.ServeHTTP(w, r)
 }
 
-// ListTeams operation middleware
-func (siw *ServerInterfaceWrapper) ListTeams(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "workspace" -------------
-	var workspace WorkspaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListTeamsParams
-
-	// ------------- Optional query parameter "cursor" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "limit" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListTeams(w, r, workspace, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// CreateTeam operation middleware
-func (siw *ServerInterfaceWrapper) CreateTeam(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "workspace" -------------
-	var workspace WorkspaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateTeam(w, r, workspace)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// GetTeam operation middleware
-func (siw *ServerInterfaceWrapper) GetTeam(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "workspace" -------------
-	var workspace WorkspaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "team" -------------
-	var team TeamID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "team", chi.URLParam(r, "team"), &team, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetTeam(w, r, workspace, team)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// UpdateTeam operation middleware
-func (siw *ServerInterfaceWrapper) UpdateTeam(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "workspace" -------------
-	var workspace WorkspaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "team" -------------
-	var team TeamID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "team", chi.URLParam(r, "team"), &team, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params UpdateTeamParams
-
-	headers := r.Header
-
-	// ------------- Optional header parameter "If-Match" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
-		var IfMatch VersionPrecondition
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
-			return
-		}
-
-		params.IfMatch = &IfMatch
-
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UpdateTeam(w, r, workspace, team, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ListTeamMembers operation middleware
-func (siw *ServerInterfaceWrapper) ListTeamMembers(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "workspace" -------------
-	var workspace WorkspaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "team" -------------
-	var team TeamID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "team", chi.URLParam(r, "team"), &team, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListTeamMembersParams
-
-	// ------------- Optional query parameter "cursor" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "limit" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListTeamMembers(w, r, workspace, team, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// RemoveTeamMember operation middleware
-func (siw *ServerInterfaceWrapper) RemoveTeamMember(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "workspace" -------------
-	var workspace WorkspaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "team" -------------
-	var team TeamID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "team", chi.URLParam(r, "team"), &team, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "teamUser" -------------
-	var teamUser TeamUserID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "teamUser", chi.URLParam(r, "teamUser"), &teamUser, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teamUser", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params RemoveTeamMemberParams
-
-	headers := r.Header
-
-	// ------------- Optional header parameter "If-Match" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
-		var IfMatch VersionPrecondition
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
-			return
-		}
-
-		params.IfMatch = &IfMatch
-
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RemoveTeamMember(w, r, workspace, team, teamUser, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// SetTeamMember operation middleware
-func (siw *ServerInterfaceWrapper) SetTeamMember(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "workspace" -------------
-	var workspace WorkspaceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "team" -------------
-	var team TeamID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "team", chi.URLParam(r, "team"), &team, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "teamUser" -------------
-	var teamUser TeamUserID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "teamUser", chi.URLParam(r, "teamUser"), &teamUser, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teamUser", Err: err})
-		return
-	}
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params SetTeamMemberParams
-
-	headers := r.Header
-
-	// ------------- Optional header parameter "If-Match" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
-		var IfMatch VersionPrecondition
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
-			return
-		}
-
-		params.IfMatch = &IfMatch
-
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetTeamMember(w, r, workspace, team, teamUser, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // GetWorkspaceUsage operation middleware
 func (siw *ServerInterfaceWrapper) GetWorkspaceUsage(w http.ResponseWriter, r *http.Request) {
 
@@ -24874,27 +24325,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspace}/invites/redeem", wrapper.RedeemWorkspaceInvite)
-	})
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/workspaces/{workspace}/teams", wrapper.ListTeams)
-	})
-	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/workspaces/{workspace}/teams", wrapper.CreateTeam)
-	})
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/workspaces/{workspace}/teams/{team}", wrapper.GetTeam)
-	})
-	r.Group(func(r chi.Router) {
-		r.Patch(options.BaseURL+"/workspaces/{workspace}/teams/{team}", wrapper.UpdateTeam)
-	})
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/workspaces/{workspace}/teams/{team}/members", wrapper.ListTeamMembers)
-	})
-	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/workspaces/{workspace}/teams/{team}/members/{teamUser}", wrapper.RemoveTeamMember)
-	})
-	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/workspaces/{workspace}/teams/{team}/members/{teamUser}", wrapper.SetTeamMember)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspace}/projects", wrapper.ListProjects)
@@ -37817,382 +37247,6 @@ func (response RevokeServiceIdentityTokendefaultApplicationProblemPlusJSONRespon
 	return err
 }
 
-type ListTeamsRequestObject struct {
-	Workspace WorkspaceID `json:"workspace"`
-	Params    ListTeamsParams
-}
-
-type ListTeamsResponseObject interface {
-	VisitListTeamsResponse(w http.ResponseWriter) error
-}
-
-type ListTeams200JSONResponse TeamPage
-
-func (response ListTeams200JSONResponse) VisitListTeamsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListTeamsdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response ListTeamsdefaultApplicationProblemPlusJSONResponse) VisitListTeamsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreateTeamRequestObject struct {
-	Workspace WorkspaceID `json:"workspace"`
-	Body      *CreateTeamJSONRequestBody
-}
-
-type CreateTeamResponseObject interface {
-	VisitCreateTeamResponse(w http.ResponseWriter) error
-}
-
-type CreateTeam201ResponseHeaders struct {
-	ETag *string
-}
-
-type CreateTeam201JSONResponse struct {
-	Body    Team
-	Headers CreateTeam201ResponseHeaders
-}
-
-func (response CreateTeam201JSONResponse) VisitCreateTeamResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.ETag != nil {
-		{
-			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return fmt.Errorf("error styling response header ETag: %w", err)
-			}
-			w.Header().Set("ETag", v)
-		}
-	}
-	w.WriteHeader(201)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreateTeamdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response CreateTeamdefaultApplicationProblemPlusJSONResponse) VisitCreateTeamResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetTeamRequestObject struct {
-	Workspace WorkspaceID `json:"workspace"`
-	Team      TeamID      `json:"team"`
-}
-
-type GetTeamResponseObject interface {
-	VisitGetTeamResponse(w http.ResponseWriter) error
-}
-
-type GetTeam200ResponseHeaders struct {
-	ETag *string
-}
-
-type GetTeam200JSONResponse struct {
-	Body    Team
-	Headers GetTeam200ResponseHeaders
-}
-
-func (response GetTeam200JSONResponse) VisitGetTeamResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.ETag != nil {
-		{
-			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return fmt.Errorf("error styling response header ETag: %w", err)
-			}
-			w.Header().Set("ETag", v)
-		}
-	}
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetTeamdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response GetTeamdefaultApplicationProblemPlusJSONResponse) VisitGetTeamResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateTeamRequestObject struct {
-	Workspace WorkspaceID `json:"workspace"`
-	Team      TeamID      `json:"team"`
-	Params    UpdateTeamParams
-	Body      *UpdateTeamJSONRequestBody
-}
-
-type UpdateTeamResponseObject interface {
-	VisitUpdateTeamResponse(w http.ResponseWriter) error
-}
-
-type UpdateTeam200ResponseHeaders struct {
-	ETag *string
-}
-
-type UpdateTeam200JSONResponse struct {
-	Body    Team
-	Headers UpdateTeam200ResponseHeaders
-}
-
-func (response UpdateTeam200JSONResponse) VisitUpdateTeamResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.ETag != nil {
-		{
-			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return fmt.Errorf("error styling response header ETag: %w", err)
-			}
-			w.Header().Set("ETag", v)
-		}
-	}
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UpdateTeamdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response UpdateTeamdefaultApplicationProblemPlusJSONResponse) VisitUpdateTeamResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListTeamMembersRequestObject struct {
-	Workspace WorkspaceID `json:"workspace"`
-	Team      TeamID      `json:"team"`
-	Params    ListTeamMembersParams
-}
-
-type ListTeamMembersResponseObject interface {
-	VisitListTeamMembersResponse(w http.ResponseWriter) error
-}
-
-type ListTeamMembers200ResponseHeaders struct {
-	ETag *string
-}
-
-type ListTeamMembers200JSONResponse struct {
-	Body    TeamMemberPage
-	Headers ListTeamMembers200ResponseHeaders
-}
-
-func (response ListTeamMembers200JSONResponse) VisitListTeamMembersResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.ETag != nil {
-		{
-			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return fmt.Errorf("error styling response header ETag: %w", err)
-			}
-			w.Header().Set("ETag", v)
-		}
-	}
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListTeamMembersdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response ListTeamMembersdefaultApplicationProblemPlusJSONResponse) VisitListTeamMembersResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type RemoveTeamMemberRequestObject struct {
-	Workspace WorkspaceID `json:"workspace"`
-	Team      TeamID      `json:"team"`
-	TeamUser  TeamUserID  `json:"teamUser"`
-	Params    RemoveTeamMemberParams
-}
-
-type RemoveTeamMemberResponseObject interface {
-	VisitRemoveTeamMemberResponse(w http.ResponseWriter) error
-}
-
-type RemoveTeamMember204ResponseHeaders struct {
-	ETag *string
-}
-
-type RemoveTeamMember204Response struct {
-	Headers RemoveTeamMember204ResponseHeaders
-}
-
-func (response RemoveTeamMember204Response) VisitRemoveTeamMemberResponse(w http.ResponseWriter) error {
-	if response.Headers.ETag != nil {
-		{
-			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return fmt.Errorf("error styling response header ETag: %w", err)
-			}
-			w.Header().Set("ETag", v)
-		}
-	}
-	w.WriteHeader(204)
-	return nil
-}
-
-type RemoveTeamMemberdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response RemoveTeamMemberdefaultApplicationProblemPlusJSONResponse) VisitRemoveTeamMemberResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SetTeamMemberRequestObject struct {
-	Workspace WorkspaceID `json:"workspace"`
-	Team      TeamID      `json:"team"`
-	TeamUser  TeamUserID  `json:"teamUser"`
-	Params    SetTeamMemberParams
-	Body      *SetTeamMemberJSONRequestBody
-}
-
-type SetTeamMemberResponseObject interface {
-	VisitSetTeamMemberResponse(w http.ResponseWriter) error
-}
-
-type SetTeamMember200ResponseHeaders struct {
-	ETag *string
-}
-
-type SetTeamMember200JSONResponse struct {
-	Body    TeamMember
-	Headers SetTeamMember200ResponseHeaders
-}
-
-func (response SetTeamMember200JSONResponse) VisitSetTeamMemberResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.ETag != nil {
-		{
-			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return fmt.Errorf("error styling response header ETag: %w", err)
-			}
-			w.Header().Set("ETag", v)
-		}
-	}
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type SetTeamMemberdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response SetTeamMemberdefaultApplicationProblemPlusJSONResponse) VisitSetTeamMemberResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type GetWorkspaceUsageRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 }
@@ -40406,27 +39460,6 @@ type StrictServerInterface interface {
 
 	// (DELETE /workspaces/{workspace}/service-identities/{serviceIdentity}/tokens/{token})
 	RevokeServiceIdentityToken(ctx context.Context, request RevokeServiceIdentityTokenRequestObject) (RevokeServiceIdentityTokenResponseObject, error)
-
-	// (GET /workspaces/{workspace}/teams)
-	ListTeams(ctx context.Context, request ListTeamsRequestObject) (ListTeamsResponseObject, error)
-
-	// (POST /workspaces/{workspace}/teams)
-	CreateTeam(ctx context.Context, request CreateTeamRequestObject) (CreateTeamResponseObject, error)
-
-	// (GET /workspaces/{workspace}/teams/{team})
-	GetTeam(ctx context.Context, request GetTeamRequestObject) (GetTeamResponseObject, error)
-
-	// (PATCH /workspaces/{workspace}/teams/{team})
-	UpdateTeam(ctx context.Context, request UpdateTeamRequestObject) (UpdateTeamResponseObject, error)
-
-	// (GET /workspaces/{workspace}/teams/{team}/members)
-	ListTeamMembers(ctx context.Context, request ListTeamMembersRequestObject) (ListTeamMembersResponseObject, error)
-
-	// (DELETE /workspaces/{workspace}/teams/{team}/members/{teamUser})
-	RemoveTeamMember(ctx context.Context, request RemoveTeamMemberRequestObject) (RemoveTeamMemberResponseObject, error)
-
-	// (PUT /workspaces/{workspace}/teams/{team}/members/{teamUser})
-	SetTeamMember(ctx context.Context, request SetTeamMemberRequestObject) (SetTeamMemberResponseObject, error)
 
 	// (GET /workspaces/{workspace}/usage)
 	GetWorkspaceUsage(ctx context.Context, request GetWorkspaceUsageRequestObject) (GetWorkspaceUsageResponseObject, error)
@@ -48679,221 +47712,6 @@ func (sh *strictHandler) RevokeServiceIdentityToken(w http.ResponseWriter, r *ht
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeServiceIdentityTokenResponseObject); ok {
 		if err := validResponse.VisitRevokeServiceIdentityTokenResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ListTeams operation middleware
-func (sh *strictHandler) ListTeams(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListTeamsParams) {
-	var request ListTeamsRequestObject
-
-	request.Workspace = workspace
-	request.Params = params
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.ListTeams(ctx, request.(ListTeamsRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListTeams")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ListTeamsResponseObject); ok {
-		if err := validResponse.VisitListTeamsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// CreateTeam operation middleware
-func (sh *strictHandler) CreateTeam(w http.ResponseWriter, r *http.Request, workspace WorkspaceID) {
-	var request CreateTeamRequestObject
-
-	request.Workspace = workspace
-
-	var body CreateTeamJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.CreateTeam(ctx, request.(CreateTeamRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "CreateTeam")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(CreateTeamResponseObject); ok {
-		if err := validResponse.VisitCreateTeamResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetTeam operation middleware
-func (sh *strictHandler) GetTeam(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID) {
-	var request GetTeamRequestObject
-
-	request.Workspace = workspace
-	request.Team = team
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.GetTeam(ctx, request.(GetTeamRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetTeam")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetTeamResponseObject); ok {
-		if err := validResponse.VisitGetTeamResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// UpdateTeam operation middleware
-func (sh *strictHandler) UpdateTeam(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID, params UpdateTeamParams) {
-	var request UpdateTeamRequestObject
-
-	request.Workspace = workspace
-	request.Team = team
-	request.Params = params
-
-	var body UpdateTeamJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.UpdateTeam(ctx, request.(UpdateTeamRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UpdateTeam")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(UpdateTeamResponseObject); ok {
-		if err := validResponse.VisitUpdateTeamResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ListTeamMembers operation middleware
-func (sh *strictHandler) ListTeamMembers(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID, params ListTeamMembersParams) {
-	var request ListTeamMembersRequestObject
-
-	request.Workspace = workspace
-	request.Team = team
-	request.Params = params
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.ListTeamMembers(ctx, request.(ListTeamMembersRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListTeamMembers")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(ListTeamMembersResponseObject); ok {
-		if err := validResponse.VisitListTeamMembersResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// RemoveTeamMember operation middleware
-func (sh *strictHandler) RemoveTeamMember(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID, teamUser TeamUserID, params RemoveTeamMemberParams) {
-	var request RemoveTeamMemberRequestObject
-
-	request.Workspace = workspace
-	request.Team = team
-	request.TeamUser = teamUser
-	request.Params = params
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.RemoveTeamMember(ctx, request.(RemoveTeamMemberRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "RemoveTeamMember")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(RemoveTeamMemberResponseObject); ok {
-		if err := validResponse.VisitRemoveTeamMemberResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// SetTeamMember operation middleware
-func (sh *strictHandler) SetTeamMember(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, team TeamID, teamUser TeamUserID, params SetTeamMemberParams) {
-	var request SetTeamMemberRequestObject
-
-	request.Workspace = workspace
-	request.Team = team
-	request.TeamUser = teamUser
-	request.Params = params
-
-	var body SetTeamMemberJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.SetTeamMember(ctx, request.(SetTeamMemberRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "SetTeamMember")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(SetTeamMemberResponseObject); ok {
-		if err := validResponse.VisitSetTeamMemberResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

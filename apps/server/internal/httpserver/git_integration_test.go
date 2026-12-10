@@ -167,14 +167,13 @@ func TestGitHubIntegration(t *testing.T) {
 	poller := tenancy.New(d.App)
 	poller.EnableGit(*cfg)
 
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
-	sec := createProjectFixture(t, owner, workspace, team, "sec", "SEC", "Security")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	sec := createProjectFixture(t, owner, workspace, "sec", "SEC", "Security")
 	eng1, eng1Path := createGraphIssue(t, owner, workspace, eng, "Engine-one", nil)
 	_, eng2Path := createGraphIssue(t, owner, workspace, eng, "Engine-two", nil)
 	_, sec1Path := createGraphIssue(t, owner, workspace, sec, "Secret-one", nil)
 	viewer, viewerID := registerWorkspaceMember(t, owner, workspace, "viewer@example.com", "member")
-	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
+	grantFixture(t, owner, eng, viewerID, "viewer")
 
 	// Connections: workspace owners and admins only; credentials are checked and never returned.
 	conns := workspace + "/git/connections"
@@ -416,14 +415,13 @@ func TestGitBranchCreation(t *testing.T) {
 	fake.web = gh.URL
 	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: gh.Client()}
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
-	sec := createProjectFixture(t, owner, workspace, team, "sec", "SEC", "Security")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	sec := createProjectFixture(t, owner, workspace, "sec", "SEC", "Security")
 	row, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Fix login: SSO (urgent)"}, "", "fix-login")
 	issuePath := workspace + "/issues/" + row["id"].(string)
 	_, secPath := createGraphIssue(t, owner, workspace, sec, "Other", nil)
 	viewer, viewerID := registerWorkspaceMember(t, owner, workspace, "viewer@example.com", "member")
-	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
+	grantFixture(t, owner, eng, viewerID, "viewer")
 
 	created, _ := issueRequest(t, owner, 201, "POST", workspace+"/git/connections", fieldObject{"name": "GitHub", "kind": "pat", "token": fakeToken, "baseUrl": gh.URL}, "", "")
 	conn := created["connection"].(map[string]any)

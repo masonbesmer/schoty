@@ -38,14 +38,12 @@ type ProjectPage struct {
 }
 
 type ProjectCreate struct {
-	OwningTeamID    uuid.UUID
 	Name, Slug, Key string
 	Visibility      *string
 }
 
 type ProjectUpdate struct {
 	Name, Visibility *string
-	OwningTeamID     *uuid.UUID
 }
 
 func (s *Service) ListProjects(ctx context.Context, actor, workspace uuid.UUID, cursor *string, limit int32, includeArchived bool) (ProjectPage, error) {
@@ -94,19 +92,7 @@ func (s *Service) GetProject(ctx context.Context, actor, workspace, project uuid
 func (s *Service) CreateProject(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, input ProjectCreate) (Project, error) {
 	var result Project
 	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
-		team := access.Team{Workspace: current.policy()}
-		if !team.CanRead() {
-			return ErrForbidden
-		}
-		if _, err := getTeam(ctx, q, workspace, input.OwningTeamID); err != nil {
-			return err
-		}
-		var err error
-		team.Role, err = teamRole(ctx, q, workspace, input.OwningTeamID, actor)
-		if err != nil {
-			return err
-		}
-		if !team.CanAdminister() {
+		if !current.policy().CanManage() {
 			return ErrForbidden
 		}
 		if !slugPattern.MatchString(input.Slug) {
@@ -127,7 +113,7 @@ func (s *Service) CreateProject(ctx context.Context, actor, workspace uuid.UUID,
 			return ErrInvalidVisibility
 		}
 
-		row, err := q.CreateProject(ctx, sqlcdb.CreateProjectParams{WorkspaceID: workspace, OwningTeamID: input.OwningTeamID,
+		row, err := q.CreateProject(ctx, sqlcdb.CreateProjectParams{WorkspaceID: workspace,
 			Name: name, Slug: input.Slug, Key: input.Key, Visibility: visibility})
 		if err = projectCreateError(err); err != nil {
 			return err
@@ -135,7 +121,11 @@ func (s *Service) CreateProject(ctx context.Context, actor, workspace uuid.UUID,
 		if err := q.CreateProjectCounter(ctx, sqlcdb.CreateProjectCounterParams{WorkspaceID: workspace, ProjectID: row.ID}); err != nil {
 			return err
 		}
-		result = projectWithAccess(sqlcdb.ListProjectAccessRow{Project: row, OwningTeamRole: team.Role}, current.policy())
+		// The creator manages the project even after losing workspace administration (ADR 0083).
+		if _, err := q.InsertProjectGrant(ctx, sqlcdb.InsertProjectGrantParams{WorkspaceID: workspace, ProjectID: row.ID, UserID: actor, Role: string(access.Manager)}); err != nil {
+			return err
+		}
+		result = projectWithAccess(sqlcdb.ListProjectAccessRow{Project: row, UserGrant: string(access.Manager)}, current.policy())
 		return record(ctx, q, actor, meta, workspace, "project.created", "project", row.ID, row.Version)
 	})
 	return result, err
@@ -147,10 +137,10 @@ func (s *Service) UpdateProject(ctx context.Context, actor, workspace, project u
 		if err := manageProject(current, tag); err != nil {
 			return err
 		}
-		if input.Name == nil && input.Visibility == nil && input.OwningTeamID == nil {
+		if input.Name == nil && input.Visibility == nil {
 			return ErrEmptyProjectPatch
 		}
-		name, visibility, team := current.Name, current.Visibility, current.OwningTeamID
+		name, visibility := current.Name, current.Visibility
 		if input.Name != nil {
 			var err error
 			name, err = normalizeName(*input.Name)
@@ -164,20 +154,11 @@ func (s *Service) UpdateProject(ctx context.Context, actor, workspace, project u
 				return ErrInvalidVisibility
 			}
 		}
-		if input.OwningTeamID != nil && *input.OwningTeamID != team {
-			if !current.Policy.Workspace.CanManage() {
-				return ErrForbidden
-			}
-			team = *input.OwningTeamID
-			if _, err := getTeam(ctx, q, workspace, team); err != nil {
-				return err
-			}
-		}
 		result = current
-		if name == current.Name && visibility == current.Visibility && team == current.OwningTeamID {
+		if name == current.Name && visibility == current.Visibility {
 			return nil
 		}
-		row, err := q.UpdateProjectSettings(ctx, sqlcdb.UpdateProjectSettingsParams{WorkspaceID: workspace, ID: project, Name: name, Visibility: visibility, OwningTeamID: team})
+		row, err := q.UpdateProjectSettings(ctx, sqlcdb.UpdateProjectSettingsParams{WorkspaceID: workspace, ID: project, Name: name, Visibility: visibility})
 		if err != nil {
 			return err
 		}

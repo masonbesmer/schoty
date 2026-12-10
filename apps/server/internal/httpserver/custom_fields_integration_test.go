@@ -61,11 +61,9 @@ func TestTypedCustomFieldsValidationAndBindings(t *testing.T) {
 	_, owner, workspace, otherWorkspace, ownerID := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	_, outsiderID := registerWorkspaceMember(t, owner, otherWorkspace, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	putTeamFixture(t, owner, workspace, team, memberID, "member")
-	project := createProjectFixture(t, owner, workspace, team, "engineering", "ENG", "Engineering")
-	destTeam := createTeamFixture(t, owner, workspace, "product", "Product")
-	dest := createProjectFixture(t, owner, workspace, destTeam, "product", "PROD", "Product")
+	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")
+	grantFixture(t, owner, project, memberID, "contributor")
+	dest := createProjectFixture(t, owner, workspace, "product", "PROD", "Product")
 	catalog, _ := issueRequest(t, member, 200, "GET", workspace+"/issue-types", nil, "", "")
 	if len(catalog["items"].([]any)) != 4 {
 		t.Fatal("expected four templates in new workspace")
@@ -133,11 +131,9 @@ func TestTypedCustomFieldsValidationAndBindings(t *testing.T) {
 func TestTypedCustomFieldsFilteringAndDeactivation(t *testing.T) {
 	d, owner, workspace, otherWorkspace, ownerID := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "viewer@example.test", "member")
-	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	privateTeam := createTeamFixture(t, owner, workspace, "private", "Private")
-	project := createProjectFixture(t, owner, workspace, team, "engineering", "ENG", "Engineering")
-	private := createProjectFixture(t, owner, workspace, privateTeam, "private", "PRV", "Private")
-	grantFixture(t, owner, project, "userId", memberID, "viewer")
+	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")
+	private := createProjectFixture(t, owner, workspace, "private", "PRV", "Private")
+	grantFixture(t, owner, project, memberID, "viewer")
 	const retired = "c8f4dc24-0fc5-4ef6-b832-90ffd6205742"
 	const active = "3db91f66-ebb0-43e0-b54a-af8bd80109e4"
 	option := func(id, name string, enabled bool) fieldObject {
@@ -219,8 +215,7 @@ func TestTypedCustomFieldsFilteringAndDeactivation(t *testing.T) {
 
 func TestCustomFieldMigrationPreviewAndMappings(t *testing.T) {
 	d, owner, workspace, _, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	project := createProjectFixture(t, owner, workspace, team, "engineering", "ENG", "Engineering")
+	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")
 	scoreDef := fieldObject{"name": "Score", "kind": "integer", "active": true}
 	field := createFieldFixture(t, owner, workspace, scoreDef)
 	setProjectType(t, owner, project, "task", true, fieldObject{"fieldId": field, "required": true, "default": fieldObject{"integer": 20}})

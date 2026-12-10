@@ -14,11 +14,10 @@ import (
 // need it, and out-of-plan permission requests.
 func TestAgentPlanApproval(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
-	team := createTeamFixture(t, owner, workspace, "ops", "Operations")
-	ops := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Operations")
+	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
 	dev, devID := registerWorkspaceMember(t, owner, workspace, "dev@example.com", "member")
-	grantFixture(t, owner, ops, "userId", devID, "contributor")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, ops, devID, "contributor")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	botID, bot := agentToken(t, owner, workspace, "Triager", []string{"agent"}, ops, eng)
 	profile, _ := issueRequest(t, owner, 201, "POST", workspace+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Triager",
 		"avatarColor": "#336699", "capabilities": []string{"ops"}, "startApproval": false}, "", "")

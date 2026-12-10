@@ -12,6 +12,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Adr0083Grant struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	UserID      uuid.UUID
+	DirectID    *uuid.UUID
+	DirectRole  *string
+	Role        interface{}
+}
+
 type AgentApproval struct {
 	WorkspaceID uuid.UUID
 	ID          uuid.UUID
@@ -903,18 +912,17 @@ type PluginInstall struct {
 }
 
 type Project struct {
-	WorkspaceID  uuid.UUID
-	ID           uuid.UUID
-	Key          string
-	Name         string
-	CreatedAt    time.Time
-	OwningTeamID uuid.UUID
-	Slug         string
-	Visibility   string
-	ArchivedAt   *time.Time
-	Version      int64
-	DeletedAt    *time.Time
-	PurgedAt     *time.Time
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	Key         string
+	Name        string
+	CreatedAt   time.Time
+	Slug        string
+	Visibility  string
+	ArchivedAt  *time.Time
+	Version     int64
+	DeletedAt   *time.Time
+	PurgedAt    *time.Time
 }
 
 type ProjectCounter struct {
@@ -927,8 +935,7 @@ type ProjectGrant struct {
 	WorkspaceID uuid.UUID
 	ID          uuid.UUID
 	ProjectID   uuid.UUID
-	UserID      *uuid.UUID
-	TeamID      *uuid.UUID
+	UserID      uuid.UUID
 	Role        string
 	CreatedAt   time.Time
 }
@@ -1037,7 +1044,6 @@ type SavedView struct {
 	Version      int64
 	OwnerID      *uuid.UUID
 	Scope        string
-	TeamID       *uuid.UUID
 	ProjectID    *uuid.UUID
 	Query        []byte
 	DeletedAt    *time.Time
@@ -1077,23 +1083,6 @@ type SetupToken struct {
 	TokenHash []byte
 	ExpiresAt time.Time
 	CreatedAt time.Time
-}
-
-type Team struct {
-	WorkspaceID uuid.UUID
-	ID          uuid.UUID
-	Slug        string
-	Name        string
-	Version     int64
-	CreatedAt   time.Time
-}
-
-type TeamMembership struct {
-	WorkspaceID uuid.UUID
-	TeamID      uuid.UUID
-	UserID      uuid.UUID
-	Role        string
-	CreatedAt   time.Time
 }
 
 type TotpFactor struct {

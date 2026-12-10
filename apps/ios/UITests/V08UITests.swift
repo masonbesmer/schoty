@@ -37,15 +37,13 @@ final class V08UITests: XCTestCase {
         row.tap()
     }
 
-    /// A private project of a new team.
+    /// A new private project.
     @MainActor
     private func makeProject(_ workspace: String) async throws -> (id: String, key: String) {
         let tag = UUID().uuidString.prefix(6).lowercased()
-        let (team, teamMade) = try await server.send("POST", "workspaces/\(workspace)/teams", ["slug": "t-\(tag)", "name": "Team \(tag)"])
-        XCTAssertEqual(teamMade, 201, "\(team)")
         let key = "E" + String(tag.filter(\.isLetter).prefix(3)).uppercased() + String(tag.filter(\.isNumber).prefix(3))
         let (project, made) = try await server.send("POST", "workspaces/\(workspace)/projects", [
-            "owningTeamId": try XCTUnwrap(team["id"] as? String), "slug": "p-\(tag)", "key": key, "name": "Eight \(tag)",
+            "slug": "p-\(tag)", "key": key, "name": "Eight \(tag)",
         ])
         XCTAssertEqual(made, 201, "\(project)")
         return (try XCTUnwrap(project["id"] as? String), key)

@@ -128,11 +128,11 @@ func (s *stream) leaked(needles ...string) bool {
 func TestEventStreamDeliveryReplayAndRevocation(t *testing.T) {
 	owner, workspace := bootRealtimeServer(t, time.Minute)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
-	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	privateTeam := createTeamFixture(t, owner, workspace, "security", "Security")
-	putTeamFixture(t, owner, workspace, team, memberID, "member")
-	visible := createProjectFixture(t, owner, workspace, team, "visible", "VIS", "Visible")
-	secret := createProjectFixture(t, owner, workspace, privateTeam, "secret", "SEC", "Secret")
+	visible := createProjectFixture(t, owner, workspace, "visible", "VIS", "Visible")
+	memberGrant := grantFixture(t, owner, visible, memberID, "contributor")
+	secret := createProjectFixture(t, owner, workspace, "secret", "SEC", "Secret")
+	beacon := createProjectFixture(t, owner, workspace, "beacon", "BEACON", "Beacon")
+	workspaceRequest(t, owner, 200, "PATCH", beacon, map[string]string{"visibility": "workspace"}, workspacePrecondition(workspaceVersion(t, owner, beacon)))
 
 	if _, res, err := dialStream(t, member, "https://evil.test"); err == nil || res == nil || res.StatusCode != 403 {
 		t.Fatalf("cross-site handshake accepted: %v", err)
@@ -173,13 +173,13 @@ func TestEventStreamDeliveryReplayAndRevocation(t *testing.T) {
 	ownerStream.next("subscribed")
 
 	// Losing project access tells the client to discard cached data.
-	workspaceRequest(t, owner, 204, "DELETE", workspace+"/teams/"+team+"/members/"+memberID, nil, workspacePrecondition(workspaceVersion(t, owner, workspace+"/teams/"+team)))
+	revokeGrantFixture(t, owner, visible, memberGrant)
 	if resync := resumed.next("resync_required"); resync["reason"] != "access_changed" {
 		t.Fatalf("access change not signaled: %v", resync)
 	}
 	issueRequest(t, owner, 200, "PATCH", shownPath, fieldObject{"title": "Hidden now"}, `"2"`, "")
-	marker := createTeamFixture(t, owner, workspace, "marker", "Marker")
-	resumed.event(marker)
+	marker, _ := createGraphIssue(t, owner, workspace, beacon, "Marker", nil)
+	resumed.event(marker["id"].(string))
 	afterRevoke := slices.IndexFunc(resumed.log, func(raw string) bool { return strings.Contains(raw, "access_changed") })
 	for _, raw := range resumed.log[afterRevoke:] {
 		if strings.Contains(raw, shown["id"].(string)) {
@@ -214,11 +214,9 @@ func TestEventStreamSessionRevocationAndForeignWorkspace(t *testing.T) {
 func TestEventStreamPresence(t *testing.T) {
 	owner, workspace := bootRealtimeServer(t, 1200*time.Millisecond)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
-	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	privateTeam := createTeamFixture(t, owner, workspace, "security", "Security")
-	putTeamFixture(t, owner, workspace, team, memberID, "member")
-	project := createProjectFixture(t, owner, workspace, team, "visible", "VIS", "Visible")
-	secret := createProjectFixture(t, owner, workspace, privateTeam, "secret", "SEC", "Secret")
+	project := createProjectFixture(t, owner, workspace, "visible", "VIS", "Visible")
+	grantFixture(t, owner, project, memberID, "contributor")
+	secret := createProjectFixture(t, owner, workspace, "secret", "SEC", "Secret")
 	issue, issuePath := createGraphIssue(t, owner, workspace, project, "Shared", nil)
 	hidden, _ := createGraphIssue(t, owner, workspace, secret, "Hidden", nil)
 

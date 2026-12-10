@@ -44,10 +44,9 @@ func TestRecurringIssues(t *testing.T) {
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	manager, managerID := registerWorkspaceMember(t, owner, a, "manager@example.test", "member")
 	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, a, "ops", "Ops")
-	project := createProjectFixture(t, owner, a, team, "ops", "OPS", "Ops")
-	putTeamFixture(t, owner, a, team, memberID, "member")
-	grantFixture(t, owner, project, "userId", managerID, "manager")
+	project := createProjectFixture(t, owner, a, "ops", "OPS", "Ops")
+	memberGrant := grantFixture(t, owner, project, memberID, "contributor")
+	grantFixture(t, owner, project, managerID, "manager")
 
 	tpl, _ := issueRequest(t, owner, 201, "POST", project+"/templates", map[string]any{"name": "Standup", "type": "task", "title": "Standup notes", "dueOffsetDays": 0}, "", "")
 	rules := project + "/recurrences"
@@ -157,7 +156,7 @@ func TestRecurringIssues(t *testing.T) {
 	// A template that no longer validates pauses the rule too.
 	bad, _ := issueRequest(t, owner, 201, "POST", project+"/templates", map[string]any{"name": "Assigned", "type": "task", "title": "Assigned chore", "assigneeIds": []string{memberID}}, "", "")
 	badRule, _ := issueRequest(t, owner, 201, "POST", rules, map[string]any{"templateId": bad["id"], "frequency": "weekly", "byDay": []string{"MO", "TH"}, "startDate": "2026-01-01", "time": "07:15", "timeZone": "Europe/Berlin"}, "", "")
-	workspaceRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+memberID, nil, workspacePrecondition(workspaceVersion(t, owner, a+"/teams/"+team)))
+	revokeGrantFixture(t, owner, project, memberGrant)
 	at, _ := time.Parse(time.RFC3339, badRule["nextOccurrenceAt"].(string))
 	f.run(at.Add(time.Minute))
 	badRule, _ = issueRequest(t, owner, 200, "GET", rules+"/"+badRule["id"].(string), nil, "", "")
@@ -171,8 +170,7 @@ func TestRecurringIssues(t *testing.T) {
 func TestRecurrenceDaylightSaving(t *testing.T) {
 	db, owner, a, _, _ := bootMembershipServer(t)
 	f := recurrenceFixture{t: t, svc: tenancy.New(db.App), owner: owner, workspace: a}
-	team := createTeamFixture(t, owner, a, "home", "Home")
-	project := createProjectFixture(t, owner, a, team, "home", "HOME", "Home")
+	project := createProjectFixture(t, owner, a, "home", "HOME", "Home")
 	tpl, _ := issueRequest(t, owner, 201, "POST", project+"/templates", map[string]any{"name": "Night", "type": "task", "title": "Night job", "dueOffsetDays": 0}, "", "")
 	rule, _ := issueRequest(t, owner, 201, "POST", project+"/recurrences", map[string]any{"templateId": tpl["id"], "frequency": "daily",
 		"startDate": "2027-03-13", "time": "02:30", "timeZone": "America/New_York"}, "", "")

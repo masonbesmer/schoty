@@ -88,11 +88,10 @@ func TestModelProvidersBudgetsAndAssist(t *testing.T) {
 	d, owner, workspace, workspaceB, ownerID := bootServer(t, httpserver.Deps{AI: &tenancy.AIConfig{MasterKey: key,
 		HTTP: ai.HTTPClient([]string{"127.0.0.1"}, nil), PrivateHosts: []string{"127.0.0.1"}}})
 	workspaceID := uuid.MustParse(leafID(workspace))
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
-	secretProject := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Operations")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	secretProject := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
-	grantFixture(t, owner, eng, "userId", memberID, "contributor")
+	grantFixture(t, owner, eng, memberID, "contributor")
 
 	// Provider management is for workspace owners and admins only.
 	const apiKey = "sk-integration-secret-123"
@@ -362,8 +361,7 @@ func TestAIReviewFixes(t *testing.T) {
 	d, owner, workspace, _, ownerID := bootServer(t, httpserver.Deps{AI: &tenancy.AIConfig{MasterKey: make([]byte, 32),
 		HTTP: ai.HTTPClient([]string{"127.0.0.1"}, nil), PrivateHosts: []string{"127.0.0.1"}}})
 	workspaceID := uuid.MustParse(leafID(workspace))
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	provider, _ := issueRequest(t, owner, 201, "POST", workspace+"/model-providers", fieldObject{"name": "Local", "kind": "openai_compatible", "baseUrl": fake.URL,
 		"model": "m", "inputPriceMinor": 300, "outputPriceMinor": 1500, "currency": "USD", "allowedFields": []string{"title"}}, "", "")
 	providerID.Store(provider["id"].(string))

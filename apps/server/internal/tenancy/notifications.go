@@ -110,8 +110,7 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 			continue
 		}
 		// The same rules as canRead, on the batched facts.
-		policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: state.Project, OwningTeamRole: state.OwningTeamRole,
-			UserGrant: state.UserGrant, TeamGrants: state.TeamGrants, GrantsOnly: state.GrantsOnly},
+		policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: state.Project, UserGrant: state.UserGrant, GrantsOnly: state.GrantsOnly},
 			access.Workspace{Active: true, Role: access.WorkspaceRole(state.Role)})
 		if !policy.CanRead() || policy.EffectiveRole() == "" {
 			continue

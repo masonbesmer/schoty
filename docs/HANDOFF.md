@@ -37,7 +37,7 @@ You are picking up the Schoty build as lead implementation agent. This file tell
 | Backup and restore | Daily River job and `schoty admin backup create/list/verify/restore`, local or S3 target, optional age encryption, retention, offline clean-installation restore | ADR 0029, STATUS P5-3, `task test-restore` |
 
 ## 3. Verify the checkpoint (run before changing anything)
-Prereqs are in `docs/STATUS.md` P0-1 (Go 1.27.4, Node 26 + pnpm 11.10.0, Docker Desktop running, Xcode 27.2, XcodeGen). Start Docker Desktop first if `docker info` fails.
+Prereqs are in `docs/STATUS.md` P0-1 (Go 1.27.5, Node 26 + pnpm 11.10.0, Docker Desktop running, Xcode 27.2, XcodeGen). Start Docker Desktop first if `docker info` fails.
 
 ```sh
 task bootstrap                 # pnpm install --frozen-lockfile, go mod download

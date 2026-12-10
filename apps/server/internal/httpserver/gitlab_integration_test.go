@@ -134,8 +134,7 @@ func TestGitLabIntegration(t *testing.T) {
 	poller := tenancy.New(d.App)
 	poller.EnableGit(*cfg)
 
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	_, eng1Path := createGraphIssue(t, owner, workspace, eng, "Engine-one", nil)
 	_, eng2Path := createGraphIssue(t, owner, workspace, eng, "Engine-two", nil)
 

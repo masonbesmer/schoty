@@ -302,13 +302,13 @@ func TestPushDelivery(t *testing.T) {
 	sender := testSender(t, sandbox, production)
 	const metricsToken = "push-metrics-token-for-tests-only"
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Push: sender, MetricsToken: metricsToken})
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
 	leaver, leaverID := registerWorkspaceMember(t, owner, workspace, "leaver@example.com", "member")
 	idle, idleID := registerWorkspaceMember(t, owner, workspace, "idle@example.com", "member")
+	grants := map[string]string{}
 	for _, id := range []string{memberID, leaverID, idleID} {
-		putTeamFixture(t, owner, workspace, team, id, "member")
+		grants[id] = grantFixture(t, owner, eng, id, "contributor")
 	}
 	devices := workspace + "/me/push-devices"
 	tokS, tokP, tokL, tokI := hexToken(1), hexToken(2), hexToken(3), hexToken(4)
@@ -411,7 +411,7 @@ func TestPushDelivery(t *testing.T) {
 	if queued() != 1 {
 		t.Fatal("no push queued for the leaver")
 	}
-	workspaceRequest(t, owner, 204, "DELETE", workspace+"/teams/"+team+"/members/"+leaverID, nil, workspacePrecondition(workspaceVersion(t, owner, workspace+"/teams/"+team)))
+	revokeGrantFixture(t, owner, eng, grants[leaverID])
 	nothingSent("access revoked after queueing")
 
 	// Expired sessions: not queued, and a device whose session expires after queueing is
@@ -511,14 +511,14 @@ func TestLiveActivityPush(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Push: sender})
 	svc := tenancy.New(d.App)
 	svc.EnablePush(sender)
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
 	watcher, watcherID := registerWorkspaceMember(t, owner, workspace, "watcher@example.com", "member")
 	quitter, quitterID := registerWorkspaceMember(t, owner, workspace, "quitter@example.com", "member")
 	outsider, _ := registerWorkspaceMember(t, owner, workspace, "outsider@example.com", "member")
+	grants := map[string]string{}
 	for _, id := range []string{memberID, watcherID, quitterID} {
-		putTeamFixture(t, owner, workspace, team, id, "member")
+		grants[id] = grantFixture(t, owner, eng, id, "contributor")
 	}
 	agentID, agent := agentToken(t, owner, workspace, "Triager", []string{"agent"}, eng)
 	profile, _ := issueRequest(t, owner, 201, "POST", workspace+"/agent-profiles", fieldObject{"serviceIdentityId": agentID, "displayName": "Triager",
@@ -585,7 +585,7 @@ func TestLiveActivityPush(t *testing.T) {
 	expect("leased", "update", tokM, tokW)
 
 	// The watcher loses read access: no push for them, and their token is deleted.
-	workspaceRequest(t, owner, 204, "DELETE", workspace+"/teams/"+team+"/members/"+watcherID, nil, workspacePrecondition(workspaceVersion(t, owner, workspace+"/teams/"+team)))
+	revokeGrantFixture(t, owner, eng, grants[watcherID])
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE agent_runs SET lease_expires_at = now() - interval '1 second' WHERE id = $1`, runID); err != nil {
 		t.Fatal(err)
 	}

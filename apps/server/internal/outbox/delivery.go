@@ -219,29 +219,6 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, workspace, user uuid.UUI
 		return event.ResourceType == "workspace_membership" && current.CanManage(), nil
 	case "workspace.invite_created", "workspace.invite_revoked", "workspace.invite_redeemed":
 		return event.ResourceType == "workspace_invite" && current.CanManage(), nil
-	case "team.created", "team.updated", "team.member_set", "team.member_removed":
-		if event.ResourceType != "team" {
-			return false, nil
-		}
-		policy := access.Team{Workspace: current}
-		if !policy.CanRead() {
-			return false, nil
-		}
-		if _, err := q.GetTeam(ctx, sqlcdb.GetTeamParams{WorkspaceID: workspace, ID: event.ResourceID}); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return false, nil
-			}
-			return false, err
-		}
-		if event.Type == "team.created" || event.Type == "team.updated" {
-			return true, nil
-		}
-		role, err := q.GetTeamRole(ctx, sqlcdb.GetTeamRoleParams{WorkspaceID: workspace, TeamID: event.ResourceID, UserID: user})
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return false, err
-		}
-		policy.Role = role
-		return policy.CanReadRoster(), nil
 	case "issue.created", "issue.updated", "issue.transitioned", "issue.moved", "issue.trashed", "issue.restored", "issue.git_links_changed", "issue.approvals_changed":
 		if event.ResourceType != "issue" {
 			return false, nil

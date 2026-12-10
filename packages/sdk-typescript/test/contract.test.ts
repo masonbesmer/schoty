@@ -104,23 +104,23 @@ describe("contract fixtures", () => {
     expect(response.headers.get("set-cookie")).toBeNull();
   });
 
-  it("sends a versioned project grant to a team", async () => {
+  it("sends a versioned project grant to a person", async () => {
     const workspace = "7c1d2b40-0000-4000-8000-000000000001";
     const project = "7c1d2b40-0000-4000-8000-000000000002";
-    const teamId = "7c1d2b40-0000-4000-8000-000000000003";
-    const grant = { id: "7c1d2b40-0000-4000-8000-000000000004", teamId, role: "viewer" };
+    const userId = "7c1d2b40-0000-4000-8000-000000000003";
+    const grant = { id: "7c1d2b40-0000-4000-8000-000000000004", userId, role: "viewer" };
     const client = createSchotyClient({
       baseUrl: "http://test/api/v2",
       fetch: async (req: Request) => {
         expect(new URL(req.url).pathname).toBe(`/api/v2/workspaces/${workspace}/projects/${project}/grants`);
         expect(req.headers.get("if-match")).toBe('"4"');
-        expect(await req.json()).toEqual({ teamId, role: "viewer" });
+        expect(await req.json()).toEqual({ userId, role: "viewer" });
         return Response.json(grant, { status: 201, headers: { etag: '"5"' } });
       },
     });
     const { data, response } = await client.POST("/workspaces/{workspace}/projects/{project}/grants", {
       params: { path: { workspace, project }, header: { "If-Match": '"4"' } },
-      body: { teamId, role: "viewer" },
+      body: { userId, role: "viewer" },
     });
     expect(data).toEqual(grant);
     expect(response.headers.get("etag")).toBe('"5"');

@@ -242,8 +242,7 @@ func TestViewBackgroundImages(t *testing.T) {
 	downloadFixture(t, member, presetView+"/background-image", 404)
 
 	// Public boards show no image.
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	project := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	project := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	issue, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(project), "title": "Public"}, "", "public")
 	workspaceRequest(t, owner, 200, "PATCH", workspace, map[string]string{"name": "Primary", "publicBoards": "admins"}, workspacePrecondition(workspaceVersion(t, owner, workspace)))
 	pub, _ := issueRequest(t, owner, 201, "POST", project+"/publications", fieldObject{"name": "Public", "layout": "board", "fields": []string{"status"}, "issueIds": []any{issue["id"]}}, "", "")
@@ -266,7 +265,7 @@ func TestViewBackgroundImages(t *testing.T) {
 	// A project view: readers 200, readers who may not edit 403, no project access 404; guests
 	// do not read workspace views.
 	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
-	grantFixture(t, owner, project, "userId", readerID, "contributor")
+	grantFixture(t, owner, project, readerID, "contributor")
 	guest, _ := registerWorkspaceMember(t, owner, workspace, "guest@example.test", "guest")
 	projectView, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Project", "scope": "project", "scopeId": leafID(project), "query": fieldObject{}}, "", "project-view")
 	projectPath := workspace + "/views/" + projectView["id"].(string)

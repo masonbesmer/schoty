@@ -105,8 +105,7 @@ func (m issueMutation) transitionState(ctx context.Context, row sqlcdb.Issue, p 
 			if !a.Active || a.TwoFactorRefused {
 				continue
 			}
-			policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: a.Project, OwningTeamRole: a.OwningTeamRole,
-				UserGrant: a.UserGrant, TeamGrants: a.TeamGrants, GrantsOnly: a.GrantsOnly},
+			policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: a.Project, UserGrant: a.UserGrant, GrantsOnly: a.GrantsOnly},
 				access.Workspace{Active: true, Role: access.WorkspaceRole(a.Role)})
 			if policy.CanRead() {
 				state.approvers = append(state.approvers, policy.EffectiveRole())

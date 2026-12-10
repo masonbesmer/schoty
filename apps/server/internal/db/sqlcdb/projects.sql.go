@@ -38,7 +38,7 @@ WHERE p.workspace_id = $1 AND g.workspace_id = p.workspace_id AND g.project_id =
 
 type BumpProjectsForRemovedWorkspaceGrantsParams struct {
 	WorkspaceID  uuid.UUID
-	UserID       *uuid.UUID
+	UserID       uuid.UUID
 	ElevatedOnly bool
 }
 
@@ -66,15 +66,14 @@ func (q *Queries) DeleteProjectGrant(ctx context.Context, arg DeleteProjectGrant
 }
 
 const insertProjectGrant = `-- name: InsertProjectGrant :one
-INSERT INTO project_grants (workspace_id, project_id, user_id, team_id, role)
-VALUES ($1, $2, $3, $4, $5) RETURNING workspace_id, id, project_id, user_id, team_id, role, created_at
+INSERT INTO project_grants (workspace_id, project_id, user_id, role)
+VALUES ($1, $2, $3, $4) RETURNING workspace_id, id, project_id, user_id, role, created_at
 `
 
 type InsertProjectGrantParams struct {
 	WorkspaceID uuid.UUID
 	ProjectID   uuid.UUID
-	UserID      *uuid.UUID
-	TeamID      *uuid.UUID
+	UserID      uuid.UUID
 	Role        string
 }
 
@@ -83,7 +82,6 @@ func (q *Queries) InsertProjectGrant(ctx context.Context, arg InsertProjectGrant
 		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.UserID,
-		arg.TeamID,
 		arg.Role,
 	)
 	var i ProjectGrant
@@ -92,7 +90,6 @@ func (q *Queries) InsertProjectGrant(ctx context.Context, arg InsertProjectGrant
 		&i.ID,
 		&i.ProjectID,
 		&i.UserID,
-		&i.TeamID,
 		&i.Role,
 		&i.CreatedAt,
 	)
@@ -100,17 +97,11 @@ func (q *Queries) InsertProjectGrant(ctx context.Context, arg InsertProjectGrant
 }
 
 const listAssigneeCandidates = `-- name: ListAssigneeCandidates :many
-SELECT m.user_id, u.display_name, m.role, p.workspace_id, p.id, p.key, p.name, p.created_at, p.owning_team_id, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
-  COALESCE(own.role, '') AS owning_team_role,
-  COALESCE(direct.role, '') AS user_grant,
-  ARRAY(SELECT g.role FROM project_grants g
-        JOIN team_memberships tm ON tm.workspace_id = g.workspace_id AND tm.team_id = g.team_id
-        WHERE g.workspace_id = p.workspace_id AND g.project_id = p.id AND tm.user_id = m.user_id)::text[] AS team_grants
+SELECT m.user_id, u.display_name, m.role, p.workspace_id, p.id, p.key, p.name, p.created_at, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
+  COALESCE(direct.role, '') AS user_grant
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id AND u.status = 'active'
 JOIN projects p ON p.workspace_id = m.workspace_id AND p.id = $1 AND p.deleted_at IS NULL
-LEFT JOIN team_memberships own ON own.workspace_id = p.workspace_id AND own.team_id = p.owning_team_id
-  AND own.user_id = m.user_id
 LEFT JOIN project_grants direct ON direct.workspace_id = p.workspace_id AND direct.project_id = p.id
   AND direct.user_id = m.user_id
 WHERE m.workspace_id = $2 AND m.role <> 'guest' AND m.user_id > $3
@@ -128,13 +119,11 @@ type ListAssigneeCandidatesParams struct {
 }
 
 type ListAssigneeCandidatesRow struct {
-	UserID         uuid.UUID
-	DisplayName    string
-	Role           string
-	Project        Project
-	OwningTeamRole string
-	UserGrant      string
-	TeamGrants     []string
+	UserID      uuid.UUID
+	DisplayName string
+	Role        string
+	Project     Project
+	UserGrant   string
 }
 
 // The assignee rule's lookup (ADR 0059): active members who are not guests and not plugin
@@ -164,16 +153,13 @@ func (q *Queries) ListAssigneeCandidates(ctx context.Context, arg ListAssigneeCa
 			&i.Project.Key,
 			&i.Project.Name,
 			&i.Project.CreatedAt,
-			&i.Project.OwningTeamID,
 			&i.Project.Slug,
 			&i.Project.Visibility,
 			&i.Project.ArchivedAt,
 			&i.Project.Version,
 			&i.Project.DeletedAt,
 			&i.Project.PurgedAt,
-			&i.OwningTeamRole,
 			&i.UserGrant,
-			&i.TeamGrants,
 		); err != nil {
 			return nil, err
 		}
@@ -222,12 +208,8 @@ func (q *Queries) ListDeletedProjects(ctx context.Context, workspaceID uuid.UUID
 }
 
 const listNotificationRecipients = `-- name: ListNotificationRecipients :many
-SELECT m.user_id, m.role, u.status = 'active' AS active, u.kind = 'person' AS person, p.workspace_id, p.id, p.key, p.name, p.created_at, p.owning_team_id, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
-  COALESCE(own.role, '') AS owning_team_role,
+SELECT m.user_id, m.role, u.status = 'active' AS active, u.kind = 'person' AS person, p.workspace_id, p.id, p.key, p.name, p.created_at, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
   COALESCE(direct.role, '') AS user_grant,
-  ARRAY(SELECT g.role FROM project_grants g
-        JOIN team_memberships tm ON tm.workspace_id = g.workspace_id AND tm.team_id = g.team_id
-        WHERE g.workspace_id = p.workspace_id AND g.project_id = p.id AND tm.user_id = m.user_id)::text[] AS team_grants,
   EXISTS (SELECT FROM plugin_installs pi WHERE pi.workspace_id = p.workspace_id AND pi.user_id = m.user_id) AS grants_only,
   COALESCE(r.level = 'mute', false)::boolean AS muted, pref.in_app, pref.email, pref.push,
   (o.require_two_factor AND NOT two_factor_compliant(m.user_id))::boolean AS two_factor_refused
@@ -235,8 +217,6 @@ FROM workspace_memberships m
 JOIN workspaces o ON o.id = m.workspace_id
 JOIN users u ON u.id = m.user_id
 JOIN projects p ON p.workspace_id = m.workspace_id AND p.id = $1 AND p.deleted_at IS NULL
-LEFT JOIN team_memberships own ON own.workspace_id = p.workspace_id AND own.team_id = p.owning_team_id
-  AND own.user_id = m.user_id
 LEFT JOIN project_grants direct ON direct.workspace_id = p.workspace_id AND direct.project_id = p.id
   AND direct.user_id = m.user_id
 LEFT JOIN notification_rules r ON r.workspace_id = m.workspace_id AND r.user_id = m.user_id AND r.project_id = p.id
@@ -257,9 +237,7 @@ type ListNotificationRecipientsRow struct {
 	Active           bool
 	Person           bool
 	Project          Project
-	OwningTeamRole   string
 	UserGrant        string
-	TeamGrants       []string
 	GrantsOnly       bool
 	Muted            bool
 	InApp            *bool
@@ -295,16 +273,13 @@ func (q *Queries) ListNotificationRecipients(ctx context.Context, arg ListNotifi
 			&i.Project.Key,
 			&i.Project.Name,
 			&i.Project.CreatedAt,
-			&i.Project.OwningTeamID,
 			&i.Project.Slug,
 			&i.Project.Visibility,
 			&i.Project.ArchivedAt,
 			&i.Project.Version,
 			&i.Project.DeletedAt,
 			&i.Project.PurgedAt,
-			&i.OwningTeamRole,
 			&i.UserGrant,
-			&i.TeamGrants,
 			&i.GrantsOnly,
 			&i.Muted,
 			&i.InApp,
@@ -323,17 +298,11 @@ func (q *Queries) ListNotificationRecipients(ctx context.Context, arg ListNotifi
 }
 
 const listProjectAccess = `-- name: ListProjectAccess :many
-SELECT p.workspace_id, p.id, p.key, p.name, p.created_at, p.owning_team_id, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
-  COALESCE(own.role, '') AS owning_team_role,
+SELECT p.workspace_id, p.id, p.key, p.name, p.created_at, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
   COALESCE(direct.role, '') AS user_grant,
-  ARRAY(SELECT g.role FROM project_grants g
-        JOIN team_memberships tm ON tm.workspace_id = g.workspace_id AND tm.team_id = g.team_id
-        WHERE g.workspace_id = p.workspace_id AND g.project_id = p.id AND tm.user_id = $1)::text[] AS team_grants,
   -- A plugin's service identity reaches only projects granted to it directly (ADR 0053).
   EXISTS (SELECT FROM plugin_installs pi WHERE pi.workspace_id = p.workspace_id AND pi.user_id = $1) AS grants_only
 FROM projects p
-LEFT JOIN team_memberships own ON own.workspace_id = p.workspace_id AND own.team_id = p.owning_team_id
-  AND own.user_id = $1
 LEFT JOIN project_grants direct ON direct.workspace_id = p.workspace_id AND direct.project_id = p.id
   AND direct.user_id = $1
 WHERE p.workspace_id = $2 AND p.id > $3
@@ -352,11 +321,9 @@ type ListProjectAccessParams struct {
 }
 
 type ListProjectAccessRow struct {
-	Project        Project
-	OwningTeamRole string
-	UserGrant      string
-	TeamGrants     []string
-	GrantsOnly     bool
+	Project    Project
+	UserGrant  string
+	GrantsOnly bool
 }
 
 func (q *Queries) ListProjectAccess(ctx context.Context, arg ListProjectAccessParams) ([]ListProjectAccessRow, error) {
@@ -381,16 +348,13 @@ func (q *Queries) ListProjectAccess(ctx context.Context, arg ListProjectAccessPa
 			&i.Project.Key,
 			&i.Project.Name,
 			&i.Project.CreatedAt,
-			&i.Project.OwningTeamID,
 			&i.Project.Slug,
 			&i.Project.Visibility,
 			&i.Project.ArchivedAt,
 			&i.Project.Version,
 			&i.Project.DeletedAt,
 			&i.Project.PurgedAt,
-			&i.OwningTeamRole,
 			&i.UserGrant,
-			&i.TeamGrants,
 			&i.GrantsOnly,
 		); err != nil {
 			return nil, err
@@ -404,7 +368,7 @@ func (q *Queries) ListProjectAccess(ctx context.Context, arg ListProjectAccessPa
 }
 
 const listProjectGrants = `-- name: ListProjectGrants :many
-SELECT workspace_id, id, project_id, user_id, team_id, role, created_at FROM project_grants
+SELECT workspace_id, id, project_id, user_id, role, created_at FROM project_grants
 WHERE workspace_id = $1 AND project_id = $2 AND id > $3
 ORDER BY id LIMIT $4
 `
@@ -435,7 +399,6 @@ func (q *Queries) ListProjectGrants(ctx context.Context, arg ListProjectGrantsPa
 			&i.ID,
 			&i.ProjectID,
 			&i.UserID,
-			&i.TeamID,
 			&i.Role,
 			&i.CreatedAt,
 		); err != nil {
@@ -497,7 +460,7 @@ func (q *Queries) RestoreProject(ctx context.Context, arg RestoreProjectParams) 
 const setProjectArchiveState = `-- name: SetProjectArchiveState :one
 UPDATE projects SET archived_at = CASE WHEN $3::boolean THEN statement_timestamp() ELSE NULL END,
   version = version + 1
-WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version, deleted_at, purged_at
+WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, key, name, created_at, slug, visibility, archived_at, version, deleted_at, purged_at
 `
 
 type SetProjectArchiveStateParams struct {
@@ -515,7 +478,6 @@ func (q *Queries) SetProjectArchiveState(ctx context.Context, arg SetProjectArch
 		&i.Key,
 		&i.Name,
 		&i.CreatedAt,
-		&i.OwningTeamID,
 		&i.Slug,
 		&i.Visibility,
 		&i.ArchivedAt,
@@ -543,16 +505,15 @@ func (q *Queries) SoftDeleteProject(ctx context.Context, arg SoftDeleteProjectPa
 }
 
 const updateProjectSettings = `-- name: UpdateProjectSettings :one
-UPDATE projects SET name = $3, visibility = $4, owning_team_id = $5, version = version + 1
-WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version, deleted_at, purged_at
+UPDATE projects SET name = $3, visibility = $4, version = version + 1
+WHERE workspace_id = $1 AND id = $2 RETURNING workspace_id, id, key, name, created_at, slug, visibility, archived_at, version, deleted_at, purged_at
 `
 
 type UpdateProjectSettingsParams struct {
-	WorkspaceID  uuid.UUID
-	ID           uuid.UUID
-	Name         string
-	Visibility   string
-	OwningTeamID uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	Name        string
+	Visibility  string
 }
 
 func (q *Queries) UpdateProjectSettings(ctx context.Context, arg UpdateProjectSettingsParams) (Project, error) {
@@ -561,7 +522,6 @@ func (q *Queries) UpdateProjectSettings(ctx context.Context, arg UpdateProjectSe
 		arg.ID,
 		arg.Name,
 		arg.Visibility,
-		arg.OwningTeamID,
 	)
 	var i Project
 	err := row.Scan(
@@ -570,7 +530,6 @@ func (q *Queries) UpdateProjectSettings(ctx context.Context, arg UpdateProjectSe
 		&i.Key,
 		&i.Name,
 		&i.CreatedAt,
-		&i.OwningTeamID,
 		&i.Slug,
 		&i.Visibility,
 		&i.ArchivedAt,

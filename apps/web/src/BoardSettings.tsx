@@ -5,7 +5,6 @@ import { Dialog } from "./Dialog.tsx";
 import { cardFieldsOf, defaultColumns, type Column } from "./display.ts";
 import { CardFieldChoices, ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { api, data, message, versionTag } from "./api.ts";
-import { useTeams } from "./admin/Access.tsx";
 import { Alert, useAction, val } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { groupableFields } from "./grouping.ts";
@@ -171,7 +170,6 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
   const key = useKey();
   const refresh = useRefresh();
   const action = useAction();
-  const teams = useTeams();
   const [grouping, setGrouping] = useState(view.display.grouping);
   const [groupField, setGroupField] = useState(view.display.groupFieldId ?? "");
   const types = useQueries({
@@ -221,7 +219,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
             body: { name: val(form, "name").trim(), scope, query: withFilter(view.query, joinFilter(rest, chips)),
               display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns,
                 ...(stored && { cardFields: stored }), ...(background && { background }) },
-              ...((scope === "team" || scope === "project") && typeof scopeId === "string" && { scopeId }) },
+              ...(scope === "project" && typeof scopeId === "string" && { scopeId }) },
           }));
         } catch (error) {
           if (removed) throw new Error(`The background image was removed, but the other settings were not saved: ${message(error)}`, { cause: error });
@@ -234,12 +232,9 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
       <fieldset disabled={action.busy}>
         <label className="field"><span>View name</span><input name="name" defaultValue={view.name} required maxLength={200} /></label>
         <label className="field"><span>Visible to</span><select value={scope} onChange={(event) => { setScope(event.target.value as SavedView["scope"]); }}>
-          <option value="personal">Only the owner</option><option value="team">A team</option>
+          <option value="personal">Only the owner</option>
           <option value="project">Everyone in a project</option><option value="workspace">Everyone in the workspace</option>
         </select></label>
-        {scope === "team" && <label className="field"><span>Team</span><select name="scopeId" defaultValue={view.scope === "team" ? view.scopeId : undefined}>
-          {(teams.data ?? []).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
-        </select></label>}
         {scope === "project" && <label className="field"><span>Project</span><select name="scopeId" defaultValue={view.scope === "project" ? view.scopeId : undefined}>
           {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
         </select></label>}

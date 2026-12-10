@@ -45,8 +45,7 @@ func TestPurgeDeletedProjectAndWorkspace(t *testing.T) {
 	}
 
 	// A link from another project's issue must not keep the purged issue alive.
-	team := createTeamFixture(t, owner, workspace, "elsewhere", "Elsewhere")
-	other := createProjectFixture(t, owner, workspace, team, "elsewhere", "ELS", "Elsewhere")
+	other := createProjectFixture(t, owner, workspace, "elsewhere", "ELS", "Elsewhere")
 	_, otherIssue := createGraphIssue(t, owner, workspace, other, "Survivor", nil)
 	issueRequest(t, owner, 201, "POST", otherIssue+"/relations", fieldObject{"issueId": leafID(f.issuePath), "kind": "relates"}, workspaceVersion(t, owner, otherIssue), "link")
 	admin, _ := registerWorkspaceMember(t, owner, workspace, "workspace-admin@example.test", "admin")
@@ -84,7 +83,7 @@ func TestPurgeDeletedProjectAndWorkspace(t *testing.T) {
 	if n := count(`SELECT count(*) FROM projects WHERE id = $1 AND purged_at IS NOT NULL AND name = key`, projectID); n != 1 {
 		t.Fatal("the project must stay as a scrubbed tombstone")
 	}
-	workspaceRequest(t, owner, 409, "POST", workspace+"/projects", map[string]string{"owningTeamId": team, "slug": "reuse", "key": "OPS", "name": "Reuse"}, sameOrigin)
+	workspaceRequest(t, owner, 409, "POST", workspace+"/projects", map[string]string{"slug": "reuse", "key": "OPS", "name": "Reuse"}, sameOrigin)
 	if n := count(`SELECT count(*) FROM audit_events WHERE action = 'project.purged' AND target_id = $1`, projectID); n != 1 {
 		t.Fatal("project purge not audited")
 	}

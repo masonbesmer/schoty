@@ -44,23 +44,21 @@ func (q *Queries) CompleteWorkspaceInvite(ctx context.Context, arg CompleteWorks
 }
 
 const createProject = `-- name: CreateProject :one
-INSERT INTO projects (workspace_id, owning_team_id, slug, key, name, visibility)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING workspace_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version, deleted_at, purged_at
+INSERT INTO projects (workspace_id, slug, key, name, visibility)
+VALUES ($1, $2, $3, $4, $5) RETURNING workspace_id, id, key, name, created_at, slug, visibility, archived_at, version, deleted_at, purged_at
 `
 
 type CreateProjectParams struct {
-	WorkspaceID  uuid.UUID
-	OwningTeamID uuid.UUID
-	Slug         string
-	Key          string
-	Name         string
-	Visibility   string
+	WorkspaceID uuid.UUID
+	Slug        string
+	Key         string
+	Name        string
+	Visibility  string
 }
 
 func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error) {
 	row := q.db.QueryRow(ctx, createProject,
 		arg.WorkspaceID,
-		arg.OwningTeamID,
 		arg.Slug,
 		arg.Key,
 		arg.Name,
@@ -73,7 +71,6 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.Key,
 		&i.Name,
 		&i.CreatedAt,
-		&i.OwningTeamID,
 		&i.Slug,
 		&i.Visibility,
 		&i.ArchivedAt,
@@ -95,51 +92,6 @@ type CreateProjectCounterParams struct {
 
 func (q *Queries) CreateProjectCounter(ctx context.Context, arg CreateProjectCounterParams) error {
 	_, err := q.db.Exec(ctx, createProjectCounter, arg.WorkspaceID, arg.ProjectID)
-	return err
-}
-
-const createTeam = `-- name: CreateTeam :one
-INSERT INTO teams (workspace_id, slug, name) VALUES ($1, $2, $3) RETURNING workspace_id, id, slug, name, version, created_at
-`
-
-type CreateTeamParams struct {
-	WorkspaceID uuid.UUID
-	Slug        string
-	Name        string
-}
-
-func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Team, error) {
-	row := q.db.QueryRow(ctx, createTeam, arg.WorkspaceID, arg.Slug, arg.Name)
-	var i Team
-	err := row.Scan(
-		&i.WorkspaceID,
-		&i.ID,
-		&i.Slug,
-		&i.Name,
-		&i.Version,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const createTeamMembership = `-- name: CreateTeamMembership :exec
-INSERT INTO team_memberships (workspace_id, team_id, user_id, role) VALUES ($1, $2, $3, $4)
-`
-
-type CreateTeamMembershipParams struct {
-	WorkspaceID uuid.UUID
-	TeamID      uuid.UUID
-	UserID      uuid.UUID
-	Role        string
-}
-
-func (q *Queries) CreateTeamMembership(ctx context.Context, arg CreateTeamMembershipParams) error {
-	_, err := q.db.Exec(ctx, createTeamMembership,
-		arg.WorkspaceID,
-		arg.TeamID,
-		arg.UserID,
-		arg.Role,
-	)
 	return err
 }
 
@@ -204,25 +156,11 @@ DELETE FROM project_grants WHERE workspace_id = $1 AND user_id = $2 AND role IN 
 
 type DeleteWorkspaceMemberElevatedProjectGrantsParams struct {
 	WorkspaceID uuid.UUID
-	UserID      *uuid.UUID
+	UserID      uuid.UUID
 }
 
 func (q *Queries) DeleteWorkspaceMemberElevatedProjectGrants(ctx context.Context, arg DeleteWorkspaceMemberElevatedProjectGrantsParams) error {
 	_, err := q.db.Exec(ctx, deleteWorkspaceMemberElevatedProjectGrants, arg.WorkspaceID, arg.UserID)
-	return err
-}
-
-const deleteWorkspaceMemberTeamMemberships = `-- name: DeleteWorkspaceMemberTeamMemberships :exec
-DELETE FROM team_memberships WHERE workspace_id = $1 AND user_id = $2
-`
-
-type DeleteWorkspaceMemberTeamMembershipsParams struct {
-	WorkspaceID uuid.UUID
-	UserID      uuid.UUID
-}
-
-func (q *Queries) DeleteWorkspaceMemberTeamMemberships(ctx context.Context, arg DeleteWorkspaceMemberTeamMembershipsParams) error {
-	_, err := q.db.Exec(ctx, deleteWorkspaceMemberTeamMemberships, arg.WorkspaceID, arg.UserID)
 	return err
 }
 
