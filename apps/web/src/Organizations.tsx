@@ -46,12 +46,16 @@ export function Organizations({ user }: { user: Me }) {
     </form>
     {user.isInstanceAdmin && all && all.length > 0 && <>
       <h3>All organizations on this instance</h3>
-      <p className="muted">As an instance administrator you can join any organization as an owner, delete it, or restore a deleted one.
+      <p className="muted">As an instance administrator you can join any organization as an owner, delete it, restore a deleted one, or delete it permanently.
         Each change is recorded in that organization’s audit log.</p>
       <ul>{all.map((row) => <li key={row.id}>{row.name} <span className="muted">({row.slug}{row.deletedAt && ", deleted"})</span>{" "}
-        {row.deletedAt ? <button type="button" className="secondary" disabled={action.busy} onClick={() => {
+        {row.deletedAt ? <><button type="button" className="secondary" disabled={action.busy} onClick={() => {
           action.run(async () => { check(await api.POST("/admin/orgs/{org}/restore", path(row.id))); await load(); });
-        }}>Restore</button> : <>
+        }}>Restore</button>{" "}<button type="button" className="secondary danger" disabled={action.busy} onClick={() => {
+          ask({ title: `Permanently delete ${row.name}?`, detail: "All of its data, files and audit log are erased and cannot be restored.", action: "Delete permanently" }, () => {
+            action.run(async () => { check(await api.POST("/admin/orgs/{org}/purge", path(row.id))); await load(); });
+          });
+        }}>Delete permanently</button></> : <>
           {row.isMember ? <a href={`/?org=${row.id}`}>Open</a> : <button type="button" className="secondary" disabled={action.busy} onClick={() => {
             action.run(async () => { check(await api.POST("/admin/orgs/{org}/join", path(row.id))); open(row.id); });
           }}>Join as owner</button>}{" "}

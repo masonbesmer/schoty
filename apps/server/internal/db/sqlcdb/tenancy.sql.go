@@ -86,7 +86,7 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 
 const createProject = `-- name: CreateProject :one
 INSERT INTO projects (org_id, owning_team_id, slug, key, name, visibility)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING org_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version, deleted_at
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING org_id, id, key, name, created_at, owning_team_id, slug, visibility, archived_at, version, deleted_at, purged_at
 `
 
 type CreateProjectParams struct {
@@ -120,6 +120,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.ArchivedAt,
 		&i.Version,
 		&i.DeletedAt,
+		&i.PurgedAt,
 	)
 	return i, err
 }
@@ -695,6 +696,15 @@ func (q *Queries) LockOrganization(ctx context.Context, id uuid.UUID) (uuid.UUID
 	var id_2 uuid.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const purgeOrganization = `-- name: PurgeOrganization :exec
+SELECT purge_organization($1::uuid)
+`
+
+func (q *Queries) PurgeOrganization(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, purgeOrganization, id)
+	return err
 }
 
 const restoreOrganization = `-- name: RestoreOrganization :one

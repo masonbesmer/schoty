@@ -30,7 +30,7 @@ var outboundJobKinds = []string{"schoty_plugin_webhook", "schoty_automation_run"
 // out only for something restore pauses (Git polling of paused connections, recurrences).
 // Every job kind must be in one of the two lists (TestEveryJobKindIsClassified).
 var internalJobKinds = []string{"schoty_outbox_dispatch", "schoty_agent_reaper", "schoty_ai_stale_reservations", "schoty_recurrence",
-	"schoty_sweep_push_tokens", "schoty_attachment_cleanup", "schoty_git_poll", "schoty_backup_tick"}
+	"schoty_sweep_push_tokens", "schoty_attachment_cleanup", "schoty_attachment_purge", "schoty_git_poll", "schoty_backup_tick"}
 
 // Opener returns a fresh reader over the archive; restore reads it twice
 // (verify, then apply).

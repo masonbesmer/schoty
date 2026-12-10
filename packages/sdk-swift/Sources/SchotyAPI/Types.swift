@@ -117,6 +117,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /admin/orgs/{org}/restore`.
     /// - Remark: Generated from `#/paths//admin/orgs/{org}/restore/post(restoreOrganization)`.
     func restoreOrganization(_ input: Operations.RestoreOrganization.Input) async throws -> Operations.RestoreOrganization.Output
+    /// Permanently deletes a deleted organization, its audit events and files (ADR 0082). It cannot be undone. Instance administrators with recent authentication. A live organization answers 404.
+    ///
+    /// - Remark: HTTP `POST /admin/orgs/{org}/purge`.
+    /// - Remark: Generated from `#/paths//admin/orgs/{org}/purge/post(purgeOrganization)`.
+    func purgeOrganization(_ input: Operations.PurgeOrganization.Input) async throws -> Operations.PurgeOrganization.Output
     /// - Remark: HTTP `POST /admin/users/{user}/password-reset`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/password-reset/post(createPasswordReset)`.
     func createPasswordReset(_ input: Operations.CreatePasswordReset.Input) async throws -> Operations.CreatePasswordReset.Output
@@ -238,11 +243,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs`.
     /// - Remark: Generated from `#/paths//orgs/post(createOrganization)`.
     func createOrganization(_ input: Operations.CreateOrganization.Input) async throws -> Operations.CreateOrganization.Output
-    /// Deleted projects awaiting restore. Organization owners and admins, or instance administrators.
+    /// Deleted projects awaiting restore or purge. Organization owners and admins, or instance administrators.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/deleted-projects`.
     /// - Remark: Generated from `#/paths//orgs/{org}/deleted-projects/get(listDeletedProjects)`.
     func listDeletedProjects(_ input: Operations.ListDeletedProjects.Input) async throws -> Operations.ListDeletedProjects.Output
+    /// Permanently deletes a deleted project's data and files (ADR 0082). It cannot be undone; the project key stays reserved. Organization owners or instance administrators, with recent authentication. A live project answers 404.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/purge`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/purge/post(purgeProject)`.
+    func purgeProject(_ input: Operations.PurgeProject.Input) async throws -> Operations.PurgeProject.Output
     /// Restores a deleted project. Organization owners and admins, or instance administrators, with recent authentication.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/undelete`.
@@ -1607,6 +1617,19 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Permanently deletes a deleted organization, its audit events and files (ADR 0082). It cannot be undone. Instance administrators with recent authentication. A live organization answers 404.
+    ///
+    /// - Remark: HTTP `POST /admin/orgs/{org}/purge`.
+    /// - Remark: Generated from `#/paths//admin/orgs/{org}/purge/post(purgeOrganization)`.
+    public func purgeOrganization(
+        path: Operations.PurgeOrganization.Input.Path,
+        headers: Operations.PurgeOrganization.Input.Headers = .init()
+    ) async throws -> Operations.PurgeOrganization.Output {
+        try await purgeOrganization(Operations.PurgeOrganization.Input(
+            path: path,
+            headers: headers
+        ))
+    }
     /// - Remark: HTTP `POST /admin/users/{user}/password-reset`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/password-reset/post(createPasswordReset)`.
     public func createPasswordReset(
@@ -1900,7 +1923,7 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Deleted projects awaiting restore. Organization owners and admins, or instance administrators.
+    /// Deleted projects awaiting restore or purge. Organization owners and admins, or instance administrators.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/deleted-projects`.
     /// - Remark: Generated from `#/paths//orgs/{org}/deleted-projects/get(listDeletedProjects)`.
@@ -1909,6 +1932,19 @@ extension APIProtocol {
         headers: Operations.ListDeletedProjects.Input.Headers = .init()
     ) async throws -> Operations.ListDeletedProjects.Output {
         try await listDeletedProjects(Operations.ListDeletedProjects.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Permanently deletes a deleted project's data and files (ADR 0082). It cannot be undone; the project key stays reserved. Organization owners or instance administrators, with recent authentication. A live project answers 404.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/purge`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/purge/post(purgeProject)`.
+    public func purgeProject(
+        path: Operations.PurgeProject.Input.Path,
+        headers: Operations.PurgeProject.Input.Headers = .init()
+    ) async throws -> Operations.PurgeProject.Output {
+        try await purgeProject(Operations.PurgeProject.Input(
             path: path,
             headers: headers
         ))

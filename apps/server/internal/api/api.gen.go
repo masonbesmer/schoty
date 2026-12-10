@@ -8163,6 +8163,9 @@ type ServerInterface interface {
 	// (POST /admin/orgs/{org}/join)
 	JoinOrganizationAsAdmin(w http.ResponseWriter, r *http.Request, org Org)
 
+	// (POST /admin/orgs/{org}/purge)
+	PurgeOrganization(w http.ResponseWriter, r *http.Request, org Org)
+
 	// (POST /admin/orgs/{org}/restore)
 	RestoreOrganization(w http.ResponseWriter, r *http.Request, org Org)
 
@@ -8862,6 +8865,9 @@ type ServerInterface interface {
 	// (POST /orgs/{org}/projects/{project}/publications/{publication}/rotate-token)
 	RotatePublicationToken(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, publication PublicationID, params RotatePublicationTokenParams)
 
+	// (POST /orgs/{org}/projects/{project}/purge)
+	PurgeProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID)
+
 	// (GET /orgs/{org}/projects/{project}/recurrences)
 	ListRecurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListRecurrencesParams)
 
@@ -9094,6 +9100,11 @@ func (_ Unimplemented) ListAllOrganizations(w http.ResponseWriter, r *http.Reque
 
 // (POST /admin/orgs/{org}/join)
 func (_ Unimplemented) JoinOrganizationAsAdmin(w http.ResponseWriter, r *http.Request, org Org) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /admin/orgs/{org}/purge)
+func (_ Unimplemented) PurgeOrganization(w http.ResponseWriter, r *http.Request, org Org) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10262,6 +10273,11 @@ func (_ Unimplemented) RotatePublicationToken(w http.ResponseWriter, r *http.Req
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /orgs/{org}/projects/{project}/purge)
+func (_ Unimplemented) PurgeProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /orgs/{org}/projects/{project}/recurrences)
 func (_ Unimplemented) ListRecurrences(w http.ResponseWriter, r *http.Request, org Org, project ProjectID, params ListRecurrencesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -10851,6 +10867,32 @@ func (siw *ServerInterfaceWrapper) JoinOrganizationAsAdmin(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.JoinOrganizationAsAdmin(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PurgeOrganization operation middleware
+func (siw *ServerInterfaceWrapper) PurgeOrganization(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PurgeOrganization(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20925,6 +20967,41 @@ func (siw *ServerInterfaceWrapper) RotatePublicationToken(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// PurgeProject operation middleware
+func (siw *ServerInterfaceWrapper) PurgeProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", chi.URLParam(r, "org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PurgeProject(w, r, org, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRecurrences operation middleware
 func (siw *ServerInterfaceWrapper) ListRecurrences(w http.ResponseWriter, r *http.Request) {
 
@@ -24372,6 +24449,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/admin/orgs/{org}/restore", wrapper.RestoreOrganization)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/admin/orgs/{org}/purge", wrapper.PurgeOrganization)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/admin/users/{user}/password-reset", wrapper.CreatePasswordReset)
 	})
 	r.Group(func(r chi.Router) {
@@ -24460,6 +24540,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/orgs/{org}/deleted-projects", wrapper.ListDeletedProjects)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/purge", wrapper.PurgeProject)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/orgs/{org}/projects/{project}/undelete", wrapper.UndeleteProject)
@@ -25536,6 +25619,39 @@ type JoinOrganizationAsAdmindefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response JoinOrganizationAsAdmindefaultApplicationProblemPlusJSONResponse) VisitJoinOrganizationAsAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PurgeOrganizationRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type PurgeOrganizationResponseObject interface {
+	VisitPurgeOrganizationResponse(w http.ResponseWriter) error
+}
+
+type PurgeOrganization204Response struct {
+}
+
+func (response PurgeOrganization204Response) VisitPurgeOrganizationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PurgeOrganizationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PurgeOrganizationdefaultApplicationProblemPlusJSONResponse) VisitPurgeOrganizationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -36110,6 +36226,40 @@ func (response RotatePublicationTokendefaultApplicationProblemPlusJSONResponse) 
 	return err
 }
 
+type PurgeProjectRequestObject struct {
+	Org     Org       `json:"org"`
+	Project ProjectID `json:"project"`
+}
+
+type PurgeProjectResponseObject interface {
+	VisitPurgeProjectResponse(w http.ResponseWriter) error
+}
+
+type PurgeProject204Response struct {
+}
+
+func (response PurgeProject204Response) VisitPurgeProjectResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PurgeProjectdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PurgeProjectdefaultApplicationProblemPlusJSONResponse) VisitPurgeProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRecurrencesRequestObject struct {
 	Org     Org       `json:"org"`
 	Project ProjectID `json:"project"`
@@ -39309,6 +39459,9 @@ type StrictServerInterface interface {
 	// (POST /admin/orgs/{org}/join)
 	JoinOrganizationAsAdmin(ctx context.Context, request JoinOrganizationAsAdminRequestObject) (JoinOrganizationAsAdminResponseObject, error)
 
+	// (POST /admin/orgs/{org}/purge)
+	PurgeOrganization(ctx context.Context, request PurgeOrganizationRequestObject) (PurgeOrganizationResponseObject, error)
+
 	// (POST /admin/orgs/{org}/restore)
 	RestoreOrganization(ctx context.Context, request RestoreOrganizationRequestObject) (RestoreOrganizationResponseObject, error)
 
@@ -40008,6 +40161,9 @@ type StrictServerInterface interface {
 	// (POST /orgs/{org}/projects/{project}/publications/{publication}/rotate-token)
 	RotatePublicationToken(ctx context.Context, request RotatePublicationTokenRequestObject) (RotatePublicationTokenResponseObject, error)
 
+	// (POST /orgs/{org}/projects/{project}/purge)
+	PurgeProject(ctx context.Context, request PurgeProjectRequestObject) (PurgeProjectResponseObject, error)
+
 	// (GET /orgs/{org}/projects/{project}/recurrences)
 	ListRecurrences(ctx context.Context, request ListRecurrencesRequestObject) (ListRecurrencesResponseObject, error)
 
@@ -40468,6 +40624,32 @@ func (sh *strictHandler) JoinOrganizationAsAdmin(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(JoinOrganizationAsAdminResponseObject); ok {
 		if err := validResponse.VisitJoinOrganizationAsAdminResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PurgeOrganization operation middleware
+func (sh *strictHandler) PurgeOrganization(w http.ResponseWriter, r *http.Request, org Org) {
+	var request PurgeOrganizationRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PurgeOrganization(ctx, request.(PurgeOrganizationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PurgeOrganization")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PurgeOrganizationResponseObject); ok {
+		if err := validResponse.VisitPurgeOrganizationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -47374,6 +47556,33 @@ func (sh *strictHandler) RotatePublicationToken(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RotatePublicationTokenResponseObject); ok {
 		if err := validResponse.VisitRotatePublicationTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PurgeProject operation middleware
+func (sh *strictHandler) PurgeProject(w http.ResponseWriter, r *http.Request, org Org, project ProjectID) {
+	var request PurgeProjectRequestObject
+
+	request.Org = org
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PurgeProject(ctx, request.(PurgeProjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PurgeProject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PurgeProjectResponseObject); ok {
+		if err := validResponse.VisitPurgeProjectResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -111,6 +111,24 @@ func (h *handlers) RestoreOrganization(ctx context.Context, req api.RestoreOrgan
 		})
 }
 
+func (h *handlers) PurgeOrganization(ctx context.Context, req api.PurgeOrganizationRequestObject) (api.PurgeOrganizationResponseObject, error) {
+	p, pr, status, err := h.recentAdmin(ctx)
+	return done(ctx, h, pr, status, err, func() error { return h.tenancy.PurgeOrganization(ctx, p.UserID, req.Org, tenancyMeta(ctx)) },
+		api.PurgeOrganizationResponseObject(api.PurgeOrganization204Response{}),
+		func(c int, b api.Problem) api.PurgeOrganizationResponseObject {
+			return api.PurgeOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
+		})
+}
+
+func (h *handlers) PurgeProject(ctx context.Context, req api.PurgeProjectRequestObject) (api.PurgeProjectResponseObject, error) {
+	p, pr, status := h.recentlySignedIn(ctx)
+	return done(ctx, h, pr, status, nil, func() error { return h.tenancy.PurgeProject(ctx, p.UserID, req.Org, req.Project, tenancyMeta(ctx)) },
+		api.PurgeProjectResponseObject(api.PurgeProject204Response{}),
+		func(c int, b api.Problem) api.PurgeProjectResponseObject {
+			return api.PurgeProjectdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
+		})
+}
+
 func (h *handlers) DeleteOrganization(ctx context.Context, req api.DeleteOrganizationRequestObject) (api.DeleteOrganizationResponseObject, error) {
 	p, pr, status := h.recentlySignedIn(ctx)
 	return done(ctx, h, pr, status, nil, func() error { return h.tenancy.DeleteOrganization(ctx, p.UserID, req.Org, tenancyMeta(ctx)) },

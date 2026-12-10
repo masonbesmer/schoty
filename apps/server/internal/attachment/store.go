@@ -167,6 +167,7 @@ func (s *Store) Schedule(ctx context.Context, tx pgx.Tx, org, id uuid.UUID, at t
 
 func (s *Store) Register(pool *pgxpool.Pool, cfg *river.Config) {
 	river.AddWorker(cfg.Workers, &cleanupWorker{store: s, pool: pool})
+	river.AddWorker(cfg.Workers, &purgeWorker{store: s, pool: pool})
 	cfg.Queues[queueName] = river.QueueConfig{MaxWorkers: 2}
 }
 
@@ -214,6 +215,49 @@ func (w *cleanupWorker) Work(ctx context.Context, job *river.Job[cleanupArgs]) e
 		}
 		_, err = q.SetIssueAttachmentState(ctx, sqlcdb.SetIssueAttachmentStateParams{OrgID: org, ID: id, State: "deleted"})
 		return err
+	})
+}
+
+type purgeArgs struct {
+	OrgID         uuid.UUID   `json:"org_id"`
+	AttachmentIDs []uuid.UUID `json:"attachment_ids,omitempty"` // empty: the whole organization
+}
+
+func (purgeArgs) Kind() string { return "schoty_attachment_purge" }
+
+// SchedulePurge removes the files of purged rows (ADR 0082) once tx commits: the named
+// attachments, or with none named every file of org. The rows are gone, so nothing is checked.
+func (s *Store) SchedulePurge(ctx context.Context, tx pgx.Tx, org uuid.UUID, ids []uuid.UUID) error {
+	_, err := s.client.InsertTx(ctx, tx, purgeArgs{OrgID: org, AttachmentIDs: ids}, &river.InsertOpts{Queue: queueName, MaxAttempts: 20})
+	return err
+}
+
+type purgeWorker struct {
+	river.WorkerDefaults[purgeArgs]
+	store *Store
+	pool  *pgxpool.Pool
+}
+
+func (w *purgeWorker) Work(ctx context.Context, job *river.Job[purgeArgs]) error {
+	return pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
+		// A running backup keeps the files it is copying.
+		if held, err := db.TryHoldBackupBarrier(ctx, tx); err != nil {
+			return err
+		} else if !held {
+			return river.JobSnooze(time.Minute)
+		}
+		org := job.Args.OrgID
+		if len(job.Args.AttachmentIDs) == 0 {
+			return w.store.root.RemoveAll(org.String())
+		}
+		for _, id := range job.Args.AttachmentIDs {
+			for _, suffix := range []string{".part", ".blob"} {
+				if err := w.store.root.Remove(objectName(org, id) + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
+			}
+		}
+		return nil
 	})
 }
 

@@ -148,3 +148,6 @@ UPDATE organizations SET deleted_at = statement_timestamp(), version = version +
 
 -- name: RestoreOrganization :one
 UPDATE organizations SET deleted_at = NULL, version = version + 1 WHERE id = $1 AND deleted_at IS NOT NULL RETURNING version;
+
+-- name: PurgeOrganization :exec
+SELECT purge_organization(sqlc.arg(id)::uuid);

@@ -393,6 +393,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/orgs/{org}/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Permanently deletes a deleted organization, its audit events and files (ADR 0082). It cannot be undone. Instance administrators with recent authentication. A live organization answers 404. */
+        post: operations["purgeOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users/{user}/password-reset": {
         parameters: {
             query?: never;
@@ -805,10 +824,30 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Deleted projects awaiting restore. Organization owners and admins, or instance administrators. */
+        /** @description Deleted projects awaiting restore or purge. Organization owners and admins, or instance administrators. */
         get: operations["listDeletedProjects"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orgs/{org}/projects/{project}/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Permanently deletes a deleted project's data and files (ADR 0082). It cannot be undone; the project key stays reserved. Organization owners or instance administrators, with recent authentication. A live project answers 404. */
+        post: operations["purgeProject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8204,6 +8243,27 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    purgeOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     createPasswordReset: {
         parameters: {
             query?: never;
@@ -8917,6 +8977,28 @@ export interface operations {
                         }[];
                     };
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    purgeProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org: components["parameters"]["Org"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

@@ -390,6 +390,18 @@ paths:
       responses:
         "204": { description: Done. }
         default: { $ref: "#/components/responses/Problem" }
+  /admin/orgs/{org}/purge:
+    parameters:
+      - $ref: "#/components/parameters/Org"
+    post:
+      operationId: purgeOrganization
+      tags: [admin]
+      description: >-
+        Permanently deletes a deleted organization, its audit events and files (ADR 0082). It cannot be undone.
+        Instance administrators with recent authentication. A live organization answers 404.
+      responses:
+        "204": { description: Done. }
+        default: { $ref: "#/components/responses/Problem" }
   /admin/users/{user}/password-reset:
     post:
       operationId: createPasswordReset
@@ -836,7 +848,7 @@ paths:
     get:
       operationId: listDeletedProjects
       tags: [projects]
-      description: Deleted projects awaiting restore. Organization owners and admins, or instance administrators.
+      description: Deleted projects awaiting restore or purge. Organization owners and admins, or instance administrators.
       responses:
         "200":
           description: Deleted projects, newest deletion first (at most 200).
@@ -856,6 +868,19 @@ paths:
                         key: { type: string }
                         name: { type: string }
                         deletedAt: { type: string, format: date-time }
+        default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/projects/{project}/purge:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    post:
+      operationId: purgeProject
+      tags: [projects]
+      description: >-
+        Permanently deletes a deleted project's data and files (ADR 0082). It cannot be undone; the project key stays reserved.
+        Organization owners or instance administrators, with recent authentication. A live project answers 404.
+      responses:
+        "204": { description: Done. }
         default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/projects/{project}/undelete:
     parameters:

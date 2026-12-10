@@ -99,7 +99,10 @@ ORDER BY m.user_id LIMIT sqlc.arg(page_size);
 UPDATE projects SET deleted_at = statement_timestamp(), version = version + 1 WHERE org_id = $1 AND id = $2 AND deleted_at IS NULL RETURNING version;
 
 -- name: RestoreProject :one
-UPDATE projects SET deleted_at = NULL, version = version + 1 WHERE org_id = $1 AND id = $2 AND deleted_at IS NOT NULL RETURNING version;
+UPDATE projects SET deleted_at = NULL, version = version + 1 WHERE org_id = $1 AND id = $2 AND deleted_at IS NOT NULL AND purged_at IS NULL RETURNING version;
 
 -- name: ListDeletedProjects :many
-SELECT id, key, name, deleted_at FROM projects WHERE org_id = $1 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 200;
+SELECT id, key, name, deleted_at FROM projects WHERE org_id = $1 AND deleted_at IS NOT NULL AND purged_at IS NULL ORDER BY deleted_at DESC LIMIT 200;
+
+-- name: PurgeProject :many
+SELECT id::uuid FROM purge_project(sqlc.arg(org_id)::uuid, sqlc.arg(id)::uuid) AS id;

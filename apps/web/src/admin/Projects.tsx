@@ -303,9 +303,10 @@ export function Projects() {
   </>;
 }
 
-/** Soft-deleted projects (ADR 0081), restorable by organization owners and admins. */
+/** Soft-deleted projects (ADR 0081), restorable by organization owners and admins;
+ * owners and instance administrators can purge them for good (ADR 0082). */
 function DeletedProjects() {
-  const { org } = useScope();
+  const { org, role, instanceAdmin } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const refresh = useEverythingRefresh();
@@ -325,7 +326,15 @@ function DeletedProjects() {
           await client.invalidateQueries({ queryKey: key("admin", "deleted-projects") });
           await refresh();
         });
-      }}>Restore</button></li>)}</ul>
+      }}>Restore</button>
+      {(role === "owner" || instanceAdmin) && <>{" "}<button className="secondary danger" disabled={action.busy} onClick={() => {
+        ask({ title: `Permanently delete ${p.name}?`, detail: "Its issues, comments and files are erased and cannot be restored. The key stays reserved.", action: "Delete permanently" }, () => {
+          action.run(async () => {
+            check(await api.POST("/orgs/{org}/projects/{project}/purge", { params: { path: { org, project: p.id } } }));
+            await client.invalidateQueries({ queryKey: key("admin", "deleted-projects") });
+          });
+        });
+      }}>Delete permanently</button></>}</li>)}</ul>
     <Alert>{action.error}</Alert>
   </section>;
 }

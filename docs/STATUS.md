@@ -1995,3 +1995,17 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - Commands (exit codes): `go test` (unit): 0; `task test-agent`: 0; `task lint`: 0.
 - INSTALL: set `workDir` to a directory that survives reboots.
 
+
+### PURGE-1 — Permanent purge of deleted organizations and projects, ADR 0082 (2026-12-09, Claude Code)
+
+- Branch `task/purge-deleted` off `develop`. Migration `00059_purge.sql`: `projects.purged_at` (tombstone), `purge_table_order()`, `purge_fk_columns()`, and `SECURITY DEFINER` `purge_organization(org)` / `purge_project(org, project)`. The functions walk the live foreign-key graph, so later tables need no change.
+- API: `POST /admin/orgs/{org}/purge` (instance administrators), `POST /orgs/{org}/projects/{project}/purge` (organization owners or instance administrators). Both need recent authentication and answer 404 for a live target. Audit: `project.purged`, and `organization.purged` at instance level. Files: River job `schoty_attachment_purge` (classified internal for restore) removes the purged attachments, or the organization's folder, under the backup barrier.
+- Web: **Delete permanently** next to Restore under Settings › Projects › Deleted projects (owners, instance administrators) and Organizations › All organizations (instance administrators), each behind a confirmation.
+- Test: `TestPurgeDeletedProjectAndOrganization` covers:
+  - refusals (live target, organization admin);
+  - a cross-project relation removed while the other issue survives;
+  - the tombstone keeps key `OPS` reserved (409), and restore of a purged project is refused;
+  - project budget deleted, its AI spend kept unattributed;
+  - blobs removed by the job;
+  - after the organization purge, zero rows in every `org_id` table, the instance-level audit event, the other organization untouched, and the folder gone.
+- Not done: no automatic retention purge, no iOS UI (as for the rest of ADR 0081).

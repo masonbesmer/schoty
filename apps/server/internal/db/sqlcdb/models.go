@@ -954,6 +954,7 @@ type Project struct {
 	ArchivedAt   *time.Time
 	Version      int64
 	DeletedAt    *time.Time
+	PurgedAt     *time.Time
 }
 
 type ProjectCounter struct {

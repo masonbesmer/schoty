@@ -1900,6 +1900,65 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Permanently deletes a deleted organization, its audit events and files (ADR 0082). It cannot be undone. Instance administrators with recent authentication. A live organization answers 404.
+    ///
+    /// - Remark: HTTP `POST /admin/orgs/{org}/purge`.
+    /// - Remark: Generated from `#/paths//admin/orgs/{org}/purge/post(purgeOrganization)`.
+    public func purgeOrganization(_ input: Operations.PurgeOrganization.Input) async throws -> Operations.PurgeOrganization.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.PurgeOrganization.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/admin/orgs/{}/purge",
+                    parameters: [
+                        input.path.org
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
     /// - Remark: HTTP `POST /admin/users/{user}/password-reset`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/password-reset/post(createPasswordReset)`.
     public func createPasswordReset(_ input: Operations.CreatePasswordReset.Input) async throws -> Operations.CreatePasswordReset.Output {
@@ -4217,7 +4276,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Deleted projects awaiting restore. Organization owners and admins, or instance administrators.
+    /// Deleted projects awaiting restore or purge. Organization owners and admins, or instance administrators.
     ///
     /// - Remark: HTTP `GET /orgs/{org}/deleted-projects`.
     /// - Remark: Generated from `#/paths//orgs/{org}/deleted-projects/get(listDeletedProjects)`.
@@ -4267,6 +4326,66 @@ public struct Client: APIProtocol {
                         preconditionFailure("bestContentType chose an invalid content type.")
                     }
                     return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Permanently deletes a deleted project's data and files (ADR 0082). It cannot be undone; the project key stays reserved. Organization owners or instance administrators, with recent authentication. A live project answers 404.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/projects/{project}/purge`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/projects/{project}/purge/post(purgeProject)`.
+    public func purgeProject(_ input: Operations.PurgeProject.Input) async throws -> Operations.PurgeProject.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.PurgeProject.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/orgs/{}/projects/{}/purge",
+                    parameters: [
+                        input.path.org,
+                        input.path.project
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
                 default:
                     let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
                     let body: Components.Responses.Problem.Body
