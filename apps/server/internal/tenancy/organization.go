@@ -4,6 +4,7 @@ package tenancy
 import (
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/netip"
@@ -50,6 +51,9 @@ type AuditMeta struct {
 	IP        netip.Addr
 	RequestID string
 	TokenID   *uuid.UUID // the API token that authenticated the request (ADR 0044)
+	// A run token's run and approved plan hash (ADR 0078), recorded with its writes.
+	RunID    *uuid.UUID
+	PlanHash []byte
 }
 
 // apply copies the request context into an audit row; a token's id goes into its details.
@@ -64,6 +68,9 @@ func (m AuditMeta) apply(row *sqlcdb.InsertAuditParams) {
 		details := map[string]any{}
 		_ = json.Unmarshal(row.Details, &details)
 		details["tokenId"] = m.TokenID
+		if m.RunID != nil {
+			details["agentRunId"], details["planHash"] = m.RunID, hex.EncodeToString(m.PlanHash)
+		}
 		row.Details, _ = json.Marshal(details)
 	}
 }

@@ -30,13 +30,13 @@ var (
 var avatarColor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
 const agentProfileColumns = `p.id, p.service_identity_id, u.display_name, s.disabled_at IS NULL AND u.status = 'active', p.display_name, p.avatar_color,
-	p.capabilities, p.harness, p.repository_ids, p.concurrency, p.start_approval, p.enabled, p.created_at, p.updated_at, p.version
+	p.capabilities, p.harness, p.repository_ids, p.concurrency, p.start_approval, p.merge_policy, p.enabled, p.created_at, p.updated_at, p.version
 	FROM agent_profiles p JOIN service_identities s ON (s.org_id, s.user_id) = (p.org_id, p.service_identity_id) JOIN users u ON u.id = p.service_identity_id`
 
 func scanAgentProfile(row pgx.Row) (api.AgentProfile, error) {
 	var p api.AgentProfile
 	err := row.Scan(&p.Id, &p.ServiceIdentityId, &p.ServiceIdentityName, &p.ServiceIdentityActive, &p.DisplayName, &p.AvatarColor, &p.Capabilities,
-		&p.Harness, &p.RepositoryIds, &p.Concurrency, &p.StartApproval, &p.Enabled, &p.CreatedAt, &p.UpdatedAt, &p.Version)
+		&p.Harness, &p.RepositoryIds, &p.Concurrency, &p.StartApproval, &p.MergePolicy, &p.Enabled, &p.CreatedAt, &p.UpdatedAt, &p.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -69,6 +69,9 @@ func (q *tenantTx) agentProfileFields(ctx context.Context, org uuid.UUID, p api.
 	}
 	if utf8.RuneCountInString(p.Harness) > 100 || strings.ContainsRune(p.Harness, 0) {
 		return IssueFieldError{Field: "harness", Code: "too_long"}
+	}
+	if !p.MergePolicy.Valid() {
+		return IssueFieldError{Field: "mergePolicy", Code: "invalid"}
 	}
 	if p.Concurrency < 1 || p.Concurrency > 10 {
 		return IssueFieldError{Field: "concurrency", Code: "out_of_range"}
@@ -107,7 +110,10 @@ func (s *Service) ListAgentProfiles(ctx context.Context, actor, org uuid.UUID) (
 
 func (s *Service) CreateAgentProfile(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, in api.AgentProfileInput) (api.AgentProfile, error) {
 	p := api.AgentProfile{DisplayName: strings.TrimSpace(in.DisplayName), AvatarColor: in.AvatarColor, Capabilities: in.Capabilities,
-		Harness: deref(in.Harness), RepositoryIds: derefSlice(in.RepositoryIds), Concurrency: 1, StartApproval: true, Enabled: true}
+		Harness: deref(in.Harness), RepositoryIds: derefSlice(in.RepositoryIds), Concurrency: 1, StartApproval: true, MergePolicy: api.AgentMergePolicyManual, Enabled: true}
+	if in.MergePolicy != nil {
+		p.MergePolicy = *in.MergePolicy
+	}
 	if in.Concurrency != nil {
 		p.Concurrency = *in.Concurrency
 	}
@@ -135,9 +141,9 @@ func (s *Service) CreateAgentProfile(ctx context.Context, actor, org uuid.UUID, 
 		}
 		var id uuid.UUID
 		err := q.tx.QueryRow(ctx, `INSERT INTO agent_profiles (org_id, service_identity_id, display_name, avatar_color, capabilities, harness,
-			repository_ids, concurrency, start_approval, enabled, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+			repository_ids, concurrency, start_approval, enabled, created_by, merge_policy) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
 			org, in.ServiceIdentityId, p.DisplayName, p.AvatarColor, p.Capabilities, p.Harness, p.RepositoryIds, p.Concurrency, p.StartApproval,
-			p.Enabled, actor).Scan(&id)
+			p.Enabled, actor, p.MergePolicy).Scan(&id)
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == "23505" {
 			return ErrAgentProfileExists
@@ -145,7 +151,7 @@ func (s *Service) CreateAgentProfile(ctx context.Context, actor, org uuid.UUID, 
 			return err
 		}
 		if err := gitAudit(ctx, q, actor, meta, org, "agent_profile.created", "agent_profile", id, map[string]any{"serviceIdentityId": in.ServiceIdentityId,
-			"capabilities": p.Capabilities, "concurrency": p.Concurrency, "startApproval": p.StartApproval}); err != nil {
+			"capabilities": p.Capabilities, "concurrency": p.Concurrency, "startApproval": p.StartApproval, "mergePolicy": p.MergePolicy}); err != nil {
 			return err
 		}
 		if out, err = getAgentProfile(ctx, q, org, id, false); err != nil {
@@ -190,16 +196,21 @@ func (s *Service) UpdateAgentProfile(ctx context.Context, actor, org, id uuid.UU
 		if in.Enabled != nil {
 			p.Enabled = *in.Enabled
 		}
+		oldMerge := p.MergePolicy
+		if in.MergePolicy != nil {
+			p.MergePolicy = *in.MergePolicy
+		}
 		if err := q.agentProfileFields(ctx, org, p); err != nil {
 			return err
 		}
 		if _, err := q.tx.Exec(ctx, `UPDATE agent_profiles SET display_name = $3, avatar_color = $4, capabilities = $5, harness = $6, repository_ids = $7,
-			concurrency = $8, start_approval = $9, enabled = $10, updated_at = now(), version = version + 1 WHERE org_id = $1 AND id = $2`,
-			org, id, p.DisplayName, p.AvatarColor, p.Capabilities, p.Harness, p.RepositoryIds, p.Concurrency, p.StartApproval, p.Enabled); err != nil {
+			concurrency = $8, start_approval = $9, enabled = $10, merge_policy = $11, updated_at = now(), version = version + 1 WHERE org_id = $1 AND id = $2`,
+			org, id, p.DisplayName, p.AvatarColor, p.Capabilities, p.Harness, p.RepositoryIds, p.Concurrency, p.StartApproval, p.Enabled, p.MergePolicy); err != nil {
 			return err
 		}
 		if err := gitAudit(ctx, q, actor, meta, org, "agent_profile.updated", "agent_profile", id, map[string]any{"capabilities": p.Capabilities,
-			"concurrency": p.Concurrency, "startApproval": p.StartApproval, "enabled": p.Enabled, "repositoryIds": p.RepositoryIds}); err != nil {
+			"concurrency": p.Concurrency, "startApproval": p.StartApproval, "enabled": p.Enabled, "repositoryIds": p.RepositoryIds,
+			"mergePolicy": map[string]any{"old": oldMerge, "new": p.MergePolicy}}); err != nil {
 			return err
 		}
 		if out, err = getAgentProfile(ctx, q, org, id, false); err != nil {

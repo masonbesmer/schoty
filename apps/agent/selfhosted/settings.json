@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/schoty-agent hook stop -callback https://schoty-adapter.example:8443 -ca /etc/schoty/callback-ca.pem"
+          }
+        ]
+      }
+    ]
+  }
+}

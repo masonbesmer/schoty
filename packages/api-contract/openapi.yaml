@@ -1922,6 +1922,31 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentHeartbeat" }
         default: { $ref: "#/components/responses/Problem" }
+  /orgs/{org}/agent-runs/{agentRun}/run-token:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/AgentRunID" }
+    post:
+      operationId: issueAgentRunToken
+      tags: [agents]
+      description: >-
+        Agent protocol (ADR 0078). Issues a token for the Schoty MCP endpoint bound to the current claim: it
+        works only while this fence holds the run, only in the run's project and only for the Schoty MCP tools
+        the run's approved plan grants (mcp__schoty__<tool>). Writes made with it are audited with the run and
+        the plan's hash. 409 plan_not_approved until the run's latest plan approval is approved. The secret is
+        shown once; the REST API refuses it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentLeaseProof" }
+      responses:
+        "201":
+          description: Token issued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentRunToken" }
+        default: { $ref: "#/components/responses/Problem" }
   /orgs/{org}/agent-runs/{agentRun}/usage:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -1953,8 +1978,10 @@ paths:
       operationId: requestAgentApproval
       tags: [agents]
       description: >-
-        Agent protocol. Asks people with project access to approve a stage, a merge or another step. The
-        payload is immutable and the approval expires (24 hours). The run waits in waiting_approval.
+        Agent protocol. Asks people with project access to approve a stage, a merge or another step, or
+        asks them a question (kind question, ADR 0077) whose answer the agent reads from its heartbeat. The
+        payload is immutable and the approval expires (24 hours). The run waits in waiting_approval. A
+        question for a stage that is not running is 409 stage_not_running.
       requestBody:
         required: true
         content:
@@ -2017,7 +2044,8 @@ paths:
       description: >-
         A person who contributes to the run's project approves (never a service identity or an API token).
         Decided approvals 409 approval_decided, expired ones 409 approval_expired. A start approval makes the
-        run ready; other approvals return it to running.
+        run ready; other approvals return it to running. Approving a question needs an answer, which the agent
+        reads from its heartbeat.
       requestBody:
         required: true
         content:
@@ -8717,7 +8745,7 @@ components:
     AgentProfile:
       type: object
       required: [id, serviceIdentityId, serviceIdentityName, serviceIdentityActive, displayName, avatarColor, capabilities, harness, repositoryIds,
-        concurrency, startApproval, enabled, createdAt, updatedAt, version]
+        concurrency, startApproval, mergePolicy, enabled, createdAt, updatedAt, version]
       properties:
         id: { type: string, format: uuid }
         serviceIdentityId: { type: string, format: uuid, description: The service identity (user) the agent acts as. }
@@ -8730,6 +8758,7 @@ components:
         repositoryIds: { type: array, items: { type: string, format: uuid }, description: Git repositories (mappings of this organization) the agent may use. }
         concurrency: { type: integer, format: int32, description: Runs the agent may hold at once. }
         startApproval: { type: boolean, description: Runs wait for a person to approve the start. }
+        mergePolicy: { $ref: "#/components/schemas/AgentMergePolicy" }
         enabled: { type: boolean }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -8751,6 +8780,7 @@ components:
         repositoryIds: { type: array, maxItems: 50, items: { type: string, format: uuid } }
         concurrency: { type: integer, format: int32, minimum: 1, maximum: 10, default: 1 }
         startApproval: { type: boolean, default: true }
+        mergePolicy: { $ref: "#/components/schemas/AgentMergePolicy" }
         enabled: { type: boolean, default: true }
     AgentProfileUpdate:
       type: object
@@ -8762,7 +8792,15 @@ components:
         repositoryIds: { type: array, maxItems: 50, items: { type: string, format: uuid } }
         concurrency: { type: integer, format: int32, minimum: 1, maximum: 10 }
         startApproval: { type: boolean }
+        mergePolicy: { $ref: "#/components/schemas/AgentMergePolicy" }
         enabled: { type: boolean }
+    AgentMergePolicy:
+      type: string
+      enum: [manual, auto]
+      description: >-
+        ADR 0080. auto lets the adapter ask the Git provider to merge the agent's pull request on its own once
+        branch protection allows, for runs in which a person approved a plan, when the adapter's repository
+        configuration also enables it. Default manual.
     PipelineDefinition:
       type: object
       required: [schemaVersion, stages]
@@ -8780,6 +8818,15 @@ components:
         timeoutSeconds: { type: integer, format: int32 }
         approval: { type: boolean, description: A person must approve before the stage starts. }
         retries: { type: integer, format: int32 }
+        workspace:
+          type: string
+          enum: [repository, none]
+          description: Where the stage works; none is a non-code stage without a repository (ADR 0078). Default repository.
+        plan:
+          type: boolean
+          description: >-
+            The read-only plan stage (at most one; no needs, no approval). Stages that need it must be
+            gated, and their gate is a person's approval of the plan (ADR 0078).
         inputs: { type: array, items: { $ref: "#/components/schemas/PipelineStageInput" } }
         outputs: { type: array, items: { $ref: "#/components/schemas/PipelineStageOutput" } }
     PipelineStageInput:
@@ -8960,9 +9007,10 @@ components:
         hasMore: { type: boolean }
     AgentRunPipeline:
       type: object
-      required: [runId, state, pipelineVersion, definition, stages, approvals, repositories, issue, currency]
+      required: [runId, state, pipelineVersion, definition, stages, approvals, repositories, issue, currency, mergePolicy]
       properties:
         runId: { type: string, format: uuid }
+        mergePolicy: { $ref: "#/components/schemas/AgentMergePolicy" }
         currency: { type: string, pattern: "^[A-Z]{3}$", description: The run's budget currency; report costMinor in it. }
         state: { $ref: "#/components/schemas/AgentRunState" }
         pipelineVersion: { type: integer, format: int32 }
@@ -9006,6 +9054,13 @@ components:
       properties:
         fence: { type: integer, format: int64 }
         leaseSecret: { type: string, maxLength: 200 }
+    AgentRunToken:
+      type: object
+      required: [token, scopes, tools]
+      properties:
+        token: { type: string, description: Shown once. }
+        scopes: { type: array, items: { type: string } }
+        tools: { type: array, items: { type: string }, description: Schoty MCP tool names the token may call; "*" is every tool. }
     AgentHeartbeat:
       type: object
       required: [state, cancelRequested, leaseExpiresAt]
@@ -9020,9 +9075,10 @@ components:
       required: [id, kind, state]
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [start, stage, merge, custom] }
+        kind: { type: string, enum: [start, stage, merge, custom, question, plan, permission] }
         state: { type: string, enum: [pending, approved, rejected, expired, canceled] }
         stageId: { type: string }
+        answer: { type: string, description: The person's answer; present only for an approved question. }
     AgentEventInput:
       type: object
       required: [fence, leaseSecret, seq]
@@ -9058,13 +9114,23 @@ components:
       properties:
         fence: { type: integer, format: int64 }
         leaseSecret: { type: string, maxLength: 200 }
-        kind: { type: string, enum: [stage, merge, custom] }
-        stageId: { type: string, description: Required for kind stage. }
+        kind: { type: string, enum: [stage, merge, custom, question, plan, permission] }
+        stageId:
+          type: string
+          description: >-
+            Required for kinds stage, question, plan and permission. A question's or permission's stage must
+            be running; a plan approval names the gated stage that needs the plan stage, which must have
+            succeeded (409 plan_not_ready). Such a stage takes a plan approval, not a stage approval.
         summary: { type: string, minLength: 1, maxLength: 1000 }
         payload:
           type: object
           additionalProperties: true
-          description: At most 16 KiB of JSON; immutable once requested.
+          description: >-
+            At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the
+            question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078):
+            `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most
+            50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind
+            permission, `tool` and `input`, the tool call outside the plan.
     AgentCompletion:
       type: object
       required: [fence, leaseSecret, outcome]
@@ -9082,13 +9148,14 @@ components:
       required: [id, runId, projectId, issueId, issueKey, kind, summary, payload, payloadHash, state, requestedBy, expiresAt, createdAt]
       properties:
         id: { type: string, format: uuid }
+        mergePolicy: { $ref: "#/components/schemas/AgentMergePolicy" }
         runId: { type: string, format: uuid }
         projectId: { type: string, format: uuid }
         issueId: { type: string, format: uuid }
         issueKey: { type: string }
         agentName: { type: string }
         stageId: { type: string }
-        kind: { type: string, enum: [start, stage, merge, custom] }
+        kind: { type: string, enum: [start, stage, merge, custom, question, plan, permission] }
         summary: { type: string }
         payload:
           type: object
@@ -9100,6 +9167,7 @@ components:
         decidedBy: { type: string, format: uuid }
         decidedAt: { type: string, format: date-time }
         comment: { type: string }
+        answer: { type: string, description: The answer to an approved question. }
         createdAt: { type: string, format: date-time }
     ApprovalList:
       type: object
@@ -9110,3 +9178,10 @@ components:
       type: object
       properties:
         comment: { type: string, maxLength: 1000 }
+        answer:
+          type: string
+          minLength: 1
+          maxLength: 8000
+          description: >-
+            Required to approve a question (422 answer_required) and refused otherwise (422
+            answer_not_allowed). Immutable once decided.

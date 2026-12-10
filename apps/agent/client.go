@@ -46,6 +46,8 @@ type stageDef struct {
 	TimeoutSeconds int      `json:"timeoutSeconds"`
 	Approval       bool     `json:"approval"`
 	Retries        int      `json:"retries"`
+	Workspace      string   `json:"workspace"` // "none": no repository (ADR 0078)
+	Plan           bool     `json:"plan"`
 }
 
 type issueInput struct {
@@ -66,20 +68,30 @@ type snapshot struct {
 	Repositories []struct {
 		FullName string `json:"fullName"`
 	} `json:"repositories"`
-	Issue issueInput `json:"issue"`
+	Issue       issueInput    `json:"issue"`
+	MergePolicy string        `json:"mergePolicy"`
+	Approvals   []runApproval `json:"approvals"`
+}
+
+type runApproval struct {
+	Kind  string `json:"kind"`
+	State string `json:"state"`
 }
 
 type heartbeat struct {
 	CancelRequested bool `json:"cancelRequested"`
 	Approval        *struct {
-		ID    string `json:"id"`
-		State string `json:"state"`
+		ID     string `json:"id"`
+		State  string `json:"state"`
+		Answer string `json:"answer"`
 	} `json:"approval"`
 }
 
 type pullRequest struct {
 	URL    string `json:"url"`
 	Number int    `json:"number"`
+	nodeID string // GitHub's GraphQL id, for auto-merge (ADR 0080)
+	branch string // the branch, when the session chose it (ADR 0079)
 }
 
 type artifact struct {

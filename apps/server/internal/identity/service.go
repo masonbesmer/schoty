@@ -109,6 +109,12 @@ type Principal struct {
 	TokenID  uuid.UUID
 	TokenOrg uuid.UUID
 	Scopes   []string
+	// Run tokens (ADR 0078): valid only while the run's claim holds, in the run's project,
+	// for the Schoty MCP tools the approved plan grants; PlanHash is that plan's payload hash.
+	RunID      uuid.UUID
+	RunProject uuid.UUID
+	RunTools   []string
+	PlanHash   []byte
 }
 
 // TwoFactorSession reports whether the organization two-factor policy counts this sign-in

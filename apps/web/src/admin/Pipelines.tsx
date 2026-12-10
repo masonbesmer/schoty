@@ -134,8 +134,14 @@ function StageForm({ stage, index, stages, onChange, onRemove }: {
         onChange={(e) => { onChange({ ...stage, timeoutSeconds: Number(e.target.value) }); }} /></label>
       <label className="field"><span>Retries</span><input type="number" min={0} max={3} value={stage.retries}
         onChange={(e) => { onChange({ ...stage, retries: Number(e.target.value) }); }} /></label>
+      <label className="field"><span>Workspace</span><select value={stage.workspace ?? "repository"}
+        onChange={(e) => { onChange({ ...stage, workspace: e.target.value as NonNullable<Stage["workspace"]> }); }}>
+        <option value="repository">Repository: branch and pull request</option>
+        <option value="none">None: no repository, no pull request</option>
+      </select></label>
     </div>
     <label className="check"><input type="checkbox" checked={stage.approval} onChange={(e) => { onChange({ ...stage, approval: e.target.checked }); }} /> Needs approval before it starts</label>
+    <label className="check"><input type="checkbox" checked={stage.plan ?? false} onChange={(e) => { onChange({ ...stage, plan: e.target.checked }); }} /> Plan stage: writes a plan that a person approves before the stages that need it act</label>
     {others.length > 0 && <fieldset>
       <legend>Needs</legend>
       <div className="check-row">{others.map((o) => <label key={o.id} className="check"><input type="checkbox" checked={stage.needs.includes(o.id)} onChange={() => {

@@ -12548,6 +12548,8 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/AgentProfile/startApproval`.
             public var startApproval: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/AgentProfile/mergePolicy`.
+            public var mergePolicy: Components.Schemas.AgentMergePolicy
             /// - Remark: Generated from `#/components/schemas/AgentProfile/enabled`.
             public var enabled: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/AgentProfile/createdAt`.
@@ -12570,6 +12572,7 @@ extension Components {
             ///   - repositoryIds: Git repositories (mappings of this organization) the agent may use.
             ///   - concurrency: Runs the agent may hold at once.
             ///   - startApproval: Runs wait for a person to approve the start.
+            ///   - mergePolicy:
             ///   - enabled:
             ///   - createdAt:
             ///   - updatedAt:
@@ -12586,6 +12589,7 @@ extension Components {
                 repositoryIds: [Swift.String],
                 concurrency: Swift.Int32,
                 startApproval: Swift.Bool,
+                mergePolicy: Components.Schemas.AgentMergePolicy,
                 enabled: Swift.Bool,
                 createdAt: Foundation.Date,
                 updatedAt: Foundation.Date,
@@ -12602,6 +12606,7 @@ extension Components {
                 self.repositoryIds = repositoryIds
                 self.concurrency = concurrency
                 self.startApproval = startApproval
+                self.mergePolicy = mergePolicy
                 self.enabled = enabled
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
@@ -12619,6 +12624,7 @@ extension Components {
                 case repositoryIds
                 case concurrency
                 case startApproval
+                case mergePolicy
                 case enabled
                 case createdAt
                 case updatedAt
@@ -12658,6 +12664,8 @@ extension Components {
             public var concurrency: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/AgentProfileInput/startApproval`.
             public var startApproval: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/AgentProfileInput/mergePolicy`.
+            public var mergePolicy: Components.Schemas.AgentMergePolicy?
             /// - Remark: Generated from `#/components/schemas/AgentProfileInput/enabled`.
             public var enabled: Swift.Bool?
             /// Creates a new `AgentProfileInput`.
@@ -12671,6 +12679,7 @@ extension Components {
             ///   - repositoryIds:
             ///   - concurrency:
             ///   - startApproval:
+            ///   - mergePolicy:
             ///   - enabled:
             public init(
                 serviceIdentityId: Swift.String,
@@ -12681,6 +12690,7 @@ extension Components {
                 repositoryIds: [Swift.String]? = nil,
                 concurrency: Swift.Int32? = nil,
                 startApproval: Swift.Bool? = nil,
+                mergePolicy: Components.Schemas.AgentMergePolicy? = nil,
                 enabled: Swift.Bool? = nil
             ) {
                 self.serviceIdentityId = serviceIdentityId
@@ -12691,6 +12701,7 @@ extension Components {
                 self.repositoryIds = repositoryIds
                 self.concurrency = concurrency
                 self.startApproval = startApproval
+                self.mergePolicy = mergePolicy
                 self.enabled = enabled
             }
             public enum CodingKeys: String, CodingKey {
@@ -12702,6 +12713,7 @@ extension Components {
                 case repositoryIds
                 case concurrency
                 case startApproval
+                case mergePolicy
                 case enabled
             }
         }
@@ -12721,6 +12733,8 @@ extension Components {
             public var concurrency: Swift.Int32?
             /// - Remark: Generated from `#/components/schemas/AgentProfileUpdate/startApproval`.
             public var startApproval: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/AgentProfileUpdate/mergePolicy`.
+            public var mergePolicy: Components.Schemas.AgentMergePolicy?
             /// - Remark: Generated from `#/components/schemas/AgentProfileUpdate/enabled`.
             public var enabled: Swift.Bool?
             /// Creates a new `AgentProfileUpdate`.
@@ -12733,6 +12747,7 @@ extension Components {
             ///   - repositoryIds:
             ///   - concurrency:
             ///   - startApproval:
+            ///   - mergePolicy:
             ///   - enabled:
             public init(
                 displayName: Swift.String? = nil,
@@ -12742,6 +12757,7 @@ extension Components {
                 repositoryIds: [Swift.String]? = nil,
                 concurrency: Swift.Int32? = nil,
                 startApproval: Swift.Bool? = nil,
+                mergePolicy: Components.Schemas.AgentMergePolicy? = nil,
                 enabled: Swift.Bool? = nil
             ) {
                 self.displayName = displayName
@@ -12751,6 +12767,7 @@ extension Components {
                 self.repositoryIds = repositoryIds
                 self.concurrency = concurrency
                 self.startApproval = startApproval
+                self.mergePolicy = mergePolicy
                 self.enabled = enabled
             }
             public enum CodingKeys: String, CodingKey {
@@ -12761,8 +12778,16 @@ extension Components {
                 case repositoryIds
                 case concurrency
                 case startApproval
+                case mergePolicy
                 case enabled
             }
+        }
+        /// ADR 0080. auto lets the adapter ask the Git provider to merge the agent's pull request on its own once branch protection allows, for runs in which a person approved a plan, when the adapter's repository configuration also enables it. Default manual.
+        ///
+        /// - Remark: Generated from `#/components/schemas/AgentMergePolicy`.
+        @frozen public enum AgentMergePolicy: String, Codable, Hashable, Sendable, CaseIterable {
+            case manual = "manual"
+            case auto = "auto"
         }
         /// - Remark: Generated from `#/components/schemas/PipelineDefinition`.
         public struct PipelineDefinition: Codable, Hashable, Sendable {
@@ -12811,6 +12836,21 @@ extension Components {
             public var approval: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/PipelineStage/retries`.
             public var retries: Swift.Int32
+            /// Where the stage works; none is a non-code stage without a repository (ADR 0078). Default repository.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PipelineStage/workspace`.
+            @frozen public enum WorkspacePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case repository = "repository"
+                case none = "none"
+            }
+            /// Where the stage works; none is a non-code stage without a repository (ADR 0078). Default repository.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PipelineStage/workspace`.
+            public var workspace: Components.Schemas.PipelineStage.WorkspacePayload?
+            /// The read-only plan stage (at most one; no needs, no approval). Stages that need it must be gated, and their gate is a person's approval of the plan (ADR 0078).
+            ///
+            /// - Remark: Generated from `#/components/schemas/PipelineStage/plan`.
+            public var plan: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/PipelineStage/inputs`.
             public var inputs: [Components.Schemas.PipelineStageInput]
             /// - Remark: Generated from `#/components/schemas/PipelineStage/outputs`.
@@ -12825,6 +12865,8 @@ extension Components {
             ///   - timeoutSeconds:
             ///   - approval: A person must approve before the stage starts.
             ///   - retries:
+            ///   - workspace: Where the stage works; none is a non-code stage without a repository (ADR 0078). Default repository.
+            ///   - plan: The read-only plan stage (at most one; no needs, no approval). Stages that need it must be gated, and their gate is a person's approval of the plan (ADR 0078).
             ///   - inputs:
             ///   - outputs:
             public init(
@@ -12835,6 +12877,8 @@ extension Components {
                 timeoutSeconds: Swift.Int32,
                 approval: Swift.Bool,
                 retries: Swift.Int32,
+                workspace: Components.Schemas.PipelineStage.WorkspacePayload? = nil,
+                plan: Swift.Bool? = nil,
                 inputs: [Components.Schemas.PipelineStageInput],
                 outputs: [Components.Schemas.PipelineStageOutput]
             ) {
@@ -12845,6 +12889,8 @@ extension Components {
                 self.timeoutSeconds = timeoutSeconds
                 self.approval = approval
                 self.retries = retries
+                self.workspace = workspace
+                self.plan = plan
                 self.inputs = inputs
                 self.outputs = outputs
             }
@@ -12856,6 +12902,8 @@ extension Components {
                 case timeoutSeconds
                 case approval
                 case retries
+                case workspace
+                case plan
                 case inputs
                 case outputs
             }
@@ -13717,6 +13765,8 @@ extension Components {
         public struct AgentRunPipeline: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AgentRunPipeline/runId`.
             public var runId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AgentRunPipeline/mergePolicy`.
+            public var mergePolicy: Components.Schemas.AgentMergePolicy
             /// The run's budget currency; report costMinor in it.
             ///
             /// - Remark: Generated from `#/components/schemas/AgentRunPipeline/currency`.
@@ -13741,6 +13791,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - runId:
+            ///   - mergePolicy:
             ///   - currency: The run's budget currency; report costMinor in it.
             ///   - state:
             ///   - pipelineVersion:
@@ -13751,6 +13802,7 @@ extension Components {
             ///   - issue:
             public init(
                 runId: Swift.String,
+                mergePolicy: Components.Schemas.AgentMergePolicy,
                 currency: Swift.String,
                 state: Components.Schemas.AgentRunState,
                 pipelineVersion: Swift.Int32,
@@ -13761,6 +13813,7 @@ extension Components {
                 issue: Components.Schemas.AgentIssueInput
             ) {
                 self.runId = runId
+                self.mergePolicy = mergePolicy
                 self.currency = currency
                 self.state = state
                 self.pipelineVersion = pipelineVersion
@@ -13772,6 +13825,7 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case runId
+                case mergePolicy
                 case currency
                 case state
                 case pipelineVersion
@@ -13946,6 +14000,39 @@ extension Components {
                 case leaseSecret
             }
         }
+        /// - Remark: Generated from `#/components/schemas/AgentRunToken`.
+        public struct AgentRunToken: Codable, Hashable, Sendable {
+            /// Shown once.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AgentRunToken/token`.
+            public var token: Swift.String
+            /// - Remark: Generated from `#/components/schemas/AgentRunToken/scopes`.
+            public var scopes: [Swift.String]
+            /// Schoty MCP tool names the token may call; "*" is every tool.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AgentRunToken/tools`.
+            public var tools: [Swift.String]
+            /// Creates a new `AgentRunToken`.
+            ///
+            /// - Parameters:
+            ///   - token: Shown once.
+            ///   - scopes:
+            ///   - tools: Schoty MCP tool names the token may call; "*" is every tool.
+            public init(
+                token: Swift.String,
+                scopes: [Swift.String],
+                tools: [Swift.String]
+            ) {
+                self.token = token
+                self.scopes = scopes
+                self.tools = tools
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+                case scopes
+                case tools
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/AgentHeartbeat`.
         public struct AgentHeartbeat: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AgentHeartbeat/state`.
@@ -13993,6 +14080,9 @@ extension Components {
                 case stage = "stage"
                 case merge = "merge"
                 case custom = "custom"
+                case question = "question"
+                case plan = "plan"
+                case permission = "permission"
             }
             /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval/kind`.
             public var kind: Components.Schemas.AgentHeartbeatApproval.KindPayload
@@ -14008,6 +14098,10 @@ extension Components {
             public var state: Components.Schemas.AgentHeartbeatApproval.StatePayload
             /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval/stageId`.
             public var stageId: Swift.String?
+            /// The person's answer; present only for an approved question.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AgentHeartbeatApproval/answer`.
+            public var answer: Swift.String?
             /// Creates a new `AgentHeartbeatApproval`.
             ///
             /// - Parameters:
@@ -14015,22 +14109,26 @@ extension Components {
             ///   - kind:
             ///   - state:
             ///   - stageId:
+            ///   - answer: The person's answer; present only for an approved question.
             public init(
                 id: Swift.String,
                 kind: Components.Schemas.AgentHeartbeatApproval.KindPayload,
                 state: Components.Schemas.AgentHeartbeatApproval.StatePayload,
-                stageId: Swift.String? = nil
+                stageId: Swift.String? = nil,
+                answer: Swift.String? = nil
             ) {
                 self.id = id
                 self.kind = kind
                 self.state = state
                 self.stageId = stageId
+                self.answer = answer
             }
             public enum CodingKeys: String, CodingKey {
                 case id
                 case kind
                 case state
                 case stageId
+                case answer
             }
         }
         /// - Remark: Generated from `#/components/schemas/AgentEventInput`.
@@ -14192,16 +14290,19 @@ extension Components {
                 case stage = "stage"
                 case merge = "merge"
                 case custom = "custom"
+                case question = "question"
+                case plan = "plan"
+                case permission = "permission"
             }
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/kind`.
             public var kind: Components.Schemas.AgentApprovalRequest.KindPayload
-            /// Required for kind stage.
+            /// Required for kinds stage, question, plan and permission. A question's or permission's stage must be running; a plan approval names the gated stage that needs the plan stage, which must have succeeded (409 plan_not_ready). Such a stage takes a plan approval, not a stage approval.
             ///
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/stageId`.
             public var stageId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/summary`.
             public var summary: Swift.String
-            /// At most 16 KiB of JSON; immutable once requested.
+            /// At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan.
             ///
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/payload`.
             public struct PayloadPayload: Codable, Hashable, Sendable {
@@ -14221,7 +14322,7 @@ extension Components {
                     try encoder.encodeAdditionalProperties(additionalProperties)
                 }
             }
-            /// At most 16 KiB of JSON; immutable once requested.
+            /// At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan.
             ///
             /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest/payload`.
             public var payload: Components.Schemas.AgentApprovalRequest.PayloadPayload?
@@ -14231,9 +14332,9 @@ extension Components {
             ///   - fence:
             ///   - leaseSecret:
             ///   - kind:
-            ///   - stageId: Required for kind stage.
+            ///   - stageId: Required for kinds stage, question, plan and permission. A question's or permission's stage must be running; a plan approval names the gated stage that needs the plan stage, which must have succeeded (409 plan_not_ready). Such a stage takes a plan approval, not a stage approval.
             ///   - summary:
-            ///   - payload: At most 16 KiB of JSON; immutable once requested.
+            ///   - payload: At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan.
             public init(
                 fence: Swift.Int64,
                 leaseSecret: Swift.String,
@@ -14331,6 +14432,8 @@ extension Components {
         public struct Approval: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Approval/id`.
             public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Approval/mergePolicy`.
+            public var mergePolicy: Components.Schemas.AgentMergePolicy?
             /// - Remark: Generated from `#/components/schemas/Approval/runId`.
             public var runId: Swift.String
             /// - Remark: Generated from `#/components/schemas/Approval/projectId`.
@@ -14349,6 +14452,9 @@ extension Components {
                 case stage = "stage"
                 case merge = "merge"
                 case custom = "custom"
+                case question = "question"
+                case plan = "plan"
+                case permission = "permission"
             }
             /// - Remark: Generated from `#/components/schemas/Approval/kind`.
             public var kind: Components.Schemas.Approval.KindPayload
@@ -14398,12 +14504,17 @@ extension Components {
             public var decidedAt: Foundation.Date?
             /// - Remark: Generated from `#/components/schemas/Approval/comment`.
             public var comment: Swift.String?
+            /// The answer to an approved question.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Approval/answer`.
+            public var answer: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Approval/createdAt`.
             public var createdAt: Foundation.Date
             /// Creates a new `Approval`.
             ///
             /// - Parameters:
             ///   - id:
+            ///   - mergePolicy:
             ///   - runId:
             ///   - projectId:
             ///   - issueId:
@@ -14420,9 +14531,11 @@ extension Components {
             ///   - decidedBy:
             ///   - decidedAt:
             ///   - comment:
+            ///   - answer: The answer to an approved question.
             ///   - createdAt:
             public init(
                 id: Swift.String,
+                mergePolicy: Components.Schemas.AgentMergePolicy? = nil,
                 runId: Swift.String,
                 projectId: Swift.String,
                 issueId: Swift.String,
@@ -14439,9 +14552,11 @@ extension Components {
                 decidedBy: Swift.String? = nil,
                 decidedAt: Foundation.Date? = nil,
                 comment: Swift.String? = nil,
+                answer: Swift.String? = nil,
                 createdAt: Foundation.Date
             ) {
                 self.id = id
+                self.mergePolicy = mergePolicy
                 self.runId = runId
                 self.projectId = projectId
                 self.issueId = issueId
@@ -14458,10 +14573,12 @@ extension Components {
                 self.decidedBy = decidedBy
                 self.decidedAt = decidedAt
                 self.comment = comment
+                self.answer = answer
                 self.createdAt = createdAt
             }
             public enum CodingKeys: String, CodingKey {
                 case id
+                case mergePolicy
                 case runId
                 case projectId
                 case issueId
@@ -14478,6 +14595,7 @@ extension Components {
                 case decidedBy
                 case decidedAt
                 case comment
+                case answer
                 case createdAt
             }
         }
@@ -14500,15 +14618,25 @@ extension Components {
         public struct ApprovalDecision: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/ApprovalDecision/comment`.
             public var comment: Swift.String?
+            /// Required to approve a question (422 answer_required) and refused otherwise (422 answer_not_allowed). Immutable once decided.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ApprovalDecision/answer`.
+            public var answer: Swift.String?
             /// Creates a new `ApprovalDecision`.
             ///
             /// - Parameters:
             ///   - comment:
-            public init(comment: Swift.String? = nil) {
+            ///   - answer: Required to approve a question (422 answer_required) and refused otherwise (422 answer_not_allowed). Immutable once decided.
+            public init(
+                comment: Swift.String? = nil,
+                answer: Swift.String? = nil
+            ) {
                 self.comment = comment
+                self.answer = answer
             }
             public enum CodingKeys: String, CodingKey {
                 case comment
+                case answer
             }
         }
     }

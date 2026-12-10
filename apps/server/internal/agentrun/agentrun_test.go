@@ -176,3 +176,62 @@ func TestRedact(t *testing.T) {
 		t.Errorf("plain text changed: %q", Redact(plain))
 	}
 }
+
+func TestPlanStagesAndWorkspaces(t *testing.T) {
+	stage := func(id string, edit func(*Stage)) Stage {
+		s := Stage{ID: id, Name: id, Capability: "ops", TimeoutSeconds: 60, Workspace: WorkspaceNone}
+		if edit != nil {
+			edit(&s)
+		}
+		return s
+	}
+	plan := stage("plan", func(s *Stage) { s.Plan = true })
+	act := stage("act", func(s *Stage) { s.Needs, s.Approval = []string{"plan"}, true })
+	d := Definition{SchemaVersion: 1, Stages: []Stage{plan, act, stage("after", func(s *Stage) { s.Needs = []string{"act"} })}}
+	if err := Validate(d); err != nil {
+		t.Fatal(err)
+	}
+	if !d.NeedsPlan("act") || d.NeedsPlan("after") || d.NeedsPlan("plan") || !d.NoRepository() {
+		t.Fatal("plan helpers")
+	}
+	for name, stages := range map[string][]Stage{
+		"ungated after plan": {plan, stage("act", func(s *Stage) { s.Needs = []string{"plan"} })},
+		"two plans":          {plan, stage("p2", func(s *Stage) { s.Plan = true })},
+		"plan with needs":    {stage("a", nil), stage("plan", func(s *Stage) { s.Plan, s.Needs = true, []string{"a"} })},
+		"gated plan":         {stage("plan", func(s *Stage) { s.Plan, s.Approval = true, true })},
+		"bad workspace":      {stage("a", func(s *Stage) { s.Workspace = "cloud" })},
+		"none with a PR":     {stage("a", func(s *Stage) { s.Outputs = []Output{{Name: "pr", Type: OutputPullRequest}} })},
+	} {
+		if err := Validate(Definition{SchemaVersion: 1, Stages: stages}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestParsePlan(t *testing.T) {
+	ok := map[string]any{"summary": "Triage", "steps": []any{"Label the issues"},
+		"grants": []any{map[string]any{"tool": "mcp__schoty__update_issue", "why": "labels"}, map[string]any{"tool": "Bash", "pattern": "gh issue list:*", "why": "read"}}}
+	p, err := ParsePlan(ok)
+	if err != nil || len(p.Grants) != 2 || p.Grants[0].Broad() || p.Grants[1].Broad() {
+		t.Fatalf("plan: %+v %v", p, err)
+	}
+	if !(Grant{Tool: "Bash"}).Broad() || !(Grant{Tool: "mcp__komodo__*"}).Broad() || (Grant{Tool: "Bash", Pattern: "go test:*"}).Broad() {
+		t.Fatal("broad grants")
+	}
+	bad := []map[string]any{
+		{"summary": "x", "steps": []any{}},
+		{"summary": " ", "steps": []any{"a"}},
+		{"summary": "x", "steps": []any{"a"}, "extra": true},
+		{"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"tool": "rm -rf", "why": "no"}}},
+		{"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"tool": "Bash", "pattern": "ls) && (rm", "why": "no"}}},
+		{"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"tool": "Read"}}},
+		{"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"tool": "Bash", "pattern": "gh issue list; rm -rf /:*", "why": "no"}}},
+		{"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"tool": "Bash", "pattern": "gh,Bash", "why": "no"}}},
+		{"summary": "x", "steps": []any{"a"}, "grants": []any{map[string]any{"tool": "Bash", "pattern": "echo $(id):*", "why": "no"}}},
+	}
+	for i, b := range bad {
+		if _, err := ParsePlan(b); err == nil {
+			t.Errorf("bad plan %d accepted", i)
+		}
+	}
+}

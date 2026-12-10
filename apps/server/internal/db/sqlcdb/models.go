@@ -29,6 +29,7 @@ type AgentApproval struct {
 	DecidedAt   *time.Time
 	Comment     *string
 	CreatedAt   time.Time
+	Answer      *string
 }
 
 type AgentProfile struct {
@@ -47,6 +48,7 @@ type AgentProfile struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	Version           int64
+	MergePolicy       string
 }
 
 type AgentRun struct {
@@ -179,6 +181,10 @@ type ApiToken struct {
 	RevokedAt  *time.Time
 	CreatedBy  uuid.UUID
 	CreatedAt  time.Time
+	RunID      *uuid.UUID
+	RunFence   *int64
+	RunTools   []string
+	PlanHash   []byte
 }
 
 type AuditEvent struct {

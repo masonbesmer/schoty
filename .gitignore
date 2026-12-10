@@ -25,3 +25,4 @@ secrets/
 
 /schoty-data/
 apps/ios/Config/ExportOptions.plist
+/apps/agent/schoty-agent

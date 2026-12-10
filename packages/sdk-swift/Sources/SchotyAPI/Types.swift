@@ -548,12 +548,17 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/heartbeat`.
     /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/heartbeat/post(heartbeatAgentRun)`.
     func heartbeatAgentRun(_ input: Operations.HeartbeatAgentRun.Input) async throws -> Operations.HeartbeatAgentRun.Output
+    /// Agent protocol (ADR 0078). Issues a token for the Schoty MCP endpoint bound to the current claim: it works only while this fence holds the run, only in the run's project and only for the Schoty MCP tools the run's approved plan grants (mcp__schoty__<tool>). Writes made with it are audited with the run and the plan's hash. 409 plan_not_approved until the run's latest plan approval is approved. The secret is shown once; the REST API refuses it.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/run-token`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/run-token/post(issueAgentRunToken)`.
+    func issueAgentRunToken(_ input: Operations.IssueAgentRunToken.Input) async throws -> Operations.IssueAgentRunToken.Output
     /// Agent protocol. Records usage once per usageId (a replay with the same numbers is a no-op, other numbers 409 usage_conflict). Unknown cost is stored as null. When an applicable budget is exceeded the run becomes cancel_requested, the breach is audited and the requester is notified.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/usage`.
     /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/usage/post(reportAgentRunUsage)`.
     func reportAgentRunUsage(_ input: Operations.ReportAgentRunUsage.Input) async throws -> Operations.ReportAgentRunUsage.Output
-    /// Agent protocol. Asks people with project access to approve a stage, a merge or another step. The payload is immutable and the approval expires (24 hours). The run waits in waiting_approval.
+    /// Agent protocol. Asks people with project access to approve a stage, a merge or another step, or asks them a question (kind question, ADR 0077) whose answer the agent reads from its heartbeat. The payload is immutable and the approval expires (24 hours). The run waits in waiting_approval. A question for a stage that is not running is 409 stage_not_running.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/approval-requests`.
     /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/approval-requests/post(requestAgentApproval)`.
@@ -568,7 +573,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /orgs/{org}/approvals`.
     /// - Remark: Generated from `#/paths//orgs/{org}/approvals/get(listApprovals)`.
     func listApprovals(_ input: Operations.ListApprovals.Input) async throws -> Operations.ListApprovals.Output
-    /// A person who contributes to the run's project approves (never a service identity or an API token). Decided approvals 409 approval_decided, expired ones 409 approval_expired. A start approval makes the run ready; other approvals return it to running.
+    /// A person who contributes to the run's project approves (never a service identity or an API token). Decided approvals 409 approval_decided, expired ones 409 approval_expired. A start approval makes the run ready; other approvals return it to running. Approving a question needs an answer, which the agent reads from its heartbeat.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/approvals/{approval}/approve`.
     /// - Remark: Generated from `#/paths//orgs/{org}/approvals/{approval}/approve/post(approveApproval)`.
@@ -2769,6 +2774,21 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// Agent protocol (ADR 0078). Issues a token for the Schoty MCP endpoint bound to the current claim: it works only while this fence holds the run, only in the run's project and only for the Schoty MCP tools the run's approved plan grants (mcp__schoty__<tool>). Writes made with it are audited with the run and the plan's hash. 409 plan_not_approved until the run's latest plan approval is approved. The secret is shown once; the REST API refuses it.
+    ///
+    /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/run-token`.
+    /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/run-token/post(issueAgentRunToken)`.
+    public func issueAgentRunToken(
+        path: Operations.IssueAgentRunToken.Input.Path,
+        headers: Operations.IssueAgentRunToken.Input.Headers = .init(),
+        body: Operations.IssueAgentRunToken.Input.Body
+    ) async throws -> Operations.IssueAgentRunToken.Output {
+        try await issueAgentRunToken(Operations.IssueAgentRunToken.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
     /// Agent protocol. Records usage once per usageId (a replay with the same numbers is a no-op, other numbers 409 usage_conflict). Unknown cost is stored as null. When an applicable budget is exceeded the run becomes cancel_requested, the breach is audited and the requester is notified.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/usage`.
@@ -2784,7 +2804,7 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Agent protocol. Asks people with project access to approve a stage, a merge or another step. The payload is immutable and the approval expires (24 hours). The run waits in waiting_approval.
+    /// Agent protocol. Asks people with project access to approve a stage, a merge or another step, or asks them a question (kind question, ADR 0077) whose answer the agent reads from its heartbeat. The payload is immutable and the approval expires (24 hours). The run waits in waiting_approval. A question for a stage that is not running is 409 stage_not_running.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/agent-runs/{agentRun}/approval-requests`.
     /// - Remark: Generated from `#/paths//orgs/{org}/agent-runs/{agentRun}/approval-requests/post(requestAgentApproval)`.
@@ -2829,7 +2849,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// A person who contributes to the run's project approves (never a service identity or an API token). Decided approvals 409 approval_decided, expired ones 409 approval_expired. A start approval makes the run ready; other approvals return it to running.
+    /// A person who contributes to the run's project approves (never a service identity or an API token). Decided approvals 409 approval_decided, expired ones 409 approval_expired. A start approval makes the run ready; other approvals return it to running. Approving a question needs an answer, which the agent reads from its heartbeat.
     ///
     /// - Remark: HTTP `POST /orgs/{org}/approvals/{approval}/approve`.
     /// - Remark: Generated from `#/paths//orgs/{org}/approvals/{approval}/approve/post(approveApproval)`.
