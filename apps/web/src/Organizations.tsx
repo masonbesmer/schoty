@@ -74,7 +74,7 @@ export function DeleteOrganization({ org, name }: { org: string; name: string })
     {action.dialog}
     <h2 id="delete-org-title">Delete organization</h2>
     <p>Deleting {name} removes it, its teams and projects for every member at once. An instance administrator can restore it.</p>
-    <button className="danger" disabled={action.busy} onClick={() => {
+    <button className="secondary danger" disabled={action.busy} onClick={() => {
       ask({ title: `Delete ${name}?`, detail: "Everyone loses access at once.", action: "Delete organization" }, () => {
         action.run(async () => { check(await api.DELETE("/orgs/{org}", { params: { path: { org } } })); location.assign("/"); });
       });
