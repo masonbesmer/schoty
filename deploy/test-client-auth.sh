@@ -35,7 +35,7 @@ start() {
 # Creates the same fixture account an operator would through /setup.
 setup_account() {
     printf '{"setupToken":"%s","email":"simulator@example.test","displayName":"Simulator","password":"simulator fixture password"}' "$2" |
-        curl -fsS -o /dev/null -H "Origin: $1" -H 'Content-Type: application/json' --data-binary @- "$1/api/v1/setup"
+        curl -fsS -o /dev/null -H "Origin: $1" -H 'Content-Type: application/json' --data-binary @- "$1/api/v2/setup"
 }
 
 projects+=("$COMPOSE_PROJECT_NAME")

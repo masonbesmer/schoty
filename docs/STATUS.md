@@ -2009,3 +2009,12 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
   - blobs removed by the job;
   - after the organization purge, zero rows in every `org_id` table, the instance-level audit event, the other organization untouched, and the folder gone.
 - Not done: no automatic retention purge, no iOS UI (as for the rest of ADR 0081).
+
+### V20-1 — Rename organization to workspace, ADR 0083 (2026-12-10, Claude Code)
+
+- Branch `v20-1-rename` off `develop` (after PR #18). Migration `00060_workspaces.sql` renames the tables, 81 `org_id` columns, constraints, indexes, triggers, functions (`purge_workspace`, `attachment_usage_by_workspace`), the `schoty.workspace_id` row-level security setting in all policies, and stored values: `projects.visibility`, view and dashboard scopes, AI budget scope, `organization.*` audit and outbox types, River job arguments. Down reverses it.
+- API `/api/v2/workspaces/...`; every other `/api/v1/*` answers 410 `api_version_removed`, except the two v1 Git and automation webhook URLs. Installed `apiVersion` 1 plugins are disabled with their service users; enabling one answers 409 `plugin_outdated`. Regenerated Go, TypeScript and Swift clients.
+- Web: `?workspace=` (old `?org=` links still open); the shell component is `Shell`. iOS: the shell types are `Shell…`; accounts saved under `/api/v1` move to `/api/v2` in the keychain with their refresh token; saved scopes and Schoty 1 push payloads still decode. The agent's Claude `organization` (self-hosted) keeps its name.
+- Restore: archives from before schema 60 are checked with `org_id` before they migrate. Agent test: its server seeds the starter workspace (new instances start empty since 5ac22fe).
+- Commands (exit codes): `task test-integration`: 0; `task lint`: 0; `task test-contract`: 0; `task check-generated` against the staged files: 0; `task test-agent`: 0; `task test-e2e` (fakegit on 18190, 72 passed): 0; `task test-upgrade-matrix` (v0.1.0 … v1.2.0, 14 sources, all 18–52 → 60): 0; iOS unit tests (70, 0 failed): 0; `task test-ios-product`: rerun after commit (its project check compares with the commit).
+- Next: V20-2 (upgrade notices).

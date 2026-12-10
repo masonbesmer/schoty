@@ -37,39 +37,39 @@ token="$(as_a dc schoty-drill-a exec -T app /usr/local/bin/schoty admin setup-to
 password="$(openssl rand -hex 24)"
 jar_a="$work/cookie-a"
 printf '{"setupToken":"%s","email":"drill@example.test","displayName":"Drill Operator","password":"%s"}' "$token" "$password" |
-  curl -fsS -o /dev/null -c "$jar_a" -H "Origin: $origin_a" -H 'Content-Type: application/json' --data-binary @- "$a/api/v1/setup"
-org="$(curl -fsS -b "$jar_a" "$a/api/v1/orgs" | json 'd["items"][0]["id"]')"
-project="$(curl -fsS -b "$jar_a" "$a/api/v1/orgs/$org/projects" | json '[p["id"] for p in d["items"] if p["key"]=="START"][0]')"
+  curl -fsS -o /dev/null -c "$jar_a" -H "Origin: $origin_a" -H 'Content-Type: application/json' --data-binary @- "$a/api/v2/setup"
+workspace="$(curl -fsS -b "$jar_a" "$a/api/v2/workspaces" | json 'd["items"][0]["id"]')"
+project="$(curl -fsS -b "$jar_a" "$a/api/v2/workspaces/$workspace/projects" | json '[p["id"] for p in d["items"] if p["key"]=="START"][0]')"
 post() { curl -fsS -b "$jar_a" -H "Origin: $origin_a" -H 'Content-Type: application/json' "$@"; }
-issue="$(post -H 'Idempotency-Key: drill-issue' --data "{\"projectId\":\"$project\",\"title\":\"Drill issue\"}" "$a/api/v1/orgs/$org/issues" | json 'd["id"]')"
+issue="$(post -H 'Idempotency-Key: drill-issue' --data "{\"projectId\":\"$project\",\"title\":\"Drill issue\"}" "$a/api/v2/workspaces/$workspace/issues" | json 'd["id"]')"
 head -c 2000000 /dev/urandom > "$work/payload.bin"
 sum="$(shasum -a 256 "$work/payload.bin" | cut -d' ' -f1)"
 asset="$(post -H 'If-Match: "1"' -H 'Idempotency-Key: drill-file' --data "{\"name\":\"payload.bin\",\"byteSize\":2000000,\"sha256\":\"$sum\"}" \
-  "$a/api/v1/orgs/$org/issues/$issue/attachments/initiate" | json 'd["id"]')"
+  "$a/api/v2/workspaces/$workspace/issues/$issue/attachments/initiate" | json 'd["id"]')"
 curl -fsS -o /dev/null -b "$jar_a" -X PUT -H "Origin: $origin_a" -H 'If-Match: "1"' -H 'Content-Type: application/octet-stream' \
-  --data-binary @"$work/payload.bin" "$a/api/v1/orgs/$org/issues/$issue/attachments/$asset/content"
-post -o /dev/null -X POST -H 'If-Match: "2"' -H 'Idempotency-Key: drill-done' "$a/api/v1/orgs/$org/issues/$issue/attachments/$asset/complete"
+  --data-binary @"$work/payload.bin" "$a/api/v2/workspaces/$workspace/issues/$issue/attachments/$asset/content"
+post -o /dev/null -X POST -H 'If-Match: "2"' -H 'Idempotency-Key: drill-done' "$a/api/v2/workspaces/$workspace/issues/$issue/attachments/$asset/complete"
 
 step "A: an enabled plugin with a queued webhook and a live public board"
-etag="$(curl -fsS -D - -o /dev/null -b "$jar_a" "$a/api/v1/orgs/$org" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')"
-post -o /dev/null -X PATCH -H "If-Match: $etag" --data '{"name":"Workspace","publicBoards":"admins"}' "$a/api/v1/orgs/$org"
+etag="$(curl -fsS -D - -o /dev/null -b "$jar_a" "$a/api/v2/workspaces/$workspace" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')"
+post -o /dev/null -X PATCH -H "If-Match: $etag" --data '{"name":"Workspace","publicBoards":"admins"}' "$a/api/v2/workspaces/$workspace"
 post --data "{\"name\":\"Drill board\",\"layout\":\"list\",\"fields\":[\"key\"],\"issueIds\":[\"$issue\"]}" \
-  "$a/api/v1/orgs/$org/projects/$project/publications" > "$work/publication.json"
+  "$a/api/v2/workspaces/$workspace/projects/$project/publications" > "$work/publication.json"
 publication="$(json 'd["publication"]["id"]' < "$work/publication.json")"
 board="$(json 'd["url"].rsplit("/p/", 1)[1]' < "$work/publication.json")"
-test "$(curl -fsS "$a/api/v1/public/boards/$board" | json 'd["issues"][0]["title"]')" = "Drill issue"
-manifest='{"manifestVersion":1,"id":"dev.schoty.drill","name":"Drill plugin","publisher":"Schoty drill","version":"1.0.0","description":"Restore drill.","apiVersion":1,"endpoint":"https://hooks.example.com/webhooks","scopes":["issues:read"],"events":["issue.created"],"configSchema":{"type":"object","properties":{}},"links":[]}'
+test "$(curl -fsS "$a/api/v2/public/boards/$board" | json 'd["issues"][0]["title"]')" = "Drill issue"
+manifest='{"manifestVersion":1,"id":"dev.schoty.drill","name":"Drill plugin","publisher":"Schoty drill","version":"1.0.0","description":"Restore drill.","apiVersion":2,"endpoint":"https://hooks.example.com/webhooks","scopes":["issues:read"],"events":["issue.created"],"configSchema":{"type":"object","properties":{}},"links":[]}'
 post --data "{\"manifest\":$manifest,\"scopes\":[\"issues:read\"],\"events\":[\"issue.created\"],\"projects\":[\"$project\"],\"grant\":\"viewer\",\"config\":{}}" \
-  "$a/api/v1/orgs/$org/plugins" > "$work/plugin.json"
+  "$a/api/v2/workspaces/$workspace/plugins" > "$work/plugin.json"
 plugin="$(json 'd["install"]["id"]' < "$work/plugin.json")"
-post -o /dev/null -H 'Idempotency-Key: drill-webhook' --data "{\"projectId\":\"$project\",\"title\":\"Queued webhook\"}" "$a/api/v1/orgs/$org/issues"
-test "$(curl -fsS -b "$jar_a" "$a/api/v1/orgs/$org/plugins/$plugin" | json 'd["enabled"]')" = True
+post -o /dev/null -H 'Idempotency-Key: drill-webhook' --data "{\"projectId\":\"$project\",\"title\":\"Queued webhook\"}" "$a/api/v2/workspaces/$workspace/issues"
+test "$(curl -fsS -b "$jar_a" "$a/api/v2/workspaces/$workspace/plugins/$plugin" | json 'd["enabled"]')" = True
 
 step "online backup of A to its backup volume"
 as_a dc schoty-drill-a exec -T backup /usr/local/bin/schoty admin backup create | tee "$work/create.json"
 archive="$(json 'd["archive"]' < "$work/create.json")"
 test "$(json 'd["encrypted"] and d["attachments"]' < "$work/create.json")" = 1
-curl -fsS -b "$jar_a" "$a/api/v1/orgs/$org/issues/$issue" >/dev/null # A kept serving
+curl -fsS -b "$jar_a" "$a/api/v2/workspaces/$workspace/issues/$issue" >/dev/null # A kept serving
 as_a dc schoty-drill-a cp "backup:/var/lib/schoty-backups/$archive" "$work/restore/$archive"
 chmod 0644 "$work/restore/"*
 as_a dc schoty-drill-a exec -T backup /usr/local/bin/schoty admin backup list | grep -q "$archive"
@@ -95,24 +95,24 @@ test "$(json 'd["sessions_revoked"]' < "$work/restore.json")" = True
 step "B serves A's data; old sessions are gone"
 as_b dc schoty-drill-b up -d --wait --wait-timeout 120
 b="http://127.0.0.1:$port_b" origin_b="http://localhost:$port_b"
-test "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar_a" "$b/api/v1/orgs")" = 401
+test "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar_a" "$b/api/v2/workspaces")" = 401
 jar_b="$work/cookie-b"
 printf '{"email":"drill@example.test","password":"%s"}' "$password" |
-  curl -fsS -o /dev/null -c "$jar_b" -H "Origin: $origin_b" -H 'Content-Type: application/json' --data-binary @- "$b/api/v1/auth/login"
-test "$(curl -fsS -b "$jar_b" "$b/api/v1/orgs/$org/issues/$issue" | json 'd["title"]')" = "Drill issue"
-curl -fsS -b "$jar_b" -o "$work/restored.bin" "$b/api/v1/orgs/$org/issues/$issue/attachments/$asset/content"
+  curl -fsS -o /dev/null -c "$jar_b" -H "Origin: $origin_b" -H 'Content-Type: application/json' --data-binary @- "$b/api/v2/auth/login"
+test "$(curl -fsS -b "$jar_b" "$b/api/v2/workspaces/$workspace/issues/$issue" | json 'd["title"]')" = "Drill issue"
+curl -fsS -b "$jar_b" -o "$work/restored.bin" "$b/api/v2/workspaces/$workspace/issues/$issue/attachments/$asset/content"
 test "$(shasum -a 256 "$work/restored.bin" | cut -d' ' -f1)" = "$sum"
 
 step "B: the plugin is disabled with no pending delivery; the public board is revoked until reactivated (same URL)"
-test "$(curl -fsS -b "$jar_b" "$b/api/v1/orgs/$org/plugins/$plugin" | json 'd["enabled"]')" = False
-test "$(curl -fsS -b "$jar_b" "$b/api/v1/orgs/$org/plugins/$plugin/deliveries" | json 'sum(i["status"] in ("pending", "retrying") for i in d["items"])')" = 0
-pub="$b/api/v1/orgs/$org/projects/$project/publications/$publication"
+test "$(curl -fsS -b "$jar_b" "$b/api/v2/workspaces/$workspace/plugins/$plugin" | json 'd["enabled"]')" = False
+test "$(curl -fsS -b "$jar_b" "$b/api/v2/workspaces/$workspace/plugins/$plugin/deliveries" | json 'sum(i["status"] in ("pending", "retrying") for i in d["items"])')" = 0
+pub="$b/api/v2/workspaces/$workspace/projects/$project/publications/$publication"
 test "$(curl -fsS -b "$jar_b" "$pub" | json 'd["active"]')" = False
-test "$(curl -s -o /dev/null -w '%{http_code}' "$b/api/v1/public/boards/$board")" = 404
+test "$(curl -s -o /dev/null -w '%{http_code}' "$b/api/v2/public/boards/$board")" = 404
 etag="$(curl -fsS -D - -o /dev/null -b "$jar_b" "$pub" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')"
 curl -fsS -o /dev/null -b "$jar_b" -X PUT -H "Origin: $origin_b" -H 'Content-Type: application/json' -H "If-Match: $etag" \
   --data "{\"name\":\"Drill board\",\"layout\":\"list\",\"fields\":[\"key\"],\"issueIds\":[\"$issue\"],\"active\":true}" "$pub"
-test "$(curl -fsS "$b/api/v1/public/boards/$board" | json 'd["issues"][0]["title"]')" = "Drill issue"
+test "$(curl -fsS "$b/api/v2/public/boards/$board" | json 'd["issues"][0]["title"]')" = "Drill issue"
 
 step "B refuses a second restore while running and into used data"
 refuses "$work/refused.log" run_b admin backup restore --input "/restore/$archive" --identity /restore/identity.txt

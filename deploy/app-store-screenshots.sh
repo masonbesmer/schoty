@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# App Store screenshots (V10-5): a disposable server seeded with the fictional demo organization
+# App Store screenshots (V10-5): a disposable server seeded with the fictional demo workspace
 # (deploy/app-store-seed.py), then AppStoreScreenshotUITests on one simulator per required size,
 # light mode, status bar fixed at 9:41. PNGs go to docs/evidence/v1.0/app-store/<size>/.
 # SCHOTY_SCREENS_PORT (default 18085) moves the server.
