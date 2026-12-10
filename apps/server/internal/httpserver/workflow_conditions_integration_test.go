@@ -64,10 +64,9 @@ func TestWorkflowGitConditions(t *testing.T) {
 	fake.web = gh.URL
 	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: gh.Client()}
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
-	putTeamFixture(t, owner, workspace, team, writerID, "member")
+	grantFixture(t, owner, eng, writerID, "contributor")
 
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("review", "active"), workflowStatus("done", "done")}
 	flow := draftWorkflow(t, owner, workspace, workflowBody("backlog", statuses, []fieldObject{
@@ -149,8 +148,7 @@ func TestWorkflowApprovals(t *testing.T) {
 	go hub.Run(t.Context())
 	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 300 * time.Millisecond})
 	svc := tenancy.New(d.App)
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	alice, aliceID := registerWorkspaceMember(t, owner, workspace, "alice@example.test", "member")
 	bob, bobID := registerWorkspaceMember(t, owner, workspace, "bob@example.test", "member")
 	carol, carolID := registerWorkspaceMember(t, owner, workspace, "carol@example.test", "member")
@@ -159,12 +157,12 @@ func TestWorkflowApprovals(t *testing.T) {
 	guest, guestID := registerWorkspaceMember(t, owner, workspace, "guest@example.test", "guest")
 	nobody, _ := registerWorkspaceMember(t, owner, workspace, "nobody@example.test", "member")
 	outsider, _ := registerWorkspaceMember(t, owner, workspaceB, "outsider@example.test", "member")
-	putTeamFixture(t, owner, workspace, team, aliceID, "member")
-	putTeamFixture(t, owner, workspace, team, bobID, "member")
-	carolGrant := grantFixture(t, owner, eng, "userId", carolID, "manager")
-	daveGrant := grantFixture(t, owner, eng, "userId", daveID, "contributor")
-	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
-	grantFixture(t, owner, eng, "userId", guestID, "guest-commenter")
+	grantFixture(t, owner, eng, aliceID, "contributor")
+	grantFixture(t, owner, eng, bobID, "contributor")
+	carolGrant := grantFixture(t, owner, eng, carolID, "manager")
+	daveGrant := grantFixture(t, owner, eng, daveID, "contributor")
+	grantFixture(t, owner, eng, viewerID, "viewer")
+	grantFixture(t, owner, eng, guestID, "guest-commenter")
 	botID, bot := agentToken(t, owner, workspace, "Bot", []string{"mcp", "issues:read", "issues:write"}, eng)
 
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("active", "active"), workflowStatus("done", "done")}
@@ -224,6 +222,8 @@ func TestWorkflowApprovals(t *testing.T) {
 	}
 
 	// Events go to readers only; assignees who can read are notified, others not.
+	beacon := createProjectFixture(t, owner, workspace, "beacon", "BEACON", "Beacon")
+	workspaceRequest(t, owner, 200, "PATCH", beacon, map[string]string{"visibility": "workspace"}, workspacePrecondition(workspaceVersion(t, owner, beacon)))
 	readerStream, daveStream := openStream(t, viewer, workspace), openStream(t, dave, workspace)
 	approve(bob, i1Path)
 	approve(alice, i1Path)
@@ -236,8 +236,9 @@ func TestWorkflowApprovals(t *testing.T) {
 			break
 		}
 	}
-	marker := createTeamFixture(t, owner, workspace, "marker", "Marker")
-	daveStream.event(marker)
+	// An issue on a project everyone reads marks the end of what Dave was sent.
+	marker, _ := createGraphIssue(t, owner, workspace, beacon, "Marker", nil)
+	daveStream.event(marker["id"].(string))
 	if daveStream.leaked(i1["id"].(string)) {
 		t.Fatal("approval event reached a user who cannot read the issue")
 	}
@@ -275,7 +276,7 @@ func TestWorkflowApprovals(t *testing.T) {
 		t.Fatalf("manager approval: %v", listed)
 	}
 	workspaceRequest(t, owner, 204, "DELETE", eng+"/grants/"+carolGrant, nil, workspacePrecondition(workspaceVersion(t, owner, eng)))
-	carolGrant = grantFixture(t, owner, eng, "userId", carolID, "contributor")
+	carolGrant = grantFixture(t, owner, eng, carolID, "contributor")
 	transitionFails(t, bob, i1Path, approveFinish, "transition_unavailable", []string{"approvals"})
 	approve(owner, i1Path)
 	transitionTo(t, bob, i1Path, approveFinish, "done")
@@ -321,7 +322,9 @@ func TestWorkflowApprovals(t *testing.T) {
 	}
 
 	// Moving to another project resets approvals (the status id means another workflow there).
-	ops := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Operations")
+	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
+	grantFixture(t, owner, ops, aliceID, "contributor")
+	grantFixture(t, owner, ops, bobID, "contributor")
 	_, i5Path := createGraphIssue(t, owner, workspace, eng, "Moved-approved", nil)
 	approve(alice, i5Path)
 	issueRequest(t, owner, 200, "POST", i5Path+"/move", fieldObject{"projectId": leafID(ops)}, issueTag(t, owner, i5Path), "move-i5")
@@ -332,7 +335,7 @@ func TestWorkflowApprovals(t *testing.T) {
 	// A person demoted to viewer can still withdraw their approval.
 	approve(carol, i2Path)
 	workspaceRequest(t, owner, 204, "DELETE", eng+"/grants/"+carolGrant, nil, workspacePrecondition(workspaceVersion(t, owner, eng)))
-	grantFixture(t, owner, eng, "userId", carolID, "viewer")
+	grantFixture(t, owner, eng, carolID, "viewer")
 	issueRequest(t, carol, 403, "POST", i2Path+"/approvals", nil, issueTag(t, carol, i2Path), "")
 	issueRequest(t, carol, 200, "DELETE", i2Path+"/approvals/mine", nil, issueTag(t, carol, i2Path), "")
 	if got := approvers(owner, i2Path); len(got) != 0 {
@@ -369,12 +372,11 @@ func TestWorkflowApprovals(t *testing.T) {
 func TestWorkflowApprovalsBehindServiceIdentity(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	svc := tenancy.New(d.App)
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	carol, carolID := registerWorkspaceMember(t, owner, workspace, "carol@example.test", "member")
 	dave, daveID := registerWorkspaceMember(t, owner, workspace, "dave@example.test", "member")
-	grantFixture(t, owner, eng, "userId", carolID, "contributor")
-	grantFixture(t, owner, eng, "userId", daveID, "contributor")
+	grantFixture(t, owner, eng, carolID, "contributor")
+	grantFixture(t, owner, eng, daveID, "contributor")
 	botID, bot := agentToken(t, owner, workspace, "Bot", []string{"agent", "issues:read", "issues:write"}, eng)
 	profile, _ := issueRequest(t, owner, 201, "POST", workspace+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Bot",
 		"avatarColor": "#336699", "capabilities": []string{"planning"}}, "", "")
@@ -406,7 +408,7 @@ func TestWorkflowApprovalsBehindServiceIdentity(t *testing.T) {
 
 	// An automation rule running as the agent: its owner's approval does not count.
 	lead, leadID := registerWorkspaceMember(t, owner, workspace, "lead@example.test", "member")
-	grantFixture(t, owner, eng, "userId", leadID, "manager")
+	grantFixture(t, owner, eng, leadID, "manager")
 	rules := eng + "/automations"
 	def := definition(map[string]any{"type": "issue.updated"}, []map[string]any{
 		{"id": "urgent", "type": "condition", "condition": map[string]any{"field": "priority", "op": "in", "values": []string{"urgent"}}},

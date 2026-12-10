@@ -16,10 +16,9 @@ import (
 // Service identities and API tokens (V4-1, ADR 0044).
 func TestServiceIdentitiesAndTokens(t *testing.T) {
 	d, owner, workspace, workspaceB, ownerID := bootServer(t, httpserver.Deps{})
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
-	grantFixture(t, owner, eng, "userId", memberID, "contributor")
+	grantFixture(t, owner, eng, memberID, "contributor")
 	anon := &client{t: t, srv: owner.srv}
 
 	// Only workspace owners and admins manage service identities.
@@ -53,7 +52,7 @@ func TestServiceIdentitiesAndTokens(t *testing.T) {
 	}
 	workspaceRequest(t, owner, 403, "PATCH", workspace+"/members/"+botID, map[string]string{"role": "admin"}, workspacePrecondition(workspaceVersion(t, owner, workspace)))
 	workspaceRequest(t, owner, 403, "DELETE", workspace+"/members/"+botID, nil, workspacePrecondition(workspaceVersion(t, owner, workspace)))
-	grantFixture(t, owner, eng, "userId", botID, "contributor")
+	grantFixture(t, owner, eng, botID, "contributor")
 
 	// It cannot sign in, have its password reset, or accept an invitation.
 	if out, _ := workspaceRequest(t, anon, 401, "POST", "/api/v2/auth/login", map[string]string{"email": email, "password": workspaceFixturePassword}, sameOrigin); out["code"] != "invalid_credentials" {
@@ -164,10 +163,9 @@ func TestServiceIdentitiesAndTokens(t *testing.T) {
 func TestAutomationRunAs(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	svc := tenancy.New(d.App)
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	manager, managerID := registerWorkspaceMember(t, owner, workspace, "manager@example.com", "member")
-	grantFixture(t, owner, eng, "userId", managerID, "manager")
+	grantFixture(t, owner, eng, managerID, "manager")
 	bot, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities", fieldObject{"name": "Triage bot"}, "", "")
 	botID := bot["id"].(string)
 	def := definition(map[string]any{"type": "issue.created"},
@@ -177,7 +175,7 @@ func TestAutomationRunAs(t *testing.T) {
 	// runAs must be an active service identity that can edit issues in the project.
 	issueRequest(t, manager, 422, "POST", rules, fieldObject{"name": "Triage", "draft": def, "runAs": botID}, "", "")
 	issueRequest(t, manager, 422, "POST", rules, fieldObject{"name": "Triage", "draft": def, "runAs": managerID}, "", "")
-	grant := grantFixture(t, owner, eng, "userId", botID, "contributor")
+	grant := grantFixture(t, owner, eng, botID, "contributor")
 	r, _ := issueRequest(t, manager, 201, "POST", rules, fieldObject{"name": "Triage", "draft": def}, "", "")
 	path := rules + "/" + r["id"].(string)
 	r = publish(t, manager, path, r["version"])

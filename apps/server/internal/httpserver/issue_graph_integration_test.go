@@ -24,8 +24,7 @@ func createGraphIssue(t *testing.T, owner *client, workspace, project, title str
 
 func TestConcurrentIssueParentAndBlockerCycles(t *testing.T) {
 	d, owner, workspace, _, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	project := createProjectFixture(t, owner, workspace, team, "engineering", "ENG", "Engineering")
+	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")
 	var issues []string
 	for _, title := range []string{"Alpha", "Beta", "Gamma"} {
 		_, path := createGraphIssue(t, owner, workspace, project, title, nil)
@@ -94,11 +93,9 @@ func TestConcurrentIssueParentAndBlockerCycles(t *testing.T) {
 
 func TestIssueParentRulesAndLifecycle(t *testing.T) {
 	_, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, workspace, "engineering", "Engineering")
-	project := createProjectFixture(t, owner, workspace, team, "engineering", "ENG", "Engineering")
-	target := createProjectFixture(t, owner, workspace, team, "product", "PROD", "Product")
-	foreignTeam := createTeamFixture(t, owner, otherWorkspace, "foreign", "Foreign")
-	foreignProject := createProjectFixture(t, owner, otherWorkspace, foreignTeam, "foreign", "FRN", "Foreign")
+	project := createProjectFixture(t, owner, workspace, "engineering", "ENG", "Engineering")
+	target := createProjectFixture(t, owner, workspace, "product", "PROD", "Product")
+	foreignProject := createProjectFixture(t, owner, otherWorkspace, "foreign", "FRN", "Foreign")
 	foreign, _ := createGraphIssue(t, owner, otherWorkspace, foreignProject, "Foreign", nil)
 	other, _ := createGraphIssue(t, owner, workspace, target, "Other", nil)
 
@@ -181,13 +178,10 @@ func TestIssueParentRulesAndLifecycle(t *testing.T) {
 func TestInaccessibleIssueRelationRedaction(t *testing.T) {
 	d, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
-	team := createTeamFixture(t, owner, workspace, "visible", "Visible")
-	hiddenTeam := createTeamFixture(t, owner, workspace, "hidden", "Hidden")
-	project := createProjectFixture(t, owner, workspace, team, "visible", "VIS", "Visible")
-	privateProject := createProjectFixture(t, owner, workspace, hiddenTeam, "hidden", "HID", "Hidden")
-	foreignTeam := createTeamFixture(t, owner, otherWorkspace, "foreign", "Foreign")
-	foreignProject := createProjectFixture(t, owner, otherWorkspace, foreignTeam, "foreign", "FRN", "Foreign")
-	putTeamFixture(t, owner, workspace, team, writerID, "member")
+	project := createProjectFixture(t, owner, workspace, "visible", "VIS", "Visible")
+	privateProject := createProjectFixture(t, owner, workspace, "hidden", "HID", "Hidden")
+	foreignProject := createProjectFixture(t, owner, otherWorkspace, "foreign", "FRN", "Foreign")
+	grantFixture(t, owner, project, writerID, "contributor")
 	first, firstPath := createGraphIssue(t, owner, workspace, project, "Visible-first", nil)
 	second, secondPath := createGraphIssue(t, owner, workspace, project, "Visible-second", nil)
 	secret, secretPath := createGraphIssue(t, owner, workspace, privateProject, "Secret-title", nil)
@@ -237,7 +231,7 @@ func TestInaccessibleIssueRelationRedaction(t *testing.T) {
 	}
 	linkPath := firstPath + "/relations/" + hiddenLink["id"].(string)
 	issueRequest(t, writer, 404, "DELETE", linkPath, nil, workspaceVersion(t, owner, firstPath), "hidden")
-	grant := grantFixture(t, owner, privateProject, "userId", writerID, "viewer")
+	grant := grantFixture(t, owner, privateProject, writerID, "viewer")
 	visible, _ := issueRequest(t, writer, 200, "GET", firstPath+"/relations", nil, "", "")
 	if len(visible["items"].([]any)) != 3 {
 		t.Fatal("viewer grant should make the related endpoint readable")
@@ -281,11 +275,9 @@ func TestInaccessibleIssueRelationRedaction(t *testing.T) {
 func TestIssueBlockedFlag(t *testing.T) {
 	_, owner, workspace, _, _ := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "blocked@example.test", "member")
-	team := createTeamFixture(t, owner, workspace, "visible", "Visible")
-	hiddenTeam := createTeamFixture(t, owner, workspace, "hidden", "Hidden")
-	project := createProjectFixture(t, owner, workspace, team, "visible", "VIS", "Visible")
-	privateProject := createProjectFixture(t, owner, workspace, hiddenTeam, "hidden", "HID", "Hidden")
-	putTeamFixture(t, owner, workspace, team, writerID, "member")
+	project := createProjectFixture(t, owner, workspace, "visible", "VIS", "Visible")
+	privateProject := createProjectFixture(t, owner, workspace, "hidden", "HID", "Hidden")
+	grantFixture(t, owner, project, writerID, "contributor")
 	_, blockedPath := createGraphIssue(t, owner, workspace, project, "Blocked", nil)
 	_, blockerPath := createGraphIssue(t, owner, workspace, project, "Blocker", nil)
 	_, hiddenBlockedPath := createGraphIssue(t, owner, workspace, project, "Blocked-by-secret", nil)

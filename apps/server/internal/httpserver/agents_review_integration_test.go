@@ -21,7 +21,7 @@ func agentProfileFixture(t *testing.T, owner *client, workspace, name string, ca
 	id := bot["id"].(string)
 	var grants []string
 	for _, p := range projects {
-		grants = append(grants, grantFixture(t, owner, p, "userId", id, "contributor"))
+		grants = append(grants, grantFixture(t, owner, p, id, "contributor"))
 	}
 	tok, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities/"+id+"/tokens", fieldObject{"name": name, "scopes": []string{"agent"}}, "", "")
 	profile, _ := issueRequest(t, owner, 201, "POST", workspace+"/agent-profiles", fieldObject{"serviceIdentityId": id, "displayName": name, "avatarColor": "#336699",
@@ -34,13 +34,12 @@ func agentProfileFixture(t *testing.T, owner *client, workspace, name string, ca
 func TestAgentRunReviewFixes(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	svc := tenancy.New(d.App)
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
-	ops := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Operations")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
 	dev, devID := registerWorkspaceMember(t, owner, workspace, "dev@example.com", "member")
-	grantFixture(t, owner, eng, "userId", devID, "contributor")
+	grantFixture(t, owner, eng, devID, "contributor")
 	opsDev, opsDevID := registerWorkspaceMember(t, owner, workspace, "ops@example.com", "member")
-	grantFixture(t, owner, ops, "userId", opsDevID, "contributor")
+	grantFixture(t, owner, ops, opsDevID, "contributor")
 
 	triager, triagerAgent, _ := agentProfileFixture(t, owner, workspace, "Triager", []string{"planning"}, false, eng, ops)
 	coder, _, _ := agentProfileFixture(t, owner, workspace, "Coder", []string{"planning"}, true, eng)
@@ -272,11 +271,10 @@ func TestAgentRunReviewFixes(t *testing.T) {
 // rechecked against the project the locked approval is in (V9 OB-1).
 func TestApprovalDecisionRechecksProjectAfterLock(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
-	ops := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Operations")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
 	dev, devID := registerWorkspaceMember(t, owner, workspace, "dev@example.com", "member")
-	grantFixture(t, owner, eng, "userId", devID, "contributor")
+	grantFixture(t, owner, eng, devID, "contributor")
 	coder, _, _ := agentProfileFixture(t, owner, workspace, "Coder", []string{"planning"}, true, eng, ops)
 	triage := publishedPipeline(t, owner, eng, "Triage", pipelineDef(stage("triage", "planning", nil, false, nil, nil)))
 	issue, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Gated"}, "", "i1")

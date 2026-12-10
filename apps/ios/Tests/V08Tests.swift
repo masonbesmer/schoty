@@ -48,7 +48,7 @@ private actor IntentServer: AccountAPI {
         case "listWorkspaces":
             return (200, member ? #"{"items":[{"id":"workspace-1","slug":"o","name":"Workspace","role":"member","version":1}]}"# : #"{"items":[]}"#)
         case "listProjects":
-            return (200, #"{"items":[{"id":"p1","owningTeamId":"t","slug":"core","key":"CORE","name":"Core","visibility":"private","version":1,"capabilities":{"administer":false,"mutateIssues":true,"comment":true}}]}"#)
+            return (200, #"{"items":[{"id":"p1","slug":"core","key":"CORE","name":"Core","visibility":"private","version":1,"capabilities":{"administer":false,"mutateIssues":true,"comment":true}}]}"#)
         case "getIssueByKey":
             return path.hasSuffix("/CORE-1") ? (200, String(format: issueJSON, priority))
                 : (404, #"{"type":"about:blank","title":"Not found","status":404,"code":"not_found","requestId":"r"}"#)

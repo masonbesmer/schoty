@@ -173,9 +173,8 @@ func TestPlugins(t *testing.T) {
 	admin, adminID := registerWorkspaceMember(t, owner, workspace, "admin@example.test", "admin")
 	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
 	outsider, _ := registerWorkspaceMember(t, owner, workspaceB, "outsider@example.test", "admin")
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	granted := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
-	other := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Operations")
+	granted := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	other := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
 	// Workspace-visible: every member reads it, the plugin must not.
 	workspaceRequest(t, owner, 200, "PATCH", other, map[string]string{"visibility": "workspace"}, workspacePrecondition(workspaceVersion(t, owner, other)))
 	plugins := workspace + "/plugins"
@@ -317,12 +316,7 @@ func TestPlugins(t *testing.T) {
 		t.Fatalf("identity patch: %v", out)
 	}
 	issueRequest(t, owner, 409, "POST", workspace+"/service-identities/"+identity+"/tokens", fieldObject{"name": "x", "scopes": []string{"issues:read"}}, "", "")
-	// Nor team membership, automation runAs or an agent profile (review fix F7).
-	teamPath := workspace + "/teams/" + team
-	if out, _ := workspaceRequest(t, owner, 422, "PUT", teamPath+"/members/"+identity, map[string]string{"role": "member"},
-		workspacePrecondition(workspaceVersion(t, owner, teamPath))); out["code"] != "ineligible_member" {
-		t.Fatalf("team member: %v", out)
-	}
+	// Nor automation runAs or an agent profile (review fix F7).
 	runAs, _ := issueRequest(t, owner, 422, "POST", granted+"/automations", fieldObject{"name": "As plugin", "runAs": identity,
 		"draft": definition(map[string]any{"type": "issue.created"}, []map[string]any{{"id": "note", "type": "action",
 			"action": map[string]any{"type": "issue.comment", "text": "x"}}}, [3]string{"trigger", "note", ""})}, "", "")
@@ -592,8 +586,7 @@ func TestPluginsNeedMasterKey(t *testing.T) {
 func TestPluginInstallWithoutEvents(t *testing.T) {
 	recv := startReceiver(t)
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Plugins: pluginConfig(recv, "127.0.0.1")})
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	created, _ := issueRequest(t, owner, 201, "POST", workspace+"/plugins", fieldObject{"manifest": testManifest(recv.URL+"/hook", []string{"issues:read"}, nil),
 		"scopes": []string{"issues:read"}, "events": []string{}, "projects": []string{leafID(eng)}, "grant": "viewer", "config": fieldObject{"greeting": "hi"}}, "", "")
 	got, _ := issueRequest(t, owner, 200, "GET", workspace+"/plugins/"+created["install"].(map[string]any)["id"].(string), nil, "", "")
@@ -609,8 +602,7 @@ func TestPluginWebhooksSmallPool(t *testing.T) {
 	recv := startReceiver(t)
 	cfg := pluginConfig(recv, "127.0.0.1")
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Plugins: cfg})
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	project := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	project := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	for i := range 4 {
 		manifest := testManifest(recv.URL+"/hook", []string{"issues:read"}, []string{"issue.created"})
 		manifest["id"] = "dev.schoty.pool" + strconv.Itoa(i)
@@ -659,8 +651,7 @@ func TestPluginWebhookBacklog(t *testing.T) {
 	recv := startReceiver(t)
 	cfg := pluginConfig(recv, "127.0.0.1")
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Plugins: cfg})
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	project := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	project := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	scopes := []string{"issues:read", "issues:write"}
 	created, _ := issueRequest(t, owner, 201, "POST", workspace+"/plugins", fieldObject{"manifest": testManifest(recv.URL+"/hook", scopes, []string{"issue.created"}),
 		"scopes": scopes, "events": []string{"issue.created"}, "projects": []string{leafID(project)}, "grant": "contributor",
@@ -717,8 +708,7 @@ func TestPluginWebhookBacklog(t *testing.T) {
 func TestPluginBuiltForSchoty1CannotBeEnabled(t *testing.T) {
 	recv := startReceiver(t)
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Plugins: pluginConfig(recv, "127.0.0.1")})
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	created, _ := issueRequest(t, owner, 201, "POST", workspace+"/plugins", fieldObject{"manifest": testManifest(recv.URL+"/hook", []string{"issues:read"}, nil),
 		"scopes": []string{"issues:read"}, "events": []string{}, "projects": []string{leafID(eng)}, "grant": "viewer", "config": fieldObject{"greeting": "hi"}}, "", "")
 	id := created["install"].(map[string]any)["id"].(string)

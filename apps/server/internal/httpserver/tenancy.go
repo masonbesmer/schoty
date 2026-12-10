@@ -84,10 +84,8 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 		status, code, message = http.StatusConflict, "managed_by_plugin", "This service identity belongs to a plugin install. Manage it under Plugins."
 	case errors.Is(err, tenancy.ErrIneligibleMember):
 		status, code, message = http.StatusUnprocessableEntity, "ineligible_member", "That member cannot receive this access."
-	case errors.Is(err, tenancy.ErrGrantTarget):
-		status, code, message = http.StatusUnprocessableEntity, "invalid_grant_target", "Specify one user or one team."
 	case errors.Is(err, tenancy.ErrGrantExists):
-		status, code, message = http.StatusConflict, "grant_exists", "A grant already exists for that user or team."
+		status, code, message = http.StatusConflict, "grant_exists", "That person already has a grant on this project."
 	case errors.Is(err, tenancy.ErrLastOwner):
 		status, code, message = http.StatusConflict, "last_owner", "At least one active owner must remain."
 	case errors.Is(err, tenancy.ErrOpenInvite):

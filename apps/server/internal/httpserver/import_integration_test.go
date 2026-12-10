@@ -77,7 +77,7 @@ func TestWorkspaceArchiveRoundTrip(t *testing.T) {
 			project = a + "/projects/" + p.(map[string]any)["id"].(string)
 		}
 	}
-	grantFixture(t, owner, project, "userId", memberID, "contributor")
+	grantFixture(t, owner, project, memberID, "contributor")
 	// A second, incompressible file takes the archive past the 1 MiB JSON body limit.
 	big := make([]byte, 900_000)
 	_, _ = rand.Read(big)
@@ -244,8 +244,8 @@ func TestWorkspaceArchiveRoundTrip(t *testing.T) {
 			break
 		}
 	}
-	foreignTeam := createTeamFixture(t, owner, other, "foreign", "Foreign")
 	_, strangerID := registerWorkspaceMember(t, owner, other, "stranger@example.test", "member")
+	foreignProject := leafID(createProjectFixture(t, owner, other, "foreign", "FOREIGN", "Foreign"))
 	workspacesBefore, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
 	bad := map[string][]byte{
 		"tampered file": rezip(t, archive, func(name string, data []byte) []byte {
@@ -276,8 +276,8 @@ func TestWorkspaceArchiveRoundTrip(t *testing.T) {
 		}, nil),
 		"foreign reference": rezip(t, archive, func(name string, d []byte) []byte {
 			if name == "export.ndjson" {
-				// Point a project at a real team of another workspace.
-				return regexp.MustCompile(`"owning_team_id":"[0-9a-f-]{36}"`).ReplaceAllLiteral(d, []byte(`"owning_team_id":"`+foreignTeam+`"`))
+				// Point the rows under a project at a real project of another workspace.
+				return regexp.MustCompile(`"project_id":"[0-9a-f-]{36}"`).ReplaceAllLiteral(d, []byte(`"project_id":"`+foreignProject+`"`))
 			}
 			return d
 		}, nil),
@@ -404,11 +404,9 @@ func TestImportLimitsAndMarkdownRedaction(t *testing.T) {
 	}
 
 	// Markdown hides references the reader cannot see, like every other read.
-	open := createTeamFixture(t, owner, a, "open", "Open")
-	secret := createTeamFixture(t, owner, a, "secret", "Secret")
-	openProject := createProjectFixture(t, owner, a, open, "open", "OPN", "Open")
-	secretProject := createProjectFixture(t, owner, a, secret, "secret", "SEC", "Secret")
-	grantFixture(t, owner, openProject, "userId", memberID, "contributor")
+	openProject := createProjectFixture(t, owner, a, "open", "OPN", "Open")
+	secretProject := createProjectFixture(t, owner, a, "secret", "SEC", "Secret")
+	grantFixture(t, owner, openProject, memberID, "contributor")
 	hidden, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(secretProject), "title": "Hidden"}, "", "h")
 	ref := fieldObject{"type": "issueRef", "attrs": fieldObject{"id": hidden["id"], "key": "SEC-1"}}
 	visible, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(openProject), "title": "Visible",

@@ -9,14 +9,14 @@ import (
 )
 
 func projectValue(p tenancy.Project) api.Project {
-	return api.Project{Id: p.ID, OwningTeamId: p.OwningTeamID, Slug: p.Slug, Key: p.Key, Name: p.Name,
+	return api.Project{Id: p.ID, Slug: p.Slug, Key: p.Key, Name: p.Name,
 		Visibility: api.ProjectVisibility(p.Visibility), Version: p.Version, ArchivedAt: p.ArchivedAt,
 		Capabilities: api.ProjectCapabilities{Administer: p.Policy.CanAdminister(), MutateIssues: p.Policy.CanMutateIssues(), Comment: p.Policy.CanComment()},
 	}
 }
 
 func grantValue(g sqlcdb.ProjectGrant) api.ProjectGrant {
-	return api.ProjectGrant{Id: g.ID, UserId: g.UserID, TeamId: g.TeamID, Role: api.ProjectGrantRole(g.Role)}
+	return api.ProjectGrant{Id: g.ID, UserId: g.UserID, Role: api.ProjectGrantRole(g.Role)}
 }
 
 func (h *handlers) ListProjects(ctx context.Context, req api.ListProjectsRequestObject) (api.ListProjectsResponseObject, error) {
@@ -43,7 +43,7 @@ func (h *handlers) CreateProject(ctx context.Context, req api.CreateProjectReque
 	if problem != nil {
 		return api.CreateProjectdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	input := tenancy.ProjectCreate{OwningTeamID: req.Body.OwningTeamId, Slug: req.Body.Slug, Key: req.Body.Key, Name: req.Body.Name, Visibility: (*string)(req.Body.Visibility)}
+	input := tenancy.ProjectCreate{Slug: req.Body.Slug, Key: req.Body.Key, Name: req.Body.Name, Visibility: (*string)(req.Body.Visibility)}
 	row, err := h.tenancy.CreateProject(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), input)
 	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
 		return api.CreateProjectdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
@@ -78,7 +78,7 @@ func (h *handlers) UpdateProject(ctx context.Context, req api.UpdateProjectReque
 	if problem != nil {
 		return api.UpdateProjectdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	input := tenancy.ProjectUpdate{Name: req.Body.Name, OwningTeamID: req.Body.OwningTeamId, Visibility: (*string)(req.Body.Visibility)}
+	input := tenancy.ProjectUpdate{Name: req.Body.Name, Visibility: (*string)(req.Body.Visibility)}
 	row, err := h.tenancy.UpdateProject(ctx, p.UserID, req.Workspace, req.Project, tenancyMeta(ctx), input, req.Params.IfMatch)
 	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
 		return api.UpdateProjectdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
@@ -151,7 +151,7 @@ func (h *handlers) CreateProjectGrant(ctx context.Context, req api.CreateProject
 	if problem != nil {
 		return api.CreateProjectGrantdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	input := sqlcdb.InsertProjectGrantParams{WorkspaceID: req.Workspace, ProjectID: req.Project, UserID: req.Body.UserId, TeamID: req.Body.TeamId, Role: string(req.Body.Role)}
+	input := sqlcdb.InsertProjectGrantParams{WorkspaceID: req.Workspace, ProjectID: req.Project, UserID: req.Body.UserId, Role: string(req.Body.Role)}
 	row, version, err := h.tenancy.CreateProjectGrant(ctx, p.UserID, input, tenancyMeta(ctx), req.Params.IfMatch)
 	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
 		return api.CreateProjectGrantdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil

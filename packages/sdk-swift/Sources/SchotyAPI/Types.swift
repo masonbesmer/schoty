@@ -28,7 +28,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /public/boards/s/{slug}`.
     /// - Remark: Generated from `#/paths//public/boards/s/{slug}/get(getPublicBoardBySlug)`.
     func getPublicBoardBySlug(_ input: Operations.GetPublicBoardBySlug.Input) async throws -> Operations.GetPublicBoardBySlug.Output
-    /// Creates the first instance administrator, workspace, team, and private project with a one-time token from `schoty admin setup-token`.
+    /// Creates the first instance administrator, workspace, and private project with a one-time token from `schoty admin setup-token`.
     ///
     /// - Remark: HTTP `POST /setup`.
     /// - Remark: Generated from `#/paths//setup/post(completeSetup)`.
@@ -676,47 +676,12 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /workspaces/{workspace}/invites/redeem`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/invites/redeem/post(redeemWorkspaceInvite)`.
     func redeemWorkspaceInvite(_ input: Operations.RedeemWorkspaceInvite.Input) async throws -> Operations.RedeemWorkspaceInvite.Output
-    /// Lists teams for non-guest workspace members.
-    ///
-    /// - Remark: HTTP `GET /workspaces/{workspace}/teams`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/get(listTeams)`.
-    func listTeams(_ input: Operations.ListTeams.Input) async throws -> Operations.ListTeams.Output
-    /// Creates a team as a workspace owner or admin.
-    ///
-    /// - Remark: HTTP `POST /workspaces/{workspace}/teams`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/post(createTeam)`.
-    func createTeam(_ input: Operations.CreateTeam.Input) async throws -> Operations.CreateTeam.Output
-    /// Returns team details to non-guest workspace members.
-    ///
-    /// - Remark: HTTP `GET /workspaces/{workspace}/teams/{team}`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/{team}/get(getTeam)`.
-    func getTeam(_ input: Operations.GetTeam.Input) async throws -> Operations.GetTeam.Output
-    /// Renames the team using its current ETag. Requires workspace administration or team leadership.
-    ///
-    /// - Remark: HTTP `PATCH /workspaces/{workspace}/teams/{team}`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/{team}/patch(updateTeam)`.
-    func updateTeam(_ input: Operations.UpdateTeam.Input) async throws -> Operations.UpdateTeam.Output
-    /// Returns the roster to workspace admins and members of the team.
-    ///
-    /// - Remark: HTTP `GET /workspaces/{workspace}/teams/{team}/members`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/{team}/members/get(listTeamMembers)`.
-    func listTeamMembers(_ input: Operations.ListTeamMembers.Input) async throws -> Operations.ListTeamMembers.Output
-    /// Adds or updates an active non-guest workspace member. Requires recent sign-in and the team ETag. Workspace owners and admins manage lead roles.
-    ///
-    /// - Remark: HTTP `PUT /workspaces/{workspace}/teams/{team}/members/{teamUser}`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/{team}/members/{teamUser}/put(setTeamMember)`.
-    func setTeamMember(_ input: Operations.SetTeamMember.Input) async throws -> Operations.SetTeamMember.Output
-    /// Removes the membership using the team ETag and recent sign-in. Workspace owners and admins manage lead roles.
-    ///
-    /// - Remark: HTTP `DELETE /workspaces/{workspace}/teams/{team}/members/{teamUser}`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/{team}/members/{teamUser}/delete(removeTeamMember)`.
-    func removeTeamMember(_ input: Operations.RemoveTeamMember.Input) async throws -> Operations.RemoveTeamMember.Output
     /// Lists only accessible projects. Archived projects are included when requested.
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/get(listProjects)`.
     func listProjects(_ input: Operations.ListProjects.Input) async throws -> Operations.ListProjects.Output
-    /// Creates a project as a workspace owner or admin or as lead of the owning team. Default visibility is private.
+    /// Creates a project as a workspace owner or admin. The creator gets a manager grant on it. Default visibility is private.
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/post(createProject)`.
@@ -726,7 +691,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/get(getProject)`.
     func getProject(_ input: Operations.GetProject.Input) async throws -> Operations.GetProject.Output
-    /// Updates project settings using the project ETag. Workspace owners and admins can change the owning team.
+    /// Updates project settings using the project ETag.
     ///
     /// - Remark: HTTP `PATCH /workspaces/{workspace}/projects/{project}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/patch(updateProject)`.
@@ -751,7 +716,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/grants`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grants/get(listProjectGrants)`.
     func listProjectGrants(_ input: Operations.ListProjectGrants.Input) async throws -> Operations.ListProjectGrants.Output
-    /// Grants access to exactly one user or team. Requires recent sign-in and the project ETag.
+    /// Grants a workspace member access. Requires recent sign-in and the project ETag.
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/grants`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grants/post(createProjectGrant)`.
@@ -1408,7 +1373,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Creates the first instance administrator, workspace, team, and private project with a one-time token from `schoty admin setup-token`.
+    /// Creates the first instance administrator, workspace, and private project with a one-time token from `schoty admin setup-token`.
     ///
     /// - Remark: HTTP `POST /setup`.
     /// - Remark: Generated from `#/paths//setup/post(completeSetup)`.
@@ -3156,107 +3121,6 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Lists teams for non-guest workspace members.
-    ///
-    /// - Remark: HTTP `GET /workspaces/{workspace}/teams`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/get(listTeams)`.
-    public func listTeams(
-        path: Operations.ListTeams.Input.Path,
-        query: Operations.ListTeams.Input.Query = .init(),
-        headers: Operations.ListTeams.Input.Headers = .init()
-    ) async throws -> Operations.ListTeams.Output {
-        try await listTeams(Operations.ListTeams.Input(
-            path: path,
-            query: query,
-            headers: headers
-        ))
-    }
-    /// Creates a team as a workspace owner or admin.
-    ///
-    /// - Remark: HTTP `POST /workspaces/{workspace}/teams`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/post(createTeam)`.
-    public func createTeam(
-        path: Operations.CreateTeam.Input.Path,
-        headers: Operations.CreateTeam.Input.Headers = .init(),
-        body: Operations.CreateTeam.Input.Body
-    ) async throws -> Operations.CreateTeam.Output {
-        try await createTeam(Operations.CreateTeam.Input(
-            path: path,
-            headers: headers,
-            body: body
-        ))
-    }
-    /// Returns team details to non-guest workspace members.
-    ///
-    /// - Remark: HTTP `GET /workspaces/{workspace}/teams/{team}`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/{team}/get(getTeam)`.
-    public func getTeam(
-        path: Operations.GetTeam.Input.Path,
-        headers: Operations.GetTeam.Input.Headers = .init()
-    ) async throws -> Operations.GetTeam.Output {
-        try await getTeam(Operations.GetTeam.Input(
-            path: path,
-            headers: headers
-        ))
-    }
-    /// Renames the team using its current ETag. Requires workspace administration or team leadership.
-    ///
-    /// - Remark: HTTP `PATCH /workspaces/{workspace}/teams/{team}`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/{team}/patch(updateTeam)`.
-    public func updateTeam(
-        path: Operations.UpdateTeam.Input.Path,
-        headers: Operations.UpdateTeam.Input.Headers = .init(),
-        body: Operations.UpdateTeam.Input.Body
-    ) async throws -> Operations.UpdateTeam.Output {
-        try await updateTeam(Operations.UpdateTeam.Input(
-            path: path,
-            headers: headers,
-            body: body
-        ))
-    }
-    /// Returns the roster to workspace admins and members of the team.
-    ///
-    /// - Remark: HTTP `GET /workspaces/{workspace}/teams/{team}/members`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/{team}/members/get(listTeamMembers)`.
-    public func listTeamMembers(
-        path: Operations.ListTeamMembers.Input.Path,
-        query: Operations.ListTeamMembers.Input.Query = .init(),
-        headers: Operations.ListTeamMembers.Input.Headers = .init()
-    ) async throws -> Operations.ListTeamMembers.Output {
-        try await listTeamMembers(Operations.ListTeamMembers.Input(
-            path: path,
-            query: query,
-            headers: headers
-        ))
-    }
-    /// Adds or updates an active non-guest workspace member. Requires recent sign-in and the team ETag. Workspace owners and admins manage lead roles.
-    ///
-    /// - Remark: HTTP `PUT /workspaces/{workspace}/teams/{team}/members/{teamUser}`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/{team}/members/{teamUser}/put(setTeamMember)`.
-    public func setTeamMember(
-        path: Operations.SetTeamMember.Input.Path,
-        headers: Operations.SetTeamMember.Input.Headers = .init(),
-        body: Operations.SetTeamMember.Input.Body
-    ) async throws -> Operations.SetTeamMember.Output {
-        try await setTeamMember(Operations.SetTeamMember.Input(
-            path: path,
-            headers: headers,
-            body: body
-        ))
-    }
-    /// Removes the membership using the team ETag and recent sign-in. Workspace owners and admins manage lead roles.
-    ///
-    /// - Remark: HTTP `DELETE /workspaces/{workspace}/teams/{team}/members/{teamUser}`.
-    /// - Remark: Generated from `#/paths//workspaces/{workspace}/teams/{team}/members/{teamUser}/delete(removeTeamMember)`.
-    public func removeTeamMember(
-        path: Operations.RemoveTeamMember.Input.Path,
-        headers: Operations.RemoveTeamMember.Input.Headers = .init()
-    ) async throws -> Operations.RemoveTeamMember.Output {
-        try await removeTeamMember(Operations.RemoveTeamMember.Input(
-            path: path,
-            headers: headers
-        ))
-    }
     /// Lists only accessible projects. Archived projects are included when requested.
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects`.
@@ -3272,7 +3136,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Creates a project as a workspace owner or admin or as lead of the owning team. Default visibility is private.
+    /// Creates a project as a workspace owner or admin. The creator gets a manager grant on it. Default visibility is private.
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/post(createProject)`.
@@ -3300,7 +3164,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Updates project settings using the project ETag. Workspace owners and admins can change the owning team.
+    /// Updates project settings using the project ETag.
     ///
     /// - Remark: HTTP `PATCH /workspaces/{workspace}/projects/{project}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/patch(updateProject)`.
@@ -3369,7 +3233,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Grants access to exactly one user or team. Requires recent sign-in and the project ETag.
+    /// Grants a workspace member access. Requires recent sign-in and the project ETag.
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/grants`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grants/post(createProjectGrant)`.

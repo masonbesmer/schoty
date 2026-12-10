@@ -87,13 +87,12 @@ func TestPublicBoards(t *testing.T) {
 	viewer, viewerID := registerWorkspaceMember(t, owner, a, "viewer@example.test", "member")
 	guest, guestID := registerWorkspaceMember(t, owner, a, "guest@example.test", "guest")
 	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering Confidential")
-	other := createProjectFixture(t, owner, a, team, "ops", "OPS", "Operations")
-	managerGrant := grantFixture(t, owner, eng, "userId", managerID, "manager")
-	grantFixture(t, owner, eng, "userId", contributorID, "contributor")
-	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
-	grantFixture(t, owner, eng, "userId", guestID, "viewer")
+	eng := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering Confidential")
+	other := createProjectFixture(t, owner, a, "ops", "OPS", "Operations")
+	managerGrant := grantFixture(t, owner, eng, managerID, "manager")
+	grantFixture(t, owner, eng, contributorID, "contributor")
+	grantFixture(t, owner, eng, viewerID, "viewer")
+	grantFixture(t, owner, eng, guestID, "viewer")
 
 	label, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"projectId": leafID(eng), "name": "Roadmap"}, "", "")
 	create := func(project, title string, extra fieldObject) string {
@@ -262,8 +261,7 @@ func TestPublicBoards(t *testing.T) {
 		workspaceRequest(t, owner, 200, "PATCH", workspace, map[string]string{"name": "Second Workspace", "publicBoards": "admins"}, workspacePrecondition(workspaceVersion(t, owner, workspace)))
 	}
 	setPublicBoardsIn(b)
-	bTeam := createTeamFixture(t, owner, b, "b-eng", "B")
-	bProject := createProjectFixture(t, owner, b, bTeam, "b-eng", "BEN", "B project")
+	bProject := createProjectFixture(t, owner, b, "b-eng", "BEN", "B project")
 	if code, body, _ := owner.do("POST", bProject+"/publications", mustJSON(t, fieldObject{"name": "B", "layout": "list", "fields": []string{}, "issueIds": []string{}, "slug": "eng-roadmap"}), sameOrigin); code != 409 || body["code"] != "slug_taken" {
 		t.Fatalf("duplicate slug: %d %v", code, body)
 	}

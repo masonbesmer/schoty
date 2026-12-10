@@ -38,9 +38,7 @@ func (m issueMutation) visibleView(ctx context.Context, id uuid.UUID) (sqlcdb.Sa
 
 func (m issueMutation) viewValue(ctx context.Context, row sqlcdb.SavedView, edit bool) (api.SavedView, error) {
 	value := api.SavedView{Id: row.ID, OwnerId: *row.OwnerID, Name: row.Name, Scope: api.SavedViewScope(row.Scope), Version: row.Version, CanEdit: edit}
-	if row.Scope == "team" {
-		value.ScopeId = row.TeamID
-	} else if row.Scope == "project" {
+	if row.Scope == "project" {
 		value.ScopeId = row.ProjectID
 	}
 	var query api.IssueQuery
@@ -77,15 +75,11 @@ func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input 
 		return row, ErrInvalidView
 	}
 	switch input.Scope {
-	case "team", "project":
+	case "project":
 		if input.ScopeId == nil || *input.ScopeId == uuid.Nil {
 			return row, ErrInvalidView
 		}
-		if input.Scope == "team" {
-			row.TeamID = input.ScopeId
-		} else {
-			row.ProjectID = input.ScopeId
-		}
+		row.ProjectID = input.ScopeId
 	case "workspace", "personal":
 		if input.ScopeId != nil {
 			return row, ErrInvalidView
@@ -282,7 +276,7 @@ func (s *Service) CreateSavedView(ctx context.Context, actor, workspace uuid.UUI
 			return err
 		}
 		row, err = q.CreateView(ctx, sqlcdb.CreateViewParams{WorkspaceID: workspace, Name: row.Name, OwnerID: row.OwnerID, Scope: row.Scope,
-			TeamID: row.TeamID, ProjectID: row.ProjectID, Query: row.Query, Display: row.Display})
+			ProjectID: row.ProjectID, Query: row.Query, Display: row.Display})
 		if err != nil {
 			return err
 		}
@@ -331,7 +325,7 @@ func (s *Service) ChangeSavedView(ctx context.Context, actor, workspace, id uuid
 				proposed.Display = row.Display // clients that predate display keep it
 			}
 			row, err = q.UpdateView(ctx, sqlcdb.UpdateViewParams{WorkspaceID: workspace, ID: id, Name: proposed.Name, Scope: proposed.Scope,
-				TeamID: proposed.TeamID, ProjectID: proposed.ProjectID, Query: proposed.Query, Display: proposed.Display})
+				ProjectID: proposed.ProjectID, Query: proposed.Query, Display: proposed.Display})
 			if err != nil {
 				return err
 			}

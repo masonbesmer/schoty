@@ -4,8 +4,7 @@ import { useState } from "react";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
-import { navigate, useRoute } from "../route.ts";
-import { Forbidden, invitedRoles, workspaceRoles, roleLabel, slugify, teamRoles, useAdminAction } from "./common.tsx";
+import { Forbidden, invitedRoles, workspaceRoles, roleLabel, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 
 type Member = components["schemas"]["WorkspaceMember"];
@@ -26,17 +25,6 @@ export function useMembers(enabled: boolean) {
     queryKey: key("admin", "members"),
     enabled,
     queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/members", {
-      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
-    }))),
-  });
-}
-
-export function useTeams() {
-  const { workspace } = useScope();
-  const key = useKey();
-  return useQuery({
-    queryKey: key("admin", "teams"),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/teams", {
       params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
@@ -139,100 +127,5 @@ export function Members() {
       </li>)}</ul>
       {invites.data?.length === 0 && <p className="muted">No open invitations.</p>}
     </section>
-  </>;
-}
-
-function Roster({ team }: { team: components["schemas"]["Team"] }) {
-  const { workspace, role } = useScope();
-  const key = useKey();
-  const refresh = useAdminRefresh();
-  const action = useAdminAction();
-  const members = useMembers(isWorkspaceAdmin(role));
-  const roster = useQuery({
-    queryKey: key("admin", "team", team.id),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/teams/{team}/members", {
-      params: { path: { workspace, team: team.id }, query: cursor ? { cursor } : {} }, signal,
-    }))),
-  });
-  const tag = versionTag(team.version);
-  const put = (user: string, next: string) => {
-    action.run(async () => {
-      data(await api.PUT("/workspaces/{workspace}/teams/{team}/members/{teamUser}", {
-        params: { path: { workspace, team: team.id, teamUser: user }, header: { "If-Match": tag } }, body: { role: next as (typeof teamRoles)[number] },
-      }));
-      await refresh();
-    });
-  };
-  const candidates = (members.data ?? []).filter((member) => member.active && !roster.data?.some((item) => item.userId === member.userId));
-  return <section className="panel" aria-labelledby="roster-title">
-    {action.dialog}
-    <h3 id="roster-title">{team.name} roster</h3>
-    <Alert>{action.error}</Alert>
-    {roster.error && <Alert>{message(roster.error)}</Alert>}
-    <ul className="records">{(roster.data ?? []).map((member) => <li key={member.userId} className="trash-row">
-      <span>{member.displayName}</span>
-      <span className="actions">
-        <select aria-label={`Team role for ${member.displayName}`} value={member.role} disabled={action.busy}
-          onChange={(event) => { put(member.userId, event.target.value); }}>
-          {teamRoles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
-        </select>
-        <button className="quiet danger" disabled={action.busy} onClick={() => {
-          action.run(async () => {
-            check(await api.DELETE("/workspaces/{workspace}/teams/{team}/members/{teamUser}", {
-              params: { path: { workspace, team: team.id, teamUser: member.userId }, header: { "If-Match": tag } },
-            }));
-            await refresh();
-          });
-        }}>Remove</button>
-      </span>
-    </li>)}</ul>
-    {isWorkspaceAdmin(role) && candidates.length > 0 && <form className="inline-form" onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
-      put(val(fields, "user"), val(fields, "role"));
-    }}>
-      <label className="field"><span>Add member</span><select name="user">
-        {candidates.map((member) => <option key={member.userId} value={member.userId}>{member.displayName}</option>)}
-      </select></label>
-      <label className="field"><span>Team role</span><select name="role" defaultValue="member">
-        {teamRoles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
-      </select></label>
-      <button type="submit" disabled={action.busy}>Add to team</button>
-    </form>}
-  </section>;
-}
-
-export function Teams() {
-  const { workspace, role } = useScope();
-  const route = useRoute();
-  const teams = useTeams();
-  const refresh = useAdminRefresh();
-  const action = useAdminAction();
-  const selected = teams.data?.find((team) => team.id === route.item);
-  return <>
-    <section className="panel" aria-labelledby="teams-title">
-      <h2 id="teams-title">Teams</h2>
-      {teams.error && <Alert>{message(teams.error)}</Alert>}
-      <nav className="chips" aria-label="Teams">{(teams.data ?? []).map((team) =>
-        <button key={team.id} className="secondary" aria-current={team.id === route.item ? "true" : undefined}
-          onClick={() => { navigate({ workspace, settings: "teams", item: team.id }); }}>{team.name}</button>)}</nav>
-      {isWorkspaceAdmin(role) && <form className="inline-form" onSubmit={(event) => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
-        const form = event.currentTarget;
-        action.run(async () => {
-          const name = val(fields, "name").trim();
-          const team = data(await api.POST("/workspaces/{workspace}/teams", { params: { path: { workspace } }, body: { name, slug: slugify(name) } }));
-          form.reset();
-          await refresh();
-          navigate({ workspace, settings: "teams", item: team.id });
-        });
-      }}>
-        <label className="field"><span>New team name</span><input name="name" required maxLength={200} /></label>
-        <button type="submit" disabled={action.busy}>Create team</button>
-      </form>}
-      <Alert>{action.error}</Alert>
-    </section>
-    {selected && <Roster key={selected.id} team={selected} />}
   </>;
 }

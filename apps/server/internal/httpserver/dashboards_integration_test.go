@@ -38,12 +38,10 @@ func TestDashboards(t *testing.T) {
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
 	stranger, _ := registerWorkspaceMember(t, owner, a, "stranger@example.test", "member") // no grant on any project
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	secretTeam := createTeamFixture(t, owner, a, "secret", "Secret")
-	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	hidden := createProjectFixture(t, owner, a, secretTeam, "secret", "SEC", "Secret")
-	grantFixture(t, owner, eng, "userId", managerID, "manager")
-	grantFixture(t, owner, eng, "userId", memberID, "contributor")
+	eng := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	hidden := createProjectFixture(t, owner, a, "secret", "SEC", "Secret")
+	grantFixture(t, owner, eng, managerID, "manager")
+	grantFixture(t, owner, eng, memberID, "contributor")
 
 	today := time.Now().UTC()
 	day := func(n int) string { return today.AddDate(0, 0, n).Format(time.DateOnly) }

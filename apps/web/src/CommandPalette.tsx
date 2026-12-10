@@ -35,7 +35,6 @@ export function CommandPalette({ onClose, setTheme, run: act }: { onClose: () =>
     ...(views.data ?? []).map((v) => ({ id: `view:${v.id}`, group: "Boards and views", label: v.name, run: go({ workspace, view: v.id }) })),
     ...projects.map((p) => ({ id: `trash:${p.id}`, group: "Projects", label: `Trash in ${p.name}`, run: go({ workspace, project: p.id, trash: true }) })),
     { id: "settings:projects", group: "Settings", label: "Settings: Projects", run: go({ workspace, settings: "projects" }), keys: shortcutOf("settings") },
-    { id: "settings:teams", group: "Settings", label: "Settings: Teams", run: go({ workspace, settings: "teams" }) },
     ...(isWorkspaceAdmin(role) ? [
       { id: "settings:members", group: "Settings", label: "Settings: Members", run: go({ workspace, settings: "members" }) },
       { id: "settings:fields", group: "Settings", label: "Settings: Types and fields", run: go({ workspace, settings: "fields" }) },

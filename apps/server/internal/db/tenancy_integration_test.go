@@ -22,13 +22,7 @@ func TestTenantAccessSchemaRejectsCrossWorkspaceRelationships(t *testing.T) {
 	d := dbtest.New(t)
 	f := seed(t, d)
 	ctx := context.Background()
-	var teamA, teamB, user uuid.UUID
-	if err := d.Owner.QueryRow(ctx, `SELECT owning_team_id FROM projects WHERE id = $1`, f.projA).Scan(&teamA); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.Owner.QueryRow(ctx, `SELECT owning_team_id FROM projects WHERE id = $1`, f.projB).Scan(&teamB); err != nil {
-		t.Fatal(err)
-	}
+	var user uuid.UUID
 	if err := d.Owner.QueryRow(ctx, `INSERT INTO users (email,email_normalized,display_name,webauthn_handle)
 		VALUES ('fixture@example.test','fixture@example.test','Fixture',decode(repeat('11',32),'hex')) RETURNING id`).Scan(&user); err != nil {
 		t.Fatal(err)
@@ -40,9 +34,7 @@ func TestTenantAccessSchemaRejectsCrossWorkspaceRelationships(t *testing.T) {
 		query string
 		args  []any
 	}{
-		{`UPDATE projects SET owning_team_id = $1 WHERE id = $2`, []any{teamB, f.projA}},
-		{`INSERT INTO team_memberships (workspace_id,team_id,user_id,role) VALUES ($1,$2,$3,'lead')`, []any{f.workspaceB, teamB, user}},
-		{`INSERT INTO project_grants (workspace_id,project_id,team_id,role) VALUES ($1,$2,$3,'viewer')`, []any{f.workspaceB, f.projB, teamA}},
+		{`INSERT INTO project_grants (workspace_id,project_id,user_id,role) VALUES ($1,$2,$3,'viewer')`, []any{f.workspaceA, f.projB, user}},
 		{`INSERT INTO project_grants (workspace_id,project_id,user_id,role) VALUES ($1,$2,$3,'viewer')`, []any{f.workspaceB, f.projB, user}},
 	}
 	for _, insert := range inserts {
@@ -51,11 +43,11 @@ func TestTenantAccessSchemaRejectsCrossWorkspaceRelationships(t *testing.T) {
 		}
 	}
 	err := db.InWorkspaceTx(ctx, d.App, f.workspaceB, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO teams (workspace_id,slug,name) VALUES ($1,'cross-workspace','Other')`, f.workspaceA)
+		_, err := tx.Exec(ctx, `INSERT INTO projects (workspace_id,slug,key,name) VALUES ($1,'cross-workspace','CROSS','Other')`, f.workspaceA)
 		return err
 	})
 	if pgCode(err) != "42501" {
-		t.Fatalf("expected team RLS violation, got %v", err)
+		t.Fatalf("expected project RLS violation, got %v", err)
 	}
 	if err := db.InWorkspaceTx(ctx, d.App, f.workspaceA, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO audit_events (workspace_id,action) VALUES ($1,'fixture.created')`, f.workspaceA)
@@ -100,17 +92,17 @@ func TestWorkspaceAccessMigrationPreservesExistingProjects(t *testing.T) {
 	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
-	var slug, team, visibility string
+	var slug, visibility string
 	var version int64
+	var teams bool
 	if err := d.Owner.QueryRow(ctx, `
-		SELECT p.slug, t.slug, p.visibility, p.version
-		FROM projects p JOIN teams t ON t.workspace_id = p.workspace_id AND t.id = p.owning_team_id
-		JOIN issues i ON i.workspace_id = p.workspace_id AND i.project_id = p.id
-		WHERE p.id = $1 AND i.number = 1`, project).Scan(&slug, &team, &visibility, &version); err != nil {
+		SELECT p.slug, p.visibility, p.version, to_regclass('teams') IS NOT NULL
+		FROM projects p JOIN issues i ON i.workspace_id = p.workspace_id AND i.project_id = p.id
+		WHERE p.id = $1 AND i.number = 1`, project).Scan(&slug, &visibility, &version, &teams); err != nil {
 		t.Fatal(err)
 	}
-	if slug != "eng" || team != "general" || visibility != "private" || version != 1 {
-		t.Fatalf("upgraded project: %q %q %q %d", slug, team, visibility, version)
+	if slug != "eng" || visibility != "private" || version != 1 || teams {
+		t.Fatalf("upgraded project: %q %q %d teams=%v", slug, visibility, version, teams)
 	}
 	var count int
 	if err := d.App.QueryRow(ctx, `SELECT count(*) FROM projects`).Scan(&count); err != nil || count != 0 {
@@ -535,10 +527,7 @@ func TestServiceIdentityRollbackRemovesServiceUsersAccess(t *testing.T) {
 	d := dbtest.New(t)
 	ctx := t.Context()
 	f := seed(t, d)
-	var team, bot uuid.UUID
-	if err := d.Owner.QueryRow(ctx, `SELECT owning_team_id FROM projects WHERE id = $1`, f.projA).Scan(&team); err != nil {
-		t.Fatal(err)
-	}
+	var bot uuid.UUID
 	if err := d.Owner.QueryRow(ctx, `INSERT INTO users (email,email_normalized,display_name,webauthn_handle,kind)
 		VALUES ('bot@service.invalid','bot@service.invalid','Bot',decode(repeat('22',32),'hex'),'service') RETURNING id`).Scan(&bot); err != nil {
 		t.Fatal(err)
@@ -548,7 +537,6 @@ func TestServiceIdentityRollbackRemovesServiceUsersAccess(t *testing.T) {
 		args []any
 	}{
 		{`INSERT INTO workspace_memberships (workspace_id,user_id,role) VALUES ($1,$2,'member')`, []any{f.workspaceA, bot}},
-		{`INSERT INTO team_memberships (workspace_id,team_id,user_id,role) VALUES ($1,$2,$3,'member')`, []any{f.workspaceA, team, bot}},
 		{`INSERT INTO project_grants (workspace_id,project_id,user_id,role) VALUES ($1,$2,$3,'contributor')`, []any{f.workspaceA, f.projA, bot}},
 		{`INSERT INTO service_identities (workspace_id,user_id,created_by) VALUES ($1,$2,$2)`, []any{f.workspaceA, bot}},
 	} {
@@ -568,13 +556,13 @@ func TestServiceIdentityRollbackRemovesServiceUsersAccess(t *testing.T) {
 	if err := db.MigrateFromAnyVersion(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
-	var memberships, grants, teams int
+	var memberships, grants int
 	var kind, status string
 	if err := d.Owner.QueryRow(ctx, `SELECT (SELECT count(*) FROM workspace_memberships WHERE user_id = $1), (SELECT count(*) FROM project_grants WHERE user_id = $1),
-		(SELECT count(*) FROM team_memberships WHERE user_id = $1), kind, status FROM users WHERE id = $1`, bot).Scan(&memberships, &grants, &teams, &kind, &status); err != nil {
+		kind, status FROM users WHERE id = $1`, bot).Scan(&memberships, &grants, &kind, &status); err != nil {
 		t.Fatal(err)
 	}
-	if memberships != 0 || grants != 0 || teams != 0 || status != "disabled" {
-		t.Fatalf("after rollback and upgrade: %d memberships, %d grants, %d teams, %s %s", memberships, grants, teams, kind, status)
+	if memberships != 0 || grants != 0 || status != "disabled" {
+		t.Fatalf("after rollback and upgrade: %d memberships, %d grants, %s %s", memberships, grants, kind, status)
 	}
 }

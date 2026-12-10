@@ -29,7 +29,7 @@ export function Workspaces({ user }: { user: Me }) {
   return <section className="panel" aria-labelledby="workspaces-title">
     {action.dialog}
     <h2 id="workspaces-title">Workspaces</h2>
-    <p>Create a workspace to hold your teams and projects. You become its owner.</p>
+    <p>Create a workspace to hold your projects. You become its owner.</p>
     <form onSubmit={(event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
@@ -77,7 +77,7 @@ export function DeleteWorkspace({ workspace, name }: { workspace: string; name: 
   return <section className="panel" aria-labelledby="delete-workspace-title">
     {action.dialog}
     <h2 id="delete-workspace-title">Delete workspace</h2>
-    <p>Deleting {name} removes it, its teams and projects for every member at once. An instance administrator can restore it.</p>
+    <p>Deleting {name} removes it and its projects for every member at once. An instance administrator can restore it.</p>
     <button className="secondary danger" disabled={action.busy} onClick={() => {
       ask({ title: `Delete ${name}?`, detail: "Everyone loses access at once.", action: "Delete workspace" }, () => {
         action.run(async () => { check(await api.DELETE("/workspaces/{workspace}", { params: { path: { workspace } } })); location.assign("/"); });

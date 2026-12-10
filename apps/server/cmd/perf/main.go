@@ -141,9 +141,6 @@ func seed() fixture {
 	var workspaces page
 	must(admin.call("GET", "/workspaces", nil, nil, 200, &workspaces))
 	f := fixture{workspace: "/workspaces/" + workspaces.Items[0].ID, clients: []*client{admin}}
-	var teams page
-	must(admin.call("GET", f.workspace+"/teams", nil, nil, 200, &teams))
-	team := teams.Items[0].ID
 	var existing page
 	must(admin.call("GET", f.workspace+"/projects", nil, nil, 200, &existing))
 	for _, p := range existing.Items {
@@ -151,7 +148,7 @@ func seed() fixture {
 	}
 	for i := len(f.projects); i < *projects; i++ {
 		var p item
-		must(admin.call("POST", f.workspace+"/projects", map[string]string{"owningTeamId": team, "slug": fmt.Sprintf("perf-%d", i),
+		must(admin.call("POST", f.workspace+"/projects", map[string]string{"slug": fmt.Sprintf("perf-%d", i),
 			"key": fmt.Sprintf("PF%d", i), "name": fmt.Sprintf("Perf %d", i)}, nil, 201, &p))
 		f.projects = append(f.projects, p.ID)
 	}
@@ -166,9 +163,12 @@ func seed() fixture {
 			"password": password}, nil, 201, nil))
 		var me item
 		must(c.call("GET", "/me", nil, nil, 200, &me))
-		h := must(admin.call("GET", f.workspace+"/teams/"+team, nil, nil, 200, nil))
-		must(admin.call("PUT", f.workspace+"/teams/"+team+"/members/"+me.ID, map[string]string{"role": "member"},
-			map[string]string{"If-Match": h.Get("ETag")}, 200, nil))
+		for _, project := range f.projects {
+			path := f.workspace + "/projects/" + project
+			h := must(admin.call("GET", path, nil, nil, 200, nil))
+			must(admin.call("POST", path+"/grants", map[string]string{"userId": me.ID, "role": "contributor"},
+				map[string]string{"If-Match": h.Get("ETag")}, 201, nil))
+		}
 		f.clients = append(f.clients, c)
 	}
 	start := time.Now()

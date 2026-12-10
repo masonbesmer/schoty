@@ -48,11 +48,20 @@ func seed(t *testing.T, d *dbtest.DB) fixture {
 	}
 	must(d.Owner.QueryRow(ctx, sql(`INSERT INTO workspaces (slug, name) VALUES ('workspace-a','A') RETURNING id`)).Scan(&f.workspaceA))
 	must(d.Owner.QueryRow(ctx, sql(`INSERT INTO workspaces (slug, name) VALUES ('workspace-b','B') RETURNING id`)).Scan(&f.workspaceB))
-	var teamA, teamB uuid.UUID
-	must(d.Owner.QueryRow(ctx, sql(`INSERT INTO teams (workspace_id, slug, name) VALUES ($1,'engineering','Engineering') RETURNING id`), f.workspaceA).Scan(&teamA))
-	must(d.Owner.QueryRow(ctx, sql(`INSERT INTO teams (workspace_id, slug, name) VALUES ($1,'operations','Operations') RETURNING id`), f.workspaceB).Scan(&teamB))
-	must(d.Owner.QueryRow(ctx, sql(`INSERT INTO projects (workspace_id, owning_team_id, slug, key, name) VALUES ($1,$2,'eng','ENG','Eng') RETURNING id`), f.workspaceA, teamA).Scan(&f.projA))
-	must(d.Owner.QueryRow(ctx, sql(`INSERT INTO projects (workspace_id, owning_team_id, slug, key, name) VALUES ($1,$2,'ops','OPS','Ops') RETURNING id`), f.workspaceB, teamB).Scan(&f.projB))
+	// Before 00062 (ADR 0083) every project needs an owning team.
+	var teams bool
+	must(d.Owner.QueryRow(ctx, `SELECT to_regclass('teams') IS NOT NULL`).Scan(&teams))
+	project := func(workspace uuid.UUID, slug, key string) (id uuid.UUID) {
+		if !teams {
+			must(d.Owner.QueryRow(ctx, sql(`INSERT INTO projects (workspace_id, slug, key, name) VALUES ($1,$2,$3,$3) RETURNING id`), workspace, slug, key).Scan(&id))
+			return id
+		}
+		var team uuid.UUID
+		must(d.Owner.QueryRow(ctx, sql(`INSERT INTO teams (workspace_id, slug, name) VALUES ($1,$2,$2) RETURNING id`), workspace, slug).Scan(&team))
+		must(d.Owner.QueryRow(ctx, sql(`INSERT INTO projects (workspace_id, owning_team_id, slug, key, name) VALUES ($1,$2,$3,$4,$4) RETURNING id`), workspace, team, slug, key).Scan(&id))
+		return id
+	}
+	f.projA, f.projB = project(f.workspaceA, "eng", "ENG"), project(f.workspaceB, "ops", "OPS")
 	_, err := d.Owner.Exec(ctx, sql(`INSERT INTO project_counters (workspace_id, project_id) VALUES ($1,$2),($3,$4)`), f.workspaceA, f.projA, f.workspaceB, f.projB)
 	must(err)
 	return f

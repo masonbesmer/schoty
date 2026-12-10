@@ -28,8 +28,7 @@ test("guarded setup, workspace switch, and password sign-in", async ({ page }) =
   await expect(page.getByRole("button", { name: "START Starter" }).first()).toBeVisible();
   const secondWorkspace = await (await post(page, "/workspaces", { slug: "east", name: "East" })).json() as { id: string };
   workspace = secondWorkspace.id;
-  const team = await (await post(page, `/workspaces/${workspace}/teams`, { slug: "engineering", name: "Engineering" })).json() as { id: string };
-  await post(page, `/workspaces/${workspace}/projects`, { slug: "east-project", key: "EAST", name: "East project", owningTeamId: team.id });
+  await post(page, `/workspaces/${workspace}/projects`, { slug: "east-project", key: "EAST", name: "East project" });
   await page.reload();
   await page.getByRole("combobox", { name: "Workspace", exact: true }).selectOption(workspace);
   await expect(page.getByRole("heading", { name: "East", exact: true })).toBeVisible();

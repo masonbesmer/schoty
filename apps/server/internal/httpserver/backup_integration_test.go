@@ -51,8 +51,7 @@ func seedBackupFixture(t *testing.T) backupFixture {
 	}
 	t.Cleanup(func() { _ = storage.Close() })
 	d, owner, workspace, _, _ := bootMembershipServerWithStorage(t, storage)
-	team := createTeamFixture(t, owner, workspace, "ops", "Ops")
-	project := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Ops")
+	project := createProjectFixture(t, owner, workspace, "ops", "OPS", "Ops")
 	_, path := createGraphIssue(t, owner, workspace, project, "Restorable", nil)
 	issueRequest(t, owner, 201, "POST", path+"/comments", fieldObject{"body": document(paragraph(richText("Survives restore")))}, `"1"`, "c1")
 	upload := func(name string, data []byte, key string) string {

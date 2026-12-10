@@ -36,11 +36,9 @@ type Project struct {
 	Workspace
 	WorkspaceVisible bool
 	Archived         bool
-	OwningTeamRole   string
 	UserGrant        ProjectRole
-	TeamGrants       []ProjectRole
-	// GrantsOnly limits a plugin's service identity to its direct project grants: no
-	// workspace visibility, owning team or team grants (ADR 0053).
+	// GrantsOnly limits a plugin's service identity to its direct viewer or contributor
+	// grant: no workspace visibility (ADR 0053).
 	GrantsOnly bool
 }
 
@@ -60,21 +58,11 @@ func (p Project) EffectiveRole() ProjectRole {
 		}
 		return ""
 	}
-	if p.Workspace.CanManage() || p.OwningTeamRole == TeamLead {
+	if p.Workspace.CanManage() {
 		return Manager
 	}
-
-	best := p.UserGrant
-	for _, role := range p.TeamGrants {
-		if projectRank(role) > projectRank(best) {
-			best = role
-		}
-	}
-	if projectRank(best) > 0 {
-		return best
-	}
-	if p.OwningTeamRole == TeamMember {
-		return Contributor
+	if p.UserGrant.Valid() {
+		return p.UserGrant
 	}
 	if p.WorkspaceVisible {
 		return Viewer
@@ -128,32 +116,6 @@ func (p Project) CanComment() bool {
 func (o Workspace) CanManageRole(role WorkspaceRole) bool {
 	return o.CanManage() && (role == Member || role == Guest ||
 		o.Role == Owner && (role == Owner || role == Admin))
-}
-
-const (
-	TeamLead   = "lead"
-	TeamMember = "member"
-)
-
-type Team struct {
-	Workspace
-	Role string
-}
-
-func (t Team) CanRead() bool {
-	return t.Workspace.CanRead() && t.Workspace.Role != Guest
-}
-
-func (t Team) CanReadRoster() bool {
-	return t.CanRead() && (t.Workspace.CanManage() || t.Role == TeamLead || t.Role == TeamMember)
-}
-
-func (t Team) CanAdminister() bool {
-	return t.CanRead() && (t.Workspace.CanManage() || t.Role == TeamLead)
-}
-
-func (t Team) CanChangeMember(old, next string) bool {
-	return t.CanAdminister() && (t.Workspace.CanManage() || old != TeamLead && next != TeamLead)
 }
 
 func (r ProjectRole) Valid() bool { return projectRank(r) > 0 }

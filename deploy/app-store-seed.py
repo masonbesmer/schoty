@@ -62,12 +62,11 @@ my_id = me.call("GET", "me")["id"]
 workspace_row = me.call("GET", "workspaces")["items"][0]
 workspace = workspace_row["id"]
 me.call("PATCH", f"workspaces/{workspace}", {"name": "Northwind Labs"}, **{"If-Match": f'"{workspace_row["version"]}"'})
-team = me.call("GET", f"workspaces/{workspace}/teams")["items"][0]["id"]
 
 projects = {}
 for key, name in [("MOB", "Mobile App"), ("WEB", "Web Platform")]:
     projects[key] = me.call("POST", f"workspaces/{workspace}/projects",
-                            {"owningTeamId": team, "slug": name.lower().replace(" ", "-"), "key": key, "name": name})
+                            {"slug": name.lower().replace(" ", "-"), "key": key, "name": name})
 
 # A second (invented) person, so the inbox has mentions and assignments from someone else.
 invite = me.call("POST", f"workspaces/{workspace}/invites", {"email": "sam.ortega@example.test", "role": "member"})

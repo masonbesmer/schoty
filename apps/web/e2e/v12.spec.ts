@@ -43,9 +43,8 @@ const issues: Record<string, Issue> = {};
 const loops: string[] = [];
 
 async function project(name: string, projectKey: string) {
-  const team = (await api<{ items: { id: string }[] }>(owner, "GET", `/workspaces/${workspace}/teams`)).items[0]?.id;
   return (await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/projects`,
-    { owningTeamId: team, slug: `${projectKey.toLowerCase()}-${run}`, key: projectKey, name, visibility: "private" }, {}, 201)).id;
+    { slug: `${projectKey.toLowerCase()}-${run}`, key: projectKey, name, visibility: "private" }, {}, 201)).id;
 }
 const label = async (projectId: string, name: string) => (await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/labels`, { projectId, name }, {}, 201)).id;
 const createIssue = (projectId: string, title: string, extra: object = {}) =>

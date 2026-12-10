@@ -106,13 +106,12 @@ func TestAutomation(t *testing.T) {
 	svc := tenancy.New(d.App)
 	svc.EnableGit(*cfg)
 
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
-	ops := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Operations")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
-	grantFixture(t, owner, eng, "userId", memberID, "contributor")
+	grantFixture(t, owner, eng, memberID, "contributor")
 	manager, managerID := registerWorkspaceMember(t, owner, workspace, "manager@example.com", "member")
-	grantFixture(t, owner, eng, "userId", managerID, "manager")
+	grantFixture(t, owner, eng, managerID, "manager")
 	label, _ := issueRequest(t, owner, 201, "POST", workspace+"/labels", fieldObject{"projectId": leafID(eng), "name": "Escalated"}, "", "")
 	rules := eng + "/automations"
 

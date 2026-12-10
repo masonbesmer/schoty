@@ -76,13 +76,13 @@ func TestSetupIsSingleUseAndRaceSafe(t *testing.T) {
 		  (SELECT count(*) FROM workspaces o
 		   JOIN workspace_memberships m ON m.workspace_id = o.id AND m.role = 'owner'
 		   JOIN users u ON u.id = m.user_id AND u.is_instance_admin
-		   JOIN teams t ON t.workspace_id = o.id
-		   JOIN team_memberships tm ON tm.workspace_id = o.id AND tm.team_id = t.id AND tm.user_id = u.id AND tm.role = 'lead'
-		   JOIN projects p ON p.workspace_id = o.id AND p.owning_team_id = t.id AND p.visibility = 'private'
-		   JOIN project_counters c ON c.workspace_id = o.id AND c.project_id = p.id AND c.next_number = 1),
+		   JOIN projects p ON p.workspace_id = o.id AND p.visibility = 'private'
+		   JOIN project_grants g ON g.workspace_id = o.id AND g.project_id = p.id AND g.user_id = u.id AND g.role = 'manager'
+		   JOIN project_counters c ON c.workspace_id = o.id AND c.project_id = p.id AND c.next_number = 1
+		   WHERE NOT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'teams')),
 		  (SELECT count(*) FROM outbox_events),
 		  (SELECT count(*) FROM audit_events WHERE workspace_id IS NOT NULL)
-	`).Scan(&starter, &events, &audits); err != nil || starter != 1 || events != 3 || audits != 3 {
+	`).Scan(&starter, &events, &audits); err != nil || starter != 1 || events != 2 || audits != 2 {
 		t.Fatalf("starter=%d events=%d audits=%d err=%v", starter, events, audits, err)
 	}
 	if _, err := s.CreateSetupToken(ctx); !errors.Is(err, identity.ErrSetupDone) {

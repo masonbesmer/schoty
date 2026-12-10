@@ -105,6 +105,26 @@ if [ -n "$atlas" ]; then # an image in a stored document; migrate-atlas renames 
     "{\"description\":{\"type\":\"doc\",\"schemaVersion\":1,\"content\":[{\"type\":\"image\",\"attrs\":{\"src\":\"atlas-attachment:$image\"}}]}}" \
     "$old_api/$old_tenants/$workspace/issues/$issue"
 fi
+# A member of the team owning the starter project (Schoty 1) keeps their access when 2.0
+# turns team access into direct grants (ADR 0083, gate W03).
+member_password="$(openssl rand -hex 24)" member_jar="$work/cookie-member" team_member=
+if [ "$(curl -s -o "$work/teams.json" -w '%{http_code}' -b "$jar" "$old_api/$old_tenants/$workspace/teams")" = 200 ]; then
+  team_member=1 team="$(json 'd["items"][0]["id"]' < "$work/teams.json")"
+  invite="$(post --data '{"email":"member@example.test","role":"member"}' "$old_api/$old_tenants/$workspace/invites" | json 'd["token"]')"
+  printf '{"token":"%s","displayName":"Team Member","password":"%s"}' "$invite" "$member_password" |
+    curl -fsS -o /dev/null -c "$member_jar" -H "Origin: $origin" -H 'Content-Type: application/json' --data-binary @- "$old_api/$old_tenants/$workspace/invites/redeem"
+  member="$(curl -fsS -b "$member_jar" "$old_api/me" | json 'd["id"]')"
+  team_tag="$(curl -fsS -D - -o /dev/null -b "$jar" "$old_api/$old_tenants/$workspace/teams/$team" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')"
+  post -o /dev/null -X PUT -H "If-Match: $team_tag" --data '{"role":"member"}' "$old_api/$old_tenants/$workspace/teams/$team/members/$member"
+  test "$(curl -fsS -b "$member_jar" "$old_api/$old_tenants/$workspace/projects/$project" | json 'd["capabilities"]["mutateIssues"]')" = True
+fi
+# member_can BASE JAR: signs the team member in at BASE and checks they still contribute to the starter project.
+member_can() {
+  [ -n "$team_member" ] || return 0
+  printf '{"email":"member@example.test","password":"%s"}' "$member_password" |
+    curl -fsS -o /dev/null -c "$2" -H "Origin: ${1/127.0.0.1/localhost}" -H 'Content-Type: application/json' --data-binary @- "$1/api/v2/auth/login"
+  test "$(curl -fsS -b "$2" "$1/api/v2/workspaces/$workspace/projects/$project" | json '[d["capabilities"]["mutateIssues"], d["capabilities"]["administer"]]')" = "[True, False]"
+}
 archive="$(as_a dc schoty-upgrade-a exec -T "$ob" "/usr/local/bin/$name" admin backup create --no-encrypt | json 'd["archive"]')"
 mkdir -p "$work/restore"
 as_a dc schoty-upgrade-a cp "$ob:/var/lib/$name-backups/$archive" "$work/restore/$archive"
@@ -153,6 +173,7 @@ fi
 test "$(curl -fsS -b "$jar" "$a/api/v2/workspaces/$workspace/issues/$issue" | json 'd["title"]')" = "Written by $from"
 curl -fsS -b "$jar" -o "$work/after.bin" "$a/api/v2/workspaces/$workspace/issues/$issue/attachments/$asset/content"
 test "$(shasum -a 256 "$work/after.bin" | cut -d' ' -f1)" = "$sum"
+member_can "$a" "$member_jar"
 step "a backup requested through the API is run by the backup worker"
 backup_via_worker "$a" "$jar" new_a restart backup
 if [ -n "$atlas" ]; then # an Atlas archive restores only with the Atlas image (ADR 0062): recover from a new one
@@ -181,4 +202,5 @@ printf '{"email":"upgrade@example.test","password":"%s"}' "$password" |
 test "$(curl -fsS -b "$jar_b" "$b/api/v2/workspaces/$workspace/issues/$issue" | json 'd["title"]')" = "Written by $from"
 curl -fsS -b "$jar_b" -o "$work/restored.bin" "$b/api/v2/workspaces/$workspace/issues/$issue/attachments/$asset/content"
 test "$(shasum -a 256 "$work/restored.bin" | cut -d' ' -f1)" = "$sum"
+member_can "$b" "$work/cookie-member-b"
 step "test-upgrade: PASS (from $from, schema $old_schema -> $new_schema)"

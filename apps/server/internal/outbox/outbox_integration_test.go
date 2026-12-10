@@ -126,11 +126,11 @@ func TestOutboxProductionWriteRollsBackWithRiverJob(t *testing.T) {
 	_, err = ids.Setup(ctx, identity.Meta{}, token, "owner@example.test", "Owner", testPassword)
 	check(t, err)
 	check(t, d.Owner.QueryRow(ctx, "SELECT count(*) FROM river_job WHERE kind=$1", jobKind).Scan(&jobs))
-	if jobs != 3 {
-		t.Fatalf("guarded setup queued %d jobs, want three", jobs)
+	if jobs != 2 {
+		t.Fatalf("guarded setup queued %d jobs, want two", jobs)
 	}
 	runQueue(t, d)
-	staged(t, d, 3)
+	staged(t, d, 2)
 }
 
 func exec(ctx context.Context, d *dbtest.DB, sql string, args ...any) error {
@@ -177,7 +177,7 @@ func TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent(t *testing.T) {
 		check(t, d.Owner.QueryRow(ctx, `SELECT state::text, attempt,
 			(SELECT count(*) FROM outbox_dispatches)
 			FROM river_job WHERE kind=$1 AND (args->>'seq')::bigint=$2`, jobKind, earlySeq).Scan(&state, &attempt, &otherDispatches))
-		return attempt >= 1 && state == "retryable" && otherDispatches == 4
+		return attempt >= 1 && state == "retryable" && otherDispatches == 3
 	})
 	pos, events, err := collect(t, d, ws.workspace, recipient(ws.owner), 0)
 	check(t, err)
@@ -252,7 +252,7 @@ func TestOutboxDeliveryRechecksGrantMembershipAndSession(t *testing.T) {
 
 	tag := `"1"`
 	grant, version, err := service.CreateProjectGrant(ctx, ws.owner.UserID, sqlcdb.InsertProjectGrantParams{
-		WorkspaceID: ws.workspace, ProjectID: ws.project, UserID: &viewer.UserID, Role: "viewer",
+		WorkspaceID: ws.workspace, ProjectID: ws.project, UserID: viewer.UserID, Role: "viewer",
 	}, meta, &tag)
 	check(t, err)
 	_, update := appendProjectEvent(t, d, ws.workspace, ws.project, version+1)
@@ -262,7 +262,7 @@ func TestOutboxDeliveryRechecksGrantMembershipAndSession(t *testing.T) {
 		t.Fatalf("mismatched session delivery: %v", err)
 	}
 	runQueue(t, d)
-	staged(t, d, 8) // setup (3), invite/create + redeem and membership (3), grant and update (2)
+	staged(t, d, 7) // setup (2), invite/create + redeem and membership (3), grant and update (2)
 
 	_, events, err = collect(t, d, ws.workspace, subscription, 0)
 	check(t, err)
@@ -325,7 +325,7 @@ func TestOutboxDeliveryChecksNativeCredentialDeadline(t *testing.T) {
 	ids := identity.New(d.App)
 	ws := bootstrap(t, d, ids)
 	runQueue(t, d)
-	staged(t, d, 3)
+	staged(t, d, 2)
 
 	const clientID, redirect = "schoty-ios", "schoty://auth/callback"
 	verifier, _ := identity.NewSecret()
@@ -342,7 +342,7 @@ func TestOutboxDeliveryChecksNativeCredentialDeadline(t *testing.T) {
 	}
 	_, events, err := collect(t, d, ws.workspace, target, 0)
 	check(t, err)
-	if len(events) != 3 {
+	if len(events) != 2 {
 		t.Fatalf("authenticated native delivery returned %d events", len(events))
 	}
 	target.AccessExpiresAt = nil
@@ -379,14 +379,12 @@ func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
 	}
 	originViewer := createViewer("source@example.test")
 	targetViewer := createViewer("target@example.test")
-	team, err := service.CreateTeam(ctx, owner, workspace, meta, "product", "Product")
-	check(t, err)
-	target, err := service.CreateProject(ctx, owner, workspace, meta, tenancy.ProjectCreate{OwningTeamID: team.ID, Name: "Destination", Slug: "destination", Key: "DEST"})
+	target, err := service.CreateProject(ctx, owner, workspace, meta, tenancy.ProjectCreate{Name: "Destination", Slug: "destination", Key: "DEST"})
 	check(t, err)
 	first := `"1"`
-	_, _, err = service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{WorkspaceID: workspace, ProjectID: ws.project, UserID: &originViewer.UserID, Role: "viewer"}, meta, &first)
+	_, _, err = service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{WorkspaceID: workspace, ProjectID: ws.project, UserID: originViewer.UserID, Role: "viewer"}, meta, &first)
 	check(t, err)
-	grant, _, err := service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{WorkspaceID: workspace, ProjectID: target.ID, UserID: &targetViewer.UserID, Role: "viewer"}, meta, &first)
+	grant, _, err := service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{WorkspaceID: workspace, ProjectID: target.ID, UserID: targetViewer.UserID, Role: "viewer"}, meta, &first)
 	check(t, err)
 
 	title := "Issue with live delivery"
@@ -467,15 +465,13 @@ func TestRelationOutboxRedactsBothEndpointsAfterMoveAndRevocation(t *testing.T) 
 	check(t, err)
 	viewer, err := ids.Authenticate(ctx, session.Secret)
 	check(t, err)
-	team, err := service.CreateTeam(ctx, owner, workspace, meta, "private", "Private")
-	check(t, err)
 	destination, err := service.CreateProject(ctx, owner, workspace, meta, tenancy.ProjectCreate{
-		OwningTeamID: team.ID, Slug: "destination", Key: "DEST", Name: "Destination",
+		Slug: "destination", Key: "DEST", Name: "Destination",
 	})
 	check(t, err)
 	first, second := `"1"`, `"2"`
 	_, _, err = service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{
-		WorkspaceID: workspace, ProjectID: ws.project, UserID: &viewer.UserID, Role: "viewer",
+		WorkspaceID: workspace, ProjectID: ws.project, UserID: viewer.UserID, Role: "viewer",
 	}, meta, &first)
 	check(t, err)
 	create := func(title string) tenancy.Issue {
@@ -524,7 +520,7 @@ func TestRelationOutboxRedactsBothEndpointsAfterMoveAndRevocation(t *testing.T) 
 	assertRelationEvents(viewer)
 	assertRelationEvents(ws.owner, "issue_relation.created")
 	grant, _, err := service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{
-		WorkspaceID: workspace, ProjectID: destination.ID, UserID: &viewer.UserID, Role: "viewer",
+		WorkspaceID: workspace, ProjectID: destination.ID, UserID: viewer.UserID, Role: "viewer",
 	}, meta, &first)
 	check(t, err)
 	assertRelationEvents(viewer, "issue_relation.created")

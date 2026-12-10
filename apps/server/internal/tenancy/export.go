@@ -31,8 +31,6 @@ const (
 var exportTables = []struct{ name, where string }{
 	{"workspaces", "id = $1"},
 	{"workspace_memberships", "workspace_id = $1"},
-	{"teams", "workspace_id = $1"},
-	{"team_memberships", "workspace_id = $1"},
 	{"projects", "workspace_id = $1"},
 	{"project_counters", "workspace_id = $1"},
 	{"project_grants", "workspace_id = $1"},

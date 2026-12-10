@@ -31,15 +31,9 @@ UPDATE workspaces SET name = $2, public_boards = $3, require_two_factor = $4, ve
 -- name: CreateWorkspaceMembership :exec
 INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, $3);
 
--- name: CreateTeam :one
-INSERT INTO teams (workspace_id, slug, name) VALUES ($1, $2, $3) RETURNING *;
-
--- name: CreateTeamMembership :exec
-INSERT INTO team_memberships (workspace_id, team_id, user_id, role) VALUES ($1, $2, $3, $4);
-
 -- name: CreateProject :one
-INSERT INTO projects (workspace_id, owning_team_id, slug, key, name, visibility)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
+INSERT INTO projects (workspace_id, slug, key, name, visibility)
+VALUES ($1, $2, $3, $4, $5) RETURNING *;
 
 -- name: CreateProjectCounter :exec
 INSERT INTO project_counters (workspace_id, project_id) VALUES ($1, $2);
@@ -75,9 +69,6 @@ UPDATE workspace_memberships SET role = $3 WHERE workspace_id = $1 AND user_id =
 
 -- name: DeleteWorkspaceMember :exec
 DELETE FROM workspace_memberships WHERE workspace_id = $1 AND user_id = $2;
-
--- name: DeleteWorkspaceMemberTeamMemberships :exec
-DELETE FROM team_memberships WHERE workspace_id = $1 AND user_id = $2;
 
 -- name: DeleteWorkspaceMemberElevatedProjectGrants :exec
 DELETE FROM project_grants WHERE workspace_id = $1 AND user_id = $2 AND role IN ('manager', 'contributor');

@@ -25,12 +25,11 @@ func TestNotificationRulesAndWatching(t *testing.T) {
 	bob, bobID := registerWorkspaceMember(t, owner, a, "bob@example.test", "member")
 	carol, carolID := registerWorkspaceMember(t, owner, a, "carol@example.test", "member")
 	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	opsTeam := createTeamFixture(t, owner, a, "ops", "Operations")
-	ops := createProjectFixture(t, owner, a, opsTeam, "ops", "OPS", "Operations")
+	eng := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	ops := createProjectFixture(t, owner, a, "ops", "OPS", "Operations")
+	grants := map[string]string{}
 	for _, id := range []string{aliceID, bobID, carolID} {
-		putTeamFixture(t, owner, a, team, id, "member")
+		grants[id] = grantFixture(t, owner, eng, id, "contributor")
 	}
 	rules := a + "/me/notification-rules"
 	engRule, opsRule := rules+"/projects/"+leafID(eng), rules+"/projects/"+leafID(ops)
@@ -140,7 +139,7 @@ func TestNotificationRulesAndWatching(t *testing.T) {
 	// Access lost: no delivery despite the rule and the watch.
 	issueRequest(t, alice, 200, "PUT", watch(e1), nil, "", "")
 	before := count(t, d, `SELECT count(*) FROM notifications WHERE recipient_id = $1`, aliceID)
-	workspaceRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+aliceID, nil, workspacePrecondition(workspaceVersion(t, owner, a+"/teams/"+team)))
+	revokeGrantFixture(t, owner, eng, grants[aliceID])
 	issueRequest(t, alice, 404, "GET", watch(e1), nil, "", "")
 	if out, _ := issueRequest(t, alice, 200, "GET", rules, nil, "", ""); len(out["items"].([]any)) != 0 {
 		t.Fatalf("rules after losing access: %v", out)
@@ -193,14 +192,13 @@ func TestNotificationRulesChannelsAndAccess(t *testing.T) {
 	reader, readerID := registerWorkspaceMember(t, owner, a, "reader@example.test", "member")
 	stranger, strangerID := registerWorkspaceMember(t, owner, a, "stranger@example.test", "member")
 	guest, guestID := registerWorkspaceMember(t, owner, a, "guest@example.test", "guest")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	opsTeam := createTeamFixture(t, owner, a, "ops", "Operations")
-	ops := createProjectFixture(t, owner, a, opsTeam, "ops", "OPS", "Operations")
+	eng := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	ops := createProjectFixture(t, owner, a, "ops", "OPS", "Operations")
+	grants := map[string]string{}
 	for _, id := range []string{aliceID, bobID, readerID} {
-		putTeamFixture(t, owner, a, team, id, "member")
+		grants[id] = grantFixture(t, owner, eng, id, "contributor")
 	}
-	grantFixture(t, owner, eng, "userId", guestID, "guest-commenter")
+	grantFixture(t, owner, eng, guestID, "guest-commenter")
 	engRule, opsRule := a+"/me/notification-rules/projects/"+leafID(eng), a+"/me/notification-rules/projects/"+leafID(ops)
 	n := 0
 	key := func() string { n++; return fmt.Sprint("c-", n) }
@@ -291,7 +289,7 @@ func TestNotificationRulesChannelsAndAccess(t *testing.T) {
 	issueRequest(t, stranger, 404, "DELETE", opsRule, nil, "", "")
 	issueRequest(t, stranger, 404, "DELETE", a+"/me/notification-rules/projects/"+uuid.NewString(), nil, "", "")
 	issueRequest(t, reader, 200, "PUT", engRule, fieldObject{"level": "all"}, "", "")
-	workspaceRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+readerID, nil, workspacePrecondition(workspaceVersion(t, owner, a+"/teams/"+team)))
+	revokeGrantFixture(t, owner, eng, grants[readerID])
 	issueRequest(t, reader, 204, "DELETE", engRule, nil, "", "")
 	issueRequest(t, reader, 404, "DELETE", engRule, nil, "", "")
 
@@ -329,13 +327,12 @@ func TestNotificationFanOutQueries(t *testing.T) {
 	bootTracer = counter
 	t.Cleanup(func() { bootTracer = nil })
 	d, owner, a, _, _ := bootServer(t, httpserver.Deps{})
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
 	const issues, followers = 5, 6
 	var people []*client
 	for i := range followers {
 		c, id := registerWorkspaceMember(t, owner, a, fmt.Sprintf("f%d@example.test", i), "member")
-		putTeamFixture(t, owner, a, team, id, "member")
+		grantFixture(t, owner, eng, id, "contributor")
 		people = append(people, c)
 	}
 	batch := func(prefix string) []fieldObject {

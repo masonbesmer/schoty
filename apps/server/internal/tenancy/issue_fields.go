@@ -95,8 +95,7 @@ func (m issueMutation) assignees(ctx context.Context, project, after uuid.UUID, 
 			return nil, false, err
 		}
 		for _, row := range rows {
-			policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: row.Project, OwningTeamRole: row.OwningTeamRole,
-				UserGrant: row.UserGrant, TeamGrants: row.TeamGrants}, access.Workspace{Active: true, Role: access.WorkspaceRole(row.Role)})
+			policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: row.Project, UserGrant: row.UserGrant}, access.Workspace{Active: true, Role: access.WorkspaceRole(row.Role)})
 			if !policy.CanRead() {
 				continue
 			}

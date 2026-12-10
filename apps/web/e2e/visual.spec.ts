@@ -27,9 +27,8 @@ test("board and issue panel", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
   const workspace = (await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string; slug: string }[] })
     .items.find((o) => o.slug === "workspace")?.id ?? "";
-  const team = (await (await page.request.get(`/api/v2/workspaces/${workspace}/teams`)).json() as { items: { id: string }[] }).items[0]?.id;
   const created = await page.request.post(`/api/v2/workspaces/${workspace}/projects`, {
-    headers: { Origin: base }, data: { owningTeamId: team, slug: "visual", key: "VIS", name: "Visual fixtures" },
+    headers: { Origin: base }, data: { slug: "visual", key: "VIS", name: "Visual fixtures" },
   });
   expect(created.status()).toBe(201);
   const project = (await created.json() as { id: string }).id;

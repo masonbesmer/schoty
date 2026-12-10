@@ -17,9 +17,8 @@ func TestSavedViewRefinements(t *testing.T) {
 	_, owner, a, _, ownerID := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	other, _ := registerWorkspaceMember(t, owner, a, "other@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, a, team, memberID, "member")
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, project, memberID, "contributor")
 	issues := a + "/issues"
 	for i, assignees := range [][]string{{memberID}, {ownerID}, {}, {ownerID, memberID}} {
 		issueRequest(t, owner, 201, "POST", issues, map[string]any{"projectId": leafID(project), "title": fmt.Sprintf("I%d", i), "assigneeIds": assignees}, "", fmt.Sprintf("i%d", i))

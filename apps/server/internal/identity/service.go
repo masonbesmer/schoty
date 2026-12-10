@@ -70,7 +70,7 @@ type Option func(*Service)
 // WithMasterKey enables features that encrypt secrets at rest (TOTP).
 func WithMasterKey(k []byte) Option { return func(s *Service) { s.masterKey = k } }
 
-// WithStarter chooses whether first-time setup creates the Workspace workspace, General team and Starter project.
+// WithStarter chooses whether first-time setup creates the Workspace workspace and its Starter project.
 func WithStarter(on bool) Option { return func(s *Service) { s.noStarter = !on } }
 
 // WithClock replaces time.Now (tests).

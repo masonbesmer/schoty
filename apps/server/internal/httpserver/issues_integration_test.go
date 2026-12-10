@@ -51,15 +51,12 @@ func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
 	targetUser, targetUserID := registerWorkspaceMember(t, owner, a, "product@example.test", "member")
 	guest, guestID := registerWorkspaceMember(t, owner, a, "guest@example.test", "guest")
 	outsider, outsiderID := registerWorkspaceMember(t, owner, b, "outside@example.test", "member")
-	sourceTeam := createTeamFixture(t, owner, a, "engineering", "Engineering")
-	targetTeam := createTeamFixture(t, owner, a, "product", "Product")
-	foreignTeam := createTeamFixture(t, owner, b, "outside", "Outside")
-	source := createProjectFixture(t, owner, a, sourceTeam, "engineering", "ENG", "Engineering")
-	target := createProjectFixture(t, owner, a, targetTeam, "product", "PROD", "Product")
-	foreign := createProjectFixture(t, owner, b, foreignTeam, "outside", "ENG", "Outside")
-	putTeamFixture(t, owner, a, sourceTeam, sourceUserID, "member")
-	putTeamFixture(t, owner, a, targetTeam, targetUserID, "member")
-	grantFixture(t, owner, target, "userId", guestID, "viewer")
+	source := createProjectFixture(t, owner, a, "engineering", "ENG", "Engineering")
+	target := createProjectFixture(t, owner, a, "product", "PROD", "Product")
+	foreign := createProjectFixture(t, owner, b, "outside", "ENG", "Outside")
+	grantFixture(t, owner, source, sourceUserID, "contributor")
+	grantFixture(t, owner, target, targetUserID, "contributor")
+	grantFixture(t, owner, target, guestID, "viewer")
 	srcLabel, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"projectId": leafID(source), "name": "Engineering"}, "", "")
 	workspaceLabel, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"name": "Triaged"}, "", "")
 	issueRequest(t, owner, 409, "POST", a+"/labels", map[string]string{"name": "triaged"}, "", "")
@@ -199,8 +196,7 @@ func TestIssueLifecycleMoveAliasAndTrash(t *testing.T) {
 
 func TestConcurrentIssueCreateAndStaleUpdate(t *testing.T) {
 	_, owner, a, _, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, a, "engineering", "Engineering")
-	project := createProjectFixture(t, owner, a, team, "engineering", "ENG", "Engineering")
+	project := createProjectFixture(t, owner, a, "engineering", "ENG", "Engineering")
 	path := a + "/issues"
 	payload, _ := json.Marshal(map[string]string{"projectId": leafID(project), "title": "Concurrent"})
 	const unique = 12

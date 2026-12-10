@@ -18,11 +18,9 @@ import (
 func TestViewGroupingByField(t *testing.T) {
 	_, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	hidden := createTeamFixture(t, owner, workspace, "ops", "Operations")
-	project := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
-	private := createProjectFixture(t, owner, workspace, hidden, "ops", "OPS", "Operations")
-	putTeamFixture(t, owner, workspace, team, memberID, "lead") // edits the team's views
+	project := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	private := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
+	grantFixture(t, owner, project, memberID, "manager") // edits the project's views
 	choiceDef := fieldObject{"name": "Platform", "kind": "single-select", "active": true,
 		"options": []fieldObject{{"id": "3db91f66-ebb0-43e0-b54a-af8bd80109e4", "name": "iOS", "active": true}}}
 	choice := createFieldFixture(t, owner, workspace, choiceDef)
@@ -83,10 +81,10 @@ func TestViewGroupingByField(t *testing.T) {
 	if d := copied["display"].(map[string]any); d["grouping"] != "field" || d["groupFieldId"] != flag {
 		t.Fatalf("copy dropped a readable grouping: %v", d)
 	}
-	// An owner editing the member's team view is checked as the editor: the owner may
+	// An owner editing the member's project view is checked as the editor: the owner may
 	// group it by the field of the private project, the member may not.
 	input := func(display map[string]any) map[string]any {
-		return map[string]any{"name": "member-shared", "scope": "team", "scopeId": team, "query": map[string]any{}, "display": display}
+		return map[string]any{"name": "member-shared", "scope": "project", "scopeId": leafID(project), "query": map[string]any{}, "display": display}
 	}
 	memberShared, _ := issueRequest(t, member, 201, "POST", views, input(grouped(flag)), "", "member-shared")
 	sharedPath := views + "/" + memberShared["id"].(string)
@@ -153,9 +151,8 @@ func TestAccentPreference(t *testing.T) {
 func TestCommentAuthorNames(t *testing.T) {
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	project := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, workspace, team, writerID, "member")
+	project := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, project, writerID, "contributor")
 	if _, err := d.Owner.Exec(t.Context(), "UPDATE users SET display_name = 'Robin Writer' WHERE id = $1", writerID); err != nil {
 		t.Fatal(err)
 	}
@@ -202,18 +199,17 @@ func TestAssignableUsers(t *testing.T) {
 	commenter, commenterID := registerWorkspaceMember(t, owner, workspace, "commenter@example.test", "guest")
 	outsider, _ := registerWorkspaceMember(t, owner, workspace, "outsider@example.test", "member")
 	_, disabledID := registerWorkspaceMember(t, owner, workspace, "disabled@example.test", "member")
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	project := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, workspace, team, contributorID, "member")
-	putTeamFixture(t, owner, workspace, team, leadID, "lead")
-	putTeamFixture(t, owner, workspace, team, disabledID, "member")
-	grantFixture(t, owner, project, "userId", viewerID, "viewer")
-	grantFixture(t, owner, project, "userId", guestID, "viewer")
-	grantFixture(t, owner, project, "userId", commenterID, "guest-commenter")
+	project := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, project, contributorID, "contributor")
+	grantFixture(t, owner, project, leadID, "manager")
+	grantFixture(t, owner, project, disabledID, "contributor")
+	grantFixture(t, owner, project, viewerID, "viewer")
+	grantFixture(t, owner, project, guestID, "viewer")
+	grantFixture(t, owner, project, commenterID, "guest-commenter")
 	// An agent's service identity is assignable; a plugin's is not (ADR 0053, 0059).
 	agent, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities", fieldObject{"name": "Agent"}, "", "")
 	agentID := agent["id"].(string)
-	grantFixture(t, owner, project, "userId", agentID, "contributor")
+	grantFixture(t, owner, project, agentID, "contributor")
 	plugin, _ := issueRequest(t, owner, 201, "POST", workspace+"/plugins", fieldObject{"manifest": testManifest(recv.URL+"/hook", []string{"issues:read"}, nil),
 		"scopes": []string{"issues:read"}, "events": []string{}, "projects": []string{leafID(project)}, "grant": "viewer", "config": fieldObject{"greeting": "hi"}}, "", "")
 	pluginID := plugin["install"].(map[string]any)["serviceIdentityId"].(string)

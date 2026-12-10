@@ -64,7 +64,7 @@ type Config struct {
 	MetricsToken               string // bearer token for /metrics; empty disables the endpoint
 	// PublicBoards allows anonymous public boards (SCHOTY_PUBLIC_BOARDS, default false; V6-1, ADR 0052).
 	PublicBoards bool
-	// SeedStarter makes first-time setup also create the Workspace workspace, General team and Starter project
+	// SeedStarter makes first-time setup also create the Workspace workspace and its Starter project
 	// (SCHOTY_SEED_STARTER, default false: a new instance starts with no workspaces or projects).
 	SeedStarter bool
 }

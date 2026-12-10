@@ -14,8 +14,7 @@ import (
 // the estimate, and usage of unknown cost under a money limit is a breach.
 func TestAgentRunMoneyBudgetsCannotBeBypassed(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	profile, agent, _ := agentProfileFixture(t, owner, workspace, "Coder", []string{"planning"}, false, eng)
 	pipeline := publishedPipeline(t, owner, eng, "Triage", pipelineDef(stage("triage", "planning", nil, false, nil, nil)))
 	budget, _ := issueRequest(t, owner, 201, "POST", workspace+"/budgets", fieldObject{"scope": "workspace", "period": "total", "limitMinor": 1000, "currency": "EUR"}, "", "")
@@ -47,8 +46,7 @@ func TestAgentRunMoneyBudgetsCannotBeBypassed(t *testing.T) {
 func TestAgentWritesCarryAutomationDepth(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	svc := tenancy.New(d.App)
-	team := createTeamFixture(t, owner, workspace, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, workspace, team, "eng", "ENG", "Engineering")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
 	botID, agent := agentToken(t, owner, workspace, "Triager", []string{"agent", "issues:write"}, eng)
 	profile, _ := issueRequest(t, owner, 201, "POST", workspace+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Triager",
 		"avatarColor": "#993366", "capabilities": []string{"planning"}, "startApproval": false}, "", "")

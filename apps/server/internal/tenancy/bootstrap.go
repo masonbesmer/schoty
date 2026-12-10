@@ -3,6 +3,7 @@ package tenancy
 import (
 	"context"
 
+	"schoty/internal/access"
 	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
@@ -16,18 +17,12 @@ func (s *Service) Bootstrap(ctx context.Context, tx pgx.Tx, owner uuid.UUID, met
 		return err
 	}
 	q := s.tenantTx(tx)
-	team, err := q.CreateTeam(ctx, sqlcdb.CreateTeamParams{WorkspaceID: workspace.ID, Slug: "general", Name: "General"})
+	project, err := q.CreateProject(ctx, sqlcdb.CreateProjectParams{WorkspaceID: workspace.ID, Slug: "starter", Key: "START", Name: "Starter", Visibility: "private"})
 	if err != nil {
 		return err
 	}
-	if err := q.CreateTeamMembership(ctx, sqlcdb.CreateTeamMembershipParams{WorkspaceID: workspace.ID, TeamID: team.ID, UserID: owner, Role: "lead"}); err != nil {
-		return err
-	}
-	if err := record(ctx, q, owner, meta, workspace.ID, "team.created", "team", team.ID, team.Version); err != nil {
-		return err
-	}
-	project, err := q.CreateProject(ctx, sqlcdb.CreateProjectParams{WorkspaceID: workspace.ID, OwningTeamID: team.ID, Slug: "starter", Key: "START", Name: "Starter", Visibility: "private"})
-	if err != nil {
+	// The owner manages the project they create (ADR 0083), as CreateProject gives.
+	if _, err := q.InsertProjectGrant(ctx, sqlcdb.InsertProjectGrantParams{WorkspaceID: workspace.ID, ProjectID: project.ID, UserID: owner, Role: string(access.Manager)}); err != nil {
 		return err
 	}
 	if err := q.CreateProjectCounter(ctx, sqlcdb.CreateProjectCounterParams{WorkspaceID: workspace.ID, ProjectID: project.ID}); err != nil {

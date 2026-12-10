@@ -98,7 +98,7 @@ private actor FixtureAPI: AccountAPI {
         case "listProjects":
             let id = path.split(separator: "/").dropLast().last.map(String.init) ?? ""
             return Components.Schemas.ProjectPage(items: [.init(
-                id: id, owningTeamId: "team", slug: "project", key: "START", name: id, visibility: ._private, version: 1,
+                id: id, slug: "project", key: "START", name: id, visibility: ._private, version: 1,
                 capabilities: .init(administer: true, mutateIssues: true, comment: true))])
         default: return ""
         }

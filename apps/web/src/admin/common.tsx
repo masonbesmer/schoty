@@ -45,10 +45,9 @@ export function useAdminAction() {
 
 export const workspaceRoles = ["owner", "admin", "member", "guest"] as const;
 export const invitedRoles = ["admin", "member", "guest"] as const;
-export const teamRoles = ["lead", "member"] as const;
 export const grantRoles = ["manager", "contributor", "viewer", "guest-commenter"] as const;
 export const roleLabel: Record<string, string> = {
-  owner: "Owner", admin: "Admin", member: "Member", guest: "Guest", lead: "Lead",
+  owner: "Owner", admin: "Admin", member: "Member", guest: "Guest",
   manager: "Manager", contributor: "Contributor", viewer: "Viewer", "guest-commenter": "Guest commenter",
 };
 

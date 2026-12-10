@@ -2,12 +2,10 @@ package access
 
 import (
 	"context"
-	"errors"
 
 	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 // ViewPermissions only authorizes the saved query container. It does not grant
@@ -22,22 +20,6 @@ func ViewPermissions(ctx context.Context, q *sqlcdb.Queries, actor uuid.UUID, wo
 		return own, own, nil
 	case "workspace":
 		return workspace.Role != Guest, workspace.CanManage(), nil
-	case "team":
-		if view.TeamID == nil || workspace.Role == Guest {
-			return false, false, nil
-		}
-		if _, err := q.GetTeam(ctx, sqlcdb.GetTeamParams{WorkspaceID: view.WorkspaceID, ID: *view.TeamID}); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return false, false, nil
-			}
-			return false, false, err
-		}
-		role, err := q.GetTeamRole(ctx, sqlcdb.GetTeamRoleParams{WorkspaceID: view.WorkspaceID, TeamID: *view.TeamID, UserID: actor})
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return false, false, err
-		}
-		team := Team{Workspace: workspace, Role: role}
-		return team.CanReadRoster(), team.CanAdminister(), nil
 	case "project":
 		if view.ProjectID == nil {
 			return false, false, nil

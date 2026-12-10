@@ -26,8 +26,7 @@ func TestWorkspaceExport(t *testing.T) {
 	issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Private plan", "scope": "personal", "query": fieldObject{}}, "", "pv")
 	issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "Shared board", "scope": "workspace", "query": fieldObject{}}, "", "sv")
 	// Data in the other workspace must not appear in A's export.
-	teamB := createTeamFixture(t, owner, b, "other", "Other")
-	projectB := createProjectFixture(t, owner, b, teamB, "other", "OTH", "Other")
+	projectB := createProjectFixture(t, owner, b, "other", "OTH", "Other")
 	createGraphIssue(t, owner, b, projectB, "SecretInWorkspaceB", nil)
 
 	member, _ := registerWorkspaceMember(t, owner, a, "reader@example.com", "member")

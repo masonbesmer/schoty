@@ -37,7 +37,7 @@ func TestTokenOperationsDenyByDefault(t *testing.T) {
 		}
 	}
 	refused := []string{"/me", "/admin", "/auth", "/invites", "/setup", "/workspaces/{workspace}/me/", "/workspaces/{workspace}/service-identities", "/workspaces/{workspace}/members",
-		"/workspaces/{workspace}/invites", "/workspaces/{workspace}/teams", "/workspaces/{workspace}/export", "/workspaces/{workspace}/usage", "/workspaces/import", "/workspaces/{workspace}/git", "/grants", "/automations",
+		"/workspaces/{workspace}/invites", "/workspaces/{workspace}/export", "/workspaces/{workspace}/usage", "/workspaces/import", "/workspaces/{workspace}/git", "/grants", "/automations",
 		"/approvals", "/agent-profiles", "/pipelines", "/cancel", "/requeue", "/plugins/review", "/plugin-links"}
 	allowed := 0
 	for op := range routes {

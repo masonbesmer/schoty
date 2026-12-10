@@ -53,8 +53,7 @@ func checklistOf(v any) string {
 // V8-1 checklist counts on every description write path and issue representation (ADR 0060).
 func TestIssueChecklistProgress(t *testing.T) {
 	d, owner, workspace, _, ownerID := bootServer(t, httpserver.Deps{})
-	team := createTeamFixture(t, owner, workspace, "core", "Core")
-	project := createProjectFixture(t, owner, workspace, team, "core", "CORE", "Core")
+	project := createProjectFixture(t, owner, workspace, "core", "CORE", "Core")
 
 	// Create: nested items count, comments do not.
 	desc := document(taskList(taskItem(true, "one", taskItem(false, "nested"), taskItem(true, "nested done")), taskItem(false, "two")))
@@ -141,7 +140,7 @@ func TestIssueChecklistProgress(t *testing.T) {
 	// MCP: replacing the description with text clears the count.
 	withItems, withItemsPath := refIssue(t, owner, workspace, project, "Agent target", fieldObject{"description": document(taskList(taskItem(true, "x")))})
 	bot, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities", fieldObject{"name": "Assistant"}, "", "")
-	grantFixture(t, owner, project, "userId", bot["id"].(string), "contributor")
+	grantFixture(t, owner, project, bot["id"].(string), "contributor")
 	_, secret := serviceToken(t, owner, workspace, bot["id"].(string), []string{"mcp", "issues:read", "issues:write"})
 	cs := mcpConnect(t, owner.srv, secret)
 	mcpCall(t, cs, "update_issue", map[string]any{"issue": withItems["key"], "expectedVersion": withItems["version"], "description": "Rewritten by the agent"}, false)
@@ -159,13 +158,12 @@ func TestIssueChecklistProgress(t *testing.T) {
 func TestIssueReferencesAndReferencedBy(t *testing.T) {
 	d, owner, workspace, otherWorkspace, _ := bootServer(t, httpserver.Deps{})
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
-	team := createTeamFixture(t, owner, workspace, "core", "Core")
-	core := createProjectFixture(t, owner, workspace, team, "core", "CORE", "Core")
-	ops := createProjectFixture(t, owner, workspace, team, "ops", "OPS", "Operations")
-	private := createProjectFixture(t, owner, workspace, team, "private", "PRV", "Private")
-	lost := createProjectFixture(t, owner, workspace, team, "lost", "LOST", "Lost")
-	grantFixture(t, owner, core, "userId", memberID, "contributor")
-	lostGrant := grantFixture(t, owner, lost, "userId", memberID, "viewer")
+	core := createProjectFixture(t, owner, workspace, "core", "CORE", "Core")
+	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
+	private := createProjectFixture(t, owner, workspace, "private", "PRV", "Private")
+	lost := createProjectFixture(t, owner, workspace, "lost", "LOST", "Lost")
+	grantFixture(t, owner, core, memberID, "contributor")
+	lostGrant := grantFixture(t, owner, lost, memberID, "viewer")
 
 	target, targetPath := refIssue(t, owner, workspace, core, "Target", nil)
 	opsIssue, _ := refIssue(t, owner, workspace, ops, "Deploy pipeline", nil)
@@ -294,8 +292,7 @@ func TestIssueReferencesAndReferencedBy(t *testing.T) {
 	issueRequest(t, &client{t: t, srv: owner.srv, bearer: writeOnly["secret"].(string)}, 403, "GET", targetPath+"/referenced-by", nil, "", "")
 
 	// The index cannot point across workspaces.
-	foreign, _ := issueRequest(t, owner, 201, "POST", otherWorkspace+"/issues", fieldObject{"projectId": leafID(createProjectFixture(t, owner, otherWorkspace,
-		createTeamFixture(t, owner, otherWorkspace, "foreign", "Foreign"), "foreign", "XO", "Foreign")), "title": "Foreign"}, "", "foreign")
+	foreign, _ := issueRequest(t, owner, 201, "POST", otherWorkspace+"/issues", fieldObject{"projectId": leafID(createProjectFixture(t, owner, otherWorkspace, "foreign", "XO", "Foreign")), "title": "Foreign"}, "", "foreign")
 	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO issue_references (workspace_id, source_issue_id, target_issue_id) SELECT workspace_id, id, $2 FROM issues WHERE id = $1`,
 		source["id"], foreign["id"]); err == nil || !strings.Contains(err.Error(), "23503") {
 		t.Fatalf("cross-workspace reference: %v", err)
@@ -308,19 +305,17 @@ func TestIssueReferencesAndReferencedBy(t *testing.T) {
 func TestUnreadableReferencesSurviveSave(t *testing.T) {
 	d, owner, workspace, otherWorkspace, _ := bootServer(t, httpserver.Deps{})
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
-	team := createTeamFixture(t, owner, workspace, "core", "Core")
-	core := createProjectFixture(t, owner, workspace, team, "core", "CORE", "Core")
-	private := createProjectFixture(t, owner, workspace, team, "private", "PRV", "Private")
-	lost := createProjectFixture(t, owner, workspace, team, "lost", "LOST", "Lost")
-	grantFixture(t, owner, core, "userId", memberID, "manager")
-	lostGrant := grantFixture(t, owner, lost, "userId", memberID, "contributor")
+	core := createProjectFixture(t, owner, workspace, "core", "CORE", "Core")
+	private := createProjectFixture(t, owner, workspace, "private", "PRV", "Private")
+	lost := createProjectFixture(t, owner, workspace, "lost", "LOST", "Lost")
+	grantFixture(t, owner, core, memberID, "manager")
+	lostGrant := grantFixture(t, owner, lost, memberID, "contributor")
 
 	readable, _ := refIssue(t, owner, workspace, core, "Readable", nil)
 	hidden, hiddenPath := refIssue(t, owner, workspace, private, "Confidential plan", nil)
 	trashed, trashedPath := refIssue(t, owner, workspace, core, "Soon trashed", nil)
 	gone, _ := refIssue(t, owner, workspace, lost, "Access revoked", nil)
-	foreign, _ := issueRequest(t, owner, 201, "POST", otherWorkspace+"/issues", fieldObject{"projectId": leafID(createProjectFixture(t, owner, otherWorkspace,
-		createTeamFixture(t, owner, otherWorkspace, "foreign", "Foreign"), "foreign", "XO", "Foreign")), "title": "Foreign"}, "", "foreign")
+	foreign, _ := issueRequest(t, owner, 201, "POST", otherWorkspace+"/issues", fieldObject{"projectId": leafID(createProjectFixture(t, owner, otherWorkspace, "foreign", "XO", "Foreign")), "title": "Foreign"}, "", "foreign")
 
 	// The owner writes a description with a hidden, a readable and a soon trashed reference.
 	source, sourcePath := refIssue(t, owner, workspace, core, "Source", fieldObject{"description": document(
@@ -507,10 +502,9 @@ func TestUnreadableReferencesSurviveSave(t *testing.T) {
 func TestReferencesBeyondTheWriteLimit(t *testing.T) {
 	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
-	team := createTeamFixture(t, owner, workspace, "core", "Core")
-	core := createProjectFixture(t, owner, workspace, team, "core", "CORE", "Core")
-	private := createProjectFixture(t, owner, workspace, team, "private", "PRV", "Private")
-	grantFixture(t, owner, core, "userId", memberID, "manager")
+	core := createProjectFixture(t, owner, workspace, "core", "CORE", "Core")
+	private := createProjectFixture(t, owner, workspace, "private", "PRV", "Private")
+	grantFixture(t, owner, core, memberID, "manager")
 	refs := func(project, prefix string, n int) []fieldObject {
 		var out []fieldObject
 		for i := range n {
