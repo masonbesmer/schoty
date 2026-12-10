@@ -10,7 +10,7 @@ extension IssueAPI {
         var cursor: String?
         repeat {
             switch try await session.run({
-                try await $0.listIssueReferencedBy(path: .init(org: org, issue: issue), query: .init(cursor: cursor, limit: 100))
+                try await $0.listIssueReferencedBy(path: .init(workspace: workspace, issue: issue), query: .init(cursor: cursor, limit: 100))
             }) {
             case .ok(let r): let page = try r.body.json; items += page.items; cursor = page.nextCursor
             case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -22,7 +22,7 @@ extension IssueAPI {
 
 /// Chips for the issues the description references, and the issues that reference this one.
 struct ReferencesSection: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let issue: Issue
     @Binding var selection: String?
     /// Nil while loading.

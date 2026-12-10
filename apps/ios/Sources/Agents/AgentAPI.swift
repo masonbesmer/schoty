@@ -6,10 +6,10 @@ typealias Approval = Components.Schemas.Approval
 typealias AssistProvider = Components.Schemas.AssistProvider
 typealias AssistField = Components.Schemas.AssistField
 
-/// Agent runs, approvals and AI assist (ADR 0046, V4-2) for one organization.
+/// Agent runs, approvals and AI assist (ADR 0046, V4-2) for one workspace.
 extension IssueAPI {
     func pendingApprovals() async throws -> [Approval] {
-        switch try await session.run({ try await $0.listApprovals(path: .init(org: org), query: .init(state: .pending)) }) {
+        switch try await session.run({ try await $0.listApprovals(path: .init(workspace: workspace), query: .init(state: .pending)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -20,19 +20,19 @@ extension IssueAPI {
     func decide(_ approval: String, approve: Bool, comment: String, answer: String? = nil) async throws {
         let body = Components.Schemas.ApprovalDecision(comment: comment.isEmpty ? nil : comment, answer: approve ? answer : nil)
         if approve {
-            switch try await session.run({ try await $0.approveApproval(path: .init(org: org, approval: approval), body: .json(body)) }) {
+            switch try await session.run({ try await $0.approveApproval(path: .init(workspace: workspace, approval: approval), body: .json(body)) }) {
             case .ok: return
             case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
             }
         }
-        switch try await session.run({ try await $0.rejectApproval(path: .init(org: org, approval: approval), body: .json(body)) }) {
+        switch try await session.run({ try await $0.rejectApproval(path: .init(workspace: workspace, approval: approval), body: .json(body)) }) {
         case .ok: return
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
     }
 
     func agentRuns(issue: String) async throws -> [AgentRun] {
-        switch try await session.run({ try await $0.listIssueAgentRuns(path: .init(org: org, issue: issue)) }) {
+        switch try await session.run({ try await $0.listIssueAgentRuns(path: .init(workspace: workspace, issue: issue)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -40,28 +40,28 @@ extension IssueAPI {
 
     /// One run with its stages and approvals.
     func agentRun(_ id: String) async throws -> AgentRun {
-        switch try await session.run({ try await $0.getAgentRun(path: .init(org: org, agentRun: id)) }) {
+        switch try await session.run({ try await $0.getAgentRun(path: .init(workspace: workspace, agentRun: id)) }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
     }
 
     func agentRunEvents(_ id: String, after: Int64) async throws -> [Components.Schemas.AgentRunEvent] {
-        switch try await session.run({ try await $0.listAgentRunEvents(path: .init(org: org, agentRun: id), query: .init(after: after, limit: 20)) }) {
+        switch try await session.run({ try await $0.listAgentRunEvents(path: .init(workspace: workspace, agentRun: id), query: .init(after: after, limit: 20)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
     }
 
     func cancelAgentRun(_ id: String) async throws -> AgentRun {
-        switch try await session.run({ try await $0.cancelAgentRun(path: .init(org: org, agentRun: id)) }) {
+        switch try await session.run({ try await $0.cancelAgentRun(path: .init(workspace: workspace, agentRun: id)) }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
     }
 
     func assistProviders() async throws -> [AssistProvider] {
-        switch try await session.run({ try await $0.listAssistProviders(path: .init(org: org)) }) {
+        switch try await session.run({ try await $0.listAssistProviders(path: .init(workspace: workspace)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -69,7 +69,7 @@ extension IssueAPI {
 
     func summarize(_ issue: String, provider: String, fields: [AssistField]) async throws -> Components.Schemas.AssistSummary {
         switch try await session.run({
-            try await $0.summarizeIssue(path: .init(org: org, issue: issue), body: .json(.init(providerId: provider, fields: fields)))
+            try await $0.summarizeIssue(path: .init(workspace: workspace, issue: issue), body: .json(.init(providerId: provider, fields: fields)))
         }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)

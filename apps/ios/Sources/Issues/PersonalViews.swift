@@ -6,7 +6,7 @@ typealias ProductNotification = Components.Schemas.Notification
 extension IssueAPI {
     func notifications(unread: Bool, limit: Int32 = 50) async throws -> Components.Schemas.NotificationPage {
         switch try await session.run({
-            try await $0.listNotifications(path: .init(org: org), query: .init(limit: limit, unread: unread))
+            try await $0.listNotifications(path: .init(workspace: workspace), query: .init(limit: limit, unread: unread))
         }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -15,7 +15,7 @@ extension IssueAPI {
 
     @discardableResult func markNotification(_ id: String, read: Bool) async throws -> ProductNotification {
         switch try await session.run({
-            try await $0.markNotification(path: .init(org: org, notification: id), body: .json(.init(read: read)))
+            try await $0.markNotification(path: .init(workspace: workspace, notification: id), body: .json(.init(read: read)))
         }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -23,7 +23,7 @@ extension IssueAPI {
     }
 
     func markAllNotificationsRead() async throws {
-        switch try await session.run({ try await $0.markAllNotificationsRead(path: .init(org: org)) }) {
+        switch try await session.run({ try await $0.markAllNotificationsRead(path: .init(workspace: workspace)) }) {
         case .ok: return
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -31,7 +31,7 @@ extension IssueAPI {
 
     func dashboard() async throws -> Components.Schemas.PersonalDashboard {
         switch try await session.run({
-            try await $0.getPersonalDashboard(path: .init(org: org), query: .init(timeZone: TimeZone.current.identifier))
+            try await $0.getPersonalDashboard(path: .init(workspace: workspace), query: .init(timeZone: TimeZone.current.identifier))
         }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -57,7 +57,7 @@ extension Components.Schemas.NotificationKind {
 
 /// Notifications about issues the person can still read, newest first (V2-6).
 struct InboxView: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     @Binding var selection: String?
     @State private var unreadOnly = true
     @State private var items: [ProductNotification] = []
@@ -137,7 +137,7 @@ struct InboxView: View {
 
 /// Open issues assigned to the person, by due date in their time zone, and recent ones they created.
 struct MyWorkView: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     @Binding var selection: String?
     @State private var dashboard: Components.Schemas.PersonalDashboard?
     @State private var error: String?

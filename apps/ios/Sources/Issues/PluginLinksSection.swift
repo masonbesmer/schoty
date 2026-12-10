@@ -22,7 +22,7 @@ struct PluginLinkItem: Identifiable, Equatable {
 
 extension IssueAPI {
     func pluginLinks(_ issue: String) async throws -> [PluginIssueLink] {
-        switch try await session.run({ try await $0.listIssuePluginLinks(path: .init(org: org, issue: issue)) }) {
+        switch try await session.run({ try await $0.listIssuePluginLinks(path: .init(workspace: workspace, issue: issue)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }

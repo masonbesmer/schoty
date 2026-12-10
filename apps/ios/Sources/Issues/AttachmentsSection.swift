@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// Issue attachments: native photo and file pickers, verified upload, preview through
 /// Quick Look, and inserting a ready image into the description by reference.
 struct AttachmentsSection: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let issue: Issue
     /// Inserts an image reference into the description editor.
     let insert: (IssueAttachment) -> Void

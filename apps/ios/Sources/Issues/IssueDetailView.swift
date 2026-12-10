@@ -41,7 +41,7 @@ struct IssueDraft: Equatable {
 }
 
 struct IssueDetailView: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let reference: String
     @Binding var selection: String?
     @State private var types: [ProjectIssueType] = []

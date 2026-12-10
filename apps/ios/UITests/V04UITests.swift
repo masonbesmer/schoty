@@ -18,7 +18,7 @@ final class V04UITests: XCTestCase {
     /// An agent (service identity, contributor grant, agent token, profile with a start approval),
     /// a published one-stage pipeline, and a run queued on a new issue.
     private struct Fixture {
-        let org: String
+        let workspace: String
         let issueKey: String
         let issueID: String
         let run: String
@@ -27,20 +27,20 @@ final class V04UITests: XCTestCase {
 
     @MainActor private func queueRun(_ tag: Substring, stages: [[String: Any]]? = nil, mergePolicy: String = "manual") async throws -> Fixture {
         let server = try XCTUnwrap(self.server)
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
-        let (identity, made) = try await server.send("POST", "orgs/\(org)/service-identities", ["name": "Agent \(tag)"])
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
+        let (identity, made) = try await server.send("POST", "workspaces/\(workspace)/service-identities", ["name": "Agent \(tag)"])
         XCTAssertEqual(made, 201, "\(identity)")
         let identityID = try XCTUnwrap(identity["id"] as? String)
-        let (projectBody, _) = try await server.send("GET", "orgs/\(org)/projects/\(project)")
+        let (projectBody, _) = try await server.send("GET", "workspaces/\(workspace)/projects/\(project)")
         let version = try XCTUnwrap(projectBody["version"] as? Int)
-        let (_, granted) = try await server.send("POST", "orgs/\(org)/projects/\(project)/grants",
+        let (_, granted) = try await server.send("POST", "workspaces/\(workspace)/projects/\(project)/grants",
                                                  ["userId": identityID, "role": "contributor"], headers: ["If-Match": "\"\(version)\""])
         XCTAssertEqual(granted, 201)
-        let (token, issued) = try await server.send("POST", "orgs/\(org)/service-identities/\(identityID)/tokens",
+        let (token, issued) = try await server.send("POST", "workspaces/\(workspace)/service-identities/\(identityID)/tokens",
                                                     ["name": "agent", "scopes": ["agent"]])
         XCTAssertEqual(issued, 201)
-        let (profile, profiled) = try await server.send("POST", "orgs/\(org)/agent-profiles", [
+        let (profile, profiled) = try await server.send("POST", "workspaces/\(workspace)/agent-profiles", [
             "serviceIdentityId": identityID, "displayName": "Coder \(tag)", "avatarColor": "#336699", "capabilities": ["coding"], "mergePolicy": mergePolicy,
         ])
         XCTAssertEqual(profiled, 201, "\(profile)")
@@ -48,38 +48,38 @@ final class V04UITests: XCTestCase {
             "id": "stage1", "name": "Implement", "capability": "coding", "needs": [], "timeoutSeconds": 600, "approval": false,
             "retries": 0, "inputs": [], "outputs": [["name": "pr", "type": "pull_request"]],
         ]
-        let (pipeline, created) = try await server.send("POST", "orgs/\(org)/projects/\(project)/pipelines",
+        let (pipeline, created) = try await server.send("POST", "workspaces/\(workspace)/projects/\(project)/pipelines",
                                                         ["name": "Fix \(tag)", "draft": ["schemaVersion": 1, "stages": stages ?? [stage]]])
         XCTAssertEqual(created, 201, "\(pipeline)")
         let pipelineID = try XCTUnwrap(pipeline["id"] as? String)
-        let (_, published) = try await server.send("POST", "orgs/\(org)/projects/\(project)/pipelines/\(pipelineID)/publish",
+        let (_, published) = try await server.send("POST", "workspaces/\(workspace)/projects/\(project)/pipelines/\(pipelineID)/publish",
                                                    headers: ["If-Match": "\"\(try XCTUnwrap(pipeline["version"] as? Int))\""])
         XCTAssertEqual(published, 200)
-        let (issue, filed) = try await server.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": "Agent \(tag)"],
+        let (issue, filed) = try await server.send("POST", "workspaces/\(workspace)/issues", ["projectId": project, "title": "Agent \(tag)"],
                                                    headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(filed, 201)
         let issueID = try XCTUnwrap(issue["id"] as? String)
-        let (run, queued) = try await server.send("POST", "orgs/\(org)/issues/\(issueID)/agent-runs", [
+        let (run, queued) = try await server.send("POST", "workspaces/\(workspace)/issues/\(issueID)/agent-runs", [
             "pipelineId": pipelineID, "agentProfileId": try XCTUnwrap(profile["id"] as? String),
         ])
         XCTAssertEqual(queued, 201, "\(run)")
         XCTAssertEqual(run["state"] as? String, "queued")
-        return Fixture(org: org, issueKey: try XCTUnwrap(issue["key"] as? String), issueID: issueID,
+        return Fixture(workspace: workspace, issueKey: try XCTUnwrap(issue["key"] as? String), issueID: issueID,
                        run: try XCTUnwrap(run["id"] as? String), token: try XCTUnwrap(token["secret"] as? String))
     }
 
     @MainActor private func pendingApproval(_ f: Fixture) async throws -> String {
-        let (body, _) = try await server.send("GET", "orgs/\(f.org)/approvals?state=pending&runId=\(f.run)")
+        let (body, _) = try await server.send("GET", "workspaces/\(f.workspace)/approvals?state=pending&runId=\(f.run)")
         return try XCTUnwrap((body["items"] as? [[String: Any]])?.first?["id"] as? String)
     }
 
     @MainActor private func runState(_ f: Fixture) async throws -> String? {
-        try await server.send("GET", "orgs/\(f.org)/agent-runs/\(f.run)").0["state"] as? String
+        try await server.send("GET", "workspaces/\(f.workspace)/agent-runs/\(f.run)").0["state"] as? String
     }
 
     /// Approves the start approval through the API and claims the run as its agent.
     @MainActor private func claim(_ f: Fixture) async throws -> [String: Any] {
-        let (_, approved) = try await server.send("POST", "orgs/\(f.org)/approvals/\(try await pendingApproval(f))/approve", [:])
+        let (_, approved) = try await server.send("POST", "workspaces/\(f.workspace)/approvals/\(try await pendingApproval(f))/approve", [:])
         XCTAssertEqual(approved, 200)
         let (lease, claimed) = try await agent(f, "claim", [:])
         XCTAssertEqual(claimed, 200, "\(lease)")
@@ -88,7 +88,7 @@ final class V04UITests: XCTestCase {
 
     /// An agent protocol call with the agent's token, in a session without the person's cookies.
     @MainActor private func agent(_ f: Fixture, _ path: String, _ body: [String: Any]) async throws -> ([String: Any], Int) {
-        var request = URLRequest(url: server.base.appending(path: "orgs/\(f.org)/agent-runs/\(f.run)/\(path)"))
+        var request = URLRequest(url: server.base.appending(path: "workspaces/\(f.workspace)/agent-runs/\(f.run)/\(path)"))
         request.httpMethod = "POST"
         request.setValue("Bearer \(f.token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -148,7 +148,7 @@ final class V04UITests: XCTestCase {
         approve.tap()
         XCTAssertTrue(approve.waitForNonExistence(timeout: 15), "approval still listed")
         try await eventually { try await runState(f) == "ready" }
-        let (body, _) = try await server.send("GET", "orgs/\(f.org)/approvals?runId=\(f.run)")
+        let (body, _) = try await server.send("GET", "workspaces/\(f.workspace)/approvals?runId=\(f.run)")
         let decided = try XCTUnwrap((body["items"] as? [[String: Any]])?.first)
         XCTAssertEqual(decided["state"] as? String, "approved")
         XCTAssertEqual(decided["comment"] as? String, "Go ahead")
@@ -321,15 +321,15 @@ final class V04UITests: XCTestCase {
     /// V4-7: summarize the issue with the fake model; the result is shown as plain text.
     @MainActor
     func testSummarize() async throws {
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let tag = UUID().uuidString.prefix(6)
-        let (provider, made) = try await server.send("POST", "orgs/\(org)/model-providers", [
+        let (provider, made) = try await server.send("POST", "workspaces/\(workspace)/model-providers", [
             "name": "Fake model \(tag)", "kind": "openai_compatible", "baseUrl": "https://fakegit:8443", "model": "fake-1",
             "apiKey": "fake-ai-key", "inputPriceMinor": 300, "outputPriceMinor": 1500, "currency": "USD", "allowedFields": ["title", "description"],
         ])
         XCTAssertEqual(made, 201, "\(provider)")
-        let (issue, filed) = try await server.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": "Export fails \(tag)"],
+        let (issue, filed) = try await server.send("POST", "workspaces/\(workspace)/issues", ["projectId": project, "title": "Export fails \(tag)"],
                                                    headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(filed, 201)
 

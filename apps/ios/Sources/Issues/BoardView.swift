@@ -24,7 +24,7 @@ func anchors(placing issue: Issue, at index: Int?, in cards: [Issue]) -> (previo
 
 struct BoardView: View {
     static let log = Logger(subsystem: "dev.schoty", category: "boards")
-    let store: WorkspaceStore
+    let store: ShellStore
     let view: SavedView
     @Binding var selection: String?
     @State private var board: BoardColumns?

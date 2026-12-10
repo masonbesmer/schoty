@@ -16,8 +16,8 @@ final class AccountScreenModel {
     private(set) var session: APISession?
     /// An account whose session the server ended, offered for a fresh sign-in.
     private(set) var ended: ServerAccount?
-    private(set) var organizations: [ProductOrg] = []
-    private(set) var organization: ProductOrg?
+    private(set) var workspaces: [ProductWorkspace] = []
+    private(set) var workspace: ProductWorkspace?
     private(set) var projects: [ProductProject] = []
     private(set) var busy = false
     private(set) var authenticationBusy = false
@@ -27,7 +27,7 @@ final class AccountScreenModel {
     private(set) var pushEnabled: Bool?
     private(set) var pushCheckError: String?
     private(set) var pushMessage: String?
-    /// The last registration failed; retried on foreground and organization load.
+    /// The last registration failed; retried on foreground and workspace load.
     private var registrationFailed = false
     /// Something the person must see wherever they are (shown as an alert).
     private(set) var notice: Notice?
@@ -37,18 +37,18 @@ final class AccountScreenModel {
     private(set) var openRequest: OpenIssueRequest?
     /// The active account's accent (`/me/preferences`); blue until loaded and after sign-out.
     private(set) var accent = Accent.blue
-    /// The caller's notification level per project of the open organization.
+    /// The caller's notification level per project of the open workspace.
     private(set) var notificationLevels: [String: NotificationLevel] = [:]
     private(set) var levelsError: String?
     /// Projects whose level is being saved; their picker waits, so saves never overlap.
     private(set) var savingLevels: Set<String> = []
 
-    /// The open organization requires two factors and this account has none (ADR 0057): every
-    /// other organization route answers 403, so the workspace is replaced by the enrollment notice.
+    /// The open workspace requires two factors and this account has none (ADR 0057): every
+    /// other workspace route answers 403, so the workspace is replaced by the enrollment notice.
     var twoFactorRequired: Bool {
-        twoFactorRefused || (organization?.requireTwoFactor == true && organization?.callerCompliant == false)
+        twoFactorRefused || (workspace?.requireTwoFactor == true && workspace?.callerCompliant == false)
     }
-    /// The event stream reported the refusal; set until the organization is read again, so a
+    /// The event stream reported the refusal; set until the workspace is read again, so a
     /// failed read cannot leave the workspace open.
     private var twoFactorRefused = false
 
@@ -71,12 +71,12 @@ final class AccountScreenModel {
     struct OpenIssueRequest: Equatable {
         let id = UUID()
         let account: AccountKey
-        let org: String
+        let workspace: String
         /// The issue to open; nil opens My work (App Intents).
         let key: String?
 
-        /// Only the workspace of the account and organization the notification belongs to opens it.
-        func matches(_ api: IssueAPI) -> Bool { account == api.session.account && org == api.org }
+        /// Only the workspace of the account and workspace the notification belongs to opens it.
+        func matches(_ api: IssueAPI) -> Bool { account == api.session.account && workspace == api.workspace }
     }
 
     init(accounts: Accounts = Accounts()) { self.accounts = accounts }
@@ -131,7 +131,7 @@ final class AccountScreenModel {
 
     /// Switches to another account or server. The previous session is closed first, so
     /// its in-flight responses are discarded and nothing it loaded stays visible.
-    func select(_ account: ServerAccount, organization preferred: String? = nil) {
+    func select(_ account: ServerAccount, workspace preferred: String? = nil) {
         clearSelection()
         active = account
         busy = true
@@ -146,33 +146,33 @@ final class AccountScreenModel {
                 session = opened
                 Task { await loadAccent(opened, id: id) }
                 await checkPush(opened, id: id)
-                let items = try await opened.organizations()
+                let items = try await opened.workspaces()
                 guard loadID == id, !Task.isCancelled else {
-                    Self.log.info("account load superseded before the organizations arrived")
+                    Self.log.info("account load superseded before the workspaces arrived")
                     return
                 }
-                organizations = items
+                workspaces = items
                 busy = false
                 if let preferred {
-                    // A notification's organization: never another one instead.
-                    guard let org = items.first(where: { $0.id == preferred }) else {
+                    // A notification's workspace: never another one instead.
+                    guard let workspace = items.first(where: { $0.id == preferred }) else {
                         openRequest = nil
-                        error = "The notification’s organization is no longer available to this account."
+                        error = "The notification’s workspace is no longer available to this account."
                         return
                     }
-                    selectOrganization(org)
-                } else if let first = items.first { selectOrganization(first) }
+                    selectWorkspace(workspace)
+                } else if let first = items.first { selectWorkspace(first) }
             } catch { await handle(error, id: id) }
         }
     }
 
-    func selectOrganization(_ org: ProductOrg) {
-        guard let session, organizations.contains(where: { $0.id == org.id }) else { return }
+    func selectWorkspace(_ workspace: ProductWorkspace) {
+        guard let session, workspaces.contains(where: { $0.id == workspace.id }) else { return }
         operation?.cancel()
-        organization = org
+        self.workspace = workspace
         twoFactorRefused = false
-        Self.intentScope = IntentScope(account: session.account, org: org.id)
-        let scope = IssueAPI(session: session, org: org.id).scope
+        Self.intentScope = IntentScope(account: session.account, workspace: workspace.id)
+        let scope = IssueAPI(session: session, workspace: workspace.id).scope
         DeviceData.enter(scope, session: ObjectIdentifier(session))
         projects = []
         notificationLevels = [:]
@@ -181,7 +181,7 @@ final class AccountScreenModel {
         error = nil
         let id = UUID()
         loadID = id
-        // Nothing else of the organization is open to this account until it has two factors.
+        // Nothing else of the workspace is open to this account until it has two factors.
         guard !twoFactorRequired else {
             busy = false
             DeviceData.leave(scope)
@@ -190,7 +190,7 @@ final class AccountScreenModel {
         busy = true
         operation = Task {
             do {
-                let items = try await session.projects(org: org.id)
+                let items = try await session.projects(workspace: workspace.id)
                 guard loadID == id, !Task.isCancelled else { return }
                 projects = items
                 busy = false
@@ -198,55 +198,55 @@ final class AccountScreenModel {
                 if pushEnabled == nil { await checkPush(session, id: id) }
                 await registerPush()
             } catch AccountError.response(403) {
-                // The policy may have turned on since the organization was read.
+                // The policy may have turned on since the workspace was read.
                 guard loadID == id, !Task.isCancelled else { return }
-                await recheckOrganization()
+                await recheckWorkspace()
             } catch { await handle(error, id: id) }
         }
     }
 
-    /// The event stream refused the open organization for two-factor: the workspace closes at
-    /// once and its device data goes, then the organization is read again.
+    /// The event stream refused the open workspace for two-factor: the workspace closes at
+    /// once and its device data goes, then the workspace is read again.
     func twoFactorRevoked() async {
-        guard session != nil, organization != nil else { return }
+        guard session != nil, workspace != nil else { return }
         twoFactorRefused = true
-        closeRefusedOrganization()
-        await recheckOrganization(reopen: true)
+        closeRefusedWorkspace()
+        await recheckWorkspace(reopen: true)
     }
 
-    private func closeRefusedOrganization() {
+    private func closeRefusedWorkspace() {
         operation?.cancel()
         projects = []
         notificationLevels = [:]
         busy = false
-        if let session, let organization { DeviceData.leave(IssueAPI(session: session, org: organization.id).scope) }
+        if let session, let workspace { DeviceData.leave(IssueAPI(session: session, workspace: workspace.id).scope) }
     }
 
-    /// Reads the open organization again for its two-factor state. Once the account complies
-    /// the organization opens anew, with a new workspace and event subscription; a refusal
-    /// shows the enrollment notice (ADR 0057). `reopen` opens a compliant organization again
+    /// Reads the open workspace again for its two-factor state. Once the account complies
+    /// the workspace opens anew, with a new workspace and event subscription; a refusal
+    /// shows the enrollment notice (ADR 0057). `reopen` opens a compliant workspace again
     /// (its event stream ended); otherwise a 403 without the policy is reported.
-    func recheckOrganization(reopen: Bool = false) async {
-        guard let session, let current = organization else { return }
+    func recheckWorkspace(reopen: Bool = false) async {
+        guard let session, let current = workspace else { return }
         let id = loadID
         do {
-            let items = try await session.organizations()
+            let items = try await session.workspaces()
             guard loadID == id, session === self.session else { return }
-            organizations = items
+            workspaces = items
             guard let fresh = items.first(where: { $0.id == current.id }) else {
-                organization = nil
+                workspace = nil
                 projects = []
                 busy = false
                 error = "This workspace is no longer available to this account."
                 return
             }
             let wasRequired = twoFactorRequired
-            organization = fresh
+            workspace = fresh
             twoFactorRefused = false
             if twoFactorRequired {
-                closeRefusedOrganization()
+                closeRefusedWorkspace()
             } else if wasRequired || reopen {
-                selectOrganization(fresh)
+                selectWorkspace(fresh)
             } else {
                 busy = false
                 error = Self.message(AccountError.response(403))
@@ -266,9 +266,9 @@ final class AccountScreenModel {
     }
 
     private func loadNotificationLevels(id: UUID) async {
-        guard let session, let organization else { return }
+        guard let session, let workspace else { return }
         do {
-            let levels = try await IssueAPI(session: session, org: organization.id).notificationLevels()
+            let levels = try await IssueAPI(session: session, workspace: workspace.id).notificationLevels()
             guard loadID == id else { return }
             notificationLevels = levels
             levelsError = nil
@@ -279,14 +279,14 @@ final class AccountScreenModel {
     }
 
     func setNotificationLevel(_ project: String, _ level: NotificationLevel) async {
-        guard let session, let organization, !savingLevels.contains(project) else { return }
+        guard let session, let workspace, !savingLevels.contains(project) else { return }
         let id = loadID
         let previous = notificationLevels[project]
         notificationLevels[project] = level
         savingLevels.insert(project)
         defer { if loadID == id { savingLevels.remove(project) } }
         do {
-            try await IssueAPI(session: session, org: organization.id).setNotificationLevel(project, level)
+            try await IssueAPI(session: session, workspace: workspace.id).setNotificationLevel(project, level)
             guard loadID == id else { return }
             levelsError = nil
         } catch {
@@ -308,7 +308,7 @@ final class AccountScreenModel {
     }
 
     func reload() {
-        if let organization, session != nil { selectOrganization(organization) }
+        if let workspace, session != nil { selectWorkspace(workspace) }
         else if let active { select(active) }
         else { Task { await restore() } }
     }
@@ -379,12 +379,12 @@ final class AccountScreenModel {
     }
 
     /// Registers the device token for the active account (the server keeps one owner per token).
-    /// A failure is shown and retried on the next organization load or return to the foreground.
+    /// A failure is shown and retried on the next workspace load or return to the foreground.
     func registerPush() async {
-        guard pushEnabled == true, let token = PushCenter.shared.deviceToken, let session, let organization else { return }
+        guard pushEnabled == true, let token = PushCenter.shared.deviceToken, let session, let workspace else { return }
         let id = loadID
         do {
-            try await IssueAPI(session: session, org: organization.id).registerPushDevice(token)
+            try await IssueAPI(session: session, workspace: workspace.id).registerPushDevice(token)
             guard loadID == id else { return }
             pushMessage = "Push notifications are on for this account."
             registrationFailed = false
@@ -399,9 +399,9 @@ final class AccountScreenModel {
     /// Back in the foreground: retry what failed.
     func foreground() async {
         // Back from enrolling a second factor elsewhere, or the accent changed on the web.
-        if twoFactorRequired { await recheckOrganization() }
+        if twoFactorRequired { await recheckWorkspace() }
         if let session { await loadAccent(session, id: loadID) }
-        if pushEnabled == nil, let session, organization != nil { await checkPush(session, id: loadID) }
+        if pushEnabled == nil, let session, workspace != nil { await checkPush(session, id: loadID) }
         if registrationFailed { await registerPush() }
     }
 
@@ -412,8 +412,8 @@ final class AccountScreenModel {
         do { session = try await accounts.session(for: key) } catch AccountError.signInRequired { return }
         defer { session.close() }
         do {
-            guard let org = try await session.organizations().first else { return }
-            try await IssueAPI(session: session, org: org.id).removePushDevice(token)
+            guard let workspace = try await session.workspaces().first else { return }
+            try await IssueAPI(session: session, workspace: workspace.id).removePushDevice(token)
         } catch AccountError.signInRequired {
             return
         } catch let problem as APIProblem where problem.status == 404 {
@@ -433,8 +433,8 @@ final class AccountScreenModel {
             do {
                 let session = try await accounts.session(for: account.id)
                 defer { session.close() }
-                let notification = try await IssueAPI(session: session, org: payload.org).markNotification(payload.notification, read: true)
-                show(notification.issueKey, account: account, org: payload.org)
+                let notification = try await IssueAPI(session: session, workspace: payload.workspace).markNotification(payload.notification, read: true)
+                show(notification.issueKey, account: account, workspace: payload.workspace)
                 return
             } catch { failure = error }
         }
@@ -448,17 +448,17 @@ final class AccountScreenModel {
         }
     }
 
-    func show(_ key: String?, account: ServerAccount, org: String) {
-        if active?.id == account.id, session != nil, !organizations.isEmpty {
-            guard let item = organizations.first(where: { $0.id == org }) else {
-                notice = Notice(message: "The notification’s organization is no longer available to this account.")
+    func show(_ key: String?, account: ServerAccount, workspace: String) {
+        if active?.id == account.id, session != nil, !workspaces.isEmpty {
+            guard let item = workspaces.first(where: { $0.id == workspace }) else {
+                notice = Notice(message: "The notification’s workspace is no longer available to this account.")
                 return
             }
-            if organization?.id != item.id { selectOrganization(item) }
+            if self.workspace?.id != item.id { selectWorkspace(item) }
         } else {
-            select(account, organization: org)
+            select(account, workspace: workspace)
         }
-        openRequest = OpenIssueRequest(account: account.id, org: org, key: key)
+        openRequest = OpenIssueRequest(account: account.id, workspace: workspace, key: key)
     }
 
     func openedIssue() { openRequest = nil }
@@ -475,8 +475,8 @@ final class AccountScreenModel {
         openRequest = nil
         loadID = UUID()
         active = nil
-        organizations = []
-        organization = nil
+        workspaces = []
+        workspace = nil
         twoFactorRefused = false
         projects = []
         notificationLevels = [:]
@@ -563,18 +563,18 @@ struct AccountScreen: View {
                 }
                 if let account = model.active {
                     Section(titled: "Workspace · \(account.id.server.host() ?? "")") {
-                        if !model.organizations.isEmpty {
-                            Picker("Organization", selection: Binding(
-                                get: { model.organization?.id ?? "" },
+                        if !model.workspaces.isEmpty {
+                            Picker("Workspace", selection: Binding(
+                                get: { model.workspace?.id ?? "" },
                                 set: { id in
-                                    if let item = model.organizations.first(where: { $0.id == id }) { model.selectOrganization(item) }
+                                    if let item = model.workspaces.first(where: { $0.id == id }) { model.selectWorkspace(item) }
                                 }
                             )) {
-                                ForEach(model.organizations, id: \.id) { Text($0.name).tag($0.id) }
+                                ForEach(model.workspaces, id: \.id) { Text($0.name).tag($0.id) }
                             }
                         }
                         if model.busy { ProgressView("Loading workspace…") }
-                        else if model.twoFactorRequired, let org = model.organization { TwoFactorNotice(model: model, organization: org, server: account.id.server) }
+                        else if model.twoFactorRequired, let workspace = model.workspace { TwoFactorNotice(model: model, workspace: workspace, server: account.id.server) }
                         else if model.projects.isEmpty && model.error == nil { Text("No projects are available.").foregroundStyle(.readableSecondary) }
                         ForEach(model.projects, id: \.id) { project in
                             VStack(alignment: .leading) {
@@ -647,17 +647,17 @@ struct AccountScreen: View {
     }
 }
 
-/// The organization requires two-factor authentication and this account has neither an
+/// The workspace requires two-factor authentication and this account has neither an
 /// authenticator app nor a passkey, or signed in without one (ADR 0057, ADR 0066). Enrollment happens on the web; Schoty checks
 /// again when asked and when it returns to the foreground.
 struct TwoFactorNotice: View {
     let model: AccountScreenModel
-    let organization: ProductOrg
+    let workspace: ProductWorkspace
     let server: URL
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Label("\(organization.name) requires two-factor authentication. Add an authenticator app or a passkey to your account on the web, then check again. If you already have one, sign out and sign in again with it.",
+        Label("\(workspace.name) requires two-factor authentication. Add an authenticator app or a passkey to your account on the web, then check again. If you already have one, sign out and sign in again with it.",
               systemImage: "lock.shield")
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("twoFactorRequired")
@@ -665,24 +665,26 @@ struct TwoFactorNotice: View {
         Button("Open account security on the web", systemImage: "safari") { openURL(security) }
             .accessibilityIdentifier("openAccountSecurity")
             .accessibilityValue(security.absoluteString)
-        Button("Check again", systemImage: "arrow.clockwise") { Task { await model.recheckOrganization() } }
+        Button("Check again", systemImage: "arrow.clockwise") { Task { await model.recheckWorkspace() } }
             .accessibilityIdentifier("checkTwoFactor")
     }
 
-    /// The web app's account page (`/account`) beside the saved API address (`…/api/v1`).
+    /// The web app's account page (`/account`) beside the saved API address (`…/api/v2`).
     static func accountPage(_ server: URL) -> URL {
         var components = URLComponents(url: server, resolvingAgainstBaseURL: false)
         let path = components?.path ?? ""
-        components?.path = (path.hasSuffix("/api/v1") ? String(path.dropLast("/api/v1".count)) : path) + "/account"
+        components?.path = (path.hasSuffix("/api/v2") ? String(path.dropLast("/api/v2".count)) : path) + "/account"
         return components?.url ?? server
     }
 }
 
-/// The account and organization App Intents act for: the last organization this app opened
+/// The account and workspace App Intents act for: the last workspace this app opened
 /// (ADR 0063). Identifiers only; the credentials stay in the Keychain.
 struct IntentScope: Codable, Equatable {
     let account: AccountKey
-    let org: String
+    let workspace: String
+    /// Stored as "org" by Schoty 1, so the saved scope still decodes after the update (ADR 0083).
+    enum CodingKeys: String, CodingKey { case account, workspace = "org" }
 }
 
 extension AccountScreenModel {
@@ -693,10 +695,10 @@ extension AccountScreenModel {
         set { UserDefaults.standard.set(try? newValue.map(JSONEncoder().encode), forKey: intentScopeKey) }
     }
 
-    /// The saved account and organization intents act for, with a session of that account
+    /// The saved account and workspace intents act for, with a session of that account
     /// (the caller closes it). Throws the system's sign-in error when no account is signed in, and
-    /// `organizationNotAvailable` when the account can no longer open the organization.
-    func intentSession() async throws -> (account: ServerAccount, org: String, session: APISession) {
+    /// `workspaceNotAvailable` when the account can no longer open the workspace.
+    func intentSession() async throws -> (account: ServerAccount, workspace: String, session: APISession) {
         do {
             guard let scope = Self.intentScope,
                   let account = try await accounts.profiles().first(where: { $0.id == scope.account }) else {
@@ -704,11 +706,11 @@ extension AccountScreenModel {
             }
             let session = try await accounts.session(for: account.id)
             do {
-                guard try await session.organizations().contains(where: { $0.id == scope.org }) else {
-                    throw IntentFailure.organizationNotAvailable
+                guard try await session.workspaces().contains(where: { $0.id == scope.workspace }) else {
+                    throw IntentFailure.workspaceNotAvailable
                 }
             } catch { session.close(); throw error }
-            return (account, scope.org, session)
+            return (account, scope.workspace, session)
         } catch AccountError.signInRequired {
             throw AppIntentError.UserActionRequired.signin
         } catch AccountError.storage {

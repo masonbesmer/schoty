@@ -3,26 +3,26 @@ import UIKit
 import UserNotifications
 
 /// The `schoty` dictionary of a notification push (ADR 0051): which installation,
-/// organization and notification it is about. Nothing else is trusted from a payload.
+/// workspace and notification it is about. Nothing else is trusted from a payload.
 struct PushPayload: Equatable, Sendable {
     let instance: String
-    let org: String
+    let workspace: String
     let notification: String
 
     init?(_ userInfo: [AnyHashable: Any]) {
         guard let schoty = userInfo["schoty"] as? [String: Any],
               let instance = (schoty["instance"] as? String).flatMap(UUID.init(uuidString:)),
-              let org = (schoty["org"] as? String).flatMap(UUID.init(uuidString:)),
+              let workspace = (schoty["workspace"] as? String ?? schoty["org"] as? String).flatMap(UUID.init(uuidString:)),
               let notification = (schoty["notification"] as? String).flatMap(UUID.init(uuidString:)) else { return nil }
         // Same form as `AccountKey.instanceID` and the API's IDs.
         self.instance = instance.uuidString.lowercased()
-        self.org = org.uuidString.lowercased()
+        self.workspace = workspace.uuidString.lowercased()
         self.notification = notification.uuidString.lowercased()
     }
 
-    init(instance: String, org: String, notification: String) {
+    init(instance: String, workspace: String, notification: String) {
         self.instance = instance
-        self.org = org
+        self.workspace = workspace
         self.notification = notification
     }
 }

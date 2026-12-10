@@ -3,17 +3,17 @@ import Observation
 import OpenAPIRuntime
 import SwiftUI
 
-/// In-memory state for one organization in one account session. A switch replaces
-/// the whole store (the view is keyed by session and organization), so nothing from
+/// In-memory state for one workspace in one account session. A switch replaces
+/// the whole store (the view is keyed by session and workspace), so nothing from
 /// the previous scope survives.
 @MainActor @Observable
-final class WorkspaceStore {
+final class ShellStore {
     let api: IssueAPI
     let stream: EventStream
     private(set) var projects: [ProductProject]
     /// Bumped after every mutation and remote change; screens reload when it changes.
     private(set) var revision = 0
-    /// The organization was removed from this account (ADR 0023 `permission_revoked`).
+    /// The workspace was removed from this account (ADR 0023 `permission_revoked`).
     private(set) var revoked = false
     /// The server accepts push and Live Activity tokens.
     let pushEnabled: Bool
@@ -39,11 +39,11 @@ final class WorkspaceStore {
         self.pushEnabled = pushEnabled
         self.onSessionEnded = onSessionEnded
         let session = api.session
-        stream = EventStream(org: api.org) { try await WebSocketConnection.open(session) }
+        stream = EventStream(workspace: api.workspace) { try await WebSocketConnection.open(session) }
         stream.onRefetch = { [weak self] in self?.remoteChange() }
         stream.onAccessChanged = { [weak self] in self?.accessChanged() }
         stream.onRevoked = { [weak self] in self?.revoke() }
-        // The account screen reads the organization again and shows the enrollment notice.
+        // The account screen reads the workspace again and shows the enrollment notice.
         stream.onTwoFactorRequired = onTwoFactorRequired
         stream.onSignInRequired = onSessionEnded
     }
@@ -66,14 +66,14 @@ final class WorkspaceStore {
     private func accessChanged() {
         types = [:]
         Task {
-            do { projects = try await api.session.projects(org: api.org) }
+            do { projects = try await api.session.projects(workspace: api.workspace) }
             catch AccountError.signInRequired { onSessionEnded() }
             catch {}
             changed()
         }
     }
 
-    /// Clears everything from the organization. If the session itself ended, the
+    /// Clears everything from the workspace. If the session itself ended, the
     /// account screen takes over with its sign-in prompt.
     private func revoke() {
         revoked = true
@@ -82,7 +82,7 @@ final class WorkspaceStore {
         editSessions = [:]
         changed()
         Task {
-            do { _ = try await api.session.organizations() }
+            do { _ = try await api.session.workspaces() }
             catch AccountError.signInRequired { onSessionEnded() }
             catch {}
         }
@@ -157,7 +157,7 @@ final class IssueEditSession {
     init(reference: String) { self.reference = reference }
 }
 
-enum WorkspaceSection: Hashable {
+enum ShellSection: Hashable {
     case project(String)
     case board(SavedView)
     case search
@@ -182,7 +182,7 @@ enum WorkspaceSection: Hashable {
         case "reschedule_plan_stale": return "Issues changed since the preview. Preview again."
         case "reschedule_plan_invalid": return "This preview expired or was already used. Preview again."
         case "reschedule_too_large": return "Too many dependent issues to reschedule at once."
-        case "two_factor_required": return "This organization requires two-factor authentication."
+        case "two_factor_required": return "This workspace requires two-factor authentication."
         case "transition_validation_failed" where !problem.failedRules.isEmpty, "transition_unavailable" where !problem.failedRules.isEmpty:
             return blockedTransitionMessage(problem.failedRules)
         default: return problem.detail ?? "The server could not complete the request (\(problem.status))."
@@ -222,13 +222,13 @@ func blockedTransitionMessage(_ rules: [String]) -> String {
     return "This status change needs \(unique.formatted(.list(type: .and)))."
 }
 
-struct WorkspaceView: View {
-    @State var store: WorkspaceStore
-    let organization: ProductOrg
+struct ShellView: View {
+    @State var store: ShellStore
+    let workspace: ProductWorkspace
     var openRequest: AccountScreenModel.OpenIssueRequest?
     var onOpened: () -> Void = {}
     let onAccounts: () -> Void
-    @State private var section: WorkspaceSection?
+    @State private var section: ShellSection?
     @State private var issue: String?
     @State private var views: [SavedView] = []
     /// Names of saved views a newer server sent in a form this app cannot read.
@@ -252,20 +252,20 @@ struct WorkspaceView: View {
                 ContentUnavailableView {
                     Label("Access removed", systemImage: "lock")
                 } description: {
-                    Text("You no longer have access to \(organization.name). Its content was cleared from this device.")
+                    Text("You no longer have access to \(workspace.name). Its content was cleared from this device.")
                 } actions: {
                     Button("Accounts", action: onAccounts)
                 }
                 .accessibilityIdentifier("workspaceRevoked")
             } else {
-                workspace
+                shell
             }
         }
         // The stream lives as long as this workspace; switching sessions or
-        // organizations replaces the view and cancels it.
+        // workspaces replaces the view and cancels it.
         .task { await store.stream.run() }
         // A tapped notification's issue, already fetched by its own account, only in that
-        // account's workspace for that organization.
+        // account's workspace for that workspace.
         .task(id: openRequest?.id) {
             guard let openRequest, openRequest.matches(store.api) else { return }
             if let key = openRequest.key { issue = key } else { section = .myWork; compactColumn = .content }
@@ -279,7 +279,7 @@ struct WorkspaceView: View {
     /// with a horizontal hinge, the board or list sits above the hinge and the issue below
     /// it (docs/07-ios.md, ADR 0003). Unsaved edits live in the store's edit session, so
     /// switching between the two keeps them.
-    private var workspace: some View {
+    private var shell: some View {
         let layout = PaneLayout.resolve(
             posture: posture.posture,
             hasDivisionRegion: !posture.divisionRegions.isEmpty,
@@ -370,15 +370,15 @@ struct WorkspaceView: View {
     private var sidebar: some View {
         List(selection: $section) {
             Section {
-                NavigationLink(value: WorkspaceSection.myWork) { Label("My work", systemImage: "person.crop.circle.badge.checkmark") }
+                NavigationLink(value: ShellSection.myWork) { Label("My work", systemImage: "person.crop.circle.badge.checkmark") }
                     .accessibilityIdentifier("myWorkSection")
-                NavigationLink(value: WorkspaceSection.inbox) { Label("Inbox", systemImage: "tray") }
+                NavigationLink(value: ShellSection.inbox) { Label("Inbox", systemImage: "tray") }
                     .badge(Int(unread))
                     .accessibilityIdentifier("inboxSection")
-                NavigationLink(value: WorkspaceSection.approvals) { Label("Approvals", systemImage: "checkmark.seal") }
+                NavigationLink(value: ShellSection.approvals) { Label("Approvals", systemImage: "checkmark.seal") }
                     .badge(pendingApprovals)
                     .accessibilityIdentifier("approvalsSection")
-                NavigationLink(value: WorkspaceSection.schedule) { Label("Schedule", systemImage: "calendar") }
+                NavigationLink(value: ShellSection.schedule) { Label("Schedule", systemImage: "calendar") }
                     .accessibilityIdentifier("scheduleSection")
             }
             if !dashboards.isEmpty || dashboardsError != nil {
@@ -388,14 +388,14 @@ struct WorkspaceView: View {
                         Button("Retry") { store.changed() }.accessibilityIdentifier("retryDashboards")
                     }
                     ForEach(dashboards, id: \.id) { dashboard in
-                        NavigationLink(value: WorkspaceSection.dashboard(dashboard)) { Label(dashboard.name, systemImage: "square.grid.2x2") }
+                        NavigationLink(value: ShellSection.dashboard(dashboard)) { Label(dashboard.name, systemImage: "square.grid.2x2") }
                             .accessibilityIdentifier("dashboard-\(dashboard.name)")
                     }
                 }
             }
             Section(titled: "Projects") {
                 ForEach(store.projects, id: \.id) { project in
-                    NavigationLink(value: WorkspaceSection.project(project.id)) {
+                    NavigationLink(value: ShellSection.project(project.id)) {
                         // The key as text beside the name: in the fixed-width icon slot it was truncated.
                         Label {
                             HStack {
@@ -415,7 +415,7 @@ struct WorkspaceView: View {
                     Text("No boards yet. Create boards on the web.").foregroundStyle(.readableSecondary)
                 }
                 ForEach(views, id: \.id) { view in
-                    NavigationLink(value: WorkspaceSection.board(view)) { Label(view.name, systemImage: "rectangle.split.3x1") }
+                    NavigationLink(value: ShellSection.board(view)) { Label(view.name, systemImage: "rectangle.split.3x1") }
                         .accessibilityIdentifier("board-\(view.name)")
                 }
                 ForEach(newerViews, id: \.self) { name in
@@ -427,12 +427,12 @@ struct WorkspaceView: View {
                     .accessibilityIdentifier("newerBoard-\(name)")
                 }
             }
-            NavigationLink(value: WorkspaceSection.search) { Label("Search", systemImage: "magnifyingglass") }
+            NavigationLink(value: ShellSection.search) { Label("Search", systemImage: "magnifyingglass") }
                 .accessibilityIdentifier("searchSection")
             Section { StreamStatusLabel(status: store.stream.status) }
         }
         .labelStyle(WrappingLabelStyle())
-        .navigationTitle(organization.name)
+        .navigationTitle(workspace.name)
         .toolbar {
             Button("Accounts", systemImage: "person.crop.circle", action: onAccounts).accessibilityIdentifier("accounts")
         }
@@ -444,7 +444,7 @@ struct WorkspaceView: View {
             if let pending = try? await store.api.pendingApprovals() { pendingApprovals = pending.count }
             do { dashboards = try await store.api.dashboards(); dashboardsError = nil }
             catch { if !Task.isCancelled { dashboardsError = describe(error) } }
-            // The widgets' snapshot; dropped if the account or organization changed meanwhile.
+            // The widgets' snapshot; dropped if the account or workspace changed meanwhile.
             // On failure the previous snapshot stays and turns stale.
             do {
                 DeviceData.write(try await store.api.dashboard(), scope: store.api.scope, session: ObjectIdentifier(store.api.session))

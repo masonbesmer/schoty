@@ -35,17 +35,17 @@ import Testing
         #expect(Set(item.keys).isSubset(of: ["key", "title", "dueDate"]))
     }
 
-    @Test func pushPayloadNeedsInstanceOrganizationAndNotification() {
-        let instance = UUID(), org = UUID(), notification = UUID()
+    @Test func pushPayloadNeedsInstanceWorkspaceAndNotification() {
+        let instance = UUID(), workspace = UUID(), notification = UUID()
         let payload = PushPayload(["aps": ["badge": 1], "schoty": [
-            "instance": instance.uuidString, "org": org.uuidString.lowercased(), "notification": notification.uuidString,
+            "instance": instance.uuidString, "workspace": workspace.uuidString.lowercased(), "notification": notification.uuidString,
         ]])
         #expect(payload?.instance == instance.uuidString.lowercased())
-        #expect(payload?.org == org.uuidString.lowercased())
+        #expect(payload?.workspace == workspace.uuidString.lowercased())
         #expect(payload?.notification == notification.uuidString.lowercased())
         #expect(PushPayload(["aps": ["badge": 1]]) == nil)
-        #expect(PushPayload(["schoty": ["instance": "not-a-uuid", "org": org.uuidString, "notification": notification.uuidString]]) == nil)
-        #expect(PushPayload(["schoty": ["instance": instance.uuidString, "org": org.uuidString]]) == nil)
+        #expect(PushPayload(["schoty": ["instance": "not-a-uuid", "workspace": workspace.uuidString, "notification": notification.uuidString]]) == nil)
+        #expect(PushPayload(["schoty": ["instance": instance.uuidString, "workspace": workspace.uuidString]]) == nil)
     }
 
     /// The server's Live Activity content state (shared contract fixture) decodes as ActivityKit decodes it.

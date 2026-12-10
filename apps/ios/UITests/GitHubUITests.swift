@@ -24,27 +24,27 @@ final class GitHubUITests: XCTestCase {
         let token = try String(contentsOfFile: try XCTUnwrap(env["SCHOTY_GITHUB_TOKEN_FILE"]), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let repoName = try XCTUnwrap(env["SCHOTY_GITHUB_REPO"])
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
 
         // START-1 exists once any issue was created in the starter project.
-        var (issue, status) = try await server.send("GET", "orgs/\(org)/issues/by-key/START-1")
+        var (issue, status) = try await server.send("GET", "workspaces/\(workspace)/issues/by-key/START-1")
         if status == 404 {
-            (issue, status) = try await server.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": "GitHub target"],
+            (issue, status) = try await server.send("POST", "workspaces/\(workspace)/issues", ["projectId": project, "title": "GitHub target"],
                                                     headers: ["Idempotency-Key": UUID().uuidString])
         }
         XCTAssertEqual(issue["key"] as? String, "START-1")
         let id = try XCTUnwrap(issue["id"] as? String)
 
-        let (created, made) = try await server.send("POST", "orgs/\(org)/git/connections", ["name": "GitHub", "kind": "pat", "token": token])
+        let (created, made) = try await server.send("POST", "workspaces/\(workspace)/git/connections", ["name": "GitHub", "kind": "pat", "token": token])
         XCTAssertEqual(made, 201, "\(created["code"] ?? "")")
         let connection = try XCTUnwrap((created["connection"] as? [String: Any])?["id"] as? String)
-        let (repo, added) = try await server.send("POST", "orgs/\(org)/git/repositories", ["connectionId": connection, "fullName": repoName])
+        let (repo, added) = try await server.send("POST", "workspaces/\(workspace)/git/repositories", ["connectionId": connection, "fullName": repoName])
         XCTAssertEqual(added, 201)
         let repoID = try XCTUnwrap(repo["id"] as? String)
-        let mapped = try await server.send("PUT", "orgs/\(org)/projects/\(project)/repositories/\(repoID)").1
+        let mapped = try await server.send("PUT", "workspaces/\(workspace)/projects/\(project)/repositories/\(repoID)").1
         XCTAssertEqual(mapped, 204)
-        let (link, linked) = try await server.send("POST", "orgs/\(org)/issues/\(id)/git-links", ["repositoryId": repoID, "pullRequest": 1])
+        let (link, linked) = try await server.send("POST", "workspaces/\(workspace)/issues/\(id)/git-links", ["repositoryId": repoID, "pullRequest": 1])
         XCTAssertEqual(linked, 201, "\(link)")
 
         let (code, verifier) = try await server.authorizationCode()
@@ -73,7 +73,7 @@ final class GitHubUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Refresh"].waitForExistence(timeout: 20), "refresh did not finish")
         XCTAssertTrue(pull.label.contains("CI passed"), pull.label)
         XCTAssertFalse(app.descendants(matching: .any)["gitError"].exists, "refresh reported an error")
-        let checked = try await server.send("GET", "orgs/\(org)/issues/\(id)/git-links").0["items"] as? [[String: Any]] ?? []
+        let checked = try await server.send("GET", "workspaces/\(workspace)/issues/\(id)/git-links").0["items"] as? [[String: Any]] ?? []
         XCTAssertEqual(checked.first?["ciStatus"] as? String, "success")
     }
 }

@@ -1,9 +1,9 @@
 import SchotyAPI
 import SwiftUI
 
-/// Organization search over everything the account can read, grouped by kind.
+/// Workspace search over everything the account can read, grouped by kind.
 struct SearchView: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     @Binding var selection: String?
     @State private var text = ""
     @State private var results: [SearchResult] = []

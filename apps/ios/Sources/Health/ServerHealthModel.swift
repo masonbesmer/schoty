@@ -8,7 +8,7 @@ enum ServerURLError: Error, Equatable {
     case invalid, insecureRemote
 }
 
-/// Normalizes a user-entered server address to `<origin>/api/v1`.
+/// Normalizes a user-entered server address to `<origin>/api/v2`.
 /// HTTPS is required except for loopback development servers.
 func normalizeServerURL(_ input: String) throws -> URL {
     var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -25,7 +25,8 @@ func normalizeServerURL(_ input: String) throws -> URL {
     if (scheme == "https" && c.port == 443) || (scheme == "http" && c.port == 80) { c.port = nil }
     var path = c.path
     while path.hasSuffix("/") { path.removeLast() }
-    if !path.hasSuffix("/api/v1") { path += "/api/v1" }
+    if path.hasSuffix("/api/v1") { path.removeLast("/api/v1".count) }
+    if !path.hasSuffix("/api/v2") { path += "/api/v2" }
     c.path = path
     guard let url = c.url else { throw ServerURLError.invalid }
     return url

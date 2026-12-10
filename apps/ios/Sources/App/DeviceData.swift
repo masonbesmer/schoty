@@ -4,7 +4,7 @@ import SchotyAPI
 import WidgetKit
 
 /// Data the app leaves outside itself: the widgets' App Group snapshot and agent run
-/// Live Activities, each tagged with the `DataScope` (installation, account, organization)
+/// Live Activities, each tagged with the `DataScope` (installation, account, workspace)
 /// it shows. Another scope's data is removed when a workspace opens, and an account's data
 /// when it signs out, is forgotten or its session ends; reopening the same scope keeps it.
 @MainActor enum DeviceData {
@@ -42,7 +42,7 @@ import WidgetKit
         Task { await endActivities { $0.instance == instance && $0.user == user } }
     }
 
-    /// Removes one scope's data: its organization refuses the account until it enrolls in two-factor.
+    /// Removes one scope's data: its workspace refuses the account until it enrolls in two-factor.
     static func leave(_ scope: DataScope) {
         if current?.scope == scope { current = nil }
         if lastScope == scope {
@@ -97,7 +97,7 @@ import WidgetKit
 }
 
 extension IssueAPI {
-    var scope: DataScope { .init(instance: session.account.instanceID, user: session.account.userID, org: org) }
+    var scope: DataScope { .init(instance: session.account.instanceID, user: session.account.userID, workspace: workspace) }
 }
 
 /// The Live Activity state for a run, as the server pushes it; stale after 15 minutes without an update.

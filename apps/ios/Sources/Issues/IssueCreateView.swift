@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Full issue creation. With `parent`, the new issue becomes its child.
 struct IssueCreateView: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let project: ProductProject
     let parent: Issue?
     let onCreated: (Issue) -> Void

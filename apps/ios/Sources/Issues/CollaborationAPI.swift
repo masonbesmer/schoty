@@ -20,7 +20,7 @@ extension IssueAPI {
         var cursor: String?
         repeat {
             switch try await session.run({
-                try await $0.listIssueComments(path: .init(org: org, issue: issue), query: .init(cursor: cursor, limit: 100, parentId: parent))
+                try await $0.listIssueComments(path: .init(workspace: workspace, issue: issue), query: .init(cursor: cursor, limit: 100, parentId: parent))
             }) {
             case .ok(let r): let page = try r.body.json; items += page.items; cursor = page.nextCursor
             case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -32,7 +32,7 @@ extension IssueAPI {
     /// Comments are checked against the issue version the writer last saw.
     func comment(on issue: Issue, version: Int64, parent: String?, body: RichTextDoc) async throws -> IssueComment {
         switch try await session.run({
-            try await $0.createIssueComment(path: .init(org: org, issue: issue.id),
+            try await $0.createIssueComment(path: .init(workspace: workspace, issue: issue.id),
                                             headers: .init(ifMatch: Self.tag(version), idempotencyKey: UUID().uuidString),
                                             body: .json(.init(parentId: parent, body: body)))
         }) {
@@ -43,7 +43,7 @@ extension IssueAPI {
 
     func edit(_ comment: IssueComment, on issue: String, body: RichTextDoc) async throws -> IssueComment {
         switch try await session.run({
-            try await $0.updateIssueComment(path: .init(org: org, issue: issue, comment: comment.id),
+            try await $0.updateIssueComment(path: .init(workspace: workspace, issue: issue, comment: comment.id),
                                             headers: .init(ifMatch: Self.tag(comment.version)), body: .json(.init(body: body)))
         }) {
         case .ok(let r): return try r.body.json
@@ -53,7 +53,7 @@ extension IssueAPI {
 
     func delete(_ comment: IssueComment, on issue: String) async throws {
         switch try await session.run({
-            try await $0.deleteIssueComment(path: .init(org: org, issue: issue, comment: comment.id), headers: .init(ifMatch: Self.tag(comment.version)))
+            try await $0.deleteIssueComment(path: .init(workspace: workspace, issue: issue, comment: comment.id), headers: .init(ifMatch: Self.tag(comment.version)))
         }) {
         case .noContent: return
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -65,7 +65,7 @@ extension IssueAPI {
         var cursor: String?
         repeat {
             switch try await session.run({
-                try await $0.listIssueAttachments(path: .init(org: org, issue: issue), query: .init(cursor: cursor, limit: 100))
+                try await $0.listIssueAttachments(path: .init(workspace: workspace, issue: issue), query: .init(cursor: cursor, limit: 100))
             }) {
             case .ok(let r): let page = try r.body.json; items += page.items; cursor = page.nextCursor
             case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -80,7 +80,7 @@ extension IssueAPI {
         let input = Components.Schemas.AttachmentInitiate(name: name, byteSize: Int64(data.count), sha256: digest)
         let reserved: IssueAttachment
         switch try await session.run({
-            try await $0.initiateIssueAttachment(path: .init(org: org, issue: issue.id),
+            try await $0.initiateIssueAttachment(path: .init(workspace: workspace, issue: issue.id),
                                                  headers: .init(ifMatch: Self.tag(version), idempotencyKey: UUID().uuidString), body: .json(input))
         }) {
         case .created(let r): reserved = try r.body.json
@@ -88,14 +88,14 @@ extension IssueAPI {
         }
         let staged: IssueAttachment
         switch try await session.run({
-            try await $0.uploadIssueAttachment(path: .init(org: org, issue: issue.id, attachment: reserved.id),
+            try await $0.uploadIssueAttachment(path: .init(workspace: workspace, issue: issue.id, attachment: reserved.id),
                                                headers: .init(ifMatch: Self.tag(reserved.version)), body: .binary(HTTPBody(data)))
         }) {
         case .ok(let r): staged = try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
         switch try await session.run({
-            try await $0.completeIssueAttachment(path: .init(org: org, issue: issue.id, attachment: staged.id),
+            try await $0.completeIssueAttachment(path: .init(workspace: workspace, issue: issue.id, attachment: staged.id),
                                                  headers: .init(ifMatch: Self.tag(staged.version), idempotencyKey: UUID().uuidString))
         }) {
         case .ok(let r): return try r.body.json
@@ -105,7 +105,7 @@ extension IssueAPI {
 
     func delete(_ attachment: IssueAttachment, on issue: String) async throws {
         switch try await session.run({
-            try await $0.deleteIssueAttachment(path: .init(org: org, issue: issue, attachment: attachment.id),
+            try await $0.deleteIssueAttachment(path: .init(workspace: workspace, issue: issue, attachment: attachment.id),
                                                headers: .init(ifMatch: Self.tag(attachment.version)))
         }) {
         case .noContent: return
@@ -119,7 +119,7 @@ extension IssueAPI {
     /// arrives as an octet-stream download.
     func download(_ attachment: String, on issue: String, inline: Bool) async throws -> (Data, String) {
         switch try await session.run({
-            try await $0.downloadIssueAttachment(path: .init(org: org, issue: issue, attachment: attachment), query: .init(inline: inline))
+            try await $0.downloadIssueAttachment(path: .init(workspace: workspace, issue: issue, attachment: attachment), query: .init(inline: inline))
         }) {
         case .ok(let r):
             switch r.body {
@@ -133,7 +133,7 @@ extension IssueAPI {
     }
 
     func search(_ text: String, kind: Components.Schemas.SearchResultKind) async throws -> [SearchResult] {
-        switch try await session.run({ try await $0.searchOrganization(path: .init(org: org), query: .init(q: text, kind: kind, limit: 20)) }) {
+        switch try await session.run({ try await $0.searchWorkspace(path: .init(workspace: workspace), query: .init(q: text, kind: kind, limit: 20)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }

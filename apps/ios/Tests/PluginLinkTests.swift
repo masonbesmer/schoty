@@ -5,7 +5,7 @@ import Testing
 
 /// V6-6: plugin links on issue detail use the URL the server built from IDs, https only.
 struct PluginLinkTests {
-    private let org = "0b6f3c1e-8f7a-4d2b-9c1e-2a3b4c5d6e7f"
+    private let workspace = "0b6f3c1e-8f7a-4d2b-9c1e-2a3b4c5d6e7f"
     private let project = "1c7a4d2f-9a8b-4e3c-8d2f-3b4c5d6e7f80"
     private let issue = "2d8b5e3a-0b9c-4f4d-9e3a-4c5d6e7f8091"
 
@@ -19,7 +19,7 @@ struct PluginLinkTests {
     }
 
     @Test func linkUsesTheURLAsReturned() throws {
-        let returned = "https://hello.example.com/orgs/\(org)/projects/\(project)/issues/\(issue)?from=schoty"
+        let returned = "https://hello.example.com/workspaces/\(workspace)/projects/\(project)/issues/\(issue)?from=schoty"
         let shown = PluginLinkItem.openable(try links([returned]))
         #expect(shown.count == 1)
         #expect(shown.first?.url.absoluteString == returned)

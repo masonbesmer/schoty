@@ -23,10 +23,10 @@ final class WorkspacePostureTourUITests: XCTestCase {
         } else {
             let server = try await Server(address)
             defer { server.close() }
-            let org = try await server.organization()
-            let project = try await server.project(org, key: "START")
+            let workspace = try await server.workspace()
+            let project = try await server.project(workspace, key: "START")
             title = "Fold \(UUID().uuidString.prefix(6))"
-            let (issue, status) = try await server.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": title],
+            let (issue, status) = try await server.send("POST", "workspaces/\(workspace)/issues", ["projectId": project, "title": title],
                                                         headers: ["Idempotency-Key": UUID().uuidString])
             XCTAssertEqual(status, 201)
             key = try XCTUnwrap(issue["key"] as? String)

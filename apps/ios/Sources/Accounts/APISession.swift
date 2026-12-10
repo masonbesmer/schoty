@@ -76,18 +76,18 @@ final class APISession: Sendable {
         return (response.status.code, try await Data(collecting: body, upTo: 8 * 1024 * 1024))
     }
 
-    func organizations() async throws -> [ProductOrg] {
+    func workspaces() async throws -> [ProductWorkspace] {
         try await pages { cursor in
-            switch try await run({ try await $0.listOrganizations(query: .init(cursor: cursor)) }) {
+            switch try await run({ try await $0.listWorkspaces(query: .init(cursor: cursor)) }) {
             case .ok(let response): let page = try response.body.json; return (page.items, page.nextCursor)
             case .default(let status, _): throw AccountError.response(status)
             }
         }
     }
 
-    func projects(org: String) async throws -> [ProductProject] {
+    func projects(workspace: String) async throws -> [ProductProject] {
         try await pages { cursor in
-            switch try await run({ try await $0.listProjects(path: .init(org: org), query: .init(cursor: cursor)) }) {
+            switch try await run({ try await $0.listProjects(path: .init(workspace: workspace), query: .init(cursor: cursor)) }) {
             case .ok(let response): let page = try response.body.json; return (page.items, page.nextCursor)
             case .default(let status, _): throw AccountError.response(status)
             }
