@@ -5,20 +5,31 @@ name: nightly
 # IPA, and the image is pushed to ghcr.io/masonbesmer/schoty as :nightly-<short sha> and,
 # when it is still the head of develop, the moving :nightly. The tags do not match v* or vX.Y.Z, so image.yml and
 # publish-image.yml do not run for them. Nightly images are not cosign-signed.
+# Run it by hand (Actions › nightly › Run workflow) for a commit that reached develop
+# without a pull request: it builds the given commit, or the head of develop.
 on:
   pull_request:
     branches: [develop]
     types: [closed]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit SHA on develop (empty for the head of develop)
+        required: false
+        default: ""
 permissions:
   contents: read
 
+env:
+  SHA: ${{ github.event.pull_request.merge_commit_sha || inputs.sha || github.sha }}
+
 concurrency:
-  group: nightly-pr${{ github.event.pull_request.number }}
+  group: nightly-${{ github.event.pull_request.number || inputs.sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
   image:
-    if: github.event.pull_request.merged == true
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -26,10 +37,15 @@ jobs:
       packages: write
     env:
       IMAGE: ghcr.io/masonbesmer/schoty
-      SHA: ${{ github.event.pull_request.merge_commit_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.pull_request.merge_commit_sha }}", fetch-depth: 0, persist-credentials: false }
+        with: { ref: "${{ env.SHA }}", fetch-depth: 0, persist-credentials: false }
+      # A manual run publishes only a full SHA that is on develop.
+      - name: Commit is on develop
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "not a full commit SHA: $SHA"; exit 1; }
+          git fetch --quiet origin develop
+          git merge-base --is-ancestor "$SHA" FETCH_HEAD || { echo "$SHA is not on develop"; exit 1; }
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -57,12 +73,12 @@ jobs:
             "${args[@]}" --push .
 
   ipa:
-    if: github.event.pull_request.merged == true
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: "${{ github.event.pull_request.merge_commit_sha }}", persist-credentials: false }
+        with: { ref: "${{ env.SHA }}", persist-credentials: false }
       - run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           xcodebuild -version
@@ -77,8 +93,6 @@ jobs:
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Schoty.xcarchive" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" archive
       - name: Package IPA
-        env:
-          SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/ipa/Payload" out
           cp -R "$RUNNER_TEMP/Schoty.xcarchive/Products/Applications/Schoty.app" "$RUNNER_TEMP/ipa/Payload/"
@@ -99,11 +113,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      SHA: ${{ github.event.pull_request.merge_commit_sha }}
     steps:
       - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
         with: { name: ipa, path: out }
-      # One tag and release per PR. A re-run replaces the assets instead of failing.
+      # One tag and release per commit. A re-run replaces the assets instead of failing.
       - name: Release
         run: |
           tag="nightly-${SHA::7}"
