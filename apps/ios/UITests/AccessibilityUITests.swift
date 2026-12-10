@@ -255,7 +255,7 @@ final class AccessibilityUITests: XCTestCase {
         let origin = "https://links.example.test"
         let manifest: [String: Any] = [
             "manifestVersion": 1, "id": "dev.schoty.iostest", "name": "Links test", "publisher": "Schoty tests", "version": "1.0.0",
-            "description": "Adds a link to issue detail.", "apiVersion": 1, "endpoint": "\(origin)/webhook",
+            "description": "Adds a link to issue detail.", "apiVersion": 2, "endpoint": "\(origin)/webhook",
             "scopes": ["issues:read"], "events": ["plugin.ping"], "configSchema": ["type": "object", "properties": [:]],
             "links": [["label": "Open in Links test", "url": "\(origin)/workspaces/{workspace}/projects/{project}/issues/{issue}"]],
         ]
