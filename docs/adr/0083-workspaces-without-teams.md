@@ -94,18 +94,18 @@ The upgrade shows a temporary banner to the people who need to act on it.
 The project navigation becomes **Board · Backlog · Epics · Issues · Milestones**, and Board opens first.
 
 - **Board.**
-  - Every project has a default kanban board: a project-scoped saved view with one column per status in the `todo`, `active` and `done` categories of the project's default workflow.
-  - The server creates it in the same transaction as the project. The 2.0 migration adds one to every project that has no project-scoped board.
-  - People can rename it, change its columns or add more boards. The default board cannot be deleted while it is the project's only board.
+  - Every project has a default kanban board: a project-scoped saved view with one column per status in the `todo`, `active` and `done` categories of the project's default workflow. The default workflow is the one bound to the project's Task type (else its first active type). Every active type's statuses in those categories map to the column of the same status, else to the first column of the same category; binding a type to another workflow maps that type again.
+  - The server creates it in the same transaction as the project. The 2.0 migration adds one to every project that has no project-scoped board; where a project already has project-scoped boards, the oldest becomes its default board.
+  - People can rename it, change its columns or add more boards. The default board cannot be deleted while it is the project's only board, and it stays a project-scoped board. Deleting it while other boards exist makes the oldest other project-scoped board the default.
 - **Backlog.**
   - A ranked list of the project's live issues whose status is in the `backlog` category. It is built from the existing filter (`statusCategory in [backlog]`) and the existing rank.
-  - People drag issues to reorder them. "Move to board" applies the transition into the default board's first `todo` column, using the same rules as a drag between columns (docs/05-workflows-views.md).
+  - People drag issues to reorder them. "Move to board" applies the transition into the default board's first column that maps a `todo` status of the issue's type, using the same rules as a drag between columns (docs/05-workflows-views.md). The issue lands after the column's ranked cards. The backlog's order is stored with the default board, so it starts over if that board is deleted.
   - Because the default board has no `backlog` columns, an issue is either in the backlog or on the board, never both.
 - **Epics.**
   - A list of the project's issues of type Epic, each with its count of done and total direct children.
   - Opening an epic shows its children grouped by status category.
   - The board and the backlog get an Epic filter, meaning the issue's ancestor of type Epic.
-  - For the counts, the issue list response gains an optional field, `childCounts { total, done }`, filled only when the request asks for it.
+  - For the counts, the issue list response gains an optional field, `childCounts { total, done }`, filled only when the request asks for it. `total` counts live direct children; `done` counts those in the `done` category, so a canceled child counts toward `total` only.
 - docs/00-product.md moves "backlog" from out of scope into scope. Sprints, story points and velocity are not part of this decision.
 
 ## Consequences

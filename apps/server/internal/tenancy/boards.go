@@ -44,10 +44,12 @@ type BoardMove struct {
 }
 
 // boardScope restricts an issue query to one column, or to the unmapped group
-// when column is nil. Its fields are part of the cursor identity.
+// when column is nil. With Backlog, the query is a project's backlog instead, in the
+// backlog rank of that default board. Its fields are part of the cursor identity.
 type boardScope struct {
 	Column  *uuid.UUID
 	Version int64
+	Backlog *uuid.UUID
 }
 
 func newBoardScope(column *uuid.UUID, version int64) *boardScope {
@@ -63,9 +65,15 @@ func (b *issueQueryBuilder) columnCondition(view uuid.UUID, column *uuid.UUID) s
 	return "EXISTS (" + mapped + " AND c.column_id=" + b.arg(*column, "uuid") + ")"
 }
 
-func (b *issueQueryBuilder) rankOrder(view, column uuid.UUID) issueOrdering {
+// rankOrder orders by the rank in a board column, or in the backlog when column is nil.
+func (b *issueQueryBuilder) rankOrder(view uuid.UUID, column *uuid.UUID) issueOrdering {
 	return issueOrdering{expression: "(SELECT r.rank FROM board_ranks r WHERE r.view_id=" + b.arg(view, "uuid") +
-		" AND r.issue_id=i.id AND r.column_id=" + b.arg(column, "uuid") + `) COLLATE "C"`, cast: "text", direction: "ASC"}
+		" AND r.issue_id=i.id AND r.column_id IS NOT DISTINCT FROM " + b.arg(column, "uuid") + `) COLLATE "C"`, cast: "text", direction: "ASC"}
+}
+
+// backlogCondition matches a project's backlog: issues whose status is in the backlog category.
+func (b *issueQueryBuilder) backlogCondition(project uuid.UUID) string {
+	return "i.project_id=" + b.arg(project, "uuid") + " AND schoty_status_category(i.workspace_id,i.project_id,i.type_key,i.status)='backlog'"
 }
 
 func viewQuery(row sqlcdb.SavedView) (api.IssueQuery, error) {
@@ -99,20 +107,51 @@ func (m issueMutation) boardIssueIDs(ctx context.Context, view sqlcdb.SavedView,
 	if err != nil {
 		return nil, err
 	}
+	return m.liveIssueIDs(ctx, func(b *issueQueryBuilder) (string, error) {
+		filter, err := b.filter(ctx, query.Filter, 0)
+		return "(" + filter + ") AND (" + extra(b) + ")", err
+	})
+}
+
+// liveIssueIDs returns, in ID order, live issues that the caller can read and that satisfy where.
+func (m issueMutation) liveIssueIDs(ctx context.Context, where func(*issueQueryBuilder) (string, error)) ([]uuid.UUID, error) {
 	b, err := m.queryBuilder(ctx, true)
 	if err != nil {
 		return nil, err
 	}
-	filter, err := b.filter(ctx, query.Filter, 0)
+	condition, err := where(b)
 	if err != nil {
 		return nil, err
 	}
 	rows, err := m.q.tx.Query(ctx, "SELECT i.id FROM issues i WHERE i.workspace_id=$1 AND i.project_id=ANY($2::uuid[]) AND "+
-		"i.deleted_at IS NULL AND ("+filter+") AND ("+extra(b)+") ORDER BY i.id LIMIT "+b.arg(boardRankLimit+1, "int"), b.args...)
+		"i.deleted_at IS NULL AND ("+condition+") ORDER BY i.id LIMIT "+b.arg(boardRankLimit+1, "int"), b.args...)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
+
+// rankGroup is where a card is ranked: a board column, or the backlog of a default board's
+// project (column nil). members returns, in ID order, the caller's readable issues of the
+// group that satisfy extra.
+type rankGroup struct {
+	view    uuid.UUID
+	column  *uuid.UUID
+	members func(ctx context.Context, extra func(*issueQueryBuilder) string) ([]uuid.UUID, error)
+}
+
+func (m issueMutation) columnGroup(board sqlcdb.SavedView, column uuid.UUID) rankGroup {
+	return rankGroup{view: board.ID, column: &column, members: func(ctx context.Context, extra func(*issueQueryBuilder) string) ([]uuid.UUID, error) {
+		return m.boardIssueIDs(ctx, board, func(b *issueQueryBuilder) string { return b.columnCondition(board.ID, &column) + " AND " + extra(b) })
+	}}
+}
+
+func (m issueMutation) backlogGroup(board sqlcdb.SavedView) rankGroup {
+	return rankGroup{view: board.ID, members: func(ctx context.Context, extra func(*issueQueryBuilder) string) ([]uuid.UUID, error) {
+		return m.liveIssueIDs(ctx, func(b *issueQueryBuilder) (string, error) {
+			return b.backlogCondition(*board.ProjectID) + " AND " + extra(b), nil
+		})
+	}}
 }
 
 func (m issueMutation) boardColumns(ctx context.Context, row sqlcdb.SavedView, edit bool) (api.BoardColumns, error) {
@@ -383,7 +422,7 @@ func (s *Service) MoveBoardCard(ctx context.Context, actor, workspace, view uuid
 			}
 		}
 		result.BoardVersion = board.BoardVersion
-		ranked, err := m.placeCard(ctx, board, input.ColumnId, row.ID, input.PreviousId, input.NextId)
+		ranked, err := m.placeBoardCard(ctx, board, input.ColumnId, row.ID, input.PreviousId, input.NextId)
 		if err != nil {
 			return err
 		}
@@ -460,10 +499,9 @@ func (m issueMutation) boardTransition(ctx context.Context, view uuid.UUID, row 
 	return m.applyTransition(ctx, row, p, candidates[chosen], state, input.Fields, input.AcknowledgedWarnings)
 }
 
-// placeCard writes the card's rank in the column. Keys are computed against
-// the real neighbors, including cards hidden from the caller, under the view
-// row lock. It reports whether a rank changed.
-func (m issueMutation) placeCard(ctx context.Context, board sqlcdb.SavedView, column, issue uuid.UUID, previous, next *uuid.UUID) (bool, error) {
+// placeBoardCard ranks the card in a board column unless the view is sorted. It
+// reports whether a rank changed.
+func (m issueMutation) placeBoardCard(ctx context.Context, board sqlcdb.SavedView, column, issue uuid.UUID, previous, next *uuid.UUID) (bool, error) {
 	query, err := viewQuery(board)
 	if err != nil {
 		return false, err
@@ -474,28 +512,33 @@ func (m issueMutation) placeCard(ctx context.Context, board sqlcdb.SavedView, co
 		}
 		return false, nil
 	}
+	return true, m.placeCard(ctx, m.columnGroup(board, column), issue, previous, next)
+}
+
+// placeCard writes the card's rank in its group. Keys are computed against
+// the real neighbors, including cards hidden from the caller, under the view
+// row lock.
+func (m issueMutation) placeCard(ctx context.Context, g rankGroup, issue uuid.UUID, previous, next *uuid.UUID) error {
 	var anchors []uuid.UUID
 	for _, anchor := range []*uuid.UUID{previous, next} {
 		if anchor != nil {
 			if *anchor == issue || slices.Contains(anchors, *anchor) {
-				return false, ErrBoardStale
+				return ErrBoardStale
 			}
 			anchors = append(anchors, *anchor)
 		}
 	}
 	ranks := map[uuid.UUID]string{}
 	if len(anchors) > 0 {
-		visible, err := m.boardIssueIDs(ctx, board, func(b *issueQueryBuilder) string {
-			return b.columnCondition(board.ID, &column) + " AND i.id=ANY(" + b.arg(anchors, "uuid[]") + ")"
-		})
+		visible, err := g.members(ctx, func(b *issueQueryBuilder) string { return "i.id=ANY(" + b.arg(anchors, "uuid[]") + ")" })
 		if err != nil {
-			return false, err
+			return err
 		}
 		if len(visible) != len(anchors) {
-			return false, ErrBoardStale
+			return ErrBoardStale
 		}
-		if ranks, err = m.columnRanks(ctx, board.ID, column, anchors); err != nil {
-			return false, err
+		if ranks, err = m.columnRanks(ctx, g, anchors); err != nil {
+			return err
 		}
 		var unranked *uuid.UUID
 		for _, anchor := range anchors {
@@ -504,11 +547,11 @@ func (m issueMutation) placeCard(ctx context.Context, board sqlcdb.SavedView, co
 			}
 		}
 		if unranked != nil {
-			if err := m.rankPrefix(ctx, board, column, issue, *unranked); err != nil {
-				return false, err
+			if err := m.rankPrefix(ctx, g, issue, *unranked); err != nil {
+				return err
 			}
-			if ranks, err = m.columnRanks(ctx, board.ID, column, anchors); err != nil {
-				return false, err
+			if ranks, err = m.columnRanks(ctx, g, anchors); err != nil {
+				return err
 			}
 		}
 	}
@@ -519,31 +562,32 @@ func (m issueMutation) placeCard(ctx context.Context, board sqlcdb.SavedView, co
 		return found, err
 	}
 	var lower, upper string
+	var err error
 	switch {
 	case previous != nil:
 		lower = ranks[*previous]
 		if next != nil && ranks[*next] <= lower {
-			return false, ErrBoardStale
+			return ErrBoardStale
 		}
-		upper, err = neighbor(m.q.NextColumnRank(ctx, sqlcdb.NextColumnRankParams{WorkspaceID: m.workspace, ViewID: board.ID, ColumnID: column, IssueID: issue, After: lower}))
+		upper, err = neighbor(m.q.NextColumnRank(ctx, sqlcdb.NextColumnRankParams{WorkspaceID: m.workspace, ViewID: g.view, ColumnID: g.column, IssueID: issue, After: lower}))
 	case next != nil:
 		upper = ranks[*next]
-		lower, err = neighbor(m.q.PreviousColumnRank(ctx, sqlcdb.PreviousColumnRankParams{WorkspaceID: m.workspace, ViewID: board.ID, ColumnID: column, IssueID: issue, Before: upper}))
+		lower, err = neighbor(m.q.PreviousColumnRank(ctx, sqlcdb.PreviousColumnRankParams{WorkspaceID: m.workspace, ViewID: g.view, ColumnID: g.column, IssueID: issue, Before: upper}))
 	default:
-		lower, err = neighbor(m.q.LastColumnRank(ctx, sqlcdb.LastColumnRankParams{WorkspaceID: m.workspace, ViewID: board.ID, ColumnID: column, IssueID: issue}))
+		lower, err = neighbor(m.q.LastColumnRank(ctx, sqlcdb.LastColumnRankParams{WorkspaceID: m.workspace, ViewID: g.view, ColumnID: g.column, IssueID: issue}))
 	}
 	if err != nil {
-		return false, err
+		return err
 	}
 	key, err := rank.Between(lower, upper)
 	if err != nil {
-		return false, err
+		return err
 	}
-	return true, m.q.SetBoardRank(ctx, sqlcdb.SetBoardRankParams{WorkspaceID: m.workspace, ViewID: board.ID, IssueID: issue, ColumnID: column, Rank: key})
+	return m.q.SetBoardRank(ctx, sqlcdb.SetBoardRankParams{WorkspaceID: m.workspace, ViewID: g.view, IssueID: issue, ColumnID: g.column, Rank: key})
 }
 
-func (m issueMutation) columnRanks(ctx context.Context, view, column uuid.UUID, issues []uuid.UUID) (map[uuid.UUID]string, error) {
-	rows, err := m.q.GetColumnRanks(ctx, sqlcdb.GetColumnRanksParams{WorkspaceID: m.workspace, ViewID: view, ColumnID: column, IssueIds: issues})
+func (m issueMutation) columnRanks(ctx context.Context, g rankGroup, issues []uuid.UUID) (map[uuid.UUID]string, error) {
+	rows, err := m.q.GetColumnRanks(ctx, sqlcdb.GetColumnRanksParams{WorkspaceID: m.workspace, ViewID: g.view, ColumnID: g.column, IssueIds: issues})
 	ranks := make(map[uuid.UUID]string, len(rows))
 	for _, row := range rows {
 		ranks[row.IssueID] = row.Rank
@@ -552,13 +596,13 @@ func (m issueMutation) columnRanks(ctx context.Context, view, column uuid.UUID, 
 }
 
 // rankPrefix appends ranks for the caller's visible unranked cards in the
-// column up to anchor, in ID order. Unranked cards already display after the
+// group up to anchor, in ID order. Unranked cards already display after the
 // ranked ones in ID order, so the visible order does not change.
-func (m issueMutation) rankPrefix(ctx context.Context, board sqlcdb.SavedView, column, moving, anchor uuid.UUID) error {
-	ids, err := m.boardIssueIDs(ctx, board, func(b *issueQueryBuilder) string {
-		return b.columnCondition(board.ID, &column) + " AND i.id<=" + b.arg(anchor, "uuid") + " AND i.id<>" + b.arg(moving, "uuid") +
-			" AND NOT EXISTS (SELECT FROM board_ranks r WHERE r.view_id=" + b.arg(board.ID, "uuid") +
-			" AND r.issue_id=i.id AND r.column_id=" + b.arg(column, "uuid") + ")"
+func (m issueMutation) rankPrefix(ctx context.Context, g rankGroup, moving, anchor uuid.UUID) error {
+	ids, err := g.members(ctx, func(b *issueQueryBuilder) string {
+		return "i.id<=" + b.arg(anchor, "uuid") + " AND i.id<>" + b.arg(moving, "uuid") +
+			" AND NOT EXISTS (SELECT FROM board_ranks r WHERE r.view_id=" + b.arg(g.view, "uuid") +
+			" AND r.issue_id=i.id AND r.column_id IS NOT DISTINCT FROM " + b.arg(g.column, "uuid") + ")"
 	})
 	if err != nil {
 		return err
@@ -566,7 +610,7 @@ func (m issueMutation) rankPrefix(ctx context.Context, board sqlcdb.SavedView, c
 	if len(ids) > boardRankLimit {
 		return ErrConfigLimit
 	}
-	last, err := m.q.LastColumnRank(ctx, sqlcdb.LastColumnRankParams{WorkspaceID: m.workspace, ViewID: board.ID, ColumnID: column, IssueID: uuid.Nil})
+	last, err := m.q.LastColumnRank(ctx, sqlcdb.LastColumnRankParams{WorkspaceID: m.workspace, ViewID: g.view, ColumnID: g.column, IssueID: uuid.Nil})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
@@ -574,7 +618,7 @@ func (m issueMutation) rankPrefix(ctx context.Context, board sqlcdb.SavedView, c
 		if last, err = rank.Between(last, ""); err != nil {
 			return err
 		}
-		if err := m.q.SetBoardRank(ctx, sqlcdb.SetBoardRankParams{WorkspaceID: m.workspace, ViewID: board.ID, IssueID: id, ColumnID: column, Rank: last}); err != nil {
+		if err := m.q.SetBoardRank(ctx, sqlcdb.SetBoardRankParams{WorkspaceID: m.workspace, ViewID: g.view, IssueID: id, ColumnID: g.column, Rank: last}); err != nil {
 			return err
 		}
 	}

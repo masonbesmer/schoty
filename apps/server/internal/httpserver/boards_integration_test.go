@@ -322,8 +322,9 @@ func TestBoardMappingsFollowWorkflowPublication(t *testing.T) {
 	replacement := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("checking", "active"), workflowStatus("done", "done")}
 	issueRequest(t, owner, 200, "PUT", flow+"/draft", workflowBody("backlog", replacement, []fieldObject{}), `"3"`, "")
 	preview := workflowPreview(t, owner, flow, `"4"`, nil)
+	// The board and the project's default board (ADR 0083) both map review.
 	if !slices.Equal(preview["missingBoardMappings"].([]any), []any{"review"}) ||
-		preview["boardMappings"].([]any)[0].(map[string]any)["count"] != float64(1) {
+		preview["boardMappings"].([]any)[0].(map[string]any)["count"] != float64(2) {
 		t.Fatalf("preview omitted board impact: %v", preview)
 	}
 	disabled, _ := issueRequest(t, owner, 200, "POST", flow+"/preview", fieldObject{"mappings": []fieldObject{}, "disableBoardMappings": []string{"review"}}, `"4"`, "")

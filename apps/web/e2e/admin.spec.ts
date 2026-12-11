@@ -63,6 +63,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await page.getByRole("link", { name: "START Starter" }).click();
+  await page.getByRole("link", { name: "Issues", exact: true }).click();
   await page.getByLabel("Quick add to START").fill("Config card");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   const key = (await page.getByRole("row", { name: /Config card/u }).locator("code").innerText()).trim();

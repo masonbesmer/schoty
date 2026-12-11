@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { flushSync } from "react-dom";
 import type { Me } from "./Auth.tsx";
 import { Board, NewBoard } from "./Board.tsx";
+import { Backlog, EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
 import { IssueView } from "./IssueDetail.tsx";
 import { Announcer } from "./announce.tsx";
 import { ProjectIssues, ProjectTabs } from "./IssueList.tsx";
@@ -29,7 +30,7 @@ import { applyTheme, usePreference, type Theme } from "./prefs.ts";
 import { APIError, api, check, data, message, pages } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
-import { ScopeContext, useKey, useScope, useViews, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
+import { ScopeContext, projectOfView, useKey, useScope, useViews, type Issue, type Project, type Scope } from "./issues.ts";
 import { href, navigate, useRoute, type Route } from "./route.ts";
 
 type Workspace = components["schemas"]["Workspace"];
@@ -46,14 +47,8 @@ function Link({ to, current, icon, lead, label, children }: {
 
 const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
 
-/** The project a board or view belongs to: the project it is shared with, or the project it shows. */
-function projectOfView(view: SavedView) {
-  const filter = view.query?.filter;
-  return view.scope === "project" ? view.scopeId : filter?.kind === "project" ? filter.id : undefined;
-}
-
 /**
- * A project in the sidebar, with a disclosure for its pages: Issues, Boards and Milestones (V12-10). It opens
+ * A project in the sidebar, with a disclosure for its pages: Board, Backlog, Epics, Issues and Milestones (V12-10, ADR 0083). It opens
  * by itself when the user enters the project and otherwise stays as the user left it.
  */
 function ProjectLink({ project }: { project: Project }) {
@@ -68,8 +63,10 @@ function ProjectLink({ project }: { project: Project }) {
   }
   const base = { workspace, project: project.id };
   const pages = [
-    { label: "Issues", icon: "issues", to: base, current: here && !route.tab && !route.trash && !route.csv },
-    { label: "Boards", icon: "boards", to: { ...base, tab: "boards" }, current: here && route.tab === "boards" },
+    { label: "Board", icon: "boards", to: base, current: here && (!route.tab || route.tab === "board") && !route.trash && !route.csv },
+    { label: "Backlog", icon: "backlog", to: { ...base, tab: "backlog" }, current: here && route.tab === "backlog" },
+    { label: "Epics", icon: "epics", to: { ...base, tab: "epics" }, current: here && route.tab === "epics" },
+    { label: "Issues", icon: "issues", to: { ...base, tab: "issues" }, current: here && (route.tab === "issues" || Boolean(route.trash) || Boolean(route.csv)) },
     { label: "Milestones", icon: "milestones", to: { ...base, tab: "milestones" }, current: here && route.tab === "milestones" },
   ] as const;
   return <div className="project-entry">
@@ -115,7 +112,8 @@ function Sidebar({ open, collapsed, onNewIssue }: { open: boolean; collapsed: bo
       <h2 id="nav-boards">Boards and views</h2>
       {views.error && <Alert>{message(views.error)}</Alert>}
       {/* Collapsed, a view shows its initials instead of the shared board icon, so views stay apart without labels. */}
-      {views.data?.map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon="boards" label={item.name}>
+      {/* A project's default board is its Board page, not a separate entry. */}
+      {views.data?.filter((item) => !item.projectDefault).map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon="boards" label={item.name}>
         <span className="nav-initials" aria-hidden="true">{initials(item.name)}</span>
       </Link>)}
       {projects.length > 0 && <button className="secondary new-board" title="New board" onClick={() => { setCreating(true); }}>
@@ -126,25 +124,6 @@ function Sidebar({ open, collapsed, onNewIssue }: { open: boolean; collapsed: bo
     </nav>
     {creating && <NewBoard onClose={() => { setCreating(false); }} />}
   </aside>;
-}
-
-/** A project's boards and views (V12-10): those shared with it and the user's own that show it. */
-function ProjectBoards({ project }: { project: Project }) {
-  const { workspace } = useScope();
-  const views = useViews();
-  const [creating, setCreating] = useState(false);
-  const boards = views.data?.filter((view) => projectOfView(view) === project.id);
-  return <section aria-label="Boards">
-    <ProjectTabs project={project} current="boards" />
-    {views.error && <Alert>{message(views.error)}</Alert>}
-    {!boards ? !views.error && <p role="status">Loading boards…</p> : boards.length === 0 ? <p className="muted">No boards or views show this project yet.</p> :
-      <ul className="records">{boards.map((view) => <li key={view.id}>
-        <a href={href({ workspace, view: view.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, view: view.id }); }}>{view.name}</a>
-        <span className="muted"> · {view.display.layout === "list" ? "List" : "Board"} · {view.scope === "project" ? "Shared with the project" : "Only you"}</span>
-      </li>)}</ul>}
-    <button className="secondary" onClick={() => { setCreating(true); }}>New board</button>
-    {creating && <NewBoard project={project.id} onClose={() => { setCreating(false); }} />}
-  </section>;
 }
 
 const ProjectMilestones = ({ project }: { project: Project }) => <>
@@ -231,9 +210,12 @@ function Main({ workspace }: { workspace: Workspace }) {
   else if (route.page === "dashboards") content = <Dashboards key={route.item ?? ""} id={route.item} />;
   else if (route.q) content = <SearchResults q={route.q} />;
   else if (route.view) content = <ViewPage id={route.view} />;
-  else if (project && route.tab === "boards") content = <ProjectBoards key={project.id} project={project} />;
+  else if (project && (route.tab === "issues" || route.trash || route.csv)) content = <ProjectIssues key={project.id} project={project} trash={Boolean(route.trash)} csv={Boolean(route.csv)} />;
+  else if (project && route.tab === "backlog") content = <Backlog key={project.id} project={project} />;
+  else if (project && route.tab === "epics" && route.item) content = <EpicPage key={route.item} project={project} id={route.item} />;
+  else if (project && route.tab === "epics") content = <Epics key={project.id} project={project} />;
   else if (project && route.tab === "milestones") content = <ProjectMilestones key={project.id} project={project} />;
-  else if (project) content = <ProjectIssues key={project.id} project={project} trash={Boolean(route.trash)} csv={Boolean(route.csv)} />;
+  else if (project) content = <ProjectBoard key={project.id} project={project} />;
   else content = <>
     <h2>Projects</h2>
     {projects.length === 0 ? <p>No projects are available to this account.</p> :

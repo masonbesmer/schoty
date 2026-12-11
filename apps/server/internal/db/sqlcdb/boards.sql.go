@@ -28,7 +28,7 @@ func (q *Queries) BumpBoardVersion(ctx context.Context, arg BumpBoardVersionPara
 }
 
 const bumpViewVersion = `-- name: BumpViewVersion :one
-UPDATE saved_views SET version=version+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display
+UPDATE saved_views SET version=version+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display, project_default
 `
 
 type BumpViewVersionParams struct {
@@ -51,8 +51,26 @@ func (q *Queries) BumpViewVersion(ctx context.Context, arg BumpViewVersionParams
 		&i.DeletedAt,
 		&i.BoardVersion,
 		&i.Display,
+		&i.ProjectDefault,
 	)
 	return i, err
+}
+
+const createDefaultBoard = `-- name: CreateDefaultBoard :one
+SELECT schoty_create_default_board($1::uuid, $2::uuid, $3::uuid)::uuid
+`
+
+type CreateDefaultBoardParams struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	OwnerID     uuid.UUID
+}
+
+func (q *Queries) CreateDefaultBoard(ctx context.Context, arg CreateDefaultBoardParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createDefaultBoard, arg.WorkspaceID, arg.ProjectID, arg.OwnerID)
+	var column_1 uuid.UUID
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const deleteBoardColumns = `-- name: DeleteBoardColumns :exec
@@ -133,13 +151,13 @@ func (q *Queries) GetBoardColumn(ctx context.Context, arg GetBoardColumnParams) 
 
 const getColumnRanks = `-- name: GetColumnRanks :many
 SELECT issue_id, rank::text AS rank FROM board_ranks
-WHERE workspace_id=$1 AND view_id=$2 AND column_id=$3::uuid AND issue_id=ANY($4::uuid[])
+WHERE workspace_id=$1 AND view_id=$2 AND column_id IS NOT DISTINCT FROM $3::uuid AND issue_id=ANY($4::uuid[])
 `
 
 type GetColumnRanksParams struct {
 	WorkspaceID uuid.UUID
 	ViewID      uuid.UUID
-	ColumnID    uuid.UUID
+	ColumnID    *uuid.UUID
 	IssueIds    []uuid.UUID
 }
 
@@ -171,6 +189,35 @@ func (q *Queries) GetColumnRanks(ctx context.Context, arg GetColumnRanksParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const getDefaultBoard = `-- name: GetDefaultBoard :one
+SELECT workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display, project_default FROM saved_views WHERE workspace_id=$1 AND project_id=$2 AND project_default AND deleted_at IS NULL
+`
+
+type GetDefaultBoardParams struct {
+	WorkspaceID uuid.UUID
+	ProjectID   *uuid.UUID
+}
+
+func (q *Queries) GetDefaultBoard(ctx context.Context, arg GetDefaultBoardParams) (SavedView, error) {
+	row := q.db.QueryRow(ctx, getDefaultBoard, arg.WorkspaceID, arg.ProjectID)
+	var i SavedView
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.ID,
+		&i.Name,
+		&i.Version,
+		&i.OwnerID,
+		&i.Scope,
+		&i.ProjectID,
+		&i.Query,
+		&i.DeletedAt,
+		&i.BoardVersion,
+		&i.Display,
+		&i.ProjectDefault,
+	)
+	return i, err
 }
 
 const getIssueColumn = `-- name: GetIssueColumn :one
@@ -229,14 +276,14 @@ func (q *Queries) InsertColumnMapping(ctx context.Context, arg InsertColumnMappi
 
 const lastColumnRank = `-- name: LastColumnRank :one
 SELECT rank::text FROM board_ranks
-WHERE workspace_id=$1 AND view_id=$2 AND column_id=$3::uuid AND issue_id<>$4
+WHERE workspace_id=$1 AND view_id=$2 AND column_id IS NOT DISTINCT FROM $3::uuid AND issue_id<>$4
 ORDER BY rank DESC LIMIT 1
 `
 
 type LastColumnRankParams struct {
 	WorkspaceID uuid.UUID
 	ViewID      uuid.UUID
-	ColumnID    uuid.UUID
+	ColumnID    *uuid.UUID
 	IssueID     uuid.UUID
 }
 
@@ -408,8 +455,37 @@ func (q *Queries) ListWorkflowBoardMappings(ctx context.Context, arg ListWorkflo
 	return items, nil
 }
 
+const lockDefaultBoard = `-- name: LockDefaultBoard :one
+SELECT workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display, project_default FROM saved_views WHERE workspace_id=$1 AND project_id=$2 AND project_default AND deleted_at IS NULL FOR UPDATE
+`
+
+type LockDefaultBoardParams struct {
+	WorkspaceID uuid.UUID
+	ProjectID   *uuid.UUID
+}
+
+func (q *Queries) LockDefaultBoard(ctx context.Context, arg LockDefaultBoardParams) (SavedView, error) {
+	row := q.db.QueryRow(ctx, lockDefaultBoard, arg.WorkspaceID, arg.ProjectID)
+	var i SavedView
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.ID,
+		&i.Name,
+		&i.Version,
+		&i.OwnerID,
+		&i.Scope,
+		&i.ProjectID,
+		&i.Query,
+		&i.DeletedAt,
+		&i.BoardVersion,
+		&i.Display,
+		&i.ProjectDefault,
+	)
+	return i, err
+}
+
 const lockView = `-- name: LockView :one
-SELECT workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display FROM saved_views WHERE workspace_id=$1 AND id=$2 FOR UPDATE
+SELECT workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display, project_default FROM saved_views WHERE workspace_id=$1 AND id=$2 FOR UPDATE
 `
 
 type LockViewParams struct {
@@ -432,13 +508,29 @@ func (q *Queries) LockView(ctx context.Context, arg LockViewParams) (SavedView, 
 		&i.DeletedAt,
 		&i.BoardVersion,
 		&i.Display,
+		&i.ProjectDefault,
 	)
 	return i, err
 }
 
+const mapDefaultBoard = `-- name: MapDefaultBoard :exec
+SELECT schoty_map_default_board($1::uuid, $2::uuid, $3::text)
+`
+
+type MapDefaultBoardParams struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	TypeKey     string
+}
+
+func (q *Queries) MapDefaultBoard(ctx context.Context, arg MapDefaultBoardParams) error {
+	_, err := q.db.Exec(ctx, mapDefaultBoard, arg.WorkspaceID, arg.ProjectID, arg.TypeKey)
+	return err
+}
+
 const nextColumnRank = `-- name: NextColumnRank :one
 SELECT rank::text FROM board_ranks
-WHERE workspace_id=$1 AND view_id=$2 AND column_id=$3::uuid AND issue_id<>$4
+WHERE workspace_id=$1 AND view_id=$2 AND column_id IS NOT DISTINCT FROM $3::uuid AND issue_id<>$4
   AND rank > $5::text COLLATE "C"
 ORDER BY rank LIMIT 1
 `
@@ -446,7 +538,7 @@ ORDER BY rank LIMIT 1
 type NextColumnRankParams struct {
 	WorkspaceID uuid.UUID
 	ViewID      uuid.UUID
-	ColumnID    uuid.UUID
+	ColumnID    *uuid.UUID
 	IssueID     uuid.UUID
 	After       string
 }
@@ -464,9 +556,29 @@ func (q *Queries) NextColumnRank(ctx context.Context, arg NextColumnRankParams) 
 	return rank, err
 }
 
+const nextDefaultBoard = `-- name: NextDefaultBoard :one
+SELECT id FROM saved_views
+WHERE workspace_id=$1 AND project_id=$2 AND scope='project' AND id<>$3::uuid AND deleted_at IS NULL
+  AND owner_id IS NOT NULL AND COALESCE(display->>'layout','board')='board'
+ORDER BY id LIMIT 1 FOR UPDATE
+`
+
+type NextDefaultBoardParams struct {
+	WorkspaceID uuid.UUID
+	ProjectID   *uuid.UUID
+	Current     uuid.UUID
+}
+
+func (q *Queries) NextDefaultBoard(ctx context.Context, arg NextDefaultBoardParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, nextDefaultBoard, arg.WorkspaceID, arg.ProjectID, arg.Current)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const previousColumnRank = `-- name: PreviousColumnRank :one
 SELECT rank::text FROM board_ranks
-WHERE workspace_id=$1 AND view_id=$2 AND column_id=$3::uuid AND issue_id<>$4
+WHERE workspace_id=$1 AND view_id=$2 AND column_id IS NOT DISTINCT FROM $3::uuid AND issue_id<>$4
   AND rank < $5::text COLLATE "C"
 ORDER BY rank DESC LIMIT 1
 `
@@ -474,7 +586,7 @@ ORDER BY rank DESC LIMIT 1
 type PreviousColumnRankParams struct {
 	WorkspaceID uuid.UUID
 	ViewID      uuid.UUID
-	ColumnID    uuid.UUID
+	ColumnID    *uuid.UUID
 	IssueID     uuid.UUID
 	Before      string
 }
@@ -562,7 +674,7 @@ type SetBoardRankParams struct {
 	ViewID      uuid.UUID
 	IssueID     uuid.UUID
 	Rank        string
-	ColumnID    uuid.UUID
+	ColumnID    *uuid.UUID
 }
 
 func (q *Queries) SetBoardRank(ctx context.Context, arg SetBoardRankParams) error {
@@ -573,5 +685,19 @@ func (q *Queries) SetBoardRank(ctx context.Context, arg SetBoardRankParams) erro
 		arg.Rank,
 		arg.ColumnID,
 	)
+	return err
+}
+
+const setDefaultBoard = `-- name: SetDefaultBoard :exec
+UPDATE saved_views SET project_default=true, version=version+1 WHERE workspace_id=$1 AND id=$2
+`
+
+type SetDefaultBoardParams struct {
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+}
+
+func (q *Queries) SetDefaultBoard(ctx context.Context, arg SetDefaultBoardParams) error {
+	_, err := q.db.Exec(ctx, setDefaultBoard, arg.WorkspaceID, arg.ID)
 	return err
 }

@@ -42,6 +42,7 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
     await page.getByLabel("Theme").selectOption(theme);
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await page.getByRole("link", { name: "START Starter" }).click();
+    await page.getByRole("link", { name: "Issues", exact: true }).click();
     await expect(page.getByRole("table")).toBeVisible();
     await audit(page, `${theme} project list`);
     await page.getByRole("link", { name: "Journey board" }).click();
@@ -137,6 +138,7 @@ test("text scaled to 200% stays usable", async ({ page }) => {
   await page.addInitScript(() => { document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; }); });
   await page.goto(`/?workspace=${workspace}`);
   await page.getByRole("link", { name: "START Starter" }).click();
+  await page.getByRole("link", { name: "Issues", exact: true }).click();
   await expect(page.getByLabel("Quick add to START")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add", exact: true })).toBeInViewport();
   expect(await noHorizontalScroll(page)).toBe(true);

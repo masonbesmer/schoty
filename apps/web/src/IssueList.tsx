@@ -11,7 +11,7 @@ import { blockedText } from "./rules.ts";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue, type Project } from "./issues.ts";
-import { href, navigate, useRoute, type Route } from "./route.ts";
+import { href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
 import { ColumnChoices, GroupBy, IssueTable } from "./IssueTable.tsx";
 import { groupableFields } from "./grouping.ts";
 import { columnsParam, groupParam, parseColumns, parseGroup, parseSort, sortLabel, sorts } from "./display.ts";
@@ -138,13 +138,15 @@ function Trash({ project }: { project: Project }) {
   </>;
 }
 
-/** The pages of a project (V12-10): its issues, boards, milestones, trash and CSV import. */
-export function ProjectTabs({ project, current }: { project: Project; current: "issues" | "boards" | "milestones" | "trash" | "csv" }) {
+/** The pages of a project (V12-10, ADR 0083): Board first, then Backlog, Epics, Issues, Milestones, trash and CSV import. */
+export function ProjectTabs({ project, current }: { project: Project; current: ProjectTab | "trash" | "csv" }) {
   const { workspace } = useScope();
   const base = { workspace, project: project.id };
   const tabs: { id: typeof current; label: string; to: Route }[] = [
-    { id: "issues", label: "Issues", to: base },
-    { id: "boards", label: "Boards", to: { ...base, tab: "boards" } },
+    { id: "board", label: "Board", to: base },
+    { id: "backlog", label: "Backlog", to: { ...base, tab: "backlog" } },
+    { id: "epics", label: "Epics", to: { ...base, tab: "epics" } },
+    { id: "issues", label: "Issues", to: { ...base, tab: "issues" } },
     { id: "milestones", label: "Milestones", to: { ...base, tab: "milestones" } },
     { id: "trash", label: "Trash", to: { ...base, trash: true } },
     ...(project.capabilities.mutateIssues ? [{ id: "csv" as const, label: "Import CSV", to: { ...base, csv: true } }] : []),

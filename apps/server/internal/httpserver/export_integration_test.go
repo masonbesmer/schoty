@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -85,8 +86,15 @@ func TestWorkspaceExport(t *testing.T) {
 	if att := rows["issue_attachments"]; len(att) != 1 || att[0]["name"] != "kept.bin" || att[0]["sha256"] == nil || att[0]["byte_size"] != 300000.0 {
 		t.Fatalf("attachment manifest: %v", att)
 	}
-	if views := rows["saved_views"]; len(views) != 1 || views[0]["name"] != "Shared board" {
-		t.Fatalf("saved views: %v", views)
+	// Each project's default board (ADR 0083) and the shared board; never personal views.
+	var shared []string
+	for _, view := range rows["saved_views"] {
+		if view["project_default"] != true {
+			shared = append(shared, view["name"].(string))
+		}
+	}
+	if !slices.Equal(shared, []string{"Shared board"}) || len(rows["saved_views"]) != 1+len(rows["projects"]) {
+		t.Fatalf("saved views: %v", rows["saved_views"])
 	}
 	text := raw.String()
 	for _, leak := range []string{"SecretInWorkspaceB", "Private plan", "token_hash", "password", "argon2", "secret_ciphertext"} {

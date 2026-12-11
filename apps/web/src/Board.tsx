@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, Checklist, useAction, val } from "./forms.tsx";
@@ -239,7 +239,9 @@ function FilteredColumns({ board, results, ...props }: Omit<ColumnProps, "column
   </>;
 }
 
-function TransitionChoice({ pending, onChoose, onClose }: { pending: Pending; onChoose: (next: Pending) => void; onClose: () => void }) {
+/** Asks which transition to take, or whether to move an issue with open blockers (board and backlog moves). */
+export function TransitionChoice<T extends { issue: Issue; transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined }>(
+  { pending, target = "this column", onChoose, onClose }: { pending: T; target?: string; onChoose: (next: T) => void; onClose: () => void }) {
   if (pending.warning) {
     return <Dialog title="Open blockers" onClose={onClose}>
       <p>{pending.issue.key} has open blockers. Move it anyway?</p>
@@ -250,7 +252,7 @@ function TransitionChoice({ pending, onChoose, onClose }: { pending: Pending; on
     </Dialog>;
   }
   return <Dialog title="Choose a transition" onClose={onClose}>
-    <p>More than one transition leads to this column for {pending.issue.key}.</p>
+    <p>More than one transition leads to {target} for {pending.issue.key}.</p>
     <div className="actions">{(pending.transitions ?? []).map((item) =>
       <button key={item.id} onClick={() => { onChoose({ ...pending, transitions: undefined, transitionId: item.id }); }}>{item.name}</button>)}
       <button className="secondary" onClick={onClose}>Cancel</button>
@@ -258,7 +260,8 @@ function TransitionChoice({ pending, onChoose, onClose }: { pending: Pending; on
   </Dialog>;
 }
 
-export function Board({ view }: { view: SavedView }) {
+/** A board. `extra` narrows its cards like a filter chip (the Epic filter, ADR 0083); `tools` sit next to its filters. */
+export function Board({ view, extra, tools }: { view: SavedView; extra?: IssueFilter | undefined; tools?: ReactNode }) {
   const { workspace } = useScope();
   const key = useKey();
   const refresh = useRefresh();
@@ -274,7 +277,8 @@ export function Board({ view }: { view: SavedView }) {
   const action = useAction();
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
-  const { chips, filter, setChips } = useURLFilter();
+  const { chips, filter: chipFilter, setChips } = useURLFilter();
+  const filter = combine(chipFilter, extra);
   const route = useRoute();
   const sortKey = parseSort(route.sort);
   const sort = sortKey && sorts[sortKey];
@@ -364,8 +368,10 @@ export function Board({ view }: { view: SavedView }) {
           {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
         </select>
       </label>
+      {tools}
     </div>
-    {projectForAdd && <QuickCreate project={projectForAdd} />}
+    {/* New issues start in the backlog, which a project's default board leaves out. */}
+    {projectForAdd && !view.projectDefault && <QuickCreate project={projectForAdd} />}
     <Alert>{action.error}</Alert>
     {columns.error && <Alert>{message(columns.error)}</Alert>}
     {columns.isPending && <p role="status">Loading board…</p>}

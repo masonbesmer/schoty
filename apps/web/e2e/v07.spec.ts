@@ -93,7 +93,7 @@ async function transition(page: Page, issue: Issue, name: string) {
     { "If-Match": `"${String(issue.version)}"`, "Idempotency-Key": crypto.randomUUID() });
 }
 
-const issueURL = (key: string) => `/?workspace=${workspace}&project=${project}&issue=${key}`;
+const issueURL = (key: string) => `/?workspace=${workspace}&project=${project}&tab=issues&issue=${key}`;
 
 test.beforeAll(async ({ browser }) => {
   owner = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
@@ -134,7 +134,7 @@ test("accent: the account picks a non-default accent that every page uses, in li
   await owner.reload();
   await settled(owner);
   await expect.poll(() => owner.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())).toBe("#cdb8ff");
-  await owner.goto(`/?workspace=${workspace}&project=${project}`);
+  await owner.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await settled(owner);
   await noViolations(owner, "project issues with purple accent, dark");
   await owner.emulateMedia({ colorScheme: "light" });
@@ -204,7 +204,7 @@ test("workflow editor: a transition is blocked until two others approve", async 
 test("board: dragging a card into a column whose transition needs approvals names the rule", async () => {
   let issue = await createIssue(owner, "Board needs approvals");
   issue = await transition(owner, issue, "Plan");
-  await owner.goto(`/?workspace=${workspace}&project=${project}`);
+  await owner.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await settled(owner);
   await owner.getByRole("button", { name: "New board" }).click();
   const create = owner.getByRole("dialog", { name: "New board" });
@@ -354,7 +354,7 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
     `second line"`,
     `Imported beta ${run},JRA-2,Task,Backlog,Lowest,csv-${run},,,`,
   ].join("\r\n") + "\r\n";
-  await owner.goto(`/?workspace=${workspace}&project=${project}`);
+  await owner.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await owner.getByRole("link", { name: "Import CSV" }).click();
   await expect(owner.getByRole("heading", { name: "Import CSV" })).toBeVisible();
   await owner.getByLabel("CSV file").setInputFiles({ name: "jira.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });

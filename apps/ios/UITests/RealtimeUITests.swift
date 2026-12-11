@@ -36,10 +36,15 @@ final class RealtimeUITests: XCTestCase {
             "SCHOTY_UITEST_KEYCHAIN": "schoty.uitest.\(UUID())",
         ]
         app.launch()
+        let start = app.buttons["project-START"]
+        XCTAssertTrue(start.waitForExistence(timeout: 20), "workspace did not open")
+        // The status sits at the end of the sidebar, below each project's default board (ADR 0083).
         let status = app.descendants(matching: .any)["streamStatus"]
-        XCTAssertTrue(status.waitForExistence(timeout: 20), "workspace did not open")
+        reveal(status, in: app)
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "stream status not shown")
         XCTAssertTrue(wait(for: status, label: "Real-time updates: Live"), "stream did not go live")
-        app.buttons["project-START"].tap()
+        for _ in 0..<4 where !start.isHittable { app.swipeDown() }
+        start.tap()
         let row = app.descendants(matching: .any)["issue-\(key)"]
         reveal(row, in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 10))

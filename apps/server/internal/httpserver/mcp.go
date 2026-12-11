@@ -642,7 +642,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 				if len(filters) > 0 {
 					query.Filter = &api.IssueFilter{Kind: api.IssueFilterKindAnd, Children: &filters}
 				}
-				page, err := t.h.tenancy.QueryIssues(ctx, p.UserID, p.TokenWorkspace, query, nil, limit)
+				page, err := t.h.tenancy.QueryIssues(ctx, p.UserID, p.TokenWorkspace, query, nil, limit, false)
 				if err != nil {
 					return nil, out, t.fail(ctx, err, t.h.viewProblem)
 				}

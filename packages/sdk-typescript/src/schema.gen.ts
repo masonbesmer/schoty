@@ -2642,6 +2642,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace}/projects/{project}/backlog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description The project's backlog (ADR 0083): its live issues whose status is in the backlog category, in backlog rank, then unranked ones in id order. `epic` keeps the issues below a readable epic (an unknown, unreadable or non-epic issue 422 `invalid_issue_filter`). */
+        get: operations["listBacklog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/projects/{project}/backlog/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Places a backlog issue between two others of the same backlog (both optional; neither puts it last). Needs permission to edit the issue. A neighbor that is not in the backlog 409 `stale_board`; an issue that is not 404. */
+        post: operations["reorderBacklog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/projects/{project}/backlog/move-to-board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Moves a backlog issue into the first column of the project's default board that maps a todo status of its type, after the column's ranked cards, through a workflow transition chosen as a board move chooses one (docs/05): 409 `transition_choice_required` lists candidates, 422 `transition_unavailable` when none is valid. A default board without such a column 409 `board_column_missing`; an issue that is not in the backlog 404. */
+        post: operations["moveBacklogToBoard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspace}/projects/{project}/milestones": {
         parameters: {
             query?: never;
@@ -5571,10 +5631,10 @@ export interface components {
             total: number;
             nextCursor?: string;
         };
-        /** @description A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value. */
+        /** @description A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value. `status-category` takes a StatusCategory as value and matches the category of the issue's status in its workflow. `epic` takes the id of a readable issue of type epic and matches the issues below it (children, their children, and so on). */
         IssueFilter: {
             /** @enum {string} */
-            kind: "and" | "or" | "not" | "project" | "type" | "status" | "priority" | "assignee" | "label" | "milestone" | "start-date" | "due-date" | "custom-field" | "assigned-to-me" | "unassigned";
+            kind: "and" | "or" | "not" | "project" | "type" | "status" | "status-category" | "priority" | "assignee" | "label" | "milestone" | "epic" | "start-date" | "due-date" | "custom-field" | "assigned-to-me" | "unassigned";
             children?: components["schemas"]["IssueFilter"][];
             /** Format: uuid */
             id?: string;
@@ -5647,6 +5707,8 @@ export interface components {
             /** Format: int64 */
             version: number;
             canEdit: boolean;
+            /** @description The project's default board (ADR 0083), created with the project. It stays a board shared with its project, and it cannot be deleted while it is the project's only board (409 `default_board`); deleting it otherwise makes the oldest other board the default. */
+            projectDefault: boolean;
             display: components["schemas"]["ViewDisplay"];
             /** @description Omitted when the caller cannot inspect every saved filter reference. */
             query?: components["schemas"]["IssueQuery"];
@@ -5709,6 +5771,14 @@ export interface components {
             previousId?: string;
             /** Format: uuid */
             nextId?: string;
+            /** Format: uuid */
+            transitionId?: string;
+            fields?: components["schemas"]["IssueFieldValues"];
+            acknowledgedWarnings?: string[];
+        };
+        BacklogMove: {
+            /** Format: uuid */
+            issueId: string;
             /** Format: uuid */
             transitionId?: string;
             fields?: components["schemas"]["IssueFieldValues"];
@@ -5961,6 +6031,14 @@ export interface components {
             checklist?: components["schemas"]["IssueChecklist"];
             /** @description True when a live issue the caller can read, not in a done or canceled status, blocks this one (a `blocks` relation, ADR 0074). Omitted otherwise. */
             blocked?: boolean;
+            childCounts?: components["schemas"]["IssueChildCounts"];
+        };
+        /** @description The issue's live direct children, and those of them whose status is in the done category. Only when the request asks for it (queryIssues `childCounts=true`, ADR 0083). */
+        IssueChildCounts: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            done: number;
         };
         /** @description Task items of the description, nested ones included. Omitted when the description has none. */
         IssueChecklist: {
@@ -12387,6 +12465,102 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listBacklog: {
+        parameters: {
+            query?: {
+                epic?: string;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueQueryPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    reorderBacklog: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardReorder"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. The ETag is the issue version. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    moveBacklogToBoard: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacklogMove"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. The ETag is the issue version. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardMoveResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listMilestones: {
         parameters: {
             query?: never;
@@ -15075,6 +15249,8 @@ export interface operations {
             query?: {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                /** @description With true, each issue carries childCounts (ADR 0083). */
+                childCounts?: boolean;
             };
             header?: never;
             path: {

@@ -18,6 +18,8 @@ func (h *handlers) viewProblem(ctx context.Context, err error) (int, api.Problem
 		return 422, h.prob(ctx, 422, "invalid_issue_sort", "Choose a supported sort and direction.")
 	case errors.Is(err, tenancy.ErrInvalidView):
 		return 422, h.prob(ctx, 422, "invalid_saved_view", "Provide a name, a valid view scope and a supported display.")
+	case errors.Is(err, tenancy.ErrDefaultBoard):
+		return 409, h.prob(ctx, 409, "default_board", "A project's default board stays a board of the project, and cannot be deleted while it is the project's only board.")
 	default:
 		return h.issueProblem(ctx, err)
 	}
@@ -51,7 +53,8 @@ func (h *handlers) QueryIssues(ctx context.Context, req api.QueryIssuesRequestOb
 	if problem != nil {
 		return api.QueryIssuesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.QueryIssues(ctx, p.UserID, req.Workspace, *req.Body, req.Params.Cursor, pageLimit(req.Params.Limit))
+	row, err := h.tenancy.QueryIssues(ctx, p.UserID, req.Workspace, *req.Body, req.Params.Cursor, pageLimit(req.Params.Limit),
+		req.Params.ChildCounts != nil && *req.Params.ChildCounts)
 	if status, problem := h.viewProblem(ctx, err); status != 0 {
 		return api.QueryIssuesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {

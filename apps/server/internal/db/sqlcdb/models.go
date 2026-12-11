@@ -1038,17 +1038,18 @@ type ReschedulePlan struct {
 }
 
 type SavedView struct {
-	WorkspaceID  uuid.UUID
-	ID           uuid.UUID
-	Name         string
-	Version      int64
-	OwnerID      *uuid.UUID
-	Scope        string
-	ProjectID    *uuid.UUID
-	Query        []byte
-	DeletedAt    *time.Time
-	BoardVersion int64
-	Display      []byte
+	WorkspaceID    uuid.UUID
+	ID             uuid.UUID
+	Name           string
+	Version        int64
+	OwnerID        *uuid.UUID
+	Scope          string
+	ProjectID      *uuid.UUID
+	Query          []byte
+	DeletedAt      *time.Time
+	BoardVersion   int64
+	Display        []byte
+	ProjectDefault bool
 }
 
 type ServiceIdentity struct {

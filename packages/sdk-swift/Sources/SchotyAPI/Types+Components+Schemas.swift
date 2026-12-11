@@ -6160,7 +6160,7 @@ extension Components {
                 case nextCursor
             }
         }
-        /// A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value.
+        /// A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value. `status-category` takes a StatusCategory as value and matches the category of the issue's status in its workflow. `epic` takes the id of a readable issue of type epic and matches the issues below it (children, their children, and so on).
         ///
         /// - Remark: Generated from `#/components/schemas/IssueFilter`.
         public struct IssueFilter: Codable, Hashable, Sendable {
@@ -6172,10 +6172,12 @@ extension Components {
                 case project = "project"
                 case _type = "type"
                 case status = "status"
+                case statusCategory = "status-category"
                 case priority = "priority"
                 case assignee = "assignee"
                 case label = "label"
                 case milestone = "milestone"
+                case epic = "epic"
                 case startDate = "start-date"
                 case dueDate = "due-date"
                 case customField = "custom-field"
@@ -6500,6 +6502,10 @@ extension Components {
             public var version: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/SavedView/canEdit`.
             public var canEdit: Swift.Bool
+            /// The project's default board (ADR 0083), created with the project. It stays a board shared with its project, and it cannot be deleted while it is the project's only board (409 `default_board`); deleting it otherwise makes the oldest other board the default.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SavedView/projectDefault`.
+            public var projectDefault: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/SavedView/display`.
             public var display: Components.Schemas.ViewDisplay
             /// Omitted when the caller cannot inspect every saved filter reference.
@@ -6516,6 +6522,7 @@ extension Components {
             ///   - scopeId:
             ///   - version:
             ///   - canEdit:
+            ///   - projectDefault: The project's default board (ADR 0083), created with the project. It stays a board shared with its project, and it cannot be deleted while it is the project's only board (409 `default_board`); deleting it otherwise makes the oldest other board the default.
             ///   - display:
             ///   - query: Omitted when the caller cannot inspect every saved filter reference.
             public init(
@@ -6526,6 +6533,7 @@ extension Components {
                 scopeId: Swift.String? = nil,
                 version: Swift.Int64,
                 canEdit: Swift.Bool,
+                projectDefault: Swift.Bool,
                 display: Components.Schemas.ViewDisplay,
                 query: Components.Schemas.IssueQuery? = nil
             ) {
@@ -6536,6 +6544,7 @@ extension Components {
                 self.scopeId = scopeId
                 self.version = version
                 self.canEdit = canEdit
+                self.projectDefault = projectDefault
                 self.display = display
                 self.query = query
             }
@@ -6547,6 +6556,7 @@ extension Components {
                 case scopeId
                 case version
                 case canEdit
+                case projectDefault
                 case display
                 case query
             }
@@ -6818,6 +6828,41 @@ extension Components {
                 case columnId
                 case previousId
                 case nextId
+                case transitionId
+                case fields
+                case acknowledgedWarnings
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/BacklogMove`.
+        public struct BacklogMove: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BacklogMove/issueId`.
+            public var issueId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BacklogMove/transitionId`.
+            public var transitionId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/BacklogMove/fields`.
+            public var fields: Components.Schemas.IssueFieldValues?
+            /// - Remark: Generated from `#/components/schemas/BacklogMove/acknowledgedWarnings`.
+            public var acknowledgedWarnings: [Swift.String]?
+            /// Creates a new `BacklogMove`.
+            ///
+            /// - Parameters:
+            ///   - issueId:
+            ///   - transitionId:
+            ///   - fields:
+            ///   - acknowledgedWarnings:
+            public init(
+                issueId: Swift.String,
+                transitionId: Swift.String? = nil,
+                fields: Components.Schemas.IssueFieldValues? = nil,
+                acknowledgedWarnings: [Swift.String]? = nil
+            ) {
+                self.issueId = issueId
+                self.transitionId = transitionId
+                self.fields = fields
+                self.acknowledgedWarnings = acknowledgedWarnings
+            }
+            public enum CodingKeys: String, CodingKey {
+                case issueId
                 case transitionId
                 case fields
                 case acknowledgedWarnings
@@ -7834,6 +7879,8 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Issue/blocked`.
             public var blocked: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/Issue/childCounts`.
+            public var childCounts: Components.Schemas.IssueChildCounts?
             /// Creates a new `Issue`.
             ///
             /// - Parameters:
@@ -7859,6 +7906,7 @@ extension Components {
             ///   - labelIds:
             ///   - checklist:
             ///   - blocked: True when a live issue the caller can read, not in a done or canceled status, blocks this one (a `blocks` relation, ADR 0074). Omitted otherwise.
+            ///   - childCounts:
             public init(
                 milestoneId: Swift.String? = nil,
                 parentId: Swift.String? = nil,
@@ -7881,7 +7929,8 @@ extension Components {
                 assigneeIds: Components.Schemas.IssueReferenceIDs,
                 labelIds: Components.Schemas.IssueReferenceIDs,
                 checklist: Components.Schemas.IssueChecklist? = nil,
-                blocked: Swift.Bool? = nil
+                blocked: Swift.Bool? = nil,
+                childCounts: Components.Schemas.IssueChildCounts? = nil
             ) {
                 self.milestoneId = milestoneId
                 self.parentId = parentId
@@ -7905,6 +7954,7 @@ extension Components {
                 self.labelIds = labelIds
                 self.checklist = checklist
                 self.blocked = blocked
+                self.childCounts = childCounts
             }
             public enum CodingKeys: String, CodingKey {
                 case milestoneId
@@ -7929,6 +7979,32 @@ extension Components {
                 case labelIds
                 case checklist
                 case blocked
+                case childCounts
+            }
+        }
+        /// The issue's live direct children, and those of them whose status is in the done category. Only when the request asks for it (queryIssues `childCounts=true`, ADR 0083).
+        ///
+        /// - Remark: Generated from `#/components/schemas/IssueChildCounts`.
+        public struct IssueChildCounts: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueChildCounts/total`.
+            public var total: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/IssueChildCounts/done`.
+            public var done: Swift.Int32
+            /// Creates a new `IssueChildCounts`.
+            ///
+            /// - Parameters:
+            ///   - total:
+            ///   - done:
+            public init(
+                total: Swift.Int32,
+                done: Swift.Int32
+            ) {
+                self.total = total
+                self.done = done
+            }
+            public enum CodingKeys: String, CodingKey {
+                case total
+                case done
             }
         }
         /// Task items of the description, nested ones included. Omitted when the description has none.

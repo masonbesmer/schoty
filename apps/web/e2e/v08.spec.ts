@@ -98,7 +98,7 @@ test("checklist: ticking a task item changes the progress on the board card and 
   await expect(card.getByRole("progressbar", { name: "Checklist: 2 of 3 done" })).toBeVisible();
   await expect(card).toContainText("2/3");
 
-  await owner.goto(`/?workspace=${workspace}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   const row = owner.getByRole("row", { name: new RegExp(issue.key, "u") });
   await expect(row.getByRole("progressbar", { name: "Checklist: 2 of 3 done" })).toBeVisible();
   await noViolations(owner, "issue list with checklist progress");
@@ -108,7 +108,7 @@ test("references: a readable chip shows title and status, a reader without acces
   const target = await createIssue(ops, `Rotate keys ${run}`);
   const source = await createIssue(core, `Plan migration ${run}`, [paragraph(text("Blocked on "), { type: "issueRef", attrs: { id: target.id, key: target.key } }, text(" first."))]);
 
-  await owner.goto(`/?workspace=${workspace}&project=${core}&issue=${source.key}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues&issue=${source.key}`);
   const status = (await api<{ status: string }>(owner, "GET", `/workspaces/${workspace}/issues/${target.id}`)).status;
   const types = await api<{ items: { type: { key: string }; statuses?: { id: string; name: string }[] }[] }>(owner, "GET", `/workspaces/${workspace}/projects/${ops}/issue-types`);
   const statusName = types.items.flatMap((item) => item.statuses ?? []).find((item) => item.id === status)?.name ?? "";
@@ -118,7 +118,7 @@ test("references: a readable chip shows title and status, a reader without acces
   await noViolations(owner, "issue with a reference chip");
 
   // The same document for a reader of CORE without access to OPS.
-  await viewer.goto(`/?workspace=${workspace}&project=${core}&issue=${source.key}`);
+  await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues&issue=${source.key}`);
   const neutral = viewer.locator(".editor .issue-ref");
   await expect(neutral).toHaveText("Unavailable reference");
   await expect(neutral).toHaveClass(/unavailable/u);
@@ -127,7 +127,7 @@ test("references: a readable chip shows title and status, a reader without acces
   await expect(viewer.getByText(target.key)).toHaveCount(0);
   await noViolations(viewer, "issue with an unavailable reference");
 
-  await owner.goto(`/?workspace=${workspace}&project=${ops}&issue=${target.key}`);
+  await owner.goto(`/?workspace=${workspace}&project=${ops}&tab=issues&issue=${target.key}`);
   const backlinks = owner.getByRole("region", { name: "Referenced by" });
   await expect(backlinks.getByRole("listitem")).toHaveCount(1);
   await expect(backlinks).toContainText(`${source.key} Plan migration ${run}`);

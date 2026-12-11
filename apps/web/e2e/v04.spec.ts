@@ -119,7 +119,7 @@ test("configure an AI provider and a budget, then summarize and suggest subtasks
     data: { projectId: project, title: "Export fails for large files" } });
   expect(created.status()).toBe(201);
   const issue = await created.json() as { id: string; key: string };
-  await page.goto(`/?workspace=${workspace}&project=${project}&issue=${issue.id}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issue.id}`);
   const assist = page.getByRole("region", { name: "AI assist" });
   await assist.getByRole("button", { name: "Summarize" }).click();
   const dialog = page.getByRole("dialog", { name: "Summarize issue" });
@@ -199,7 +199,7 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   // Run the agent on an issue; the start approval gates it.
   const issue = await json<{ id: string }>(await page.request.post(`/api/v2/workspaces/${workspace}/issues`, { headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
     data: { projectId: project.id, title: "Search ignores accents" } }), 201);
-  await page.goto(`/?workspace=${workspace}&project=${project.id}&issue=${issue.id}`);
+  await page.goto(`/?workspace=${workspace}&project=${project.id}&tab=issues&issue=${issue.id}`);
   const runs = page.getByRole("region", { name: "Agent runs" });
   await runs.getByRole("button", { name: "Run agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Run agent" });
@@ -238,7 +238,7 @@ test("run an agent on an issue: profile, pipeline, start approval, agent protoco
   const done = await json<{ state: string }>(await call("complete", { ...proof, outcome: "succeeded", outputs: { pr: "https://github.com/acme/app/pull/42" } }), 200);
   expect(done.state).toBe("succeeded");
 
-  await page.goto(`/?workspace=${workspace}&project=${project.id}&issue=${issue.id}`);
+  await page.goto(`/?workspace=${workspace}&project=${project.id}&tab=issues&issue=${issue.id}`);
   const item = runs.getByRole("list", { name: "Agent runs" });
   await expect(item).toContainText("Succeeded");
   await expect(item.getByRole("link", { name: "Pull request #42" })).toHaveAttribute("href", "https://github.com/acme/app/pull/42");
@@ -320,7 +320,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
     { headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, title } }));
   const issue = await newIssue("Release notes miss the date");
   const other = await newIssue("Changelog has duplicates");
-  await page.goto(`/?workspace=${workspace}&project=${project}&issue=${issue.id}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issue.id}`);
   await page.getByRole("region", { name: "Agent runs" }).getByRole("button", { name: "Run agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Run agent" });
   await dialog.getByLabel("Agent").selectOption({ label: "Releaser (needs start approval)" });

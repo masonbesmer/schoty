@@ -12,6 +12,46 @@ import (
 	"github.com/google/uuid"
 )
 
+const countIssueChildren = `-- name: CountIssueChildren :many
+SELECT parent_id::uuid AS parent_id, count(*)::int AS total,
+  (count(*) FILTER (WHERE schoty_status_category(workspace_id,project_id,type_key,status)='done'))::int AS done
+FROM issues
+WHERE workspace_id=$1 AND parent_id=ANY($2::uuid[]) AND deleted_at IS NULL AND project_id=ANY($3::uuid[])
+GROUP BY parent_id
+`
+
+type CountIssueChildrenParams struct {
+	WorkspaceID uuid.UUID
+	ParentIds   []uuid.UUID
+	ProjectIds  []uuid.UUID
+}
+
+type CountIssueChildrenRow struct {
+	ParentID uuid.UUID
+	Total    int32
+	Done     int32
+}
+
+func (q *Queries) CountIssueChildren(ctx context.Context, arg CountIssueChildrenParams) ([]CountIssueChildrenRow, error) {
+	rows, err := q.db.Query(ctx, countIssueChildren, arg.WorkspaceID, arg.ParentIds, arg.ProjectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountIssueChildrenRow
+	for rows.Next() {
+		var i CountIssueChildrenRow
+		if err := rows.Scan(&i.ParentID, &i.Total, &i.Done); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createIssueRelation = `-- name: CreateIssueRelation :one
 INSERT INTO issue_relations (workspace_id, kind, from_issue_id, to_issue_id)
 VALUES ($1, $2, $3, $4)

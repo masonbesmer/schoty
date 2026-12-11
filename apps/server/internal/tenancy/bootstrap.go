@@ -28,5 +28,8 @@ func (s *Service) Bootstrap(ctx context.Context, tx pgx.Tx, owner uuid.UUID, met
 	if err := q.CreateProjectCounter(ctx, sqlcdb.CreateProjectCounterParams{WorkspaceID: workspace.ID, ProjectID: project.ID}); err != nil {
 		return err
 	}
+	if _, err := q.CreateDefaultBoard(ctx, sqlcdb.CreateDefaultBoardParams{WorkspaceID: workspace.ID, ProjectID: project.ID, OwnerID: owner}); err != nil {
+		return err
+	}
 	return record(ctx, q, owner, meta, workspace.ID, "project.created", "project", project.ID, project.Version)
 }

@@ -23,6 +23,8 @@ type Issue struct {
 	CustomFields []api.IssueFieldValue
 	// Blocked: an open, live issue the reader can see blocks this one (ADR 0074).
 	Blocked bool
+	// ChildCounts: only when the query asked for them (ADR 0083).
+	ChildCounts *api.IssueChildCounts
 }
 
 type IssuePage struct {

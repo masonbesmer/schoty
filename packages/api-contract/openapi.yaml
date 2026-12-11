@@ -3218,6 +3218,89 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AssignableUserPage" }
         default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/projects/{project}/backlog:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listBacklog
+      tags: [views]
+      description: >-
+        The project's backlog (ADR 0083): its live issues whose status is in the backlog category,
+        in backlog rank, then unranked ones in id order. `epic` keeps the issues below a readable
+        epic (an unknown, unreadable or non-epic issue 422 `invalid_issue_filter`).
+      parameters:
+        - name: epic
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueQueryPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/projects/{project}/backlog/reorder:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    post:
+      operationId: reorderBacklog
+      tags: [views]
+      description: >-
+        Places a backlog issue between two others of the same backlog (both optional; neither puts
+        it last). Needs permission to edit the issue. A neighbor that is not in the backlog 409
+        `stale_board`; an issue that is not 404.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BoardReorder" }
+      responses:
+        "200":
+          description: Operation completed. The ETag is the issue version.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Issue" }
+        default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/projects/{project}/backlog/move-to-board:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    post:
+      operationId: moveBacklogToBoard
+      tags: [views]
+      description: >-
+        Moves a backlog issue into the first column of the project's default board that maps a
+        todo status of its type, after the column's ranked cards, through a workflow transition
+        chosen as a board move chooses one (docs/05): 409 `transition_choice_required` lists candidates, 422
+        `transition_unavailable` when none is valid. A default board without such a column 409
+        `board_column_missing`; an issue that is not in the backlog 404.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+        - { $ref: "#/components/parameters/IssueIdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BacklogMove" }
+      responses:
+        "200":
+          description: Operation completed. The ETag is the issue version.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BoardMoveResult" }
+        default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/projects/{project}/milestones:
     parameters:
       - { $ref: "#/components/parameters/WorkspaceID" }
@@ -4981,6 +5064,11 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
+        - name: childCounts
+          in: query
+          required: false
+          description: With true, each issue carries childCounts (ADR 0083).
+          schema: { type: boolean }
       requestBody:
         required: true
         content:
@@ -7087,11 +7175,14 @@ components:
     IssueFilter:
       type: object
       required: [kind]
-      description: A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value.
+      description: >-
+        A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value.
+        `status-category` takes a StatusCategory as value and matches the category of the issue's status in its workflow.
+        `epic` takes the id of a readable issue of type epic and matches the issues below it (children, their children, and so on).
       properties:
         kind:
           type: string
-          enum: [and, or, not, project, type, status, priority, assignee, label, milestone, start-date, due-date, custom-field, assigned-to-me, unassigned]
+          enum: [and, or, not, project, type, status, status-category, priority, assignee, label, milestone, epic, start-date, due-date, custom-field, assigned-to-me, unassigned]
         children:
           type: array
           items: { $ref: "#/components/schemas/IssueFilter" }
@@ -7185,7 +7276,7 @@ components:
             other id is 422. Public boards never show it.
     SavedView:
       type: object
-      required: [id, name, ownerId, scope, version, canEdit, display]
+      required: [id, name, ownerId, scope, version, canEdit, projectDefault, display]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -7194,6 +7285,12 @@ components:
         scopeId: { type: string, format: uuid }
         version: { type: integer, format: int64 }
         canEdit: { type: boolean }
+        projectDefault:
+          type: boolean
+          description: >-
+            The project's default board (ADR 0083), created with the project. It stays a board shared
+            with its project, and it cannot be deleted while it is the project's only board (409
+            `default_board`); deleting it otherwise makes the oldest other board the default.
         display: { $ref: "#/components/schemas/ViewDisplay" }
         query:
           $ref: "#/components/schemas/IssueQuery"
@@ -7269,6 +7366,16 @@ components:
         columnId: { type: string, format: uuid }
         previousId: { type: string, format: uuid }
         nextId: { type: string, format: uuid }
+        transitionId: { type: string, format: uuid }
+        fields: { $ref: "#/components/schemas/IssueFieldValues" }
+        acknowledgedWarnings:
+          type: array
+          items: { type: string }
+    BacklogMove:
+      type: object
+      required: [issueId]
+      properties:
+        issueId: { type: string, format: uuid }
         transitionId: { type: string, format: uuid }
         fields: { $ref: "#/components/schemas/IssueFieldValues" }
         acknowledgedWarnings:
@@ -7579,6 +7686,16 @@ components:
           description: >-
             True when a live issue the caller can read, not in a done or canceled status,
             blocks this one (a `blocks` relation, ADR 0074). Omitted otherwise.
+        childCounts: { $ref: "#/components/schemas/IssueChildCounts" }
+    IssueChildCounts:
+      type: object
+      description: >-
+        The issue's live direct children, and those of them whose status is in the done category.
+        Only when the request asks for it (queryIssues `childCounts=true`, ADR 0083).
+      required: [total, done]
+      properties:
+        total: { type: integer, format: int32, minimum: 0 }
+        done: { type: integer, format: int32, minimum: 0 }
     IssueChecklist:
       type: object
       description: Task items of the description, nested ones included. Omitted when the description has none.

@@ -20,6 +20,9 @@ import (
 
 var (
 	ErrInvalidView = errors.New("invalid saved view")
+	// ErrDefaultBoard: a project's default board stays a board shared with its project, and is
+	// not deleted while it is the project's only board (ADR 0083).
+	ErrDefaultBoard = errors.New("saved view is the project's default board")
 	// ErrViewNotCopyable means the caller cannot inspect every reference in the view's filter.
 	ErrViewNotCopyable = errors.New("saved view cannot be copied")
 )
@@ -37,7 +40,8 @@ func (m issueMutation) visibleView(ctx context.Context, id uuid.UUID) (sqlcdb.Sa
 }
 
 func (m issueMutation) viewValue(ctx context.Context, row sqlcdb.SavedView, edit bool) (api.SavedView, error) {
-	value := api.SavedView{Id: row.ID, OwnerId: *row.OwnerID, Name: row.Name, Scope: api.SavedViewScope(row.Scope), Version: row.Version, CanEdit: edit}
+	value := api.SavedView{Id: row.ID, OwnerId: *row.OwnerID, Name: row.Name, Scope: api.SavedViewScope(row.Scope), Version: row.Version, CanEdit: edit,
+		ProjectDefault: row.ProjectDefault}
 	if row.Scope == "project" {
 		value.ScopeId = row.ProjectID
 	}
@@ -297,7 +301,8 @@ func (s *Service) ChangeSavedView(ctx context.Context, actor, workspace, id uuid
 	var value api.SavedView
 	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
 		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
-		row, edit, err := m.visibleView(ctx, id)
+		// A delete locks the view, so two deletes cannot leave a project without a default board.
+		row, edit, err := m.boardView(ctx, id, input == nil)
 		if err != nil {
 			return err
 		}
@@ -309,11 +314,23 @@ func (s *Service) ChangeSavedView(ctx context.Context, actor, workspace, id uuid
 		}
 		operation := "view.deleted"
 		if input == nil {
+			var next uuid.UUID
+			if row.ProjectDefault {
+				next, err = q.NextDefaultBoard(ctx, sqlcdb.NextDefaultBoardParams{WorkspaceID: workspace, ProjectID: row.ProjectID, Current: row.ID})
+				if errors.Is(err, pgx.ErrNoRows) {
+					return ErrDefaultBoard
+				} else if err != nil {
+					return err
+				}
+			}
 			if err := s.releaseViewBackgrounds(ctx, m, id); err != nil {
 				return err
 			}
 			row, err = q.DeleteView(ctx, sqlcdb.DeleteViewParams{WorkspaceID: workspace, ID: id})
 			value.Version = row.Version
+			if err == nil && row.ProjectDefault {
+				err = q.SetDefaultBoard(ctx, sqlcdb.SetDefaultBoardParams{WorkspaceID: workspace, ID: next})
+			}
 		} else {
 			operation = "view.updated"
 			stored := viewDisplay(row.ID, row.Display)
@@ -323,6 +340,10 @@ func (s *Service) ChangeSavedView(ctx context.Context, actor, workspace, id uuid
 			}
 			if input.Display == nil {
 				proposed.Display = row.Display // clients that predate display keep it
+			}
+			if row.ProjectDefault && (proposed.Scope != "project" || *proposed.ProjectID != *row.ProjectID ||
+				input.Display != nil && input.Display.Layout != api.ViewDisplayLayoutBoard) {
+				return ErrDefaultBoard
 			}
 			row, err = q.UpdateView(ctx, sqlcdb.UpdateViewParams{WorkspaceID: workspace, ID: id, Name: proposed.Name, Scope: proposed.Scope,
 				ProjectID: proposed.ProjectID, Query: proposed.Query, Display: proposed.Display})
