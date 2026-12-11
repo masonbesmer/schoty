@@ -496,7 +496,7 @@ test("plugin uninstall needs the typed name; the audit log records it (V6-5, E03
   await reauthIfAsked(page, page.getByText("No plugins installed."));
   await expect(page.getByRole("heading", { name: "Plugins", level: 2 })).toBeFocused();
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issues.roadmap.key}`);
-  await expect(page.getByRole("textbox", { name: "Description" })).toBeVisible();
+  await expect(page.locator(".issue-view .description-field")).toContainText("Confidential description text");
   await expect(page.getByRole("link", { name: /Open in Hello/u })).toHaveCount(0);
   const events = await api<{ items: { action: string }[] }>(page, "GET", `/workspaces/${workspace}/audit-events?action=plugin.`);
   expect(events.items.map((e) => e.action)).toEqual(expect.arrayContaining(["plugin.installed", "plugin.uninstalled", "plugin.secret_rotated"]));

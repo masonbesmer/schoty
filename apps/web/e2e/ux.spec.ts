@@ -49,7 +49,7 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
     await expect(page.getByRole("region", { name: /^Done \d+ cards$/u })).toBeVisible();
     await audit(page, `${theme} board`);
     await page.getByRole("region", { name: /^Done \d+ cards$/u }).getByRole("link").first().click();
-    await expect(page.getByRole("textbox", { name: "Description" })).toBeVisible();
+    await expect(page.locator(".issue-view .description-field")).toBeVisible();
     await audit(page, `${theme} issue panel`);
     await page.goto(`/?workspace=${workspace}&settings=workflows`);
     await expect(page.getByRole("heading", { name: "Workflows" })).toBeVisible();

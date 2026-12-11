@@ -85,7 +85,7 @@ test("board and issue panel", async ({ page }) => {
     await expect(page.getByRole("region", { name: "Release board" })).toHaveScreenshot(`board-${theme}.png`);
     await page.getByRole("link", { name: /^VIS-2 /u }).click();
     const detail = page.getByRole("region", { name: /VIS-2/u });
-    await expect(detail.getByRole("textbox", { name: "Description" })).toBeVisible();
+    await expect(detail.getByRole("button", { name: "Add a description…" })).toBeVisible();
     await expect(detail.getByText("No one has approved this status yet.")).toBeVisible();
     await expect(detail).toHaveScreenshot(`issue-view-${theme}.png`, { mask: [detail.locator(":has(> time)")] });
   }

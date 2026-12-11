@@ -4,14 +4,15 @@ import { Assist } from "./Assist.tsx";
 import { GitLinks } from "./GitLinks.tsx";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { announce } from "./announce.tsx";
 import { api, data, message, problemCode, versionTag } from "./api.ts";
 import { Transitions } from "./Transitions.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { BlockedBadge, IssueStatus } from "./Badges.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
-import { Attachments, Relations } from "./IssueLinks.tsx";
+import { AttachForm, Attachments, RelationForm, Relations } from "./IssueLinks.tsx";
 import { isUUID, useKey, type Project, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { DescriptionField, PropertiesAside, TitleField, useSave } from "./IssueProperties.tsx";
 import { usePreference } from "./prefs.ts";
@@ -98,30 +99,54 @@ function PluginLinks({ issue }: { issue: Issue }) {
   </section>;
 }
 
-/** Direct children, with "New child issue…" and the parent action of the "…" menu (V12-8). */
-function Children({ issue, project, parentButton }: { issue: Issue; project: Project | undefined; parentButton: ReactNode }) {
+/** Direct children; nothing is drawn while there are none. */
+function Children({ issue }: { issue: Issue }) {
   const { workspace } = useScope();
   const key = useKey();
   const route = useRoute();
-  const [creating, setCreating] = useState(false);
   const children = useQuery({
     queryKey: key("issue", issue.id, "children"),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/children", { params: { path: { workspace, issue: issue.id } }, signal })).items,
   });
-  const canCreate = project?.capabilities.mutateIssues ?? false;
-  if (!children.data?.length && !canCreate && !parentButton) return children.error ? <Alert>{message(children.error)}</Alert> : null;
+  if (!children.data?.length) return children.error ? <Alert>{message(children.error)}</Alert> : null;
   return <section aria-labelledby="children-title">
     <h3 id="children-title">Child issues</h3>
-    {children.error && <Alert>{message(children.error)}</Alert>}
-    {(children.data?.length ?? 0) > 0 && <ul className="records">{children.data?.map((child) => <li key={child.id}>
+    <ul className="records">{children.data.map((child) => <li key={child.id}>
       <button className="quiet link" onClick={() => { navigate({ ...route, issue: child.key }); }}><code>{child.key}</code> {child.title}</button>
-    </li>)}</ul>}
-    <div className="actions">
-      {canCreate && <button type="button" className="secondary" onClick={() => { setCreating(true); }}>New child issue…</button>}
-      {parentButton}
-    </div>
-    {creating && project && <CreateIssue project={project} parent={issue} onClose={() => { setCreating(false); }} />}
+    </li>)}</ul>
   </section>;
+}
+
+/**
+ * The compact row of actions under the description (ADR 0084): Add child issue opens the New issue dialog;
+ * Add relation and Attach files open their form in place. Escape or Cancel closes a form and focus returns
+ * to its button; so does a successful save.
+ */
+function IssueActions({ issue, project }: { issue: Issue; project: Project }) {
+  const [form, setForm] = useState<"relation" | "files">();
+  const [creating, setCreating] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const close = () => {
+    const open = form;
+    flushSync(() => { setForm(undefined); });
+    row.current?.querySelector<HTMLElement>(`[data-open="${open ?? ""}"]`)?.focus();
+  };
+  const toggle = (next: "relation" | "files") => { if (form === next) close(); else setForm(next); };
+  return <div className="issue-actions-area" onKeyDown={(event) => {
+    if (event.key === "Escape" && form && !event.defaultPrevented) { event.preventDefault(); close(); }
+  }}>
+    <div ref={row} className="issue-actions">
+      <button type="button" className="quiet" data-open="child" onClick={() => { setCreating(true); }}>Add child issue</button>
+      <button type="button" className="quiet" data-open="relation" aria-expanded={form === "relation"} onClick={() => { toggle("relation"); }}>Add relation</button>
+      <button type="button" className="quiet" data-open="files" aria-expanded={form === "files"} onClick={() => { toggle("files"); }}>Attach files</button>
+    </div>
+    {form === "relation" && <RelationForm issue={issue} onDone={close} />}
+    {form === "files" && <AttachForm issue={issue} onDone={close} />}
+    {creating && <CreateIssue project={project} parent={issue} onClose={() => {
+      flushSync(() => { setCreating(false); });
+      row.current?.querySelector<HTMLElement>('[data-open="child"]')?.focus();
+    }} />}
+  </div>;
 }
 
 /** Readable issues whose description or comments reference this one (ADR 0060), newest first. */
@@ -298,11 +323,11 @@ export function IssueView({ reference }: { reference: string }) {
           <WatchToggle issue={current} />
         </div>
         <DescriptionField key={current.id} issue={current} save={save} editable={editable} />
+        {editable && project && <IssueActions issue={current} project={project} />}
       </div>
       {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project?.name ?? "—"} />}
       <div className="issue-rest">
-        <Children issue={current} project={project} parentButton={editable && <button type="button" className="secondary"
-          onClick={(event) => { menu.choose("parent", event.currentTarget); }}>{current.parentId ? "Change or clear parent…" : "Set parent…"}</button>} />
+        <Children issue={current} />
         <Relations issue={current} editable={editable} />
         <Attachments issue={current} can={{ mutate: editable, administer: project?.capabilities.administer ?? false }} />
         <ReferencedBy issue={current} />

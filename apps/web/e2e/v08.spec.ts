@@ -91,6 +91,8 @@ test("checklist: ticking a task item changes the progress on the board card and 
 
   await card.getByRole("link").click();
   const detail = owner.getByRole("region", { name: new RegExp(issue.key, "u") });
+  // The description reads as text until asked to edit (ADR 0084).
+  await detail.getByRole("button", { name: "Edit description" }).click();
   await detail.getByRole("checkbox", { name: "Task item checkbox for Review" }).check();
   await detail.getByRole("button", { name: "Save description" }).click();
   await expect(detail.getByRole("button", { name: "Save description" })).toHaveCount(0);
@@ -114,16 +116,16 @@ test("references: a readable chip shows title and status, a reader without acces
   const types = await api<{ items: { type: { key: string }; statuses?: { id: string; name: string }[] }[] }>(owner, "GET", `/workspaces/${workspace}/projects/${ops}/issue-types`);
   const statusName = types.items.flatMap((item) => item.statuses ?? []).find((item) => item.id === status)?.name ?? "";
   expect(statusName).not.toBe("");
-  const chip = owner.locator(".editor .issue-ref");
+  const chip = owner.locator(".description-field .issue-ref");
   await expect(chip).toHaveText(`${target.key} Rotate keys ${run} ${statusName}`);
   await noViolations(owner, "issue with a reference chip");
 
   // The same document for a reader of CORE without access to OPS.
   await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues&issue=${source.key}`);
-  const neutral = viewer.locator(".editor .issue-ref");
+  const neutral = viewer.locator(".description-field .issue-ref");
   await expect(neutral).toHaveText("Unavailable reference");
   await expect(neutral).toHaveClass(/unavailable/u);
-  await expect(viewer.locator(".editor")).toContainText("Blocked on Unavailable reference first.");
+  await expect(viewer.locator(".description-field")).toContainText("Blocked on Unavailable reference first.");
   await expect(viewer.getByText(`Rotate keys ${run}`)).toHaveCount(0);
   await expect(viewer.getByText(target.key)).toHaveCount(0);
   await noViolations(viewer, "issue with an unavailable reference");

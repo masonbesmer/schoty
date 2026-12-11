@@ -807,7 +807,7 @@ test("issue view: properties save on change with app popovers, and a stale versi
   await expect.poll(async () => (await saved()).priority).toBe("urgent");
 
   // Due date: Today, then the day after with the arrow keys.
-  await view.getByRole("button", { name: "Due date None" }).click();
+  await view.getByRole("button", { name: "Due date Add date" }).click();
   const calendar = owner.getByRole("dialog", { name: "Due date" });
   await expect(calendar.getByRole("grid")).toBeVisible();
   await noViolations(owner, "date popover");
@@ -864,8 +864,18 @@ test("issue view: two sessions edit the same title, and description text survive
   await second.context().close();
 
   // The description keeps unsaved text when the network fails, and again when the server refuses.
+  // The empty description is one faint button (ADR 0084); it opens the editor, and Escape without edits closes it.
   const editor = mine.getByRole("textbox", { name: "Description" });
-  await editor.click();
+  const add = mine.getByRole("button", { name: "Add a description…" });
+  await expect(editor).toHaveCount(0);
+  await add.click();
+  await expect(editor).toBeFocused();
+  await owner.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await expect(mine).toBeVisible();
+  await owner.keyboard.press("Enter");
+  await expect(editor).toBeFocused();
   await owner.keyboard.type(`Unsaved words ${run}`);
   await owner.route("**/api/v2/workspaces/*/issues/*", (route) => route.request().method() === "PATCH" ? route.abort("internetdisconnected") : route.continue());
   await mine.getByRole("button", { name: "Save description" }).click();
@@ -887,6 +897,12 @@ test("issue view: two sessions edit the same title, and description text survive
   await mine.getByRole("button", { name: "Save description" }).click();
   await expect(failed).toHaveCount(0);
   await expect.poll(async () => JSON.stringify((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).description)).toContain(`Unsaved words ${run}`);
+  // Saved, it reads as text again, and focus is on "Edit description"; a click into the text edits it again.
+  await expect(editor).toHaveCount(0);
+  await expect(mine.locator(".description-read")).toContainText(`Unsaved words ${run}`);
+  await expect(mine.getByRole("button", { name: "Edit description" })).toBeFocused();
+  await mine.locator(".description-read p").click();
+  await expect(editor).toBeFocused();
   await expect(editor).toContainText(`Unsaved words ${run}`);
 });
 
@@ -961,6 +977,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   const read = await open(viewer);
   await expect(read.getByRole("button", { name: /^(Reply|Edit|Delete)/u })).toHaveCount(0);
   await expect(read.getByLabel("Add a comment")).toHaveCount(0);
+  await expect(read.getByRole("button", { name: "Comment", exact: true })).toHaveCount(0);
 
   // The owner deletes Cole's comment; focus returns to the filter.
   await owner.reload();
@@ -1014,53 +1031,66 @@ test("attachments, relations and children: each works for permitted users only, 
   const state = (page: Page) => view(page, issue).locator(".issue-state");
 
   // Relations: "Blocked by" marks the issue blocked until the relation goes; the other side sees "Blocks".
+  // Each form opens in place from the action row under the description (ADR 0084) and closes once saved.
+  const addRelation = async (page: Page, kind: string | undefined, other: string) => {
+    await view(page, issue).getByRole("button", { name: "Add relation" }).click();
+    const form = view(page, issue).locator("form.relation-form");
+    await expect(form.getByLabel("Relation")).toBeFocused();
+    if (kind) await form.getByLabel("Relation").selectOption({ label: kind });
+    await form.getByLabel("Issue key").fill(other);
+    await form.getByRole("button", { name: "Add relation" }).click();
+    return form;
+  };
   await open(owner, issue);
   const relations = view(owner, issue).getByRole("region", { name: "Relations" });
-  await relations.getByLabel("Relation").selectOption({ label: "Blocked by" });
-  await relations.getByLabel("Issue key").fill(blocker.key.toLowerCase());
-  await relations.getByRole("button", { name: "Add relation" }).click();
+  await expect(relations).toHaveCount(0);
+  const relationForm = await addRelation(owner, "Blocked by", blocker.key.toLowerCase());
+  await expect(relationForm).toHaveCount(0);
+  await expect(view(owner, issue).getByRole("button", { name: "Add relation" })).toBeFocused();
   await expect(relations.getByRole("listitem")).toHaveText(new RegExp(`^Blocked by ${blocker.key} Blocker ${run}`, "u"));
   await expect(state(owner).getByText("Blocked")).toBeVisible();
   expect((await api<{ blocked?: boolean }>(owner, "GET", path(issue))).blocked).toBe(true);
   expect((await api<{ items: { kind: string; issue: { id: string } }[] }>(owner, "GET", `${path(blocker)}/relations`)).items)
     .toEqual([expect.objectContaining({ kind: "blocks", issue: expect.objectContaining({ id: issue.id }) })]);
-  await relations.getByLabel("Relation").selectOption({ label: "Duplicates" });
-  await relations.getByLabel("Issue key").fill(issues.low?.key ?? "");
-  await relations.getByRole("button", { name: "Add relation" }).click();
+  await addRelation(owner, "Duplicates", issues.low?.key ?? "");
   await expect(relations.getByRole("listitem")).toHaveCount(2);
   await relations.getByRole("button", { name: `Remove blocked by ${blocker.key}` }).click();
   await expect(relations.getByRole("listitem")).toHaveCount(1);
   await expect(relations.getByRole("listitem")).toContainText(`Duplicates ${issues.low?.key ?? ""}`);
-  await expect(relations.getByLabel("Issue key")).toBeFocused();
+  await expect(relations.getByRole("button", { name: `Remove duplicates ${issues.low?.key ?? ""}` })).toBeFocused();
   await expect(state(owner).getByText("Blocked")).toHaveCount(0);
   expect((await api<{ blocked?: boolean }>(owner, "GET", path(issue))).blocked).toBeUndefined();
-  await relations.getByLabel("Relation").selectOption({ label: "Relates to" });
-  await relations.getByLabel("Issue key").fill(blocker.key);
-  await relations.getByRole("button", { name: "Add relation" }).click();
+  await addRelation(owner, "Relates to", blocker.key);
   await expect(relations.getByRole("listitem")).toHaveCount(2);
 
   // Children: a new child from the view, then the menu's parent action sets and clears another parent.
   const children = view(owner, issue).getByRole("region", { name: "Child issues" });
-  await children.getByRole("button", { name: "New child issue…" }).click();
+  await expect(children).toHaveCount(0);
+  await view(owner, issue).getByRole("button", { name: "Add child issue" }).click();
   const create = owner.getByRole("dialog", { name: `New child issue of ${issue.key}` });
   await create.getByLabel("Title").fill(`Child ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
   await expect(children.getByRole("listitem")).toHaveText(new RegExp(`Child ${run}$`, "u"));
   await expect(view(owner, issue)).toBeVisible();
+  // The parent is set from the issue's "…" menu.
+  const parentItem = async (name: string) => {
+    await view(owner, blocker).getByRole("button", { name: `Actions for ${blocker.key}` }).click();
+    await owner.getByRole("menu", { name: `Actions for ${blocker.key}` }).getByRole("menuitem", { name }).click();
+  };
   await open(owner, blocker);
-  await view(owner, blocker).getByRole("button", { name: "Set parent…" }).click();
+  await parentItem("Set parent…");
   await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByLabel("Parent issue key").fill(issue.key);
   await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("button", { name: "Save" }).click();
-  await expect(view(owner, blocker).getByRole("button", { name: "Change or clear parent…" })).toBeVisible();
+  await expect(view(owner, blocker).locator(".parent-chip")).toHaveText(issue.key);
   expect((await api<{ parentId?: string }>(owner, "GET", path(blocker))).parentId).toBe(issue.id);
   await open(owner, issue);
   await expect(children.getByRole("listitem")).toHaveCount(2);
   await open(owner, blocker);
-  await view(owner, blocker).getByRole("button", { name: "Change or clear parent…" }).click();
+  await parentItem("Change or clear parent…");
   await expect(owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByLabel("Parent issue key")).toHaveValue(issue.key);
   await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByLabel("Parent issue key").fill("");
   await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("button", { name: "Clear parent" }).click();
-  await expect(view(owner, blocker).getByRole("button", { name: "Set parent…" })).toBeVisible();
+  await expect(view(owner, blocker).locator(".parent-chip")).toHaveCount(0);
   expect((await api<{ parentId?: string }>(owner, "GET", path(blocker))).parentId).toBeUndefined();
 
   // Attachments: the limit shows, and a larger file is refused before any request; the server refuses it too.
@@ -1068,11 +1098,22 @@ test("attachments, relations and children: each works for permitted users only, 
   expect(limit).toBeGreaterThan(0);
   await open(dana, issue);
   const files = view(dana, issue).getByRole("region", { name: "Attachments" });
-  await expect(files).toContainText(`Up to ${String(limit / (1 << 20))} MB per file.`);
+  await expect(files).toHaveCount(0);
+  const attachFiles = view(dana, issue).getByRole("button", { name: "Attach files" });
+  const attachForm = view(dana, issue).locator(".attach-form");
+  // Escape closes the form and focus returns to its button.
+  await attachFiles.click();
+  await expect(attachForm.getByLabel("Choose files")).toBeFocused();
+  await dana.keyboard.press("Escape");
+  await expect(attachForm).toHaveCount(0);
+  await expect(attachFiles).toBeFocused();
+  await expect(view(dana, issue)).toBeVisible();
+  await attachFiles.click();
+  await expect(attachForm).toContainText(`Up to ${String(limit / (1 << 20))} MB per file.`);
   const reserved: string[] = [];
   dana.on("request", (request) => { if (request.url().includes("/attachments/initiate")) reserved.push(request.url()); });
-  await files.getByLabel("Attach files").setInputFiles({ name: "big.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(limit + 1) });
-  await expect(files.getByRole("alert")).toContainText(`big.bin is 1.0 MB; files can be at most ${String(limit / (1 << 20))} MB.`);
+  await attachForm.getByLabel("Choose files").setInputFiles({ name: "big.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(limit + 1) });
+  await expect(attachForm.getByRole("alert")).toContainText(`big.bin is 1.0 MB; files can be at most ${String(limit / (1 << 20))} MB.`);
   expect(reserved).toEqual([]);
   const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
   const big = Buffer.alloc(limit + 1);
@@ -1084,9 +1125,10 @@ test("attachments, relations and children: each works for permitted users only, 
 
   // Dana uploads in the UI; the owner uploads by API, here and in OPS, which Dana and Vera cannot read.
   const mine = Buffer.from(`Dana's notes ${run}`);
-  await files.getByLabel("Attach files").setInputFiles({ name: "dana.txt", mimeType: "text/plain", buffer: mine });
+  await attachForm.getByLabel("Choose files").setInputFiles({ name: "dana.txt", mimeType: "text/plain", buffer: mine });
   await expect(files.getByRole("link", { name: "dana.txt" })).toBeVisible();
-  await expect(files.getByRole("alert")).toHaveCount(0);
+  await expect(attachForm).toHaveCount(0);
+  await expect(attachFiles).toBeFocused();
   expect(reserved).toHaveLength(1);
   const attach = async (target: Issue, name: string) => {
     const bytes = Buffer.from(`${name} ${run}`);
@@ -1133,15 +1175,13 @@ test("attachments, relations and children: each works for permitted users only, 
   await expect(read.getByRole("link", { name: "owner.txt" })).toBeVisible();
   await expect(read.getByRole("region", { name: "Relations" }).getByRole("listitem")).toHaveCount(2);
   await expect(read.getByRole("region", { name: "Child issues" }).getByRole("listitem")).toHaveCount(1);
-  await expect(read.getByRole("button", { name: /^(Delete|Remove|New child issue|Set parent)/u })).toHaveCount(0);
-  await expect(read.getByLabel("Attach files")).toHaveCount(0);
-  await expect(read.getByRole("button", { name: "Add relation" })).toHaveCount(0);
+  await expect(read.getByRole("button", { name: /^(Delete|Remove|Add child issue|Set parent|Attach files|Add relation|Edit description|Add a description)/u })).toHaveCount(0);
 
   // Dana cannot relate an issue she cannot read; the owner, as manager, may delete Dana's file.
-  const danaRelations = view(dana, issue).getByRole("region", { name: "Relations" });
-  await danaRelations.getByLabel("Issue key").fill(issues.ops?.key ?? "");
-  await danaRelations.getByRole("button", { name: "Add relation" }).click();
+  const danaRelations = await addRelation(dana, undefined, issues.ops?.key ?? "");
   await expect(danaRelations.getByRole("alert")).toContainText(`No issue ${issues.ops?.key ?? ""} that you can read.`);
+  await danaRelations.getByRole("button", { name: "Cancel" }).click();
+  await expect(view(dana, issue).getByRole("button", { name: "Add relation" })).toBeFocused();
   await open(owner, issue);
   const ownerFiles = view(owner, issue).getByRole("region", { name: "Attachments" });
   await expect(ownerFiles.getByRole("button", { name: /^Delete/u })).toHaveCount(2);
@@ -1152,7 +1192,7 @@ test("attachments, relations and children: each works for permitted users only, 
   await noViolations(owner, "delete attachment dialog");
   await confirm.getByRole("button", { name: "Delete attachment" }).click();
   await expect(ownerFiles.getByRole("link")).toHaveCount(1);
-  await expect(ownerFiles.getByLabel("Attach files")).toBeFocused();
+  await expect(view(owner, issue).getByRole("button", { name: "Attach files" })).toBeFocused();
   await dana.context().close();
 });
 

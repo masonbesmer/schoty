@@ -72,6 +72,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toBeAttached();
 
   // Comments are written against the issue version (If-Match).
+  await detail.getByRole("button", { name: "Comment", exact: true }).click();
   await detail.getByLabel("Add a comment").fill("Web comment");
   await detail.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(detail.getByRole("listitem").filter({ hasText: "Web comment" })).toBeVisible();

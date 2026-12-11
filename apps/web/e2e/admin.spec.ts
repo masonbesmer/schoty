@@ -89,13 +89,16 @@ test("admin configuration changes the board and is denied to members", async ({ 
   // The bound field is editable on the issue.
   await card.click();
   const detail = page.getByRole("region", { name: new RegExp(key, "u") });
-  await detail.getByLabel("Estimate").fill("5");
+  await detail.getByRole("button", { name: /^Estimate/u }).click();
+  const fields = page.getByRole("dialog", { name: "Fields" });
+  await fields.getByLabel("Estimate").fill("5");
   const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && /\/issues\/[^/]+$/u.test(new URL(r.url()).pathname));
-  await detail.getByRole("button", { name: "Save fields" }).click();
+  await fields.getByRole("button", { name: "Save fields" }).click();
   expect((await saved).status()).toBe(200);
-  await expect(detail.getByRole("button", { name: "Save fields" })).toHaveCount(0);
+  await expect(fields).toBeHidden();
+  await expect(detail.getByRole("button", { name: "Estimate 5" })).toBeFocused();
   await page.reload();
-  await expect(detail.getByLabel("Estimate")).toHaveValue("5");
+  await expect(detail.getByRole("button", { name: "Estimate 5" })).toBeVisible();
 
   // A member sees no admin sections and the server rejects admin calls.
   await page.getByRole("link", { name: "Settings" }).click();

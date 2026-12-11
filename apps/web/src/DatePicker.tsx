@@ -11,8 +11,13 @@ const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
  * An app-styled date property (V12-6): the button shows the date, and its popover holds a month grid.
  * Arrows move by day and week, Page Up/Down by month, Home/End to the week's ends; Enter or a click picks.
  */
-export function DateChoice({ label, value, onChange, disabled = false }: {
-  label: string; value: string; onChange: (value: string) => void; disabled?: boolean;
+/** A property's value, or its faint placeholder when it is not set. */
+export function Value({ id, text, placeholder }: { id: string; text: string; placeholder: string }) {
+  return <span id={id} className={text ? undefined : "placeholder"}>{text || placeholder}</span>;
+}
+
+export function DateChoice({ label, value, onChange, disabled = false, placeholder = "None" }: {
+  label: string; value: string; onChange: (value: string) => void; disabled?: boolean; placeholder?: string;
 }) {
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
@@ -47,7 +52,8 @@ export function DateChoice({ label, value, onChange, disabled = false }: {
     <span className="prop-label" id={`${id}-label`}>{label}</span>
     <button ref={anchor} type="button" className="prop-value" disabled={disabled} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`}
       onClick={() => { setFocus(value || today); }}>
-      <span id={`${id}-value`}>{value ? new Date(`${value}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" }) : "None"}</span>
+      <Value id={`${id}-value`} text={value ? new Date(`${value}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" }) : ""}
+        placeholder={disabled ? "" : placeholder} />
     </button>
     <Popover id={`${id}-pop`} anchor={anchor} label={label}>
       <div className="date-head">
@@ -72,8 +78,8 @@ export function DateChoice({ label, value, onChange, disabled = false }: {
 }
 
 /** An app-styled single choice (priority, milestone): a button with a popover of options. */
-export function Choice({ label, value, options, onChange, disabled = false }: {
-  label: string; value: string; options: { id: string; label: string }[]; onChange: (value: string) => void; disabled?: boolean;
+export function Choice({ label, value, options, onChange, disabled = false, placeholder = "None" }: {
+  label: string; value: string; options: { id: string; label: string }[]; onChange: (value: string) => void; disabled?: boolean; placeholder?: string;
 }) {
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
@@ -88,7 +94,7 @@ export function Choice({ label, value, options, onChange, disabled = false }: {
   return <div className="prop">
     <span className="prop-label" id={`${id}-label`}>{label}</span>
     <button ref={anchor} type="button" className="prop-value" disabled={disabled} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`}>
-      <span id={`${id}-value`}>{options.find((option) => option.id === value)?.label ?? "None"}</span>
+      <Value id={`${id}-value`} text={value ? options.find((option) => option.id === value)?.label ?? "None" : ""} placeholder={disabled ? "" : placeholder} />
     </button>
     <Popover id={`${id}-pop`} anchor={anchor} label={label}>
       <div className="choices" onKeyDown={keys}>{options.map((option) => <button key={option.id} type="button" aria-pressed={option.id === value}

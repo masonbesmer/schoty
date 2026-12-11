@@ -229,26 +229,38 @@ test("pickers: assignee and labels chosen with the keyboard", async () => {
   const issue = await createIssue(owner, "Pick people and labels");
   await owner.goto(issueURL(issue.key));
   const detail = owner.getByRole("region", { name: new RegExp(issue.key, "u") });
+  // Each value is a button that opens its picker in a popover (ADR 0084); the combobox takes focus.
   const assignees = detail.getByRole("combobox", { name: "Assignees" });
-  await assignees.focus();
+  const labels = detail.getByRole("combobox", { name: "Labels" });
+  await expect(assignees).toHaveCount(0);
+  await detail.getByRole("button", { name: "Assignees Add assignee" }).focus();
+  await owner.keyboard.press("Enter");
+  await expect(assignees).toBeFocused();
   await owner.keyboard.type(`Avery ${run}`);
   await expect(detail.getByRole("option", { name: `Avery ${run}` })).toBeVisible();
   await owner.keyboard.press("Enter");
   await expect(detail.getByRole("list", { name: "Chosen assignees" })).toContainText(`Avery ${run}`);
+  // Escape closes the list, a second Escape the popover; focus is back on the value, now the chosen name.
+  await owner.keyboard.press("Escape");
+  await owner.keyboard.press("Escape");
+  await expect(assignees).toBeHidden();
+  await expect(detail.getByRole("button", { name: `Assignees Avery ${run}` })).toBeFocused();
   await owner.keyboard.press("Tab");
-  await expect(detail.getByRole("combobox", { name: "Labels" })).toBeFocused();
+  await expect(detail.getByRole("button", { name: "Labels Add label" })).toBeFocused();
+  await owner.keyboard.press("Enter");
+  await expect(labels).toBeFocused();
   await owner.keyboard.type("front");
   // The labels load alongside the rest of the panel; Enter picks only a listed option.
   await expect(detail.getByRole("option", { name: `frontend-${run}` })).toBeVisible();
   await owner.keyboard.press("Enter");
   await owner.keyboard.press("ArrowDown");
   await owner.keyboard.press("ArrowDown");
-  await expect(detail.getByRole("combobox", { name: "Labels" })).toHaveAttribute("aria-activedescendant", /.+/u);
+  await expect(labels).toHaveAttribute("aria-activedescendant", /.+/u);
   await noViolations(owner, "issue with an open label picker");
   await owner.keyboard.type("back");
   await owner.keyboard.press("Enter");
   await owner.keyboard.press("Escape");
-  await expect(detail.getByRole("combobox", { name: "Labels" })).toHaveAttribute("aria-expanded", "false");
+  await expect(labels).toHaveAttribute("aria-expanded", "false");
   await expect(detail.getByRole("list", { name: "Chosen labels" })).toContainText(`frontend-${run}`);
   await expect(detail.getByRole("list", { name: "Chosen labels" })).toContainText(`backend-${run}`);
   // Each pick saves on its own (V12-6), so wait for the saved issue rather than read it once.
@@ -258,20 +270,27 @@ test("pickers: assignee and labels chosen with the keyboard", async () => {
   await detail.getByRole("button", { name: `Remove frontend-${run}` }).click();
   await expect(detail.getByRole("button", { name: `Remove backend-${run}` })).toBeFocused();
   await owner.keyboard.press("Enter");
-  await expect(detail.getByRole("combobox", { name: "Labels" })).toBeFocused();
+  await expect(labels).toBeFocused();
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).labelIds).toEqual([]);
+  await expect(labels).toHaveAttribute("aria-expanded", "true");
+  await owner.keyboard.press("Escape");
+  await owner.keyboard.press("Escape");
+  await expect(detail.getByRole("button", { name: "Labels Add label" })).toBeFocused();
   // Enter after Escape in a closed picker neither picks nor saves.
-  await assignees.focus();
+  await detail.getByRole("button", { name: `Assignees Avery ${run}` }).click();
+  await expect(assignees).toBeFocused();
   await owner.keyboard.type(`Blake ${run}`);
   await owner.keyboard.press("Escape");
   await owner.keyboard.press("Enter");
   await expect(detail.getByRole("list", { name: "Chosen assignees" })).not.toContainText(`Blake ${run}`);
   expect((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).assigneeIds).toEqual([people.avery.id]);
-  // Keep one label.
-  await detail.getByRole("combobox", { name: "Labels" }).focus();
-  await owner.keyboard.type("front");
-  await owner.keyboard.press("Enter");
+  await owner.keyboard.press("Escape");
+  // Keep one label, picked with the mouse.
+  await detail.getByRole("button", { name: "Labels Add label" }).click();
+  await detail.getByRole("option", { name: `frontend-${run}` }).click();
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).labelIds.length).toBe(1);
+  await owner.keyboard.press("Escape");
+  await expect(detail.getByRole("button", { name: `Labels frontend-${run}` })).toBeVisible();
 });
 
 test("watching: a comment on a watched issue reaches the watcher's inbox", async () => {
