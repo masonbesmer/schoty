@@ -130,6 +130,11 @@ test("board and issue panel", async ({ page }) => {
     await expect(personal).toHaveScreenshot(`nav-personal-${theme}.png`, { mask: [nav.locator(".badge")] });
     await expect(entry).toHaveScreenshot(`nav-project-${theme}.png`);
     await expect(page.getByRole("navigation", { name: "Project pages" })).toHaveScreenshot(`project-tabs-${theme}.png`);
+    // The whole shell (ADR 0084): grey page, top bar, sidebar and the one white content panel. The project and board
+    // lists are masked, since other suites add to them.
+    await expect(page).toHaveScreenshot(`shell-${theme}.png`, {
+      mask: [nav.locator(".badge, [aria-labelledby='nav-projects'], [aria-labelledby='nav-boards']")],
+    });
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(personal).toHaveScreenshot(`nav-personal-collapsed-${theme}.png`, { mask: [nav.locator(".badge")] });

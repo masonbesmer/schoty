@@ -28,6 +28,16 @@ describe("status category tokens", () => {
   });
 });
 
+describe("input edges", () => {
+  const panel = pair("panel");
+  const edge = pair("input-line");
+  (["light", "dark"] as const).forEach((mode, at) => {
+    it(`--input-line keeps 3:1 non-text contrast on --panel in ${mode} mode`, () => {
+      expect(contrast(edge[at] ?? "", panel[at] ?? "")).toBeGreaterThanOrEqual(3);
+    });
+  });
+});
+
 describe("custom workflow colours", () => {
   it("get black or white text with AA contrast", () => {
     for (let value = 0; value < 0x1000000; value += 0x0f0f0f) {
