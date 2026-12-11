@@ -2081,3 +2081,12 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - Independent read-only review of the release docs: added the OIDC redirect URI move (`/api/v2/auth/oidc/callback`; the `/api/v1` one answers 410, so providers with an exact match must be updated) to COMPATIBILITY, INSTALL and the notes; the team conversion now says grants are written only where access came through a team; the audit page name in the upgrade steps fixed.
 - Awaiting operator approval: merge of the `release/2.0.0` → `main` PR, the signed `v2.0.0` tag (its push runs `publish-image` for `ghcr.io/masonbesmer/schoty:2.0.0`, `:2.0`, `:latest`), image verification, the GitHub release with the report's notes, and iOS 2.0.0 (200) to TestFlight before or with the image.
 - Follow-ups: in the report (backlog paging, iOS board list and milestones, new types not auto-mapped, no test for the kept automation webhook URL, no XCUITest audit of the iOS banner, `licenses.py` using the host Go).
+
+### V20-6 — v2.0.0 released (2026-12-11, Claude Code)
+
+- PR #26 (`release/2.0.0` → `main`) merged by the operator as `3892079`. Signed tag `v2.0.0` on `3892079`; `main` merged back into `develop`.
+- `publish-image` run 48807102774 succeeded: `ghcr.io/masonbesmer/schoty:2.0.0`, `:2.0` and `:latest` all point at index `sha256:36f880985d729f03784eeec60a775dcbdb772412c348064b8697a8e4c5d76a9b` (linux/amd64, linux/arm64).
+- Image checks, all exit 0: `cosign verify` (cosign 3.1.6) on `:2.0.0`; `cosign verify-attestation` for `spdxjson` and `slsaprovenance1` on both platform images. The published image pinned by digest started under `compose.yaml` (`--no-build`) and answered `{"status":"ok","version":"2.0.0"}` on `/api/v2/health` and 410 on `/api/v1/health`.
+- cosign 2.x reports "no signatures found": the workflow signs with cosign 3 (new bundle format). The GitHub release says to verify with cosign 3.x; INSTALL.md does not yet.
+- GitHub release: https://github.com/masonbesmer/schoty/releases/tag/v2.0.0 (body: the release report's "Release notes" plus install line and digest). The upgrade banner's link now resolves.
+- iOS 2.0.0 (build 200) archived from the tag (`xcodebuild archive`, Release, with the local `Config/Signing.local.xcconfig`) and uploaded to TestFlight with `xcodebuild -exportArchive` (`app-store-connect`, destination `upload`): "Upload succeeded"; App Store Connect processing. App Store review submission not done.
