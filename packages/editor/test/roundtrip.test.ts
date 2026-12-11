@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Editor } from "@tiptap/core";
 import { createSchotyEditor, fromEditorContent, type RichTextDoc } from "../src/index.ts";
 
-// Documents saved by the iOS app in CollaborationUITests (make test-ios-product writes
+// Documents saved by the iOS app in CollaborationUITests (task test-ios-product writes
 // them to SCHOTY_ROUNDTRIP_DIR). Loading each into the web editor must give back the
 // identical canonical document: web → iOS → web without loss.
 const dir = process.env["SCHOTY_ROUNDTRIP_DIR"];

@@ -7,13 +7,13 @@ import { blockedMessage } from "./rules.ts";
 
 /** The issue's valid workflow transitions (only those the server offers), with the open-blocker acknowledgement. */
 export function Transitions({ issue, onChanged }: { issue: Issue; onChanged: () => Promise<void> }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const action = useAction();
   const [acknowledge, setAcknowledge] = useState(false);
   const transitions = useQuery({
     queryKey: key("issue", issue.id, "transitions", issue.version),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/transitions", { params: { path: { org, issue: issue.id } }, signal })),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/transitions", { params: { path: { workspace, issue: issue.id } }, signal })),
   });
   if (!transitions.data) return transitions.error ? <Alert>{message(transitions.error)}</Alert> : null;
   const warned = transitions.data.warnings.includes("blocked");
@@ -22,8 +22,8 @@ export function Transitions({ issue, onChanged }: { issue: Issue; onChanged: () 
       <div className="actions">{transitions.data.items.map((item) => <button key={item.id} className="secondary" disabled={action.busy || (warned && !acknowledge)}
         onClick={() => void action.run(async () => {
           try {
-            data(await api.POST("/orgs/{org}/issues/{issue}/transition", {
-              params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+            data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
+              params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
               body: { transitionId: item.id, ...(warned && { acknowledgedWarnings: ["blocked"] }) },
             }));
           } catch (error) {

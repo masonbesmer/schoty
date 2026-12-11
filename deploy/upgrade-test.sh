@@ -78,32 +78,55 @@ old_schema="$(schema)"
 a="http://127.0.0.1:$port" origin="http://localhost:$port"
 token="$(as_a dc schoty-upgrade-a exec -T app "/usr/local/bin/$name" admin setup-token | sed -n '2p')"
 password="$(openssl rand -hex 24)" jar="$work/cookie"
+read -r old_api old_tenants <<<"$(api_of "$a")" # the old release
 printf '{"setupToken":"%s","email":"upgrade@example.test","displayName":"Upgrade Operator","password":"%s"}' "$token" "$password" |
-  curl -fsS -o /dev/null -c "$jar" -H "Origin: $origin" -H 'Content-Type: application/json' --data-binary @- "$a/api/v1/setup"
-org="$(curl -fsS -b "$jar" "$a/api/v1/orgs" | json 'd["items"][0]["id"]')"
-project="$(curl -fsS -b "$jar" "$a/api/v1/orgs/$org/projects" | json '[p["id"] for p in d["items"] if p["key"]=="START"][0]')"
+  curl -fsS -o /dev/null -c "$jar" -H "Origin: $origin" -H 'Content-Type: application/json' --data-binary @- "$old_api/setup"
+workspace="$(curl -fsS -b "$jar" "$old_api/$old_tenants" | json 'd["items"][0]["id"]')"
+project="$(curl -fsS -b "$jar" "$old_api/$old_tenants/$workspace/projects" | json '[p["id"] for p in d["items"] if p["key"]=="START"][0]')"
 post() { curl -fsS -b "$jar" -H "Origin: $origin" -H 'Content-Type: application/json' "$@"; }
-issue="$(post -H 'Idempotency-Key: upgrade-issue' --data "{\"projectId\":\"$project\",\"title\":\"Written by $from\"}" "$a/api/v1/orgs/$org/issues" | json 'd["id"]')"
+issue="$(post -H 'Idempotency-Key: upgrade-issue' --data "{\"projectId\":\"$project\",\"title\":\"Written by $from\"}" "$old_api/$old_tenants/$workspace/issues" | json 'd["id"]')"
 head -c 500000 /dev/urandom > "$work/payload.bin"
 sum="$(shasum -a 256 "$work/payload.bin" | cut -d' ' -f1)"
 asset="$(post -H 'If-Match: "1"' -H 'Idempotency-Key: upgrade-file' --data "{\"name\":\"payload.bin\",\"byteSize\":500000,\"sha256\":\"$sum\"}" \
-  "$a/api/v1/orgs/$org/issues/$issue/attachments/initiate" | json 'd["id"]')"
+  "$old_api/$old_tenants/$workspace/issues/$issue/attachments/initiate" | json 'd["id"]')"
 curl -fsS -o /dev/null -b "$jar" -X PUT -H "Origin: $origin" -H 'If-Match: "1"' -H 'Content-Type: application/octet-stream' \
-  --data-binary @"$work/payload.bin" "$a/api/v1/orgs/$org/issues/$issue/attachments/$asset/content"
-post -o /dev/null -X POST -H 'If-Match: "2"' -H 'Idempotency-Key: upgrade-done' "$a/api/v1/orgs/$org/issues/$issue/attachments/$asset/complete"
+  --data-binary @"$work/payload.bin" "$old_api/$old_tenants/$workspace/issues/$issue/attachments/$asset/content"
+post -o /dev/null -X POST -H 'If-Match: "2"' -H 'Idempotency-Key: upgrade-done' "$old_api/$old_tenants/$workspace/issues/$issue/attachments/$asset/complete"
 if [ -n "$atlas" ]; then # an image in a stored document; migrate-atlas renames its atlas-attachment: reference
   printf '%s' iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg== | base64 -d > "$work/pixel.png"
   image="$(post -H 'If-Match: "1"' -H 'Idempotency-Key: upgrade-image' --data \
     "{\"name\":\"pixel.png\",\"byteSize\":$(wc -c < "$work/pixel.png"),\"sha256\":\"$(shasum -a 256 "$work/pixel.png" | cut -d' ' -f1)\"}" \
-    "$a/api/v1/orgs/$org/issues/$issue/attachments/initiate" | json 'd["id"]')"
+    "$old_api/$old_tenants/$workspace/issues/$issue/attachments/initiate" | json 'd["id"]')"
   curl -fsS -o /dev/null -b "$jar" -X PUT -H "Origin: $origin" -H 'If-Match: "1"' -H 'Content-Type: application/octet-stream' \
-    --data-binary @"$work/pixel.png" "$a/api/v1/orgs/$org/issues/$issue/attachments/$image/content"
-  post -o /dev/null -X POST -H 'If-Match: "2"' -H 'Idempotency-Key: upgrade-image-done' "$a/api/v1/orgs/$org/issues/$issue/attachments/$image/complete"
-  etag="$(curl -fsS -D - -o /dev/null -b "$jar" "$a/api/v1/orgs/$org/issues/$issue" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')"
+    --data-binary @"$work/pixel.png" "$old_api/$old_tenants/$workspace/issues/$issue/attachments/$image/content"
+  post -o /dev/null -X POST -H 'If-Match: "2"' -H 'Idempotency-Key: upgrade-image-done' "$old_api/$old_tenants/$workspace/issues/$issue/attachments/$image/complete"
+  etag="$(curl -fsS -D - -o /dev/null -b "$jar" "$old_api/$old_tenants/$workspace/issues/$issue" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')"
   post -o /dev/null -X PATCH -H "If-Match: $etag" --data \
     "{\"description\":{\"type\":\"doc\",\"schemaVersion\":1,\"content\":[{\"type\":\"image\",\"attrs\":{\"src\":\"atlas-attachment:$image\"}}]}}" \
-    "$a/api/v1/orgs/$org/issues/$issue"
+    "$old_api/$old_tenants/$workspace/issues/$issue"
 fi
+# A member of the team owning the starter project (Schoty 1) keeps their access when 2.0
+# turns team access into direct grants (ADR 0083, gate W03).
+member_password="$(openssl rand -hex 24)" member_jar="$work/cookie-member" team_member=
+if [ "$(curl -s -o "$work/teams.json" -w '%{http_code}' -b "$jar" "$old_api/$old_tenants/$workspace/teams")" = 200 ]; then
+  step "a member of the starter project's owning team (teams exist in $from)"
+  team_member=1 team="$(json 'd["items"][0]["id"]' < "$work/teams.json")"
+  invite="$(post --data '{"email":"member@example.test","role":"member"}' "$old_api/$old_tenants/$workspace/invites" | json 'd["token"]')"
+  printf '{"token":"%s","displayName":"Team Member","password":"%s"}' "$invite" "$member_password" |
+    curl -fsS -o /dev/null -c "$member_jar" -H "Origin: $origin" -H 'Content-Type: application/json' --data-binary @- "$old_api/$old_tenants/$workspace/invites/redeem"
+  member="$(curl -fsS -b "$member_jar" "$old_api/me" | json 'd["id"]')"
+  team_tag="$(curl -fsS -D - -o /dev/null -b "$jar" "$old_api/$old_tenants/$workspace/teams/$team" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')"
+  post -o /dev/null -X PUT -H "If-Match: $team_tag" --data '{"role":"member"}' "$old_api/$old_tenants/$workspace/teams/$team/members/$member"
+  test "$(curl -fsS -b "$member_jar" "$old_api/$old_tenants/$workspace/projects/$project" | json 'd["capabilities"]["mutateIssues"]')" = True
+fi
+# member_can BASE JAR: signs the team member in at BASE and checks they still contribute to the starter project.
+member_can() {
+  [ -n "$team_member" ] || return 0
+  step "the team member still contributes to the starter project at $1"
+  printf '{"email":"member@example.test","password":"%s"}' "$member_password" |
+    curl -fsS -o /dev/null -c "$2" -H "Origin: ${1/127.0.0.1/localhost}" -H 'Content-Type: application/json' --data-binary @- "$1/api/v2/auth/login"
+  test "$(curl -fsS -b "$2" "$1/api/v2/workspaces/$workspace/projects/$project" | json '[d["capabilities"]["mutateIssues"], d["capabilities"]["administer"]]')" = "[True, False]"
+}
 archive="$(as_a dc schoty-upgrade-a exec -T "$ob" "/usr/local/bin/$name" admin backup create --no-encrypt | json 'd["archive"]')"
 mkdir -p "$work/restore"
 as_a dc schoty-upgrade-a cp "$ob:/var/lib/$name-backups/$archive" "$work/restore/$archive"
@@ -132,7 +155,7 @@ new_a run --rm --no-deps -T backup admin upgrade check | tee "$work/check.json"
 test "$(json 'd["supported"] and d["current_schema"]' < "$work/check.json")" = "$old_schema"
 
 step "in-place upgrade to the current tree (readiness sampled every 0.5 s: Compose stops the old app before migrate runs)"
-( while true; do printf '%s %s\n' "$(date +%s)" "$(curl -s -o /dev/null -w '%{http_code}' "$a/api/v1/ready")"; sleep 0.5; done ) > "$work/ready-samples.txt" &
+( while true; do printf '%s %s\n' "$(date +%s)" "$({ c="$(curl -s -o /dev/null -w '%{http_code}' "$a/api/v2/ready")"; [ "$c" = 200 ] || c="$(curl -s -o /dev/null -w '%{http_code}' "$a/api/v1/ready")"; echo "$c"; })"; sleep 0.5; done ) > "$work/ready-samples.txt" &
 sampler=$!
 new_a up -d --wait --wait-timeout 180
 kill "$sampler"; wait "$sampler" 2>/dev/null || true
@@ -143,15 +166,16 @@ test "$(docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$(
 new_schema="$(schema)"
 echo "schema $old_schema -> $new_schema"
 test "$new_schema" -ge "$old_schema" # equal when the old version already has the newest migration
-curl -fsS "$a/api/v1/ready" | grep '"ready"' >/dev/null
+curl -fsS "$a/api/v2/ready" | grep '"ready"' >/dev/null
 if [ -n "$atlas" ]; then # the session cookie was renamed (atlas_session -> schoty_session): sign in again
   printf '{"email":"upgrade@example.test","password":"%s"}' "$password" |
-    curl -fsS -o /dev/null -c "$jar" -H "Origin: $origin" -H 'Content-Type: application/json' --data-binary @- "$a/api/v1/auth/login"
-  curl -fsS -b "$jar" "$a/api/v1/orgs/$org/issues/$issue" | grep -q "\"schoty-attachment:$image\""
+    curl -fsS -o /dev/null -c "$jar" -H "Origin: $origin" -H 'Content-Type: application/json' --data-binary @- "$a/api/v2/auth/login"
+  curl -fsS -b "$jar" "$a/api/v2/workspaces/$workspace/issues/$issue" | grep -q "\"schoty-attachment:$image\""
 fi
-test "$(curl -fsS -b "$jar" "$a/api/v1/orgs/$org/issues/$issue" | json 'd["title"]')" = "Written by $from"
-curl -fsS -b "$jar" -o "$work/after.bin" "$a/api/v1/orgs/$org/issues/$issue/attachments/$asset/content"
+test "$(curl -fsS -b "$jar" "$a/api/v2/workspaces/$workspace/issues/$issue" | json 'd["title"]')" = "Written by $from"
+curl -fsS -b "$jar" -o "$work/after.bin" "$a/api/v2/workspaces/$workspace/issues/$issue/attachments/$asset/content"
 test "$(shasum -a 256 "$work/after.bin" | cut -d' ' -f1)" = "$sum"
+member_can "$a" "$member_jar"
 step "a backup requested through the API is run by the backup worker"
 backup_via_worker "$a" "$jar" new_a restart backup
 if [ -n "$atlas" ]; then # an Atlas archive restores only with the Atlas image (ADR 0062): recover from a new one
@@ -176,8 +200,9 @@ as_b env SCHOTY_IMAGE="$new_image" docker compose -p schoty-upgrade-b run --rm -
 as_b env SCHOTY_IMAGE="$new_image" docker compose -p schoty-upgrade-b up -d --wait --wait-timeout 120
 b="http://127.0.0.1:$port_b" origin_b="http://localhost:$port_b" jar_b="$work/cookie-b"
 printf '{"email":"upgrade@example.test","password":"%s"}' "$password" |
-  curl -fsS -o /dev/null -c "$jar_b" -H "Origin: $origin_b" -H 'Content-Type: application/json' --data-binary @- "$b/api/v1/auth/login"
-test "$(curl -fsS -b "$jar_b" "$b/api/v1/orgs/$org/issues/$issue" | json 'd["title"]')" = "Written by $from"
-curl -fsS -b "$jar_b" -o "$work/restored.bin" "$b/api/v1/orgs/$org/issues/$issue/attachments/$asset/content"
+  curl -fsS -o /dev/null -c "$jar_b" -H "Origin: $origin_b" -H 'Content-Type: application/json' --data-binary @- "$b/api/v2/auth/login"
+test "$(curl -fsS -b "$jar_b" "$b/api/v2/workspaces/$workspace/issues/$issue" | json 'd["title"]')" = "Written by $from"
+curl -fsS -b "$jar_b" -o "$work/restored.bin" "$b/api/v2/workspaces/$workspace/issues/$issue/attachments/$asset/content"
 test "$(shasum -a 256 "$work/restored.bin" | cut -d' ' -f1)" = "$sum"
+member_can "$b" "$work/cookie-member-b"
 step "test-upgrade: PASS (from $from, schema $old_schema -> $new_schema)"

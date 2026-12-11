@@ -87,13 +87,13 @@ export function useIssueMenu(issue: Issue | undefined) {
 function Menu({ issue, at, trigger, onClose, onChoose }: {
   issue: Issue; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void;
 }) {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const route = useRoute();
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: at.x, top: at.y });
   const project = projects.find((item) => item.id === issue.projectId);
   const editable = project?.capabilities.mutateIssues ?? false;
-  const link = new URL(href({ org, issue: issue.key }), location.origin).href;
+  const link = new URL(href({ workspace, issue: issue.key }), location.origin).href;
   const copy = (text: string, done: string) => {
     // The clipboard API exists only on secure origins (https or localhost).
     if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${text}`); return; }
@@ -204,7 +204,7 @@ function ActionDialog({ issue, kind, onClose }: { issue: Issue; kind: Kind; onCl
 function FieldForm({ issue, onDone, change, children, submit = "Save" }: {
   issue: Issue; onDone: Done; change: () => Promise<[IssuePatch, string] | undefined>; children: ReactNode; submit?: string;
 }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   return <form onSubmit={(event) => {
@@ -212,7 +212,7 @@ function FieldForm({ issue, onDone, change, children, submit = "Save" }: {
     void action.run(async () => {
       const next = await change();
       if (!next) { await onDone(""); return; }
-      const result = await api.PATCH("/orgs/{org}/issues/{issue}", { params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } }, body: next[0] });
+      const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } }, body: next[0] });
       if (result.response.status === 412) { await refresh(); throw stale(issue.key); }
       data(result);
       await onDone(next[1]);
@@ -277,12 +277,12 @@ function DueForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
 }
 
 function ParentForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   // Starts from the current parent's key, so Enter alone changes nothing.
   const current = useQuery({
     queryKey: key("issue", issue.parentId ?? "", "parent-key"), enabled: Boolean(issue.parentId),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}", { params: { path: { org, issue: issue.parentId ?? "" } }, signal })).key,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: issue.parentId ?? "" } }, signal })).key,
   });
   const [typed, setTyped] = useState<string>();
   const parent = typed ?? current.data ?? "";
@@ -292,7 +292,7 @@ function ParentForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   if (issue.parentId && current.data === undefined) return current.error ? <Alert>{message(current.error)}</Alert> : <p role="status">Loading the parent…</p>;
   return <FieldForm issue={issue} onDone={onDone} submit={wanted ? "Save" : "Clear parent"} change={async () => {
     if (!wanted) return issue.parentId ? [{ parentId: { value: null } }, `Cleared the parent of ${issue.key}.`] : undefined;
-    const found = await api.GET("/orgs/{org}/issues/by-key/{issueKey}", { params: { path: { org, issueKey: wanted } } });
+    const found = await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: wanted } } });
     if (found.response.status === 404) throw new Error(`There is no issue ${wanted} that you can read.`);
     const target = data(found);
     return target.id === issue.parentId ? undefined : [{ parentId: { value: target.id } }, `Set the parent of ${issue.key} to ${target.key}.`];
@@ -312,14 +312,14 @@ function useLeave(issue: Issue) {
 }
 
 function Trash({ issue, onDone }: { issue: Issue; onDone: Done }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const leave = useLeave(issue);
   const action = useAction();
   const [children, setChildren] = useState(false);
   const run = (detachChildren: boolean) => action.run(async () => {
-    const result = await api.DELETE("/orgs/{org}/issues/{issue}", {
-      params: { path: { org, issue: issue.id }, query: { detachChildren }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+    const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}", {
+      params: { path: { workspace, issue: issue.id }, query: { detachChildren }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
     });
     if (result.error?.code === "issue_hierarchy_conflict" && !detachChildren) { setChildren(true); return; }
     if (result.response.status === 412) { await refresh(); throw stale(issue.key); }
@@ -343,7 +343,7 @@ function Trash({ issue, onDone }: { issue: Issue; onDone: Done }) {
  * by the move), the workflow it will follow, the status it keeps and what it loses (labels, milestone).
  */
 function Move({ issue, onDone }: { issue: Issue; onDone: Done }) {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const refresh = useRefresh();
   const leave = useLeave(issue);
   const action = useAction();
@@ -365,8 +365,8 @@ function Move({ issue, onDone }: { issue: Issue; onDone: Done }) {
     event.preventDefault();
     if (!project) return;
     void action.run(async () => {
-      const result = await api.POST("/orgs/{org}/issues/{issue}/move", {
-        params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+      const result = await api.POST("/workspaces/{workspace}/issues/{issue}/move", {
+        params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
         // Labels belong to a project, so they stay behind; assignees move with the issue.
         body: { projectId: project.id, ...(issue.labelIds.length > 0 && { labelIds: [] }), ...(detach && { detachHierarchy: true }) },
       });

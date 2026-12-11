@@ -53,15 +53,13 @@ func issueTag(t *testing.T, c *client, path string) string {
 }
 
 func TestBoardColumnsMovesAndRanks(t *testing.T) {
-	_, owner, org, _, _ := bootMembershipServer(t)
-	writer, writerID := registerOrgMember(t, owner, org, "writer@example.test", "member")
-	reader, readerID := registerOrgMember(t, owner, org, "reader@example.test", "member")
-	engineering := createTeamFixture(t, owner, org, "engineering", "Engineering")
-	operations := createTeamFixture(t, owner, org, "operations", "Operations")
-	putTeamFixture(t, owner, org, engineering, writerID, "member")
-	alpha := createProjectFixture(t, owner, org, engineering, "alpha", "ALP", "Alpha")
-	beta := createProjectFixture(t, owner, org, operations, "beta", "BET", "Beta")
-	grantFixture(t, owner, alpha, "userId", readerID, "viewer")
+	_, owner, workspace, _, _ := bootMembershipServer(t)
+	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
+	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
+	alpha := createProjectFixture(t, owner, workspace, "alpha", "ALP", "Alpha")
+	grantFixture(t, owner, alpha, writerID, "contributor")
+	beta := createProjectFixture(t, owner, workspace, "beta", "BET", "Beta")
+	grantFixture(t, owner, alpha, readerID, "viewer")
 
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("doing", "active"),
 		workflowStatus("review", "active"), workflowStatus("done", "done")}
@@ -71,7 +69,7 @@ func TestBoardColumnsMovesAndRanks(t *testing.T) {
 		{"id": boardFinishDoing, "name": "Finish", "from": "doing", "to": "done"},
 		{"id": boardFinishCheck, "name": "Approve", "from": "review", "to": "done"},
 	}
-	flow := draftWorkflow(t, owner, org, workflowBody("backlog", statuses, edges))
+	flow := draftWorkflow(t, owner, workspace, workflowBody("backlog", statuses, edges))
 	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
 	bindWorkflow(t, owner, alpha, flow, 1)
 
@@ -85,13 +83,13 @@ func TestBoardColumnsMovesAndRanks(t *testing.T) {
 	if len(readable) != 4 || readable[2].(map[string]any)["id"] != "review" {
 		t.Fatalf("project readers cannot see bound workflow statuses: %v", readable)
 	}
-	a1, a1Path := createGraphIssue(t, owner, org, alpha, "Alpha-one", nil)
-	a2, a2Path := createGraphIssue(t, owner, org, alpha, "Alpha-two", nil)
-	a3, _ := createGraphIssue(t, owner, org, alpha, "Alpha-three", nil)
-	b1, _ := createGraphIssue(t, owner, org, beta, "Beta-one", nil)
+	a1, a1Path := createGraphIssue(t, owner, workspace, alpha, "Alpha-one", nil)
+	a2, a2Path := createGraphIssue(t, owner, workspace, alpha, "Alpha-two", nil)
+	a3, _ := createGraphIssue(t, owner, workspace, alpha, "Alpha-three", nil)
+	b1, _ := createGraphIssue(t, owner, workspace, beta, "Beta-one", nil)
 
-	view, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Delivery", "scope": "organization", "query": fieldObject{}}, "", "board")
-	board := org + "/views/" + view["id"].(string)
+	view, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Delivery", "scope": "workspace", "query": fieldObject{}}, "", "board")
+	board := workspace + "/views/" + view["id"].(string)
 	issueRequest(t, owner, 428, "PUT", board+"/columns", fieldObject{"columns": []fieldObject{}}, "", "")
 	invalid := []fieldObject{
 		{"columns": []fieldObject{boardColumn(nil, "Todo", boardMapping(alpha, "todo", false))}},
@@ -208,8 +206,8 @@ func TestBoardColumnsMovesAndRanks(t *testing.T) {
 	issueRequest(t, owner, 400, "GET", board+"/cards?limit=1&column="+progress+"&cursor="+first["nextCursor"].(string), nil, "", "")
 
 	// Ranks are independent per view.
-	other, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Second", "scope": "organization", "query": fieldObject{}}, "", "second")
-	second := org + "/views/" + other["id"].(string)
+	other, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Second", "scope": "workspace", "query": fieldObject{}}, "", "second")
+	second := workspace + "/views/" + other["id"].(string)
 	copied, _ := issueRequest(t, owner, 200, "PUT", second+"/columns", fieldObject{"columns": []fieldObject{
 		boardColumn(nil, "Doing", boardMapping(alpha, "doing", false), boardMapping(alpha, "review", false), boardMapping(beta, "backlog", false)),
 	}}, `"1"`, "")
@@ -219,9 +217,9 @@ func TestBoardColumnsMovesAndRanks(t *testing.T) {
 	}
 
 	// Sorted views disable manual positioning but still allow status moves.
-	sorted, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Sorted", "scope": "organization",
+	sorted, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Sorted", "scope": "workspace",
 		"query": fieldObject{"sort": fieldObject{"field": "title", "direction": "asc"}}}, "", "sorted")
-	sortedPath := org + "/views/" + sorted["id"].(string)
+	sortedPath := workspace + "/views/" + sorted["id"].(string)
 	sortedColumns, _ := issueRequest(t, owner, 200, "PUT", sortedPath+"/columns", fieldObject{"columns": []fieldObject{
 		boardColumn(nil, "Doing", boardMapping(alpha, "doing", false), boardMapping(alpha, "review", false)),
 	}}, `"1"`, "")
@@ -232,15 +230,13 @@ func TestBoardColumnsMovesAndRanks(t *testing.T) {
 }
 
 func TestBoardEditorKeepsHiddenMappings(t *testing.T) {
-	_, owner, org, _, _ := bootMembershipServer(t)
-	lead, leadID := registerOrgMember(t, owner, org, "lead@example.test", "member")
-	engineering := createTeamFixture(t, owner, org, "engineering", "Engineering")
-	operations := createTeamFixture(t, owner, org, "operations", "Operations")
-	putTeamFixture(t, owner, org, engineering, leadID, "lead")
-	alpha := createProjectFixture(t, owner, org, engineering, "alpha", "ALP", "Alpha")
-	beta := createProjectFixture(t, owner, org, operations, "beta", "BET", "Beta")
-	view, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Team", "scope": "team", "scopeId": engineering, "query": fieldObject{}}, "", "team")
-	board := org + "/views/" + view["id"].(string)
+	_, owner, workspace, _, _ := bootMembershipServer(t)
+	lead, leadID := registerWorkspaceMember(t, owner, workspace, "lead@example.test", "member")
+	alpha := createProjectFixture(t, owner, workspace, "alpha", "ALP", "Alpha")
+	grantFixture(t, owner, alpha, leadID, "manager")
+	beta := createProjectFixture(t, owner, workspace, "beta", "BET", "Beta")
+	view, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Alpha board", "scope": "project", "scopeId": leafID(alpha), "query": fieldObject{}}, "", "alpha-board")
+	board := workspace + "/views/" + view["id"].(string)
 	columns, _ := issueRequest(t, owner, 200, "PUT", board+"/columns", fieldObject{"columns": []fieldObject{
 		boardColumn(nil, "Shared", boardMapping(alpha, "backlog", false), boardMapping(beta, "backlog", false)),
 		boardColumn(nil, "Operations", boardMapping(beta, "todo", false)),
@@ -270,21 +266,20 @@ func TestBoardEditorKeepsHiddenMappings(t *testing.T) {
 }
 
 func TestBoardConcurrentMovesKeepUniqueRanks(t *testing.T) {
-	d, owner, org, _, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
-	project := createProjectFixture(t, owner, org, team, "alpha", "ALP", "Alpha")
-	view, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Board", "scope": "personal", "query": fieldObject{}}, "", "board")
-	board := org + "/views/" + view["id"].(string)
+	d, owner, workspace, _, _ := bootMembershipServer(t)
+	project := createProjectFixture(t, owner, workspace, "alpha", "ALP", "Alpha")
+	view, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Board", "scope": "personal", "query": fieldObject{}}, "", "board")
+	board := workspace + "/views/" + view["id"].(string)
 	columns, _ := issueRequest(t, owner, 200, "PUT", board+"/columns", fieldObject{"columns": []fieldObject{
 		boardColumn(nil, "Backlog", boardMapping(project, "backlog", false)),
 		boardColumn(nil, "Planned", boardMapping(project, "todo", true)),
 	}}, `"1"`, "")
 	target := columnIDs(columns)[1]
-	anchor, _ := createGraphIssue(t, owner, org, project, "Anchor", nil)
+	anchor, _ := createGraphIssue(t, owner, workspace, project, "Anchor", nil)
 	issueRequest(t, owner, 200, "POST", board+"/move-card", fieldObject{"issueId": anchor["id"], "columnId": target}, `"1"`, "anchor")
 	var issues []string
 	for i := range 12 {
-		row, _ := createGraphIssue(t, owner, org, project, "Card-"+strconv.Itoa(i), nil)
+		row, _ := createGraphIssue(t, owner, workspace, project, "Card-"+strconv.Itoa(i), nil)
 		issues = append(issues, row["id"].(string))
 	}
 	var wg sync.WaitGroup
@@ -306,17 +301,16 @@ func TestBoardConcurrentMovesKeepUniqueRanks(t *testing.T) {
 }
 
 func TestBoardMappingsFollowWorkflowPublication(t *testing.T) {
-	_, owner, org, _, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, org, "engineering", "Engineering")
-	project := createProjectFixture(t, owner, org, team, "alpha", "ALP", "Alpha")
+	_, owner, workspace, _, _ := bootMembershipServer(t)
+	project := createProjectFixture(t, owner, workspace, "alpha", "ALP", "Alpha")
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("review", "active"), workflowStatus("done", "done")}
 	edges := []fieldObject{{"id": boardStartReview, "name": "Review", "from": "backlog", "to": "review"}}
-	flow := draftWorkflow(t, owner, org, workflowBody("backlog", statuses, edges))
+	flow := draftWorkflow(t, owner, workspace, workflowBody("backlog", statuses, edges))
 	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
 	bindWorkflow(t, owner, project, flow, 1)
-	reviewed, _ := createGraphIssue(t, owner, org, project, "Reviewed", nil)
-	view, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Board", "scope": "organization", "query": fieldObject{}}, "", "board")
-	board := org + "/views/" + view["id"].(string)
+	reviewed, _ := createGraphIssue(t, owner, workspace, project, "Reviewed", nil)
+	view, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Board", "scope": "workspace", "query": fieldObject{}}, "", "board")
+	board := workspace + "/views/" + view["id"].(string)
 	columns, _ := issueRequest(t, owner, 200, "PUT", board+"/columns", fieldObject{"columns": []fieldObject{
 		boardColumn(nil, "Open", boardMapping(project, "backlog", false)),
 		boardColumn(nil, "Review", boardMapping(project, "review", true)),
@@ -328,8 +322,9 @@ func TestBoardMappingsFollowWorkflowPublication(t *testing.T) {
 	replacement := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("checking", "active"), workflowStatus("done", "done")}
 	issueRequest(t, owner, 200, "PUT", flow+"/draft", workflowBody("backlog", replacement, []fieldObject{}), `"3"`, "")
 	preview := workflowPreview(t, owner, flow, `"4"`, nil)
+	// The board and the project's default board (ADR 0083) both map review.
 	if !slices.Equal(preview["missingBoardMappings"].([]any), []any{"review"}) ||
-		preview["boardMappings"].([]any)[0].(map[string]any)["count"] != float64(1) {
+		preview["boardMappings"].([]any)[0].(map[string]any)["count"] != float64(2) {
 		t.Fatalf("preview omitted board impact: %v", preview)
 	}
 	disabled, _ := issueRequest(t, owner, 200, "POST", flow+"/preview", fieldObject{"mappings": []fieldObject{}, "disableBoardMappings": []string{"review"}}, `"4"`, "")

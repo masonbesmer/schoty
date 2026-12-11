@@ -61,7 +61,7 @@ extension Components.Schemas.SearchResultKind: @retroactive Identifiable {
 
 /// Finds a person or an issue the signed-in user can access.
 struct ReferencePicker: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let kind: Components.Schemas.SearchResultKind
     let done: (SearchResult?) -> Void
     @State private var text = ""

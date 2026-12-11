@@ -19,7 +19,7 @@ func issueValue(row tenancy.Issue) (api.Issue, error) {
 	value := api.Issue{Id: row.ID, ProjectId: row.ProjectID, Key: row.Key, Number: row.Number, Title: row.Title,
 		Type: api.IssueType(row.TypeKey), Status: row.Status, Priority: api.Priority(row.Priority), Version: row.Version,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt, ParentId: row.ParentID, MilestoneId: row.MilestoneID,
-		AssigneeIds: row.AssigneeIDs, LabelIds: row.LabelIDs, CustomFields: &row.CustomFields}
+		AssigneeIds: row.AssigneeIDs, LabelIds: row.LabelIDs, CustomFields: &row.CustomFields, ChildCounts: row.ChildCounts}
 	if row.StartDate.Valid {
 		value.StartDate = &openapi.Date{Time: row.StartDate.Time}
 	}
@@ -99,7 +99,7 @@ func (h *handlers) ListIssues(ctx context.Context, req api.ListIssuesRequestObje
 		return api.ListIssuesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	trashed := req.Params.Trashed != nil && *req.Params.Trashed
-	page, err := h.tenancy.ListIssues(ctx, p.UserID, req.Org, req.Params.ProjectId, trashed, req.Params.Cursor, pageLimit(req.Params.Limit),
+	page, err := h.tenancy.ListIssues(ctx, p.UserID, req.Workspace, req.Params.ProjectId, trashed, req.Params.Cursor, pageLimit(req.Params.Limit),
 		tenancy.IssueFieldFilter{Field: req.Params.FieldId, Operator: (*string)(req.Params.FieldOperator), Value: req.Params.FieldValue})
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.ListIssuesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
@@ -138,7 +138,7 @@ func (h *handlers) CreateIssue(ctx context.Context, req api.CreateIssueRequestOb
 	if body.MilestoneId != nil {
 		input.Changes.Milestone = &tenancy.MilestoneChange{ID: body.MilestoneId}
 	}
-	row, err := h.tenancy.CreateIssue(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Params.IdempotencyKey, input)
+	row, err := h.tenancy.CreateIssue(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), req.Params.IdempotencyKey, input)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.CreateIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -153,7 +153,7 @@ func (h *handlers) GetIssue(ctx context.Context, req api.GetIssueRequestObject) 
 	if problem != nil {
 		return api.GetIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.GetIssue(ctx, p.UserID, req.Org, req.Issue)
+	row, err := h.tenancy.GetIssue(ctx, p.UserID, req.Workspace, req.Issue)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.GetIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -168,7 +168,7 @@ func (h *handlers) GetIssueByKey(ctx context.Context, req api.GetIssueByKeyReque
 	if problem != nil {
 		return api.GetIssueByKeydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.GetIssueByKey(ctx, p.UserID, req.Org, req.IssueKey)
+	row, err := h.tenancy.GetIssueByKey(ctx, p.UserID, req.Workspace, req.IssueKey)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.GetIssueByKeydefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -194,7 +194,7 @@ func (h *handlers) UpdateIssue(ctx context.Context, req api.UpdateIssueRequestOb
 		}
 	}
 	changes.Milestone = milestoneUpdate(body.MilestoneId)
-	row, err := h.tenancy.UpdateIssue(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, changes)
+	row, err := h.tenancy.UpdateIssue(ctx, p.UserID, req.Workspace, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, changes)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.UpdateIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -210,7 +210,7 @@ func (h *handlers) MoveIssue(ctx context.Context, req api.MoveIssueRequestObject
 		return api.MoveIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	input := tenancy.IssueMove{ProjectID: req.Body.ProjectId, DetachHierarchy: req.Body.DetachHierarchy != nil && *req.Body.DetachHierarchy, CustomFields: req.Body.CustomFields, IssueReferences: tenancy.IssueReferences{AssigneeIDs: req.Body.AssigneeIds, LabelIDs: req.Body.LabelIds}}
-	row, err := h.tenancy.MoveIssue(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, input)
+	row, err := h.tenancy.MoveIssue(ctx, p.UserID, req.Workspace, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, input)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.MoveIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -225,7 +225,7 @@ func (h *handlers) TrashIssue(ctx context.Context, req api.TrashIssueRequestObje
 	if problem != nil {
 		return api.TrashIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.SetIssueTrashed(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, true, req.Params.DetachChildren != nil && *req.Params.DetachChildren)
+	row, err := h.tenancy.SetIssueTrashed(ctx, p.UserID, req.Workspace, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, true, req.Params.DetachChildren != nil && *req.Params.DetachChildren)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.TrashIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -239,7 +239,7 @@ func (h *handlers) RestoreIssue(ctx context.Context, req api.RestoreIssueRequest
 	if problem != nil {
 		return api.RestoreIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.SetIssueTrashed(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, false, false)
+	row, err := h.tenancy.SetIssueTrashed(ctx, p.UserID, req.Workspace, req.Issue, tenancyMeta(ctx), req.Params.IfMatch, req.Params.IdempotencyKey, false, false)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.RestoreIssuedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -254,7 +254,7 @@ func (h *handlers) ListIssueLabels(ctx context.Context, req api.ListIssueLabelsR
 	if problem != nil {
 		return api.ListIssueLabelsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	page, err := h.tenancy.ListIssueLabels(ctx, p.UserID, req.Org, req.Params.ProjectId, req.Params.Cursor, pageLimit(req.Params.Limit))
+	page, err := h.tenancy.ListIssueLabels(ctx, p.UserID, req.Workspace, req.Params.ProjectId, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.ListIssueLabelsdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {
@@ -272,7 +272,7 @@ func (h *handlers) CreateIssueLabel(ctx context.Context, req api.CreateIssueLabe
 	if problem != nil {
 		return api.CreateIssueLabeldefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.CreateIssueLabel(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Body.ProjectId, req.Body.Name)
+	row, err := h.tenancy.CreateIssueLabel(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), req.Body.ProjectId, req.Body.Name)
 	if code, problem := h.fieldProblem(ctx, err); code != 0 {
 		return api.CreateIssueLabeldefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
 	} else if err != nil {

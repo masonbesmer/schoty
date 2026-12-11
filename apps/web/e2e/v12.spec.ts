@@ -21,11 +21,11 @@ async function noViolations(page: Page, name: string) {
 }
 
 async function api<T>(page: Page, method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v1${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
 }
-const etag = async (page: Page, path: string) => (await page.request.get(`/api/v1${path}`)).headers().etag ?? "";
+const etag = async (page: Page, path: string) => (await page.request.get(`/api/v2${path}`)).headers().etag ?? "";
 const key = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
 type Filter = { kind: string; id?: string; value?: string; operator?: string; children?: Filter[] };
@@ -33,7 +33,7 @@ type Issue = { id: string; key: string; title: string; priority: string; dueDate
 let owner: Page;
 let viewer: Page;
 let viewerId = "";
-let org = "";
+let workspace = "";
 let core = "";
 let ops = "";
 let coreLabel = "";
@@ -43,17 +43,16 @@ const issues: Record<string, Issue> = {};
 const loops: string[] = [];
 
 async function project(name: string, projectKey: string) {
-  const team = (await api<{ items: { id: string }[] }>(owner, "GET", `/orgs/${org}/teams`)).items[0]?.id;
-  return (await api<{ id: string }>(owner, "POST", `/orgs/${org}/projects`,
-    { owningTeamId: team, slug: `${projectKey.toLowerCase()}-${run}`, key: projectKey, name, visibility: "private" }, {}, 201)).id;
+  return (await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `${projectKey.toLowerCase()}-${run}`, key: projectKey, name, visibility: "private" }, {}, 201)).id;
 }
-const label = async (projectId: string, name: string) => (await api<{ id: string }>(owner, "POST", `/orgs/${org}/labels`, { projectId, name }, {}, 201)).id;
+const label = async (projectId: string, name: string) => (await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/labels`, { projectId, name }, {}, 201)).id;
 const createIssue = (projectId: string, title: string, extra: object = {}) =>
-  api<Issue>(owner, "POST", `/orgs/${org}/issues`, { projectId, title, ...extra }, key(), 201);
+  api<Issue>(owner, "POST", `/workspaces/${workspace}/issues`, { projectId, title, ...extra }, key(), 201);
 
 /** Keys of every issue a direct issues/query call returns for this filter. */
 async function queryKeys(page: Page, filter: Filter) {
-  return (await api<{ items: Issue[] }>(page, "POST", `/orgs/${org}/issues/query?limit=100`, { filter })).items.map((i) => i.key).sort();
+  return (await api<{ items: Issue[] }>(page, "POST", `/workspaces/${workspace}/issues/query?limit=100`, { filter })).items.map((i) => i.key).sort();
 }
 const rowKeys = async (page: Page) => (await page.locator("table.issues tbody tr code").allTextContents()).sort();
 const cardKeys = async (page: Page) => (await page.locator(".board .card .card-key").allTextContents()).sort();
@@ -79,13 +78,13 @@ test.beforeAll(async ({ browser }) => {
   await owner.goto("/login");
   await login(owner);
   await expect(owner.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const orgs = await api<{ items: { id: string; slug: string }[] }>(owner, "GET", "/orgs");
-  org = orgs.items.find((item) => item.slug === "workspace")?.id ?? orgs.items[0]?.id ?? "";
+  const workspaces = await api<{ items: { id: string; slug: string }[] }>(owner, "GET", "/workspaces");
+  workspace = workspaces.items.find((item) => item.slug === "workspace")?.id ?? workspaces.items[0]?.id ?? "";
   core = await project(`Filter core ${run}`, `F${run.toUpperCase()}`);
   ops = await project(`Filter ops ${run}`, `G${run.toUpperCase()}`);
   coreLabel = await label(core, `frontend-${run}`);
   opsLabel = await label(ops, `secret-ops-${run}`);
-  await api(owner, "POST", `/orgs/${org}/projects/${ops}/milestones`, { name: `Hidden milestone ${run}` }, key(), 201);
+  await api(owner, "POST", `/workspaces/${workspace}/projects/${ops}/milestones`, { name: `Hidden milestone ${run}` }, key(), 201);
   const me = await api<{ id: string }>(owner, "GET", "/me");
   issues.urgent = await createIssue(core, `Urgent mine ${run}`, { priority: "urgent", assigneeIds: [me.id], labelIds: [coreLabel], dueDate: "2026-12-10" });
   issues.high = await createIssue(core, `High unassigned ${run}`, { priority: "high", dueDate: "2027-02-01" });
@@ -97,43 +96,43 @@ test.beforeAll(async ({ browser }) => {
 
 /** A member who can read CORE only, as a project viewer, signed in in their own context. */
 async function invite(browser: Browser) {
-  const { token } = await api<{ token: string }>(owner, "POST", `/orgs/${org}/invites`, { email: `vera-${run}@example.test`, role: "member" }, {}, 201);
+  const { token } = await api<{ token: string }>(owner, "POST", `/workspaces/${workspace}/invites`, { email: `vera-${run}@example.test`, role: "member" }, {}, 201);
   const page = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
-  expect((await page.request.post(`/api/v1/orgs/${org}/invites/redeem`, {
+  expect((await page.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
     headers: { Origin: base }, data: { token, displayName: `Vera ${run}`, password: "v12 member fixture password only" },
   })).status()).toBe(201);
   viewerId = (await api<{ id: string }>(page, "GET", "/me")).id;
-  await api(owner, "POST", `/orgs/${org}/projects/${core}/grants`, { userId: viewerId, role: "viewer" },
-    { "If-Match": await etag(owner, `/orgs/${org}/projects/${core}`) }, 201);
+  await api(owner, "POST", `/workspaces/${workspace}/projects/${core}/grants`, { userId: viewerId, role: "viewer" },
+    { "If-Match": await etag(owner, `/workspaces/${workspace}/projects/${core}`) }, 201);
   return page;
 }
 
 /** A member who contributes to CORE only, signed in in their own context. */
 async function contributor(browser: Browser, name: string) {
-  const { token } = await api<{ token: string }>(owner, "POST", `/orgs/${org}/invites`, { email: `${name}-${run}@example.test`, role: "member" }, {}, 201);
+  const { token } = await api<{ token: string }>(owner, "POST", `/workspaces/${workspace}/invites`, { email: `${name}-${run}@example.test`, role: "member" }, {}, 201);
   const page = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
-  expect((await page.request.post(`/api/v1/orgs/${org}/invites/redeem`, {
+  expect((await page.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
     headers: { Origin: base }, data: { token, displayName: `${name[0]?.toUpperCase() ?? ""}${name.slice(1)} ${run}`, password: "v12 member fixture password only" },
   })).status()).toBe(201);
   const id = (await api<{ id: string }>(page, "GET", "/me")).id;
-  await api(owner, "POST", `/orgs/${org}/projects/${core}/grants`, { userId: id, role: "contributor" },
-    { "If-Match": await etag(owner, `/orgs/${org}/projects/${core}`) }, 201);
+  await api(owner, "POST", `/workspaces/${workspace}/projects/${core}/grants`, { userId: id, role: "contributor" },
+    { "If-Match": await etag(owner, `/workspaces/${workspace}/projects/${core}`) }, 201);
   return { page, id };
 }
 
 /** A project-scoped board of CORE with one column per status, built in the browser. */
 async function board(name: string) {
-  const view = await api<{ id: string }>(owner, "POST", `/orgs/${org}/views`, {
+  const view = await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/views`, {
     name, scope: "project", scopeId: core, query: { filter: { kind: "project", id: core } }, display: { layout: "board", grouping: "none", columns: [] },
   }, key(), 201);
-  await owner.goto(`/?org=${org}&view=${view.id}`);
+  await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
   await owner.getByRole("button", { name: "Add status columns" }).click();
   await expect(owner.locator(".board .column").first()).toBeVisible();
   return view.id;
 }
 
 test("project list: chips filter like issues/query, live in the URL and survive a reload", async () => {
-  await owner.goto(`/?org=${org}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator("table.issues tbody tr")).toHaveCount(4);
   await addChip(owner, "Priority", "High");
   const priority: Filter = { kind: "priority", value: "high" };
@@ -213,18 +212,18 @@ test("board: a filtered board shows the issues/query results, and Save to view n
 
   await owner.getByRole("button", { name: "Save to view" }).click();
   await expect.poll(() => urlFilter(owner)).toBeNull();
-  const saved = await api<{ query: { filter: Filter } }>(owner, "GET", `/orgs/${org}/views/${view}`);
+  const saved = await api<{ query: { filter: Filter } }>(owner, "GET", `/workspaces/${workspace}/views/${view}`);
   expect(saved.query.filter).toEqual({ kind: "and", children: [viewFilter, priority] });
   await expect(owner.locator(".board .card")).toHaveCount(2);
   await expect(owner.getByRole("button", { name: "Save to view" })).toHaveCount(0);
 });
 
 test("view settings: the filter editor edits the view's chips and keeps its project scope", async () => {
-  const view = await api<{ id: string }>(owner, "POST", `/orgs/${org}/views`, {
+  const view = await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/views`, {
     name: `Filter list ${run}`, scope: "personal", query: { filter: { kind: "and", children: [{ kind: "project", id: core }, { kind: "priority", value: "low" }] } },
     display: { layout: "list", grouping: "none", columns: [] },
   }, key(), 201);
-  await owner.goto(`/?org=${org}&view=${view.id}`);
+  await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
   await expect(owner.locator("table.issues tbody tr")).toHaveCount(1);
   await owner.getByRole("button", { name: "View settings" }).click();
   const dialog = owner.getByRole("dialog", { name: "View settings" });
@@ -234,7 +233,7 @@ test("view settings: the filter editor edits the view's chips and keeps its proj
   await noViolations(owner, "view settings filter editor");
   await dialog.getByRole("button", { name: "Save view" }).click();
   await expect(dialog).toBeHidden();
-  const saved = await api<{ query: { filter: Filter } }>(owner, "GET", `/orgs/${org}/views/${view.id}`);
+  const saved = await api<{ query: { filter: Filter } }>(owner, "GET", `/workspaces/${workspace}/views/${view.id}`);
   expect(saved.query.filter).toEqual({ kind: "and", children: [{ kind: "project", id: core }, { kind: "priority", value: "urgent" }] });
   await expect(owner.locator("table.issues tbody tr")).toHaveCount(1);
   expect(await rowKeys(owner)).toEqual([issues.urgent?.key]);
@@ -250,11 +249,11 @@ test("view settings: the filter editor edits the view's chips and keeps its proj
 });
 
 test("options and results never include an unreadable project", async () => {
-  // The viewer reads CORE only. Their own organization-wide view offers CORE's values, never OPS's.
-  const view = await api<{ id: string }>(viewer, "POST", `/orgs/${org}/views`, {
+  // The viewer reads CORE only. Their own workspace-wide view offers CORE's values, never OPS's.
+  const view = await api<{ id: string }>(viewer, "POST", `/workspaces/${workspace}/views`, {
     name: `Everything ${run}`, scope: "personal", query: {}, display: { layout: "list", grouping: "none", columns: [] },
   }, key(), 201);
-  await viewer.goto(`/?org=${org}&view=${view.id}`);
+  await viewer.goto(`/?workspace=${workspace}&view=${view.id}`);
   await expect(viewer.getByRole("heading", { name: `Everything ${run}` })).toBeVisible();
   for (const [field, hidden, shown] of [["Label", `secret-ops-${run}`, `frontend-${run}`], ["Milestone", `Hidden milestone ${run}`, undefined]] as const) {
     await viewer.getByRole("button", { name: "+ Filter" }).click();
@@ -268,13 +267,13 @@ test("options and results never include an unreadable project", async () => {
   }
 
   // A hand-made URL naming OPS's label shows no OPS issue.
-  await viewer.goto(`/?org=${org}&view=${view.id}&filter=${encodeURIComponent(JSON.stringify({ kind: "label", id: opsLabel }))}`);
+  await viewer.goto(`/?workspace=${workspace}&view=${view.id}&filter=${encodeURIComponent(JSON.stringify({ kind: "label", id: opsLabel }))}`);
   await expect(viewer.getByRole("button", { name: "Label: Unknown", exact: true })).toBeVisible();
   await expect(viewer.locator("table.issues")).toHaveCount(0);
   await expect(viewer.getByText(issues.ops?.key ?? "missing")).toHaveCount(0);
 
   // On CORE's own list the viewer sees CORE's label and filters by it.
-  await viewer.goto(`/?org=${org}&project=${core}`);
+  await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await addChip(viewer, "Label", `frontend-${run}`);
   await expect(viewer.locator("table.issues tbody tr")).toHaveCount(2);
   expect(await rowKeys(viewer)).toEqual(await queryKeys(viewer, { kind: "and", children: [{ kind: "project", id: core }, { kind: "label", id: coreLabel }] }));
@@ -295,7 +294,7 @@ const wrapped = (page: Page) => page.locator("table.issues th, table.issues td.d
 }));
 
 test("project list: grouping, columns and sort live in the URL, survive a reload and never wrap at 1280px", async () => {
-  await owner.goto(`/?org=${org}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator("table.issues tbody tr")).toHaveCount(4);
   expect(await headers(owner)).toEqual(["", "Key", "Title", "Type", "Status", "Priority", "Due"]);
 
@@ -351,7 +350,7 @@ test("board: a URL sort orders the cards like issues/query and survives a reload
   expect(param(owner, "sort")).toBe("priority");
   await expect(owner.locator(".board .card")).toHaveCount(4);
   await expect(owner.getByText("Sorted: choose Board order to reorder cards.")).toBeVisible();
-  const order = (await api<{ items: Issue[] }>(owner, "POST", `/orgs/${org}/issues/query?limit=100`,
+  const order = (await api<{ items: Issue[] }>(owner, "POST", `/workspaces/${workspace}/issues/query?limit=100`,
     { filter: { kind: "project", id: core }, sort: { field: "priority", direction: "desc" } })).items.map((i) => i.key);
   const check = async () => {
     for (const column of await owner.locator(".board .column").all()) {
@@ -387,7 +386,7 @@ async function movesOverTitles(page: Page) {
 
 test("cards and rows: type, avatars, labels, blocker and short dates, each switchable per view", async ({ browser }) => {
   // HIGH blocks URGENT; LOW blocks HIGH LABELLED but is then completed, so that issue is not blocked.
-  const issuePath = (issue: Issue | undefined) => `/orgs/${org}/issues/${issue?.id ?? ""}`;
+  const issuePath = (issue: Issue | undefined) => `/workspaces/${workspace}/issues/${issue?.id ?? ""}`;
   const block = async (from: Issue | undefined, to: Issue | undefined) => api(owner, "POST", `${issuePath(from)}/relations`, { kind: "blocks", issueId: to?.id },
     { ...key(), "If-Match": await etag(owner, issuePath(from)) }, 201);
   await block(issues.high, issues.urgent);
@@ -420,7 +419,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   // A touch screen (44px targets, the button always shown) keeps the Move button off the title too.
   const touch = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 }, hasTouch: true, isMobile: true,
     storageState: await owner.context().storageState() })).newPage();
-  await touch.goto(`/?org=${org}&view=${view}`);
+  await touch.goto(`/?workspace=${workspace}&view=${view}`);
   await expect(touch.locator(".board .card")).toHaveCount(5);
   await expect(touch.locator(".board .card .card-move").first()).toBeVisible();
   expect(await touch.locator(".card-move").first().evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
@@ -435,7 +434,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await noViolations(owner, "view settings card fields");
   await settings.getByRole("button", { name: "Save view" }).click();
   await expect(settings).toBeHidden();
-  expect((await api<{ display: { cardFields?: string[] } }>(owner, "GET", `/orgs/${org}/views/${view}`)).display.cardFields).toEqual([]);
+  expect((await api<{ display: { cardFields?: string[] } }>(owner, "GET", `/workspaces/${workspace}/views/${view}`)).display.cardFields).toEqual([]);
   await owner.reload();
   await expect(urgent.locator(".card-title")).toBeVisible();
   for (const part of [".type", ".lozenge", ".priority", ".avatar", ".label-chip", ".blocked", "time"]) await expect(urgent.locator(part), part).toHaveCount(0);
@@ -451,7 +450,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await expect(urgent.locator(".avatar")).toHaveCount(0);
 
   // Project list rows: avatars with names, label chips, short dates with the full date, the blocker mark beside the title.
-  await owner.goto(`/?org=${org}&project=${core}&columns=key,title,type,assignees,labels,due-date`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues&columns=key,title,type,assignees,labels,due-date`);
   const row = owner.locator("table.issues tbody tr").filter({ hasText: `Urgent mine ${run}` });
   await expect(row.locator(".avatars")).toContainText("You");
   await expect(row.locator(".label-chip")).toHaveText([`frontend-${run}`]);
@@ -482,7 +481,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await owner.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
   const parent = await createIssue(core, `Menu parent ${run}`);
   const issue = await createIssue(core, `Menu keys ${run}`);
-  await owner.goto(`/?org=${org}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   const title = owner.getByRole("link", { name: `Menu keys ${run}`, exact: true });
   await title.focus();
   await owner.keyboard.press("Shift+F10");
@@ -505,7 +504,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await expect(title).toBeFocused();
 
   // Change status offers exactly the transitions the server allows: from Backlog only "Plan", never "Start" or "Complete".
-  const allowed = (await api<{ items: { name: string }[] }>(owner, "GET", `/orgs/${org}/issues/${issue.id}/transitions`)).items.map((t) => t.name);
+  const allowed = (await api<{ items: { name: string }[] }>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}/transitions`)).items.map((t) => t.name);
   await owner.keyboard.press("Shift+F10");
   await toItem(owner, "Change status…");
   await owner.keyboard.press("Enter");
@@ -519,7 +518,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await owner.keyboard.press("Enter");
   await expect(status).toBeHidden();
   await expect(title).toBeFocused();
-  await expect.poll(async () => (await api<{ status: string }>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).status).toBe("todo");
+  await expect.poll(async () => (await api<{ status: string }>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).status).toBe("todo");
 
   // Set the parent by typing its key; Enter saves.
   await owner.keyboard.press("Shift+F10");
@@ -530,7 +529,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await owner.keyboard.press("Enter");
   await expect(owner.getByRole("dialog", { name: `Parent: ${issue.key}` })).toBeHidden();
   await expect(title).toBeFocused();
-  await expect.poll(async () => (await api<{ parentId?: string }>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).parentId).toBe(parent.id);
+  await expect.poll(async () => (await api<{ parentId?: string }>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).parentId).toBe(parent.id);
 
   // Copy key, then the context-menu key opens the same menu.
   await owner.keyboard.press("Shift+F10");
@@ -553,7 +552,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   expect(await owner.evaluate(() => document.activeElement?.closest("[role=menu]") ?? null)).toBeNull();
 
   // A project viewer gets the read-only actions only.
-  await viewer.goto(`/?org=${org}&project=${core}`);
+  await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await viewer.getByRole("button", { name: `Actions for ${issue.key}` }).click();
   expect(await viewer.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitem").allTextContents())
     .toEqual(["Open", "Open in new tab", "Copy key", "Copy link"]);
@@ -611,7 +610,7 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   await noViolations(owner, "move confirmation");
   await move.getByRole("button", { name: `Move to ${opsKey}` }).click();
   await expect(move).toBeHidden();
-  const moved = await api<{ key: string; projectId: string; labelIds: string[] }>(owner, "GET", `/orgs/${org}/issues/${issue.id}`);
+  const moved = await api<{ key: string; projectId: string; labelIds: string[] }>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
   expect(moved.projectId).toBe(ops);
   expect(moved.key).toMatch(new RegExp(`^${opsKey}-\\d+$`, "u"));
   expect(moved.labelIds).toEqual([]);
@@ -620,7 +619,7 @@ test("action menu: mouse on a board card and the issue header, move with a confi
 
   // The issue header has the same menu; trash from there.
   const trashed = await createIssue(core, `Menu trash ${run}`);
-  await owner.goto(`/?org=${org}&project=${core}&issue=${trashed.key}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues&issue=${trashed.key}`);
   const header = owner.locator(".issue-head");
   await header.getByRole("button", { name: `Actions for ${trashed.key}` }).click();
   await noViolations(owner, "issue header menu");
@@ -629,13 +628,13 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   await expect(confirm).toContainText(`Move ${trashed.key} “Menu trash ${run}” to the trash?`);
   await confirm.getByRole("button", { name: "Move to trash" }).click();
   await expect(confirm).toBeHidden();
-  expect((await owner.request.get(`/api/v1/orgs/${org}/issues/${trashed.id}`)).status()).toBe(404);
+  expect((await owner.request.get(`/api/v2/workspaces/${workspace}/issues/${trashed.id}`)).status()).toBe(404);
 
   // Touch screens: the "…" button and every menu item are 44px targets.
   const parentless = await createIssue(core, `Menu touch ${run}`);
   const touch = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 }, hasTouch: true, isMobile: true,
     storageState: await owner.context().storageState() })).newPage();
-  await touch.goto(`/?org=${org}&project=${core}`);
+  await touch.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   const button = touch.getByRole("button", { name: `Actions for ${parentless.key}` });
   expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await button.tap();
@@ -660,7 +659,7 @@ test("issue view: opening replaces the list; Escape, × and back close it with s
   if (!target) throw new Error("no target issue");
   await owner.setViewportSize({ width: 1280, height: 600 });
   const filter = encodeURIComponent(JSON.stringify({ kind: "priority", value: "high" }));
-  const list = `/?org=${org}&project=${proj}&filter=${filter}&sort=title&columns=key,title,priority`;
+  const list = `/?workspace=${workspace}&project=${proj}&tab=issues&filter=${filter}&sort=title&columns=key,title,priority`;
   await owner.goto(list);
   const link = owner.getByRole("link", { name: target.title, exact: true });
   await expect(owner.locator("table.issues tbody tr")).toHaveCount(20);
@@ -722,7 +721,7 @@ test("issue view: breadcrumb with the parent, sibling arrows, copy link and the 
   const parent = await createIssue(core, `View parent ${run}`);
   const first = await createIssue(core, `View child one ${run}`, { parentId: parent.id });
   const second = await createIssue(core, `View child two ${run}`, { parentId: parent.id });
-  await owner.goto(`/?org=${org}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await owner.getByRole("link", { name: first.title, exact: true }).click();
   const view = owner.getByRole("region", { name: `${first.key} ${first.title}` });
   const path = view.getByRole("navigation", { name: "Issue path" });
@@ -740,7 +739,7 @@ test("issue view: breadcrumb with the parent, sibling arrows, copy link and the 
 
   await owner.getByRole("link", { name: second.title, exact: true }).click();
   await next.getByRole("button", { name: "Copy link" }).click();
-  expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(`${base}/?org=${org}&issue=${second.key}`);
+  expect(await owner.evaluate(() => navigator.clipboard.readText())).toBe(`${base}/?workspace=${workspace}&issue=${second.key}`);
   await expect(owner.locator("#announcer")).toHaveText(`Copied the link to ${second.key}.`);
   await next.getByRole("navigation", { name: "Issue path" }).getByRole("link", { name: parent.key }).click();
   await expect(owner.getByRole("region", { name: `${parent.key} ${parent.title}` })).toBeVisible();
@@ -772,9 +771,9 @@ test("issue view: breadcrumb with the parent, sibling arrows, copy link and the 
 
 test("issue view: properties save on change with app popovers, and a stale version opens the conflict choice for that field", async () => {
   const issue = await createIssue(core, `View properties ${run}`);
-  await owner.goto(`/?org=${org}&project=${core}&issue=${issue.key}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues&issue=${issue.key}`);
   const view = owner.getByRole("region", { name: `${issue.key} ${issue.title}` });
-  const saved = () => api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`);
+  const saved = () => api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
 
   // Priority with the keyboard: the popover opens on the current value; arrows and Enter pick.
   const priority = view.getByRole("button", { name: "Priority No priority" });
@@ -808,7 +807,7 @@ test("issue view: properties save on change with app popovers, and a stale versi
 
   // The server holds a newer version than the one sent: the priority keeps the pick and offers the choice.
   let once = true;
-  await owner.route("**/api/v1/orgs/*/issues/*", async (route) => {
+  await owner.route("**/api/v2/workspaces/*/issues/*", async (route) => {
     if (once && route.request().method() === "PATCH") {
       once = false;
       await route.continue({ headers: { ...route.request().headers(), "if-match": "\"1\"" } });
@@ -824,12 +823,12 @@ test("issue view: properties save on change with app popovers, and a stale versi
   await conflict.getByRole("button", { name: "Save my edits over theirs" }).click();
   await expect(conflict).toHaveCount(0);
   await expect.poll(async () => (await saved()).priority).toBe("low");
-  await owner.unroute("**/api/v1/orgs/*/issues/*");
+  await owner.unroute("**/api/v2/workspaces/*/issues/*");
 });
 
 test("issue view: two sessions edit the same title, and description text survives a failed save and a network failure", async ({ browser }) => {
   const issue = await createIssue(core, `View conflict ${run}`);
-  const url = `/?org=${org}&project=${core}&issue=${issue.key}`;
+  const url = `/?workspace=${workspace}&project=${core}&tab=issues&issue=${issue.key}`;
   const second = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 }, storageState: await owner.context().storageState() })).newPage();
   await owner.goto(url);
   await second.goto(url);
@@ -841,7 +840,7 @@ test("issue view: two sessions edit the same title, and description text survive
   await mine.getByLabel("Title").fill(`Mine ${run}`);
   await theirs.getByLabel("Title").fill(`Theirs ${run}`);
   await theirs.getByLabel("Title").press("Enter");
-  await expect.poll(async () => (await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).title).toBe(`Theirs ${run}`);
+  await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).title).toBe(`Theirs ${run}`);
   await mine.getByLabel("Title").press("Enter");
   const conflict = mine.getByRole("alert").filter({ hasText: "Someone else changed this issue" });
   await expect(conflict).toContainText("Your title edit is still here");
@@ -854,26 +853,26 @@ test("issue view: two sessions edit the same title, and description text survive
   const editor = mine.getByRole("textbox", { name: "Description" });
   await editor.click();
   await owner.keyboard.type(`Unsaved words ${run}`);
-  await owner.route("**/api/v1/orgs/*/issues/*", (route) => route.request().method() === "PATCH" ? route.abort("internetdisconnected") : route.continue());
+  await owner.route("**/api/v2/workspaces/*/issues/*", (route) => route.request().method() === "PATCH" ? route.abort("internetdisconnected") : route.continue());
   await mine.getByRole("button", { name: "Save description" }).click();
   const failed = mine.getByRole("alert").filter({ hasText: "Your description edit is still here" });
   await expect(failed).toContainText("Check your connection");
   await expect(editor).toContainText(`Unsaved words ${run}`);
-  await owner.unroute("**/api/v1/orgs/*/issues/*");
-  await owner.route("**/api/v1/orgs/*/issues/*", (route) => route.request().method() === "PATCH"
+  await owner.unroute("**/api/v2/workspaces/*/issues/*");
+  await owner.route("**/api/v2/workspaces/*/issues/*", (route) => route.request().method() === "PATCH"
     ? route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Unavailable", status: 503, detail: "The server is busy." }) })
     : route.continue());
   await failed.getByRole("button", { name: "Try again" }).click();
   await expect(failed).toContainText("The server is busy.");
   await expect(editor).toContainText(`Unsaved words ${run}`);
-  await owner.unroute("**/api/v1/orgs/*/issues/*");
+  await owner.unroute("**/api/v2/workspaces/*/issues/*");
   // Closing the view keeps the unsaved text; reopening offers to save it.
   await mine.getByRole("button", { name: "Close issue" }).click();
   await owner.getByRole("link", { name: `Theirs ${run}`, exact: true }).click();
   await expect(editor).toContainText(`Unsaved words ${run}`);
   await mine.getByRole("button", { name: "Save description" }).click();
   await expect(failed).toHaveCount(0);
-  await expect.poll(async () => JSON.stringify((await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).description)).toContain(`Unsaved words ${run}`);
+  await expect.poll(async () => JSON.stringify((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).description)).toContain(`Unsaved words ${run}`);
   await expect(editor).toContainText(`Unsaved words ${run}`);
 });
 
@@ -882,7 +881,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   const { page: cole, id: coleId } = await contributor(browser, "cole");
 
   const issue = await createIssue(core, `Activity ${run}`);
-  const path = `/orgs/${org}/issues/${issue.id}`;
+  const path = `/workspaces/${workspace}/issues/${issue.id}`;
   type Comment = { id: string; version: number };
   const post = async (page: Page, content: object[]) => api<Comment>(page, "POST", `${path}/comments`,
     { body: { type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content }] } }, { ...key(), "If-Match": await etag(page, path) }, 201);
@@ -892,7 +891,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
 
   // The API refuses Cole's edit and delete of the owner's comment.
   for (const method of ["PATCH", "DELETE"]) {
-    const response = await cole.request.fetch(`/api/v1${path}/comments/${ownerComment.id}`, {
+    const response = await cole.request.fetch(`/api/v2${path}/comments/${ownerComment.id}`, {
       method, headers: { Origin: base, "If-Match": `"${String(ownerComment.version)}"` }, ...(method === "PATCH" && { data: { body: { type: "doc", schemaVersion: 1, content: [] } } }),
     });
     expect(response.status(), `${method} by another member`).toBe(403);
@@ -901,7 +900,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   expect(unchanged?.version).toBe(ownerComment.version);
 
   const open = async (page: Page) => {
-    await page.goto(`/?org=${org}&issue=${issue.key}`);
+    await page.goto(`/?workspace=${workspace}&issue=${issue.key}`);
     const activity = page.getByRole("region", { name: `${issue.key} ${issue.title}` }).getByRole("region", { name: "Activity" });
     await expect(activity.locator(".activity-list > .comment")).toHaveCount(2);
     return activity;
@@ -973,7 +972,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   const transitioned = mine.locator('.history[data-kind="issue.transitioned"]');
   await expect(transitioned).toHaveCount(1);
   type Audit = { actorId?: string; actorDisplayName?: string; action: string; targetId?: string; occurredAt: string };
-  const audit = (await api<{ items: Audit[] }>(owner, "GET", `/orgs/${org}/audit-events?targetType=issue&action=issue.transitioned`)).items
+  const audit = (await api<{ items: Audit[] }>(owner, "GET", `/workspaces/${workspace}/audit-events?targetType=issue&action=issue.transitioned`)).items
     .filter((event) => event.targetId === issue.id);
   expect(audit).toHaveLength(1);
   await expect(transitioned).toContainText("You changed the status");
@@ -983,7 +982,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   const shown = Date.parse(await transitioned.locator("time").getAttribute("datetime") ?? "");
   expect(Math.abs(shown - Date.parse(audit[0]?.occurredAt ?? ""))).toBeLessThan(1000);
   // Every audited issue event of this issue is a history line, in order.
-  const events = (await api<{ items: Audit[] }>(owner, "GET", `/orgs/${org}/audit-events?targetType=issue`)).items.filter((event) => event.targetId === issue.id);
+  const events = (await api<{ items: Audit[] }>(owner, "GET", `/workspaces/${workspace}/audit-events?targetType=issue`)).items.filter((event) => event.targetId === issue.id);
   const kinds = await mine.locator(".history").evaluateAll((lines) => lines.map((line) => line.getAttribute("data-kind")));
   expect(kinds.filter((kind) => kind?.startsWith("issue."))).toEqual(events.map((event) => event.action).reverse());
   expect(kinds).toEqual(expect.arrayContaining(["comment.created", "comment.updated", "comment.deleted"]));
@@ -995,9 +994,9 @@ test("attachments, relations and children: each works for permitted users only, 
   const { page: dana } = await contributor(browser, "dana");
   const issue = await createIssue(core, `Links ${run}`);
   const blocker = await createIssue(core, `Blocker ${run}`);
-  const path = (target: Issue) => `/orgs/${org}/issues/${target.id}`;
+  const path = (target: Issue) => `/workspaces/${workspace}/issues/${target.id}`;
   const view = (page: Page, target: Issue) => page.getByRole("region", { name: `${target.key} ${target.title}` });
-  const open = async (page: Page, target: Issue) => { await page.goto(`/?org=${org}&issue=${target.key}`); await expect(view(page, target)).toBeVisible(); };
+  const open = async (page: Page, target: Issue) => { await page.goto(`/?workspace=${workspace}&issue=${target.key}`); await expect(view(page, target)).toBeVisible(); };
   const state = (page: Page) => view(page, issue).locator(".issue-state");
 
   // Relations: "Blocked by" marks the issue blocked until the relation goes; the other side sees "Blocks".
@@ -1063,7 +1062,7 @@ test("attachments, relations and children: each works for permitted users only, 
   expect(reserved).toEqual([]);
   const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
   const big = Buffer.alloc(limit + 1);
-  const refused = await dana.request.post(`/api/v1${path(issue)}/attachments/initiate`, {
+  const refused = await dana.request.post(`/api/v2${path(issue)}/attachments/initiate`, {
     headers: { Origin: base, "If-Match": await etag(dana, path(issue)), ...key() }, data: { name: "big.bin", byteSize: big.length, sha256: sha(big) },
   });
   expect(refused.status()).toBe(422);
@@ -1079,7 +1078,7 @@ test("attachments, relations and children: each works for permitted users only, 
     const bytes = Buffer.from(`${name} ${run}`);
     const row = await api<{ id: string; version: number }>(owner, "POST", `${path(target)}/attachments/initiate`, { name, byteSize: bytes.length, sha256: sha(bytes) },
       { "If-Match": await etag(owner, path(target)), ...key() }, 201);
-    const content = await owner.request.put(`/api/v1${path(target)}/attachments/${row.id}/content`, {
+    const content = await owner.request.put(`/api/v2${path(target)}/attachments/${row.id}/content`, {
       headers: { Origin: base, "If-Match": `"${String(row.version)}"`, "Content-Type": "application/octet-stream" }, data: bytes,
     });
     expect(content.status()).toBe(200);
@@ -1100,19 +1099,19 @@ test("attachments, relations and children: each works for permitted users only, 
 
   // Authorization: Dana cannot delete the owner's file, Vera cannot delete or add anything, and nobody
   // downloads from a project they cannot read, by its own path or through a readable issue.
-  const removeAs = (page: Page, file: { id: string; version: number }) => page.request.delete(`/api/v1${path(issue)}/attachments/${file.id}`,
+  const removeAs = (page: Page, file: { id: string; version: number }) => page.request.delete(`/api/v2${path(issue)}/attachments/${file.id}`,
     { headers: { Origin: base, "If-Match": `"${String(file.version)}"` } });
   expect((await removeAs(dana, ownerFile)).status()).toBe(403);
   expect((await removeAs(viewer, ownerFile)).status()).toBe(403);
-  expect((await viewer.request.post(`/api/v1${path(issue)}/relations`, {
+  expect((await viewer.request.post(`/api/v2${path(issue)}/relations`, {
     headers: { Origin: base, "If-Match": await etag(viewer, path(issue)), ...key() }, data: { kind: "relates", issueId: blocker.id },
   })).status()).toBe(403);
   for (const page of [dana, viewer]) {
-    expect((await page.request.get(`/api/v1${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
-    expect((await page.request.get(`/api/v1${path(issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
+    expect((await page.request.get(`/api/v2${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
+    expect((await page.request.get(`/api/v2${path(issue)}/attachments/${secret.id}/content`)).status()).toBe(404);
   }
-  expect((await owner.request.get(`/api/v1${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(200);
-  await viewer.goto(`/?org=${org}&issue=${issues.ops?.key ?? ""}`);
+  expect((await owner.request.get(`/api/v2${path(issues.ops as Issue)}/attachments/${secret.id}/content`)).status()).toBe(200);
+  await viewer.goto(`/?workspace=${workspace}&issue=${issues.ops?.key ?? ""}`);
   await expect(viewer.getByRole("alert").filter({ hasText: "This issue is not available." })).toBeVisible();
   await expect(viewer.getByRole("link", { name: "secret.txt" })).toHaveCount(0);
   await open(viewer, issue);
@@ -1145,7 +1144,7 @@ test("attachments, relations and children: each works for permitted users only, 
 
 test("shortcuts and New issue: keys work outside fields only, the draft survives closing, and the dialog has every field", async () => {
   const me = await api<{ id: string }>(owner, "GET", "/me");
-  await owner.goto(`/?org=${org}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator("table.issues")).toBeVisible();
   const heading = (name: string) => owner.getByRole("heading", { level: 1, name, exact: true });
 
@@ -1180,7 +1179,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.press("b");
   await expect(owner.getByRole("navigation", { name: "Boards and views" }).getByRole("link").first()).toBeFocused();
   // M alone, or G and M too far apart, goes nowhere.
-  await owner.goto(`/?org=${org}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator("table.issues")).toBeVisible();
   await owner.keyboard.press("m");
   await owner.keyboard.press("g");
@@ -1192,7 +1191,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.press("c");
   const create = owner.getByRole("dialog", { name: "New issue" });
   // Options follow the sidebar's project order, which is the API's.
-  const writable = (await api<{ items: { name: string; key: string; capabilities: { mutateIssues: boolean } }[] }>(owner, "GET", `/orgs/${org}/projects?limit=100`))
+  const writable = (await api<{ items: { name: string; key: string; capabilities: { mutateIssues: boolean } }[] }>(owner, "GET", `/workspaces/${workspace}/projects?limit=100`))
     .items.filter((item) => item.capabilities.mutateIssues).map((item) => `${item.key} ${item.name}`);
   await expect(create.getByLabel("Project").locator("option")).toHaveText(writable, { useInnerText: true });
   await expect(create.getByLabel("Project")).toHaveValue(core);
@@ -1203,7 +1202,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.type("Plain then ");
   await owner.keyboard.press("ControlOrMeta+b");
   await owner.keyboard.type("bold");
-  await expect.poll(() => owner.evaluate((key) => localStorage.getItem(key), `schoty:draft:new-issue:${me.id}:${org}`)).toContain("bold");
+  await expect.poll(() => owner.evaluate((key) => localStorage.getItem(key), `schoty:draft:new-issue:${me.id}:${workspace}`)).toContain("bold");
   await create.getByRole("button", { name: "Close" }).click();
   await expect(create).toHaveCount(0);
   await owner.reload();
@@ -1227,12 +1226,12 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   const made = owner.getByRole("region", { name: new RegExp(`Drafted ${run}$`, "u") });
   await expect(made).toBeVisible();
   const key = new URL(owner.url()).searchParams.get("issue") ?? "";
-  const issue = await api<Issue & { assigneeIds: string[]; labelIds: string[]; projectId: string }>(owner, "GET", `/orgs/${org}/issues/by-key/${key}`);
+  const issue = await api<Issue & { assigneeIds: string[]; labelIds: string[]; projectId: string }>(owner, "GET", `/workspaces/${workspace}/issues/by-key/${key}`);
   expect(issue).toEqual(expect.objectContaining({ projectId: core, assigneeIds: [me.id], labelIds: [coreLabel] }));
   type Node = { type: string; text?: string; marks?: { type: string }[]; content?: Node[] };
   const texts = (node: Node): Node[] => [...(node.type === "text" ? [node] : []), ...(node.content ?? []).flatMap(texts)];
   expect(texts(issue.description as Node)).toEqual(expect.arrayContaining([expect.objectContaining({ text: "bold", marks: [expect.objectContaining({ type: "bold" })] })]));
-  expect(await owner.evaluate((name) => localStorage.getItem(name), `schoty:draft:new-issue:${me.id}:${org}`)).toBeNull();
+  expect(await owner.evaluate((name) => localStorage.getItem(name), `schoty:draft:new-issue:${me.id}:${workspace}`)).toBeNull();
   await made.getByRole("button", { name: "Close issue" }).click();
   await owner.keyboard.press("c");
   await expect(create.getByLabel("Title")).toHaveValue("");
@@ -1254,11 +1253,11 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
 
   // Vera only reads CORE, so her picker leaves it out and offers only projects she may create in.
   const pick = await project(`Vera writes ${run}`, `V${run.toUpperCase()}`);
-  await api(owner, "POST", `/orgs/${org}/projects/${pick}/grants`, { userId: viewerId, role: "contributor" },
-    { "If-Match": await etag(owner, `/orgs/${org}/projects/${pick}`) }, 201);
-  await viewer.goto(`/?org=${org}&project=${core}`);
+  await api(owner, "POST", `/workspaces/${workspace}/projects/${pick}/grants`, { userId: viewerId, role: "contributor" },
+    { "If-Match": await etag(owner, `/workspaces/${workspace}/projects/${pick}`) }, 201);
+  await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(viewer.locator("table.issues")).toBeVisible();
-  const allowed = (await api<{ items: { id: string; name: string; key: string; capabilities: { mutateIssues: boolean } }[] }>(viewer, "GET", `/orgs/${org}/projects?limit=100`)).items;
+  const allowed = (await api<{ items: { id: string; name: string; key: string; capabilities: { mutateIssues: boolean } }[] }>(viewer, "GET", `/workspaces/${workspace}/projects?limit=100`)).items;
   expect(allowed.find((item) => item.id === core)?.capabilities.mutateIssues).toBe(false);
   const hersAllowed = allowed.filter((item) => item.capabilities.mutateIssues).map((item) => `${item.key} ${item.name}`);
   expect(hersAllowed).toContain(`V${run.toUpperCase()} Vera writes ${run}`);
@@ -1273,10 +1272,10 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   const nav = owner.getByRole("complementary", { name: "Workspace navigation" });
   const toggle = owner.getByRole("button", { name: "Sidebar", exact: true });
   const projects = owner.getByRole("navigation", { name: "Projects" });
-  await api(owner, "POST", `/orgs/${org}/views`, {
+  await api(owner, "POST", `/workspaces/${workspace}/views`, {
     name: `Shell board ${run}`, scope: "project", scopeId: core, query: { filter: { kind: "project", id: core } }, display: { layout: "board", grouping: "none", columns: [] },
   }, key(), 201);
-  await owner.goto(`/?org=${org}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator("table.issues")).toBeVisible();
 
   // The project name is the only page heading; "Issues" is the current tab, not a second heading.
@@ -1293,7 +1292,7 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await projects.getByRole("link", { name: `Milestones of Filter ops ${run}` }).click();
   await expect(owner.getByRole("region", { name: "Milestones" })).toContainText(`Hidden milestone ${run}`);
   await expect(owner.getByRole("navigation", { name: "Project pages" }).getByRole("link", { name: "Milestones" })).toHaveAttribute("aria-current", "page");
-  await projects.getByRole("link", { name: `Boards of Filter core ${run}` }).click();
+  await projects.getByRole("link", { name: `Board of Filter core ${run}` }).click();
   const boards = owner.getByRole("region", { name: "Boards" });
   await expect(boards.getByRole("link", { name: `Shell board ${run}` })).toBeVisible();
   await noViolations(owner, "sidebar expanded, project boards");
@@ -1328,7 +1327,7 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
 
   // Bulk trash asks in an app dialog: Cancel changes nothing and returns focus; the action button trashes.
   const doomed = [await createIssue(core, `Doomed one ${run}`), await createIssue(core, `Doomed two ${run}`)];
-  await owner.goto(`/?org=${org}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   for (const issue of doomed) await owner.getByRole("checkbox", { name: `Select ${issue.key}` }).check();
   const trash = owner.getByRole("button", { name: "Move to trash", exact: true });
   await trash.click();
@@ -1348,9 +1347,9 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   const close = async (page: Page, heading: string, expected: Record<string, string>) => {
     await page.getByRole("button", { name: "Close issue" }).click();
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
-    expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ org, ...expected });
+    expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ workspace, ...expected });
   };
-  await owner.goto(`/?org=${org}&page=home`);
+  await owner.goto(`/?workspace=${workspace}&page=home`);
   await owner.getByRole("link", { name: `Urgent mine ${run}` }).first().click();
   await expect(owner.getByRole("region", { name: new RegExp(`Urgent mine ${run}$`, "u") })).toBeVisible();
   expect(new URL(owner.url()).searchParams.get("project")).toBeNull();
@@ -1369,7 +1368,7 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
 
   const dana = await contributor(browser, "inbox");
   const pinged = await createIssue(core, `Inbox ping ${run}`, { assigneeIds: [dana.id] });
-  await dana.page.goto(`/?org=${org}&page=inbox`);
+  await dana.page.goto(`/?workspace=${workspace}&page=inbox`);
   await dana.page.getByRole("link", { name: new RegExp(`${pinged.key} Inbox ping ${run}`, "u") }).click();
   await expect(dana.page.getByRole("region", { name: new RegExp(`Inbox ping ${run}$`, "u") })).toBeVisible();
   await close(dana.page, "Inbox", { page: "inbox" });

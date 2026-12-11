@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schoty.dev/schemas/plugin-manifest.schema.json",
   "title": "Schoty plugin manifest",
-  "description": "manifestVersion 1 (docs/18-v0.6.md, ADR 0053). The server also checks what JSON Schema cannot: link URLs on the endpoint's origin (hosts compared in IDNA ASCII form, which the server also returns) with only {org}, {project} and {issue} placeholders in the path and query, required config properties that exist, minLength <= maxLength, minimum <= maximum, configSchema at most 16 KiB and the manifest at most 64 KiB.",
+  "description": "manifestVersion 1 (docs/18-v0.6.md, ADR 0053). The server also checks what JSON Schema cannot: link URLs on the endpoint's origin (hosts compared in IDNA ASCII form, which the server also returns) with only {workspace}, {project} and {issue} placeholders in the path and query, required config properties that exist, minLength <= maxLength, minimum <= maximum, configSchema at most 16 KiB and the manifest at most 64 KiB.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -48,7 +48,7 @@
       "pattern": "^[^\\p{Cc}\\p{Cf}]*$"
     },
     "apiVersion": {
-      "const": 1
+      "const": 2
     },
     "endpoint": {
       "type": "string",

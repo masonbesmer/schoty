@@ -3,6 +3,7 @@ import SchotyAPI
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
+import Security
 import Testing
 import XCTest
 @testable import Schoty
@@ -14,7 +15,7 @@ private actor FixtureAPI: AccountAPI {
     private var requests: [(URL, String)] = []
     private var recordedRefresh: [(URL, String)] = []
     private var revoked: Set<URL> = []
-    private var organizationPause: CheckedContinuation<[ProductOrg], Never>?
+    private var workspacePause: CheckedContinuation<[ProductWorkspace], Never>?
     /// Operation, server and bearer of every authenticated request, in order.
     private(set) var calls: [(operation: String, server: URL, bearer: String)] = []
     /// `Instance.pushEnabled` as served; nil omits the field.
@@ -24,15 +25,15 @@ private actor FixtureAPI: AccountAPI {
 
     func setPushSupport(_ value: Bool?) { pushSupport = value }
     func setRemoveStatus(_ value: Int) { removeStatus = value }
-    /// Server B also has organization B2.
-    var secondOrganization = false
-    func addSecondOrganization() { secondOrganization = true }
-    /// Organizations require two-factor and the caller is not enrolled.
+    /// Server B also has workspace B2.
+    var secondWorkspace = false
+    func addSecondWorkspace() { secondWorkspace = true }
+    /// Workspaces require two-factor and the caller is not enrolled.
     var twoFactorRefused = false
     func setTwoFactorRefused(_ value: Bool) { twoFactorRefused = value }
-    /// Status `listOrganizations` fails with; nil answers.
-    var organizationsFailure: Int?
-    func setOrganizationsFailure(_ value: Int?) { organizationsFailure = value }
+    /// Status `listWorkspaces` fails with; nil answers.
+    var workspacesFailure: Int?
+    func setWorkspacesFailure(_ value: Int?) { workspacesFailure = value }
 
     init(_ a: URL, _ b: URL) { self.a = a; self.b = b }
 
@@ -80,40 +81,40 @@ private actor FixtureAPI: AccountAPI {
         case "registerPushDevice": return FixtureStatus(code: 204)
         case "removePushDevice": return FixtureStatus(code: removeStatus)
         case "markNotification":
-            // Only organizations of this server know the notification.
+            // Only workspaces of this server know the notification.
             let parts = path.split(separator: "/").map(String.init)
-            guard let org = parts.firstIndex(of: "orgs").map({ parts[$0 + 1] }), (server == a ? ["A"] : ["B", "B2"]).contains(org) else {
+            guard let workspace = parts.firstIndex(of: "workspaces").map({ parts[$0 + 1] }), (server == a ? ["A"] : ["B", "B2"]).contains(workspace) else {
                 return FixtureStatus(code: 404)
             }
-            return Components.Schemas.Notification(id: "n", kind: .assigned, issueId: "i", issueKey: "KEY-\(org)", issueTitle: "T",
+            return Components.Schemas.Notification(id: "n", kind: .assigned, issueId: "i", issueKey: "KEY-\(workspace)", issueTitle: "T",
                                                    actorId: "u", actorName: "U", createdAt: .now)
-        case "listOrganizations":
-            if let organizationsFailure { return FixtureStatus(code: organizationsFailure) }
+        case "listWorkspaces":
+            if let workspacesFailure { return FixtureStatus(code: workspacesFailure) }
             if server == a, bearer == "a-access-shared-user" {
-                let items = await withCheckedContinuation { organizationPause = $0 }
-                return Components.Schemas.OrganizationPage(items: items)
+                let items = await withCheckedContinuation { workspacePause = $0 }
+                return Components.Schemas.WorkspacePage(items: items)
             }
-            return Components.Schemas.OrganizationPage(items: server == a ? [org("A")] : [org("B")] + (secondOrganization ? [org("B2")] : []))
+            return Components.Schemas.WorkspacePage(items: server == a ? [workspace("A")] : [workspace("B")] + (secondWorkspace ? [workspace("B2")] : []))
         case "listProjects":
             let id = path.split(separator: "/").dropLast().last.map(String.init) ?? ""
             return Components.Schemas.ProjectPage(items: [.init(
-                id: id, owningTeamId: "team", slug: "project", key: "START", name: id, visibility: ._private, version: 1,
+                id: id, slug: "project", key: "START", name: id, visibility: ._private, version: 1,
                 capabilities: .init(administer: true, mutateIssues: true, comment: true))])
         default: return ""
         }
     }
 
-    func wasPaused() -> Bool { organizationPause != nil }
+    func wasPaused() -> Bool { workspacePause != nil }
     func resumeA() {
-        organizationPause?.resume(returning: [org("A")])
-        organizationPause = nil
+        workspacePause?.resume(returning: [workspace("A")])
+        workspacePause = nil
     }
     func requestCount() -> Int { requests.count }
     func refreshCount() -> Int { recordedRefresh.count }
     func used(_ server: URL, _ token: String) -> Bool { requests.contains { $0.0 == server && $0.1 == token } }
 
-    private func org(_ title: String) -> ProductOrg {
-        ProductOrg(id: title, slug: title.lowercased(), name: title, role: .member, version: 1,
+    private func workspace(_ title: String) -> ProductWorkspace {
+        ProductWorkspace(id: title, slug: title.lowercased(), name: title, role: .member, version: 1,
                    requireTwoFactor: twoFactorRefused ? true : nil, callerCompliant: twoFactorRefused ? false : nil)
     }
 }
@@ -180,13 +181,13 @@ extension DeviceStateTests {
         model.select(first)
         let paused = await eventually { await api.wasPaused() }
         if !paused {
-            Issue.record("First server’s organization request was not started")
+            Issue.record("First server’s workspace request was not started")
             return
         }
         let firstSession = try #require(model.session)
         model.select(second)
         #expect(firstSession.isClosed)
-        #expect(model.organizations.isEmpty && model.projects.isEmpty)
+        #expect(model.workspaces.isEmpty && model.projects.isEmpty)
         #expect(await eventually { @MainActor in model.projects.map(\.id) == ["B"] })
         await api.resumeA()
         #expect(await eventually { @MainActor in model.active?.id == second.id && model.projects.map(\.id) == ["B"] })
@@ -195,7 +196,7 @@ extension DeviceStateTests {
         #expect(model.projects.isEmpty)
         #expect(await eventually { @MainActor in model.projects.map(\.id) == ["A"] })
         #expect(await api.used(a, "a-access-other-user"))
-        await #expect(throws: CancellationError.self) { try await firstSession.organizations() }
+        await #expect(throws: CancellationError.self) { try await firstSession.workspaces() }
     }
 
     @Test @MainActor func revokedSessionClearsContentAndOnlyThatAccount() async throws {
@@ -213,7 +214,7 @@ extension DeviceStateTests {
         await api.revoke(a)
         model.reload()
         #expect(await eventually { @MainActor in model.ended?.id == onA.id })
-        #expect(model.active == nil && model.session == nil && model.organizations.isEmpty && model.projects.isEmpty)
+        #expect(model.active == nil && model.session == nil && model.workspaces.isEmpty && model.projects.isEmpty)
         #expect(model.profiles.map(\.id) == [onB.id])
         #expect(try store.load(onA.id) == nil)
         #expect(try store.load(onB.id) != nil)
@@ -232,8 +233,8 @@ extension DeviceStateTests {
     let profile = try await initial.completeSignIn(server: b, instanceID: "instance-b", code: "primary", verifier: "fixture")
     defer { try? store.remove(profile.id) }
     let restarted = Accounts(api: api, store: store)
-    async let first = restarted.session(for: profile.id).organizations()
-    async let second = restarted.session(for: profile.id).organizations()
+    async let first = restarted.session(for: profile.id).workspaces()
+    async let second = restarted.session(for: profile.id).workspaces()
     let result = try await (first, second)
     #expect(result.0.map(\.id) == ["B"] && result.1.map(\.id) == ["B"])
     #expect(await api.refreshCount() == 1)
@@ -267,11 +268,11 @@ extension DeviceStateTests {
     #expect(try store.profiles().count == 2)
 }
 
-/// Live tests against disposable Schoty servers started by `make test-ios-product`.
+/// Live tests against disposable Schoty servers started by `task test-ios-product`.
 final class ProductSessionTests: XCTestCase {
     private func configured(_ name: String) throws -> URL {
         let address = ProcessInfo.processInfo.environment[name] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start disposable Schoty instances.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start disposable Schoty instances.")
         return try normalizeServerURL(address)
     }
 
@@ -290,15 +291,15 @@ final class ProductSessionTests: XCTestCase {
         let profile = try await accounts.completeSignIn(server: server, instanceID: instance, code: code, verifier: pkce.verifier)
         defer { try? store.remove(profile.id) }
         let session = try await accounts.session(for: profile.id)
-        let orgs = try await session.organizations()
-        XCTAssertEqual(orgs.map(\.name), ["Workspace"])
-        let org = try XCTUnwrap(orgs.first)
-        let projects = try await session.projects(org: org.id)
+        let workspaces = try await session.workspaces()
+        XCTAssertEqual(workspaces.map(\.name), ["Workspace"])
+        let workspace = try XCTUnwrap(workspaces.first)
+        let projects = try await session.projects(workspace: workspace.id)
         XCTAssertEqual(projects.map(\.key), ["START"])
 
         let previous = try XCTUnwrap(store.load(profile.id))
         let relaunched = Accounts(api: api, store: store)
-        _ = try await relaunched.session(for: profile.id).organizations()
+        _ = try await relaunched.session(for: profile.id).workspaces()
         XCTAssertTrue(try store.load(profile.id)?.refreshToken != previous.refreshToken)
         try await relaunched.signOut(profile.id)
         XCTAssertTrue(try store.load(profile.id) == nil)
@@ -337,15 +338,15 @@ final class ProductSessionTests: XCTestCase {
 
         let sessionA = try await accounts.session(for: onA.id)
         let sessionB = try await accounts.session(for: onB.id)
-        let orgsA = try await sessionA.organizations()
-        let orgsB = try await sessionB.organizations()
-        let orgA = try XCTUnwrap(orgsA.first)
-        let orgB = try XCTUnwrap(orgsB.first)
-        XCTAssertNotEqual(orgA.id, orgB.id)
+        let workspacesA = try await sessionA.workspaces()
+        let workspacesB = try await sessionB.workspaces()
+        let workspaceA = try XCTUnwrap(workspacesA.first)
+        let workspaceB = try XCTUnwrap(workspacesB.first)
+        XCTAssertNotEqual(workspaceA.id, workspaceB.id)
         // A's workspace ID means nothing to B's server and B's token gains no access to it.
         do {
-            _ = try await sessionB.projects(org: orgA.id)
-            XCTFail("Server B listed projects for server A's organization")
+            _ = try await sessionB.projects(workspace: workspaceA.id)
+            XCTFail("Server B listed projects for server A's workspace")
         } catch AccountError.response(let status) {
             XCTAssertTrue([403, 404].contains(status), "status \(status)")
         }
@@ -355,12 +356,12 @@ final class ProductSessionTests: XCTestCase {
         let native = try XCTUnwrap(nativesA.first)
         try await browsers[0].revoke(native)
         do {
-            _ = try await sessionA.organizations()
+            _ = try await sessionA.workspaces()
             XCTFail("A revoked session still read data")
         } catch AccountError.signInRequired {}
         XCTAssertNil(try store.load(onA.id))
-        let stillB = try await sessionB.organizations()
-        XCTAssertEqual(stillB.map(\.id), [orgB.id])
+        let stillB = try await sessionB.workspaces()
+        XCTAssertEqual(stillB.map(\.id), [workspaceB.id])
         XCTAssertNotNil(try store.load(onB.id))
         let nativesB = Set(try await browsers[1].nativeSessions()).subtracting(earlier[1])
         XCTAssertEqual(nativesB.count, 1)
@@ -447,9 +448,9 @@ extension DeviceStateTests {
         return Fixture(api: api, store: store, accounts: accounts, onA: onA, onB: onB, a: a, b: b)
     }
 
-    private func open(_ model: AccountScreenModel, _ account: ServerAccount, org: String) async -> Bool {
+    private func open(_ model: AccountScreenModel, _ account: ServerAccount, workspace: String) async -> Bool {
         model.select(account)
-        return await eventually { @MainActor in model.organization?.id == org && !model.projects.isEmpty }
+        return await eventually { @MainActor in model.workspace?.id == workspace && !model.projects.isEmpty }
     }
 
     private static let mine = Components.Schemas.PersonalDashboard(today: "2027-01-04", overdue: [], dueToday: [], upcoming: [], later: [],
@@ -460,7 +461,7 @@ extension DeviceStateTests {
         defer { for p in [f.onA, f.onB] { try? f.store.remove(p.id) }; PushCenter.shared.deviceToken = nil }
         PushCenter.shared.deviceToken = "abcd"
         let model = AccountScreenModel(accounts: f.accounts)
-        #expect(await open(model, f.onA, org: "A"))
+        #expect(await open(model, f.onA, workspace: "A"))
 
         await model.remove(f.onA, locally: false)
         let onA = await f.api.calls.filter { $0.server == f.a }
@@ -500,48 +501,48 @@ extension DeviceStateTests {
         #expect(try f.store.load(f.onA.id) == nil)
     }
 
-    @Test func pushOpensOnlyItsOwnAccountAndOrganization() async throws {
+    @Test func pushOpensOnlyItsOwnAccountAndWorkspace() async throws {
         let f = try await fixture()
         defer { for p in [f.onA, f.onB] { try? f.store.remove(p.id) } }
-        await f.api.addSecondOrganization()
+        await f.api.addSecondWorkspace()
         let model = AccountScreenModel(accounts: f.accounts)
-        #expect(await open(model, f.onB, org: "B"))
+        #expect(await open(model, f.onB, workspace: "B"))
         let sessionB = try #require(model.session)
-        DeviceData.write(Self.mine, scope: IssueAPI(session: sessionB, org: "B").scope, session: ObjectIdentifier(sessionB))
+        DeviceData.write(Self.mine, scope: IssueAPI(session: sessionB, workspace: "B").scope, session: ObjectIdentifier(sessionB))
         #expect(WidgetSnapshotStore.read() != nil)
 
-        // Instance A while B is active: A opens in organization A, and B's snapshot goes.
-        await model.open(PushPayload(instance: "instance-a", org: "A", notification: "n"))
+        // Instance A while B is active: A opens in workspace A, and B's snapshot goes.
+        await model.open(PushPayload(instance: "instance-a", workspace: "A", notification: "n"))
         #expect(model.active?.id == f.onA.id)
-        #expect(await eventually { @MainActor in model.organization?.id == "A" && !model.projects.isEmpty })
+        #expect(await eventually { @MainActor in model.workspace?.id == "A" && !model.projects.isEmpty })
         let request = try #require(model.openRequest)
-        #expect(request.key == "KEY-A" && request.account == f.onA.id && request.org == "A")
+        #expect(request.key == "KEY-A" && request.account == f.onA.id && request.workspace == "A")
         let sessionA = try #require(model.session)
-        #expect(request.matches(IssueAPI(session: sessionA, org: "A")))
-        #expect(!request.matches(IssueAPI(session: sessionA, org: "B")))
+        #expect(request.matches(IssueAPI(session: sessionA, workspace: "A")))
+        #expect(!request.matches(IssueAPI(session: sessionA, workspace: "B")))
         #expect(WidgetSnapshotStore.read() == nil)
 
         // Another account takes over: the request is dropped, not opened there.
-        #expect(await open(model, f.onB, org: "B"))
+        #expect(await open(model, f.onB, workspace: "B"))
         #expect(model.openRequest == nil)
 
-        // An organization the account does not know: nothing opens, B stays, the person is told.
-        await model.open(PushPayload(instance: "instance-a", org: "Z", notification: "n"))
-        #expect(model.active?.id == f.onB.id && model.organization?.id == "B")
+        // A workspace the account does not know: nothing opens, B stays, the person is told.
+        await model.open(PushPayload(instance: "instance-a", workspace: "Z", notification: "n"))
+        #expect(model.active?.id == f.onB.id && model.workspace?.id == "B")
         #expect(model.openRequest == nil && model.notice != nil)
         model.dismissNotice()
 
-        // The same account's other organization: switch organization only.
-        await model.open(PushPayload(instance: "instance-b", org: "B2", notification: "n"))
-        #expect(model.active?.id == f.onB.id && model.organization?.id == "B2")
+        // The same account's other workspace: switch workspace only.
+        await model.open(PushPayload(instance: "instance-b", workspace: "B2", notification: "n"))
+        #expect(model.active?.id == f.onB.id && model.workspace?.id == "B2")
         #expect(model.openRequest?.key == "KEY-B2")
         #expect(await eventually { @MainActor in !model.projects.isEmpty })
 
         // An installation not saved here: ignored, no request, nothing shown.
         let before = await f.api.calls.count
-        await model.open(PushPayload(instance: "instance-z", org: "B", notification: "n"))
+        await model.open(PushPayload(instance: "instance-z", workspace: "B", notification: "n"))
         #expect(await f.api.calls.count == before)
-        #expect(model.notice == nil && model.organization?.id == "B2")
+        #expect(model.notice == nil && model.workspace?.id == "B2")
     }
 
     @Test func pushSupportComesFromTheInstance() async throws {
@@ -549,10 +550,10 @@ extension DeviceStateTests {
         defer { for p in [f.onA, f.onB] { try? f.store.remove(p.id) } }
         let model = AccountScreenModel(accounts: f.accounts)
         await f.api.setPushSupport(true)
-        #expect(await open(model, f.onA, org: "A"))
+        #expect(await open(model, f.onA, workspace: "A"))
         #expect(model.pushEnabled == true)
         await f.api.setPushSupport(nil) // An older server without the field.
-        #expect(await open(model, f.onA, org: "A"))
+        #expect(await open(model, f.onA, workspace: "A"))
         #expect(model.pushEnabled == false)
     }
 
@@ -560,27 +561,27 @@ extension DeviceStateTests {
         let f = try await fixture()
         defer { for p in [f.onA, f.onB] { try? f.store.remove(p.id) } }
         let model = AccountScreenModel(accounts: f.accounts)
-        #expect(await open(model, f.onA, org: "A"))
+        #expect(await open(model, f.onA, workspace: "A"))
         let first = try #require(model.session)
-        DeviceData.write(Self.mine, scope: IssueAPI(session: first, org: "A").scope, session: ObjectIdentifier(first))
+        DeviceData.write(Self.mine, scope: IssueAPI(session: first, workspace: "A").scope, session: ObjectIdentifier(first))
         #expect(WidgetSnapshotStore.read() != nil)
 
-        // A relaunch (new model and session) of the same account and organization keeps it.
+        // A relaunch (new model and session) of the same account and workspace keeps it.
         let relaunched = AccountScreenModel(accounts: f.accounts)
-        #expect(await open(relaunched, f.onA, org: "A"))
+        #expect(await open(relaunched, f.onA, workspace: "A"))
         #expect(WidgetSnapshotStore.read() != nil)
         // A late write from the earlier session of the same scope is dropped.
         WidgetSnapshotStore.clear()
-        DeviceData.write(Self.mine, scope: IssueAPI(session: first, org: "A").scope, session: ObjectIdentifier(first))
+        DeviceData.write(Self.mine, scope: IssueAPI(session: first, workspace: "A").scope, session: ObjectIdentifier(first))
         #expect(WidgetSnapshotStore.read() == nil)
         let second = try #require(relaunched.session)
-        DeviceData.write(Self.mine, scope: IssueAPI(session: second, org: "A").scope, session: ObjectIdentifier(second))
+        DeviceData.write(Self.mine, scope: IssueAPI(session: second, workspace: "A").scope, session: ObjectIdentifier(second))
         #expect(WidgetSnapshotStore.read() != nil)
 
-        #expect(await open(relaunched, f.onB, org: "B"))
+        #expect(await open(relaunched, f.onB, workspace: "B"))
         #expect(WidgetSnapshotStore.read() == nil, "another account's workspace kept the snapshot")
         let sessionB = try #require(relaunched.session)
-        DeviceData.write(Self.mine, scope: IssueAPI(session: sessionB, org: "B").scope, session: ObjectIdentifier(sessionB))
+        DeviceData.write(Self.mine, scope: IssueAPI(session: sessionB, workspace: "B").scope, session: ObjectIdentifier(sessionB))
         await relaunched.remove(f.onB, locally: false)
         #expect(WidgetSnapshotStore.read() == nil)
     }
@@ -589,9 +590,9 @@ extension DeviceStateTests {
         let f = try await fixture()
         defer { for p in [f.onA, f.onB] { try? f.store.remove(p.id) } }
         let model = AccountScreenModel(accounts: f.accounts)
-        #expect(await open(model, f.onB, org: "B"))
+        #expect(await open(model, f.onB, workspace: "B"))
         let session = try #require(model.session)
-        let scope = IssueAPI(session: session, org: "B").scope
+        let scope = IssueAPI(session: session, workspace: "B").scope
         DeviceData.write(Self.mine, scope: scope, session: ObjectIdentifier(session))
         #expect(WidgetSnapshotStore.read() != nil)
         let activity = try Activity.request(
@@ -601,30 +602,30 @@ extension DeviceStateTests {
         await f.api.setTwoFactorRefused(true)
         await model.twoFactorRevoked()
         #expect(model.twoFactorRequired && model.projects.isEmpty)
-        #expect(WidgetSnapshotStore.read() == nil, "the refused organization's snapshot stayed on the widgets")
+        #expect(WidgetSnapshotStore.read() == nil, "the refused workspace's snapshot stayed on the widgets")
         #expect(await eventually { @MainActor in activity.activityState != .active })
         // A late write from the refused workspace is dropped.
         DeviceData.write(Self.mine, scope: scope, session: ObjectIdentifier(session))
         #expect(WidgetSnapshotStore.read() == nil)
 
-        // Opening the organization while it still refuses removes nothing new and opens nothing.
-        model.selectOrganization(try #require(model.organization))
+        // Opening the workspace while it still refuses removes nothing new and opens nothing.
+        model.selectWorkspace(try #require(model.workspace))
         #expect(model.twoFactorRequired && model.projects.isEmpty && WidgetSnapshotStore.read() == nil)
     }
 
-    @Test func streamRefusalHidesTheWorkspaceUntilTheOrganizationIsReadAgain() async throws {
+    @Test func streamRefusalHidesTheWorkspaceUntilTheWorkspaceIsReadAgain() async throws {
         let f = try await fixture()
         defer { for p in [f.onA, f.onB] { try? f.store.remove(p.id) } }
         let model = AccountScreenModel(accounts: f.accounts)
-        #expect(await open(model, f.onB, org: "B"))
+        #expect(await open(model, f.onB, workspace: "B"))
 
-        // The stream reports the refusal, and reading the organization fails: still refused.
-        await f.api.setOrganizationsFailure(500)
+        // The stream reports the refusal, and reading the workspace fails: still refused.
+        await f.api.setWorkspacesFailure(500)
         await model.twoFactorRevoked()
         #expect(model.twoFactorRequired && model.projects.isEmpty)
 
         // Back in the foreground the read succeeds; enrolled meanwhile, the workspace returns.
-        await f.api.setOrganizationsFailure(nil)
+        await f.api.setWorkspacesFailure(nil)
         await model.foreground()
         #expect(await eventually { @MainActor in !model.twoFactorRequired && !model.projects.isEmpty })
     }
@@ -637,18 +638,18 @@ extension DeviceStateTests {
                                  content: ActivityContent(state: .init(state: "running", stagesDone: 0, stagesTotal: 1, updatedAt: .now), staleDate: nil))
         }
         let model = AccountScreenModel(accounts: f.accounts)
-        #expect(await open(model, f.onA, org: "A"))
-        let onA = try start(IssueAPI(session: try #require(model.session), org: "A").scope)
+        #expect(await open(model, f.onA, workspace: "A"))
+        let onA = try start(IssueAPI(session: try #require(model.session), workspace: "A").scope)
 
         let relaunched = AccountScreenModel(accounts: f.accounts)
-        #expect(await open(relaunched, f.onA, org: "A"))
+        #expect(await open(relaunched, f.onA, workspace: "A"))
         try await Task.sleep(for: .milliseconds(300))
         #expect(onA.activityState == .active, "a relaunch of the same scope ended the Live Activity")
 
-        #expect(await open(relaunched, f.onB, org: "B"))
+        #expect(await open(relaunched, f.onB, workspace: "B"))
         #expect(await eventually { @MainActor in onA.activityState != .active })
 
-        let onB = try start(IssueAPI(session: try #require(relaunched.session), org: "B").scope)
+        let onB = try start(IssueAPI(session: try #require(relaunched.session), workspace: "B").scope)
         await relaunched.remove(f.onB, locally: false)
         #expect(await eventually { @MainActor in onB.activityState != .active })
     }
@@ -675,4 +676,24 @@ extension DeviceStateTests {
         #expect(few.upcoming.map(\.key) == ["U-1"])
         #expect(few.myWork.first?.dueDate == "2027-01-02" && few.myWork.first?.title == "T")
     }
+}
+
+/// Accounts Schoty 1 saved under `/api/v1` addresses move to `/api/v2` on the first read,
+/// keeping their refresh token (ADR 0083).
+@Test func schoty1AccountsMoveToTheVersion2Address() throws {
+    let service = "schoty.tests.\(UUID())"
+    let store = KeychainAccountStore(service: service)
+    let old = """
+    {"profile":{"id":{"server":"https:\\/\\/schoty.example.test\\/api\\/v1","instanceID":"i","userID":"u"},"name":"A","email":"a@example.test"},"refreshToken":"kept"}
+    """
+    let profile = #"{"id":{"server":"https:\/\/schoty.example.test\/api\/v1","instanceID":"i","userID":"u"},"name":"A","email":"a@example.test"}"#
+    let added = SecItemAdd([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                            kSecAttrAccount as String: "https://schoty.example.test/api/v1\ni\nu",
+                            kSecValueData as String: Data(old.utf8), kSecAttrLabel as String: profile] as CFDictionary, nil)
+    #expect(added == errSecSuccess)
+    let key = AccountKey(server: URL(string: "https://schoty.example.test/api/v2")!, instanceID: "i", userID: "u")
+    defer { try? store.remove(key) }
+    #expect(try store.profiles().map(\.id) == [key])
+    #expect(try store.load(key)?.refreshToken == "kept")
+    #expect(try store.profiles().count == 1)
 }

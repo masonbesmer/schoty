@@ -7,6 +7,25 @@ struct AccountKey: Codable, Hashable, Sendable {
     let userID: String
 }
 
+extension AccountKey {
+    /// Schoty 1 saved addresses ending in `/api/v1`; Schoty 2 serves `/api/v2` only (ADR 0083).
+    init(from decoder: any Decoder) throws {
+        enum Keys: String, CodingKey { case server, instanceID, userID }
+        let c = try decoder.container(keyedBy: Keys.self)
+        self.init(server: try c.decode(URL.self, forKey: .server).upgradedAPIVersion,
+                  instanceID: try c.decode(String.self, forKey: .instanceID), userID: try c.decode(String.self, forKey: .userID))
+    }
+}
+
+extension URL {
+    /// This address with a trailing `/api/v1` replaced by `/api/v2`.
+    var upgradedAPIVersion: URL {
+        guard path.hasSuffix("/api/v1"), var c = URLComponents(url: self, resolvingAgainstBaseURL: false) else { return self }
+        c.path = String(c.path.dropLast(1)) + "2"
+        return c.url ?? self
+    }
+}
+
 struct ServerAccount: Codable, Equatable, Identifiable, Sendable {
     let id: AccountKey
     let name: String
@@ -37,6 +56,7 @@ struct KeychainAccountStore: AccountStore {
     }
 
     func profiles() throws -> [ServerAccount] {
+        try upgradeSchoty1Items()
         var options = query()
         options[kSecReturnAttributes as String] = true
         options[kSecMatchLimit as String] = kSecMatchLimitAll
@@ -84,6 +104,30 @@ struct KeychainAccountStore: AccountStore {
     func remove(_ key: AccountKey) throws {
         let status = SecItemDelete(query(key) as CFDictionary)
         if status != errSecItemNotFound { try check(status) }
+    }
+
+    /// Moves accounts saved by Schoty 1 under their `/api/v1` address to the `/api/v2` one
+    /// (ADR 0083); decoding already upgrades the address inside the item.
+    private func upgradeSchoty1Items() throws {
+        var options = query()
+        options[kSecReturnAttributes as String] = true
+        options[kSecReturnData as String] = true
+        options[kSecMatchLimit as String] = kSecMatchLimitAll
+        var match: CFTypeRef?
+        let status = SecItemCopyMatching(options as CFDictionary, &match)
+        if status == errSecItemNotFound { return }
+        try check(status)
+        for attributes in match as? [[String: Any]] ?? [] {
+            guard let account = attributes[kSecAttrAccount as String] as? String,
+                  account.split(separator: "\n").first?.hasSuffix("/api/v1") == true,
+                  let data = attributes[kSecValueData as String] as? Data else { continue }
+            let stored = try JSONDecoder().decode(StoredAccount.self, from: data)
+            // An account signed in again since keeps its newer credential.
+            if try load(stored.profile.id) == nil { try save(stored) }
+            var old = query()
+            old[kSecAttrAccount as String] = account
+            try check(SecItemDelete(old as CFDictionary))
+        }
     }
 
     private func check(_ status: OSStatus) throws {

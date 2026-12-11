@@ -83,30 +83,28 @@ func mcpPost(t *testing.T, srv *httptest.Server, token string, hdr map[string]st
 }
 
 // serviceToken creates a token for an existing service identity and returns its id and secret.
-func serviceToken(t *testing.T, owner *client, org, bot string, scopes []string) (string, string) {
+func serviceToken(t *testing.T, owner *client, workspace, bot string, scopes []string) (string, string) {
 	t.Helper()
-	out, _ := issueRequest(t, owner, 201, "POST", org+"/service-identities/"+bot+"/tokens", fieldObject{"name": strings.Join(scopes, " "), "scopes": scopes}, "", "")
+	out, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities/"+bot+"/tokens", fieldObject{"name": strings.Join(scopes, " "), "scopes": scopes}, "", "")
 	return out["token"].(map[string]any)["id"].(string), out["secret"].(string)
 }
 
 // The MCP endpoint (V4-4, ADR 0047) through the SDK client over the full handler.
 func TestMCPServer(t *testing.T) {
-	d, owner, org, orgB, _ := bootServer(t, httpserver.Deps{})
+	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{})
 	srv := owner.srv
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	teamB := createTeamFixture(t, owner, orgB, "ops", "Operations")
-	opsB := createProjectFixture(t, owner, orgB, teamB, "ops", "OPS", "Operations")
-	foreign, _ := issueRequest(t, owner, 201, "POST", orgB+"/issues", fieldObject{"projectId": leafID(opsB), "title": "Other organization"}, "", "f1")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	opsB := createProjectFixture(t, owner, workspaceB, "ops", "OPS", "Operations")
+	foreign, _ := issueRequest(t, owner, 201, "POST", workspaceB+"/issues", fieldObject{"projectId": leafID(opsB), "title": "Other workspace"}, "", "f1")
 
-	bot, _ := issueRequest(t, owner, 201, "POST", org+"/service-identities", fieldObject{"name": "Assistant"}, "", "")
+	bot, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities", fieldObject{"name": "Assistant"}, "", "")
 	botID := bot["id"].(string)
-	grantFixture(t, owner, eng, "userId", botID, "contributor")
-	rwID, rw := serviceToken(t, owner, org, botID, []string{"mcp", "issues:read", "issues:write"})
-	_, ro := serviceToken(t, owner, org, botID, []string{"mcp", "issues:read"})
-	_, mcpOnly := serviceToken(t, owner, org, botID, []string{"mcp"})
-	_, noMCP := serviceToken(t, owner, org, botID, []string{"issues:read"})
-	revokedID, revoked := serviceToken(t, owner, org, botID, []string{"mcp", "issues:read"})
+	grantFixture(t, owner, eng, botID, "contributor")
+	rwID, rw := serviceToken(t, owner, workspace, botID, []string{"mcp", "issues:read", "issues:write"})
+	_, ro := serviceToken(t, owner, workspace, botID, []string{"mcp", "issues:read"})
+	_, mcpOnly := serviceToken(t, owner, workspace, botID, []string{"mcp"})
+	_, noMCP := serviceToken(t, owner, workspace, botID, []string{"issues:read"})
+	revokedID, revoked := serviceToken(t, owner, workspace, botID, []string{"mcp", "issues:read"})
 
 	// Authentication: bearer API tokens with the mcp scope only.
 	if resp := mcpPost(t, srv, "", nil); resp.StatusCode != 401 || !strings.HasPrefix(resp.Header.Get("WWW-Authenticate"), "Bearer") {
@@ -128,7 +126,7 @@ func TestMCPServer(t *testing.T) {
 	if session != 401 {
 		t.Fatalf("session cookie: %d", session)
 	}
-	issueRequest(t, owner, 204, "DELETE", org+"/service-identities/"+botID+"/tokens/"+revokedID, nil, "", "")
+	issueRequest(t, owner, 204, "DELETE", workspace+"/service-identities/"+botID+"/tokens/"+revokedID, nil, "", "")
 	if resp := mcpPost(t, srv, revoked, nil); resp.StatusCode != 401 {
 		t.Fatalf("revoked token: %d", resp.StatusCode)
 	}
@@ -195,7 +193,7 @@ func TestMCPServer(t *testing.T) {
 	}
 
 	// Transitions go through the workflow.
-	options, _ := issueRequest(t, owner, 200, "GET", org+"/issues/"+issue["id"].(string)+"/transitions", nil, "", "")
+	options, _ := issueRequest(t, owner, 200, "GET", workspace+"/issues/"+issue["id"].(string)+"/transitions", nil, "", "")
 	next := options["items"].([]any)[0].(map[string]any)["to"].(string)
 	var unavailable string
 	for _, st := range options["statuses"].([]any) {
@@ -220,7 +218,7 @@ func TestMCPServer(t *testing.T) {
 		t.Fatalf("audit: %d", n)
 	}
 
-	// Other organizations do not exist for the token.
+	// Other workspaces do not exist for the token.
 	if _, msg := mcpCall(t, cs, "get_issue", map[string]any{"issue": foreign["id"]}, true); !strings.Contains(msg, "not_found") {
 		t.Fatalf("foreign issue: %s", msg)
 	}
@@ -296,16 +294,15 @@ func TestMCPServer(t *testing.T) {
 
 // The agent protocol through MCP with an agent profile's token (ADR 0046).
 func TestMCPAgentProtocol(t *testing.T) {
-	d, owner, org, _, _ := bootServer(t, httpserver.Deps{})
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	botID, _ := agentToken(t, owner, org, "Triager", []string{"agent"}, eng)
-	_, token := serviceToken(t, owner, org, botID, []string{"mcp", "agent"})
-	profile, _ := issueRequest(t, owner, 201, "POST", org+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Triager",
+	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	botID, _ := agentToken(t, owner, workspace, "Triager", []string{"agent"}, eng)
+	_, token := serviceToken(t, owner, workspace, botID, []string{"mcp", "agent"})
+	profile, _ := issueRequest(t, owner, 201, "POST", workspace+"/agent-profiles", fieldObject{"serviceIdentityId": botID, "displayName": "Triager",
 		"avatarColor": "#993366", "capabilities": []string{"planning"}, "startApproval": false}, "", "")
 	pipeline := publishedPipeline(t, owner, eng, "Triage", pipelineDef(stage("triage", "planning", nil, false, nil, nil)))
-	issue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Crash on start"}, "", "a1")
-	run, _ := issueRequest(t, owner, 201, "POST", org+"/issues/"+issue["id"].(string)+"/agent-runs", fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")
+	issue, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Crash on start"}, "", "a1")
+	run, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues/"+issue["id"].(string)+"/agent-runs", fieldObject{"pipelineId": pipeline, "agentProfileId": profile["id"]}, "", "")
 	runID := run["id"].(string)
 
 	cs := mcpConnect(t, owner.srv, token)
@@ -355,16 +352,15 @@ func TestMCPAgentProtocol(t *testing.T) {
 // MCP review fixes (ADR 0047): session caps and rates per token, a proxied public Host on
 // loopback, and get_issue reading only the latest comments.
 func TestMCPSessionLimits(t *testing.T) {
-	_, owner, org, _, _ := bootServer(t, httpserver.Deps{})
+	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	srv := owner.srv
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	bot, _ := issueRequest(t, owner, 201, "POST", org+"/service-identities", fieldObject{"name": "Assistant"}, "", "")
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	bot, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities", fieldObject{"name": "Assistant"}, "", "")
 	botID := bot["id"].(string)
-	grantFixture(t, owner, eng, "userId", botID, "contributor")
-	_, capped := serviceToken(t, owner, org, botID, []string{"mcp"})
-	_, churn := serviceToken(t, owner, org, botID, []string{"mcp"})
-	_, rw := serviceToken(t, owner, org, botID, []string{"mcp", "issues:read", "issues:write"})
+	grantFixture(t, owner, eng, botID, "contributor")
+	_, capped := serviceToken(t, owner, workspace, botID, []string{"mcp"})
+	_, churn := serviceToken(t, owner, workspace, botID, []string{"mcp"})
+	_, rw := serviceToken(t, owner, workspace, botID, []string{"mcp", "issues:read", "issues:write"})
 
 	// At most five open sessions per token.
 	for i := range 5 {
@@ -406,7 +402,7 @@ func TestMCPSessionLimits(t *testing.T) {
 	}
 
 	// get_issue returns the ten latest comments, oldest first.
-	issue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(eng), "title": "Chatty"}, "", "c1")
+	issue, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Chatty"}, "", "c1")
 	cs := mcpConnect(t, srv, rw)
 	for i := range 12 {
 		got, _ := mcpCall(t, cs, "get_issue", map[string]any{"issue": issue["id"]}, false)

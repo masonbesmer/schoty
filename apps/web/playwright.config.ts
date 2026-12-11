@@ -20,9 +20,9 @@ export default defineConfig({
     { name: "realtime", testMatch: "realtime.spec.ts", dependencies: ["admin"] },
     { name: "ux", testMatch: "ux.spec.ts", dependencies: ["realtime"] },
     { name: "backups", testMatch: "backups.spec.ts", dependencies: ["ux"] },
-    // Screenshot baselines (docs/06): macOS Chromium, refresh with PLAYWRIGHT_ARGS=--update-snapshots make test-e2e.
+    // Screenshot baselines (docs/06): macOS Chromium, refresh with PLAYWRIGHT_ARGS=--update-snapshots task test-e2e.
     { name: "visual", testMatch: "visual.spec.ts", dependencies: ["backups"] },
-    // Real GitHub only when a fixture token is provided (make test-e2e-github).
+    // Real GitHub only when a fixture token is provided (task test-e2e-github).
     // v0.2 journeys run after the baselines so their data cannot change them.
     { name: "v02", testMatch: "v02.spec.ts", dependencies: ["visual"] },
     { name: "v03", testMatch: "v03.spec.ts", dependencies: ["v02"] },
@@ -32,7 +32,8 @@ export default defineConfig({
     { name: "v07", testMatch: "v07.spec.ts", dependencies: ["v06"] },
     { name: "v08", testMatch: "v08.spec.ts", dependencies: ["v07"] },
     { name: "v12", testMatch: "v12.spec.ts", dependencies: ["v08"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["v12"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["v12"] },
+    { name: "v20", testMatch: "v20.spec.ts", dependencies: ["v12"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["v20"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["v20"] },
   ],
 });

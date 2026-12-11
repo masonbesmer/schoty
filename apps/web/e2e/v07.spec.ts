@@ -26,11 +26,11 @@ async function settled(page: Page) {
 }
 
 async function api<T>(page: Page, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v1${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return (status === 204 ? undefined : await response.json()) as T;
 }
-const etag = async (page: Page, path: string) => (await page.request.get(`/api/v1${path}`)).headers().etag ?? "";
+const etag = async (page: Page, path: string) => (await page.request.get(`/api/v2${path}`)).headers().etag ?? "";
 /** Renews recent authentication (10 minutes) before API calls that need it. */
 const reauth = (page: Page, password = ownerPassword) => api(page, "POST", "/auth/reauthenticate", { password }, {}, 204);
 const doc = (text: string) => ({ type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
@@ -64,53 +64,52 @@ type Issue = { id: string; key: string; version: number; assigneeIds: string[]; 
 type Person = { page: Page; context: BrowserContext; id: string; name: string };
 
 let owner: Page;
-let org = "";
+let workspace = "";
 let project = "";
 let projectKey = "";
 const people: Record<"avery" | "blake" | "casey", Person> = {} as Record<"avery" | "blake" | "casey", Person>;
 
-/** Invites a person into an organization; redeeming the invitation signs them in their own context. */
-async function invite(browser: Browser, inOrg: string, name: string, role: "member" | "admin" = "member"): Promise<Person> {
+/** Invites a person into a workspace; redeeming the invitation signs them in their own context. */
+async function invite(browser: Browser, inWorkspace: string, name: string, role: "member" | "admin" = "member"): Promise<Person> {
   const email = `${name.toLowerCase().replace(/\W+/gu, "-")}@example.test`;
-  const { token } = await api<{ token: string }>(owner, "POST", `/orgs/${inOrg}/invites`, { email, role }, {}, 201);
+  const { token } = await api<{ token: string }>(owner, "POST", `/workspaces/${inWorkspace}/invites`, { email, role }, {}, 201);
   const context = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
-  expect((await page.request.post(`/api/v1/orgs/${inOrg}/invites/redeem`, {
+  expect((await page.request.post(`/api/v2/workspaces/${inWorkspace}/invites/redeem`, {
     headers: { Origin: base }, data: { token, displayName: name, password: memberPassword },
   })).status()).toBe(201);
   const me = await api<{ id: string }>(page, "GET", "/me");
   return { page, context, id: me.id, name };
 }
 
-const createIssue = (page: Page, title: string, extra: object = {}) => api<Issue>(page, "POST", `/orgs/${org}/issues`,
+const createIssue = (page: Page, title: string, extra: object = {}) => api<Issue>(page, "POST", `/workspaces/${workspace}/issues`,
   { projectId: project, title, ...extra }, { "Idempotency-Key": crypto.randomUUID() }, 201);
 
 async function transition(page: Page, issue: Issue, name: string) {
-  const { items } = await api<{ items: { id: string; name: string }[] }>(page, "GET", `/orgs/${org}/issues/${issue.id}/transitions`);
+  const { items } = await api<{ items: { id: string; name: string }[] }>(page, "GET", `/workspaces/${workspace}/issues/${issue.id}/transitions`);
   const target = items.find((item) => item.name === name);
   if (!target) throw new Error(`no transition ${name}`);
-  return api<Issue>(page, "POST", `/orgs/${org}/issues/${issue.id}/transition`, { transitionId: target.id },
+  return api<Issue>(page, "POST", `/workspaces/${workspace}/issues/${issue.id}/transition`, { transitionId: target.id },
     { "If-Match": `"${String(issue.version)}"`, "Idempotency-Key": crypto.randomUUID() });
 }
 
-const issueURL = (key: string) => `/?org=${org}&project=${project}&issue=${key}`;
+const issueURL = (key: string) => `/?workspace=${workspace}&project=${project}&tab=issues&issue=${key}`;
 
 test.beforeAll(async ({ browser }) => {
   owner = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
   await owner.goto("/login");
   await login(owner);
   await expect(owner.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const orgs = await api<{ items: { id: string; slug: string }[] }>(owner, "GET", "/orgs");
-  org = orgs.items.find((item) => item.slug === "workspace")?.id ?? orgs.items[0]?.id ?? "";
-  const team = (await api<{ items: { id: string }[] }>(owner, "GET", `/orgs/${org}/teams`)).items[0]?.id;
+  const workspaces = await api<{ items: { id: string; slug: string }[] }>(owner, "GET", "/workspaces");
+  workspace = workspaces.items.find((item) => item.slug === "workspace")?.id ?? workspaces.items[0]?.id ?? "";
   projectKey = `V${run.toUpperCase()}`;
-  project = (await api<{ id: string }>(owner, "POST", `/orgs/${org}/projects`, { owningTeamId: team, slug: `v07-${run}`, key: projectKey, name: `Release ${run}` }, {}, 201)).id;
-  people.avery = await invite(browser, org, `Avery ${run}`);
-  people.blake = await invite(browser, org, `Blake ${run}`);
-  people.casey = await invite(browser, org, `Casey ${run}`, "admin");
+  project = (await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/projects`, { slug: `v07-${run}`, key: projectKey, name: `Release ${run}` }, {}, 201)).id;
+  people.avery = await invite(browser, workspace, `Avery ${run}`);
+  people.blake = await invite(browser, workspace, `Blake ${run}`);
+  people.casey = await invite(browser, workspace, `Casey ${run}`, "admin");
   for (const person of [people.avery, people.blake]) {
-    await api(owner, "POST", `/orgs/${org}/projects/${project}/grants`, { userId: person.id, role: "contributor" },
-      { "If-Match": await etag(owner, `/orgs/${org}/projects/${project}`) }, 201);
+    await api(owner, "POST", `/workspaces/${workspace}/projects/${project}/grants`, { userId: person.id, role: "contributor" },
+      { "If-Match": await etag(owner, `/workspaces/${workspace}/projects/${project}`) }, 201);
   }
 });
 
@@ -135,7 +134,7 @@ test("accent: the account picks a non-default accent that every page uses, in li
   await owner.reload();
   await settled(owner);
   await expect.poll(() => owner.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())).toBe("#cdb8ff");
-  await owner.goto(`/?org=${org}&project=${project}`);
+  await owner.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await settled(owner);
   await noViolations(owner, "project issues with purple accent, dark");
   await owner.emulateMedia({ colorScheme: "light" });
@@ -144,7 +143,7 @@ test("accent: the account picks a non-default accent that every page uses, in li
 test("workflow editor: a transition is blocked until two others approve", async () => {
   // The owner adds an approvals rule in the workflow editor and publishes it.
   const flow = `Approval flow ${run}`;
-  await owner.goto(`/?org=${org}&settings=workflows`);
+  await owner.goto(`/?workspace=${workspace}&settings=workflows`);
   await owner.getByLabel("New workflow name").fill(flow);
   await owner.getByRole("button", { name: "Create workflow" }).click();
   await expect(owner.getByRole("heading", { name: flow })).toBeVisible();
@@ -157,16 +156,16 @@ test("workflow editor: a transition is blocked until two others approve", async 
   await noViolations(owner, "workflow editor with rules");
   await owner.getByRole("button", { name: "Save draft" }).click();
   await reauthIfAsked(owner, owner.getByText("draft revision 2"));
-  const workflow = (await api<{ items: { id: string; name: string; draft?: { transitions: { name: string; validator?: object }[] } }[] }>(owner, "GET", `/orgs/${org}/workflows`))
+  const workflow = (await api<{ items: { id: string; name: string; draft?: { transitions: { name: string; validator?: object }[] } }[] }>(owner, "GET", `/workspaces/${workspace}/workflows`))
     .items.find((item) => item.name === flow);
   if (!workflow) throw new Error("workflow missing");
-  const saved = await api<{ draft: { transitions: { name: string; validator?: object }[] } }>(owner, "GET", `/orgs/${org}/workflows/${workflow.id}`);
+  const saved = await api<{ draft: { transitions: { name: string; validator?: object }[] } }>(owner, "GET", `/workspaces/${workspace}/workflows/${workflow.id}`);
   expect(saved.draft.transitions.find((edge) => edge.name === "Start")?.validator).toEqual({ kind: "approvals", count: 2, role: "contributor" });
   await owner.getByRole("button", { name: "Preview changes" }).click();
   await owner.getByRole("button", { name: "Publish version 1" }).click();
   await reauthIfAsked(owner, owner.getByText("Published version 1"));
-  await api(owner, "PUT", `/orgs/${org}/projects/${project}/issue-types/task/workflow`, { workflowId: workflow.id, version: 1 },
-    { "If-Match": await etag(owner, `/orgs/${org}/projects/${project}`) });
+  await api(owner, "PUT", `/workspaces/${workspace}/projects/${project}/issue-types/task/workflow`, { workflowId: workflow.id, version: 1 },
+    { "If-Match": await etag(owner, `/workspaces/${workspace}/projects/${project}`) });
 
   let issue = await createIssue(owner, "Ship the release notes");
   issue = await transition(owner, issue, "Plan");
@@ -192,20 +191,20 @@ test("workflow editor: a transition is blocked until two others approve", async 
   // One approval is not enough; Blake's makes two.
   await detail.getByRole("button", { name: "Start", exact: true }).click();
   await expect(detail.getByRole("alert")).toContainText("needs more approvals");
-  const current = await api<Issue>(avery, "GET", `/orgs/${org}/issues/${issue.id}`);
-  await api(people.blake.page, "POST", `/orgs/${org}/issues/${issue.id}/approvals`, undefined, { "If-Match": `"${String(current.version)}"` });
+  const current = await api<Issue>(avery, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
+  await api(people.blake.page, "POST", `/workspaces/${workspace}/issues/${issue.id}/approvals`, undefined, { "If-Match": `"${String(current.version)}"` });
   await expect(detail.getByRole("list", { name: "Approved by" })).toContainText(`Blake ${run}`);
   await detail.getByRole("button", { name: "Start", exact: true }).click();
   await expect(detail.locator(".issue-state").getByText("In progress", { exact: true })).toBeVisible();
   // The status change cleared the approvals.
   await expect(detail.getByText("No one has approved this status yet.")).toBeVisible();
-  expect((await api<{ items: unknown[] }>(avery, "GET", `/orgs/${org}/issues/${issue.id}/approvals`)).items).toEqual([]);
+  expect((await api<{ items: unknown[] }>(avery, "GET", `/workspaces/${workspace}/issues/${issue.id}/approvals`)).items).toEqual([]);
 });
 
 test("board: dragging a card into a column whose transition needs approvals names the rule", async () => {
   let issue = await createIssue(owner, "Board needs approvals");
   issue = await transition(owner, issue, "Plan");
-  await owner.goto(`/?org=${org}&project=${project}`);
+  await owner.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await settled(owner);
   await owner.getByRole("button", { name: "New board" }).click();
   const create = owner.getByRole("dialog", { name: "New board" });
@@ -222,11 +221,11 @@ test("board: dragging a card into a column whose transition needs approvals name
   await card.dragTo(column("In progress"));
   await expect(owner.getByRole("alert")).toHaveText("This transition is blocked: it needs more approvals from other people.");
   await expect(card).toBeVisible();
-  expect((await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).version).toBe(issue.version);
+  expect((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).version).toBe(issue.version);
 });
 
 test("pickers: assignee and labels chosen with the keyboard", async () => {
-  for (const name of ["frontend", "backend"]) await api(owner, "POST", `/orgs/${org}/labels`, { projectId: project, name: `${name}-${run}` }, {}, 201);
+  for (const name of ["frontend", "backend"]) await api(owner, "POST", `/workspaces/${workspace}/labels`, { projectId: project, name: `${name}-${run}` }, {}, 201);
   const issue = await createIssue(owner, "Pick people and labels");
   await owner.goto(issueURL(issue.key));
   const detail = owner.getByRole("region", { name: new RegExp(issue.key, "u") });
@@ -253,26 +252,26 @@ test("pickers: assignee and labels chosen with the keyboard", async () => {
   await expect(detail.getByRole("list", { name: "Chosen labels" })).toContainText(`frontend-${run}`);
   await expect(detail.getByRole("list", { name: "Chosen labels" })).toContainText(`backend-${run}`);
   // Each pick saves on its own (V12-6), so wait for the saved issue rather than read it once.
-  await expect.poll(async () => (await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).assigneeIds).toEqual([people.avery.id]);
-  await expect.poll(async () => (await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).labelIds.length).toBe(2);
+  await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).assigneeIds).toEqual([people.avery.id]);
+  await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).labelIds.length).toBe(2);
   // Removing a chosen label is one button per label; focus moves on to the next chip or the input.
   await detail.getByRole("button", { name: `Remove frontend-${run}` }).click();
   await expect(detail.getByRole("button", { name: `Remove backend-${run}` })).toBeFocused();
   await owner.keyboard.press("Enter");
   await expect(detail.getByRole("combobox", { name: "Labels" })).toBeFocused();
-  await expect.poll(async () => (await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).labelIds).toEqual([]);
+  await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).labelIds).toEqual([]);
   // Enter after Escape in a closed picker neither picks nor saves.
   await assignees.focus();
   await owner.keyboard.type(`Blake ${run}`);
   await owner.keyboard.press("Escape");
   await owner.keyboard.press("Enter");
   await expect(detail.getByRole("list", { name: "Chosen assignees" })).not.toContainText(`Blake ${run}`);
-  expect((await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).assigneeIds).toEqual([people.avery.id]);
+  expect((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).assigneeIds).toEqual([people.avery.id]);
   // Keep one label.
   await detail.getByRole("combobox", { name: "Labels" }).focus();
   await owner.keyboard.type("front");
   await owner.keyboard.press("Enter");
-  await expect.poll(async () => (await api<Issue>(owner, "GET", `/orgs/${org}/issues/${issue.id}`)).labelIds.length).toBe(1);
+  await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).labelIds.length).toBe(1);
 });
 
 test("watching: a comment on a watched issue reaches the watcher's inbox", async () => {
@@ -284,10 +283,10 @@ test("watching: a comment on a watched issue reaches the watcher's inbox", async
   await expect(watch).toHaveAttribute("aria-pressed", "false");
   await watch.click();
   await expect(watch).toHaveAttribute("aria-pressed", "true");
-  expect((await api<{ watching: boolean }>(avery, "GET", `/orgs/${org}/issues/${issue.id}/watch`)).watching).toBe(true);
-  await api(owner, "POST", `/orgs/${org}/issues/${issue.id}/comments`, { body: doc("Rollout starts Monday") },
+  expect((await api<{ watching: boolean }>(avery, "GET", `/workspaces/${workspace}/issues/${issue.id}/watch`)).watching).toBe(true);
+  await api(owner, "POST", `/workspaces/${workspace}/issues/${issue.id}/comments`, { body: doc("Rollout starts Monday") },
     { "If-Match": `"${String(issue.version)}"`, "Idempotency-Key": crypto.randomUUID() }, 201);
-  await avery.goto(`/?org=${org}&page=inbox`);
+  await avery.goto(`/?workspace=${workspace}&page=inbox`);
   await expect(avery.getByRole("list", { name: "Notifications" })).toContainText(`Workspace Owner commented on ${issue.key} Watched rollout plan`);
   // The comment shows its author's name.
   await avery.goto(issueURL(issue.key));
@@ -296,40 +295,40 @@ test("watching: a comment on a watched issue reaches the watcher's inbox", async
 
 test("notification levels: a project set to all activity puts new issues in the inbox", async () => {
   const blake = people.blake.page;
-  await blake.goto(`/?org=${org}&settings=notifications`);
+  await blake.goto(`/?workspace=${workspace}&settings=notifications`);
   await settled(blake);
   const level = blake.getByLabel(`Notifications for Release ${run}`);
   await expect(level).toHaveValue("participating");
   await noViolations(blake, "notification settings");
   await level.selectOption("all");
-  await expect.poll(async () => (await api<{ items: { projectId: string; level: string }[] }>(blake, "GET", `/orgs/${org}/me/notification-rules`)).items)
+  await expect.poll(async () => (await api<{ items: { projectId: string; level: string }[] }>(blake, "GET", `/workspaces/${workspace}/me/notification-rules`)).items)
     .toContainEqual({ projectId: project, level: "all" });
   const issue = await createIssue(owner, "Fresh issue for followers");
-  await blake.goto(`/?org=${org}&page=inbox`);
+  await blake.goto(`/?workspace=${workspace}&page=inbox`);
   await expect(blake.getByRole("list", { name: "Notifications" })).toContainText(`Workspace Owner created ${issue.key} Fresh issue for followers`);
   // Back to participating removes the rule.
-  await blake.goto(`/?org=${org}&settings=notifications`);
+  await blake.goto(`/?workspace=${workspace}&settings=notifications`);
   await blake.getByLabel(`Notifications for Release ${run}`).selectOption("participating");
-  await expect.poll(async () => (await api<{ items: unknown[] }>(blake, "GET", `/orgs/${org}/me/notification-rules`)).items).toEqual([]);
+  await expect.poll(async () => (await api<{ items: unknown[] }>(blake, "GET", `/workspaces/${workspace}/me/notification-rules`)).items).toEqual([]);
 });
 
 test("grouping: a list view grouped by a select field", async () => {
-  const field = await api<{ id: string; definition: { options: { id: string; name: string }[] } }>(owner, "POST", `/orgs/${org}/fields`, {
+  const field = await api<{ id: string; definition: { options: { id: string; name: string }[] } }>(owner, "POST", `/workspaces/${workspace}/fields`, {
     name: `Size ${run}`, kind: "single-select", active: true,
     options: [{ id: crypto.randomUUID(), name: "Small", active: true }, { id: crypto.randomUUID(), name: "Large", active: true }],
   }, {}, 201);
-  await api(owner, "PUT", `/orgs/${org}/projects/${project}/issue-types/task`, { active: true, fields: [{ fieldId: field.id, required: false }] },
-    { "If-Match": await etag(owner, `/orgs/${org}/projects/${project}`) });
+  await api(owner, "PUT", `/workspaces/${workspace}/projects/${project}/issue-types/task`, { active: true, fields: [{ fieldId: field.id, required: false }] },
+    { "If-Match": await etag(owner, `/workspaces/${workspace}/projects/${project}`) });
   const [small, large] = field.definition.options;
   if (!small || !large) throw new Error("options missing");
   await createIssue(owner, "Grouped small", { customFields: [{ fieldId: field.id, value: { ids: [small.id] } }] });
   await createIssue(owner, "Grouped large", { customFields: [{ fieldId: field.id, value: { ids: [large.id] } }] });
   await createIssue(owner, "Grouped without size");
-  const view = await api<{ id: string }>(owner, "POST", `/orgs/${org}/views`, {
+  const view = await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/views`, {
     name: `Sized ${run}`, scope: "personal", query: { filter: { kind: "project", id: project }, sort: { field: "title", direction: "asc" } },
     display: { layout: "list", grouping: "none", columns: [] },
   }, { "Idempotency-Key": crypto.randomUUID() }, 201);
-  await owner.goto(`/?org=${org}&view=${view.id}`);
+  await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
   await settled(owner);
   await owner.getByRole("button", { name: "View settings" }).click();
   const dialog = owner.getByRole("dialog", { name: "View settings" });
@@ -343,7 +342,7 @@ test("grouping: a list view grouped by a select field", async () => {
   await expect(owner.getByRole("region", { name: "Small" })).toContainText("Grouped small");
   await expect(owner.getByRole("region", { name: "Large" })).toContainText("Grouped large");
   await expect(owner.getByRole("region", { name: "None" })).toContainText("Grouped without size");
-  const stored = await api<{ display: { grouping: string; groupFieldId?: string } }>(owner, "GET", `/orgs/${org}/views/${view.id}`);
+  const stored = await api<{ display: { grouping: string; groupFieldId?: string } }>(owner, "GET", `/workspaces/${workspace}/views/${view.id}`);
   expect(stored.display).toMatchObject({ grouping: "field", groupFieldId: field.id });
   await noViolations(owner, "list grouped by a field");
 });
@@ -355,7 +354,7 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
     `second line"`,
     `Imported beta ${run},JRA-2,Task,Backlog,Lowest,csv-${run},,,`,
   ].join("\r\n") + "\r\n";
-  await owner.goto(`/?org=${org}&project=${project}`);
+  await owner.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await owner.getByRole("link", { name: "Import CSV" }).click();
   await expect(owner.getByRole("heading", { name: "Import CSV" })).toBeVisible();
   await owner.getByLabel("CSV file").setInputFiles({ name: "jira.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
@@ -372,23 +371,23 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
   await expect(owner.getByLabel("Import column Issue key as")).toHaveValue("externalKey");
   await noViolations(owner, "CSV preview");
   // Nothing was written by the preview.
-  const before = await api<{ total: number }>(owner, "POST", `/orgs/${org}/issues/query`, { filter: { kind: "project", id: project } });
+  const before = await api<{ total: number }>(owner, "POST", `/workspaces/${workspace}/issues/query`, { filter: { kind: "project", id: project } });
   await owner.getByRole("button", { name: "Import 2 issues" }).click();
   const imported = owner.getByRole("list", { name: "Imported issues" });
   await expect(imported.getByRole("listitem")).toHaveCount(2);
   await expect(imported).toContainText("from JRA-1");
   await expect(imported).toContainText("from JRA-2");
   await noViolations(owner, "CSV import result");
-  const after = await api<{ total: number; items: { title: string; status: string; priority: string }[] }>(owner, "POST", `/orgs/${org}/issues/query`,
+  const after = await api<{ total: number; items: { title: string; status: string; priority: string }[] }>(owner, "POST", `/workspaces/${workspace}/issues/query`,
     { filter: { kind: "project", id: project } });
   expect(after.total).toBe(before.total + 2);
 
   // A view of the project exported as CSV holds the imported rows.
-  const view = await api<{ id: string }>(owner, "POST", `/orgs/${org}/views`, {
+  const view = await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/views`, {
     name: `Export ${run}`, scope: "personal", query: { filter: { kind: "project", id: project }, sort: { field: "title", direction: "asc" } },
     display: { layout: "list", grouping: "none", columns: [] },
   }, { "Idempotency-Key": crypto.randomUUID() }, 201);
-  await owner.goto(`/?org=${org}&view=${view.id}`);
+  await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
   await settled(owner);
   const [download] = await Promise.all([owner.waitForEvent("download"), owner.getByRole("button", { name: "Export CSV" }).click()]);
   expect(download.suggestedFilename()).toMatch(/\.csv$/u);
@@ -405,53 +404,53 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
 
 test("live role: demoting an admin updates their settings without a reload", async () => {
   const casey = people.casey.page;
-  await casey.goto(`/?org=${org}&settings=projects`);
+  await casey.goto(`/?workspace=${workspace}&settings=projects`);
   await settled(casey);
   const tabs = casey.getByRole("navigation", { name: "Settings sections" });
   await expect(tabs.getByRole("link", { name: "Members" })).toBeVisible();
   await expect(casey.getByText("Live", { exact: true })).toBeVisible();
   await casey.evaluate(() => { (window as unknown as { noReload: boolean }).noReload = true; });
   await reauth(owner);
-  await api(owner, "PATCH", `/orgs/${org}/members/${people.casey.id}`, { role: "member" }, { "If-Match": await etag(owner, `/orgs/${org}`) });
+  await api(owner, "PATCH", `/workspaces/${workspace}/members/${people.casey.id}`, { role: "member" }, { "If-Match": await etag(owner, `/workspaces/${workspace}`) });
   await expect(tabs.getByRole("link", { name: "Members" })).toHaveCount(0);
-  await expect(tabs.getByRole("link", { name: "Organization" })).toHaveCount(0);
+  await expect(tabs.getByRole("link", { name: "Workspace" })).toHaveCount(0);
   expect(await casey.evaluate(() => (window as unknown as { noReload?: boolean }).noReload)).toBe(true);
   // Promoted again, the admin sections return, still without a reload.
-  await api(owner, "PATCH", `/orgs/${org}/members/${people.casey.id}`, { role: "admin" }, { "If-Match": await etag(owner, `/orgs/${org}`) });
+  await api(owner, "PATCH", `/workspaces/${workspace}/members/${people.casey.id}`, { role: "admin" }, { "If-Match": await etag(owner, `/workspaces/${workspace}`) });
   await expect(tabs.getByRole("link", { name: "Members" })).toBeVisible();
   expect(await casey.evaluate(() => (window as unknown as { noReload?: boolean }).noReload)).toBe(true);
 });
 
 test("two-factor policy: the owner requires it, a member enrolls TOTP and gets back in", async ({ browser }) => {
-  // A separate organization, so the policy affects nobody else's journeys. Turning it on needs a session that signed in
+  // A separate workspace, so the policy affects nobody else's journeys. Turning it on needs a session that signed in
   // with a second factor (ADR 0066), so a second owner enrolls TOTP in their session; the workspace owner keeps none for totp.spec.
   await reauth(owner);
-  const secure = await api<{ id: string }>(owner, "POST", "/orgs", { slug: `secure-${run}`, name: `Secure ${run}` }, {}, 201);
+  const secure = await api<{ id: string }>(owner, "POST", "/workspaces", { slug: `secure-${run}`, name: `Secure ${run}` }, {}, 201);
   const opened: Person[] = [];
   const join = async (name: string, role?: "admin") => { const person = await invite(browser, secure.id, name, role); opened.push(person); return person; };
   try {
     const chief = await join(`Jordan ${run}`, "admin");
-    await api(owner, "PATCH", `/orgs/${secure.id}/members/${chief.id}`, { role: "owner" }, { "If-Match": await etag(owner, `/orgs/${secure.id}`) });
+    await api(owner, "PATCH", `/workspaces/${secure.id}/members/${chief.id}`, { role: "owner" }, { "If-Match": await etag(owner, `/workspaces/${secure.id}`) });
     const enrollment = await api<{ secret: string }>(chief.page, "POST", "/me/totp", undefined, {}, 201);
     await api(chief.page, "POST", "/me/totp/confirm", { code: totp(enrollment.secret) });
     const member = await join(`Morgan ${run}`);
     const leaver = await join(`Riley ${run}`);
-    await api(member.page, "POST", `/orgs/${secure.id}/me/api-tokens`, { name: "Laptop script", scopes: ["issues:read"] }, {}, 201);
+    await api(member.page, "POST", `/workspaces/${secure.id}/me/api-tokens`, { name: "Laptop script", scopes: ["issues:read"] }, {}, 201);
 
-    await member.page.goto(`/?org=${secure.id}`);
+    await member.page.goto(`/?workspace=${secure.id}`);
     await settled(member.page);
     await expect(member.page.getByText("Live", { exact: true })).toBeVisible();
-    await leaver.page.goto(`/?org=${secure.id}`);
+    await leaver.page.goto(`/?workspace=${secure.id}`);
     await settled(leaver.page);
 
-    await chief.page.goto(`/?org=${secure.id}&settings=organization`);
+    await chief.page.goto(`/?workspace=${secure.id}&settings=workspace`);
     const security = chief.page.getByRole("region", { name: "Security" });
     await expect(security).toContainText("is not required");
-    await noViolations(chief.page, "organization security settings");
+    await noViolations(chief.page, "workspace security settings");
     await security.getByRole("button", { name: "Require two-step verification" }).click();
     await reauthIfAsked(chief.page, security.getByText("Saved."), memberPassword);
     await expect(security).toContainText("is required");
-    expect((await api<{ requireTwoFactor: boolean }>(chief.page, "GET", `/orgs/${secure.id}`)).requireTwoFactor).toBe(true);
+    expect((await api<{ requireTwoFactor: boolean }>(chief.page, "GET", `/workspaces/${secure.id}`)).requireTwoFactor).toBe(true);
 
     // The member's open workspace switches to the enrollment screen without a reload.
     const page = member.page;
@@ -462,17 +461,17 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
     await page.getByRole("button", { name: "I’ve set it up" }).click();
     await expect(page.getByRole("status").filter({ hasText: "still has no authenticator" })).toBeVisible();
     await page.getByRole("button", { name: "Revoke Laptop script" }).click();
-    await expect(page.getByText("You have no active API tokens in this organization.")).toBeVisible();
+    await expect(page.getByText("You have no active API tokens in this workspace.")).toBeVisible();
 
-    // Another refused member leaves the organization instead.
+    // Another refused member leaves the workspace instead.
     await expect(leaver.page.getByRole("heading", { name: "Two-step verification required" })).toBeVisible();
-    await leaver.page.getByRole("button", { name: "Leave organization" }).click();
+    await leaver.page.getByRole("button", { name: "Leave workspace" }).click();
     await leaver.page.getByRole("dialog").getByRole("button", { name: "Leave", exact: true }).click();
-    await reauthIfAsked(leaver.page, leaver.page.getByText("You haven’t joined an organization."), memberPassword);
+    await reauthIfAsked(leaver.page, leaver.page.getByText("You haven’t joined a workspace."), memberPassword);
 
     // Enroll TOTP on the account page, then return.
     await page.getByRole("link", { name: "Set up two-step verification" }).click();
-    await expect(page).toHaveURL(new RegExp(`/account\\?next=${encodeURIComponent(`/?org=${secure.id}`)}$`, "u"));
+    await expect(page).toHaveURL(new RegExp(`/account\\?next=${encodeURIComponent(`/?workspace=${secure.id}`)}$`, "u"));
     await page.getByLabel("Password for two-step verification").fill(memberPassword);
     await page.getByRole("button", { name: "Set up authenticator" }).click();
     const secret = await page.locator("code.one-time").innerText();

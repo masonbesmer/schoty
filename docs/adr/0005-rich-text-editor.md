@@ -8,7 +8,7 @@ Status: accepted (2026-11-29). Evidence: P0-6 in docs/STATUS.md; `packages/edito
 - **Sanitizing**: links allow only http/https/mailto; images only `schoty-attachment:<uuid>` or https; text is always rendered as text; depth ≤ 64, size ≤ 1 MB. The server repeats these checks (P2-5); the editor is not the trust boundary.
 - **Bridge protocol 1**: native calls `window.schotyEditor.receive(jsonString)` through `callAsyncJavaScript(arguments:)` (values, never script concatenation) and gets a JSON response; the page posts JSON events (`ready/change/height/openLink`). Both sides whitelist commands/events and validate every field. No tokens or credentials cross the bridge; attachments will be served by a native `WKURLSchemeHandler` (P4-3).
 - **WKWebView hardening**: bundled `index.html` + classic-script `editor.js` only (file URL, strict CSP, `connect-src 'none'`), non-persistent data store, every navigation except the bundled index cancelled, no new windows, link clicks routed to native and opened by the system only for http(s)/mailto.
-- **Mobile bundle** built by Vite into `apps/ios/Resources/Editor` and committed; `make check-generated` rebuilds it and fails on drift (build is byte-deterministic).
+- **Mobile bundle** built by Vite into `apps/ios/Resources/Editor` and committed; `task check-generated` rebuilds it and fails on drift (build is byte-deterministic).
 - **Hosting in SwiftUI**: the `EditorController` (WKWebView) is owned outside the panes and created on user action, never in `body`. Each `RichTextEditor` representable gets its own container view; the newest container owns the web view.
 
 ## Bugs found during the proof (fixed)

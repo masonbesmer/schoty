@@ -24,7 +24,7 @@ func (h *handlers) fieldProblem(ctx context.Context, err error) (int, api.Proble
 	case errors.Is(err, customfield.ErrFilter):
 		return 422, h.prob(ctx, 422, "invalid_field_filter", "Supply a project, field, compatible operator, and value.")
 	case errors.Is(err, tenancy.ErrInvalidBinding):
-		return 422, h.prob(ctx, 422, "invalid_field_binding", "Each binding must refer to a different field in this organization.")
+		return 422, h.prob(ctx, 422, "invalid_field_binding", "Each binding must refer to a different field in this workspace.")
 	case errors.Is(err, tenancy.ErrTypeKeyTaken):
 		return 409, h.prob(ctx, 409, "issue_type_key_taken", "That issue type key is in use.")
 	case errors.Is(err, tenancy.ErrFieldMigration):
@@ -47,7 +47,7 @@ func (h *handlers) ListFieldDefinitions(ctx context.Context, req api.ListFieldDe
 	if problem != nil {
 		return api.ListFieldDefinitionsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	page, err := h.tenancy.ListFieldDefinitions(ctx, p.UserID, req.Org, req.Params.Cursor, pageLimit(req.Params.Limit))
+	page, err := h.tenancy.ListFieldDefinitions(ctx, p.UserID, req.Workspace, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.fieldProblem(ctx, err); status != 0 {
 		return api.ListFieldDefinitionsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -61,7 +61,7 @@ func (h *handlers) GetFieldDefinition(ctx context.Context, req api.GetFieldDefin
 	if problem != nil {
 		return api.GetFieldDefinitiondefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.GetFieldDefinition(ctx, p.UserID, req.Org, req.Field)
+	row, err := h.tenancy.GetFieldDefinition(ctx, p.UserID, req.Workspace, req.Field)
 	if status, problem := h.fieldProblem(ctx, err); status != 0 {
 		return api.GetFieldDefinitiondefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -75,7 +75,7 @@ func (h *handlers) CreateFieldDefinition(ctx context.Context, req api.CreateFiel
 	if problem != nil {
 		return api.CreateFieldDefinitiondefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.CreateFieldDefinition(ctx, p.UserID, req.Org, tenancyMeta(ctx), *req.Body)
+	row, err := h.tenancy.CreateFieldDefinition(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), *req.Body)
 	if status, problem := h.fieldProblem(ctx, err); status != 0 {
 		return api.CreateFieldDefinitiondefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -89,7 +89,7 @@ func (h *handlers) PreviewFieldMigration(ctx context.Context, req api.PreviewFie
 	if problem != nil {
 		return api.PreviewFieldMigrationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	preview, err := h.tenancy.PreviewFieldMigration(ctx, p.UserID, req.Org, req.Field, req.Params.IfMatch, *req.Body)
+	preview, err := h.tenancy.PreviewFieldMigration(ctx, p.UserID, req.Workspace, req.Field, req.Params.IfMatch, *req.Body)
 	if status, problem := h.fieldProblem(ctx, err); status != 0 {
 		return api.PreviewFieldMigrationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -103,7 +103,7 @@ func (h *handlers) UpdateFieldDefinition(ctx context.Context, req api.UpdateFiel
 	if problem != nil {
 		return api.UpdateFieldDefinitiondefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.UpdateFieldDefinition(ctx, p.UserID, req.Org, req.Field, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
+	row, err := h.tenancy.UpdateFieldDefinition(ctx, p.UserID, req.Workspace, req.Field, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
 	if status, problem := h.fieldProblem(ctx, err); status != 0 {
 		return api.UpdateFieldDefinitiondefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -117,7 +117,7 @@ func (h *handlers) ListIssueTypes(ctx context.Context, req api.ListIssueTypesReq
 	if problem != nil {
 		return api.ListIssueTypesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	page, err := h.tenancy.ListIssueTypes(ctx, p.UserID, req.Org, req.Params.Cursor, pageLimit(req.Params.Limit))
+	page, err := h.tenancy.ListIssueTypes(ctx, p.UserID, req.Workspace, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.fieldProblem(ctx, err); status != 0 {
 		return api.ListIssueTypesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -131,7 +131,7 @@ func (h *handlers) CreateIssueType(ctx context.Context, req api.CreateIssueTypeR
 	if problem != nil {
 		return api.CreateIssueTypedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.SaveIssueType(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Body.Key, req.Body.Settings, nil, true)
+	row, err := h.tenancy.SaveIssueType(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), req.Body.Key, req.Body.Settings, nil, true)
 	if status, problem := h.fieldProblem(ctx, err); status != 0 {
 		return api.CreateIssueTypedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -145,7 +145,7 @@ func (h *handlers) UpdateIssueType(ctx context.Context, req api.UpdateIssueTypeR
 	if problem != nil {
 		return api.UpdateIssueTypedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.SaveIssueType(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.TypeId, *req.Body, req.Params.IfMatch, false)
+	row, err := h.tenancy.SaveIssueType(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), req.TypeId, *req.Body, req.Params.IfMatch, false)
 	if status, problem := h.fieldProblem(ctx, err); status != 0 {
 		return api.UpdateIssueTypedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -159,7 +159,7 @@ func (h *handlers) GetProjectIssueTypes(ctx context.Context, req api.GetProjectI
 	if problem != nil {
 		return api.GetProjectIssueTypesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	rows, version, err := h.tenancy.GetProjectIssueTypes(ctx, p.UserID, req.Org, req.Project)
+	rows, version, err := h.tenancy.GetProjectIssueTypes(ctx, p.UserID, req.Workspace, req.Project)
 	if status, problem := h.fieldProblem(ctx, err); status != 0 {
 		return api.GetProjectIssueTypesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -173,7 +173,7 @@ func (h *handlers) SetProjectIssueType(ctx context.Context, req api.SetProjectIs
 	if problem != nil {
 		return api.SetProjectIssueTypedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, version, err := h.tenancy.SetProjectIssueType(ctx, p.UserID, req.Org, req.Project, tenancyMeta(ctx), req.TypeId, req.Params.IfMatch, *req.Body)
+	row, version, err := h.tenancy.SetProjectIssueType(ctx, p.UserID, req.Workspace, req.Project, tenancyMeta(ctx), req.TypeId, req.Params.IfMatch, *req.Body)
 	if status, problem := h.fieldProblem(ctx, err); status != 0 {
 		return api.SetProjectIssueTypedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {

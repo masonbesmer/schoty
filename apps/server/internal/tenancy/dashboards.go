@@ -87,7 +87,7 @@ func overlaps(a, b api.DashboardWidget) bool {
 }
 
 func (m issueMutation) visibleDashboard(ctx context.Context, id uuid.UUID) (sqlcdb.Dashboard, bool, error) {
-	row, err := m.q.GetDashboard(ctx, sqlcdb.GetDashboardParams{OrgID: m.org, ID: id})
+	row, err := m.q.GetDashboard(ctx, sqlcdb.GetDashboardParams{WorkspaceID: m.workspace, ID: id})
 	if err != nil {
 		return row, false, missingIssue(err)
 	}
@@ -153,7 +153,7 @@ func (m issueMutation) dashboardValue(ctx context.Context, row sqlcdb.Dashboard,
 // widget's view must be readable by the caller unless it is in kept (already on the
 // dashboard), so an editor can save a shared dashboard holding a view only others can read.
 func (m issueMutation) proposedDashboard(ctx context.Context, owner uuid.UUID, input api.DashboardInput, kept map[uuid.UUID]bool) (sqlcdb.Dashboard, error) {
-	row := sqlcdb.Dashboard{OrgID: m.org, OwnerID: owner, Name: strings.TrimSpace(input.Name), Scope: string(input.Scope)}
+	row := sqlcdb.Dashboard{WorkspaceID: m.workspace, OwnerID: owner, Name: strings.TrimSpace(input.Name), Scope: string(input.Scope)}
 	if len(row.Name) == 0 || strings.ContainsRune(row.Name, 0) || utf8.RuneCountInString(row.Name) > 200 {
 		return row, ErrInvalidDashboard
 	}
@@ -163,7 +163,7 @@ func (m issueMutation) proposedDashboard(ctx context.Context, owner uuid.UUID, i
 			return row, ErrInvalidDashboard
 		}
 		row.ProjectID = input.ScopeId
-	case api.DashboardScopePersonal, api.DashboardScopeOrganization:
+	case api.DashboardScopePersonal, api.DashboardScopeWorkspace:
 		if input.ScopeId != nil {
 			return row, ErrInvalidDashboard
 		}
@@ -200,10 +200,10 @@ func (m issueMutation) proposedDashboard(ctx context.Context, owner uuid.UUID, i
 	return row, err
 }
 
-func (s *Service) GetDashboard(ctx context.Context, actor, org, id uuid.UUID) (api.Dashboard, error) {
+func (s *Service) GetDashboard(ctx context.Context, actor, workspace, id uuid.UUID) (api.Dashboard, error) {
 	var value api.Dashboard
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		row, edit, err := m.visibleDashboard(ctx, id)
 		if err != nil {
 			return err
@@ -214,16 +214,16 @@ func (s *Service) GetDashboard(ctx context.Context, actor, org, id uuid.UUID) (a
 	return value, err
 }
 
-func (s *Service) ListDashboards(ctx context.Context, actor, org uuid.UUID, cursor *string, limit int32) (api.DashboardPage, error) {
+func (s *Service) ListDashboards(ctx context.Context, actor, workspace uuid.UUID, cursor *string, limit int32) (api.DashboardPage, error) {
 	page := api.DashboardPage{Items: []api.Dashboard{}}
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return page, err
 	}
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		for {
-			rows, err := q.ScanDashboards(ctx, sqlcdb.ScanDashboardsParams{OrgID: org, AfterID: after})
+			rows, err := q.ScanDashboards(ctx, sqlcdb.ScanDashboardsParams{WorkspaceID: workspace, AfterID: after})
 			if err != nil {
 				return err
 			}
@@ -254,20 +254,20 @@ func (s *Service) ListDashboards(ctx context.Context, actor, org uuid.UUID, curs
 	return page, err
 }
 
-func (s *Service) CreateDashboard(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, input api.DashboardInput) (api.Dashboard, error) {
+func (s *Service) CreateDashboard(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, input api.DashboardInput) (api.Dashboard, error) {
 	var value api.Dashboard
-	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		row, err := m.proposedDashboard(ctx, actor, input, nil)
 		if err != nil {
 			return err
 		}
-		row, err = q.CreateDashboard(ctx, sqlcdb.CreateDashboardParams{OrgID: org, OwnerID: actor, Scope: row.Scope,
+		row, err = q.CreateDashboard(ctx, sqlcdb.CreateDashboardParams{WorkspaceID: workspace, OwnerID: actor, Scope: row.Scope,
 			ProjectID: row.ProjectID, Name: row.Name, Widgets: row.Widgets})
 		if err != nil {
 			return err
 		}
-		if err := record(ctx, q, actor, meta, org, "dashboard.created", "dashboard", row.ID, row.Version); err != nil {
+		if err := record(ctx, q, actor, meta, workspace, "dashboard.created", "dashboard", row.ID, row.Version); err != nil {
 			return err
 		}
 		value, err = m.dashboardValue(ctx, row, true)
@@ -277,10 +277,10 @@ func (s *Service) CreateDashboard(ctx context.Context, actor, org uuid.UUID, met
 }
 
 // ChangeDashboard replaces the dashboard, or deletes it when input is nil.
-func (s *Service) ChangeDashboard(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, input *api.DashboardInput) (api.Dashboard, error) {
+func (s *Service) ChangeDashboard(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, input *api.DashboardInput) (api.Dashboard, error) {
 	var value api.Dashboard
-	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		row, edit, err := m.visibleDashboard(ctx, id)
 		if err != nil {
 			return err
@@ -292,10 +292,10 @@ func (s *Service) ChangeDashboard(ctx context.Context, actor, org, id uuid.UUID,
 			return err
 		}
 		if input == nil { // no dashboardValue: a row with bad widgets can still be deleted
-			if row, err = q.DeleteDashboard(ctx, sqlcdb.DeleteDashboardParams{OrgID: org, ID: id}); err != nil {
+			if row, err = q.DeleteDashboard(ctx, sqlcdb.DeleteDashboardParams{WorkspaceID: workspace, ID: id}); err != nil {
 				return err
 			}
-			return record(ctx, q, actor, meta, org, "dashboard.deleted", "dashboard", id, row.Version)
+			return record(ctx, q, actor, meta, workspace, "dashboard.deleted", "dashboard", id, row.Version)
 		}
 		kept := map[uuid.UUID]bool{}
 		for _, w := range storedWidgets(row.ID, row.Widgets) {
@@ -307,7 +307,7 @@ func (s *Service) ChangeDashboard(ctx context.Context, actor, org, id uuid.UUID,
 		if err != nil {
 			return err
 		}
-		row, err = q.UpdateDashboard(ctx, sqlcdb.UpdateDashboardParams{OrgID: org, ID: id, Scope: proposed.Scope,
+		row, err = q.UpdateDashboard(ctx, sqlcdb.UpdateDashboardParams{WorkspaceID: workspace, ID: id, Scope: proposed.Scope,
 			ProjectID: proposed.ProjectID, Name: proposed.Name, Widgets: proposed.Widgets})
 		if err != nil {
 			return err
@@ -315,7 +315,7 @@ func (s *Service) ChangeDashboard(ctx context.Context, actor, org, id uuid.UUID,
 		if value, err = m.dashboardValue(ctx, row, true); err != nil {
 			return err
 		}
-		return record(ctx, q, actor, meta, org, "dashboard.updated", "dashboard", id, row.Version)
+		return record(ctx, q, actor, meta, workspace, "dashboard.updated", "dashboard", id, row.Version)
 	})
 	return value, err
 }
@@ -333,7 +333,7 @@ func (m issueMutation) countIssues(ctx context.Context, filter *api.IssueFilter,
 		return out, err
 	}
 	out.FilterRedacted = b.redacted
-	cond := ` WHERE i.org_id = $1 AND i.project_id = ANY($2::uuid[]) AND i.deleted_at IS NULL AND (` + where + `)`
+	cond := ` WHERE i.workspace_id = $1 AND i.project_id = ANY($2::uuid[]) AND i.deleted_at IS NULL AND (` + where + `)`
 	if err := m.q.tx.QueryRow(ctx, `SELECT count(*) FROM issues i`+cond, b.args...).Scan(&out.Total); err != nil || groupBy == nil {
 		return out, err
 	}
@@ -342,7 +342,7 @@ func (m issueMutation) countIssues(ctx context.Context, filter *api.IssueFilter,
 	case api.DashboardWidgetGroupByStatusCategory:
 		from, key = from+categoryJoins, issueCategory
 	case api.DashboardWidgetGroupByAssignee:
-		from, key = from+`LEFT JOIN issue_assignees a ON (a.org_id, a.issue_id) = (i.org_id, i.id)`, `COALESCE(a.user_id::text, 'none')`
+		from, key = from+`LEFT JOIN issue_assignees a ON (a.workspace_id, a.issue_id) = (i.workspace_id, i.id)`, `COALESCE(a.user_id::text, 'none')`
 	}
 	rows, err := m.q.tx.Query(ctx, `SELECT `+key+`, count(*)`+from+cond+` GROUP BY 1 ORDER BY 2 DESC, 1`, b.args...)
 	if err != nil {
@@ -364,14 +364,14 @@ func invalidQuery(err error) bool {
 // DashboardData evaluates each widget with the caller's authorization. A widget whose view
 // the caller cannot read, or that no longer exists, is Forbidden and carries no data; one
 // that cannot be evaluated has an Error. Only database errors fail the request.
-func (s *Service) DashboardData(ctx context.Context, actor, org, id uuid.UUID, zone string) (DashboardData, error) {
+func (s *Service) DashboardData(ctx context.Context, actor, workspace, id uuid.UUID, zone string) (DashboardData, error) {
 	var out DashboardData
 	today, err := zoneToday(zone)
 	if err != nil {
 		return out, err
 	}
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		row, _, err := m.visibleDashboard(ctx, id)
 		if err != nil {
 			return err

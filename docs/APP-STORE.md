@@ -20,7 +20,7 @@ No associated domains, iCloud, Sign in with Apple, HealthKit or other capabiliti
 - **Name:** Schoty (ADR 0067). If taken in App Store Connect: "Schoty PM" (the product name stays "Schoty"). Before registering: USPTO/EUIPO search in classes 9 and 42 (ADR 0067).
 - **Subtitle (≤30):** Self-hosted project tracking
 - **Promotional text:** Your issues, boards and agents on your own Schoty server.
-- **Description:** Schoty is the iOS app for Schoty, an open-source, self-hosted project management server. Sign in to your organization's server to work with issues, boards, saved views, schedules and approvals; follow AI agent runs with Live Activities; get push notifications for assignments and mentions; and see your issues and deadlines in widgets. Your data stays on the server you sign in to. Requires a Schoty server (Apache-2.0, github.com/masonbesmer/schoty).
+- **Description:** Schoty is the iOS app for Schoty, an open-source, self-hosted project management server. Sign in to your Schoty server to work with issues, boards, saved views, schedules and approvals; follow AI agent runs with Live Activities; get push notifications for assignments and mentions; and see your issues and deadlines in widgets. Your data stays on the server you sign in to. Requires a Schoty server (Apache-2.0, github.com/masonbesmer/schoty).
 - **Keywords (≤100):** project,issues,tracker,kanban,board,self-hosted,tasks,agile,sprint,open source
 - **Category:** Productivity (secondary: Developer Tools, optional).
 - **Support URL:** https://github.com/masonbesmer/schoty/blob/main/docs/SUPPORT.md
@@ -29,9 +29,9 @@ No associated domains, iCloud, Sign in with Apple, HealthKit or other capabiliti
 
 ## Age rating
 
-Answer **None/No** to every content question (violence, sexual content, profanity, horror, drugs, alcohol, gambling, contests, medical, mature themes) and **No** to unrestricted web access (the browser opens only the sign-in page of the user's server), advertising, and parental controls. **User-generated content / messaging: Yes** — comments and issues are visible to members of the same organization on the operator's server; there is no public feed. Expected rating: 4+ (or the lowest the questionnaire allows with that answer).
+Answer **None/No** to every content question (violence, sexual content, profanity, horror, drugs, alcohol, gambling, contests, medical, mature themes) and **No** to unrestricted web access (the browser opens only the sign-in page of the user's server), advertising, and parental controls. **User-generated content / messaging: Yes** — comments and issues are visible to members of the same workspace on the operator's server; there is no public feed. Expected rating: 4+ (or the lowest the questionnaire allows with that answer).
 
-**Review risk, operator decision (guideline 1.2):** the app has no in-app report or block. Content is private to one organization on the operator's server, not public, and the review notes say so. If App Review rejects under 1.2, suggested answer: objectionable content and abusive members are reported to the organization's administrators (the operator's support contact, shown in the listing), who remove the content and remove or disable the member on the server; offer a report-to-administrator action in a later version if review still requires it.
+**Review risk, operator decision (guideline 1.2):** the app has no in-app report or block. Content is private to one workspace on the operator's server, not public, and the review notes say so. If App Review rejects under 1.2, suggested answer: objectionable content and abusive members are reported to the workspace's administrators (the operator's support contact, shown in the listing), who remove the content and remove or disable the member on the server; offer a report-to-administrator action in a later version if review still requires it.
 
 ## App privacy ("nutrition label")
 
@@ -57,16 +57,16 @@ Everything else: not collected (no location, contacts, health, financial info, b
 **Review risk (guidelines 2.1 and 4.2):** the app does nothing without a Schoty server, so review is rejected as incomplete or as minimal functionality if the reviewer cannot reach a working, populated server. The steps below are what prevents that. App Review cannot use a LAN or self-signed server. Before submitting, the operator provides:
 
 1. A public HTTPS Schoty instance on the same release, with a publicly trusted certificate (INSTALL, "HTTPS and reverse proxies"), push configured for the app's bundle ID if push is to be reviewed, and the server kept up through review.
-2. A demo organization seeded with a few projects, issues on a board, comments, a saved view, a schedule with due dates and an approval, created through the web app (no production data).
-3. A reviewer account: a member (not instance administrator) of the demo organization only, with a password and **no** two-factor requirement or passkey-only sign-in, and the organization's two-factor requirement off.
+2. A demo workspace seeded with a few projects, issues on a board, comments, a saved view, a schedule with due dates and an approval, created through the web app (no production data).
+3. A reviewer account: a member (not instance administrator) of the demo workspace only, with a password and **no** two-factor requirement or passkey-only sign-in, and the workspace's two-factor requirement off.
 
 Review notes (fill in the bracketed values):
 
-> Schoty is a client for self-hosted Schoty servers; it has no account of its own. To review: launch the app, enter the server address [https://demo.example.org], tap "Sign in with browser". The system browser opens the server's sign-in page; sign in with [email] / [password], then tap "Allow sign-in" on the consent page to return to the app. The demo organization has sample projects and issues. Push notifications: turn on in Account › Turn on push notifications; assigning an issue to the reviewer from the web app at the same address sends one. Accounts are created by the organization's administrators (invitation), not in the app, so there is no in-app sign-up or account deletion; removing an account in the app signs out and deletes its tokens from the device, and administrators delete accounts on the server. Content is visible only within the organization; administrators remove members and content.
+> Schoty is a client for self-hosted Schoty servers; it has no account of its own. To review: launch the app, enter the server address [https://demo.example.workspace], tap "Sign in with browser". The system browser opens the server's sign-in page; sign in with [email] / [password], then tap "Allow sign-in" on the consent page to return to the app. The demo workspace has sample projects and issues. Push notifications: turn on in Account › Turn on push notifications; assigning an issue to the reviewer from the web app at the same address sends one. Accounts are created by the workspace's administrators (invitation), not in the app, so there is no in-app sign-up or account deletion; removing an account in the app signs out and deletes its tokens from the device, and administrators delete accounts on the server. Content is visible only within the workspace; administrators remove members and content.
 
 ## Screenshots
 
-Taken on simulators against a disposable local server seeded with a fictional demo organization: `make app-store-screenshots` (V10-5; `docs/evidence/v1.0/app-store/README.md`). Per Apple's screenshot specifications (checked 2026-12-05): PNG or JPEG without alpha, 1–10 per size, portrait. Attach the PNGs of `docs/evidence/v1.0/app-store/6.3/` and `6.9/` in App Store Connect (five each: My work, board, issue, approvals, inbox).
+Taken on simulators against a disposable local server seeded with a fictional demo workspace: `task app-store-screenshots` (V10-5; `docs/evidence/v1.0/app-store/README.md`). Per Apple's screenshot specifications (checked 2026-12-05): PNG or JPEG without alpha, 1–10 per size, portrait. Attach the PNGs of `docs/evidence/v1.0/app-store/6.3/` and `6.9/` in App Store Connect (five each: My work, board, issue, approvals, inbox).
 
 | Size group | Pixels (portrait) | Simulator | Required |
 |---|---|---|---|

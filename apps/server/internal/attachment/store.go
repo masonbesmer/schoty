@@ -59,7 +59,7 @@ func Open(path string, maxBytes, quotaBytes int64) (*Store, error) {
 }
 func (s *Store) Close() error { return s.root.Close() }
 
-func objectName(org, id uuid.UUID) string { return org.String() + "/" + id.String() }
+func objectName(workspace, id uuid.UUID) string { return workspace.String() + "/" + id.String() }
 
 type StagedFile struct {
 	store     *Store
@@ -86,14 +86,14 @@ func (f *StagedFile) Commit() error {
 	return dir.Sync()
 }
 
-func (s *Store) Stage(org, id uuid.UUID, size int64, digest string, input io.Reader) (*StagedFile, error) {
+func (s *Store) Stage(workspace, id uuid.UUID, size int64, digest string, input io.Reader) (*StagedFile, error) {
 	if size < 1 || size > s.MaxBytes || input == nil {
 		return nil, ErrInvalidBytes
 	}
-	if err := s.root.Mkdir(org.String(), 0700); err != nil && !errors.Is(err, os.ErrExist) {
+	if err := s.root.Mkdir(workspace.String(), 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, err
 	}
-	name := objectName(org, id)
+	name := objectName(workspace, id)
 	file, err := s.root.OpenFile(name+".part", os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 	if errors.Is(err, os.ErrExist) {
 		return nil, ErrBusy
@@ -135,8 +135,8 @@ func (s *Store) Stage(org, id uuid.UUID, size int64, digest string, input io.Rea
 	return staged, nil
 }
 
-func (s *Store) Read(org, id uuid.UUID, size int64) (*os.File, error) {
-	f, err := s.root.Open(objectName(org, id) + ".blob")
+func (s *Store) Read(workspace, id uuid.UUID, size int64) (*os.File, error) {
+	f, err := s.root.Open(objectName(workspace, id) + ".blob")
 	if err != nil {
 		return nil, err
 	}
@@ -152,14 +152,14 @@ func (s *Store) Read(org, id uuid.UUID, size int64) (*os.File, error) {
 }
 
 type cleanupArgs struct {
-	OrgID        uuid.UUID `json:"org_id"`
+	WorkspaceID  uuid.UUID `json:"workspace_id"`
 	AttachmentID uuid.UUID `json:"attachment_id"`
 }
 
 func (cleanupArgs) Kind() string { return "schoty_attachment_cleanup" }
 
-func (s *Store) Schedule(ctx context.Context, tx pgx.Tx, org, id uuid.UUID, at time.Time) error {
-	_, err := s.client.InsertTx(ctx, tx, cleanupArgs{OrgID: org, AttachmentID: id}, &river.InsertOpts{
+func (s *Store) Schedule(ctx context.Context, tx pgx.Tx, workspace, id uuid.UUID, at time.Time) error {
+	_, err := s.client.InsertTx(ctx, tx, cleanupArgs{WorkspaceID: workspace, AttachmentID: id}, &river.InsertOpts{
 		Queue: queueName, ScheduledAt: at, MaxAttempts: 20,
 	})
 	return err
@@ -167,6 +167,7 @@ func (s *Store) Schedule(ctx context.Context, tx pgx.Tx, org, id uuid.UUID, at t
 
 func (s *Store) Register(pool *pgxpool.Pool, cfg *river.Config) {
 	river.AddWorker(cfg.Workers, &cleanupWorker{store: s, pool: pool})
+	river.AddWorker(cfg.Workers, &purgeWorker{store: s, pool: pool})
 	cfg.Queues[queueName] = river.QueueConfig{MaxWorkers: 2}
 }
 
@@ -177,8 +178,8 @@ type cleanupWorker struct {
 }
 
 func (w *cleanupWorker) Work(ctx context.Context, job *river.Job[cleanupArgs]) error {
-	org, id := job.Args.OrgID, job.Args.AttachmentID
-	return db.InOrgTx(ctx, w.pool, org, func(tx pgx.Tx) error {
+	workspace, id := job.Args.WorkspaceID, job.Args.AttachmentID
+	return db.InWorkspaceTx(ctx, w.pool, workspace, func(tx pgx.Tx) error {
 		// Taken first, before any row lock, so a running backup delays only this job.
 		if held, err := db.TryHoldBackupBarrier(ctx, tx); err != nil {
 			return err
@@ -186,13 +187,13 @@ func (w *cleanupWorker) Work(ctx context.Context, job *river.Job[cleanupArgs]) e
 			return river.JobSnooze(time.Minute)
 		}
 		q := sqlcdb.New(tx)
-		if _, err := q.LockOrganization(ctx, org); err != nil {
+		if _, err := q.LockWorkspace(ctx, workspace); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
 			}
 			return err
 		}
-		row, err := q.GetIssueAttachment(ctx, sqlcdb.GetIssueAttachmentParams{OrgID: org, ID: id})
+		row, err := q.GetIssueAttachment(ctx, sqlcdb.GetIssueAttachmentParams{WorkspaceID: workspace, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -208,14 +209,59 @@ func (w *cleanupWorker) Work(ctx context.Context, job *river.Job[cleanupArgs]) e
 			}
 		}
 		for _, suffix := range []string{".part", ".blob"} {
-			if err := w.store.root.Remove(objectName(org, id) + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := w.store.root.Remove(objectName(workspace, id) + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return err
 			}
 		}
-		_, err = q.SetIssueAttachmentState(ctx, sqlcdb.SetIssueAttachmentStateParams{OrgID: org, ID: id, State: "deleted"})
+		_, err = q.SetIssueAttachmentState(ctx, sqlcdb.SetIssueAttachmentStateParams{WorkspaceID: workspace, ID: id, State: "deleted"})
 		return err
 	})
 }
 
+type purgeArgs struct {
+	WorkspaceID   uuid.UUID   `json:"workspace_id"`
+	AttachmentIDs []uuid.UUID `json:"attachment_ids,omitempty"` // empty: the whole workspace
+}
+
+func (purgeArgs) Kind() string { return "schoty_attachment_purge" }
+
+// SchedulePurge removes the files of purged rows (ADR 0082) once tx commits: the named
+// attachments, or with none named every file of workspace. The rows are gone, so nothing is checked.
+func (s *Store) SchedulePurge(ctx context.Context, tx pgx.Tx, workspace uuid.UUID, ids []uuid.UUID) error {
+	_, err := s.client.InsertTx(ctx, tx, purgeArgs{WorkspaceID: workspace, AttachmentIDs: ids}, &river.InsertOpts{Queue: queueName, MaxAttempts: 20})
+	return err
+}
+
+type purgeWorker struct {
+	river.WorkerDefaults[purgeArgs]
+	store *Store
+	pool  *pgxpool.Pool
+}
+
+func (w *purgeWorker) Work(ctx context.Context, job *river.Job[purgeArgs]) error {
+	return pgx.BeginFunc(ctx, w.pool, func(tx pgx.Tx) error {
+		// A running backup keeps the files it is copying.
+		if held, err := db.TryHoldBackupBarrier(ctx, tx); err != nil {
+			return err
+		} else if !held {
+			return river.JobSnooze(time.Minute)
+		}
+		workspace := job.Args.WorkspaceID
+		if len(job.Args.AttachmentIDs) == 0 {
+			return w.store.root.RemoveAll(workspace.String())
+		}
+		for _, id := range job.Args.AttachmentIDs {
+			for _, suffix := range []string{".part", ".blob"} {
+				if err := w.store.root.Remove(objectName(workspace, id) + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
 // Remove deletes a committed object (an import that rolled back).
-func (s *Store) Remove(org, id uuid.UUID) error { return s.root.Remove(objectName(org, id) + ".blob") }
+func (s *Store) Remove(workspace, id uuid.UUID) error {
+	return s.root.Remove(objectName(workspace, id) + ".blob")
+}

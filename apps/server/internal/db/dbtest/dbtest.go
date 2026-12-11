@@ -1,6 +1,6 @@
 // Package dbtest provisions a fresh, migrated PostgreSQL database per test.
 // It needs SCHOTY_TEST_DATABASE_URL pointing at a disposable superuser connection
-// (see `make test-integration`); tests skip when it is unset.
+// (see `task test-integration`); tests skip when it is unset.
 package dbtest
 
 import (

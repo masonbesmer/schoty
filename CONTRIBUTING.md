@@ -4,11 +4,11 @@ Read [AGENTS.md](AGENTS.md) and the specification in [docs/](docs/); it is autho
 
 ## Setup
 
-Prerequisites (the `Makefile` header; verified versions in [docs/STATUS.md](docs/STATUS.md)): Go 1.27, Node 24+ with pnpm 11, Docker with Compose (integration tests), Python 3 (`make licenses`), and on macOS Xcode 27.1+ with XcodeGen for the iOS targets.
+Prerequisites (the `Taskfile.yml` header; verified versions in [docs/STATUS.md](docs/STATUS.md)): [go-task](https://taskfile.dev) 3.55 (`brew install go-task` or `go install github.com/go-task/task/v3/cmd/task@v3.55.0`), Go 1.27, Node 24+ with pnpm 11, Docker with Compose (integration tests), Python 3 (`task licenses`), and on macOS Xcode 27.1+ with XcodeGen for the iOS targets.
 
 ```sh
-make bootstrap   # pnpm (if missing), node_modules, Go modules
-make build       # bin/schoty, bin/schoty-agent, web bundle
+task bootstrap   # pnpm (if missing), node_modules, Go modules
+task build       # bin/schoty, bin/schoty-agent, web bundle
 ```
 
 Running a server: [docs/INSTALL.md](docs/INSTALL.md).
@@ -23,23 +23,23 @@ Run before opening a pull request:
 
 | Command | What |
 |---|---|
-| `make lint` | gofmt, go vet, TypeScript typecheck and lint |
-| `make test-unit` | Go and TypeScript unit tests |
-| `make test-contract` | API contract tests (Go, TypeScript, Swift) |
-| `make test-integration` | Server against real PostgreSQL in Docker |
-| `make test-e2e` | Browser journeys (Playwright) |
-| `make test-ios` | iOS build and tests (macOS) |
-| `make check-generated` | Generated code is current |
-| `make check-licenses` | Third-party license inventory is current and allowed |
-| `make verify` | All of the above plus `test-agent` and `build` |
+| `task lint` | gofmt, go vet, TypeScript typecheck and lint |
+| `task test-unit` | Go and TypeScript unit tests |
+| `task test-contract` | API contract tests (Go, TypeScript, Swift) |
+| `task test-integration` | Server against real PostgreSQL in Docker |
+| `task test-e2e` | Browser journeys (Playwright) |
+| `task test-ios` | iOS build and tests (macOS) |
+| `task check-generated` | Generated code is current |
+| `task check-licenses` | Third-party license inventory is current and allowed |
+| `task verify` | All of the above plus `test-agent` and `build` |
 
 Add tests with the change, including authorization negative cases for anything tenant-scoped.
 
 ## Rules
 
-- **API first.** Change `packages/api-contract/openapi.yaml`, then `make generate`; never hand-edit generated files. `make check-generated` must pass.
+- **API first.** Change `packages/api-contract/openapi.yaml`, then `task generate`; never hand-edit generated files. `task check-generated` must pass.
 - **ADRs.** Changes to security, schema, language or core contracts need an ADR in `docs/adr/` (next free number).
-- **Dependencies.** Pin exact versions and commit lockfiles; run `make licenses` and commit `THIRD_PARTY_LICENSES.md`. A license outside the allowed list (ADR 0068) needs an ADR change first.
+- **Dependencies.** Pin exact versions and commit lockfiles; run `task licenses` and commit `THIRD_PARTY_LICENSES.md`. A license outside the allowed list (ADR 0068) needs an ADR change first.
 - **No secrets** in Git, logs, fixtures, client bundles or URLs.
 - Update `docs/STATUS.md` with the commands you ran and their results.
 

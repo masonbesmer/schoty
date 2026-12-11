@@ -4,7 +4,7 @@ import SwiftUI
 /// A dashboard, read-only (ADR 0050): each widget in order with its own state. Dashboards
 /// are edited on the web.
 struct DashboardView: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let dashboard: Dashboard
     let views: [SavedView]
     @Binding var selection: String?

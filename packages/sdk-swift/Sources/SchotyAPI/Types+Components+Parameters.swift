@@ -10,8 +10,8 @@ public import Foundation
 extension Components {
     /// Types generated from the `#/components/parameters` section of the OpenAPI document.
     public enum Parameters {
-        /// - Remark: Generated from `#/components/parameters/Org`.
-        public typealias Org = Swift.String
+        /// - Remark: Generated from `#/components/parameters/WorkspaceID`.
+        public typealias WorkspaceID = Swift.String
         /// - Remark: Generated from `#/components/parameters/PluginInstallID`.
         public typealias PluginInstallID = Swift.String
         /// The service identity's user id.
@@ -32,10 +32,6 @@ extension Components {
         public typealias AgentRunID = Swift.String
         /// - Remark: Generated from `#/components/parameters/ApprovalID`.
         public typealias ApprovalID = Swift.String
-        /// - Remark: Generated from `#/components/parameters/TeamID`.
-        public typealias TeamID = Swift.String
-        /// - Remark: Generated from `#/components/parameters/TeamUserID`.
-        public typealias TeamUserID = Swift.String
         /// - Remark: Generated from `#/components/parameters/ProjectID`.
         public typealias ProjectID = Swift.String
         /// - Remark: Generated from `#/components/parameters/RecurrenceID`.
@@ -66,7 +62,7 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/parameters/TrashedIssues`.
         public typealias TrashedIssues = Swift.Bool
-        /// Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation.
+        /// Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation.
         ///
         /// - Remark: Generated from `#/components/parameters/IssueIdempotencyKey`.
         public typealias IssueIdempotencyKey = Swift.String

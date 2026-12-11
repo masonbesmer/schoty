@@ -4,9 +4,10 @@ import HTTPTypes
 import OpenAPIRuntime
 import OpenAPIURLSession
 
-typealias ProductOrg = Components.Schemas.Organization
+typealias ProductWorkspace = Components.Schemas.Workspace
 typealias ProductProject = Components.Schemas.Project
 typealias ProductTokens = Components.Schemas.TokenResponse
+typealias UpgradeNotice = Components.Schemas.UpgradeNotice
 
 enum AccountError: Error, Equatable {
     case storage, differentInstance, signInRequired, response(Int)

@@ -78,7 +78,7 @@ const liveSession = `s.revoked_at IS NULL AND NOT s.mfa_pending AND LEAST(s.idle
 
 // RegisterPushDevice records a device token for the caller's session. A token registered
 // by someone else moves to the caller.
-func (s *Service) RegisterPushDevice(ctx context.Context, actor, session, org uuid.UUID, meta AuditMeta, t PushTarget) error {
+func (s *Service) RegisterPushDevice(ctx context.Context, actor, session, workspace uuid.UUID, meta AuditMeta, t PushTarget) error {
 	if s.push == nil {
 		return ErrPushNotConfigured
 	}
@@ -88,7 +88,7 @@ func (s *Service) RegisterPushDevice(ctx context.Context, actor, session, org uu
 	if err := t.validate(s.push); err != nil {
 		return err
 	}
-	return s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, _ Organization) error {
+	return s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, _ Workspace) error {
 		if _, err := q.tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('push_devices:' || $1::text, 0))`, actor); err != nil {
 			return err
 		}
@@ -105,13 +105,13 @@ func (s *Service) RegisterPushDevice(ctx context.Context, actor, session, org uu
 			ORDER BY updated_at DESC, id DESC OFFSET $2)`, actor, maxPushDevices); err != nil {
 			return err
 		}
-		return gitAudit(ctx, q, actor, meta, org, "push_device.registered", "push_device", id, map[string]any{"environment": t.Environment, "moved": moved})
+		return gitAudit(ctx, q, actor, meta, workspace, "push_device.registered", "push_device", id, map[string]any{"environment": t.Environment, "moved": moved})
 	})
 }
 
 // RemovePushDevice deletes one of the caller's device tokens; anyone else's is not found.
-func (s *Service) RemovePushDevice(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, token string) error {
-	return s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, _ Organization) error {
+func (s *Service) RemovePushDevice(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, token string) error {
+	return s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, _ Workspace) error {
 		var id uuid.UUID
 		err := q.tx.QueryRow(ctx, `DELETE FROM push_devices WHERE token = $1 AND user_id = $2 RETURNING id`, strings.ToLower(token), actor).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -119,12 +119,12 @@ func (s *Service) RemovePushDevice(ctx context.Context, actor, org uuid.UUID, me
 		} else if err != nil {
 			return err
 		}
-		return gitAudit(ctx, q, actor, meta, org, "push_device.removed", "push_device", id, nil)
+		return gitAudit(ctx, q, actor, meta, workspace, "push_device.removed", "push_device", id, nil)
 	})
 }
 
 // RegisterLiveActivity records an ActivityKit push token for a run the caller can read.
-func (s *Service) RegisterLiveActivity(ctx context.Context, actor, session, org, run uuid.UUID, t PushTarget) error {
+func (s *Service) RegisterLiveActivity(ctx context.Context, actor, session, workspace, run uuid.UUID, t PushTarget) error {
 	if s.push == nil {
 		return ErrPushNotConfigured
 	}
@@ -134,10 +134,10 @@ func (s *Service) RegisterLiveActivity(ctx context.Context, actor, session, org,
 	if err := t.validate(s.push); err != nil {
 		return err
 	}
-	return s.inHumanRun(ctx, actor, org, run, false, func(q *tenantTx, _ Organization, _ *agentRun) error {
+	return s.inHumanRun(ctx, actor, workspace, run, false, func(q *tenantTx, _ Workspace, _ *agentRun) error {
 		// Hold the run's state so a run that ends concurrently cannot keep a token.
 		var state string
-		if err := q.tx.QueryRow(ctx, `SELECT state FROM agent_runs WHERE org_id = $1 AND id = $2 FOR SHARE`, org, run).Scan(&state); err != nil {
+		if err := q.tx.QueryRow(ctx, `SELECT state FROM agent_runs WHERE workspace_id = $1 AND id = $2 FOR SHARE`, workspace, run).Scan(&state); err != nil {
 			return err
 		}
 		if agentrun.Terminal(state) {
@@ -146,22 +146,22 @@ func (s *Service) RegisterLiveActivity(ctx context.Context, actor, session, org,
 		if _, err := q.tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('live_activities:' || $1::text || ':' || $2::text, 0))`, run, actor); err != nil {
 			return err
 		}
-		if _, err := q.tx.Exec(ctx, `INSERT INTO agent_run_live_activities (org_id, run_id, token, user_id, session_id, environment, topic)
-			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (org_id, token) DO UPDATE SET run_id = EXCLUDED.run_id, user_id = EXCLUDED.user_id,
+		if _, err := q.tx.Exec(ctx, `INSERT INTO agent_run_live_activities (workspace_id, run_id, token, user_id, session_id, environment, topic)
+			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (workspace_id, token) DO UPDATE SET run_id = EXCLUDED.run_id, user_id = EXCLUDED.user_id,
 			session_id = EXCLUDED.session_id, environment = EXCLUDED.environment, topic = EXCLUDED.topic, created_at = now()`,
-			org, run, t.Token, actor, session, t.Environment, t.Topic); err != nil {
+			workspace, run, t.Token, actor, session, t.Environment, t.Topic); err != nil {
 			return err
 		}
-		_, err := q.tx.Exec(ctx, `DELETE FROM agent_run_live_activities WHERE org_id = $1 AND id IN (SELECT id FROM agent_run_live_activities
-			WHERE org_id = $1 AND run_id = $2 AND user_id = $3 ORDER BY created_at DESC, id DESC OFFSET $4)`, org, run, actor, maxLiveActivityTokens)
+		_, err := q.tx.Exec(ctx, `DELETE FROM agent_run_live_activities WHERE workspace_id = $1 AND id IN (SELECT id FROM agent_run_live_activities
+			WHERE workspace_id = $1 AND run_id = $2 AND user_id = $3 ORDER BY created_at DESC, id DESC OFFSET $4)`, workspace, run, actor, maxLiveActivityTokens)
 		return err
 	})
 }
 
 // RemoveLiveActivity deletes the caller's Live Activity tokens for a run.
-func (s *Service) RemoveLiveActivity(ctx context.Context, actor, org, run uuid.UUID) error {
-	return s.inHumanRun(ctx, actor, org, run, false, func(q *tenantTx, _ Organization, _ *agentRun) error {
-		_, err := q.tx.Exec(ctx, `DELETE FROM agent_run_live_activities WHERE org_id = $1 AND run_id = $2 AND user_id = $3`, org, run, actor)
+func (s *Service) RemoveLiveActivity(ctx context.Context, actor, workspace, run uuid.UUID) error {
+	return s.inHumanRun(ctx, actor, workspace, run, false, func(q *tenantTx, _ Workspace, _ *agentRun) error {
+		_, err := q.tx.Exec(ctx, `DELETE FROM agent_run_live_activities WHERE workspace_id = $1 AND run_id = $2 AND user_id = $3`, workspace, run, actor)
 		return err
 	})
 }
@@ -169,7 +169,7 @@ func (s *Service) RemoveLiveActivity(ctx context.Context, actor, org, run uuid.U
 // --- jobs ---
 
 type pushArgs struct {
-	Org          uuid.UUID `json:"org"`
+	Workspace    uuid.UUID `json:"workspace"`
 	Notification uuid.UUID `json:"notification"`
 	Device       uuid.UUID `json:"device"`
 }
@@ -180,8 +180,8 @@ func (pushArgs) InsertOpts() river.InsertOpts {
 }
 
 type liveActivityArgs struct {
-	Org      uuid.UUID `json:"org"`
-	Activity uuid.UUID `json:"activity"`
+	Workspace uuid.UUID `json:"workspace"`
+	Activity  uuid.UUID `json:"activity"`
 }
 
 func (liveActivityArgs) Kind() string { return "schoty_push_live_activity" }
@@ -190,9 +190,9 @@ func (liveActivityArgs) InsertOpts() river.InsertOpts {
 }
 
 // enqueuePush queues one job per device of the recipient.
-func enqueuePush(ctx context.Context, q *tenantTx, org, notification uuid.UUID, devices []uuid.UUID) error {
+func enqueuePush(ctx context.Context, q *tenantTx, workspace, notification uuid.UUID, devices []uuid.UUID) error {
 	for _, d := range devices {
-		if _, err := inserter().InsertTx(ctx, q.tx, pushArgs{Org: org, Notification: notification, Device: d}, nil); err != nil {
+		if _, err := inserter().InsertTx(ctx, q.tx, pushArgs{Workspace: workspace, Notification: notification, Device: d}, nil); err != nil {
 			return err
 		}
 	}
@@ -215,15 +215,15 @@ func pushDevices(ctx context.Context, q *tenantTx, user uuid.UUID) ([]uuid.UUID,
 // runPushed queues a Live Activity push for each token on the run. The job reads the
 // run's state when it runs, so a late job never sends an older state. Without push, the
 // tokens of a run that just ended are deleted here, since no job will end them.
-func runPushed(ctx context.Context, q *tenantTx, org uuid.UUID, r *agentRun) error {
+func runPushed(ctx context.Context, q *tenantTx, workspace uuid.UUID, r *agentRun) error {
 	if !q.push {
 		if !agentrun.Terminal(r.State) {
 			return nil
 		}
-		_, err := q.tx.Exec(ctx, `DELETE FROM agent_run_live_activities WHERE org_id = $1 AND run_id = $2`, org, r.ID)
+		_, err := q.tx.Exec(ctx, `DELETE FROM agent_run_live_activities WHERE workspace_id = $1 AND run_id = $2`, workspace, r.ID)
 		return err
 	}
-	rows, err := q.tx.Query(ctx, `SELECT id FROM agent_run_live_activities WHERE org_id = $1 AND run_id = $2`, org, r.ID)
+	rows, err := q.tx.Query(ctx, `SELECT id FROM agent_run_live_activities WHERE workspace_id = $1 AND run_id = $2`, workspace, r.ID)
 	if err != nil {
 		return err
 	}
@@ -232,7 +232,7 @@ func runPushed(ctx context.Context, q *tenantTx, org uuid.UUID, r *agentRun) err
 		return err
 	}
 	for _, id := range ids {
-		if _, err := inserter().InsertTx(ctx, q.tx, liveActivityArgs{Org: org, Activity: id}, nil); err != nil {
+		if _, err := inserter().InsertTx(ctx, q.tx, liveActivityArgs{Workspace: workspace, Activity: id}, nil); err != nil {
 			return err
 		}
 	}
@@ -281,8 +281,8 @@ func (s *Service) deliverPush(ctx context.Context, log *slog.Logger, a pushArgs)
 	var kind string
 	var target PushTarget
 	var skip string
-	attrs := []any{"org", a.Org, "notification", a.Notification, "device", a.Device}
-	err := db.InOrgTx(ctx, s.pool, a.Org, func(tx pgx.Tx) error {
+	attrs := []any{"workspace", a.Workspace, "notification", a.Notification, "device", a.Device}
+	err := db.InWorkspaceTx(ctx, s.pool, a.Workspace, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
 		var project uuid.UUID
 		var trashed, active, live, refused bool
@@ -291,11 +291,11 @@ func (s *Service) deliverPush(ctx context.Context, log *slog.Logger, a pushArgs)
 			o.require_two_factor AND (NOT two_factor_compliant(u.id)
 				OR NOT coalesce((SELECT s.second_factor FROM sessions s WHERE s.id = d.session_id), false))
 			FROM notifications n
-			JOIN organizations o ON o.id = n.org_id
-			JOIN issues i ON (i.org_id, i.id) = (n.org_id, n.issue_id)
+			JOIN workspaces o ON o.id = n.workspace_id
+			JOIN issues i ON (i.workspace_id, i.id) = (n.workspace_id, n.issue_id)
 			JOIN users u ON u.id = n.recipient_id
 			JOIN push_devices d ON d.id = $3 AND d.user_id = n.recipient_id
-			WHERE n.org_id = $1 AND n.id = $2`, a.Org, a.Notification, a.Device).
+			WHERE n.workspace_id = $1 AND n.id = $2`, a.Workspace, a.Notification, a.Device).
 			Scan(&recipient, &kind, &project, &trashed, &active, &target.Token, &target.Environment, &target.Topic, &live, &refused)
 		if errors.Is(err, pgx.ErrNoRows) {
 			skip = "device removed or moved to another user"
@@ -308,11 +308,11 @@ func (s *Service) deliverPush(ctx context.Context, log *slog.Logger, a pushArgs)
 			_, err := tx.Exec(ctx, `DELETE FROM push_devices WHERE id = $1`, a.Device)
 			return err
 		}
-		readable, err := issueMutation{q: q, org: a.Org, actor: recipient}.canRead(ctx, recipient, project)
+		readable, err := issueMutation{q: q, workspace: a.Workspace, actor: recipient}.canRead(ctx, recipient, project)
 		if err != nil {
 			return err
 		}
-		want, err := preference(ctx, q, a.Org, recipient, kind)
+		want, err := preference(ctx, q, a.Workspace, recipient, kind)
 		switch {
 		case err != nil:
 			return err
@@ -336,7 +336,7 @@ func (s *Service) deliverPush(ctx context.Context, log *slog.Logger, a pushArgs)
 		log.Debug("push skipped: "+skip, append(attrs, "token", push.Redact(target.Token))...)
 		return nil
 	}
-	unread, err := s.UnreadNotifications(ctx, recipient, a.Org)
+	unread, err := s.UnreadNotifications(ctx, recipient, a.Workspace)
 	if err != nil {
 		return err
 	}
@@ -346,7 +346,7 @@ func (s *Service) deliverPush(ctx context.Context, log *slog.Logger, a pushArgs)
 	}
 	err = s.push.Send(ctx, push.Request{Token: target.Token, Topic: target.Topic, PushType: "alert", Sandbox: target.Environment == "sandbox",
 		CollapseID: a.Notification.String(), Expiration: time.Now().Add(pushExpiry), Priority: 10,
-		Payload: push.AlertPayload(kind, unread, instance.String(), a.Org.String(), a.Notification.String())})
+		Payload: push.AlertPayload(kind, unread, instance.String(), a.Workspace.String(), a.Notification.String())})
 	return sendResult(ctx, log, err, target.Environment, func() error {
 		_, err := s.pool.Exec(ctx, `DELETE FROM push_devices WHERE id = $1 AND token = $2`, a.Device, target.Token)
 		return err
@@ -362,26 +362,26 @@ func (s *Service) deliverLiveActivity(ctx context.Context, log *slog.Logger, a l
 	var updated time.Time
 	var done, total int
 	var skip string
-	attrs := []any{"org", a.Org, "activity", a.Activity}
+	attrs := []any{"workspace", a.Workspace, "activity", a.Activity}
 	drop := func() error {
-		return db.InOrgTx(ctx, s.pool, a.Org, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `DELETE FROM agent_run_live_activities WHERE org_id = $1 AND id = $2`, a.Org, a.Activity)
+		return db.InWorkspaceTx(ctx, s.pool, a.Workspace, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `DELETE FROM agent_run_live_activities WHERE workspace_id = $1 AND id = $2`, a.Workspace, a.Activity)
 			return err
 		})
 	}
-	err := db.InOrgTx(ctx, s.pool, a.Org, func(tx pgx.Tx) error {
+	err := db.InWorkspaceTx(ctx, s.pool, a.Workspace, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
 		var holder, project uuid.UUID
 		var active, live, refused bool
 		err := tx.QueryRow(ctx, `SELECT l.user_id, u.status = 'active',
 			o.require_two_factor AND (NOT two_factor_compliant(u.id) OR NOT coalesce((SELECT s.second_factor FROM sessions s WHERE s.id = l.session_id), false)),
 			l.token, l.environment, l.topic, r.project_id, r.state, r.updated_at,
-			(SELECT count(*) FILTER (WHERE state = 'succeeded') FROM agent_run_stages WHERE org_id = r.org_id AND run_id = r.id),
-			(SELECT count(*) FROM agent_run_stages WHERE org_id = r.org_id AND run_id = r.id),
+			(SELECT count(*) FILTER (WHERE state = 'succeeded') FROM agent_run_stages WHERE workspace_id = r.workspace_id AND run_id = r.id),
+			(SELECT count(*) FROM agent_run_stages WHERE workspace_id = r.workspace_id AND run_id = r.id),
 			coalesce((SELECT `+liveSession+` FROM sessions s WHERE s.id = l.session_id AND s.user_id = l.user_id), false)
-			FROM agent_run_live_activities l JOIN agent_runs r ON (r.org_id, r.id) = (l.org_id, l.run_id) JOIN users u ON u.id = l.user_id
-			JOIN organizations o ON o.id = l.org_id
-			WHERE l.org_id = $1 AND l.id = $2`, a.Org, a.Activity).
+			FROM agent_run_live_activities l JOIN agent_runs r ON (r.workspace_id, r.id) = (l.workspace_id, l.run_id) JOIN users u ON u.id = l.user_id
+			JOIN workspaces o ON o.id = l.workspace_id
+			WHERE l.workspace_id = $1 AND l.id = $2`, a.Workspace, a.Activity).
 			Scan(&holder, &active, &refused, &target.Token, &target.Environment, &target.Topic, &project, &state, &updated, &done, &total, &live)
 		if errors.Is(err, pgx.ErrNoRows) {
 			skip = "token removed"
@@ -389,7 +389,7 @@ func (s *Service) deliverLiveActivity(ctx context.Context, log *slog.Logger, a l
 		} else if err != nil {
 			return err
 		}
-		readable, err := issueMutation{q: q, org: a.Org, actor: holder}.canRead(ctx, holder, project)
+		readable, err := issueMutation{q: q, workspace: a.Workspace, actor: holder}.canRead(ctx, holder, project)
 		switch {
 		case err != nil:
 			return err
@@ -405,7 +405,7 @@ func (s *Service) deliverLiveActivity(ctx context.Context, log *slog.Logger, a l
 		default:
 			return nil
 		}
-		_, err = tx.Exec(ctx, `DELETE FROM agent_run_live_activities WHERE org_id = $1 AND id = $2`, a.Org, a.Activity)
+		_, err = tx.Exec(ctx, `DELETE FROM agent_run_live_activities WHERE workspace_id = $1 AND id = $2`, a.Workspace, a.Activity)
 		return err
 	})
 	if err != nil {

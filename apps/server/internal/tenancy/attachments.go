@@ -19,14 +19,14 @@ import (
 
 var (
 	ErrStorageUnavailable = errors.New("attachment storage unavailable")
-	ErrAttachmentQuota    = errors.New("organization attachment quota exceeded")
+	ErrAttachmentQuota    = errors.New("workspace attachment quota exceeded")
 	ErrAttachmentPending  = errors.New("too many unfinished attachment uploads")
 	ErrAttachmentState    = errors.New("attachment state conflict")
 	attachmentHash        = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 // MaxPendingAttachments bounds one uploader's unfinished (pending or staged) reservations
-// in an organization; they count toward its quota until they expire (V9 FS-3).
+// in a workspace; they count toward its quota until they expire (V9 FS-3).
 const MaxPendingAttachments = 20
 
 func inlineMedia(media *string) bool {
@@ -46,7 +46,7 @@ func attachmentValue(row sqlcdb.IssueAttachment) api.IssueAttachment {
 }
 
 func (m issueMutation) issueAttachment(ctx context.Context, issue, id uuid.UUID) (sqlcdb.IssueAttachment, error) {
-	row, err := m.q.GetIssueAttachment(ctx, sqlcdb.GetIssueAttachmentParams{OrgID: m.org, ID: id})
+	row, err := m.q.GetIssueAttachment(ctx, sqlcdb.GetIssueAttachmentParams{WorkspaceID: m.workspace, ID: id})
 	if err != nil {
 		return row, missingIssue(err)
 	}
@@ -56,7 +56,7 @@ func (m issueMutation) issueAttachment(ctx context.Context, issue, id uuid.UUID)
 	return row, nil
 }
 
-func (s *Service) InitiateIssueAttachment(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.AttachmentInitiate) (api.IssueAttachment, error) {
+func (s *Service) InitiateIssueAttachment(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.AttachmentInitiate) (api.IssueAttachment, error) {
 	var value api.IssueAttachment
 	if s.attachments == nil {
 		return value, ErrStorageUnavailable
@@ -69,7 +69,7 @@ func (s *Service) InitiateIssueAttachment(ctx context.Context, actor, org, id uu
 	if err != nil {
 		return value, err
 	}
-	err = s.inCollaboration(ctx, actor, org, id, true, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
+	err = s.inCollaboration(ctx, actor, workspace, id, true, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
 		if !project.Policy.CanMutateIssues() {
 			return ErrForbidden
 		}
@@ -106,35 +106,35 @@ func (s *Service) InitiateIssueAttachment(ctx context.Context, actor, org, id uu
 		if !attachmentHash.MatchString(input.Sha256) {
 			return IssueFieldError{Field: "sha256", Code: "invalid_checksum"}
 		}
-		used, err := m.q.AttachmentQuotaBytes(ctx, org)
+		used, err := m.q.AttachmentQuotaBytes(ctx, workspace)
 		if err != nil {
 			return err
 		}
 		if input.ByteSize > s.attachments.QuotaBytes-used {
 			return ErrAttachmentQuota
 		}
-		// Like the quota above, the count is serialized by the organization lock every write
-		// takes (inOrganization), so concurrent reservations cannot pass the cap together.
+		// Like the quota above, the count is serialized by the workspace lock every write
+		// takes (inWorkspace), so concurrent reservations cannot pass the cap together.
 		var pending int
-		if err := m.q.tx.QueryRow(ctx, `SELECT count(*) FROM issue_attachments WHERE org_id = $1 AND uploader_id = $2 AND state IN ('pending', 'staged')`,
-			org, actor).Scan(&pending); err != nil {
+		if err := m.q.tx.QueryRow(ctx, `SELECT count(*) FROM issue_attachments WHERE workspace_id = $1 AND uploader_id = $2 AND state IN ('pending', 'staged')`,
+			workspace, actor).Scan(&pending); err != nil {
 			return err
 		}
 		if pending >= MaxPendingAttachments {
 			return ErrAttachmentPending
 		}
-		row, err := m.q.InitiateIssueAttachment(ctx, sqlcdb.InitiateIssueAttachmentParams{OrgID: org, IssueID: &id, UploaderID: actor,
+		row, err := m.q.InitiateIssueAttachment(ctx, sqlcdb.InitiateIssueAttachmentParams{WorkspaceID: workspace, IssueID: &id, UploaderID: actor,
 			Name: name, ByteSize: input.ByteSize, Sha256: input.Sha256})
 		if err != nil {
 			return err
 		}
-		if err := s.attachments.Schedule(ctx, m.q.tx, org, row.ID, *row.ExpiresAt); err != nil {
+		if err := s.attachments.Schedule(ctx, m.q.tx, workspace, row.ID, *row.ExpiresAt); err != nil {
 			return err
 		}
 		if err := m.saveCollaborationReceipt(ctx, id, row.ID, row.Version, operation, key, digest); err != nil {
 			return err
 		}
-		if err := record(ctx, m.q, actor, meta, org, operation, "attachment", row.ID, row.Version); err != nil {
+		if err := record(ctx, m.q, actor, meta, workspace, operation, "attachment", row.ID, row.Version); err != nil {
 			return err
 		}
 		value = attachmentValue(row)
@@ -143,9 +143,9 @@ func (s *Service) InitiateIssueAttachment(ctx context.Context, actor, org, id uu
 	return value, err
 }
 
-func (s *Service) GetIssueAttachment(ctx context.Context, actor, org, id, attachment uuid.UUID) (api.IssueAttachment, error) {
+func (s *Service) GetIssueAttachment(ctx context.Context, actor, workspace, id, attachment uuid.UUID) (api.IssueAttachment, error) {
 	var value api.IssueAttachment
-	err := s.inCollaboration(ctx, actor, org, id, false, func(m issueMutation, _ sqlcdb.Issue, p Project) error {
+	err := s.inCollaboration(ctx, actor, workspace, id, false, func(m issueMutation, _ sqlcdb.Issue, p Project) error {
 		row, err := m.issueAttachment(ctx, id, attachment)
 		if err != nil {
 			return err
@@ -159,14 +159,14 @@ func (s *Service) GetIssueAttachment(ctx context.Context, actor, org, id, attach
 	return value, err
 }
 
-func (s *Service) ListIssueAttachments(ctx context.Context, actor, org, id uuid.UUID, cursor *string, limit int32) (api.AttachmentPage, error) {
+func (s *Service) ListIssueAttachments(ctx context.Context, actor, workspace, id uuid.UUID, cursor *string, limit int32) (api.AttachmentPage, error) {
 	page := api.AttachmentPage{Items: []api.IssueAttachment{}}
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return page, err
 	}
-	err = s.inCollaboration(ctx, actor, org, id, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
-		rows, err := m.q.ListIssueAttachments(ctx, sqlcdb.ListIssueAttachmentsParams{OrgID: org, IssueID: &id, AfterID: after, PageSize: limit + 1})
+	err = s.inCollaboration(ctx, actor, workspace, id, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
+		rows, err := m.q.ListIssueAttachments(ctx, sqlcdb.ListIssueAttachmentsParams{WorkspaceID: workspace, IssueID: &id, AfterID: after, PageSize: limit + 1})
 		if err != nil {
 			return err
 		}
@@ -199,13 +199,13 @@ func (m issueMutation) attachmentWrite(ctx context.Context, issue sqlcdb.Issue, 
 	return row, m.validateStatus(ctx, issue, project.ID)
 }
 
-func (s *Service) UploadIssueAttachment(ctx context.Context, actor, org, id, attachment uuid.UUID, meta AuditMeta, tag *string, body io.Reader) (api.IssueAttachment, error) {
+func (s *Service) UploadIssueAttachment(ctx context.Context, actor, workspace, id, attachment uuid.UUID, meta AuditMeta, tag *string, body io.Reader) (api.IssueAttachment, error) {
 	var value api.IssueAttachment
 	if s.attachments == nil {
 		return value, ErrStorageUnavailable
 	}
 	var pending sqlcdb.IssueAttachment
-	err := s.inCollaboration(ctx, actor, org, id, false, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
+	err := s.inCollaboration(ctx, actor, workspace, id, false, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
 		var err error
 		pending, err = m.attachmentWrite(ctx, issue, project, attachment, tag, false)
 		if err == nil && pending.State != "pending" {
@@ -216,12 +216,12 @@ func (s *Service) UploadIssueAttachment(ctx context.Context, actor, org, id, att
 	if err != nil {
 		return value, err
 	}
-	staged, err := s.attachments.Stage(org, attachment, pending.ByteSize, pending.Sha256, body)
+	staged, err := s.attachments.Stage(workspace, attachment, pending.ByteSize, pending.Sha256, body)
 	if err != nil {
 		return value, err
 	}
 	defer staged.Abort()
-	err = s.inCollaboration(ctx, actor, org, id, true, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
+	err = s.inCollaboration(ctx, actor, workspace, id, true, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
 		row, err := m.attachmentWrite(ctx, issue, project, attachment, tag, false)
 		if err != nil {
 			return err
@@ -232,11 +232,11 @@ func (s *Service) UploadIssueAttachment(ctx context.Context, actor, org, id, att
 		if err := staged.Commit(); err != nil {
 			return err
 		}
-		row, err = m.q.StageIssueAttachment(ctx, sqlcdb.StageIssueAttachmentParams{OrgID: org, ID: attachment, MediaType: &staged.MediaType})
+		row, err = m.q.StageIssueAttachment(ctx, sqlcdb.StageIssueAttachmentParams{WorkspaceID: workspace, ID: attachment, MediaType: &staged.MediaType})
 		if err != nil {
 			return err
 		}
-		if err := record(ctx, m.q, actor, meta, org, "attachment.staged", "attachment", row.ID, row.Version); err != nil {
+		if err := record(ctx, m.q, actor, meta, workspace, "attachment.staged", "attachment", row.ID, row.Version); err != nil {
 			return err
 		}
 		value = attachmentValue(row)
@@ -245,7 +245,7 @@ func (s *Service) UploadIssueAttachment(ctx context.Context, actor, org, id, att
 	return value, err
 }
 
-func (s *Service) FinishIssueAttachment(ctx context.Context, actor, org, id, attachment uuid.UUID, meta AuditMeta, tag *string, key string, remove bool) (api.IssueAttachment, error) {
+func (s *Service) FinishIssueAttachment(ctx context.Context, actor, workspace, id, attachment uuid.UUID, meta AuditMeta, tag *string, key string, remove bool) (api.IssueAttachment, error) {
 	var value api.IssueAttachment
 	if s.attachments == nil {
 		return value, ErrStorageUnavailable
@@ -262,7 +262,7 @@ func (s *Service) FinishIssueAttachment(ctx context.Context, actor, org, id, att
 			return value, err
 		}
 	}
-	err := s.inCollaboration(ctx, actor, org, id, true, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
+	err := s.inCollaboration(ctx, actor, workspace, id, true, func(m issueMutation, issue sqlcdb.Issue, project Project) error {
 		if !remove {
 			if !project.Policy.CanMutateIssues() {
 				return ErrForbidden
@@ -295,7 +295,7 @@ func (s *Service) FinishIssueAttachment(ctx context.Context, actor, org, id, att
 			if row.State != "staged" {
 				return ErrAttachmentState
 			}
-			file, err := s.attachments.Read(org, attachment, row.ByteSize)
+			file, err := s.attachments.Read(workspace, attachment, row.ByteSize)
 			if err != nil {
 				return err
 			}
@@ -303,12 +303,12 @@ func (s *Service) FinishIssueAttachment(ctx context.Context, actor, org, id, att
 				return err
 			}
 		}
-		row, err = m.q.SetIssueAttachmentState(ctx, sqlcdb.SetIssueAttachmentStateParams{OrgID: org, ID: attachment, State: state})
+		row, err = m.q.SetIssueAttachmentState(ctx, sqlcdb.SetIssueAttachmentStateParams{WorkspaceID: workspace, ID: attachment, State: state})
 		if err != nil {
 			return err
 		}
 		if remove {
-			if err := s.attachments.Schedule(ctx, m.q.tx, org, attachment, time.Time{}); err != nil {
+			if err := s.attachments.Schedule(ctx, m.q.tx, workspace, attachment, time.Time{}); err != nil {
 				return err
 			}
 		}
@@ -319,7 +319,7 @@ func (s *Service) FinishIssueAttachment(ctx context.Context, actor, org, id, att
 		}
 		// Releasing an uncommitted upload is recorded in the private audit log only.
 		if remove && !wasReady {
-			if err := record(ctx, m.q, actor, meta, org, "attachment.canceled", "attachment", row.ID, row.Version); err != nil {
+			if err := record(ctx, m.q, actor, meta, workspace, "attachment.canceled", "attachment", row.ID, row.Version); err != nil {
 				return err
 			}
 		} else if err := m.recordCollaboration(ctx, meta, id, action, "attachment", row.ID, row.Version); err != nil {
@@ -331,13 +331,13 @@ func (s *Service) FinishIssueAttachment(ctx context.Context, actor, org, id, att
 	return value, err
 }
 
-func (s *Service) OpenIssueAttachment(ctx context.Context, actor, org, id, attachment uuid.UUID) (api.IssueAttachment, *os.File, error) {
+func (s *Service) OpenIssueAttachment(ctx context.Context, actor, workspace, id, attachment uuid.UUID) (api.IssueAttachment, *os.File, error) {
 	var value api.IssueAttachment
 	var file *os.File
 	if s.attachments == nil {
 		return value, nil, ErrStorageUnavailable
 	}
-	err := s.inCollaboration(ctx, actor, org, id, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
+	err := s.inCollaboration(ctx, actor, workspace, id, false, func(m issueMutation, _ sqlcdb.Issue, _ Project) error {
 		row, err := m.issueAttachment(ctx, id, attachment)
 		if err != nil {
 			return err
@@ -345,7 +345,7 @@ func (s *Service) OpenIssueAttachment(ctx context.Context, actor, org, id, attac
 		if row.State != "ready" {
 			return ErrNotFound
 		}
-		file, err = s.attachments.Read(org, attachment, row.ByteSize)
+		file, err = s.attachments.Read(workspace, attachment, row.ByteSize)
 		value = attachmentValue(row)
 		return err
 	})

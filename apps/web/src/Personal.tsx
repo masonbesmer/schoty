@@ -17,11 +17,11 @@ const verb: Record<Kind, string> = { assigned: "assigned you to", mentioned: "me
   agent: "reported on an agent run for", approval: "asked for an approval on", approved: "approved", created: "created" };
 
 export function useUnread() {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("notifications", "unread"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/notifications", { params: { path: { org }, query: { limit: 1, unread: true } }, signal })).unreadCount,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/notifications", { params: { path: { workspace }, query: { limit: 1, unread: true } }, signal })).unreadCount,
   });
 }
 
@@ -35,18 +35,18 @@ function Bucket({ title, issues, empty }: { title: string; issues: Issue[]; empt
 
 /** My work: open issues assigned to me by due date, and recent issues I created. */
 export function Home() {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const dashboard = useQuery({
     queryKey: key("home", zone),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/me/dashboard", { params: { path: { org }, query: { timeZone: zone } }, signal })),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/me/dashboard", { params: { path: { workspace }, query: { timeZone: zone } }, signal })),
   });
   if (dashboard.error) return <Alert>{message(dashboard.error)}</Alert>;
   const d = dashboard.data;
   if (!d) return <p role="status">Loading your work…</p>;
   return <>
     <p className="muted">Today is {new Date(`${d.today}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} ·{" "}
-      <a href="/?page=inbox" onClick={(event) => { event.preventDefault(); navigate({ org, page: "inbox" }); }}>{d.unreadNotifications} unread in your inbox</a></p>
+      <a href="/?page=inbox" onClick={(event) => { event.preventDefault(); navigate({ workspace, page: "inbox" }); }}>{d.unreadNotifications} unread in your inbox</a></p>
     <Bucket title="Overdue" issues={d.overdue} empty="Nothing overdue." />
     <Bucket title="Due today" issues={d.dueToday} empty="Nothing due today." />
     <Bucket title="Next 7 days" issues={d.upcoming} empty="Nothing due this week." />
@@ -57,13 +57,13 @@ export function Home() {
 
 /** Notification channels per kind. Push appears only when the server has APNs credentials. */
 export function Preferences({ open = false }: { open?: boolean }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
   const prefs = useQuery({
     queryKey: key("notifications", "preferences"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/notification-preferences", { params: { path: { org } }, signal })),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } }, signal })),
   });
   if (prefs.error) return <Alert>{`Notification settings could not be loaded: ${message(prefs.error)}`}</Alert>;
   if (!prefs.data) return <p role="status">Loading notification settings…</p>;
@@ -72,7 +72,7 @@ export function Preferences({ open = false }: { open?: boolean }) {
     const current = prefs.data.items.find((item) => item.kind === kind);
     if (!current) return;
     void action.run(async () => {
-      const next = data(await api.PUT("/orgs/{org}/notification-preferences", { params: { path: { org } }, body: { items: [{ ...current, ...change }] } }));
+      const next = data(await api.PUT("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } }, body: { items: [{ ...current, ...change }] } }));
       client.setQueryData(key("notifications", "preferences"), next);
     });
   };
@@ -96,18 +96,18 @@ const levelLabel: Record<Level, string> = { participating: "Participating", all:
 
 /** Per-project notification levels (ADR 0056). Participating is the default and stores nothing. */
 export function ProjectLevels() {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
   const rules = useQuery({
     queryKey: key("notifications", "rules"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/me/notification-rules", { params: { path: { org } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/me/notification-rules", { params: { path: { workspace } }, signal })).items,
   });
   const set = (project: string, level: Level) => void action.run(async () => {
-    const params = { params: { path: { org, project } } };
-    if (level === "participating") check(await api.DELETE("/orgs/{org}/me/notification-rules/projects/{project}", params));
-    else data(await api.PUT("/orgs/{org}/me/notification-rules/projects/{project}", { ...params, body: { level } }));
+    const params = { params: { path: { workspace, project } } };
+    if (level === "participating") check(await api.DELETE("/workspaces/{workspace}/me/notification-rules/projects/{project}", params));
+    else data(await api.PUT("/workspaces/{workspace}/me/notification-rules/projects/{project}", { ...params, body: { level } }));
     await client.invalidateQueries({ queryKey: key("notifications", "rules") });
   });
   return <section className="panel" aria-labelledby="levels-title">
@@ -132,7 +132,7 @@ export function ProjectLevels() {
 
 /** Inbox: notifications about issues the person can still read, newest first. */
 export function Inbox() {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
@@ -142,20 +142,20 @@ export function Inbox() {
     queryKey: key("notifications", "list", unreadOnly, kind),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: Page) => page.nextCursor,
-    queryFn: async ({ pageParam, signal }): Promise<Page> => data(await api.GET("/orgs/{org}/notifications", {
-      params: { path: { org }, query: { limit: 50, unread: unreadOnly, ...(kind && { kind }), ...(pageParam && { cursor: pageParam }) } }, signal,
+    queryFn: async ({ pageParam, signal }): Promise<Page> => data(await api.GET("/workspaces/{workspace}/notifications", {
+      params: { path: { workspace }, query: { limit: 50, unread: unreadOnly, ...(kind && { kind }), ...(pageParam && { cursor: pageParam }) } }, signal,
     })),
   });
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
   const refresh = () => client.invalidateQueries({ queryKey: key("notifications") });
   const mark = (n: Notification, read: boolean) => action.run(async () => {
-    data(await api.PUT("/orgs/{org}/notifications/{notification}", { params: { path: { org, notification: n.id } }, body: { read } }));
+    data(await api.PUT("/workspaces/{workspace}/notifications/{notification}", { params: { path: { workspace, notification: n.id } }, body: { read } }));
     await refresh();
   });
   const open = (n: Notification) => {
     if (!n.readAt) void mark(n, true);
     // Over the inbox itself, so closing the issue comes back here (V12-10).
-    navigate({ org, page: "inbox", issue: n.issueKey });
+    navigate({ workspace, page: "inbox", issue: n.issueKey });
   };
   return <>
     <div className="list-controls">
@@ -165,7 +165,7 @@ export function Inbox() {
       </select></label>
       <span className="muted">{list.data?.pages[0]?.unreadCount ?? 0} unread</span>
       <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-        data(await api.POST("/orgs/{org}/notifications/read-all", { params: { path: { org } } }));
+        data(await api.POST("/workspaces/{workspace}/notifications/read-all", { params: { path: { workspace } } }));
         await refresh();
       })}>Mark all read</button>
     </div>
@@ -174,7 +174,7 @@ export function Inbox() {
     {list.isPending && <p role="status">Loading notifications…</p>}
     {list.data && items.length === 0 && <p>{unreadOnly ? "You’re all caught up." : "No notifications yet."}</p>}
     <ul className="records inbox" aria-label="Notifications">{items.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>
-      <p><a href={`/?org=${org}&page=inbox&issue=${n.issueKey}`} onClick={(event) => { event.preventDefault(); open(n); }}>
+      <p><a href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`} onClick={(event) => { event.preventDefault(); open(n); }}>
         <strong>{n.actorName}</strong> {verb[n.kind]} <code>{n.issueKey}</code> {n.issueTitle}</a></p>
         {n.message && <p className="muted">{n.message}</p>}
       <p className="muted"><time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>{" · "}

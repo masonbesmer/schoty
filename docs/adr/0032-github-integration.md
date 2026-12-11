@@ -33,7 +33,7 @@ The credential is checked with GitHub before it is stored; a rejected credential
 
 ## Consequences
 
-- Real webhook delivery from github.com needs a publicly reachable URL and was not exercised. Signature verification and normalization are tested with fixtures. Polling, which LAN installations use, was tested against a real repository (`make test-github-live`).
-- GitHub App connections were first tested against a fake server (JWT signature, installation token, caching), then against a registered App installed on the fixture repository only (`make test-github-app-live`, 2026-12-02). GitHub answers 404 when minting a token for an installation the App does not have; that is reported as a rejected credential (422).
+- Real webhook delivery from github.com needs a publicly reachable URL and was not exercised. Signature verification and normalization are tested with fixtures. Polling, which LAN installations use, was tested against a real repository (`task test-github-live`).
+- GitHub App connections were first tested against a fake server (JWT signature, installation token, caching), then against a registered App installed on the fixture repository only (`task test-github-app-live`, 2026-12-02). GitHub answers 404 when minting a token for an installation the App does not have; that is reported as a rejected credential (422).
 - A key removed from a pull request does not remove the link it created; the link can be removed in Schoty.
 - Webhook requests are not rate limited yet. Each costs a database lookup and one HMAC; docs/09 still asks for a limit.

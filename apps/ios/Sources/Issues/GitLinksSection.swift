@@ -6,7 +6,7 @@ extension GitLink: @retroactive Identifiable {}
 
 extension IssueAPI {
     func gitLinks(_ issue: String) async throws -> [GitLink] {
-        switch try await session.run({ try await $0.listIssueGitLinks(path: .init(org: org, issue: issue)) }) {
+        switch try await session.run({ try await $0.listIssueGitLinks(path: .init(workspace: workspace, issue: issue)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -14,28 +14,28 @@ extension IssueAPI {
 
     /// Re-reads the links from the Git host now. Paused or rate-limited connections return cached values.
     func refreshGitLinks(_ issue: String) async throws -> [GitLink] {
-        switch try await session.run({ try await $0.refreshIssueGitLinks(path: .init(org: org, issue: issue)) }) {
+        switch try await session.run({ try await $0.refreshIssueGitLinks(path: .init(workspace: workspace, issue: issue)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
     }
 
     func projectRepositories(_ project: String) async throws -> [Components.Schemas.ProjectRepository] {
-        switch try await session.run({ try await $0.listProjectRepositories(path: .init(org: org, project: project)) }) {
+        switch try await session.run({ try await $0.listProjectRepositories(path: .init(workspace: workspace, project: project)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
     }
 
     func branchSuggestion(_ issue: String, repository: String) async throws -> Components.Schemas.GitBranchSuggestion {
-        switch try await session.run({ try await $0.suggestIssueGitBranch(path: .init(org: org, issue: issue), query: .init(repositoryId: repository)) }) {
+        switch try await session.run({ try await $0.suggestIssueGitBranch(path: .init(workspace: workspace, issue: issue), query: .init(repositoryId: repository)) }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
     }
 
     func createBranch(_ issue: String, repository: String, name: String?) async throws -> GitLink {
-        switch try await session.run({ try await $0.createIssueGitBranch(path: .init(org: org, issue: issue), body: .json(.init(repositoryId: repository, name: name))) }) {
+        switch try await session.run({ try await $0.createIssueGitBranch(path: .init(workspace: workspace, issue: issue), body: .json(.init(repositoryId: repository, name: name))) }) {
         case .created(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -45,7 +45,7 @@ extension IssueAPI {
 /// Pull requests and commits linked to the issue (read-only on iOS; linking and
 /// connection setup are in the web app).
 struct GitLinksSection: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let issue: Issue
     @State private var links: [GitLink] = []
     @State private var repositories: [Components.Schemas.ProjectRepository] = []
@@ -162,7 +162,7 @@ struct GitLinksSection: View {
 
 /// Creates a branch from the connection's template; the name can be edited first.
 private struct BranchSheet: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let issue: Issue
     let repository: Components.Schemas.ProjectRepository
     let created: (GitLink) -> Void

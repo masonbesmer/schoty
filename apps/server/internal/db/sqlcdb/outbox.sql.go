@@ -13,13 +13,13 @@ import (
 )
 
 const appendTenantEvent = `-- name: AppendTenantEvent :one
-INSERT INTO outbox_events (org_id, type, resource_type, resource_id, version)
+INSERT INTO outbox_events (workspace_id, type, resource_type, resource_id, version)
 VALUES ($1, $2, $3, $4, $5)
 RETURNING seq
 `
 
 type AppendTenantEventParams struct {
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	Type         string
 	ResourceType string
 	ResourceID   uuid.UUID
@@ -28,7 +28,7 @@ type AppendTenantEventParams struct {
 
 func (q *Queries) AppendTenantEvent(ctx context.Context, arg AppendTenantEventParams) (int64, error) {
 	row := q.db.QueryRow(ctx, appendTenantEvent,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.Type,
 		arg.ResourceType,
 		arg.ResourceID,
@@ -42,13 +42,13 @@ func (q *Queries) AppendTenantEvent(ctx context.Context, arg AppendTenantEventPa
 const listStagedOutboxEvents = `-- name: ListStagedOutboxEvents :many
 SELECT d.position, e.event_id, e.type, e.resource_type, e.resource_id, e.version, e.occurred_at, e.project_id
 FROM outbox_dispatches d
-JOIN outbox_events e ON e.org_id = d.org_id AND e.seq = d.event_seq
-WHERE d.org_id = $1 AND d.position > $2
+JOIN outbox_events e ON e.workspace_id = d.workspace_id AND e.seq = d.event_seq
+WHERE d.workspace_id = $1 AND d.position > $2
 ORDER BY d.position LIMIT $3
 `
 
 type ListStagedOutboxEventsParams struct {
-	OrgID         uuid.UUID
+	WorkspaceID   uuid.UUID
 	AfterPosition int64
 	PageSize      int32
 }
@@ -65,7 +65,7 @@ type ListStagedOutboxEventsRow struct {
 }
 
 func (q *Queries) ListStagedOutboxEvents(ctx context.Context, arg ListStagedOutboxEventsParams) ([]ListStagedOutboxEventsRow, error) {
-	rows, err := q.db.Query(ctx, listStagedOutboxEvents, arg.OrgID, arg.AfterPosition, arg.PageSize)
+	rows, err := q.db.Query(ctx, listStagedOutboxEvents, arg.WorkspaceID, arg.AfterPosition, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -116,28 +116,28 @@ func (q *Queries) LockOutboxRecipient(ctx context.Context, arg LockOutboxRecipie
 }
 
 const outboxHeadPosition = `-- name: OutboxHeadPosition :one
-SELECT COALESCE(max(position), 0)::bigint FROM outbox_dispatches WHERE org_id = $1
+SELECT COALESCE(max(position), 0)::bigint FROM outbox_dispatches WHERE workspace_id = $1
 `
 
-func (q *Queries) OutboxHeadPosition(ctx context.Context, orgID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, outboxHeadPosition, orgID)
+func (q *Queries) OutboxHeadPosition(ctx context.Context, workspaceID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, outboxHeadPosition, workspaceID)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
 }
 
 const stageOutboxDispatch = `-- name: StageOutboxDispatch :exec
-INSERT INTO outbox_dispatches (org_id, event_seq)
-SELECT e.org_id, e.seq FROM outbox_events e WHERE e.org_id = $1 AND e.seq = $2
+INSERT INTO outbox_dispatches (workspace_id, event_seq)
+SELECT e.workspace_id, e.seq FROM outbox_events e WHERE e.workspace_id = $1 AND e.seq = $2
 ON CONFLICT ON CONSTRAINT outbox_dispatches_pkey DO NOTHING
 `
 
 type StageOutboxDispatchParams struct {
-	OrgID uuid.UUID
-	Seq   int64
+	WorkspaceID uuid.UUID
+	Seq         int64
 }
 
 func (q *Queries) StageOutboxDispatch(ctx context.Context, arg StageOutboxDispatchParams) error {
-	_, err := q.db.Exec(ctx, stageOutboxDispatch, arg.OrgID, arg.Seq)
+	_, err := q.db.Exec(ctx, stageOutboxDispatch, arg.WorkspaceID, arg.Seq)
 	return err
 }

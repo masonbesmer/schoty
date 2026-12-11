@@ -18,9 +18,9 @@ function health(c: Connection) {
   return c.lastOkAt ? `OK, last checked ${when(c.lastOkAt)}` : "Not checked yet";
 }
 
-/** Organization GitHub and GitLab connections, repositories, and project mappings (ADRs 0032, 0039). */
+/** Workspace GitHub and GitLab connections, repositories, and project mappings (ADRs 0032, 0039). */
 export function GitHub() {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAdminAction();
@@ -30,17 +30,17 @@ export function GitHub() {
   const [created, setCreated] = useState<{ path: string; secret: string; gitlab: boolean }>();
   const connections = useQuery({
     queryKey: key("admin", "git", "connections"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/git/connections", { params: { path: { org } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/git/connections", { params: { path: { workspace } }, signal })).items,
   });
   const repos = useQuery({
     queryKey: key("admin", "git", "repositories"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/git/repositories", { params: { path: { org } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/git/repositories", { params: { path: { workspace } }, signal })).items,
   });
   const mappings = useQueries({
     queries: projects.map((p) => ({
       queryKey: key("project", p.id, "repositories"),
       queryFn: async ({ signal }: { signal: AbortSignal }) =>
-        data(await api.GET("/orgs/{org}/projects/{project}/repositories", { params: { path: { org, project: p.id } }, signal })).items.map((r) => r.id),
+        data(await api.GET("/workspaces/{workspace}/projects/{project}/repositories", { params: { path: { workspace, project: p.id } }, signal })).items.map((r) => r.id),
     })),
   });
   const refresh = () => client.invalidateQueries({ queryKey: key("admin", "git") });
@@ -70,7 +70,7 @@ export function GitHub() {
           <td>
             <button className="quiet" disabled={action.busy} onClick={() => {
               action.run(async () => {
-                data(await api.PATCH("/orgs/{org}/git/connections/{connection}", { params: { path: { org, connection: c.id } }, body: { paused: !c.paused } }));
+                data(await api.PATCH("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } }, body: { paused: !c.paused } }));
                 await refresh();
               });
             }}>{c.paused ? "Resume" : "Pause"}</button>
@@ -80,14 +80,14 @@ export function GitHub() {
               if (template === null) return;
               const body = template.trim() === "" ? { branchCreation: false } : { branchCreation: true, branchTemplate: template.trim() };
               action.run(async () => {
-                data(await api.PATCH("/orgs/{org}/git/connections/{connection}", { params: { path: { org, connection: c.id } }, body }));
+                data(await api.PATCH("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } }, body }));
                 await refresh();
               });
             }}>{c.branchCreation ? "Branches…" : "Allow branches…"}</button>
             <button className="quiet danger" disabled={action.busy} onClick={() => {
               ask({ title: `Delete ${c.name}?`, detail: "Its repositories and links are removed from Schoty. Nothing changes on the Git host.", action: "Delete" }, () => {
                 action.run(async () => {
-                  check(await api.DELETE("/orgs/{org}/git/connections/{connection}", { params: { path: { org, connection: c.id } } }));
+                  check(await api.DELETE("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } } }));
                   await refresh();
                   await client.invalidateQueries({ queryKey: key("project") });
                 });
@@ -105,7 +105,7 @@ export function GitHub() {
           ? { name: val(f, "name"), provider, kind: "pat" as const, token: val(f, "token"), ...(baseUrl && { baseUrl }) }
           : { name: val(f, "name"), provider, kind, appId: Number(val(f, "appId")), installationId: Number(val(f, "installationId")), privateKey: val(f, "privateKey"), ...(baseUrl && { baseUrl }) };
         action.run(async () => {
-          const res = data(await api.POST("/orgs/{org}/git/connections", { params: { path: { org } }, body }));
+          const res = data(await api.POST("/workspaces/{workspace}/git/connections", { params: { path: { workspace } }, body }));
           setCreated({ path: res.connection.webhookPath, secret: res.webhookSecret, gitlab });
           form.reset();
           await refresh();
@@ -150,9 +150,9 @@ export function GitHub() {
             return <td key={p.id}><input type="checkbox" aria-label={`Link ${r.fullName} to ${p.name}`} checked={mapped} disabled={action.busy || !mappings[i]?.data}
               onChange={() => {
                 action.run(async () => {
-                  const opts = { params: { path: { org, project: p.id, repository: r.id } } };
-                  check(mapped ? await api.DELETE("/orgs/{org}/projects/{project}/repositories/{repository}", opts)
-                    : await api.PUT("/orgs/{org}/projects/{project}/repositories/{repository}", opts));
+                  const opts = { params: { path: { workspace, project: p.id, repository: r.id } } };
+                  check(mapped ? await api.DELETE("/workspaces/{workspace}/projects/{project}/repositories/{repository}", opts)
+                    : await api.PUT("/workspaces/{workspace}/projects/{project}/repositories/{repository}", opts));
                   await client.invalidateQueries({ queryKey: key("project", p.id, "repositories") });
                 });
               }} /></td>;
@@ -160,7 +160,7 @@ export function GitHub() {
           <td><button className="quiet danger" disabled={action.busy} onClick={() => {
             ask({ title: `Remove ${r.fullName}?`, detail: "Its links are removed from Schoty.", action: "Remove" }, () => {
               action.run(async () => {
-                check(await api.DELETE("/orgs/{org}/git/repositories/{repository}", { params: { path: { org, repository: r.id } } }));
+                check(await api.DELETE("/workspaces/{workspace}/git/repositories/{repository}", { params: { path: { workspace, repository: r.id } } }));
                 await refresh();
                 await client.invalidateQueries({ queryKey: key("project") });
               });
@@ -173,7 +173,7 @@ export function GitHub() {
         const form = event.currentTarget;
         const f = new FormData(form);
         action.run(async () => {
-          data(await api.POST("/orgs/{org}/git/repositories", { params: { path: { org } }, body: { connectionId: val(f, "connection"), fullName: val(f, "fullName").trim() } }));
+          data(await api.POST("/workspaces/{workspace}/git/repositories", { params: { path: { workspace } }, body: { connectionId: val(f, "connection"), fullName: val(f, "fullName").trim() } }));
           form.reset();
           await refresh();
         });

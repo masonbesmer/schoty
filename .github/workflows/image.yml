@@ -22,7 +22,10 @@ jobs:
       # No QEMU: the Dockerfile compiles on the build platform and only copies files into
       # the target-platform stage.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - run: make image-oci
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: "1.27.5", cache: false }
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.55.0 # go-task, ADR 0076
+      - run: task image-oci
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: schoty-image-${{ github.sha }}

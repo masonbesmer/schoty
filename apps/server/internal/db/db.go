@@ -161,34 +161,63 @@ func ConnectApp(ctx context.Context, app, host, port, name, sslmode, user, passw
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
 
-// ErrNoOrg is returned when a tenant transaction is requested without an organization.
-var ErrNoOrg = errors.New("db: organization scope required")
+// ErrNoWorkspace is returned when a tenant transaction is requested without a workspace.
+var ErrNoWorkspace = errors.New("db: workspace scope required")
+
+// ErrNotFound is tenancy.ErrNotFound: a workspace that is missing or soft-deleted.
+var ErrNotFound = errors.New("tenancy: not found")
+
+// ErrWorkspaceDeleted is returned when scoping to a soft-deleted workspace; it is ErrNotFound,
+// so every caller answers 404 as for a workspace the caller cannot see.
+var ErrWorkspaceDeleted = fmt.Errorf("%w (workspace deleted)", ErrNotFound)
 
 // Beginner starts transactions: a pool, or one connection a caller holds.
 type Beginner interface {
 	Begin(context.Context) (pgx.Tx, error)
 }
 
-// InOrgTx runs fn in a transaction whose row-level-security scope is org. The scope
+// InWorkspaceTx runs fn in a transaction whose row-level-security scope is workspace. The scope
 // is transaction-local (set_config is_local=true), so it cannot leak to the next
 // user of a pooled connection.
-func InOrgTx(ctx context.Context, pool Beginner, org uuid.UUID, fn func(pgx.Tx) error) error {
-	if org == uuid.Nil {
-		return ErrNoOrg
+func InWorkspaceTx(ctx context.Context, pool Beginner, workspace uuid.UUID, fn func(pgx.Tx) error) error {
+	if workspace == uuid.Nil {
+		return ErrNoWorkspace
 	}
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if err := ScopeOrg(ctx, tx, org); err != nil {
+		if err := ScopeWorkspace(ctx, tx, workspace); err != nil {
 			return err
 		}
 		return fn(tx)
 	})
 }
 
-// ScopeOrg applies a tenant scope to an existing transaction, such as instance setup.
-func ScopeOrg(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
-	if org == uuid.Nil {
-		return ErrNoOrg
+// ScopeWorkspace applies a tenant scope to an existing transaction, such as instance setup.
+func ScopeWorkspace(ctx context.Context, tx pgx.Tx, workspace uuid.UUID) error {
+	if workspace == uuid.Nil {
+		return ErrNoWorkspace
 	}
-	_, err := tx.Exec(ctx, `SELECT set_config('schoty.org_id', $1, true)`, org.String())
+	// A soft-deleted workspace (ADR 0081) cannot be scoped, so none of its rows are visible.
+	if _, err := tx.Exec(ctx, `SELECT set_config('schoty.workspace_id', $1, true)`, workspace.String()); err != nil {
+		return err
+	}
+	var deleted bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM workspaces WHERE id = $1 AND deleted_at IS NOT NULL)`, workspace).Scan(&deleted); err != nil {
+		return err
+	}
+	if deleted {
+		if _, err := tx.Exec(ctx, `SELECT set_config('schoty.workspace_id', '', true)`); err != nil {
+			return err
+		}
+		return ErrWorkspaceDeleted
+	}
+	return nil
+}
+
+// ScopeAnyWorkspace scopes to a workspace even when it is soft-deleted: only for restoring it.
+func ScopeAnyWorkspace(ctx context.Context, tx pgx.Tx, workspace uuid.UUID) error {
+	if workspace == uuid.Nil {
+		return ErrNoWorkspace
+	}
+	_, err := tx.Exec(ctx, `SELECT set_config('schoty.workspace_id', $1, true)`, workspace.String())
 	return err
 }

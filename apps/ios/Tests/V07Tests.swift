@@ -20,12 +20,12 @@ import Testing
     #expect(problem.failedRules == ["approvals"])
     #expect(describe(problem) == blockedTransitionMessage(["approvals"]))
     #expect(describe(APIProblem(403, .init(_type: "about:blank", title: "", status: 403, code: "two_factor_required", requestId: "r2")))
-        == "This organization requires two-factor authentication.")
+        == "This workspace requires two-factor authentication.")
 }
 
 @Test func accountPageIsBesideTheAPI() {
-    #expect(TwoFactorNotice.accountPage(URL(string: "https://schoty.example.test/api/v1")!).absoluteString == "https://schoty.example.test/account")
-    #expect(TwoFactorNotice.accountPage(URL(string: "http://127.0.0.1:18181/sub/api/v1")!).absoluteString == "http://127.0.0.1:18181/sub/account")
+    #expect(TwoFactorNotice.accountPage(URL(string: "https://schoty.example.test/api/v2")!).absoluteString == "https://schoty.example.test/account")
+    #expect(TwoFactorNotice.accountPage(URL(string: "http://127.0.0.1:18181/sub/api/v2")!).absoluteString == "http://127.0.0.1:18181/sub/account")
 }
 
 @Test func choicesKeepSelectedIDsThatAreNoLongerOffered() {

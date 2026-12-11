@@ -10,16 +10,14 @@ import (
 
 func TestIssueTemplates(t *testing.T) {
 	_, owner, a, b, ownerID := bootMembershipServer(t)
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	guest, guestID := registerOrgMember(t, owner, a, "guest@example.test", "guest")
-	stranger, _ := registerOrgMember(t, owner, a, "stranger@example.test", "member")
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, a, "engineering", "Engineering")
-	other := createTeamFixture(t, owner, a, "product", "Product")
-	project := createProjectFixture(t, owner, a, team, "engineering", "ENG", "Engineering")
-	second := createProjectFixture(t, owner, a, other, "product", "PROD", "Product")
-	putTeamFixture(t, owner, a, team, memberID, "member")
-	grantFixture(t, owner, project, "userId", guestID, "viewer")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	guest, guestID := registerWorkspaceMember(t, owner, a, "guest@example.test", "guest")
+	stranger, _ := registerWorkspaceMember(t, owner, a, "stranger@example.test", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
+	project := createProjectFixture(t, owner, a, "engineering", "ENG", "Engineering")
+	second := createProjectFixture(t, owner, a, "product", "PROD", "Product")
+	memberGrant := grantFixture(t, owner, project, memberID, "contributor")
+	grantFixture(t, owner, project, guestID, "viewer")
 	label, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"projectId": leafID(project), "name": "Bug report"}, "", "")
 	foreignLabel, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"projectId": leafID(second), "name": "Other"}, "", "")
 
@@ -72,7 +70,7 @@ func TestIssueTemplates(t *testing.T) {
 	noTitle := map[string]any{"name": "Chore", "type": "task", "assigneeIds": []string{memberID}}
 	chore, _ := issueRequest(t, owner, 201, "POST", path, noTitle, "", "")
 	issueRequest(t, owner, 422, "POST", issues, map[string]any{"projectId": leafID(project), "templateId": chore["id"]}, "", "tpl-6")
-	orgRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+memberID, nil, orgPrecondition(orgVersion(t, owner, a+"/teams/"+team)))
+	revokeGrantFixture(t, owner, project, memberGrant)
 	issueRequest(t, owner, 422, "POST", issues, map[string]any{"projectId": leafID(project), "templateId": chore["id"], "title": "Weekly"}, "", "tpl-7")
 
 	// Versioned updates and deletes.

@@ -10,15 +10,14 @@ import (
 
 // Milestones and releases (V3-4, B04).
 func TestMilestones(t *testing.T) {
-	d, owner, org, orgB, _ := bootMembershipServer(t)
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	ops := createProjectFixture(t, owner, org, team, "ops", "OPS", "Operations")
-	hidden := createProjectFixture(t, owner, org, team, "sec", "SEC", "Security")
-	member, memberID := registerOrgMember(t, owner, org, "member@example.com", "member")
-	grantFixture(t, owner, eng, "userId", memberID, "contributor")
-	viewer, viewerID := registerOrgMember(t, owner, org, "viewer@example.com", "member")
-	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
+	d, owner, workspace, workspaceB, _ := bootMembershipServer(t)
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
+	hidden := createProjectFixture(t, owner, workspace, "sec", "SEC", "Security")
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.com", "member")
+	grantFixture(t, owner, eng, memberID, "contributor")
+	viewer, viewerID := registerWorkspaceMember(t, owner, workspace, "viewer@example.com", "member")
+	grantFixture(t, owner, eng, viewerID, "viewer")
 	_ = d
 
 	list := eng + "/milestones"
@@ -34,11 +33,11 @@ func TestMilestones(t *testing.T) {
 		t.Fatalf("viewer list: %v", read)
 	}
 	issueRequest(t, viewer, 404, "GET", hidden+"/milestones", nil, "", "")
-	issueRequest(t, owner, 404, "GET", strings.Replace(m1Path, org, orgB, 1), nil, "", "")
+	issueRequest(t, owner, 404, "GET", strings.Replace(m1Path, workspace, workspaceB, 1), nil, "", "")
 	issueRequest(t, owner, 404, "GET", ops+"/milestones/"+m1["id"].(string), nil, "", "")
 
 	// Issues: create with, update, filter, bulk.
-	issues := org + "/issues"
+	issues := workspace + "/issues"
 	a, _ := issueRequest(t, member, 201, "POST", issues, fieldObject{"projectId": leafID(eng), "title": "Ship <b>login</b> *fast*", "milestoneId": m1["id"]}, "", "a")
 	b, _ := issueRequest(t, member, 201, "POST", issues, fieldObject{"projectId": leafID(eng), "title": "Second"}, "", "b")
 	c, _ := issueRequest(t, member, 201, "POST", issues, fieldObject{"projectId": leafID(eng), "title": "Third"}, "", "c")
@@ -61,7 +60,7 @@ func TestMilestones(t *testing.T) {
 		t.Fatalf("filter: %v", query)
 	}
 	issueRequest(t, viewer, 422, "POST", issues+"/query", fieldObject{"filter": fieldObject{"kind": "milestone", "id": opsMilestone["id"]}}, "", "")
-	view, _ := issueRequest(t, member, 201, "POST", org+"/views", fieldObject{"name": "1.0 work", "scope": "personal", "query": fieldObject{"filter": fieldObject{"kind": "milestone", "id": m1["id"]}}}, "", "view-ms")
+	view, _ := issueRequest(t, member, 201, "POST", workspace+"/views", fieldObject{"name": "1.0 work", "scope": "personal", "query": fieldObject{"filter": fieldObject{"kind": "milestone", "id": m1["id"]}}}, "", "view-ms")
 	if view["id"] == nil {
 		t.Fatalf("saved view: %v", view)
 	}

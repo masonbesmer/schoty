@@ -82,7 +82,7 @@ func gitCall[T any](h *handlers, ctx context.Context, recent bool, fn func(ident
 
 func (h *handlers) ListGitConnections(ctx context.Context, req api.ListGitConnectionsRequestObject) (api.ListGitConnectionsResponseObject, error) {
 	return gitCall(h, ctx, false, func(p identity.Principal) (api.ListGitConnectionsResponseObject, error) {
-		items, err := h.tenancy.ListGitConnections(ctx, p.UserID, req.Org)
+		items, err := h.tenancy.ListGitConnections(ctx, p.UserID, req.Workspace)
 		return api.ListGitConnections200JSONResponse{Items: nonNil(items)}, err
 	}, func(c int, pb api.Problem) api.ListGitConnectionsResponseObject {
 		return api.ListGitConnectionsdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -91,7 +91,7 @@ func (h *handlers) ListGitConnections(ctx context.Context, req api.ListGitConnec
 
 func (h *handlers) CreateGitConnection(ctx context.Context, req api.CreateGitConnectionRequestObject) (api.CreateGitConnectionResponseObject, error) {
 	return gitCall(h, ctx, true, func(p identity.Principal) (api.CreateGitConnectionResponseObject, error) {
-		c, secret, err := h.tenancy.CreateGitConnection(ctx, p.UserID, req.Org, tenancyMeta(ctx), *req.Body)
+		c, secret, err := h.tenancy.CreateGitConnection(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), *req.Body)
 		return api.CreateGitConnection201JSONResponse{Connection: c, WebhookSecret: secret}, err
 	}, func(c int, pb api.Problem) api.CreateGitConnectionResponseObject {
 		return api.CreateGitConnectiondefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -102,7 +102,7 @@ func (h *handlers) UpdateGitConnection(ctx context.Context, req api.UpdateGitCon
 	// Credentials and turning on writes to the host need recent authentication.
 	recent := req.Body.Token != nil || req.Body.PrivateKey != nil || req.Body.BranchCreation != nil && *req.Body.BranchCreation
 	return gitCall(h, ctx, recent, func(p identity.Principal) (api.UpdateGitConnectionResponseObject, error) {
-		c, err := h.tenancy.UpdateGitConnection(ctx, p.UserID, req.Org, req.Connection, tenancyMeta(ctx), *req.Body)
+		c, err := h.tenancy.UpdateGitConnection(ctx, p.UserID, req.Workspace, req.Connection, tenancyMeta(ctx), *req.Body)
 		return api.UpdateGitConnection200JSONResponse(c), err
 	}, func(c int, pb api.Problem) api.UpdateGitConnectionResponseObject {
 		return api.UpdateGitConnectiondefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -111,7 +111,7 @@ func (h *handlers) UpdateGitConnection(ctx context.Context, req api.UpdateGitCon
 
 func (h *handlers) DeleteGitConnection(ctx context.Context, req api.DeleteGitConnectionRequestObject) (api.DeleteGitConnectionResponseObject, error) {
 	return gitCall(h, ctx, true, func(p identity.Principal) (api.DeleteGitConnectionResponseObject, error) {
-		return api.DeleteGitConnection204Response{}, h.tenancy.DeleteGitConnection(ctx, p.UserID, req.Org, req.Connection, tenancyMeta(ctx))
+		return api.DeleteGitConnection204Response{}, h.tenancy.DeleteGitConnection(ctx, p.UserID, req.Workspace, req.Connection, tenancyMeta(ctx))
 	}, func(c int, pb api.Problem) api.DeleteGitConnectionResponseObject {
 		return api.DeleteGitConnectiondefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -119,7 +119,7 @@ func (h *handlers) DeleteGitConnection(ctx context.Context, req api.DeleteGitCon
 
 func (h *handlers) ListGitRepositories(ctx context.Context, req api.ListGitRepositoriesRequestObject) (api.ListGitRepositoriesResponseObject, error) {
 	return gitCall(h, ctx, false, func(p identity.Principal) (api.ListGitRepositoriesResponseObject, error) {
-		items, err := h.tenancy.ListGitRepositories(ctx, p.UserID, req.Org)
+		items, err := h.tenancy.ListGitRepositories(ctx, p.UserID, req.Workspace)
 		return api.ListGitRepositories200JSONResponse{Items: nonNil(items)}, err
 	}, func(c int, pb api.Problem) api.ListGitRepositoriesResponseObject {
 		return api.ListGitRepositoriesdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -128,7 +128,7 @@ func (h *handlers) ListGitRepositories(ctx context.Context, req api.ListGitRepos
 
 func (h *handlers) AddGitRepository(ctx context.Context, req api.AddGitRepositoryRequestObject) (api.AddGitRepositoryResponseObject, error) {
 	return gitCall(h, ctx, false, func(p identity.Principal) (api.AddGitRepositoryResponseObject, error) {
-		r, err := h.tenancy.AddGitRepository(ctx, p.UserID, req.Org, tenancyMeta(ctx), *req.Body)
+		r, err := h.tenancy.AddGitRepository(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), *req.Body)
 		return api.AddGitRepository201JSONResponse(r), err
 	}, func(c int, pb api.Problem) api.AddGitRepositoryResponseObject {
 		return api.AddGitRepositorydefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -137,7 +137,7 @@ func (h *handlers) AddGitRepository(ctx context.Context, req api.AddGitRepositor
 
 func (h *handlers) RemoveGitRepository(ctx context.Context, req api.RemoveGitRepositoryRequestObject) (api.RemoveGitRepositoryResponseObject, error) {
 	return gitCall(h, ctx, false, func(p identity.Principal) (api.RemoveGitRepositoryResponseObject, error) {
-		return api.RemoveGitRepository204Response{}, h.tenancy.RemoveGitRepository(ctx, p.UserID, req.Org, req.Repository, tenancyMeta(ctx))
+		return api.RemoveGitRepository204Response{}, h.tenancy.RemoveGitRepository(ctx, p.UserID, req.Workspace, req.Repository, tenancyMeta(ctx))
 	}, func(c int, pb api.Problem) api.RemoveGitRepositoryResponseObject {
 		return api.RemoveGitRepositorydefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -145,7 +145,7 @@ func (h *handlers) RemoveGitRepository(ctx context.Context, req api.RemoveGitRep
 
 func (h *handlers) ListProjectRepositories(ctx context.Context, req api.ListProjectRepositoriesRequestObject) (api.ListProjectRepositoriesResponseObject, error) {
 	return gitCall(h, ctx, false, func(p identity.Principal) (api.ListProjectRepositoriesResponseObject, error) {
-		items, err := h.tenancy.ListProjectRepositories(ctx, p.UserID, req.Org, req.Project)
+		items, err := h.tenancy.ListProjectRepositories(ctx, p.UserID, req.Workspace, req.Project)
 		return api.ListProjectRepositories200JSONResponse{Items: nonNil(items)}, err
 	}, func(c int, pb api.Problem) api.ListProjectRepositoriesResponseObject {
 		return api.ListProjectRepositoriesdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -154,7 +154,7 @@ func (h *handlers) ListProjectRepositories(ctx context.Context, req api.ListProj
 
 func (h *handlers) MapProjectRepository(ctx context.Context, req api.MapProjectRepositoryRequestObject) (api.MapProjectRepositoryResponseObject, error) {
 	return gitCall(h, ctx, false, func(p identity.Principal) (api.MapProjectRepositoryResponseObject, error) {
-		return api.MapProjectRepository204Response{}, h.tenancy.SetProjectRepository(ctx, p.UserID, req.Org, req.Project, req.Repository, tenancyMeta(ctx), true)
+		return api.MapProjectRepository204Response{}, h.tenancy.SetProjectRepository(ctx, p.UserID, req.Workspace, req.Project, req.Repository, tenancyMeta(ctx), true)
 	}, func(c int, pb api.Problem) api.MapProjectRepositoryResponseObject {
 		return api.MapProjectRepositorydefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -162,7 +162,7 @@ func (h *handlers) MapProjectRepository(ctx context.Context, req api.MapProjectR
 
 func (h *handlers) UnmapProjectRepository(ctx context.Context, req api.UnmapProjectRepositoryRequestObject) (api.UnmapProjectRepositoryResponseObject, error) {
 	return gitCall(h, ctx, false, func(p identity.Principal) (api.UnmapProjectRepositoryResponseObject, error) {
-		return api.UnmapProjectRepository204Response{}, h.tenancy.SetProjectRepository(ctx, p.UserID, req.Org, req.Project, req.Repository, tenancyMeta(ctx), false)
+		return api.UnmapProjectRepository204Response{}, h.tenancy.SetProjectRepository(ctx, p.UserID, req.Workspace, req.Project, req.Repository, tenancyMeta(ctx), false)
 	}, func(c int, pb api.Problem) api.UnmapProjectRepositoryResponseObject {
 		return api.UnmapProjectRepositorydefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -170,7 +170,7 @@ func (h *handlers) UnmapProjectRepository(ctx context.Context, req api.UnmapProj
 
 func (h *handlers) ListIssueGitLinks(ctx context.Context, req api.ListIssueGitLinksRequestObject) (api.ListIssueGitLinksResponseObject, error) {
 	return gitCall(h, ctx, false, func(p identity.Principal) (api.ListIssueGitLinksResponseObject, error) {
-		items, err := h.tenancy.ListIssueGitLinks(ctx, p.UserID, req.Org, req.Issue)
+		items, err := h.tenancy.ListIssueGitLinks(ctx, p.UserID, req.Workspace, req.Issue)
 		return api.ListIssueGitLinks200JSONResponse{Items: nonNil(items)}, err
 	}, func(c int, pb api.Problem) api.ListIssueGitLinksResponseObject {
 		return api.ListIssueGitLinksdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -179,7 +179,7 @@ func (h *handlers) ListIssueGitLinks(ctx context.Context, req api.ListIssueGitLi
 
 func (h *handlers) CreateIssueGitLink(ctx context.Context, req api.CreateIssueGitLinkRequestObject) (api.CreateIssueGitLinkResponseObject, error) {
 	return gitCall(h, ctx, false, func(p identity.Principal) (api.CreateIssueGitLinkResponseObject, error) {
-		l, err := h.tenancy.CreateIssueGitLink(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), *req.Body)
+		l, err := h.tenancy.CreateIssueGitLink(ctx, p.UserID, req.Workspace, req.Issue, tenancyMeta(ctx), *req.Body)
 		return api.CreateIssueGitLink201JSONResponse(l), err
 	}, func(c int, pb api.Problem) api.CreateIssueGitLinkResponseObject {
 		return api.CreateIssueGitLinkdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -188,7 +188,7 @@ func (h *handlers) CreateIssueGitLink(ctx context.Context, req api.CreateIssueGi
 
 func (h *handlers) RefreshIssueGitLinks(ctx context.Context, req api.RefreshIssueGitLinksRequestObject) (api.RefreshIssueGitLinksResponseObject, error) {
 	return gitCall(h, ctx, false, func(p identity.Principal) (api.RefreshIssueGitLinksResponseObject, error) {
-		items, err := h.tenancy.RefreshIssueGitLinks(ctx, p.UserID, req.Org, req.Issue)
+		items, err := h.tenancy.RefreshIssueGitLinks(ctx, p.UserID, req.Workspace, req.Issue)
 		return api.RefreshIssueGitLinks200JSONResponse{Items: nonNil(items)}, err
 	}, func(c int, pb api.Problem) api.RefreshIssueGitLinksResponseObject {
 		return api.RefreshIssueGitLinksdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -197,7 +197,7 @@ func (h *handlers) RefreshIssueGitLinks(ctx context.Context, req api.RefreshIssu
 
 func (h *handlers) DeleteIssueGitLink(ctx context.Context, req api.DeleteIssueGitLinkRequestObject) (api.DeleteIssueGitLinkResponseObject, error) {
 	return gitCall(h, ctx, false, func(p identity.Principal) (api.DeleteIssueGitLinkResponseObject, error) {
-		return api.DeleteIssueGitLink204Response{}, h.tenancy.DeleteIssueGitLink(ctx, p.UserID, req.Org, req.Issue, req.Link, tenancyMeta(ctx))
+		return api.DeleteIssueGitLink204Response{}, h.tenancy.DeleteIssueGitLink(ctx, p.UserID, req.Workspace, req.Issue, req.Link, tenancyMeta(ctx))
 	}, func(c int, pb api.Problem) api.DeleteIssueGitLinkResponseObject {
 		return api.DeleteIssueGitLinkdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -205,7 +205,7 @@ func (h *handlers) DeleteIssueGitLink(ctx context.Context, req api.DeleteIssueGi
 
 func (h *handlers) SuggestIssueGitBranch(ctx context.Context, req api.SuggestIssueGitBranchRequestObject) (api.SuggestIssueGitBranchResponseObject, error) {
 	return gitCall(h, ctx, false, func(p identity.Principal) (api.SuggestIssueGitBranchResponseObject, error) {
-		out, err := h.tenancy.SuggestIssueGitBranch(ctx, p.UserID, req.Org, req.Issue, req.Params.RepositoryId)
+		out, err := h.tenancy.SuggestIssueGitBranch(ctx, p.UserID, req.Workspace, req.Issue, req.Params.RepositoryId)
 		return api.SuggestIssueGitBranch200JSONResponse(out), err
 	}, func(c int, pb api.Problem) api.SuggestIssueGitBranchResponseObject {
 		return api.SuggestIssueGitBranchdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -214,7 +214,7 @@ func (h *handlers) SuggestIssueGitBranch(ctx context.Context, req api.SuggestIss
 
 func (h *handlers) CreateIssueGitBranch(ctx context.Context, req api.CreateIssueGitBranchRequestObject) (api.CreateIssueGitBranchResponseObject, error) {
 	return gitCall(h, ctx, false, func(p identity.Principal) (api.CreateIssueGitBranchResponseObject, error) {
-		l, err := h.tenancy.CreateIssueGitBranch(ctx, p.UserID, req.Org, req.Issue, tenancyMeta(ctx), *req.Body)
+		l, err := h.tenancy.CreateIssueGitBranch(ctx, p.UserID, req.Workspace, req.Issue, tenancyMeta(ctx), *req.Body)
 		return api.CreateIssueGitBranch201JSONResponse(l), err
 	}, func(c int, pb api.Problem) api.CreateIssueGitBranchResponseObject {
 		return api.CreateIssueGitBranchdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -256,7 +256,7 @@ func gitWebhook(service *tenancy.Service, limits webhookLimits) http.HandlerFunc
 			problem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many failed deliveries. Try again in a minute.")
 			return
 		}
-		org, err1 := uuid.Parse(chi.URLParam(r, "org"))
+		workspace, err1 := uuid.Parse(chi.URLParam(r, "workspace"))
 		conn, err2 := uuid.Parse(chi.URLParam(r, "connection"))
 		if err1 != nil || err2 != nil {
 			limits.failures.Allow(ip)
@@ -276,7 +276,7 @@ func gitWebhook(service *tenancy.Service, limits webhookLimits) http.HandlerFunc
 			problem(w, r, http.StatusRequestEntityTooLarge, "body_too_large", "The request body is too large.")
 			return
 		}
-		switch err := service.HandleGitWebhook(r.Context(), org, conn, r.Header, body); {
+		switch err := service.HandleGitWebhook(r.Context(), workspace, conn, r.Header, body); {
 		case err == nil:
 			limits.accepted.Allow(conn.String())
 			w.WriteHeader(http.StatusAccepted)

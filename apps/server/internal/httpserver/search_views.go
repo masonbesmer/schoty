@@ -18,6 +18,8 @@ func (h *handlers) viewProblem(ctx context.Context, err error) (int, api.Problem
 		return 422, h.prob(ctx, 422, "invalid_issue_sort", "Choose a supported sort and direction.")
 	case errors.Is(err, tenancy.ErrInvalidView):
 		return 422, h.prob(ctx, 422, "invalid_saved_view", "Provide a name, a valid view scope and a supported display.")
+	case errors.Is(err, tenancy.ErrDefaultBoard):
+		return 409, h.prob(ctx, 409, "default_board", "A project's default board stays a board of the project, and cannot be deleted while it is the project's only board.")
 	default:
 		return h.issueProblem(ctx, err)
 	}
@@ -28,22 +30,22 @@ func queryIssuePage(value tenancy.QueryIssuePage) (api.IssueQueryPage, error) {
 	return api.IssueQueryPage{Items: page.Items, Total: value.Total, NextCursor: value.NextCursor}, err
 }
 
-func (h *handlers) SearchOrganization(ctx context.Context, req api.SearchOrganizationRequestObject) (api.SearchOrganizationResponseObject, error) {
+func (h *handlers) SearchWorkspace(ctx context.Context, req api.SearchWorkspaceRequestObject) (api.SearchWorkspaceResponseObject, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {
-		return api.SearchOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+		return api.SearchWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	kind := ""
 	if req.Params.Kind != nil {
 		kind = string(*req.Params.Kind)
 	}
-	row, err := h.tenancy.SearchOrganization(ctx, p.UserID, req.Org, req.Params.Q, kind, req.Params.Cursor, pageLimit(req.Params.Limit))
+	row, err := h.tenancy.SearchWorkspace(ctx, p.UserID, req.Workspace, req.Params.Q, kind, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.viewProblem(ctx, err); status != 0 {
-		return api.SearchOrganizationdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
+		return api.SearchWorkspacedefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
 		return nil, err
 	}
-	return api.SearchOrganization200JSONResponse(row), err
+	return api.SearchWorkspace200JSONResponse(row), err
 }
 
 func (h *handlers) QueryIssues(ctx context.Context, req api.QueryIssuesRequestObject) (api.QueryIssuesResponseObject, error) {
@@ -51,7 +53,8 @@ func (h *handlers) QueryIssues(ctx context.Context, req api.QueryIssuesRequestOb
 	if problem != nil {
 		return api.QueryIssuesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.QueryIssues(ctx, p.UserID, req.Org, *req.Body, req.Params.Cursor, pageLimit(req.Params.Limit))
+	row, err := h.tenancy.QueryIssues(ctx, p.UserID, req.Workspace, *req.Body, req.Params.Cursor, pageLimit(req.Params.Limit),
+		req.Params.ChildCounts != nil && *req.Params.ChildCounts)
 	if status, problem := h.viewProblem(ctx, err); status != 0 {
 		return api.QueryIssuesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -66,7 +69,7 @@ func (h *handlers) ListSavedViews(ctx context.Context, req api.ListSavedViewsReq
 	if problem != nil {
 		return api.ListSavedViewsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ListSavedViews(ctx, p.UserID, req.Org, req.Params.Cursor, pageLimit(req.Params.Limit))
+	row, err := h.tenancy.ListSavedViews(ctx, p.UserID, req.Workspace, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.viewProblem(ctx, err); status != 0 {
 		return api.ListSavedViewsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -80,7 +83,7 @@ func (h *handlers) CreateSavedView(ctx context.Context, req api.CreateSavedViewR
 	if problem != nil {
 		return api.CreateSavedViewdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.CreateSavedView(ctx, p.UserID, req.Org, tenancyMeta(ctx), req.Params.IdempotencyKey, *req.Body)
+	row, err := h.tenancy.CreateSavedView(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), req.Params.IdempotencyKey, *req.Body)
 	if status, problem := h.viewProblem(ctx, err); status != 0 {
 		return api.CreateSavedViewdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -94,7 +97,7 @@ func (h *handlers) GetSavedView(ctx context.Context, req api.GetSavedViewRequest
 	if problem != nil {
 		return api.GetSavedViewdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.GetSavedView(ctx, p.UserID, req.Org, req.View)
+	row, err := h.tenancy.GetSavedView(ctx, p.UserID, req.Workspace, req.View)
 	if status, problem := h.viewProblem(ctx, err); status != 0 {
 		return api.GetSavedViewdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -108,7 +111,7 @@ func (h *handlers) UpdateSavedView(ctx context.Context, req api.UpdateSavedViewR
 	if problem != nil {
 		return api.UpdateSavedViewdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ChangeSavedView(ctx, p.UserID, req.Org, req.View, tenancyMeta(ctx), req.Params.IfMatch, req.Body)
+	row, err := h.tenancy.ChangeSavedView(ctx, p.UserID, req.Workspace, req.View, tenancyMeta(ctx), req.Params.IfMatch, req.Body)
 	if status, problem := h.viewProblem(ctx, err); status != 0 {
 		return api.UpdateSavedViewdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -122,7 +125,7 @@ func (h *handlers) DeleteSavedView(ctx context.Context, req api.DeleteSavedViewR
 	if problem != nil {
 		return api.DeleteSavedViewdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ChangeSavedView(ctx, p.UserID, req.Org, req.View, tenancyMeta(ctx), req.Params.IfMatch, nil)
+	row, err := h.tenancy.ChangeSavedView(ctx, p.UserID, req.Workspace, req.View, tenancyMeta(ctx), req.Params.IfMatch, nil)
 	if status, problem := h.viewProblem(ctx, err); status != 0 {
 		return api.DeleteSavedViewdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -136,7 +139,7 @@ func (h *handlers) ListSavedViewResults(ctx context.Context, req api.ListSavedVi
 	if problem != nil {
 		return api.ListSavedViewResultsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ListSavedViewResults(ctx, p.UserID, req.Org, req.View, req.Params.Cursor, pageLimit(req.Params.Limit))
+	row, err := h.tenancy.ListSavedViewResults(ctx, p.UserID, req.Workspace, req.View, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.viewProblem(ctx, err); status != 0 {
 		return api.ListSavedViewResultsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {

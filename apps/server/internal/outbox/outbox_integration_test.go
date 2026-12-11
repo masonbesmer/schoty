@@ -79,13 +79,13 @@ func staged(t *testing.T, d *dbtest.DB, want int) {
 	})
 }
 
-type workspace struct {
-	owner   identity.Principal
-	org     uuid.UUID
-	project uuid.UUID
+type fixture struct {
+	owner     identity.Principal
+	workspace uuid.UUID
+	project   uuid.UUID
 }
 
-func bootstrap(t *testing.T, d *dbtest.DB, ids *identity.Service) workspace {
+func bootstrap(t *testing.T, d *dbtest.DB, ids *identity.Service) fixture {
 	t.Helper()
 	token, err := ids.CreateSetupToken(t.Context())
 	check(t, err)
@@ -93,9 +93,9 @@ func bootstrap(t *testing.T, d *dbtest.DB, ids *identity.Service) workspace {
 	check(t, err)
 	principal, err := ids.Authenticate(t.Context(), res.Secret)
 	check(t, err)
-	var org, project uuid.UUID
-	check(t, d.Owner.QueryRow(t.Context(), `SELECT p.org_id, p.id FROM projects p WHERE p.slug = 'starter'`).Scan(&org, &project))
-	return workspace{owner: principal, org: org, project: project}
+	var workspace, project uuid.UUID
+	check(t, d.Owner.QueryRow(t.Context(), `SELECT p.workspace_id, p.id FROM projects p WHERE p.slug = 'starter'`).Scan(&workspace, &project))
+	return fixture{owner: principal, workspace: workspace, project: project}
 }
 
 func recipient(p identity.Principal) outbox.Recipient {
@@ -113,24 +113,24 @@ func TestOutboxProductionWriteRollsBackWithRiverJob(t *testing.T) {
 	if err == nil {
 		t.Fatal("setup succeeded when its dispatch enqueue failed")
 	}
-	var users, orgs, scopedAudit, events, jobs, deliveries int
+	var users, workspaces, scopedAudit, events, jobs, deliveries int
 	check(t, d.Owner.QueryRow(ctx, `SELECT
-		(SELECT count(*) FROM users), (SELECT count(*) FROM organizations),
-		(SELECT count(*) FROM audit_events WHERE org_id IS NOT NULL),
+		(SELECT count(*) FROM users), (SELECT count(*) FROM workspaces),
+		(SELECT count(*) FROM audit_events WHERE workspace_id IS NOT NULL),
 		(SELECT count(*) FROM outbox_events), (SELECT count(*) FROM river_job),
-		(SELECT count(*) FROM outbox_dispatches)`).Scan(&users, &orgs, &scopedAudit, &events, &jobs, &deliveries))
-	if users+orgs+scopedAudit+events+jobs+deliveries != 0 {
-		t.Fatalf("partial commit: users=%d orgs=%d scoped audit=%d events=%d jobs=%d dispatches=%d", users, orgs, scopedAudit, events, jobs, deliveries)
+		(SELECT count(*) FROM outbox_dispatches)`).Scan(&users, &workspaces, &scopedAudit, &events, &jobs, &deliveries))
+	if users+workspaces+scopedAudit+events+jobs+deliveries != 0 {
+		t.Fatalf("partial commit: users=%d workspaces=%d scoped audit=%d events=%d jobs=%d dispatches=%d", users, workspaces, scopedAudit, events, jobs, deliveries)
 	}
 	check(t, exec(ctx, d, `ALTER TABLE river_job DROP CONSTRAINT reject_dispatch_test`))
 	_, err = ids.Setup(ctx, identity.Meta{}, token, "owner@example.test", "Owner", testPassword)
 	check(t, err)
 	check(t, d.Owner.QueryRow(ctx, "SELECT count(*) FROM river_job WHERE kind=$1", jobKind).Scan(&jobs))
-	if jobs != 3 {
-		t.Fatalf("guarded setup queued %d jobs, want three", jobs)
+	if jobs != 2 {
+		t.Fatalf("guarded setup queued %d jobs, want two", jobs)
 	}
 	runQueue(t, d)
-	staged(t, d, 3)
+	staged(t, d, 2)
 }
 
 func exec(ctx context.Context, d *dbtest.DB, sql string, args ...any) error {
@@ -139,24 +139,24 @@ func exec(ctx context.Context, d *dbtest.DB, sql string, args ...any) error {
 }
 
 type jobCoordinates struct {
-	OrgID uuid.UUID `json:"org_id"`
-	Seq   int64     `json:"seq"`
+	WorkspaceID uuid.UUID `json:"workspace_id"`
+	Seq         int64     `json:"seq"`
 }
 
 func (jobCoordinates) Kind() string { return jobKind }
 
-func appendProjectEvent(t *testing.T, d *dbtest.DB, org, project uuid.UUID, version int64) (int64, uuid.UUID) {
+func appendProjectEvent(t *testing.T, d *dbtest.DB, workspace, project uuid.UUID, version int64) (int64, uuid.UUID) {
 	t.Helper()
 	ctx := t.Context()
 	writer := outbox.NewWriter()
-	check(t, db.InOrgTx(ctx, d.App, org, func(tx pgx.Tx) error {
-		return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{OrgID: org, Type: "project.updated",
+	check(t, db.InWorkspaceTx(ctx, d.App, workspace, func(tx pgx.Tx) error {
+		return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{WorkspaceID: workspace, Type: "project.updated",
 			ResourceType: "project", ResourceID: project, Version: &version})
 	}))
 	var seq int64
 	var id uuid.UUID
-	check(t, d.Owner.QueryRow(ctx, `SELECT seq, event_id FROM outbox_events WHERE org_id=$1 AND resource_id=$2
-		AND type='project.updated' AND version=$3`, org, project, version).Scan(&seq, &id))
+	check(t, d.Owner.QueryRow(ctx, `SELECT seq, event_id FROM outbox_events WHERE workspace_id=$1 AND resource_id=$2
+		AND type='project.updated' AND version=$3`, workspace, project, version).Scan(&seq, &id))
 	return seq, id
 }
 
@@ -164,8 +164,8 @@ func TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent(t *testing.T) {
 	d := dbtest.New(t)
 	ctx := t.Context()
 	ws := bootstrap(t, d, identity.New(d.App))
-	earlySeq, earlyID := appendProjectEvent(t, d, ws.org, ws.project, 2)
-	_, laterID := appendProjectEvent(t, d, ws.org, ws.project, 3)
+	earlySeq, earlyID := appendProjectEvent(t, d, ws.workspace, ws.project, 2)
+	_, laterID := appendProjectEvent(t, d, ws.workspace, ws.project, 3)
 	// PostgreSQL fails just one dispatch. The River job must transition to retryable
 	// and recover automatically once the staging write can succeed.
 	check(t, exec(ctx, d, fmt.Sprintf("ALTER TABLE outbox_dispatches ADD CONSTRAINT block_early_test CHECK (event_seq <> %d)", earlySeq)))
@@ -177,9 +177,9 @@ func TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent(t *testing.T) {
 		check(t, d.Owner.QueryRow(ctx, `SELECT state::text, attempt,
 			(SELECT count(*) FROM outbox_dispatches)
 			FROM river_job WHERE kind=$1 AND (args->>'seq')::bigint=$2`, jobKind, earlySeq).Scan(&state, &attempt, &otherDispatches))
-		return attempt >= 1 && state == "retryable" && otherDispatches == 4
+		return attempt >= 1 && state == "retryable" && otherDispatches == 3
 	})
-	pos, events, err := collect(t, d, ws.org, recipient(ws.owner), 0)
+	pos, events, err := collect(t, d, ws.workspace, recipient(ws.owner), 0)
 	check(t, err)
 	if !containsID(events, laterID) || containsID(events, earlyID) {
 		t.Fatal("later job must be visible while earlier job awaits retry")
@@ -195,24 +195,24 @@ func TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent(t *testing.T) {
 	// Simulate a repeat queue delivery beyond the queue's insert-time uniqueness.
 	producer, err := river.NewClient(riverpgxv5.New(d.App), &river.Config{})
 	check(t, err)
-	repeat, err := producer.Insert(ctx, jobCoordinates{OrgID: ws.org, Seq: earlySeq}, &river.InsertOpts{Queue: "outbox"})
+	repeat, err := producer.Insert(ctx, jobCoordinates{WorkspaceID: ws.workspace, Seq: earlySeq}, &river.InsertOpts{Queue: "outbox"})
 	check(t, err)
 	var foreign uuid.UUID
-	check(t, d.Owner.QueryRow(ctx, "INSERT INTO organizations (slug,name) VALUES ('foreign-org','Foreign') RETURNING id").Scan(&foreign))
-	wrongOrg, err := producer.Insert(ctx, jobCoordinates{OrgID: foreign, Seq: earlySeq}, &river.InsertOpts{Queue: "outbox"})
+	check(t, d.Owner.QueryRow(ctx, "INSERT INTO workspaces (slug,name) VALUES ('foreign-workspace','Foreign') RETURNING id").Scan(&foreign))
+	wrongWorkspace, err := producer.Insert(ctx, jobCoordinates{WorkspaceID: foreign, Seq: earlySeq}, &river.InsertOpts{Queue: "outbox"})
 	check(t, err)
 	waitFor(t, "repeat and mismatched-tenant jobs to complete", func() bool {
 		var complete int
-		check(t, d.Owner.QueryRow(ctx, "SELECT count(*) FROM river_job WHERE id IN ($1,$2) AND state='completed'", repeat.Job.ID, wrongOrg.Job.ID).Scan(&complete))
+		check(t, d.Owner.QueryRow(ctx, "SELECT count(*) FROM river_job WHERE id IN ($1,$2) AND state='completed'", repeat.Job.ID, wrongWorkspace.Job.ID).Scan(&complete))
 		return complete == 2
 	})
-	_, late, err := collect(t, d, ws.org, recipient(ws.owner), pos)
+	_, late, err := collect(t, d, ws.workspace, recipient(ws.owner), pos)
 	check(t, err)
 	if len(late) != 1 || late[0].ID != earlyID {
 		t.Fatal("resuming after the later job must return the late retry exactly once")
 	}
 	var count, foreignCount, unscoped int
-	check(t, d.Owner.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE org_id=$2)
+	check(t, d.Owner.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE workspace_id=$2)
 		FROM outbox_dispatches WHERE event_seq=$1`, earlySeq, foreign).Scan(&count, &foreignCount))
 	check(t, d.App.QueryRow(ctx, "SELECT count(*) FROM outbox_dispatches").Scan(&unscoped))
 	if count != 1 || foreignCount != 0 || unscoped != 0 {
@@ -220,10 +220,10 @@ func TestOutboxRiverRetryDeduplicatesAndDoesNotSkipLateEvent(t *testing.T) {
 	}
 }
 
-func collect(t *testing.T, d *dbtest.DB, org uuid.UUID, target outbox.Recipient, after int64) (int64, []outbox.Event, error) {
+func collect(t *testing.T, d *dbtest.DB, workspace uuid.UUID, target outbox.Recipient, after int64) (int64, []outbox.Event, error) {
 	t.Helper()
 	var events []outbox.Event
-	position, err := outbox.NewDelivery(d.App).Deliver(t.Context(), org, target, after, func(_ context.Context, event outbox.Event) error {
+	position, err := outbox.NewDelivery(d.App).Deliver(t.Context(), workspace, target, after, func(_ context.Context, event outbox.Event) error {
 		events = append(events, event)
 		return nil
 	})
@@ -241,10 +241,10 @@ func TestOutboxDeliveryRechecksGrantMembershipAndSession(t *testing.T) {
 	ws := bootstrap(t, d, ids)
 	service := tenancy.New(d.App)
 	meta := tenancy.AuditMeta{}
-	_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, ws.org, "viewer@example.test", "member")
+	_, token, err := ids.CreateWorkspaceInvite(ctx, identity.Meta{}, ws.owner, ws.workspace, "viewer@example.test", "member")
 	check(t, err)
 	name, pw := "Viewer", testPassword
-	session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, ws.org, token, &name, &pw)
+	session, _, err := ids.RedeemWorkspaceInvite(ctx, identity.Meta{}, nil, ws.workspace, token, &name, &pw)
 	check(t, err)
 	viewer, err := ids.Authenticate(ctx, session.Secret)
 	check(t, err)
@@ -252,31 +252,31 @@ func TestOutboxDeliveryRechecksGrantMembershipAndSession(t *testing.T) {
 
 	tag := `"1"`
 	grant, version, err := service.CreateProjectGrant(ctx, ws.owner.UserID, sqlcdb.InsertProjectGrantParams{
-		OrgID: ws.org, ProjectID: ws.project, UserID: &viewer.UserID, Role: "viewer",
+		WorkspaceID: ws.workspace, ProjectID: ws.project, UserID: viewer.UserID, Role: "viewer",
 	}, meta, &tag)
 	check(t, err)
-	_, update := appendProjectEvent(t, d, ws.org, ws.project, version+1)
-	// A valid organization member cannot use a session borrowed from a different user.
-	_, events, err := collect(t, d, ws.org, outbox.Recipient{UserID: viewer.UserID, SessionID: ws.owner.SessionID}, 0)
+	_, update := appendProjectEvent(t, d, ws.workspace, ws.project, version+1)
+	// A valid workspace member cannot use a session borrowed from a different user.
+	_, events, err := collect(t, d, ws.workspace, outbox.Recipient{UserID: viewer.UserID, SessionID: ws.owner.SessionID}, 0)
 	if !errors.Is(err, outbox.ErrDeliveryDenied) || len(events) != 0 {
 		t.Fatalf("mismatched session delivery: %v", err)
 	}
 	runQueue(t, d)
-	staged(t, d, 8) // setup (3), invite/create + redeem and membership (3), grant and update (2)
+	staged(t, d, 7) // setup (2), invite/create + redeem and membership (3), grant and update (2)
 
-	_, events, err = collect(t, d, ws.org, subscription, 0)
+	_, events, err = collect(t, d, ws.workspace, subscription, 0)
 	check(t, err)
 	if !containsID(events, update) {
 		t.Fatal("authorized viewer did not receive project update")
 	}
 	for _, event := range events {
-		if event.Type == "project.grant_created" || strings.HasPrefix(event.Type, "organization.invite_") || strings.HasPrefix(event.Type, "organization.member_") {
+		if event.Type == "project.grant_created" || strings.HasPrefix(event.Type, "workspace.invite_") || strings.HasPrefix(event.Type, "workspace.member_") {
 			t.Fatalf("viewer received restricted metadata: %s", event.Type)
 		}
 	}
 
 	failure := errors.New("test transport refused handoff")
-	position, err := outbox.NewDelivery(d.App).Deliver(ctx, ws.org, subscription, 0, func(_ context.Context, event outbox.Event) error {
+	position, err := outbox.NewDelivery(d.App).Deliver(ctx, ws.workspace, subscription, 0, func(_ context.Context, event outbox.Event) error {
 		if event.ID == update {
 			return failure
 		}
@@ -285,35 +285,35 @@ func TestOutboxDeliveryRechecksGrantMembershipAndSession(t *testing.T) {
 	if !errors.Is(err, failure) {
 		t.Fatalf("expected transport failure, got %v", err)
 	}
-	_, events, err = collect(t, d, ws.org, subscription, position)
+	_, events, err = collect(t, d, ws.workspace, subscription, position)
 	check(t, err)
 	if !containsID(events, update) {
 		t.Fatal("failed handoff advanced beyond the undelivered event")
 	}
 
 	tag = fmt.Sprintf("%q", fmt.Sprint(version))
-	_, err = service.RevokeProjectGrant(ctx, ws.owner.UserID, ws.org, ws.project, grant.ID, meta, &tag)
+	_, err = service.RevokeProjectGrant(ctx, ws.owner.UserID, ws.workspace, ws.project, grant.ID, meta, &tag)
 	check(t, err)
 	// The project update was staged while permission existed. Replaying it on
 	// the original session must still consult the current project policy.
-	_, events, err = collect(t, d, ws.org, subscription, 0)
+	_, events, err = collect(t, d, ws.workspace, subscription, 0)
 	check(t, err)
 	for _, event := range events {
 		if event.ResourceType == "project" {
 			t.Fatal("revoked viewer received project metadata")
 		}
 	}
-	org, err := service.GetOrganization(ctx, ws.owner.UserID, ws.org)
+	workspace, err := service.GetWorkspace(ctx, ws.owner.UserID, ws.workspace)
 	check(t, err)
-	tag = fmt.Sprintf("%q", fmt.Sprint(org.Version))
-	_, err = service.RemoveOrganizationMember(ctx, ws.owner.UserID, ws.org, viewer.UserID, meta, &tag)
+	tag = fmt.Sprintf("%q", fmt.Sprint(workspace.Version))
+	_, err = service.RemoveWorkspaceMember(ctx, ws.owner.UserID, ws.workspace, viewer.UserID, meta, &tag)
 	check(t, err)
-	_, events, err = collect(t, d, ws.org, subscription, 0)
+	_, events, err = collect(t, d, ws.workspace, subscription, 0)
 	if !errors.Is(err, outbox.ErrDeliveryDenied) || len(events) != 0 {
 		t.Fatalf("revoked membership delivery: %v", err)
 	}
 	check(t, ids.Logout(ctx, identity.Meta{}, ws.owner))
-	_, events, err = collect(t, d, ws.org, recipient(ws.owner), 0)
+	_, events, err = collect(t, d, ws.workspace, recipient(ws.owner), 0)
 	if !errors.Is(err, outbox.ErrDeliveryDenied) || len(events) != 0 {
 		t.Fatalf("revoked session delivery: %v", err)
 	}
@@ -325,7 +325,7 @@ func TestOutboxDeliveryChecksNativeCredentialDeadline(t *testing.T) {
 	ids := identity.New(d.App)
 	ws := bootstrap(t, d, ids)
 	runQueue(t, d)
-	staged(t, d, 3)
+	staged(t, d, 2)
 
 	const clientID, redirect = "schoty-ios", "schoty://auth/callback"
 	verifier, _ := identity.NewSecret()
@@ -340,19 +340,19 @@ func TestOutboxDeliveryChecksNativeCredentialDeadline(t *testing.T) {
 	if target.AccessExpiresAt == nil {
 		t.Fatal("native principal lacks a verified access token deadline")
 	}
-	_, events, err := collect(t, d, ws.org, target, 0)
+	_, events, err := collect(t, d, ws.workspace, target, 0)
 	check(t, err)
-	if len(events) != 3 {
+	if len(events) != 2 {
 		t.Fatalf("authenticated native delivery returned %d events", len(events))
 	}
 	target.AccessExpiresAt = nil
-	_, events, err = collect(t, d, ws.org, target, 0)
+	_, events, err = collect(t, d, ws.workspace, target, 0)
 	if !errors.Is(err, outbox.ErrDeliveryDenied) || len(events) != 0 {
 		t.Fatalf("native delivery without a credential deadline: %v", err)
 	}
 	elapsed := time.Now().Add(-time.Minute)
 	target.AccessExpiresAt = &elapsed
-	_, events, err = collect(t, d, ws.org, target, 0)
+	_, events, err = collect(t, d, ws.workspace, target, 0)
 	if !errors.Is(err, outbox.ErrDeliveryDenied) || len(events) != 0 {
 		t.Fatalf("delivery after native credential expiry: %v", err)
 	}
@@ -364,14 +364,14 @@ func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
 	ids := identity.New(d.App)
 	ws := bootstrap(t, d, ids)
 	service := tenancy.New(d.App)
-	owner, org := ws.owner.UserID, ws.org
+	owner, workspace := ws.owner.UserID, ws.workspace
 	meta := tenancy.AuditMeta{}
 	createViewer := func(email string) identity.Principal {
 		t.Helper()
-		_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, org, email, "member")
+		_, token, err := ids.CreateWorkspaceInvite(ctx, identity.Meta{}, ws.owner, workspace, email, "member")
 		check(t, err)
 		name, pw := "Viewer", testPassword
-		session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, org, token, &name, &pw)
+		session, _, err := ids.RedeemWorkspaceInvite(ctx, identity.Meta{}, nil, workspace, token, &name, &pw)
 		check(t, err)
 		principal, err := ids.Authenticate(ctx, session.Secret)
 		check(t, err)
@@ -379,18 +379,16 @@ func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
 	}
 	originViewer := createViewer("source@example.test")
 	targetViewer := createViewer("target@example.test")
-	team, err := service.CreateTeam(ctx, owner, org, meta, "product", "Product")
-	check(t, err)
-	target, err := service.CreateProject(ctx, owner, org, meta, tenancy.ProjectCreate{OwningTeamID: team.ID, Name: "Destination", Slug: "destination", Key: "DEST"})
+	target, err := service.CreateProject(ctx, owner, workspace, meta, tenancy.ProjectCreate{Name: "Destination", Slug: "destination", Key: "DEST"})
 	check(t, err)
 	first := `"1"`
-	_, _, err = service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{OrgID: org, ProjectID: ws.project, UserID: &originViewer.UserID, Role: "viewer"}, meta, &first)
+	_, _, err = service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{WorkspaceID: workspace, ProjectID: ws.project, UserID: originViewer.UserID, Role: "viewer"}, meta, &first)
 	check(t, err)
-	grant, _, err := service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{OrgID: org, ProjectID: target.ID, UserID: &targetViewer.UserID, Role: "viewer"}, meta, &first)
+	grant, _, err := service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{WorkspaceID: workspace, ProjectID: target.ID, UserID: targetViewer.UserID, Role: "viewer"}, meta, &first)
 	check(t, err)
 
 	title := "Issue with live delivery"
-	row, err := service.CreateIssue(ctx, owner, org, meta, "create", tenancy.IssueCreate{
+	row, err := service.CreateIssue(ctx, owner, workspace, meta, "create", tenancy.IssueCreate{
 		ProjectID: ws.project, Changes: tenancy.IssueChanges{Title: &title},
 	})
 	check(t, err)
@@ -398,7 +396,7 @@ func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
 
 	assertIssueEvents := func(principal identity.Principal, want ...string) {
 		t.Helper()
-		_, events, err := collect(t, d, org, recipient(principal), 0)
+		_, events, err := collect(t, d, workspace, recipient(principal), 0)
 		check(t, err)
 		var actual []string
 		for _, event := range events {
@@ -420,7 +418,7 @@ func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
 		waitFor(t, "committed issue events to stage", func() bool {
 			var count int
 			check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e
-				ON (e.org_id,e.seq) = (d.org_id,d.event_seq) WHERE e.resource_id = $1`, row.ID).Scan(&count))
+				ON (e.workspace_id,e.seq) = (d.workspace_id,d.event_seq) WHERE e.resource_id = $1`, row.ID).Scan(&count))
 			return count == want
 		})
 	}
@@ -428,7 +426,7 @@ func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
 	waitForIssueEvents(1)
 	assertIssueEvents(originViewer, "issue.created")
 	assertIssueEvents(targetViewer)
-	_, err = service.MoveIssue(ctx, owner, org, row.ID, meta, &first, "move", tenancy.IssueMove{ProjectID: target.ID})
+	_, err = service.MoveIssue(ctx, owner, workspace, row.ID, meta, &first, "move", tenancy.IssueMove{ProjectID: target.ID})
 	check(t, err)
 	waitForIssueEvents(2)
 	assertIssueEvents(originViewer)
@@ -436,18 +434,18 @@ func TestIssueOutboxDeliveryRechecksMoveTrashAndGrant(t *testing.T) {
 	assertIssueEvents(targetViewer, "issue.moved")
 
 	second := `"2"`
-	_, err = service.SetIssueTrashed(ctx, owner, org, row.ID, meta, &second, "trash", true, false)
+	_, err = service.SetIssueTrashed(ctx, owner, workspace, row.ID, meta, &second, "trash", true, false)
 	check(t, err)
 	waitForIssueEvents(3)
 	assertIssueEvents(targetViewer)
 	assertIssueEvents(ws.owner, "issue.created", "issue.moved", "issue.trashed")
 
 	third := `"3"`
-	_, err = service.SetIssueTrashed(ctx, owner, org, row.ID, meta, &third, "restore", false, false)
+	_, err = service.SetIssueTrashed(ctx, owner, workspace, row.ID, meta, &third, "restore", false, false)
 	check(t, err)
 	waitForIssueEvents(4)
 	assertIssueEvents(targetViewer, "issue.moved", "issue.restored")
-	_, err = service.RevokeProjectGrant(ctx, owner, org, target.ID, grant.ID, meta, &second)
+	_, err = service.RevokeProjectGrant(ctx, owner, workspace, target.ID, grant.ID, meta, &second)
 	check(t, err)
 	assertIssueEvents(targetViewer)
 }
@@ -457,37 +455,35 @@ func TestRelationOutboxRedactsBothEndpointsAfterMoveAndRevocation(t *testing.T) 
 	ctx := t.Context()
 	ids := identity.New(d.App)
 	ws := bootstrap(t, d, ids)
-	owner, org := ws.owner.UserID, ws.org
+	owner, workspace := ws.owner.UserID, ws.workspace
 	service := tenancy.New(d.App)
 	meta := tenancy.AuditMeta{}
-	_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, org, "viewer@example.test", "member")
+	_, token, err := ids.CreateWorkspaceInvite(ctx, identity.Meta{}, ws.owner, workspace, "viewer@example.test", "member")
 	check(t, err)
 	name, password := "Viewer", testPassword
-	session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, org, token, &name, &password)
+	session, _, err := ids.RedeemWorkspaceInvite(ctx, identity.Meta{}, nil, workspace, token, &name, &password)
 	check(t, err)
 	viewer, err := ids.Authenticate(ctx, session.Secret)
 	check(t, err)
-	team, err := service.CreateTeam(ctx, owner, org, meta, "private", "Private")
-	check(t, err)
-	destination, err := service.CreateProject(ctx, owner, org, meta, tenancy.ProjectCreate{
-		OwningTeamID: team.ID, Slug: "destination", Key: "DEST", Name: "Destination",
+	destination, err := service.CreateProject(ctx, owner, workspace, meta, tenancy.ProjectCreate{
+		Slug: "destination", Key: "DEST", Name: "Destination",
 	})
 	check(t, err)
 	first, second := `"1"`, `"2"`
 	_, _, err = service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{
-		OrgID: org, ProjectID: ws.project, UserID: &viewer.UserID, Role: "viewer",
+		WorkspaceID: workspace, ProjectID: ws.project, UserID: viewer.UserID, Role: "viewer",
 	}, meta, &first)
 	check(t, err)
 	create := func(title string) tenancy.Issue {
 		t.Helper()
-		issue, err := service.CreateIssue(ctx, owner, org, meta, title, tenancy.IssueCreate{
+		issue, err := service.CreateIssue(ctx, owner, workspace, meta, title, tenancy.IssueCreate{
 			ProjectID: ws.project, Changes: tenancy.IssueChanges{Title: &title},
 		})
 		check(t, err)
 		return issue
 	}
 	from, to := create("From"), create("To")
-	relation, _, err := service.CreateIssueRelation(ctx, owner, org, from.ID, meta, &first, "link",
+	relation, _, err := service.CreateIssueRelation(ctx, owner, workspace, from.ID, meta, &first, "link",
 		api.IssueRelationCreate{Kind: "blocks", IssueId: to.ID})
 	check(t, err)
 	runQueue(t, d)
@@ -496,13 +492,13 @@ func TestRelationOutboxRedactsBothEndpointsAfterMoveAndRevocation(t *testing.T) 
 		waitFor(t, "relation events to stage", func() bool {
 			var count int
 			check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e
-				ON (e.org_id,e.seq) = (d.org_id,d.event_seq) WHERE e.resource_id=$1`, relation.Id).Scan(&count))
+				ON (e.workspace_id,e.seq) = (d.workspace_id,d.event_seq) WHERE e.resource_id=$1`, relation.Id).Scan(&count))
 			return count == want
 		})
 	}
 	assertRelationEvents := func(principal identity.Principal, want ...string) {
 		t.Helper()
-		_, events, err := collect(t, d, org, recipient(principal), 0)
+		_, events, err := collect(t, d, workspace, recipient(principal), 0)
 		check(t, err)
 		var types []string
 		for _, event := range events {
@@ -519,25 +515,25 @@ func TestRelationOutboxRedactsBothEndpointsAfterMoveAndRevocation(t *testing.T) 
 	}
 	waitForRelationEvents(1)
 	assertRelationEvents(viewer, "issue_relation.created")
-	_, err = service.MoveIssue(ctx, owner, org, to.ID, meta, &first, "move", tenancy.IssueMove{ProjectID: destination.ID})
+	_, err = service.MoveIssue(ctx, owner, workspace, to.ID, meta, &first, "move", tenancy.IssueMove{ProjectID: destination.ID})
 	check(t, err)
 	assertRelationEvents(viewer)
 	assertRelationEvents(ws.owner, "issue_relation.created")
 	grant, _, err := service.CreateProjectGrant(ctx, owner, sqlcdb.InsertProjectGrantParams{
-		OrgID: org, ProjectID: destination.ID, UserID: &viewer.UserID, Role: "viewer",
+		WorkspaceID: workspace, ProjectID: destination.ID, UserID: viewer.UserID, Role: "viewer",
 	}, meta, &first)
 	check(t, err)
 	assertRelationEvents(viewer, "issue_relation.created")
-	_, err = service.DeleteIssueRelation(ctx, owner, org, from.ID, relation.Id, meta, &second, "unlink")
+	_, err = service.DeleteIssueRelation(ctx, owner, workspace, from.ID, relation.Id, meta, &second, "unlink")
 	check(t, err)
 	waitForRelationEvents(2)
 	assertRelationEvents(viewer, "issue_relation.removed")
-	_, err = service.RevokeProjectGrant(ctx, owner, org, destination.ID, grant.ID, meta, &second)
+	_, err = service.RevokeProjectGrant(ctx, owner, workspace, destination.ID, grant.ID, meta, &second)
 	check(t, err)
 	assertRelationEvents(viewer)
 }
 
-// V4-8 L8: organization.agent_profiles_changed reaches only members who may list agent
+// V4-8 L8: workspace.agent_profiles_changed reaches only members who may list agent
 // profiles, never guests.
 func TestAgentProfilesEventSkipsGuests(t *testing.T) {
 	d := dbtest.New(t)
@@ -545,10 +541,10 @@ func TestAgentProfilesEventSkipsGuests(t *testing.T) {
 	ids := identity.New(d.App)
 	ws := bootstrap(t, d, ids)
 	join := func(email, role string) outbox.Recipient {
-		_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, ws.org, email, role)
+		_, token, err := ids.CreateWorkspaceInvite(ctx, identity.Meta{}, ws.owner, ws.workspace, email, role)
 		check(t, err)
 		name, pw := role, testPassword
-		session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, ws.org, token, &name, &pw)
+		session, _, err := ids.RedeemWorkspaceInvite(ctx, identity.Meta{}, nil, ws.workspace, token, &name, &pw)
 		check(t, err)
 		p, err := ids.Authenticate(ctx, session.Secret)
 		check(t, err)
@@ -556,24 +552,24 @@ func TestAgentProfilesEventSkipsGuests(t *testing.T) {
 	}
 	guest, member := join("guest@example.test", "guest"), join("member@example.test", "member")
 	writer := outbox.NewWriter()
-	check(t, db.InOrgTx(ctx, d.App, ws.org, func(tx pgx.Tx) error {
-		return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{OrgID: ws.org, Type: "organization.agent_profiles_changed",
-			ResourceType: "organization", ResourceID: ws.org})
+	check(t, db.InWorkspaceTx(ctx, d.App, ws.workspace, func(tx pgx.Tx) error {
+		return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{WorkspaceID: ws.workspace, Type: "workspace.agent_profiles_changed",
+			ResourceType: "workspace", ResourceID: ws.workspace})
 	}))
 	var id uuid.UUID
-	check(t, d.Owner.QueryRow(ctx, `SELECT event_id FROM outbox_events WHERE org_id = $1 AND type = 'organization.agent_profiles_changed'`, ws.org).Scan(&id))
+	check(t, d.Owner.QueryRow(ctx, `SELECT event_id FROM outbox_events WHERE workspace_id = $1 AND type = 'workspace.agent_profiles_changed'`, ws.workspace).Scan(&id))
 	runQueue(t, d)
 	waitFor(t, "the event to stage", func() bool {
 		var n int
-		check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e ON (e.org_id, e.seq) = (d.org_id, d.event_seq) WHERE e.event_id = $1`, id).Scan(&n))
+		check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e ON (e.workspace_id, e.seq) = (d.workspace_id, d.event_seq) WHERE e.event_id = $1`, id).Scan(&n))
 		return n > 0
 	})
-	_, events, err := collect(t, d, ws.org, member, 0)
+	_, events, err := collect(t, d, ws.workspace, member, 0)
 	check(t, err)
 	if !containsID(events, id) {
 		t.Fatal("a member did not receive the agent profiles event")
 	}
-	_, events, err = collect(t, d, ws.org, guest, 0)
+	_, events, err = collect(t, d, ws.workspace, guest, 0)
 	check(t, err)
 	if containsID(events, id) {
 		t.Fatal("a guest received the agent profiles event")
@@ -586,10 +582,10 @@ func TestDashboardEventFollowsScope(t *testing.T) {
 	ids := identity.New(d.App)
 	ws := bootstrap(t, d, ids)
 	join := func(email string) outbox.Recipient {
-		_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, ws.org, email, "member")
+		_, token, err := ids.CreateWorkspaceInvite(ctx, identity.Meta{}, ws.owner, ws.workspace, email, "member")
 		check(t, err)
 		name, pw := "member", testPassword
-		session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, ws.org, token, &name, &pw)
+		session, _, err := ids.RedeemWorkspaceInvite(ctx, identity.Meta{}, nil, ws.workspace, token, &name, &pw)
 		check(t, err)
 		p, err := ids.Authenticate(ctx, session.Secret)
 		check(t, err)
@@ -603,24 +599,24 @@ func TestDashboardEventFollowsScope(t *testing.T) {
 	}
 	// The project is private; only the reader has a grant.
 	exec(`UPDATE projects SET visibility = 'private' WHERE id = $1`, ws.project)
-	exec(`INSERT INTO project_grants (org_id, project_id, user_id, role) VALUES ($1, $2, $3, 'viewer')`, ws.org, ws.project, reader.UserID)
+	exec(`INSERT INTO project_grants (workspace_id, project_id, user_id, role) VALUES ($1, $2, $3, 'viewer')`, ws.workspace, ws.project, reader.UserID)
 	writer := outbox.NewWriter()
 	events := map[string]uuid.UUID{}
 	emit := func(key, scope, kind string, project *uuid.UUID, deleted bool) {
 		var dashboard, event uuid.UUID
-		check(t, d.Owner.QueryRow(ctx, `INSERT INTO dashboards (org_id, owner_id, scope, project_id, name, deleted_at)
-			VALUES ($1, $2, $3, $4, 'D', CASE WHEN $5 THEN now() END) RETURNING id`, ws.org, ws.owner.UserID, scope, project, deleted).Scan(&dashboard))
-		check(t, db.InOrgTx(ctx, d.App, ws.org, func(tx pgx.Tx) error {
-			return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{OrgID: ws.org, Type: kind, ResourceType: "dashboard", ResourceID: dashboard})
+		check(t, d.Owner.QueryRow(ctx, `INSERT INTO dashboards (workspace_id, owner_id, scope, project_id, name, deleted_at)
+			VALUES ($1, $2, $3, $4, 'D', CASE WHEN $5 THEN now() END) RETURNING id`, ws.workspace, ws.owner.UserID, scope, project, deleted).Scan(&dashboard))
+		check(t, db.InWorkspaceTx(ctx, d.App, ws.workspace, func(tx pgx.Tx) error {
+			return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{WorkspaceID: ws.workspace, Type: kind, ResourceType: "dashboard", ResourceID: dashboard})
 		}))
-		check(t, d.Owner.QueryRow(ctx, `SELECT event_id FROM outbox_events WHERE org_id = $1 AND resource_id = $2`, ws.org, dashboard).Scan(&event))
+		check(t, d.Owner.QueryRow(ctx, `SELECT event_id FROM outbox_events WHERE workspace_id = $1 AND resource_id = $2`, ws.workspace, dashboard).Scan(&event))
 		events[key] = event
 	}
 	emit("personal", "personal", "dashboard.created", nil, false)
-	emit("organization", "organization", "dashboard.created", nil, false)
+	emit("workspace", "workspace", "dashboard.created", nil, false)
 	emit("project", "project", "dashboard.created", &ws.project, false)
-	emit("deleted", "organization", "dashboard.deleted", nil, true)
-	emit("created-then-deleted", "organization", "dashboard.created", nil, true)
+	emit("deleted", "workspace", "dashboard.deleted", nil, true)
+	emit("created-then-deleted", "workspace", "dashboard.created", nil, true)
 	all := make([]uuid.UUID, 0, len(events))
 	for _, id := range events {
 		all = append(all, id)
@@ -628,7 +624,7 @@ func TestDashboardEventFollowsScope(t *testing.T) {
 	runQueue(t, d)
 	waitFor(t, "the events to stage", func() bool {
 		var n int
-		check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e ON (e.org_id, e.seq) = (d.org_id, d.event_seq)
+		check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e ON (e.workspace_id, e.seq) = (d.workspace_id, d.event_seq)
 			WHERE e.event_id = ANY($1)`, all).Scan(&n))
 		return n == len(all)
 	})
@@ -636,11 +632,11 @@ func TestDashboardEventFollowsScope(t *testing.T) {
 		who  outbox.Recipient
 		want []string
 	}{
-		"member": {member, []string{"organization", "deleted"}},
-		"reader": {reader, []string{"organization", "project", "deleted"}},
-		"owner":  {recipient(ws.owner), []string{"personal", "organization", "project", "deleted"}},
+		"member": {member, []string{"workspace", "deleted"}},
+		"reader": {reader, []string{"workspace", "project", "deleted"}},
+		"owner":  {recipient(ws.owner), []string{"personal", "workspace", "project", "deleted"}},
 	} {
-		_, got, err := collect(t, d, ws.org, c.who, 0)
+		_, got, err := collect(t, d, ws.workspace, c.who, 0)
 		check(t, err)
 		for key, id := range events {
 			if containsID(got, id) != slices.Contains(c.want, key) {
@@ -650,7 +646,7 @@ func TestDashboardEventFollowsScope(t *testing.T) {
 	}
 }
 
-// Publication events reach organization owners and admins and whoever may publish in the
+// Publication events reach workspace owners and admins and whoever may publish in the
 // project under the current setting (V6-1).
 func TestPublicationEventFollowsProjectAdministration(t *testing.T) {
 	d := dbtest.New(t)
@@ -658,10 +654,10 @@ func TestPublicationEventFollowsProjectAdministration(t *testing.T) {
 	ids := identity.New(d.App)
 	ws := bootstrap(t, d, ids)
 	join := func(email string) outbox.Recipient {
-		_, token, err := ids.CreateOrganizationInvite(ctx, identity.Meta{}, ws.owner, ws.org, email, "member")
+		_, token, err := ids.CreateWorkspaceInvite(ctx, identity.Meta{}, ws.owner, ws.workspace, email, "member")
 		check(t, err)
 		name, pw := "member", testPassword
-		session, _, err := ids.RedeemOrganizationInvite(ctx, identity.Meta{}, nil, ws.org, token, &name, &pw)
+		session, _, err := ids.RedeemWorkspaceInvite(ctx, identity.Meta{}, nil, ws.workspace, token, &name, &pw)
 		check(t, err)
 		p, err := ids.Authenticate(ctx, session.Secret)
 		check(t, err)
@@ -674,19 +670,19 @@ func TestPublicationEventFollowsProjectAdministration(t *testing.T) {
 		check(t, err)
 	}
 	exec(`UPDATE projects SET visibility = 'private' WHERE id = $1`, ws.project)
-	exec(`INSERT INTO project_grants (org_id, project_id, user_id, role) VALUES ($1, $2, $3, 'manager'), ($1, $2, $4, 'contributor')`,
-		ws.org, ws.project, manager.UserID, contributor.UserID)
+	exec(`INSERT INTO project_grants (workspace_id, project_id, user_id, role) VALUES ($1, $2, $3, 'manager'), ($1, $2, $4, 'contributor')`,
+		ws.workspace, ws.project, manager.UserID, contributor.UserID)
 	writer := outbox.NewWriter()
 	events := map[string]uuid.UUID{}
 	emit := func(key, kind string, deleted bool) {
 		var publication, event uuid.UUID
-		check(t, d.Owner.QueryRow(ctx, `INSERT INTO publications (org_id, project_id, name, layout, fields, issue_ids, token_hash, publisher_id, deleted_at)
+		check(t, d.Owner.QueryRow(ctx, `INSERT INTO publications (workspace_id, project_id, name, layout, fields, issue_ids, token_hash, publisher_id, deleted_at)
 			VALUES ($1, $2, 'P', 'list', '{}', '{}', sha256(gen_random_uuid()::text::bytea), $3, CASE WHEN $4 THEN now() END) RETURNING id`,
-			ws.org, ws.project, ws.owner.UserID, deleted).Scan(&publication))
-		check(t, db.InOrgTx(ctx, d.App, ws.org, func(tx pgx.Tx) error {
-			return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{OrgID: ws.org, Type: kind, ResourceType: "publication", ResourceID: publication})
+			ws.workspace, ws.project, ws.owner.UserID, deleted).Scan(&publication))
+		check(t, db.InWorkspaceTx(ctx, d.App, ws.workspace, func(tx pgx.Tx) error {
+			return writer.Append(ctx, tx, sqlcdb.AppendTenantEventParams{WorkspaceID: ws.workspace, Type: kind, ResourceType: "publication", ResourceID: publication})
 		}))
-		check(t, d.Owner.QueryRow(ctx, `SELECT event_id FROM outbox_events WHERE org_id = $1 AND resource_id = $2`, ws.org, publication).Scan(&event))
+		check(t, d.Owner.QueryRow(ctx, `SELECT event_id FROM outbox_events WHERE workspace_id = $1 AND resource_id = $2`, ws.workspace, publication).Scan(&event))
 		events[key] = event
 	}
 	emit("created", "publication.created", false)
@@ -700,7 +696,7 @@ func TestPublicationEventFollowsProjectAdministration(t *testing.T) {
 	runQueue(t, d)
 	waitFor(t, "the events to stage", func() bool {
 		var n int
-		check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e ON (e.org_id, e.seq) = (d.org_id, d.event_seq)
+		check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches d JOIN outbox_events e ON (e.workspace_id, e.seq) = (d.workspace_id, d.event_seq)
 			WHERE e.event_id = ANY($1)`, all).Scan(&n))
 		return n == len(all)
 	})
@@ -710,9 +706,9 @@ func TestPublicationEventFollowsProjectAdministration(t *testing.T) {
 		keys []string
 	}) {
 		t.Helper()
-		exec(`UPDATE organizations SET public_boards = $2 WHERE id = $1`, ws.org, setting)
+		exec(`UPDATE workspaces SET public_boards = $2 WHERE id = $1`, ws.workspace, setting)
 		for name, c := range want {
-			_, got, err := collect(t, d, ws.org, c.who, 0)
+			_, got, err := collect(t, d, ws.workspace, c.who, 0)
 			check(t, err)
 			for key, id := range events {
 				if containsID(got, id) != slices.Contains(c.keys, key) {

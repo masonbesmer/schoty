@@ -17,7 +17,7 @@ const outcomeLabel: Record<Result["rows"][number]["outcome"], string> = { valid:
  * every row without writing, then import all rows at once with an Idempotency-Key.
  */
 export function CsvImport({ project }: { project: Project }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   const statuses = new Map((useProjectTypes(project.id).data ?? []).flatMap((type) => type.statuses ?? []).map((status) => [status.id, status.name]));
@@ -41,8 +41,8 @@ export function CsvImport({ project }: { project: Project }) {
   };
   const fields = { file: "" };
   const runPreview = (file: File) => void action.run(async () => {
-    const next = data(await api.POST("/orgs/{org}/projects/{project}/imports/csv/preview", {
-      params: { path: { org, project: project.id } }, body: fields, bodySerializer: () => form(file),
+    const next = data(await api.POST("/workspaces/{workspace}/projects/{project}/imports/csv/preview", {
+      params: { path: { workspace, project: project.id } }, body: fields, bodySerializer: () => form(file),
     }));
     // A preset becomes an explicit mapping that can be edited.
     setMapping(next.mapping);
@@ -52,8 +52,8 @@ export function CsvImport({ project }: { project: Project }) {
   const runImport = (file: File) => void action.run(async () => {
     const key = importKey ?? requestKey();
     setImportKey(key);
-    const next = data(await api.POST("/orgs/{org}/projects/{project}/imports/csv", {
-      params: { path: { org, project: project.id }, header: { "Idempotency-Key": key } }, body: fields, bodySerializer: () => form(file),
+    const next = data(await api.POST("/workspaces/{workspace}/projects/{project}/imports/csv", {
+      params: { path: { workspace, project: project.id }, header: { "Idempotency-Key": key } }, body: fields, bodySerializer: () => form(file),
     }));
     setResult(next);
     if (next.committed) await refresh();
@@ -114,9 +114,9 @@ export function CsvImport({ project }: { project: Project }) {
     {result?.committed && <div className="notice" role="status">
       <p>Imported {result.rows.length} issues.</p>
       <ul className="records" aria-label="Imported issues">{result.rows.map((row) => row.key && <li key={row.row}>
-        <a href={href({ org, project: project.id, issue: row.key })} onClick={(event) => {
+        <a href={href({ workspace, project: project.id, issue: row.key })} onClick={(event) => {
           event.preventDefault();
-          navigate({ org, project: project.id, issue: row.key });
+          navigate({ workspace, project: project.id, issue: row.key });
         }}><code>{row.key}</code></a>{row.externalKey && <span className="muted"> from {row.externalKey}</span>}
       </li>)}</ul>
     </div>}
@@ -141,12 +141,12 @@ export function CsvImport({ project }: { project: Project }) {
 
 /** Downloads a saved view as CSV (up to 10,000 issues; X-Truncated says when more match). */
 export function ExportCsv({ view }: { view: SavedView }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const action = useAction();
   const [truncated, setTruncated] = useState(false);
   return <>
     <button type="button" className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-      const result = await api.GET("/orgs/{org}/views/{view}/export.csv", { params: { path: { org, view: view.id } }, parseAs: "blob" });
+      const result = await api.GET("/workspaces/{workspace}/views/{view}/export.csv", { params: { path: { workspace, view: view.id } }, parseAs: "blob" });
       const blob = data(result);
       setTruncated(result.response.headers.get("X-Truncated") === "true");
       const name = /filename="?([^";]+)"?/u.exec(result.response.headers.get("Content-Disposition") ?? "")?.[1] ?? "view.csv";

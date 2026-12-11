@@ -44,11 +44,11 @@ type issueQueryBuilder struct {
 }
 
 func (m issueMutation) queryBuilder(ctx context.Context, saved bool) (*issueQueryBuilder, error) {
-	projects, prefixes, err := issueProjects(ctx, m.q, m.actor, m.org, m.policy, nil, false)
+	projects, prefixes, err := issueProjects(ctx, m.q, m.actor, m.workspace, m.policy, nil, false)
 	if err != nil {
 		return nil, err
 	}
-	return &issueQueryBuilder{issueMutation: m, prefixes: prefixes, args: []any{m.org, projects}, remaining: 64, saved: saved}, nil
+	return &issueQueryBuilder{issueMutation: m, prefixes: prefixes, args: []any{m.workspace, projects}, remaining: 64, saved: saved}, nil
 }
 
 func (b *issueQueryBuilder) arg(value any, kind string) string {
@@ -107,8 +107,8 @@ func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, d
 		if node.Id != nil || node.Value != nil || node.Operator != nil {
 			return "", ErrInvalidFilter
 		}
-		active := "EXISTS (SELECT FROM issue_assignees a JOIN users u ON u.id=a.user_id AND u.status='active' JOIN org_memberships m USING (org_id,user_id) " +
-			"WHERE (a.org_id,a.issue_id)=(i.org_id,i.id) AND m.role<>'guest'"
+		active := "EXISTS (SELECT FROM issue_assignees a JOIN users u ON u.id=a.user_id AND u.status='active' JOIN workspace_memberships m USING (workspace_id,user_id) " +
+			"WHERE (a.workspace_id,a.issue_id)=(i.workspace_id,i.id) AND m.role<>'guest'"
 		if node.Kind == "unassigned" {
 			return "(NOT " + active + "))", nil
 		}
@@ -118,7 +118,7 @@ func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, d
 			return "", ErrInvalidFilter
 		}
 		var project uuid.UUID
-		err := b.q.tx.QueryRow(ctx, `SELECT project_id FROM milestones WHERE org_id = $1 AND id = $2`, b.org, *node.Id).Scan(&project)
+		err := b.q.tx.QueryRow(ctx, `SELECT project_id FROM milestones WHERE workspace_id = $1 AND id = $2`, b.workspace, *node.Id).Scan(&project)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return b.unavailable(ErrInvalidFilter)
 		} else if err != nil {
@@ -139,7 +139,7 @@ func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, d
 			return "i.project_id=" + b.arg(*node.Id, "uuid"), nil
 		}
 		if node.Kind == "label" {
-			row, err := b.q.GetFilterLabel(ctx, sqlcdb.GetFilterLabelParams{OrgID: b.org, ID: *node.Id})
+			row, err := b.q.GetFilterLabel(ctx, sqlcdb.GetFilterLabelParams{WorkspaceID: b.workspace, ID: *node.Id})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return b.unavailable(ErrInvalidFilter)
 			}
@@ -153,7 +153,7 @@ func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, d
 			} else if b.policy.Role == access.Guest && len(b.prefixes) == 0 {
 				return b.unavailable(ErrInvalidFilter)
 			}
-			return "EXISTS (SELECT FROM issue_labels l WHERE (l.org_id,l.issue_id)=(i.org_id,i.id) AND l.label_id=" + b.arg(*node.Id, "uuid") + ")", nil
+			return "EXISTS (SELECT FROM issue_labels l WHERE (l.workspace_id,l.issue_id)=(i.workspace_id,i.id) AND l.label_id=" + b.arg(*node.Id, "uuid") + ")", nil
 		}
 		ok, err := b.assigneeVisible(ctx, *node.Id)
 		if err != nil {
@@ -162,7 +162,31 @@ func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, d
 		if !ok {
 			return b.unavailable(ErrInvalidFilter)
 		}
-		return "EXISTS (SELECT FROM issue_assignees a JOIN users u ON u.id=a.user_id AND u.status='active' JOIN org_memberships m USING (org_id,user_id) WHERE (a.org_id,a.issue_id)=(i.org_id,i.id) AND m.role<>'guest' AND a.user_id=" + b.arg(*node.Id, "uuid") + ")", nil
+		return "EXISTS (SELECT FROM issue_assignees a JOIN users u ON u.id=a.user_id AND u.status='active' JOIN workspace_memberships m USING (workspace_id,user_id) WHERE (a.workspace_id,a.issue_id)=(i.workspace_id,i.id) AND m.role<>'guest' AND a.user_id=" + b.arg(*node.Id, "uuid") + ")", nil
+	case "status-category":
+		if node.Id != nil || node.Operator != nil || node.Value == nil || !api.StatusCategory(*node.Value).Valid() {
+			return "", ErrInvalidFilter
+		}
+		return "schoty_status_category(i.workspace_id,i.project_id,i.type_key,i.status)=" + b.arg(*node.Value, "text"), nil
+	case "epic":
+		// The issues below a readable epic: its children, their children, and so on (ADR 0083).
+		if node.Id == nil || *node.Id == uuid.Nil || node.Value != nil || node.Operator != nil {
+			return "", ErrInvalidFilter
+		}
+		var project uuid.UUID
+		var typeKey string
+		err := b.q.tx.QueryRow(ctx, `SELECT project_id, type_key FROM issues WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL`,
+			b.workspace, *node.Id).Scan(&project, &typeKey)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return b.unavailable(ErrInvalidFilter)
+		} else if err != nil {
+			return "", err
+		}
+		if _, ok := b.prefixes[project]; !ok || typeKey != "epic" {
+			return b.unavailable(ErrInvalidFilter)
+		}
+		return "i.id IN (WITH RECURSIVE below(id) AS (SELECT c.id FROM issues c WHERE c.workspace_id=$1 AND c.parent_id=" + b.arg(*node.Id, "uuid") +
+			" UNION SELECT c.id FROM issues c JOIN below ON c.parent_id=below.id WHERE c.workspace_id=$1) SELECT id FROM below)", nil
 	case "type", "status", "priority":
 		if node.Id != nil || node.Operator != nil || node.Value == nil || !typeKeyPattern.MatchString(*node.Value) {
 			return "", ErrInvalidFilter
@@ -226,7 +250,7 @@ func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, d
 		if err != nil {
 			return "", err
 		}
-		return "schoty_issue_matches_custom(i.org_id,i.id,i.project_id,i.type_key," + b.arg(*node.Id, "uuid") +
+		return "schoty_issue_matches_custom(i.workspace_id,i.id,i.project_id,i.type_key," + b.arg(*node.Id, "uuid") +
 			"," + b.arg(string(*node.Operator), "text") + "," + b.arg(string(value), "jsonb") + ")", nil
 	default:
 		return "", ErrInvalidFilter
@@ -250,19 +274,19 @@ func comparison(operator string) string {
 }
 
 func (b *issueQueryBuilder) assigneeVisible(ctx context.Context, user uuid.UUID) (bool, error) {
-	member, err := b.q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: b.org, UserID: user})
+	member, err := b.q.GetWorkspaceMember(ctx, sqlcdb.GetWorkspaceMemberParams{WorkspaceID: b.workspace, UserID: user})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	if !member.Active || access.OrgRole(member.Role) == access.Guest {
+	if !member.Active || access.WorkspaceRole(member.Role) == access.Guest {
 		return false, nil
 	}
-	policy := access.Organization{Active: true, Role: access.OrgRole(member.Role)}
+	policy := access.Workspace{Active: true, Role: access.WorkspaceRole(member.Role)}
 	for project := range b.prefixes {
-		_, err := getProject(ctx, b.q, user, b.org, project, policy)
+		_, err := getProject(ctx, b.q, user, b.workspace, project, policy)
 		if errors.Is(err, ErrNotFound) {
 			continue
 		}
@@ -272,14 +296,14 @@ func (b *issueQueryBuilder) assigneeVisible(ctx context.Context, user uuid.UUID)
 }
 
 func (b *issueQueryBuilder) readableField(ctx context.Context, id uuid.UUID) (api.FieldDefinitionInput, bool, error) {
-	projects, err := b.q.ListReadableFieldBindings(ctx, sqlcdb.ListReadableFieldBindingsParams{OrgID: b.org, FieldID: id})
+	projects, err := b.q.ListReadableFieldBindings(ctx, sqlcdb.ListReadableFieldBindingsParams{WorkspaceID: b.workspace, FieldID: id})
 	if err != nil {
 		return api.FieldDefinitionInput{}, false, err
 	}
 	if !slices.ContainsFunc(projects, func(p uuid.UUID) bool { _, ok := b.prefixes[p]; return ok }) {
 		return api.FieldDefinitionInput{}, false, nil
 	}
-	row, err := b.q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{OrgID: b.org, ID: id})
+	row, err := b.q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{WorkspaceID: b.workspace, ID: id})
 	if err != nil {
 		return api.FieldDefinitionInput{}, false, err
 	}
@@ -353,24 +377,47 @@ func (b *issueQueryBuilder) order(ctx context.Context, sort *api.IssueSort) (iss
 			return order, nil
 		}
 		order.expression = "(SELECT " + expression + " FROM issue_field_values v JOIN field_bindings f ON " +
-			"(f.org_id,f.project_id,f.type_key,f.field_id)=(i.org_id,i.project_id,i.type_key,v.field_id) " +
-			"JOIN project_type_configs t ON (t.org_id,t.project_id,t.type_key)=(i.org_id,i.project_id,i.type_key) AND t.active " +
-			"WHERE (v.org_id,v.issue_id)=(i.org_id,i.id) AND v.field_id=" + b.arg(*sort.FieldId, "uuid") + ")"
+			"(f.workspace_id,f.project_id,f.type_key,f.field_id)=(i.workspace_id,i.project_id,i.type_key,v.field_id) " +
+			"JOIN project_type_configs t ON (t.workspace_id,t.project_id,t.type_key)=(i.workspace_id,i.project_id,i.type_key) AND t.active " +
+			"WHERE (v.workspace_id,v.issue_id)=(i.workspace_id,i.id) AND v.field_id=" + b.arg(*sort.FieldId, "uuid") + ")"
 	default:
 		return order, ErrInvalidSort
 	}
 	return order, nil
 }
 
-func (s *Service) QueryIssues(ctx context.Context, actor, org uuid.UUID, input api.IssueQuery, cursor *string, limit int32) (QueryIssuePage, error) {
+// QueryIssues runs an issue query. With childCounts, each issue carries the counts of its
+// live direct children in readable projects, all and done (ADR 0083).
+func (s *Service) QueryIssues(ctx context.Context, actor, workspace uuid.UUID, input api.IssueQuery, cursor *string, limit int32, childCounts bool) (QueryIssuePage, error) {
 	var page QueryIssuePage
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		var err error
-		page, err = m.queryIssues(ctx, input, uuid.Nil, 0, nil, cursor, limit)
-		return err
+		if page, err = m.queryIssues(ctx, input, uuid.Nil, 0, nil, cursor, limit); err != nil || !childCounts {
+			return err
+		}
+		return m.countChildren(ctx, page.Items)
 	})
 	return page, err
+}
+
+func (m issueMutation) countChildren(ctx context.Context, items []Issue) error {
+	projects, _, err := issueProjects(ctx, m.q, m.actor, m.workspace, m.policy, nil, false)
+	if err != nil {
+		return err
+	}
+	parents := make([]uuid.UUID, len(items))
+	counts := make(map[uuid.UUID]*api.IssueChildCounts, len(items))
+	for i := range items {
+		parents[i] = items[i].ID
+		items[i].ChildCounts = &api.IssueChildCounts{}
+		counts[items[i].ID] = items[i].ChildCounts
+	}
+	rows, err := m.q.CountIssueChildren(ctx, sqlcdb.CountIssueChildrenParams{WorkspaceID: m.workspace, ParentIds: parents, ProjectIds: projects})
+	for _, row := range rows {
+		*counts[row.ParentID] = api.IssueChildCounts{Total: row.Total, Done: row.Done}
+	}
+	return err
 }
 
 // SQL fragments are selected from fixed operations only. Even AST leaf values,
@@ -390,20 +437,23 @@ func (m issueMutation) queryIssues(ctx context.Context, input api.IssueQuery, vi
 		return page, err
 	}
 	page.FilterRedacted = b.redacted
-	if board != nil {
+	switch {
+	case board != nil && board.Backlog != nil:
+		order = b.rankOrder(*board.Backlog, nil)
+	case board != nil:
 		filter = "(" + filter + ") AND " + b.columnCondition(view, board.Column)
 		if board.Column != nil && input.Sort == nil {
-			order = b.rankOrder(view, *board.Column)
+			order = b.rankOrder(view, board.Column)
 		}
 	}
 	identity, err := resultIdentity(struct {
-		Actor, Org, View uuid.UUID
-		Version          int64
-		Board            *boardScope
-		Query            api.IssueQuery
-		Ordering         issueOrderingIdentity
+		Actor, Workspace, View uuid.UUID
+		Version                int64
+		Board                  *boardScope
+		Query                  api.IssueQuery
+		Ordering               issueOrderingIdentity
 	}{
-		m.actor, m.org, view, version, board, input, issueOrderingIdentity{order.expression, order.direction},
+		m.actor, m.workspace, view, version, board, input, issueOrderingIdentity{order.expression, order.direction},
 	})
 	if err != nil {
 		return page, err
@@ -432,7 +482,7 @@ func (m issueMutation) queryIssues(ctx context.Context, input api.IssueQuery, vi
 	has := b.arg(cursor != nil, "boolean")
 	pageLimit := b.arg(limit+1, "int")
 	query := "WITH matched AS MATERIALIZED (SELECT i.id," + order.expression + " AS sort_key FROM issues i " +
-		"WHERE i.org_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND (" + filter + ")), " +
+		"WHERE i.workspace_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND (" + filter + ")), " +
 		"page AS (SELECT id,sort_key FROM matched WHERE NOT " + has + " OR (" + value + " IS NOT NULL AND " +
 		"(sort_key" + compare + value + " OR sort_key=" + value + " AND id>" + id + " OR sort_key IS NULL)) OR " +
 		"(" + value + " IS NULL AND sort_key IS NULL AND id>" + id + ") ORDER BY sort_key " + order.direction +
@@ -479,7 +529,7 @@ func (m issueMutation) queryIssues(ctx context.Context, input api.IssueQuery, vi
 	for _, row := range results {
 		ids = append(ids, row.id)
 	}
-	found, err := m.q.GetIssueQueryRows(ctx, sqlcdb.GetIssueQueryRowsParams{OrgID: m.org, IssueIds: ids})
+	found, err := m.q.GetIssueQueryRows(ctx, sqlcdb.GetIssueQueryRowsParams{WorkspaceID: m.workspace, IssueIds: ids})
 	if err != nil {
 		return page, err
 	}

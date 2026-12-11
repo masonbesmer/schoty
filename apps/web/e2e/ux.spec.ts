@@ -11,13 +11,13 @@ async function audit(page: Page, name: string) {
   expect(summary, `${name} accessibility violations`).toEqual([]);
 }
 
-async function starterOrg(page: Page) {
-  const orgs = await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string }[] };
-  for (const org of orgs.items) {
-    const projects = await (await page.request.get(`/api/v1/orgs/${org.id}/projects`)).json() as { items: { key: string }[] };
-    if (projects.items.some((project) => project.key === "START")) return org.id;
+async function starterWorkspace(page: Page) {
+  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  for (const workspace of workspaces.items) {
+    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { key: string }[] };
+    if (projects.items.some((project) => project.key === "START")) return workspace.id;
   }
-  throw new Error("starter organization not found");
+  throw new Error("starter workspace not found");
 }
 
 async function tabTo(page: Page, matches: () => boolean | Promise<boolean>, limit = 80) {
@@ -35,13 +35,14 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
   await audit(page, "login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const org = await starterOrg(page);
+  const workspace = await starterWorkspace(page);
 
   for (const theme of ["light", "dark"] as const) {
-    await page.goto(`/?org=${org}`);
+    await page.goto(`/?workspace=${workspace}`);
     await page.getByLabel("Theme").selectOption(theme);
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await page.getByRole("link", { name: "START Starter" }).click();
+    await page.getByRole("link", { name: "Issues", exact: true }).click();
     await expect(page.getByRole("table")).toBeVisible();
     await audit(page, `${theme} project list`);
     await page.getByRole("link", { name: "Journey board" }).click();
@@ -50,16 +51,16 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
     await page.getByRole("region", { name: /^Done \d+ cards$/u }).getByRole("link").first().click();
     await expect(page.getByRole("textbox", { name: "Description" })).toBeVisible();
     await audit(page, `${theme} issue panel`);
-    await page.goto(`/?org=${org}&settings=workflows`);
+    await page.goto(`/?workspace=${workspace}&settings=workflows`);
     await expect(page.getByRole("heading", { name: "Workflows" })).toBeVisible();
     await audit(page, `${theme} settings`);
-    await page.goto(`/?org=${org}&settings=backups`);
+    await page.goto(`/?workspace=${workspace}&settings=backups`);
     await expect(page.getByRole("heading", { name: "Schedule and retention" })).toBeVisible();
     await audit(page, `${theme} backups`);
-    await page.goto(`/?org=${org}&settings=data`);
+    await page.goto(`/?workspace=${workspace}&settings=data`);
     await expect(page.getByRole("heading", { name: "Storage" })).toBeVisible();
     await audit(page, `${theme} data`);
-    await page.goto(`/?org=${org}&settings=github`);
+    await page.goto(`/?workspace=${workspace}&settings=github`);
     await expect(page.getByRole("heading", { name: "Git connections" })).toBeVisible();
     await audit(page, `${theme} github`);
   }
@@ -70,7 +71,7 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./u);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`/?org=${org}`);
+  await page.goto(`/?workspace=${workspace}`);
   const menu = page.getByRole("button", { name: "Menu" });
   await expect(page.getByRole("complementary", { name: "Workspace navigation" })).toBeHidden();
   await menu.click();
@@ -87,8 +88,8 @@ test("keyboard-only navigation, moves, and resizing", async ({ page }) => {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const org = await starterOrg(page);
-  await page.goto(`/?org=${org}`);
+  const workspace = await starterWorkspace(page);
+  await page.goto(`/?workspace=${workspace}`);
   await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
 
   // Command palette: open, filter, choose with the arrow keys, run with Enter.
@@ -132,11 +133,12 @@ test("text scaled to 200% stays usable", async ({ page }) => {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const org = await starterOrg(page);
+  const workspace = await starterWorkspace(page);
   // Equivalent to a 200% browser text size: every size is in rem or em.
   await page.addInitScript(() => { document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; }); });
-  await page.goto(`/?org=${org}`);
+  await page.goto(`/?workspace=${workspace}`);
   await page.getByRole("link", { name: "START Starter" }).click();
+  await page.getByRole("link", { name: "Issues", exact: true }).click();
   await expect(page.getByLabel("Quick add to START")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add", exact: true })).toBeInViewport();
   expect(await noHorizontalScroll(page)).toBe(true);

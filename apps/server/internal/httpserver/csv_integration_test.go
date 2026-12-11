@@ -93,16 +93,15 @@ func countRows(t *testing.T, d *dbtest.DB, query string, args ...any) int {
 
 func TestCSVImport(t *testing.T) {
 	d, owner, a, b, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
-	lead, leadID := registerOrgMember(t, owner, a, "lead@example.test", "member")
-	writer, writerID := registerOrgMember(t, owner, a, "writer@example.test", "member")
-	viewer, viewerID := registerOrgMember(t, owner, a, "viewer@example.test", "member")
-	registerOrgMember(t, owner, a, "guest@example.test", "guest")
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, a, team, leadID, "lead")
-	putTeamFixture(t, owner, a, team, writerID, "member")
-	grantFixture(t, owner, project, "userId", viewerID, "viewer")
+	lead, leadID := registerWorkspaceMember(t, owner, a, "lead@example.test", "member")
+	writer, writerID := registerWorkspaceMember(t, owner, a, "writer@example.test", "member")
+	viewer, viewerID := registerWorkspaceMember(t, owner, a, "viewer@example.test", "member")
+	registerWorkspaceMember(t, owner, a, "guest@example.test", "guest")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, project, leadID, "manager")
+	grantFixture(t, owner, project, writerID, "contributor")
+	grantFixture(t, owner, project, viewerID, "viewer")
 	issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"name": "Billing"}, "", "")
 	issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"name": "Auth"}, "", "")
 	preview, imports := project+"/imports/csv/preview", project+"/imports/csv"
@@ -116,7 +115,7 @@ func TestCSVImport(t *testing.T) {
 			countRows(t, d, `SELECT count(*) FROM outbox_events`)}
 	}
 
-	// Authorization: viewer 403, another organization 404, before the file is read.
+	// Authorization: viewer 403, another workspace 404, before the file is read.
 	csvImport(t, viewer, 403, preview, "", jira, fallback)
 	csvImport(t, viewer, 403, imports, "v", jira, fallback)
 	csvImport(t, outsider, 404, preview, "", jira, fallback)
@@ -213,8 +212,7 @@ func TestCSVImport(t *testing.T) {
 	csvImport(t, lead, 409, imports, "lead-1", strings.Replace(jira, "Quarterly roadmap", "Other", 1), fallback)
 
 	// A repeat lists only issues the caller can still read, with current keys (review F6).
-	secretTeam := createTeamFixture(t, owner, a, "sec", "Security")
-	secret := createProjectFixture(t, owner, a, secretTeam, "sec", "SEC", "Security")
+	secret := createProjectFixture(t, owner, a, "sec", "SEC", "Security")
 	third := a + "/issues/" + out["rows"].([]any)[2].(map[string]any)["issueId"].(string)
 	issueRequest(t, owner, 200, "POST", third+"/move", fieldObject{"projectId": leafID(secret)}, issueTag(t, owner, third), "mv-secret")
 	again = csvImport(t, lead, 200, imports, "lead-1", jira, fallback)
@@ -222,7 +220,7 @@ func TestCSVImport(t *testing.T) {
 		t.Fatalf("replay after move: %v", again)
 	}
 
-	// One import or preview per organization at a time (review F3).
+	// One import or preview per workspace at a time (review F3).
 	held, err := d.Owner.Begin(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -279,12 +277,11 @@ func TestCSVImport(t *testing.T) {
 // Workflow conditions and validators decide whether a row's status is reachable.
 func TestCSVImportWorkflowRules(t *testing.T) {
 	_, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
-	lead, leadID := registerOrgMember(t, owner, a, "lead@example.test", "member")
-	writer, writerID := registerOrgMember(t, owner, a, "writer@example.test", "member")
-	team := createTeamFixture(t, owner, a, "ops", "Operations")
-	project := createProjectFixture(t, owner, a, team, "ops", "OPS", "Operations")
-	putTeamFixture(t, owner, a, team, leadID, "lead")
-	putTeamFixture(t, owner, a, team, writerID, "member")
+	lead, leadID := registerWorkspaceMember(t, owner, a, "lead@example.test", "member")
+	writer, writerID := registerWorkspaceMember(t, owner, a, "writer@example.test", "member")
+	project := createProjectFixture(t, owner, a, "ops", "OPS", "Operations")
+	grantFixture(t, owner, project, leadID, "manager")
+	grantFixture(t, owner, project, writerID, "contributor")
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("review", "active"), workflowStatus("done", "done")}
 	flow := draftWorkflow(t, owner, a, workflowBody("backlog", statuses, []fieldObject{
 		{"id": "7b1f0c2e-1c1d-4c55-9a43-4f3f6f0a0101", "name": "Review", "from": "backlog", "to": "review", "validator": fieldObject{"kind": "role", "role": "manager"}},
@@ -325,8 +322,7 @@ func TestCSVImportWorkflowRules(t *testing.T) {
 // A 1,000-row import (the limit) commits in one transaction; its duration is logged (ADR 0058).
 func TestCSVImportThousandRows(t *testing.T) {
 	d, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
-	team := createTeamFixture(t, owner, a, "bulk", "Bulk")
-	project := createProjectFixture(t, owner, a, team, "bulk", "BULK", "Bulk")
+	project := createProjectFixture(t, owner, a, "bulk", "BULK", "Bulk")
 	var file strings.Builder
 	file.WriteString("Title,Status,Priority,Labels,Owner,Due\r\n")
 	for i := range 1000 {
@@ -335,9 +331,9 @@ func TestCSVImportThousandRows(t *testing.T) {
 	mapping := map[string]string{"mapping": `{"Title":"title","Status":"status","Priority":"priority","Labels":"labels","Owner":"assignees","Due":"dueDate"}`}
 	// An established instance: 20,000 issues in another project, statistics current.
 	{
-		other := createProjectFixture(t, owner, a, team, "seed", "SEED", "Seed")
-		if _, err := d.Owner.Exec(context.Background(), `INSERT INTO issues (org_id, project_id, number, title, type_key, status, priority, description)
-			SELECT p.org_id, p.id, g, 'Seed ' || g, 'task', 'backlog', 'none', '{"type":"doc","schemaVersion":1,"content":[]}'
+		other := createProjectFixture(t, owner, a, "seed", "SEED", "Seed")
+		if _, err := d.Owner.Exec(context.Background(), `INSERT INTO issues (workspace_id, project_id, number, title, type_key, status, priority, description)
+			SELECT p.workspace_id, p.id, g, 'Seed ' || g, 'task', 'backlog', 'none', '{"type":"doc","schemaVersion":1,"content":[]}'
 			FROM projects p, generate_series(1, 20000) g WHERE p.id = $1`, leafID(other)); err != nil {
 			t.Fatal(err)
 		}
@@ -385,19 +381,17 @@ func csvExport(t *testing.T, c *client, want int, path string) ([][]string, http
 
 func TestCSVExport(t *testing.T) {
 	d, owner, a, b, ownerID := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	secretTeam := createTeamFixture(t, owner, a, "sec", "Security")
-	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	secret := createProjectFixture(t, owner, a, secretTeam, "sec", "SEC", "Security")
-	putTeamFixture(t, owner, a, team, memberID, "member")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	secret := createProjectFixture(t, owner, a, "sec", "SEC", "Security")
+	grantFixture(t, owner, project, memberID, "contributor")
 	label, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"name": "@ops"}, "", "")
 	parent, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "Beta parent"}, "", "p")
 	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "=SUM(A1)", "parentId": parent["id"],
 		"assigneeIds": []string{ownerID, memberID}, "labelIds": []any{label["id"]}, "priority": "high", "dueDate": "2027-03-01"}, "", "c")
 	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(secret), "title": "Alpha secret"}, "", "s")
-	view, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "All", "scope": "organization",
+	view, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "All", "scope": "workspace",
 		"query": fieldObject{"sort": fieldObject{"field": "title", "direction": "desc"}}}, "", "v")
 	path := a + "/views/" + view["id"].(string) + "/export.csv"
 
@@ -427,8 +421,8 @@ func TestCSVExport(t *testing.T) {
 
 	// The export stops at 10,000 issues and says so.
 	ctx := context.Background()
-	if _, err := d.Owner.Exec(ctx, `INSERT INTO issues (org_id, project_id, number, title, type_key, status, priority, description, creator_id)
-		SELECT p.org_id, p.id, 100 + g, 'Bulk ' || g, 'task', 'backlog', 'none', '{"type":"doc","schemaVersion":1,"content":[]}', $2
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO issues (workspace_id, project_id, number, title, type_key, status, priority, description, creator_id)
+		SELECT p.workspace_id, p.id, 100 + g, 'Bulk ' || g, 'task', 'backlog', 'none', '{"type":"doc","schemaVersion":1,"content":[]}', $2
 		FROM projects p, generate_series(1, 10000) g WHERE p.id = $1`, leafID(project), ownerID); err != nil {
 		t.Fatal(err)
 	}
@@ -441,8 +435,7 @@ func TestCSVExport(t *testing.T) {
 // V77-F4: a NUL in a header or an external key is a 422 or a row error, not a 500.
 func TestCSVImportNUL(t *testing.T) {
 	d, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
 	preview, imports := project+"/imports/csv/preview", project+"/imports/csv"
 	jira := map[string]string{"preset": "jira"}
 	for _, path := range []string{preview, imports} {
@@ -466,17 +459,15 @@ func TestCSVImportNUL(t *testing.T) {
 	}
 }
 
-// V77-F5: each organization has a budget of 6 CSV previews and imports a minute together;
-// non-members do not use it up, and other organizations have their own.
-func TestCSVImportOrganizationBudget(t *testing.T) {
+// V77-F5: each workspace has a budget of 6 CSV previews and imports a minute together;
+// non-members do not use it up, and other workspaces have their own.
+func TestCSVImportWorkspaceBudget(t *testing.T) {
 	_, owner, a, b, _ := bootServer(t, httpserver.Deps{})
-	writer, writerID := registerOrgMember(t, owner, a, "writer@example.test", "member")
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, a, team, writerID, "member")
-	teamB := createTeamFixture(t, owner, b, "ops", "Operations")
-	projectB := createProjectFixture(t, owner, b, teamB, "ops", "OPS", "Operations")
+	writer, writerID := registerWorkspaceMember(t, owner, a, "writer@example.test", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, project, writerID, "contributor")
+	projectB := createProjectFixture(t, owner, b, "ops", "OPS", "Operations")
 	preview, imports := project+"/imports/csv/preview", project+"/imports/csv"
 	file, jira := "Summary\nFirst\n", map[string]string{"preset": "jira"}
 	for range 3 {

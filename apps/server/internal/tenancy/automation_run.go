@@ -42,8 +42,8 @@ const (
 )
 
 type automationRunArgs struct {
-	Org uuid.UUID `json:"org"`
-	Run uuid.UUID `json:"run"`
+	Workspace uuid.UUID `json:"workspace"`
+	Run       uuid.UUID `json:"run"`
 }
 
 func (automationRunArgs) Kind() string { return "schoty_automation_run" }
@@ -62,12 +62,12 @@ var inserter = sync.OnceValue(func() *river.Client[pgx.Tx] {
 })
 
 // enqueueRun inserts the run's job in the caller's transaction (at a time, for delays).
-func enqueueRun(ctx context.Context, tx pgx.Tx, org, run uuid.UUID, at *time.Time) error {
+func enqueueRun(ctx context.Context, tx pgx.Tx, workspace, run uuid.UUID, at *time.Time) error {
 	opts := &river.InsertOpts{}
 	if at != nil {
 		opts.ScheduledAt = *at
 	}
-	_, err := inserter().InsertTx(ctx, tx, automationRunArgs{Org: org, Run: run}, opts)
+	_, err := inserter().InsertTx(ctx, tx, automationRunArgs{Workspace: workspace, Run: run}, opts)
 	return err
 }
 
@@ -94,12 +94,12 @@ func automationRunOf(ctx context.Context) *uuid.UUID {
 // agentCausation gives a write by actor the causation of the automation run that queued a
 // run actor (an agent identity) holds a lease on, the deepest if several, so a loop through
 // automation and agents still reaches automation.MaxDepth.
-func agentCausation(ctx context.Context, q *tenantTx, org, actor uuid.UUID) (context.Context, error) {
+func agentCausation(ctx context.Context, q *tenantTx, workspace, actor uuid.UUID) (context.Context, error) {
 	var run uuid.UUID
 	var depth int
-	err := q.tx.QueryRow(ctx, `SELECT a.id, a.depth FROM agent_runs r JOIN automation_runs a ON (a.org_id, a.id) = (r.org_id, r.automation_run_id)
-		WHERE r.org_id = $1 AND r.agent_user_id = $2 AND r.state IN ('leased', 'running', 'waiting_approval', 'cancel_requested')
-		ORDER BY a.depth DESC LIMIT 1`, org, actor).Scan(&run, &depth)
+	err := q.tx.QueryRow(ctx, `SELECT a.id, a.depth FROM agent_runs r JOIN automation_runs a ON (a.workspace_id, a.id) = (r.workspace_id, r.automation_run_id)
+		WHERE r.workspace_id = $1 AND r.agent_user_id = $2 AND r.state IN ('leased', 'running', 'waiting_approval', 'cancel_requested')
+		ORDER BY a.depth DESC LIMIT 1`, workspace, actor).Scan(&run, &depth)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ctx, nil
 	} else if err != nil {
@@ -112,11 +112,11 @@ func agentCausation(ctx context.Context, q *tenantTx, org, actor uuid.UUID) (con
 // matches. It runs inside the cause's transaction, so a rolled-back change starts nothing.
 // actor (nil for provider deliveries) is who made the change; outside an automation step
 // an agent's change carries its run's automation depth (agentCausation).
-func matchAutomations(ctx context.Context, q *tenantTx, org uuid.UUID, actor *uuid.UUID, trigger string, issue uuid.UUID, detail string) error {
+func matchAutomations(ctx context.Context, q *tenantTx, workspace uuid.UUID, actor *uuid.UUID, trigger string, issue uuid.UUID, detail string) error {
 	rows, err := q.tx.Query(ctx, `SELECT r.id, r.published_version, v.definition->'trigger' FROM automation_rules r
-		JOIN automation_rule_versions v ON (v.org_id, v.rule_id, v.number) = (r.org_id, r.id, r.published_version)
-		WHERE r.org_id = $1 AND r.enabled AND r.trigger_type = $2
-		AND r.project_id = (SELECT project_id FROM issues WHERE org_id = $1 AND id = $3)`, org, trigger, issue)
+		JOIN automation_rule_versions v ON (v.workspace_id, v.rule_id, v.number) = (r.workspace_id, r.id, r.published_version)
+		WHERE r.workspace_id = $1 AND r.enabled AND r.trigger_type = $2
+		AND r.project_id = (SELECT project_id FROM issues WHERE workspace_id = $1 AND id = $3)`, workspace, trigger, issue)
 	if err != nil {
 		return err
 	}
@@ -137,7 +137,7 @@ func matchAutomations(ctx context.Context, q *tenantTx, org uuid.UUID, actor *uu
 		return err
 	}
 	if actor != nil && automationRunOf(ctx) == nil {
-		if ctx, err = agentCausation(ctx, q, org, *actor); err != nil {
+		if ctx, err = agentCausation(ctx, q, workspace, *actor); err != nil {
 			return err
 		}
 	}
@@ -151,7 +151,7 @@ func matchAutomations(ctx context.Context, q *tenantTx, org uuid.UUID, actor *uu
 			trigger == automation.GitCI && !slices.Contains(m.trigger.Statuses, detail) {
 			continue
 		}
-		if err := startRun(ctx, q, org, m.rule, m.version, trigger, key, &issue); err != nil {
+		if err := startRun(ctx, q, workspace, m.rule, m.version, trigger, key, &issue); err != nil {
 			return err
 		}
 	}
@@ -159,8 +159,8 @@ func matchAutomations(ctx context.Context, q *tenantTx, org uuid.UUID, actor *uu
 }
 
 // startRun inserts a run (once per rule and key) and its job, unless the causation depth
-// or the organization's hourly limit is reached; those are counted on the rule.
-func startRun(ctx context.Context, q *tenantTx, org, rule uuid.UUID, version int32, trigger, key string, issue *uuid.UUID) error {
+// or the workspace's hourly limit is reached; those are counted on the rule.
+func startRun(ctx context.Context, q *tenantTx, workspace, rule uuid.UUID, version int32, trigger, key string, issue *uuid.UUID) error {
 	depth := 0
 	var parent *uuid.UUID
 	if c, ok := ctx.Value(causationKey{}).(causation); ok {
@@ -171,7 +171,7 @@ func startRun(ctx context.Context, q *tenantTx, org, rule uuid.UUID, version int
 		skip = "depth_limit"
 	} else {
 		var recent int64
-		if err := q.tx.QueryRow(ctx, `SELECT count(*) FROM automation_runs WHERE org_id = $1 AND created_at > now() - interval '1 hour'`, org).Scan(&recent); err != nil {
+		if err := q.tx.QueryRow(ctx, `SELECT count(*) FROM automation_runs WHERE workspace_id = $1 AND created_at > now() - interval '1 hour'`, workspace).Scan(&recent); err != nil {
 			return err
 		}
 		if recent >= automationRunsPerHour {
@@ -179,18 +179,18 @@ func startRun(ctx context.Context, q *tenantTx, org, rule uuid.UUID, version int
 		}
 	}
 	if skip != "" {
-		_, err := q.tx.Exec(ctx, `UPDATE automation_rules SET skipped_runs = skipped_runs + 1, last_skip_reason = $3 WHERE org_id = $1 AND id = $2`, org, rule, skip)
+		_, err := q.tx.Exec(ctx, `UPDATE automation_rules SET skipped_runs = skipped_runs + 1, last_skip_reason = $3 WHERE workspace_id = $1 AND id = $2`, workspace, rule, skip)
 		return err
 	}
 	var run uuid.UUID
-	err := q.tx.QueryRow(ctx, `INSERT INTO automation_runs (org_id, rule_id, rule_version, trigger_key, trigger_type, issue_id, depth, causation_run)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING RETURNING id`, org, rule, version, key, trigger, issue, depth, parent).Scan(&run)
+	err := q.tx.QueryRow(ctx, `INSERT INTO automation_runs (workspace_id, rule_id, rule_version, trigger_key, trigger_type, issue_id, depth, causation_run)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING RETURNING id`, workspace, rule, version, key, trigger, issue, depth, parent).Scan(&run)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // already started for this trigger
 	} else if err != nil {
 		return err
 	}
-	return enqueueRun(ctx, q.tx, org, run, nil)
+	return enqueueRun(ctx, q.tx, workspace, run, nil)
 }
 
 // issueSnapshot is what conditions and dry runs see.
@@ -203,14 +203,14 @@ type issueSnapshot struct {
 
 // readIssue locks a non-trashed issue the actor can read, without a version check.
 func (m issueMutation) readIssue(ctx context.Context, id uuid.UUID) (sqlcdb.Issue, Project, error) {
-	row, err := m.q.LockIssue(ctx, sqlcdb.LockIssueParams{OrgID: m.org, ID: id})
+	row, err := m.q.LockIssue(ctx, sqlcdb.LockIssueParams{WorkspaceID: m.workspace, ID: id})
 	if err != nil {
 		return row, Project{}, missingIssue(err)
 	}
 	if row.DeletedAt != nil {
 		return row, Project{}, ErrNotFound
 	}
-	p, err := getProject(ctx, m.q, m.actor, m.org, row.ProjectID, m.policy)
+	p, err := getProject(ctx, m.q, m.actor, m.workspace, row.ProjectID, m.policy)
 	if err == nil && !p.Policy.CanRead() {
 		err = ErrNotFound
 	}
@@ -220,18 +220,18 @@ func (m issueMutation) readIssue(ctx context.Context, id uuid.UUID) (sqlcdb.Issu
 func (m issueMutation) snapshot(ctx context.Context, row sqlcdb.Issue, p Project) (issueSnapshot, error) {
 	s := issueSnapshot{Row: row, Key: fmt.Sprintf("%s-%d", p.Key, row.Number), CreatorID: row.CreatorID}
 	s.Issue = automation.Issue{Priority: row.Priority, Status: row.Status, Type: row.TypeKey, Title: row.Title, MilestoneID: row.MilestoneID}
-	if err := m.q.tx.QueryRow(ctx, `SELECT `+issueCategory+` FROM issues i `+categoryJoins+` WHERE i.org_id = $1 AND i.id = $2`, m.org, row.ID).
+	if err := m.q.tx.QueryRow(ctx, `SELECT `+issueCategory+` FROM issues i `+categoryJoins+` WHERE i.workspace_id = $1 AND i.id = $2`, m.workspace, row.ID).
 		Scan(&s.StatusCategory); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return s, err
 	}
-	labels, err := m.q.ListIssueLabelIDs(ctx, sqlcdb.ListIssueLabelIDsParams{OrgID: m.org, IssueIds: []uuid.UUID{row.ID}})
+	labels, err := m.q.ListIssueLabelIDs(ctx, sqlcdb.ListIssueLabelIDsParams{WorkspaceID: m.workspace, IssueIds: []uuid.UUID{row.ID}})
 	if err != nil {
 		return s, err
 	}
 	for _, l := range labels {
 		s.LabelIDs = append(s.LabelIDs, l.LabelID)
 	}
-	if s.AssigneeIDs, err = m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{OrgID: m.org, IssueID: row.ID}); err != nil {
+	if s.AssigneeIDs, err = m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{WorkspaceID: m.workspace, IssueID: row.ID}); err != nil {
 		return s, err
 	}
 	return s, nil
@@ -354,7 +354,7 @@ func (m issueMutation) describeAction(ctx context.Context, project uuid.UUID, a 
 
 // ExecuteAutomationRun advances a run as far as it can. final means River will not retry,
 // so a transient error fails the run instead.
-func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID, final bool) error {
+func (s *Service) ExecuteAutomationRun(ctx context.Context, workspace, runID uuid.UUID, final bool) error {
 	type loaded struct {
 		rule, project, owner uuid.UUID
 		runAs                *uuid.UUID
@@ -365,13 +365,13 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID
 		status               string
 	}
 	var l loaded
-	err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+	err := db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		var raw []byte
 		var owner *uuid.UUID
 		err := tx.QueryRow(ctx, `SELECT r.rule_id, a.project_id, a.owner_id, v.run_as, a.enabled, v.definition, r.issue_id, r.depth, r.status
-			FROM automation_runs r JOIN automation_rules a ON (a.org_id, a.id) = (r.org_id, r.rule_id)
-			JOIN automation_rule_versions v ON (v.org_id, v.rule_id, v.number) = (r.org_id, r.rule_id, r.rule_version)
-			WHERE r.org_id = $1 AND r.id = $2`, org, runID).Scan(&l.rule, &l.project, &owner, &l.runAs, &l.enabled, &raw, &l.issue, &l.depth, &l.status)
+			FROM automation_runs r JOIN automation_rules a ON (a.workspace_id, a.id) = (r.workspace_id, r.rule_id)
+			JOIN automation_rule_versions v ON (v.workspace_id, v.rule_id, v.number) = (r.workspace_id, r.rule_id, r.rule_version)
+			WHERE r.workspace_id = $1 AND r.id = $2`, workspace, runID).Scan(&l.rule, &l.project, &owner, &l.runAs, &l.enabled, &raw, &l.issue, &l.depth, &l.status)
 		if err != nil {
 			return err
 		}
@@ -390,7 +390,7 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID
 		return nil
 	}
 	if !l.enabled {
-		return s.finishRun(ctx, org, runID, "canceled", "The rule was disabled.")
+		return s.finishRun(ctx, workspace, runID, "canceled", "The rule was disabled.")
 	}
 	ctx = withCausation(ctx, runID, l.depth)
 	meta := AuditMeta{RequestID: "automation-" + runID.String()}
@@ -400,23 +400,23 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID
 		actor, reason, lostMessage = *l.runAs, "run_as_lost_access", "The rule's service identity is disabled or can no longer edit issues in the project; the rule was disabled."
 	}
 	for range automation.MaxNodes + 2 {
-		next, err := s.automationStep(ctx, org, runID, l.rule, l.project, actor, l.runAs != nil, l.def, l.issue, meta)
+		next, err := s.automationStep(ctx, workspace, runID, l.rule, l.project, actor, l.runAs != nil, l.def, l.issue, meta)
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
-			err = errOwnerLost{} // the identity is no longer an active member of the organization
+			err = errOwnerLost{} // the identity is no longer an active member of the workspace
 		}
 		var lost errOwnerLost
 		switch {
 		case errors.As(err, &lost):
 			if lost.twoFactor {
-				reason, lostMessage = "owner_two_factor", "The organization requires two-factor authentication and the rule's owner has none; the rule was disabled."
+				reason, lostMessage = "owner_two_factor", "The workspace requires two-factor authentication and the rule's owner has none; the rule was disabled."
 			}
-			if err := s.disableRule(ctx, org, l.rule, reason); err != nil {
+			if err := s.disableRule(ctx, workspace, l.rule, reason); err != nil {
 				return err
 			}
-			return s.finishRun(ctx, org, runID, "failed", lostMessage)
+			return s.finishRun(ctx, workspace, runID, "failed", lostMessage)
 		case err != nil && final:
-			slog.Warn("automation step failed", "org", org, "run", runID, "err", err)
-			return s.finishRun(ctx, org, runID, "failed", "A step kept failing: "+automationErrorText(err))
+			slog.Warn("automation step failed", "workspace", workspace, "run", runID, "err", err)
+			return s.finishRun(ctx, workspace, runID, "failed", "A step kept failing: "+automationErrorText(err))
 		case err != nil:
 			return err
 		case !next:
@@ -426,7 +426,7 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, org, runID uuid.UUID
 	return nil
 }
 
-// errOwnerLost: the rule's identity can no longer act; twoFactor when the organization's
+// errOwnerLost: the rule's identity can no longer act; twoFactor when the workspace's
 // two-factor policy refuses its owner (ADR 0057).
 type errOwnerLost struct{ twoFactor bool }
 
@@ -442,18 +442,18 @@ func automationErrorText(err error) string {
 	return "unexpected error."
 }
 
-func (s *Service) finishRun(ctx context.Context, org, run uuid.UUID, status, message string) error {
-	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+func (s *Service) finishRun(ctx context.Context, workspace, run uuid.UUID, status, message string) error {
+	return db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE automation_runs SET status = $3, error = NULLIF($4, ''), finished_at = now()
-			WHERE org_id = $1 AND id = $2 AND status NOT IN ('succeeded', 'failed', 'canceled')`, org, run, status, message)
+			WHERE workspace_id = $1 AND id = $2 AND status NOT IN ('succeeded', 'failed', 'canceled')`, workspace, run, status, message)
 		return err
 	})
 }
 
-func (s *Service) disableRule(ctx context.Context, org, rule uuid.UUID, reason string) error {
-	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+func (s *Service) disableRule(ctx context.Context, workspace, rule uuid.UUID, reason string) error {
+	return db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE automation_rules SET enabled = false, disabled_reason = $3, next_run_at = NULL, version = version + 1, updated_at = now()
-			WHERE org_id = $1 AND id = $2`, org, rule, reason)
+			WHERE workspace_id = $1 AND id = $2`, workspace, rule, reason)
 		return err
 	})
 }
@@ -463,29 +463,29 @@ var errWebhookFailed = errors.New("webhook failed")
 // automationStep performs the next ready step in its own transaction, as the rule owner
 // (who must administer the project) or its service identity (which must be able to edit
 // issues in it). It returns false when the run is finished, waiting, or failed.
-func (s *Service) automationStep(ctx context.Context, org, runID, ruleID, project, owner uuid.UUID, service bool, def automation.Definition, issueID *uuid.UUID, meta AuditMeta) (bool, error) {
+func (s *Service) automationStep(ctx context.Context, workspace, runID, ruleID, project, owner uuid.UUID, service bool, def automation.Definition, issueID *uuid.UUID, meta AuditMeta) (bool, error) {
 	// Outbound webhooks are sent outside the transaction; the step is then recorded.
 	var webhook *pendingWebhook
 	next := false
-	err := s.inOrganization(ctx, owner, org, true, getOrganization, func(q *tenantTx, current Organization) error {
+	err := s.inWorkspace(ctx, owner, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
 		if current.TwoFactorBlocked() {
 			return errOwnerLost{twoFactor: true}
 		}
-		m := issueMutation{q: q, actor: owner, org: org, policy: current.policy()}
-		p, err := getProject(ctx, q, owner, org, project, current.policy())
+		m := issueMutation{q: q, actor: owner, workspace: workspace, policy: current.policy()}
+		p, err := getProject(ctx, q, owner, workspace, project, current.policy())
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) || err == nil && !(service && p.Policy.CanMutateIssues() || !service && p.Policy.CanAdminister()) {
 			return errOwnerLost{}
 		} else if err != nil {
 			return err
 		}
 		var status string
-		if err := q.tx.QueryRow(ctx, `SELECT status FROM automation_runs WHERE org_id = $1 AND id = $2 FOR UPDATE`, org, runID).Scan(&status); err != nil {
+		if err := q.tx.QueryRow(ctx, `SELECT status FROM automation_runs WHERE workspace_id = $1 AND id = $2 FOR UPDATE`, workspace, runID).Scan(&status); err != nil {
 			return err
 		}
 		if status == "succeeded" || status == "failed" || status == "canceled" {
 			return nil
 		}
-		rows, err := q.tx.Query(ctx, `SELECT node_id, status, outcome, scheduled_at FROM automation_steps WHERE org_id = $1 AND run_id = $2`, org, runID)
+		rows, err := q.tx.Query(ctx, `SELECT node_id, status, outcome, scheduled_at FROM automation_steps WHERE workspace_id = $1 AND run_id = $2`, workspace, runID)
 		if err != nil {
 			return err
 		}
@@ -517,9 +517,9 @@ func (s *Service) automationStep(ctx context.Context, org, runID, ruleID, projec
 		if len(due) > 0 {
 			next = true
 			_, err := q.tx.Exec(ctx, `UPDATE automation_steps SET status = 'succeeded', outcome = 'done', finished_at = now()
-				WHERE org_id = $1 AND run_id = $2 AND node_id = $3`, org, runID, due[0])
+				WHERE workspace_id = $1 AND run_id = $2 AND node_id = $3`, workspace, runID, due[0])
 			if err == nil {
-				_, err = q.tx.Exec(ctx, `UPDATE automation_runs SET status = 'running' WHERE org_id = $1 AND id = $2`, org, runID)
+				_, err = q.tx.Exec(ctx, `UPDATE automation_runs SET status = 'running' WHERE workspace_id = $1 AND id = $2`, workspace, runID)
 			}
 			return err
 		}
@@ -530,16 +530,16 @@ func (s *Service) automationStep(ctx context.Context, org, runID, ruleID, projec
 				state = "waiting"
 			}
 			_, err := q.tx.Exec(ctx, `UPDATE automation_runs SET status = $3, finished_at = CASE WHEN $3 = 'succeeded' THEN now() END
-				WHERE org_id = $1 AND id = $2`, org, runID, state)
+				WHERE workspace_id = $1 AND id = $2`, workspace, runID, state)
 			return err
 		}
 		next = true
 		node, _ := def.Node(ready[0])
 		record := func(outcome string) error {
-			_, err := q.tx.Exec(ctx, `INSERT INTO automation_steps (org_id, run_id, node_id, status, outcome, finished_at)
-				VALUES ($1, $2, $3, 'succeeded', $4, now())`, org, runID, node.ID, outcome)
+			_, err := q.tx.Exec(ctx, `INSERT INTO automation_steps (workspace_id, run_id, node_id, status, outcome, finished_at)
+				VALUES ($1, $2, $3, 'succeeded', $4, now())`, workspace, runID, node.ID, outcome)
 			if err == nil {
-				_, err = q.tx.Exec(ctx, `UPDATE automation_runs SET status = 'running' WHERE org_id = $1 AND id = $2 AND status <> 'running'`, org, runID)
+				_, err = q.tx.Exec(ctx, `UPDATE automation_runs SET status = 'running' WHERE workspace_id = $1 AND id = $2 AND status <> 'running'`, workspace, runID)
 			}
 			return err
 		}
@@ -565,19 +565,19 @@ func (s *Service) automationStep(ctx context.Context, org, runID, ruleID, projec
 			return record(strconv.FormatBool(automation.Evaluate(*node.Condition, snap.Issue)))
 		case "delay":
 			at := time.Now().Add(time.Duration(node.DelaySeconds) * time.Second)
-			if _, err := q.tx.Exec(ctx, `INSERT INTO automation_steps (org_id, run_id, node_id, status, scheduled_at) VALUES ($1, $2, $3, 'waiting', $4)`,
-				org, runID, node.ID, at); err != nil {
+			if _, err := q.tx.Exec(ctx, `INSERT INTO automation_steps (workspace_id, run_id, node_id, status, scheduled_at) VALUES ($1, $2, $3, 'waiting', $4)`,
+				workspace, runID, node.ID, at); err != nil {
 				return err
 			}
-			return enqueueRun(ctx, q.tx, org, runID, &at)
+			return enqueueRun(ctx, q.tx, workspace, runID, &at)
 		}
 		a := *node.Action
 		if a.Type == automation.ActionWebhook {
-			secret, err := s.ruleSecretTx(ctx, q, org, ruleID)
+			secret, err := s.ruleSecretTx(ctx, q, workspace, ruleID)
 			if err != nil {
 				return fail(err)
 			}
-			webhook = &pendingWebhook{url: a.URL, secret: secret, node: node.ID, body: webhookBody(org, ruleID, runID, project, snap)}
+			webhook = &pendingWebhook{url: a.URL, secret: secret, node: node.ID, body: webhookBody(workspace, ruleID, runID, project, snap)}
 			next = false
 			return nil
 		}
@@ -595,16 +595,16 @@ func (s *Service) automationStep(ctx context.Context, org, runID, ruleID, projec
 	var failed stepFailed
 	switch {
 	case errors.As(err, &failed):
-		return false, s.failStep(ctx, org, runID, failed.node, describeFailure(failed.cause))
+		return false, s.failStep(ctx, workspace, runID, failed.node, describeFailure(failed.cause))
 	case err != nil:
 		return false, err
 	case webhook != nil:
 		if err := s.sendWebhook(ctx, *webhook); err != nil {
 			return false, err // retried by River with backoff; the same delivery id is sent again
 		}
-		return true, db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `INSERT INTO automation_steps (org_id, run_id, node_id, status, outcome, finished_at)
-				VALUES ($1, $2, $3, 'succeeded', 'done', now()) ON CONFLICT DO NOTHING`, org, runID, webhook.node)
+		return true, db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO automation_steps (workspace_id, run_id, node_id, status, outcome, finished_at)
+				VALUES ($1, $2, $3, 'succeeded', 'done', now()) ON CONFLICT DO NOTHING`, workspace, runID, webhook.node)
 			return err
 		})
 	}
@@ -624,28 +624,28 @@ func retryable(err error) bool {
 	return errors.As(err, &stale) || errors.Is(err, ErrVersionStale)
 }
 
-func (s *Service) failStep(ctx context.Context, org, run uuid.UUID, node, message string) error {
-	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO automation_steps (org_id, run_id, node_id, status, error, finished_at) VALUES ($1, $2, $3, 'failed', $4, now())
-			ON CONFLICT (org_id, run_id, node_id) DO UPDATE SET status = 'failed', error = EXCLUDED.error, attempts = automation_steps.attempts + 1, finished_at = now()`,
-			org, run, node, message); err != nil {
+func (s *Service) failStep(ctx context.Context, workspace, run uuid.UUID, node, message string) error {
+	return db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO automation_steps (workspace_id, run_id, node_id, status, error, finished_at) VALUES ($1, $2, $3, 'failed', $4, now())
+			ON CONFLICT (workspace_id, run_id, node_id) DO UPDATE SET status = 'failed', error = EXCLUDED.error, attempts = automation_steps.attempts + 1, finished_at = now()`,
+			workspace, run, node, message); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE automation_runs SET status = 'failed', error = $3, finished_at = now() WHERE org_id = $1 AND id = $2`,
-			org, run, "Step "+node+" failed: "+message)
+		_, err := tx.Exec(ctx, `UPDATE automation_runs SET status = 'failed', error = $3, finished_at = now() WHERE workspace_id = $1 AND id = $2`,
+			workspace, run, "Step "+node+" failed: "+message)
 		return err
 	})
 }
 
 // applyAction performs a local action through the domain code in the step's transaction.
-func (s *Service) applyAction(ctx context.Context, m issueMutation, current Organization, project uuid.UUID, a automation.Action, snap *issueSnapshot, meta AuditMeta) error {
+func (s *Service) applyAction(ctx context.Context, m issueMutation, current Workspace, project uuid.UUID, a automation.Action, snap *issueSnapshot, meta AuditMeta) error {
 	switch a.Type {
 	case automation.ActionUpdate, automation.ActionTransition:
 		changes := bulkChangesOf(a, time.Now())
 		if a.Type == automation.ActionTransition && snap.Status == a.ToStatus {
 			return nil // already there
 		}
-		_, err := issueMutationIn(ctx, m.q, current, m.actor, m.org, meta, bulkAction(changes), "", false, [32]byte{},
+		_, err := issueMutationIn(ctx, m.q, current, m.actor, m.workspace, meta, bulkAction(changes), "", false, [32]byte{},
 			bulkChange(ctx, BulkItem{ID: snap.Row.ID, Version: snap.Row.Version}, changes, meta))
 		return err
 	case automation.ActionComment:
@@ -664,7 +664,7 @@ func (s *Service) applyAction(ctx context.Context, m issueMutation, current Orga
 			title := a.Text
 			in.Changes.Title = &title
 		}
-		_, err := issueMutationIn(ctx, m.q, current, m.actor, m.org, meta, "issue.created", "", false, [32]byte{}, createIssueChange(ctx, in))
+		_, err := issueMutationIn(ctx, m.q, current, m.actor, m.workspace, meta, "issue.created", "", false, [32]byte{}, createIssueChange(ctx, in))
 		return err
 	case automation.ActionNotify:
 		message := a.Text
@@ -688,17 +688,17 @@ type pendingWebhook struct {
 	body      []byte
 }
 
-func (s *Service) ruleSecretTx(ctx context.Context, q *tenantTx, org, rule uuid.UUID) ([]byte, error) {
+func (s *Service) ruleSecretTx(ctx context.Context, q *tenantTx, workspace, rule uuid.UUID) ([]byte, error) {
 	var sealed []byte
-	if err := q.tx.QueryRow(ctx, `SELECT webhook_secret FROM automation_rules WHERE org_id = $1 AND id = $2`, org, rule).Scan(&sealed); err != nil {
+	if err := q.tx.QueryRow(ctx, `SELECT webhook_secret FROM automation_rules WHERE workspace_id = $1 AND id = $2`, workspace, rule).Scan(&sealed); err != nil {
 		return nil, err
 	}
-	return s.ruleSecret(org, rule, sealed)
+	return s.ruleSecret(workspace, rule, sealed)
 }
 
 // webhookBody is minimal: ids, the issue key, status and priority; never descriptions.
-func webhookBody(org, rule, run, project uuid.UUID, snap *issueSnapshot) []byte {
-	body := map[string]any{"event": "automation.webhook", "organizationId": org, "projectId": project, "ruleId": rule, "runId": run}
+func webhookBody(workspace, rule, run, project uuid.UUID, snap *issueSnapshot) []byte {
+	body := map[string]any{"event": "automation.webhook", "workspaceId": workspace, "projectId": project, "ruleId": rule, "runId": run}
 	if snap != nil {
 		body["issue"] = map[string]any{"id": snap.Row.ID, "key": snap.Key, "status": snap.Status, "priority": snap.Priority}
 	}
@@ -782,9 +782,9 @@ const runColumns = `r.id, r.rule_id, r.rule_version, r.trigger_type, r.issue_id,
 
 // The issue key is shown only while the issue is still in the rule's project, whose
 // administrators are the only readers of runs.
-const runFrom = ` FROM automation_runs r JOIN automation_rules a ON (a.org_id, a.id) = (r.org_id, r.rule_id)
-	LEFT JOIN issues i ON (i.org_id, i.id) = (r.org_id, r.issue_id) AND i.project_id = a.project_id
-	LEFT JOIN projects p ON (p.org_id, p.id) = (i.org_id, i.project_id)`
+const runFrom = ` FROM automation_runs r JOIN automation_rules a ON (a.workspace_id, a.id) = (r.workspace_id, r.rule_id)
+	LEFT JOIN issues i ON (i.workspace_id, i.id) = (r.workspace_id, r.issue_id) AND i.project_id = a.project_id
+	LEFT JOIN projects p ON (p.workspace_id, p.id) = (i.workspace_id, i.project_id)`
 
 func scanRun(row pgx.Row) (AutomationRunRow, error) {
 	var r AutomationRunRow
@@ -798,7 +798,7 @@ func scanRun(row pgx.Row) (AutomationRunRow, error) {
 
 func (m issueMutation) runSteps(ctx context.Context, run *AutomationRunRow) error {
 	rows, err := m.q.tx.Query(ctx, `SELECT node_id, status, outcome, error, attempts, scheduled_at, finished_at FROM automation_steps
-		WHERE org_id = $1 AND run_id = $2 ORDER BY COALESCE(finished_at, scheduled_at)`, m.org, run.ID)
+		WHERE workspace_id = $1 AND run_id = $2 ORDER BY COALESCE(finished_at, scheduled_at)`, m.workspace, run.ID)
 	if err != nil {
 		return err
 	}
@@ -810,17 +810,17 @@ func (m issueMutation) runSteps(ctx context.Context, run *AutomationRunRow) erro
 }
 
 func (m issueMutation) automationRun(ctx context.Context, rule, id uuid.UUID) (AutomationRunRow, error) {
-	run, err := scanRun(m.q.tx.QueryRow(ctx, `SELECT `+runColumns+runFrom+` WHERE r.org_id = $1 AND r.rule_id = $2 AND r.id = $3`, m.org, rule, id))
+	run, err := scanRun(m.q.tx.QueryRow(ctx, `SELECT `+runColumns+runFrom+` WHERE r.workspace_id = $1 AND r.rule_id = $2 AND r.id = $3`, m.workspace, rule, id))
 	if err != nil {
 		return run, err
 	}
 	return run, m.runSteps(ctx, &run)
 }
 
-func (s *Service) ListAutomationRuns(ctx context.Context, actor, org, project, rule uuid.UUID, cursor *string, limit int32) ([]AutomationRunRow, *string, error) {
+func (s *Service) ListAutomationRuns(ctx context.Context, actor, workspace, project, rule uuid.UUID, cursor *string, limit int32) ([]AutomationRunRow, *string, error) {
 	var out []AutomationRunRow
 	var next *string
-	err := s.inAutomations(ctx, actor, org, project, false, func(m issueMutation, _ Project) error {
+	err := s.inAutomations(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
 		if _, err := m.rule(ctx, project, rule, false); err != nil {
 			return err
 		}
@@ -834,8 +834,8 @@ func (s *Service) ListAutomationRuns(ctx context.Context, actor, org, project, r
 		if cursor == nil {
 			before = uuid.Max
 		}
-		rows, err := m.q.tx.Query(ctx, `SELECT `+runColumns+runFrom+` WHERE r.org_id = $1 AND r.rule_id = $2 AND r.id < $3 ORDER BY r.id DESC LIMIT $4`,
-			org, rule, before, limit+1)
+		rows, err := m.q.tx.Query(ctx, `SELECT `+runColumns+runFrom+` WHERE r.workspace_id = $1 AND r.rule_id = $2 AND r.id < $3 ORDER BY r.id DESC LIMIT $4`,
+			workspace, rule, before, limit+1)
 		if err != nil {
 			return err
 		}
@@ -860,9 +860,9 @@ func (s *Service) ListAutomationRuns(ctx context.Context, actor, org, project, r
 	return out, next, err
 }
 
-func (s *Service) GetAutomationRun(ctx context.Context, actor, org, project, rule, id uuid.UUID) (AutomationRunRow, error) {
+func (s *Service) GetAutomationRun(ctx context.Context, actor, workspace, project, rule, id uuid.UUID) (AutomationRunRow, error) {
 	var out AutomationRunRow
-	err := s.inAutomations(ctx, actor, org, project, false, func(m issueMutation, _ Project) error {
+	err := s.inAutomations(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
 		if _, err := m.rule(ctx, project, rule, false); err != nil {
 			return err
 		}
@@ -874,40 +874,40 @@ func (s *Service) GetAutomationRun(ctx context.Context, actor, org, project, rul
 }
 
 // RetryAutomationRun runs a failed run again from its failed steps.
-func (s *Service) RetryAutomationRun(ctx context.Context, actor, org, project, rule, id uuid.UUID, meta AuditMeta) (AutomationRunRow, error) {
-	return s.changeRun(ctx, actor, org, project, rule, id, meta, func(m issueMutation, run AutomationRunRow) error {
+func (s *Service) RetryAutomationRun(ctx context.Context, actor, workspace, project, rule, id uuid.UUID, meta AuditMeta) (AutomationRunRow, error) {
+	return s.changeRun(ctx, actor, workspace, project, rule, id, meta, func(m issueMutation, run AutomationRunRow) error {
 		if run.Status != "failed" {
 			return ErrAutomationRunState
 		}
-		if _, err := m.q.tx.Exec(ctx, `DELETE FROM automation_steps WHERE org_id = $1 AND run_id = $2 AND status = 'failed'`, org, id); err != nil {
+		if _, err := m.q.tx.Exec(ctx, `DELETE FROM automation_steps WHERE workspace_id = $1 AND run_id = $2 AND status = 'failed'`, workspace, id); err != nil {
 			return err
 		}
-		if _, err := m.q.tx.Exec(ctx, `UPDATE automation_runs SET status = 'queued', error = NULL, finished_at = NULL WHERE org_id = $1 AND id = $2`, org, id); err != nil {
+		if _, err := m.q.tx.Exec(ctx, `UPDATE automation_runs SET status = 'queued', error = NULL, finished_at = NULL WHERE workspace_id = $1 AND id = $2`, workspace, id); err != nil {
 			return err
 		}
-		return enqueueRun(ctx, m.q.tx, org, id, nil)
+		return enqueueRun(ctx, m.q.tx, workspace, id, nil)
 	})
 }
 
 // CancelAutomationRun stops a run before its next step.
-func (s *Service) CancelAutomationRun(ctx context.Context, actor, org, project, rule, id uuid.UUID, meta AuditMeta) (AutomationRunRow, error) {
-	return s.changeRun(ctx, actor, org, project, rule, id, meta, func(m issueMutation, run AutomationRunRow) error {
+func (s *Service) CancelAutomationRun(ctx context.Context, actor, workspace, project, rule, id uuid.UUID, meta AuditMeta) (AutomationRunRow, error) {
+	return s.changeRun(ctx, actor, workspace, project, rule, id, meta, func(m issueMutation, run AutomationRunRow) error {
 		if run.Status != "queued" && run.Status != "running" && run.Status != "waiting" {
 			return ErrAutomationRunState
 		}
 		_, err := m.q.tx.Exec(ctx, `UPDATE automation_runs SET status = 'canceled', error = 'Canceled by a person.', finished_at = now()
-			WHERE org_id = $1 AND id = $2`, org, id)
+			WHERE workspace_id = $1 AND id = $2`, workspace, id)
 		return err
 	})
 }
 
-func (s *Service) changeRun(ctx context.Context, actor, org, project, rule, id uuid.UUID, meta AuditMeta, fn func(issueMutation, AutomationRunRow) error) (AutomationRunRow, error) {
+func (s *Service) changeRun(ctx context.Context, actor, workspace, project, rule, id uuid.UUID, meta AuditMeta, fn func(issueMutation, AutomationRunRow) error) (AutomationRunRow, error) {
 	var out AutomationRunRow
-	err := s.inAutomations(ctx, actor, org, project, true, func(m issueMutation, _ Project) error {
+	err := s.inAutomations(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		if _, err := m.rule(ctx, project, rule, false); err != nil {
 			return err
 		}
-		if _, err := m.q.tx.Exec(ctx, `SELECT 1 FROM automation_runs WHERE org_id = $1 AND id = $2 FOR UPDATE`, org, id); err != nil {
+		if _, err := m.q.tx.Exec(ctx, `SELECT 1 FROM automation_runs WHERE workspace_id = $1 AND id = $2 FOR UPDATE`, workspace, id); err != nil {
 			return err
 		}
 		run, err := m.automationRun(ctx, rule, id)
@@ -917,7 +917,7 @@ func (s *Service) changeRun(ctx context.Context, actor, org, project, rule, id u
 		if err := fn(m, run); err != nil {
 			return err
 		}
-		if err := gitAudit(ctx, m.q, actor, meta, org, "automation.run_changed", "automation_run", id, nil); err != nil {
+		if err := gitAudit(ctx, m.q, actor, meta, workspace, "automation.run_changed", "automation_run", id, nil); err != nil {
 			return err
 		}
 		out, err = m.automationRun(ctx, rule, id)
@@ -931,28 +931,28 @@ func (s *Service) changeRun(ctx context.Context, actor, org, project, rule, id u
 // RunDueAutomations starts runs of scheduled rules: one per occurrence (the trigger key is
 // the occurrence time), only the latest when several were missed.
 func (s *Service) RunDueAutomations(ctx context.Context, now time.Time) error {
-	rows, err := s.pool.Query(ctx, `SELECT org_id, id FROM due_automation_rules($1, 50)`, now)
+	rows, err := s.pool.Query(ctx, `SELECT workspace_id, id FROM due_automation_rules($1, 50)`, now)
 	if err != nil {
 		return err
 	}
-	type due struct{ org, id uuid.UUID }
+	type due struct{ workspace, id uuid.UUID }
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (due, error) {
 		var d due
-		return d, r.Scan(&d.org, &d.id)
+		return d, r.Scan(&d.workspace, &d.id)
 	})
 	if err != nil {
 		return err
 	}
 	var errs []error
 	for _, d := range list {
-		errs = append(errs, db.InOrgTx(ctx, s.pool, d.org, func(tx pgx.Tx) error {
+		errs = append(errs, db.InWorkspaceTx(ctx, s.pool, d.workspace, func(tx pgx.Tx) error {
 			q := s.tenantTx(tx)
 			var version int32
 			var at *time.Time
 			var raw []byte
 			err := tx.QueryRow(ctx, `SELECT r.published_version, r.next_run_at, v.definition FROM automation_rules r
-				JOIN automation_rule_versions v ON (v.org_id, v.rule_id, v.number) = (r.org_id, r.id, r.published_version)
-				WHERE r.org_id = $1 AND r.id = $2 AND r.enabled FOR UPDATE OF r`, d.org, d.id).Scan(&version, &at, &raw)
+				JOIN automation_rule_versions v ON (v.workspace_id, v.rule_id, v.number) = (r.workspace_id, r.id, r.published_version)
+				WHERE r.workspace_id = $1 AND r.id = $2 AND r.enabled FOR UPDATE OF r`, d.workspace, d.id).Scan(&version, &at, &raw)
 			if errors.Is(err, pgx.ErrNoRows) || err == nil && (at == nil || at.After(now)) {
 				return nil // changed meanwhile, or another worker ran it
 			} else if err != nil {
@@ -966,11 +966,11 @@ func (s *Service) RunDueAutomations(ctx context.Context, now time.Time) error {
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE automation_rules SET next_run_at = $3, last_scheduled_at = $4 WHERE org_id = $1 AND id = $2`,
-				d.org, d.id, next, at); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE automation_rules SET next_run_at = $3, last_scheduled_at = $4 WHERE workspace_id = $1 AND id = $2`,
+				d.workspace, d.id, next, at); err != nil {
 				return err
 			}
-			return startRun(ctx, q, d.org, d.id, version, automation.Schedule, "schedule:"+at.UTC().Format(time.RFC3339), nil)
+			return startRun(ctx, q, d.workspace, d.id, version, automation.Schedule, "schedule:"+at.UTC().Format(time.RFC3339), nil)
 		}))
 	}
 	return errors.Join(errs...)
@@ -984,8 +984,8 @@ var (
 
 // HandleAutomationWebhook verifies a delivery to a webhook-triggered rule and starts a run
 // once per delivery id. An issue key in the body is resolved only within the rule's project.
-func (s *Service) HandleAutomationWebhook(ctx context.Context, org, rule uuid.UUID, h http.Header, body []byte) error {
-	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+func (s *Service) HandleAutomationWebhook(ctx context.Context, workspace, rule uuid.UUID, h http.Header, body []byte) error {
+	return db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
 		var project uuid.UUID
 		var sealed []byte
@@ -993,13 +993,13 @@ func (s *Service) HandleAutomationWebhook(ctx context.Context, org, rule uuid.UU
 		var version *int32
 		var trigger *string
 		err := tx.QueryRow(ctx, `SELECT project_id, webhook_secret, enabled, published_version, trigger_type FROM automation_rules
-			WHERE org_id = $1 AND id = $2`, org, rule).Scan(&project, &sealed, &enabled, &version, &trigger)
+			WHERE workspace_id = $1 AND id = $2`, workspace, rule).Scan(&project, &sealed, &enabled, &version, &trigger)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
 		}
-		secret, err := s.ruleSecret(org, rule, sealed)
+		secret, err := s.ruleSecret(workspace, rule, sealed)
 		if err != nil {
 			return ErrAutomationWebhookSignature
 		}
@@ -1027,16 +1027,16 @@ func (s *Service) HandleAutomationWebhook(ctx context.Context, org, rule uuid.UU
 		if parts := issueKeyPattern.FindStringSubmatch(in.IssueKey); parts != nil {
 			number, _ := strconv.ParseInt(parts[2], 10, 64)
 			var id uuid.UUID
-			err := tx.QueryRow(ctx, `SELECT a.issue_id FROM issue_aliases a JOIN issues i ON (i.org_id, i.id) = (a.org_id, a.issue_id)
-				WHERE a.org_id = $1 AND a.prefix = $2 AND a.number = $3 AND i.project_id = $4 AND i.deleted_at IS NULL`,
-				org, parts[1], number, project).Scan(&id)
+			err := tx.QueryRow(ctx, `SELECT a.issue_id FROM issue_aliases a JOIN issues i ON (i.workspace_id, i.id) = (a.workspace_id, a.issue_id)
+				WHERE a.workspace_id = $1 AND a.prefix = $2 AND a.number = $3 AND i.project_id = $4 AND i.deleted_at IS NULL`,
+				workspace, parts[1], number, project).Scan(&id)
 			if err == nil {
 				issue = &id
 			} else if !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
 		}
-		return startRun(ctx, q, org, rule, *version, automation.Webhook, "webhook:"+delivery, issue)
+		return startRun(ctx, q, workspace, rule, *version, automation.Webhook, "webhook:"+delivery, issue)
 	})
 }
 
@@ -1052,7 +1052,7 @@ func (*automationRunWorker) Timeout(*river.Job[automationRunArgs]) time.Duration
 }
 
 func (w *automationRunWorker) Work(ctx context.Context, job *river.Job[automationRunArgs]) error {
-	return w.s.ExecuteAutomationRun(ctx, job.Args.Org, job.Args.Run, job.Attempt >= job.MaxAttempts)
+	return w.s.ExecuteAutomationRun(ctx, job.Args.Workspace, job.Args.Run, job.Attempt >= job.MaxAttempts)
 }
 
 type automationScheduleArgs struct{}

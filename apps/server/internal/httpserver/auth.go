@@ -122,10 +122,12 @@ var csrfExempt = map[string]bool{}
 // automation rules), which ignore cookies.
 func isGitWebhook(r *http.Request) bool {
 	parts := strings.Split(r.URL.Path, "/")
-	if r.Method != http.MethodPost || len(parts) < 7 || parts[1] != "api" || parts[2] != "v1" || parts[3] != "orgs" {
+	// /api/v2/workspaces/..., or the /api/v1/orgs/... webhook URLs kept for senders (ADR 0083).
+	if r.Method != http.MethodPost || len(parts) < 7 || parts[1] != "api" ||
+		!(parts[2] == "v2" && parts[3] == "workspaces" || parts[2] == "v1" && parts[3] == "orgs") {
 		return false
 	}
-	// Also /api/v1/orgs/{org}/automations/{rule}/webhook (automation inbound webhook).
+	// .../git/connections/{connection}/webhook, or .../automations/{rule}/webhook (automation inbound webhook).
 	return len(parts) == 9 && parts[5] == "git" && parts[6] == "connections" && parts[8] == "webhook" ||
 		len(parts) == 8 && parts[5] == "automations" && parts[7] == "webhook"
 }
@@ -217,6 +219,14 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 		return 409, h.prob(ctx, 409, "email_taken", "An account with this email already exists.")
 	case errors.Is(err, identity.ErrNotFound):
 		return 404, h.prob(ctx, 404, "not_found", "Not found.")
+	case errors.Is(err, identity.ErrPasswordRequired):
+		return 422, h.prob(ctx, 422, "password_required", "Set a password first, so you can still sign in.")
+	case errors.Is(err, identity.ErrLastAdmin):
+		return 422, h.prob(ctx, 422, "last_admin", "Keep at least one active instance administrator.")
+	case errors.Is(err, identity.ErrSelfManagement):
+		return 422, h.prob(ctx, 422, "self_management", "You can't disable yourself or remove your own administrator rights.")
+	case errors.Is(err, identity.ErrInvalidStatus):
+		return 422, h.prob(ctx, 422, "validation_failed", "Status must be active or disabled.")
 	default:
 		return 0, api.Problem{}
 	}
@@ -307,7 +317,13 @@ func (h *handlers) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.Get
 	if err != nil {
 		return nil, err
 	}
-	return api.GetMe200JSONResponse(me(identity.SessionResult{User: u})), nil
+	out := me(identity.SessionResult{User: u})
+	has, err := h.Identity.HasPassword(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	out.HasPassword = &has
+	return api.GetMe200JSONResponse(out), nil
 }
 
 func (h *handlers) ListMySessions(ctx context.Context, _ api.ListMySessionsRequestObject) (api.ListMySessionsResponseObject, error) {
@@ -351,6 +367,37 @@ func (h *handlers) GetMyPreferences(ctx context.Context, _ api.GetMyPreferencesR
 		return nil, err
 	}
 	return api.GetMyPreferences200JSONResponse{Accent: api.Accent(accent)}, nil
+}
+
+func (h *handlers) ListMyNotices(ctx context.Context, _ api.ListMyNoticesRequestObject) (api.ListMyNoticesResponseObject, error) {
+	p, pr, code := h.signedIn(ctx)
+	if pr != nil {
+		return api.ListMyNoticesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
+	}
+	rows, err := h.Identity.UpgradeNotices(ctx, p.UserID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]api.UpgradeNotice, len(rows))
+	for i, r := range rows {
+		items[i] = api.UpgradeNotice{Id: r.ID, Key: r.Key, CreatedAt: r.CreatedAt}
+	}
+	return api.ListMyNotices200JSONResponse{Items: items}, nil
+}
+
+func (h *handlers) DismissMyNotice(ctx context.Context, req api.DismissMyNoticeRequestObject) (api.DismissMyNoticeResponseObject, error) {
+	p, pr, code := h.signedIn(ctx)
+	if pr != nil {
+		return api.DismissMyNoticedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
+	}
+	found, err := h.Identity.DismissUpgradeNotice(ctx, p.UserID, uuid.UUID(req.Notice))
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return api.DismissMyNoticedefaultApplicationProblemPlusJSONResponse{StatusCode: 404, Body: h.prob(ctx, 404, "not_found", "Not found.")}, nil
+	}
+	return api.DismissMyNotice204Response{}, nil
 }
 
 func (h *handlers) UpdateMyPreferences(ctx context.Context, req api.UpdateMyPreferencesRequestObject) (api.UpdateMyPreferencesResponseObject, error) {

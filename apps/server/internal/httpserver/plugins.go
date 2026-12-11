@@ -23,7 +23,7 @@ func (h *handlers) pluginProblem(ctx context.Context, err error) (int, api.Probl
 		if strings.HasPrefix(fe.Field, "config") && !strings.HasPrefix(fe.Field, "configSchema") {
 			code, title = "invalid_config", "The configuration does not match the plugin's configSchema."
 		} else if fe.Field == "grant" || fe.Field == "projects" {
-			code, title = "invalid_plugin_grant", "Grant viewer or contributor on up to 100 distinct, unarchived projects of this organization."
+			code, title = "invalid_plugin_grant", "Grant viewer or contributor on up to 100 distinct, unarchived projects of this workspace."
 		}
 		return 422, h.prob(ctx, 422, code, title, api.FieldError{Field: fe.Field, Code: fe.Code})
 	case errors.Is(err, tenancy.ErrEndpointNotAllowed):
@@ -35,6 +35,8 @@ func (h *handlers) pluginProblem(ctx context.Context, err error) (int, api.Probl
 		return 409, h.prob(ctx, 409, "plugins_unavailable", "Plugins need the instance master key (SCHOTY_MASTER_KEY_FILE).")
 	case errors.Is(err, tenancy.ErrPluginInstalled):
 		return 409, h.prob(ctx, 409, "plugin_installed", "This plugin is already installed. Uninstall it first.")
+	case errors.Is(err, tenancy.ErrPluginOutdated):
+		return 409, h.prob(ctx, 409, "plugin_outdated", "This plugin was built for Schoty 1. Uninstall it and install a version for Schoty 2.")
 	case errors.Is(err, tenancy.ErrPluginDisabled):
 		return 409, h.prob(ctx, 409, "plugin_disabled", "Enable the plugin first.")
 	case errors.Is(err, tenancy.ErrPluginTokenRequired):
@@ -66,7 +68,7 @@ func pluginCall[T any](h *handlers, ctx context.Context, recent bool, fn func(id
 
 func (h *handlers) ReviewPlugin(ctx context.Context, req api.ReviewPluginRequestObject) (api.ReviewPluginResponseObject, error) {
 	return pluginCall(h, ctx, false, func(p identity.Principal) (api.ReviewPluginResponseObject, error) {
-		review, err := h.tenancy.ReviewPlugin(ctx, p.UserID, req.Org, req.Body.Manifest)
+		review, err := h.tenancy.ReviewPlugin(ctx, p.UserID, req.Workspace, req.Body.Manifest)
 		return api.ReviewPlugin200JSONResponse(review), err
 	}, func(c int, pb api.Problem) api.ReviewPluginResponseObject {
 		return api.ReviewPlugindefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -75,7 +77,7 @@ func (h *handlers) ReviewPlugin(ctx context.Context, req api.ReviewPluginRequest
 
 func (h *handlers) ListPlugins(ctx context.Context, req api.ListPluginsRequestObject) (api.ListPluginsResponseObject, error) {
 	return pluginCall(h, ctx, false, func(p identity.Principal) (api.ListPluginsResponseObject, error) {
-		items, err := h.tenancy.ListPlugins(ctx, p.UserID, req.Org)
+		items, err := h.tenancy.ListPlugins(ctx, p.UserID, req.Workspace)
 		return api.ListPlugins200JSONResponse{Items: items}, err
 	}, func(c int, pb api.Problem) api.ListPluginsResponseObject {
 		return api.ListPluginsdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -84,7 +86,7 @@ func (h *handlers) ListPlugins(ctx context.Context, req api.ListPluginsRequestOb
 
 func (h *handlers) InstallPlugin(ctx context.Context, req api.InstallPluginRequestObject) (api.InstallPluginResponseObject, error) {
 	return pluginCall(h, ctx, true, func(p identity.Principal) (api.InstallPluginResponseObject, error) {
-		install, token, secret, err := h.tenancy.InstallPlugin(ctx, p.UserID, req.Org, tenancyMeta(ctx), *req.Body)
+		install, token, secret, err := h.tenancy.InstallPlugin(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), *req.Body)
 		return api.InstallPlugin201JSONResponse{Body: api.PluginInstallCreated{Install: install, Token: token, WebhookSecret: secret},
 			Headers: api.InstallPlugin201ResponseHeaders{ETag: versionTag(install.Version)}}, err
 	}, func(c int, pb api.Problem) api.InstallPluginResponseObject {
@@ -97,7 +99,7 @@ func (h *handlers) GetPluginSelf(ctx context.Context, req api.GetPluginSelfReque
 		if p.TokenID == uuid.Nil {
 			return nil, tenancy.ErrPluginTokenRequired
 		}
-		self, err := h.tenancy.PluginSelf(ctx, p.UserID, req.Org, p.TokenID)
+		self, err := h.tenancy.PluginSelf(ctx, p.UserID, req.Workspace, p.TokenID)
 		return api.GetPluginSelf200JSONResponse(self), err
 	}, func(c int, pb api.Problem) api.GetPluginSelfResponseObject {
 		return api.GetPluginSelfdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -106,7 +108,7 @@ func (h *handlers) GetPluginSelf(ctx context.Context, req api.GetPluginSelfReque
 
 func (h *handlers) GetPlugin(ctx context.Context, req api.GetPluginRequestObject) (api.GetPluginResponseObject, error) {
 	return pluginCall(h, ctx, false, func(p identity.Principal) (api.GetPluginResponseObject, error) {
-		install, err := h.tenancy.GetPlugin(ctx, p.UserID, req.Org, req.Install)
+		install, err := h.tenancy.GetPlugin(ctx, p.UserID, req.Workspace, req.Install)
 		return api.GetPlugin200JSONResponse{Body: install, Headers: api.GetPlugin200ResponseHeaders{ETag: versionTag(install.Version)}}, err
 	}, func(c int, pb api.Problem) api.GetPluginResponseObject {
 		return api.GetPlugindefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -115,7 +117,7 @@ func (h *handlers) GetPlugin(ctx context.Context, req api.GetPluginRequestObject
 
 func (h *handlers) UpdatePlugin(ctx context.Context, req api.UpdatePluginRequestObject) (api.UpdatePluginResponseObject, error) {
 	return pluginCall(h, ctx, true, func(p identity.Principal) (api.UpdatePluginResponseObject, error) {
-		install, err := h.tenancy.UpdatePlugin(ctx, p.UserID, req.Org, req.Install, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
+		install, err := h.tenancy.UpdatePlugin(ctx, p.UserID, req.Workspace, req.Install, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
 		return api.UpdatePlugin200JSONResponse{Body: install, Headers: api.UpdatePlugin200ResponseHeaders{ETag: versionTag(install.Version)}}, err
 	}, func(c int, pb api.Problem) api.UpdatePluginResponseObject {
 		return api.UpdatePlugindefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -124,7 +126,7 @@ func (h *handlers) UpdatePlugin(ctx context.Context, req api.UpdatePluginRequest
 
 func (h *handlers) UninstallPlugin(ctx context.Context, req api.UninstallPluginRequestObject) (api.UninstallPluginResponseObject, error) {
 	return pluginCall(h, ctx, true, func(p identity.Principal) (api.UninstallPluginResponseObject, error) {
-		return api.UninstallPlugin204Response{}, h.tenancy.UninstallPlugin(ctx, p.UserID, req.Org, req.Install, tenancyMeta(ctx), req.Params.IfMatch)
+		return api.UninstallPlugin204Response{}, h.tenancy.UninstallPlugin(ctx, p.UserID, req.Workspace, req.Install, tenancyMeta(ctx), req.Params.IfMatch)
 	}, func(c int, pb api.Problem) api.UninstallPluginResponseObject {
 		return api.UninstallPlugindefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
 	})
@@ -132,7 +134,7 @@ func (h *handlers) UninstallPlugin(ctx context.Context, req api.UninstallPluginR
 
 func (h *handlers) RotatePluginSecret(ctx context.Context, req api.RotatePluginSecretRequestObject) (api.RotatePluginSecretResponseObject, error) {
 	return pluginCall(h, ctx, true, func(p identity.Principal) (api.RotatePluginSecretResponseObject, error) {
-		install, secret, err := h.tenancy.RotatePluginSecret(ctx, p.UserID, req.Org, req.Install, tenancyMeta(ctx), req.Params.IfMatch)
+		install, secret, err := h.tenancy.RotatePluginSecret(ctx, p.UserID, req.Workspace, req.Install, tenancyMeta(ctx), req.Params.IfMatch)
 		return api.RotatePluginSecret200JSONResponse{Body: api.PluginSecret{Install: install, WebhookSecret: secret},
 			Headers: api.RotatePluginSecret200ResponseHeaders{ETag: versionTag(install.Version)}}, err
 	}, func(c int, pb api.Problem) api.RotatePluginSecretResponseObject {
@@ -142,7 +144,7 @@ func (h *handlers) RotatePluginSecret(ctx context.Context, req api.RotatePluginS
 
 func (h *handlers) PingPlugin(ctx context.Context, req api.PingPluginRequestObject) (api.PingPluginResponseObject, error) {
 	return pluginCall(h, ctx, false, func(p identity.Principal) (api.PingPluginResponseObject, error) {
-		delivery, err := h.tenancy.PingPlugin(ctx, p.UserID, req.Org, req.Install)
+		delivery, err := h.tenancy.PingPlugin(ctx, p.UserID, req.Workspace, req.Install)
 		return api.PingPlugin202JSONResponse(delivery), err
 	}, func(c int, pb api.Problem) api.PingPluginResponseObject {
 		return api.PingPlugindefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -151,7 +153,7 @@ func (h *handlers) PingPlugin(ctx context.Context, req api.PingPluginRequestObje
 
 func (h *handlers) ListPluginDeliveries(ctx context.Context, req api.ListPluginDeliveriesRequestObject) (api.ListPluginDeliveriesResponseObject, error) {
 	return pluginCall(h, ctx, false, func(p identity.Principal) (api.ListPluginDeliveriesResponseObject, error) {
-		items, err := h.tenancy.ListPluginDeliveries(ctx, p.UserID, req.Org, req.Install)
+		items, err := h.tenancy.ListPluginDeliveries(ctx, p.UserID, req.Workspace, req.Install)
 		return api.ListPluginDeliveries200JSONResponse{Items: items}, err
 	}, func(c int, pb api.Problem) api.ListPluginDeliveriesResponseObject {
 		return api.ListPluginDeliveriesdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}
@@ -160,7 +162,7 @@ func (h *handlers) ListPluginDeliveries(ctx context.Context, req api.ListPluginD
 
 func (h *handlers) ListIssuePluginLinks(ctx context.Context, req api.ListIssuePluginLinksRequestObject) (api.ListIssuePluginLinksResponseObject, error) {
 	return pluginCall(h, ctx, false, func(p identity.Principal) (api.ListIssuePluginLinksResponseObject, error) {
-		items, err := h.tenancy.PluginIssueLinks(ctx, p.UserID, req.Org, req.Issue)
+		items, err := h.tenancy.PluginIssueLinks(ctx, p.UserID, req.Workspace, req.Issue)
 		return api.ListIssuePluginLinks200JSONResponse{Items: items}, err
 	}, func(c int, pb api.Problem) api.ListIssuePluginLinksResponseObject {
 		return api.ListIssuePluginLinksdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}

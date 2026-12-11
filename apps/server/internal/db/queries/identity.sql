@@ -80,7 +80,7 @@ FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND absolute_expires_at 
 ORDER BY last_seen_at DESC LIMIT 100;
 
 -- name: InsertAudit :exec
-INSERT INTO audit_events (actor_user_id, org_id, action, target_type, target_id, client_ip, request_id, details)
+INSERT INTO audit_events (actor_user_id, workspace_id, action, target_type, target_id, client_ip, request_id, details)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: InsertInvite :one
@@ -215,3 +215,37 @@ SELECT * FROM user_preferences WHERE user_id = $1;
 INSERT INTO user_preferences (user_id, accent) VALUES ($1, $2)
 ON CONFLICT (user_id) DO UPDATE SET accent = EXCLUDED.accent, updated_at = now()
 RETURNING *;
+
+-- name: SetUserInstanceAdmin :exec
+UPDATE users SET is_instance_admin = $2 WHERE id = $1;
+
+-- name: CountOtherActiveAdmins :one
+SELECT count(*) FROM users WHERE is_instance_admin AND status = 'active' AND kind = 'person' AND id <> $1;
+
+-- name: RevokeOtherUserSessions :exec
+UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL;
+
+-- name: AdminListUsers :many
+SELECT u.id, u.email, u.display_name, u.status, u.is_instance_admin, u.created_at,
+  EXISTS (SELECT FROM password_credentials p WHERE p.user_id = u.id) AS has_password,
+  EXISTS (SELECT FROM oidc_identities o WHERE o.user_id = u.id) AS sso_linked,
+  EXISTS (SELECT FROM totp_factors t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL) AS totp,
+  (SELECT count(*) FROM passkey_credentials k WHERE k.user_id = u.id) AS passkeys
+FROM users u
+WHERE u.kind = 'person' AND u.id > sqlc.arg(after_id)
+ORDER BY u.id LIMIT sqlc.arg(page_size);
+
+-- name: AdminUpdateUser :one
+UPDATE users SET display_name = $2, email = $3, email_normalized = $4, status = $5, is_instance_admin = $6, updated_at = now()
+WHERE id = $1 AND kind = 'person' RETURNING *;
+
+-- name: DeleteUserPasskeys :exec
+DELETE FROM passkey_credentials WHERE user_id = $1;
+
+-- name: ListUpgradeNotices :many
+SELECT id, key, created_at FROM upgrade_notices
+WHERE user_id = $1 AND dismissed_at IS NULL AND created_at > now() - interval '30 days'
+ORDER BY created_at, id;
+
+-- name: DismissUpgradeNotice :execrows
+UPDATE upgrade_notices SET dismissed_at = coalesce(dismissed_at, now()) WHERE id = $1 AND user_id = $2;

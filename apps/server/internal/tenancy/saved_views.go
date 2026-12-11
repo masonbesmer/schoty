@@ -20,12 +20,15 @@ import (
 
 var (
 	ErrInvalidView = errors.New("invalid saved view")
+	// ErrDefaultBoard: a project's default board stays a board shared with its project, and is
+	// not deleted while it is the project's only board (ADR 0083).
+	ErrDefaultBoard = errors.New("saved view is the project's default board")
 	// ErrViewNotCopyable means the caller cannot inspect every reference in the view's filter.
 	ErrViewNotCopyable = errors.New("saved view cannot be copied")
 )
 
 func (m issueMutation) visibleView(ctx context.Context, id uuid.UUID) (sqlcdb.SavedView, bool, error) {
-	row, err := m.q.GetView(ctx, sqlcdb.GetViewParams{OrgID: m.org, ID: id})
+	row, err := m.q.GetView(ctx, sqlcdb.GetViewParams{WorkspaceID: m.workspace, ID: id})
 	if err != nil {
 		return row, false, missingIssue(err)
 	}
@@ -37,10 +40,9 @@ func (m issueMutation) visibleView(ctx context.Context, id uuid.UUID) (sqlcdb.Sa
 }
 
 func (m issueMutation) viewValue(ctx context.Context, row sqlcdb.SavedView, edit bool) (api.SavedView, error) {
-	value := api.SavedView{Id: row.ID, OwnerId: *row.OwnerID, Name: row.Name, Scope: api.SavedViewScope(row.Scope), Version: row.Version, CanEdit: edit}
-	if row.Scope == "team" {
-		value.ScopeId = row.TeamID
-	} else if row.Scope == "project" {
+	value := api.SavedView{Id: row.ID, OwnerId: *row.OwnerID, Name: row.Name, Scope: api.SavedViewScope(row.Scope), Version: row.Version, CanEdit: edit,
+		ProjectDefault: row.ProjectDefault}
+	if row.Scope == "project" {
 		value.ScopeId = row.ProjectID
 	}
 	var query api.IssueQuery
@@ -72,21 +74,17 @@ func (m issueMutation) viewValue(ctx context.Context, row sqlcdb.SavedView, edit
 // proposedView checks a view to save. stored is the view's current display on update: a
 // field grouping sent back unchanged is kept without checking the field again (ADR 0059).
 func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input api.SavedViewInput, stored *api.ViewDisplay) (sqlcdb.SavedView, error) {
-	row := sqlcdb.SavedView{OrgID: m.org, OwnerID: &owner, Name: strings.TrimSpace(input.Name), Scope: string(input.Scope)}
+	row := sqlcdb.SavedView{WorkspaceID: m.workspace, OwnerID: &owner, Name: strings.TrimSpace(input.Name), Scope: string(input.Scope)}
 	if len(row.Name) == 0 || strings.ContainsRune(row.Name, 0) || utf8.RuneCountInString(row.Name) > 200 {
 		return row, ErrInvalidView
 	}
 	switch input.Scope {
-	case "team", "project":
+	case "project":
 		if input.ScopeId == nil || *input.ScopeId == uuid.Nil {
 			return row, ErrInvalidView
 		}
-		if input.Scope == "team" {
-			row.TeamID = input.ScopeId
-		} else {
-			row.ProjectID = input.ScopeId
-		}
-	case "organization", "personal":
+		row.ProjectID = input.ScopeId
+	case "workspace", "personal":
 		if input.ScopeId != nil {
 			return row, ErrInvalidView
 		}
@@ -197,10 +195,10 @@ func viewDisplay(id uuid.UUID, raw []byte) api.ViewDisplay {
 	return d
 }
 
-func (s *Service) GetSavedView(ctx context.Context, actor, org, id uuid.UUID) (api.SavedView, error) {
+func (s *Service) GetSavedView(ctx context.Context, actor, workspace, id uuid.UUID) (api.SavedView, error) {
 	var value api.SavedView
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		row, edit, err := m.visibleView(ctx, id)
 		if err != nil {
 			return err
@@ -211,16 +209,16 @@ func (s *Service) GetSavedView(ctx context.Context, actor, org, id uuid.UUID) (a
 	return value, err
 }
 
-func (s *Service) ListSavedViews(ctx context.Context, actor, org uuid.UUID, cursor *string, limit int32) (api.SavedViewPage, error) {
+func (s *Service) ListSavedViews(ctx context.Context, actor, workspace uuid.UUID, cursor *string, limit int32) (api.SavedViewPage, error) {
 	page := api.SavedViewPage{Items: []api.SavedView{}}
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return page, err
 	}
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		for {
-			rows, err := q.ScanViews(ctx, sqlcdb.ScanViewsParams{OrgID: org, AfterID: after})
+			rows, err := q.ScanViews(ctx, sqlcdb.ScanViewsParams{WorkspaceID: workspace, AfterID: after})
 			if err != nil {
 				return err
 			}
@@ -251,15 +249,15 @@ func (s *Service) ListSavedViews(ctx context.Context, actor, org uuid.UUID, curs
 	return page, err
 }
 
-func (s *Service) CreateSavedView(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, key string, input api.SavedViewInput) (api.SavedView, error) {
+func (s *Service) CreateSavedView(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, key string, input api.SavedViewInput) (api.SavedView, error) {
 	var value api.SavedView
 	digest, err := issueRequestDigest(key, input)
 	if err != nil {
 		return value, err
 	}
-	err = s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
-		receipt, err := q.FindViewReceipt(ctx, sqlcdb.FindViewReceiptParams{OrgID: org, ActorID: actor, RequestKey: key})
+	err = s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
+		receipt, err := q.FindViewReceipt(ctx, sqlcdb.FindViewReceiptParams{WorkspaceID: workspace, ActorID: actor, RequestKey: key})
 		if err == nil {
 			row, edit, err := m.visibleView(ctx, receipt.ViewID)
 			if err != nil {
@@ -281,16 +279,16 @@ func (s *Service) CreateSavedView(ctx context.Context, actor, org uuid.UUID, met
 		if err != nil {
 			return err
 		}
-		row, err = q.CreateView(ctx, sqlcdb.CreateViewParams{OrgID: org, Name: row.Name, OwnerID: row.OwnerID, Scope: row.Scope,
-			TeamID: row.TeamID, ProjectID: row.ProjectID, Query: row.Query, Display: row.Display})
+		row, err = q.CreateView(ctx, sqlcdb.CreateViewParams{WorkspaceID: workspace, Name: row.Name, OwnerID: row.OwnerID, Scope: row.Scope,
+			ProjectID: row.ProjectID, Query: row.Query, Display: row.Display})
 		if err != nil {
 			return err
 		}
-		if err := q.SaveViewReceipt(ctx, sqlcdb.SaveViewReceiptParams{OrgID: org, ActorID: actor, RequestKey: key,
+		if err := q.SaveViewReceipt(ctx, sqlcdb.SaveViewReceiptParams{WorkspaceID: workspace, ActorID: actor, RequestKey: key,
 			Digest: digest[:], ViewID: row.ID, Version: row.Version}); err != nil {
 			return err
 		}
-		if err := record(ctx, q, actor, meta, org, "view.created", "view", row.ID, row.Version); err != nil {
+		if err := record(ctx, q, actor, meta, workspace, "view.created", "view", row.ID, row.Version); err != nil {
 			return err
 		}
 		value, err = m.viewValue(ctx, row, true)
@@ -299,11 +297,12 @@ func (s *Service) CreateSavedView(ctx context.Context, actor, org uuid.UUID, met
 	return value, err
 }
 
-func (s *Service) ChangeSavedView(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, input *api.SavedViewInput) (api.SavedView, error) {
+func (s *Service) ChangeSavedView(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, input *api.SavedViewInput) (api.SavedView, error) {
 	var value api.SavedView
-	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
-		row, edit, err := m.visibleView(ctx, id)
+	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
+		// A delete locks the view, so two deletes cannot leave a project without a default board.
+		row, edit, err := m.boardView(ctx, id, input == nil)
 		if err != nil {
 			return err
 		}
@@ -315,11 +314,23 @@ func (s *Service) ChangeSavedView(ctx context.Context, actor, org, id uuid.UUID,
 		}
 		operation := "view.deleted"
 		if input == nil {
+			var next uuid.UUID
+			if row.ProjectDefault {
+				next, err = q.NextDefaultBoard(ctx, sqlcdb.NextDefaultBoardParams{WorkspaceID: workspace, ProjectID: row.ProjectID, Current: row.ID})
+				if errors.Is(err, pgx.ErrNoRows) {
+					return ErrDefaultBoard
+				} else if err != nil {
+					return err
+				}
+			}
 			if err := s.releaseViewBackgrounds(ctx, m, id); err != nil {
 				return err
 			}
-			row, err = q.DeleteView(ctx, sqlcdb.DeleteViewParams{OrgID: org, ID: id})
+			row, err = q.DeleteView(ctx, sqlcdb.DeleteViewParams{WorkspaceID: workspace, ID: id})
 			value.Version = row.Version
+			if err == nil && row.ProjectDefault {
+				err = q.SetDefaultBoard(ctx, sqlcdb.SetDefaultBoardParams{WorkspaceID: workspace, ID: next})
+			}
 		} else {
 			operation = "view.updated"
 			stored := viewDisplay(row.ID, row.Display)
@@ -330,8 +341,12 @@ func (s *Service) ChangeSavedView(ctx context.Context, actor, org, id uuid.UUID,
 			if input.Display == nil {
 				proposed.Display = row.Display // clients that predate display keep it
 			}
-			row, err = q.UpdateView(ctx, sqlcdb.UpdateViewParams{OrgID: org, ID: id, Name: proposed.Name, Scope: proposed.Scope,
-				TeamID: proposed.TeamID, ProjectID: proposed.ProjectID, Query: proposed.Query, Display: proposed.Display})
+			if row.ProjectDefault && (proposed.Scope != "project" || *proposed.ProjectID != *row.ProjectID ||
+				input.Display != nil && input.Display.Layout != api.ViewDisplayLayoutBoard) {
+				return ErrDefaultBoard
+			}
+			row, err = q.UpdateView(ctx, sqlcdb.UpdateViewParams{WorkspaceID: workspace, ID: id, Name: proposed.Name, Scope: proposed.Scope,
+				ProjectID: proposed.ProjectID, Query: proposed.Query, Display: proposed.Display})
 			if err != nil {
 				return err
 			}
@@ -340,15 +355,15 @@ func (s *Service) ChangeSavedView(ctx context.Context, actor, org, id uuid.UUID,
 		if err != nil {
 			return err
 		}
-		return record(ctx, q, actor, meta, org, operation, "view", id, row.Version)
+		return record(ctx, q, actor, meta, workspace, operation, "view", id, row.Version)
 	})
 	return value, err
 }
 
-func (s *Service) ListSavedViewResults(ctx context.Context, actor, org, id uuid.UUID, cursor *string, limit int32) (QueryIssuePage, error) {
+func (s *Service) ListSavedViewResults(ctx context.Context, actor, workspace, id uuid.UUID, cursor *string, limit int32) (QueryIssuePage, error) {
 	var page QueryIssuePage
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		row, _, err := m.visibleView(ctx, id)
 		if err != nil {
 			return err
@@ -364,10 +379,10 @@ func (s *Service) ListSavedViewResults(ctx context.Context, actor, org, id uuid.
 }
 
 // DuplicateSavedView copies a readable view into a new personal view of the caller.
-func (s *Service) DuplicateSavedView(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, key string) (api.SavedView, error) {
+func (s *Service) DuplicateSavedView(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, key string) (api.SavedView, error) {
 	var input api.SavedViewInput
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		row, _, err := m.visibleView(ctx, id)
 		if err != nil {
 			return err
@@ -402,5 +417,5 @@ func (s *Service) DuplicateSavedView(ctx context.Context, actor, org, id uuid.UU
 	if err != nil {
 		return api.SavedView{}, err
 	}
-	return s.CreateSavedView(ctx, actor, org, meta, key, input)
+	return s.CreateSavedView(ctx, actor, workspace, meta, key, input)
 }

@@ -3,13 +3,13 @@ import { base, login, requiredEnv } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
-async function starterOrg(page: Page) {
-  const orgs = await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string }[] };
-  for (const org of orgs.items) {
-    const projects = await (await page.request.get(`/api/v1/orgs/${org.id}/projects`)).json() as { items: { key: string }[] };
-    if (projects.items.some((project) => project.key === "START")) return org.id;
+async function starterWorkspace(page: Page) {
+  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  for (const workspace of workspaces.items) {
+    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { key: string }[] };
+    if (projects.items.some((project) => project.key === "START")) return workspace.id;
   }
-  throw new Error("starter organization not found");
+  throw new Error("starter workspace not found");
 }
 
 const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
@@ -19,8 +19,8 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const org = await starterOrg(page);
-  await page.goto(`/?org=${org}`);
+  const workspace = await starterWorkspace(page);
+  await page.goto(`/?workspace=${workspace}`);
 
   // Workflow: add a Review status and a second path out of To do, then publish.
   await page.getByRole("link", { name: "Settings" }).click();
@@ -63,6 +63,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await page.getByRole("link", { name: "START Starter" }).click();
+  await page.getByRole("link", { name: "Issues", exact: true }).click();
   await page.getByLabel("Quick add to START").fill("Config card");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   const key = (await page.getByRole("row", { name: /Config card/u }).locator("code").innerText()).trim();
@@ -106,23 +107,23 @@ test("admin configuration changes the board and is denied to members", async ({ 
   const member = await browser.newPage({ baseURL: base });
   try {
     await member.goto("/invite");
-    await member.getByLabel("Organization invitation").check();
-    await member.getByLabel("Organization ID").fill(org);
+    await member.getByLabel("Workspace invitation").check();
+    await member.getByLabel("Workspace ID").fill(workspace);
     await member.getByLabel("Invitation token").fill(token);
     await member.getByLabel("Display name").fill("Plain Member");
     await member.getByLabel("Password", { exact: true }).fill("member fixture password only");
     await member.getByRole("button", { name: "Accept invitation" }).click();
     await expect(member.getByRole("link", { name: "Plain Member" })).toBeVisible();
-    await member.goto(`/?org=${org}&settings=projects`);
+    await member.goto(`/?workspace=${workspace}&settings=projects`);
     await expect(member.getByText("You don’t manage any projects.")).toBeVisible();
     await expect(member.getByRole("link", { name: "Workflows" })).toHaveCount(0);
-    await member.goto(`/?org=${org}&settings=workflows`);
+    await member.goto(`/?workspace=${workspace}&settings=workflows`);
     await expect(member.getByText("You don’t have permission to manage this.")).toBeVisible();
-    const denied = await member.request.post(`/api/v1/orgs/${org}/workflows`, {
+    const denied = await member.request.post(`/api/v2/workspaces/${workspace}/workflows`, {
       headers: { Origin: base, "Idempotency-Key": "member-denied" }, data: { name: "Nope", definition: { initialStatus: "a", statuses: [], transitions: [] } },
     });
     expect([403, 404]).toContain(denied.status());
-    const fields = await member.request.post(`/api/v1/orgs/${org}/fields`, { headers: { Origin: base }, data: { name: "Nope", kind: "boolean", active: true } });
+    const fields = await member.request.post(`/api/v2/workspaces/${workspace}/fields`, { headers: { Origin: base }, data: { name: "Nope", kind: "boolean", active: true } });
     expect([403, 404]).toContain(fields.status());
   } finally { await member.close(); }
 });

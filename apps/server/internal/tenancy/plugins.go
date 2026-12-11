@@ -35,6 +35,7 @@ var (
 	ErrPluginsUnavailable  = errors.New("tenancy: plugins need the instance master key")
 	ErrReviewMismatch      = errors.New("tenancy: scopes or events differ from the manifest")
 	ErrPluginInstalled     = errors.New("tenancy: plugin already installed")
+	ErrPluginOutdated      = errors.New("tenancy: plugin built for an older API version")
 	ErrPluginDisabled      = errors.New("tenancy: plugin disabled")
 	ErrPluginTokenRequired = errors.New("tenancy: only a plugin install's token may call this")
 	ErrEndpointNotAllowed  = errors.New("tenancy: plugin endpoint address not allowed")
@@ -52,8 +53,8 @@ type PluginConfig struct {
 
 func (s *Service) EnablePlugins(c PluginConfig) { s.plugins = &c }
 
-func pluginSecretAAD(org, id uuid.UUID) string {
-	return "plugin-webhook-secret:" + org.String() + ":" + id.String()
+func pluginSecretAAD(workspace, id uuid.UUID) string {
+	return "plugin-webhook-secret:" + workspace.String() + ":" + id.String()
 }
 
 const maxPluginProjects = 100
@@ -74,8 +75,8 @@ func (s *Service) pluginManifest(in map[string]any) (plugin.Manifest, []byte, er
 	return m, normal, err
 }
 
-func grantableProjects(ctx context.Context, q *tenantTx, org uuid.UUID) ([]api.PluginProject, error) {
-	rows, err := q.tx.Query(ctx, `SELECT id, key, name FROM projects WHERE org_id = $1 AND archived_at IS NULL ORDER BY key LIMIT 1000`, org)
+func grantableProjects(ctx context.Context, q *tenantTx, workspace uuid.UUID) ([]api.PluginProject, error) {
+	rows, err := q.tx.Query(ctx, `SELECT id, key, name FROM projects WHERE workspace_id = $1 AND archived_at IS NULL AND deleted_at IS NULL ORDER BY key LIMIT 1000`, workspace)
 	if err != nil {
 		return nil, err
 	}
@@ -86,9 +87,9 @@ func grantableProjects(ctx context.Context, q *tenantTx, org uuid.UUID) ([]api.P
 }
 
 // ReviewPlugin validates a manifest and lists what an install would grant.
-func (s *Service) ReviewPlugin(ctx context.Context, actor, org uuid.UUID, manifest map[string]any) (api.PluginReview, error) {
+func (s *Service) ReviewPlugin(ctx context.Context, actor, workspace uuid.UUID, manifest map[string]any) (api.PluginReview, error) {
 	var review api.PluginReview
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
 		_, normal, err := s.pluginManifest(manifest)
 		if err != nil {
 			return err
@@ -98,7 +99,7 @@ func (s *Service) ReviewPlugin(ctx context.Context, actor, org uuid.UUID, manife
 		}
 		u, _ := url.Parse(review.Manifest.Endpoint)
 		review.EndpointHost = u.Host
-		review.Projects, err = grantableProjects(ctx, q, org)
+		review.Projects, err = grantableProjects(ctx, q, workspace)
 		return err
 	})
 	return review, err
@@ -107,9 +108,9 @@ func (s *Service) ReviewPlugin(ctx context.Context, actor, org uuid.UUID, manife
 const pluginColumns = `p.id, p.plugin_id, p.manifest, p.scopes, p.events, p.grant_role, p.config, p.enabled, p.user_id, p.token_id, t.prefix,
 	p.secret, p.created_by, p.created_at, p.updated_at, p.version,
 	(SELECT coalesce(jsonb_agg(jsonb_build_object('id', pr.id, 'key', pr.key, 'name', pr.name) ORDER BY pr.key), '[]')
-		FROM project_grants g JOIN projects pr ON (pr.org_id, pr.id) = (g.org_id, g.project_id)
-		WHERE g.org_id = p.org_id AND g.user_id = p.user_id)
-	FROM plugin_installs p JOIN api_tokens t ON (t.org_id, t.id) = (p.org_id, p.token_id)`
+		FROM project_grants g JOIN projects pr ON (pr.workspace_id, pr.id) = (g.workspace_id, g.project_id)
+		WHERE g.workspace_id = p.workspace_id AND g.user_id = p.user_id)
+	FROM plugin_installs p JOIN api_tokens t ON (t.workspace_id, t.id) = (p.workspace_id, p.token_id)`
 
 type pluginRow struct {
 	api.PluginInstall
@@ -150,18 +151,18 @@ func scanPlugin(row pgx.Row) (pluginRow, error) {
 }
 
 // getPlugin loads a live (not uninstalled) install.
-func getPlugin(ctx context.Context, q *tenantTx, org, id uuid.UUID, lock bool) (pluginRow, error) {
-	query := `SELECT ` + pluginColumns + ` WHERE p.org_id = $1 AND p.id = $2 AND p.uninstalled_at IS NULL`
+func getPlugin(ctx context.Context, q *tenantTx, workspace, id uuid.UUID, lock bool) (pluginRow, error) {
+	query := `SELECT ` + pluginColumns + ` WHERE p.workspace_id = $1 AND p.id = $2 AND p.uninstalled_at IS NULL`
 	if lock {
 		query += ` FOR UPDATE OF p`
 	}
-	return scanPlugin(q.tx.QueryRow(ctx, query, org, id))
+	return scanPlugin(q.tx.QueryRow(ctx, query, workspace, id))
 }
 
-func (s *Service) ListPlugins(ctx context.Context, actor, org uuid.UUID) ([]api.PluginInstall, error) {
+func (s *Service) ListPlugins(ctx context.Context, actor, workspace uuid.UUID) ([]api.PluginInstall, error) {
 	out := []api.PluginInstall{}
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
-		rows, err := q.tx.Query(ctx, `SELECT `+pluginColumns+` WHERE p.org_id = $1 AND p.uninstalled_at IS NULL ORDER BY p.id LIMIT 200`, org)
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
+		rows, err := q.tx.Query(ctx, `SELECT `+pluginColumns+` WHERE p.workspace_id = $1 AND p.uninstalled_at IS NULL ORDER BY p.id LIMIT 200`, workspace)
 		if err != nil {
 			return err
 		}
@@ -178,11 +179,11 @@ func (s *Service) ListPlugins(ctx context.Context, actor, org uuid.UUID) ([]api.
 	return out, err
 }
 
-func (s *Service) GetPlugin(ctx context.Context, actor, org, id uuid.UUID) (api.PluginInstall, error) {
+func (s *Service) GetPlugin(ctx context.Context, actor, workspace, id uuid.UUID) (api.PluginInstall, error) {
 	var out pluginRow
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
 		var err error
-		out, err = getPlugin(ctx, q, org, id, false)
+		out, err = getPlugin(ctx, q, workspace, id, false)
 		return err
 	})
 	return out.PluginInstall, err
@@ -204,14 +205,14 @@ func pluginGrant(g api.PluginGrant) error {
 }
 
 // checkPluginProjects requires distinct, existing, unarchived projects.
-func checkPluginProjects(ctx context.Context, q *tenantTx, org uuid.UUID, projects []uuid.UUID) error {
+func checkPluginProjects(ctx context.Context, q *tenantTx, workspace uuid.UUID, projects []uuid.UUID) error {
 	if len(projects) > maxPluginProjects || len(slices.Compact(slices.SortedFunc(slices.Values(projects), func(a, b uuid.UUID) int {
 		return bytes.Compare(a[:], b[:])
 	}))) != len(projects) {
 		return &plugin.FieldError{Field: "projects", Code: "invalid"}
 	}
 	var n int
-	if err := q.tx.QueryRow(ctx, `SELECT count(*) FROM projects WHERE org_id = $1 AND id = ANY ($2) AND archived_at IS NULL`, org, projects).Scan(&n); err != nil {
+	if err := q.tx.QueryRow(ctx, `SELECT count(*) FROM projects WHERE workspace_id = $1 AND id = ANY ($2) AND archived_at IS NULL AND deleted_at IS NULL`, workspace, projects).Scan(&n); err != nil {
 		return err
 	}
 	if n != len(projects) {
@@ -222,9 +223,9 @@ func checkPluginProjects(ctx context.Context, q *tenantTx, org uuid.UUID, projec
 
 // setPluginGrants makes the identity's direct grants exactly projects with role,
 // recording each project's grant change.
-func setPluginGrants(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org, user uuid.UUID, projects []uuid.UUID, role string) error {
-	rows, err := q.tx.Query(ctx, `DELETE FROM project_grants WHERE org_id = $1 AND user_id = $2 AND (NOT project_id = ANY ($3) OR role <> $4) RETURNING project_id`,
-		org, user, projects, role)
+func setPluginGrants(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace, user uuid.UUID, projects []uuid.UUID, role string) error {
+	rows, err := q.tx.Query(ctx, `DELETE FROM project_grants WHERE workspace_id = $1 AND user_id = $2 AND (NOT project_id = ANY ($3) OR role <> $4) RETURNING project_id`,
+		workspace, user, projects, role)
 	if err != nil {
 		return err
 	}
@@ -233,12 +234,12 @@ func setPluginGrants(ctx context.Context, q *tenantTx, actor uuid.UUID, meta Aud
 		return err
 	}
 	for _, project := range removed {
-		if _, err := recordGrantChange(ctx, q, actor, meta, org, project, "project.grant_revoked"); err != nil {
+		if _, err := recordGrantChange(ctx, q, actor, meta, workspace, project, "project.grant_revoked"); err != nil {
 			return err
 		}
 	}
-	rows, err = q.tx.Query(ctx, `INSERT INTO project_grants (org_id, project_id, user_id, role) SELECT $1, p, $2, $4 FROM unnest($3::uuid[]) p
-		WHERE NOT EXISTS (SELECT FROM project_grants g WHERE g.org_id = $1 AND g.project_id = p AND g.user_id = $2) RETURNING project_id`, org, user, projects, role)
+	rows, err = q.tx.Query(ctx, `INSERT INTO project_grants (workspace_id, project_id, user_id, role) SELECT $1, p, $2, $4 FROM unnest($3::uuid[]) p
+		WHERE NOT EXISTS (SELECT FROM project_grants g WHERE g.workspace_id = $1 AND g.project_id = p AND g.user_id = $2) RETURNING project_id`, workspace, user, projects, role)
 	if err != nil {
 		return err
 	}
@@ -247,24 +248,24 @@ func setPluginGrants(ctx context.Context, q *tenantTx, actor uuid.UUID, meta Aud
 		return err
 	}
 	for _, project := range added {
-		if _, err := recordGrantChange(ctx, q, actor, meta, org, project, "project.grant_created"); err != nil {
+		if _, err := recordGrantChange(ctx, q, actor, meta, workspace, project, "project.grant_created"); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func pluginAudit(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org uuid.UUID, action string, p pluginRow, details map[string]any) error {
+func pluginAudit(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace uuid.UUID, action string, p pluginRow, details map[string]any) error {
 	if details == nil {
 		details = map[string]any{}
 	}
 	details["pluginId"] = p.PluginId
-	return gitAudit(ctx, q, actor, meta, org, action, "plugin_install", p.Id, details)
+	return gitAudit(ctx, q, actor, meta, workspace, action, "plugin_install", p.Id, details)
 }
 
 // InstallPlugin installs a reviewed manifest and returns the install's token and webhook
 // secret, which are not stored. The caller must have authenticated recently (HTTP layer).
-func (s *Service) InstallPlugin(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, in api.PluginInstallInput) (api.PluginInstall, string, string, error) {
+func (s *Service) InstallPlugin(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, in api.PluginInstallInput) (api.PluginInstall, string, string, error) {
 	var out pluginRow
 	m, normal, err := s.pluginManifest(in.Manifest)
 	if err != nil {
@@ -289,31 +290,31 @@ func (s *Service) InstallPlugin(ctx context.Context, actor, org uuid.UUID, meta 
 	hash := sha256.Sum256([]byte(token))
 	secret := plugin.NewSecret()
 	id := uuid.Must(uuid.NewV7())
-	sealed, err := sealSecret(s.plugins.MasterKey, []byte(secret), pluginSecretAAD(org, id), ErrPluginsUnavailable)
+	sealed, err := sealSecret(s.plugins.MasterKey, []byte(secret), pluginSecretAAD(workspace, id), ErrPluginsUnavailable)
 	if err != nil {
 		return out.PluginInstall, "", "", err
 	}
-	err = s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
-		if err := checkPluginProjects(ctx, q, org, in.Projects); err != nil {
+	err = s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
+		if err := checkPluginProjects(ctx, q, workspace, in.Projects); err != nil {
 			return err
 		}
-		user, err := insertServiceIdentity(ctx, q, actor, meta, org, git.Truncate(m.Name, 100), "Plugin "+m.ID)
+		user, err := insertServiceIdentity(ctx, q, actor, meta, workspace, git.Truncate(m.Name, 100), "Plugin "+m.ID)
 		if err != nil {
 			return err
 		}
-		if err := setPluginGrants(ctx, q, actor, meta, org, user, in.Projects, string(in.Grant)); err != nil {
+		if err := setPluginGrants(ctx, q, actor, meta, workspace, user, in.Projects, string(in.Grant)); err != nil {
 			return err
 		}
 		var tokenID uuid.UUID
-		if err := q.tx.QueryRow(ctx, `INSERT INTO api_tokens (org_id, user_id, name, prefix, token_hash, scopes, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`, org, user, git.Truncate("Plugin "+m.Name, 100), token[:len(TokenPrefix)+6], hash[:],
+		if err := q.tx.QueryRow(ctx, `INSERT INTO api_tokens (workspace_id, user_id, name, prefix, token_hash, scopes, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`, workspace, user, git.Truncate("Plugin "+m.Name, 100), token[:len(TokenPrefix)+6], hash[:],
 			slices.Sorted(slices.Values(m.Scopes)), actor).Scan(&tokenID); err != nil {
 			return err
 		}
 		configJSON, _ := json.Marshal(config)
 		// A manifest may subscribe to no events (ADR 0053): stored as '{}', not NULL.
-		_, err = q.tx.Exec(ctx, `INSERT INTO plugin_installs (org_id, id, plugin_id, manifest, scopes, events, grant_role, config, user_id, token_id, secret, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, org, id, m.ID, normal, slices.Sorted(slices.Values(m.Scopes)),
+		_, err = q.tx.Exec(ctx, `INSERT INTO plugin_installs (workspace_id, id, plugin_id, manifest, scopes, events, grant_role, config, user_id, token_id, secret, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, workspace, id, m.ID, normal, slices.Sorted(slices.Values(m.Scopes)),
 			append([]string{}, slices.Sorted(slices.Values(m.Events))...), string(in.Grant), configJSON, user, tokenID, sealed, actor)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.ConstraintName == "plugin_installs_plugin" {
@@ -321,11 +322,11 @@ func (s *Service) InstallPlugin(ctx context.Context, actor, org uuid.UUID, meta 
 		} else if err != nil {
 			return err
 		}
-		if out, err = getPlugin(ctx, q, org, id, false); err != nil {
+		if out, err = getPlugin(ctx, q, workspace, id, false); err != nil {
 			return err
 		}
 		u, _ := url.Parse(m.Endpoint)
-		return pluginAudit(ctx, q, actor, meta, org, "plugin.installed", out, map[string]any{"version": m.Version, "endpointHost": u.Host,
+		return pluginAudit(ctx, q, actor, meta, workspace, "plugin.installed", out, map[string]any{"version": m.Version, "endpointHost": u.Host,
 			"scopes": out.Scopes, "events": out.Events, "projects": in.Projects, "grant": in.Grant, "serviceIdentity": user})
 	})
 	return out.PluginInstall, token, secret, err
@@ -333,10 +334,10 @@ func (s *Service) InstallPlugin(ctx context.Context, actor, org uuid.UUID, meta 
 
 // UpdatePlugin enables or disables the install, replaces its configuration, or replaces
 // its projects and grant level. Disabling suspends the identity (so its token) at once.
-func (s *Service) UpdatePlugin(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, in api.PluginInstallPatch) (api.PluginInstall, error) {
+func (s *Service) UpdatePlugin(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, in api.PluginInstallPatch) (api.PluginInstall, error) {
 	var out pluginRow
-	err := s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
-		current, err := getPlugin(ctx, q, org, id, true)
+	err := s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
+		current, err := getPlugin(ctx, q, workspace, id, true)
 		if err != nil {
 			return err
 		}
@@ -363,17 +364,20 @@ func (s *Service) UpdatePlugin(ctx context.Context, actor, org, id uuid.UUID, me
 				projects[i] = p.Id
 			}
 			if in.Projects != nil {
-				if err := checkPluginProjects(ctx, q, org, *in.Projects); err != nil {
+				if err := checkPluginProjects(ctx, q, workspace, *in.Projects); err != nil {
 					return err
 				}
 				projects = *in.Projects
 			}
-			if err := setPluginGrants(ctx, q, actor, meta, org, current.ServiceIdentityId, projects, string(grant)); err != nil {
+			if err := setPluginGrants(ctx, q, actor, meta, workspace, current.ServiceIdentityId, projects, string(grant)); err != nil {
 				return err
 			}
 		}
 		action := "plugin.updated"
 		if in.Enabled != nil && *in.Enabled != enabled {
+			if *in.Enabled && current.manifest.APIVersion != 2 {
+				return ErrPluginOutdated
+			}
 			enabled = *in.Enabled
 			status := "active"
 			if action = "plugin.enabled"; !enabled {
@@ -385,13 +389,13 @@ func (s *Service) UpdatePlugin(ctx context.Context, actor, org, id uuid.UUID, me
 		}
 		configJSON, _ := json.Marshal(config)
 		if _, err := q.tx.Exec(ctx, `UPDATE plugin_installs SET enabled = $3, config = $4, grant_role = $5, version = version + 1, updated_at = now()
-			WHERE org_id = $1 AND id = $2`, org, id, enabled, configJSON, string(grant)); err != nil {
+			WHERE workspace_id = $1 AND id = $2`, workspace, id, enabled, configJSON, string(grant)); err != nil {
 			return err
 		}
-		if out, err = getPlugin(ctx, q, org, id, false); err != nil {
+		if out, err = getPlugin(ctx, q, workspace, id, false); err != nil {
 			return err
 		}
-		return pluginAudit(ctx, q, actor, meta, org, action, out, map[string]any{"enabled": enabled, "configChanged": in.Config != nil,
+		return pluginAudit(ctx, q, actor, meta, workspace, action, out, map[string]any{"enabled": enabled, "configChanged": in.Config != nil,
 			"projects": out.Projects, "grant": grant})
 	})
 	return out.PluginInstall, err
@@ -400,9 +404,9 @@ func (s *Service) UpdatePlugin(ctx context.Context, actor, org, id uuid.UUID, me
 // UninstallPlugin revokes the token, deactivates the identity and removes its grants,
 // deletes the secret, configuration and deliveries (their jobs find nothing to send),
 // and keeps a tombstone so the identity stays plugin-managed.
-func (s *Service) UninstallPlugin(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string) error {
-	return s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
-		current, err := getPlugin(ctx, q, org, id, true)
+func (s *Service) UninstallPlugin(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string) error {
+	return s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
+		current, err := getPlugin(ctx, q, workspace, id, true)
 		if err != nil {
 			return err
 		}
@@ -414,52 +418,52 @@ func (s *Service) UninstallPlugin(ctx context.Context, actor, org, id uuid.UUID,
 			sql  string
 			args []any
 		}{
-			{`UPDATE api_tokens SET revoked_at = coalesce(revoked_at, now()) WHERE org_id = $1 AND user_id = $2`, []any{org, user}},
+			{`UPDATE api_tokens SET revoked_at = coalesce(revoked_at, now()) WHERE workspace_id = $1 AND user_id = $2`, []any{workspace, user}},
 			{`UPDATE service_identities SET disabled_at = coalesce(disabled_at, now()), version = version + 1, updated_at = now()
-				WHERE org_id = $1 AND user_id = $2`, []any{org, user}},
+				WHERE workspace_id = $1 AND user_id = $2`, []any{workspace, user}},
 			{`UPDATE users SET status = 'disabled', updated_at = now() WHERE id = $1 AND kind = 'service'`, []any{user}},
-			{`DELETE FROM plugin_deliveries WHERE org_id = $1 AND install_id = $2`, []any{org, id}},
+			{`DELETE FROM plugin_deliveries WHERE workspace_id = $1 AND install_id = $2`, []any{workspace, id}},
 			{`UPDATE plugin_installs SET secret = NULL, config = '{}', enabled = false, uninstalled_at = now(), version = version + 1, updated_at = now()
-				WHERE org_id = $1 AND id = $2`, []any{org, id}},
+				WHERE workspace_id = $1 AND id = $2`, []any{workspace, id}},
 		} {
 			if _, err := q.tx.Exec(ctx, stmt.sql, stmt.args...); err != nil {
 				return err
 			}
 		}
-		if err := setPluginGrants(ctx, q, actor, meta, org, current.ServiceIdentityId, []uuid.UUID{}, string(current.Grant)); err != nil {
+		if err := setPluginGrants(ctx, q, actor, meta, workspace, current.ServiceIdentityId, []uuid.UUID{}, string(current.Grant)); err != nil {
 			return err
 		}
-		return pluginAudit(ctx, q, actor, meta, org, "plugin.uninstalled", current, nil)
+		return pluginAudit(ctx, q, actor, meta, workspace, "plugin.uninstalled", current, nil)
 	})
 }
 
 // RotatePluginSecret replaces the webhook secret and returns the new one once.
-func (s *Service) RotatePluginSecret(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string) (api.PluginInstall, string, error) {
+func (s *Service) RotatePluginSecret(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string) (api.PluginInstall, string, error) {
 	var out pluginRow
 	if s.plugins == nil || len(s.plugins.MasterKey) != 32 {
 		return out.PluginInstall, "", ErrPluginsUnavailable
 	}
 	secret := plugin.NewSecret()
-	sealed, err := sealSecret(s.plugins.MasterKey, []byte(secret), pluginSecretAAD(org, id), ErrPluginsUnavailable)
+	sealed, err := sealSecret(s.plugins.MasterKey, []byte(secret), pluginSecretAAD(workspace, id), ErrPluginsUnavailable)
 	if err != nil {
 		return out.PluginInstall, "", err
 	}
-	err = s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
-		current, err := getPlugin(ctx, q, org, id, true)
+	err = s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
+		current, err := getPlugin(ctx, q, workspace, id, true)
 		if err != nil {
 			return err
 		}
 		if err := checkVersion(tag, current.Version); err != nil {
 			return err
 		}
-		if _, err := q.tx.Exec(ctx, `UPDATE plugin_installs SET secret = $3, version = version + 1, updated_at = now() WHERE org_id = $1 AND id = $2`,
-			org, id, sealed); err != nil {
+		if _, err := q.tx.Exec(ctx, `UPDATE plugin_installs SET secret = $3, version = version + 1, updated_at = now() WHERE workspace_id = $1 AND id = $2`,
+			workspace, id, sealed); err != nil {
 			return err
 		}
-		if out, err = getPlugin(ctx, q, org, id, false); err != nil {
+		if out, err = getPlugin(ctx, q, workspace, id, false); err != nil {
 			return err
 		}
-		return pluginAudit(ctx, q, actor, meta, org, "plugin.secret_rotated", out, nil)
+		return pluginAudit(ctx, q, actor, meta, workspace, "plugin.secret_rotated", out, nil)
 	})
 	return out.PluginInstall, secret, err
 }
@@ -475,38 +479,38 @@ func scanDelivery(row pgx.CollectableRow) (api.PluginDelivery, error) {
 }
 
 // PingPlugin queues a plugin.ping delivery.
-func (s *Service) PingPlugin(ctx context.Context, actor, org, id uuid.UUID) (api.PluginDelivery, error) {
+func (s *Service) PingPlugin(ctx context.Context, actor, workspace, id uuid.UUID) (api.PluginDelivery, error) {
 	var out api.PluginDelivery
-	err := s.inManagedOrganization(ctx, actor, org, true, func(q *tenantTx, _ Organization) error {
-		current, err := getPlugin(ctx, q, org, id, false)
+	err := s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
+		current, err := getPlugin(ctx, q, workspace, id, false)
 		if err != nil {
 			return err
 		}
 		if !current.Enabled {
 			return ErrPluginDisabled
 		}
-		rows, err := q.tx.Query(ctx, `INSERT INTO plugin_deliveries (org_id, install_id, event_type, event_id, occurred_at)
-			VALUES ($1, $2, 'plugin.ping', uuidv7(), now()) RETURNING `+deliveryColumns, org, id)
+		rows, err := q.tx.Query(ctx, `INSERT INTO plugin_deliveries (workspace_id, install_id, event_type, event_id, occurred_at)
+			VALUES ($1, $2, 'plugin.ping', uuidv7(), now()) RETURNING `+deliveryColumns, workspace, id)
 		if err != nil {
 			return err
 		}
 		if out, err = pgx.CollectExactlyOneRow(rows, scanDelivery); err != nil {
 			return err
 		}
-		_, err = inserter().InsertTx(ctx, q.tx, plugin.DeliveryArgs{Org: org, Delivery: out.Id}, nil)
+		_, err = inserter().InsertTx(ctx, q.tx, plugin.DeliveryArgs{Workspace: workspace, Delivery: out.Id}, nil)
 		return err
 	})
 	return out, err
 }
 
 // ListPluginDeliveries returns the install's last 100 deliveries, newest first.
-func (s *Service) ListPluginDeliveries(ctx context.Context, actor, org, id uuid.UUID) ([]api.PluginDelivery, error) {
+func (s *Service) ListPluginDeliveries(ctx context.Context, actor, workspace, id uuid.UUID) ([]api.PluginDelivery, error) {
 	out := []api.PluginDelivery{}
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
-		if _, err := getPlugin(ctx, q, org, id, false); err != nil {
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
+		if _, err := getPlugin(ctx, q, workspace, id, false); err != nil {
 			return err
 		}
-		rows, err := q.tx.Query(ctx, `SELECT `+deliveryColumns+` FROM plugin_deliveries WHERE org_id = $1 AND install_id = $2 ORDER BY id DESC LIMIT 100`, org, id)
+		rows, err := q.tx.Query(ctx, `SELECT `+deliveryColumns+` FROM plugin_deliveries WHERE workspace_id = $1 AND install_id = $2 ORDER BY id DESC LIMIT 100`, workspace, id)
 		if err != nil {
 			return err
 		}
@@ -517,11 +521,11 @@ func (s *Service) ListPluginDeliveries(ctx context.Context, actor, org, id uuid.
 }
 
 // PluginSelf returns the install that token belongs to; user is the token's owner.
-func (s *Service) PluginSelf(ctx context.Context, user, org, token uuid.UUID) (api.PluginSelf, error) {
+func (s *Service) PluginSelf(ctx context.Context, user, workspace, token uuid.UUID) (api.PluginSelf, error) {
 	var out api.PluginSelf
-	err := s.inOrganization(ctx, user, org, false, getOrganization, func(q *tenantTx, _ Organization) error {
-		p, err := scanPlugin(q.tx.QueryRow(ctx, `SELECT `+pluginColumns+` WHERE p.org_id = $1 AND p.user_id = $2 AND p.token_id = $3
-			AND p.enabled AND p.uninstalled_at IS NULL`, org, user, token))
+	err := s.inWorkspace(ctx, user, workspace, false, getWorkspace, func(q *tenantTx, _ Workspace) error {
+		p, err := scanPlugin(q.tx.QueryRow(ctx, `SELECT `+pluginColumns+` WHERE p.workspace_id = $1 AND p.user_id = $2 AND p.token_id = $3
+			AND p.enabled AND p.uninstalled_at IS NULL`, workspace, user, token))
 		if errors.Is(err, ErrNotFound) {
 			return ErrPluginTokenRequired
 		}
@@ -533,15 +537,15 @@ func (s *Service) PluginSelf(ctx context.Context, user, org, token uuid.UUID) (a
 
 // PluginIssueLinks lists the links of enabled installs granted the issue's project, built
 // from ids only.
-func (s *Service) PluginIssueLinks(ctx context.Context, actor, org, issue uuid.UUID) ([]api.PluginIssueLink, error) {
+func (s *Service) PluginIssueLinks(ctx context.Context, actor, workspace, issue uuid.UUID) ([]api.PluginIssueLink, error) {
 	out := []api.PluginIssueLink{}
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		row, _, err := getReadableIssue(ctx, q, actor, org, issue, current.policy())
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		row, _, err := getReadableIssue(ctx, q, actor, workspace, issue, current.policy())
 		if err != nil {
 			return err
 		}
-		rows, err := q.tx.Query(ctx, `SELECT `+pluginColumns+` WHERE p.org_id = $1 AND p.enabled AND p.uninstalled_at IS NULL
-			AND EXISTS (SELECT FROM project_grants g WHERE g.org_id = p.org_id AND g.user_id = p.user_id AND g.project_id = $2) ORDER BY p.id`, org, row.ProjectID)
+		rows, err := q.tx.Query(ctx, `SELECT `+pluginColumns+` WHERE p.workspace_id = $1 AND p.enabled AND p.uninstalled_at IS NULL
+			AND EXISTS (SELECT FROM project_grants g WHERE g.workspace_id = p.workspace_id AND g.user_id = p.user_id AND g.project_id = $2) ORDER BY p.id`, workspace, row.ProjectID)
 		if err != nil {
 			return err
 		}
@@ -553,7 +557,7 @@ func (s *Service) PluginIssueLinks(ctx context.Context, actor, org, issue uuid.U
 			}
 			for _, l := range p.manifest.Links {
 				out = append(out, api.PluginIssueLink{InstallId: p.Id, PluginId: p.PluginId, PluginName: p.manifest.Name, Label: l.Label,
-					Url: plugin.LinkURL(l.URL, org, row.ProjectID, row.ID)})
+					Url: plugin.LinkURL(l.URL, workspace, row.ProjectID, row.ID)})
 			}
 		}
 		return rows.Err()
@@ -574,7 +578,7 @@ type webhookSend struct {
 // can no longer read (or whose comment is gone), are skipped.
 func (s *Service) prepareWebhook(ctx context.Context, conn db.Beginner, a plugin.DeliveryArgs) (*webhookSend, error) {
 	var send *webhookSend
-	err := db.InOrgTx(ctx, conn, a.Org, func(tx pgx.Tx) error {
+	err := db.InWorkspaceTx(ctx, conn, a.Workspace, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
 		var d struct {
 			install, user           uuid.UUID
@@ -586,8 +590,8 @@ func (s *Service) prepareWebhook(ctx context.Context, conn db.Beginner, a plugin
 		}
 		err := tx.QueryRow(ctx, `SELECT d.install_id, p.user_id, d.event_type, d.status, p.manifest->>'endpoint', d.occurred_at, d.project_id, d.issue_id, d.comment_id,
 			p.enabled AND p.uninstalled_at IS NULL, p.secret
-			FROM plugin_deliveries d JOIN plugin_installs p ON (p.org_id, p.id) = (d.org_id, d.install_id)
-			WHERE d.org_id = $1 AND d.id = $2 FOR UPDATE OF d`, a.Org, a.Delivery).
+			FROM plugin_deliveries d JOIN plugin_installs p ON (p.workspace_id, p.id) = (d.workspace_id, d.install_id)
+			WHERE d.workspace_id = $1 AND d.id = $2 FOR UPDATE OF d`, a.Workspace, a.Delivery).
 			Scan(&d.install, &d.user, &d.kind, &d.status, &d.endpoint, &d.occurred, &d.project, &d.issue, &d.comment, &d.enabled, &d.sealed)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // uninstalled or pruned
@@ -599,20 +603,20 @@ func (s *Service) prepareWebhook(ctx context.Context, conn db.Beginner, a plugin
 		}
 		readable := d.enabled
 		if readable && d.kind != plugin.EventPing {
-			readable, err = webhookReadable(ctx, q, a.Org, d.user, d.kind, d.project, d.issue, d.comment)
+			readable, err = webhookReadable(ctx, q, a.Workspace, d.user, d.kind, d.project, d.issue, d.comment)
 			if err != nil {
 				return err
 			}
 		}
 		if !readable {
-			_, err := tx.Exec(ctx, `UPDATE plugin_deliveries SET status = 'skipped', updated_at = now() WHERE org_id = $1 AND id = $2`, a.Org, a.Delivery)
+			_, err := tx.Exec(ctx, `UPDATE plugin_deliveries SET status = 'skipped', updated_at = now() WHERE workspace_id = $1 AND id = $2`, a.Workspace, a.Delivery)
 			return err
 		}
-		secret, err := openSecret(s.plugins.MasterKey, d.sealed, pluginSecretAAD(a.Org, d.install), ErrPluginsUnavailable)
+		secret, err := openSecret(s.plugins.MasterKey, d.sealed, pluginSecretAAD(a.Workspace, d.install), ErrPluginsUnavailable)
 		if err != nil {
 			return err
 		}
-		body, err := json.Marshal(plugin.Payload{ID: a.Delivery, Type: d.kind, OccurredAt: d.occurred.UTC(), Org: a.Org, Project: d.project, Issue: d.issue, Comment: d.comment})
+		body, err := json.Marshal(plugin.Payload{ID: a.Delivery, Type: d.kind, OccurredAt: d.occurred.UTC(), Workspace: a.Workspace, Project: d.project, Issue: d.issue, Comment: d.comment})
 		send = &webhookSend{endpoint: d.endpoint, secret: string(secret), id: a.Delivery, body: body}
 		return err
 	})
@@ -622,14 +626,14 @@ func (s *Service) prepareWebhook(ctx context.Context, conn db.Beginner, a plugin
 // webhookReadable rechecks that the identity is an active member that can read the
 // project the event happened in and the issue's current project; a comment event also
 // needs the comment and its issue not deleted (the event stream's rule).
-func webhookReadable(ctx context.Context, q *tenantTx, org, user uuid.UUID, kind string, project, issue, comment *uuid.UUID) (bool, error) {
-	current, err := getOrganization(ctx, q, user, org)
+func webhookReadable(ctx context.Context, q *tenantTx, workspace, user uuid.UUID, kind string, project, issue, comment *uuid.UUID) (bool, error) {
+	current, err := getWorkspace(ctx, q, user, workspace)
 	if errors.Is(err, ErrNotFound) {
 		return false, nil
 	} else if err != nil || project == nil || issue == nil {
 		return false, err
 	}
-	row, err := q.GetIssue(ctx, sqlcdb.GetIssueParams{OrgID: org, ID: *issue})
+	row, err := q.GetIssue(ctx, sqlcdb.GetIssueParams{WorkspaceID: workspace, ID: *issue})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	} else if err != nil {
@@ -640,7 +644,7 @@ func webhookReadable(ctx context.Context, q *tenantTx, org, user uuid.UUID, kind
 		return false, nil
 	}
 	for _, p := range []uuid.UUID{*project, row.ProjectID} {
-		if _, err := getProject(ctx, q, user, org, p, current.policy()); errors.Is(err, ErrNotFound) {
+		if _, err := getProject(ctx, q, user, workspace, p, current.policy()); errors.Is(err, ErrNotFound) {
 			return false, nil
 		} else if err != nil {
 			return false, err
@@ -650,7 +654,7 @@ func webhookReadable(ctx context.Context, q *tenantTx, org, user uuid.UUID, kind
 		if comment == nil {
 			return false, nil
 		}
-		scope, err := q.GetCommentDeliveryScope(ctx, sqlcdb.GetCommentDeliveryScopeParams{OrgID: org, ID: *comment})
+		scope, err := q.GetCommentDeliveryScope(ctx, sqlcdb.GetCommentDeliveryScopeParams{WorkspaceID: workspace, ID: *comment})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil
 		}
@@ -681,8 +685,8 @@ func (s *Service) deliverWebhook(ctx context.Context, log *slog.Logger, job *riv
 	}
 	defer conn.Release()
 	var install uuid.UUID
-	err = db.InOrgTx(ctx, conn, a.Org, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT install_id FROM plugin_deliveries WHERE org_id = $1 AND id = $2`, a.Org, a.Delivery).Scan(&install)
+	err = db.InWorkspaceTx(ctx, conn, a.Workspace, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT install_id FROM plugin_deliveries WHERE workspace_id = $1 AND id = $2`, a.Workspace, a.Delivery).Scan(&install)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // uninstalled or pruned
@@ -722,7 +726,7 @@ func (s *Service) deliverWebhook(ctx context.Context, log *slog.Logger, job *riv
 	switch {
 	case err != nil && plugin.Refused(err):
 		status = "dropped"
-		log.Warn("plugin webhook endpoint refused by the address policy", "org", a.Org, "delivery", a.Delivery)
+		log.Warn("plugin webhook endpoint refused by the address policy", "workspace", a.Workspace, "delivery", a.Delivery)
 	case err != nil:
 		status, retry = "retrying", true
 	default:
@@ -740,18 +744,18 @@ func (s *Service) deliverWebhook(ctx context.Context, log *slog.Logger, job *riv
 	if retry && job.Attempt >= job.MaxAttempts {
 		status = "failed"
 	}
-	err = db.InOrgTx(ctx, conn, a.Org, func(tx pgx.Tx) error {
+	err = db.InWorkspaceTx(ctx, conn, a.Workspace, func(tx pgx.Tx) error {
 		var install uuid.UUID
 		err := tx.QueryRow(ctx, `UPDATE plugin_deliveries SET status = $3, attempts = attempts + 1, response_code = $4, updated_at = now()
-			WHERE org_id = $1 AND id = $2 RETURNING install_id`, a.Org, a.Delivery, status, code).Scan(&install)
+			WHERE workspace_id = $1 AND id = $2 RETURNING install_id`, a.Workspace, a.Delivery, status, code).Scan(&install)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		} else if err != nil {
 			return err
 		}
 		// Keep the newest 100 deliveries of the install; unfinished ones are never pruned.
-		_, err = tx.Exec(ctx, `DELETE FROM plugin_deliveries WHERE org_id = $1 AND install_id = $2 AND status NOT IN ('pending', 'retrying')
-			AND id < (SELECT id FROM plugin_deliveries WHERE org_id = $1 AND install_id = $2 ORDER BY id DESC OFFSET 99 LIMIT 1)`, a.Org, install)
+		_, err = tx.Exec(ctx, `DELETE FROM plugin_deliveries WHERE workspace_id = $1 AND install_id = $2 AND status NOT IN ('pending', 'retrying')
+			AND id < (SELECT id FROM plugin_deliveries WHERE workspace_id = $1 AND install_id = $2 ORDER BY id DESC OFFSET 99 LIMIT 1)`, a.Workspace, install)
 		return err
 	})
 	if err != nil {
@@ -784,9 +788,9 @@ func lastAttemptFailed(ctx context.Context, conn db.Beginner, job *river.Job[plu
 		return err
 	}
 	ctx = context.WithoutCancel(ctx)
-	_ = db.InOrgTx(ctx, conn, job.Args.Org, func(tx pgx.Tx) error {
+	_ = db.InWorkspaceTx(ctx, conn, job.Args.Workspace, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE plugin_deliveries SET status = 'failed', attempts = attempts + 1, updated_at = now()
-			WHERE org_id = $1 AND id = $2 AND status IN ('pending', 'retrying')`, job.Args.Org, job.Args.Delivery)
+			WHERE workspace_id = $1 AND id = $2 AND status IN ('pending', 'retrying')`, job.Args.Workspace, job.Args.Delivery)
 		return err
 	})
 	return err

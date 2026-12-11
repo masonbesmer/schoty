@@ -89,7 +89,7 @@ func (c *client) call(method, path string, body any, hdr map[string]string, want
 		raw, _ := json.Marshal(body)
 		r = bytes.NewReader(raw)
 	}
-	req, _ := http.NewRequest(method, *baseURL+"/api/v1"+path, r)
+	req, _ := http.NewRequest(method, *baseURL+"/api/v2"+path, r)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", *baseURL)
 	if method == "POST" && hdr["Idempotency-Key"] == "" {
@@ -128,30 +128,27 @@ type page struct {
 }
 
 type fixture struct {
-	org      string
-	projects []string
-	issues   []string
-	clients  []*client
+	workspace string
+	projects  []string
+	issues    []string
+	clients   []*client
 }
 
 func seed() fixture {
 	admin := newClient()
 	must(admin.call("POST", "/setup", map[string]string{"setupToken": *setup, "email": "perf-admin@example.test",
 		"displayName": "Perf Admin", "password": password}, nil, 201, nil))
-	var orgs page
-	must(admin.call("GET", "/orgs", nil, nil, 200, &orgs))
-	f := fixture{org: "/orgs/" + orgs.Items[0].ID, clients: []*client{admin}}
-	var teams page
-	must(admin.call("GET", f.org+"/teams", nil, nil, 200, &teams))
-	team := teams.Items[0].ID
+	var workspaces page
+	must(admin.call("GET", "/workspaces", nil, nil, 200, &workspaces))
+	f := fixture{workspace: "/workspaces/" + workspaces.Items[0].ID, clients: []*client{admin}}
 	var existing page
-	must(admin.call("GET", f.org+"/projects", nil, nil, 200, &existing))
+	must(admin.call("GET", f.workspace+"/projects", nil, nil, 200, &existing))
 	for _, p := range existing.Items {
 		f.projects = append(f.projects, p.ID)
 	}
 	for i := len(f.projects); i < *projects; i++ {
 		var p item
-		must(admin.call("POST", f.org+"/projects", map[string]string{"owningTeamId": team, "slug": fmt.Sprintf("perf-%d", i),
+		must(admin.call("POST", f.workspace+"/projects", map[string]string{"slug": fmt.Sprintf("perf-%d", i),
 			"key": fmt.Sprintf("PF%d", i), "name": fmt.Sprintf("Perf %d", i)}, nil, 201, &p))
 		f.projects = append(f.projects, p.ID)
 	}
@@ -160,15 +157,18 @@ func seed() fixture {
 			Token string `json:"token"`
 		}
 		email := fmt.Sprintf("perf-user-%d@example.test", i)
-		must(admin.call("POST", f.org+"/invites", map[string]string{"email": email, "role": "member"}, nil, 201, &invite))
+		must(admin.call("POST", f.workspace+"/invites", map[string]string{"email": email, "role": "member"}, nil, 201, &invite))
 		c := newClient()
-		must(c.call("POST", f.org+"/invites/redeem", map[string]string{"token": invite.Token, "displayName": fmt.Sprintf("Perf User %d", i),
+		must(c.call("POST", f.workspace+"/invites/redeem", map[string]string{"token": invite.Token, "displayName": fmt.Sprintf("Perf User %d", i),
 			"password": password}, nil, 201, nil))
 		var me item
 		must(c.call("GET", "/me", nil, nil, 200, &me))
-		h := must(admin.call("GET", f.org+"/teams/"+team, nil, nil, 200, nil))
-		must(admin.call("PUT", f.org+"/teams/"+team+"/members/"+me.ID, map[string]string{"role": "member"},
-			map[string]string{"If-Match": h.Get("ETag")}, 200, nil))
+		for _, project := range f.projects {
+			path := f.workspace + "/projects/" + project
+			h := must(admin.call("GET", path, nil, nil, 200, nil))
+			must(admin.call("POST", path+"/grants", map[string]string{"userId": me.ID, "role": "contributor"},
+				map[string]string{"If-Match": h.Get("ETag")}, 201, nil))
+		}
 		f.clients = append(f.clients, c)
 	}
 	start := time.Now()
@@ -184,7 +184,7 @@ func seed() fixture {
 					return
 				}
 				var it item
-				must(c.call("POST", f.org+"/issues", map[string]any{"projectId": f.projects[i%len(f.projects)],
+				must(c.call("POST", f.workspace+"/issues", map[string]any{"projectId": f.projects[i%len(f.projects)],
 					"title": fmt.Sprintf("Fixture issue %d %s", i, words[i%len(words)])}, nil, 201, &it))
 				ids[i] = it.ID
 			}
@@ -230,12 +230,12 @@ func listen(ctx context.Context, f fixture, s *samples) error {
 	for _, c := range f.clients[0].http.Jar.Cookies(must(http.NewRequest("GET", *baseURL, nil)).URL) {
 		hdr.Add("Cookie", c.Name+"="+c.Value)
 	}
-	conn, _, err := websocket.Dial(ctx, "ws"+u+"/api/v1/events", &websocket.DialOptions{HTTPHeader: hdr})
+	conn, _, err := websocket.Dial(ctx, "ws"+u+"/api/v2/events", &websocket.DialOptions{HTTPHeader: hdr})
 	if err != nil {
 		return err
 	}
 	defer conn.CloseNow()
-	raw, _ := json.Marshal(map[string]string{"type": "subscribe", "org": strings.TrimPrefix(f.org, "/orgs/")})
+	raw, _ := json.Marshal(map[string]string{"type": "subscribe", "workspace": strings.TrimPrefix(f.workspace, "/workspaces/")})
 	if err := conn.Write(ctx, websocket.MessageText, raw); err != nil {
 		return err
 	}
@@ -275,20 +275,20 @@ func load(f fixture) *samples {
 		wg.Go(func() {
 			for ctx.Err() == nil {
 				id := f.issues[r.IntN(len(f.issues))]
-				path := f.org + "/issues/" + id
+				path := f.workspace + "/issues/" + id
 				switch n := r.IntN(100); {
 				case n < 30:
 					timed(s, "issue_get", func() error { _, err := c.call("GET", path, nil, nil, 200, nil); return err })
 				case n < 50:
 					project := f.projects[r.IntN(len(f.projects))]
 					timed(s, "issue_list", func() error {
-						_, err := c.call("GET", f.org+"/issues?limit=50&projectId="+project, nil, nil, 200, nil)
+						_, err := c.call("GET", f.workspace+"/issues?limit=50&projectId="+project, nil, nil, 200, nil)
 						return err
 					})
 				case n < 65:
 					q := words[r.IntN(len(words))]
 					timed(s, "search", func() error {
-						_, err := c.call("GET", f.org+"/search?q="+q+"&limit=20", nil, nil, 200, nil)
+						_, err := c.call("GET", f.workspace+"/search?q="+q+"&limit=20", nil, nil, 200, nil)
 						return err
 					})
 				case n < 85:
@@ -311,7 +311,7 @@ func load(f fixture) *samples {
 				default:
 					project := f.projects[r.IntN(len(f.projects))]
 					timed(s, "issue_create", func() error {
-						_, err := c.call("POST", f.org+"/issues", map[string]any{"projectId": project, "title": "Created under load"}, nil, 201, nil)
+						_, err := c.call("POST", f.workspace+"/issues", map[string]any{"projectId": project, "title": "Created under load"}, nil, 201, nil)
 						return err
 					})
 				}

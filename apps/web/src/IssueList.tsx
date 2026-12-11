@@ -11,7 +11,7 @@ import { blockedText } from "./rules.ts";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue, type Project } from "./issues.ts";
-import { href, navigate, useRoute, type Route } from "./route.ts";
+import { href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
 import { ColumnChoices, GroupBy, IssueTable } from "./IssueTable.tsx";
 import { groupableFields } from "./grouping.ts";
 import { columnsParam, groupParam, parseColumns, parseGroup, parseSort, sortLabel, sorts } from "./display.ts";
@@ -23,7 +23,7 @@ type BulkResult = components["schemas"]["IssueBulkResult"];
 
 /** Applies one change to the selected issues and reports each issue's result. */
 function BulkBar({ project, issues, onDone }: { project: Project; issues: Issue[]; onDone: (result?: BulkResult) => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   const types = useProjectTypes(project.id).data;
@@ -32,8 +32,8 @@ function BulkBar({ project, issues, onDone }: { project: Project; issues: Issue[
   const statuses = [...new Map((types ?? []).filter((t) => t.active).flatMap((t) => t.statuses ?? []).map((s) => [s.id, s.name])).entries()];
   function apply(changes: BulkChanges) {
     void action.run(async () => {
-      const outcome = data(await api.POST("/orgs/{org}/issues/bulk", {
-        params: { path: { org }, header: { "Idempotency-Key": requestKey() } },
+      const outcome = data(await api.POST("/workspaces/{workspace}/issues/bulk", {
+        params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
         body: { items: issues.map((issue) => ({ id: issue.id, version: issue.version })), atomic: false, changes },
       }));
       await refresh();
@@ -82,7 +82,7 @@ function BulkSummary({ result, keys }: { result: BulkResult; keys: Map<string, s
 }
 
 export function QuickCreate({ project }: { project: Project }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   const [title, setTitle] = useState("");
@@ -91,8 +91,8 @@ export function QuickCreate({ project }: { project: Project }) {
     <form className="quick-create" onSubmit={(event) => {
       event.preventDefault();
       void action.run(async () => {
-        data(await api.POST("/orgs/{org}/issues", {
-          params: { path: { org }, header: { "Idempotency-Key": requestKey() } },
+        data(await api.POST("/workspaces/{workspace}/issues", {
+          params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
           body: { projectId: project.id, title: title.trim() },
         }));
         setTitle("");
@@ -111,14 +111,14 @@ export function QuickCreate({ project }: { project: Project }) {
 }
 
 function Trash({ project }: { project: Project }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const refresh = useRefresh();
   const action = useAction();
   const trash = useQuery({
     queryKey: key("trash", project.id),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues", {
-      params: { path: { org }, query: { projectId: project.id, trashed: true, limit: 100 } }, signal,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues", {
+      params: { path: { workspace }, query: { projectId: project.id, trashed: true, limit: 100 } }, signal,
     })).items,
   });
   if (trash.error) return <Alert>{message(trash.error)}</Alert>;
@@ -129,8 +129,8 @@ function Trash({ project }: { project: Project }) {
     <ul className="records">{trash.data.map((issue) => <li key={issue.id} className="trash-row">
       <span><code>{issue.key}</code> {issue.title}</span>
       <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-        data(await api.POST("/orgs/{org}/issues/{issue}/restore", {
-          params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+        data(await api.POST("/workspaces/{workspace}/issues/{issue}/restore", {
+          params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
         }));
         await refresh();
       })}>Restore {issue.key}</button>
@@ -138,13 +138,15 @@ function Trash({ project }: { project: Project }) {
   </>;
 }
 
-/** The pages of a project (V12-10): its issues, boards, milestones, trash and CSV import. */
-export function ProjectTabs({ project, current }: { project: Project; current: "issues" | "boards" | "milestones" | "trash" | "csv" }) {
-  const { org } = useScope();
-  const base = { org, project: project.id };
+/** The pages of a project (V12-10, ADR 0083): Board first, then Backlog, Epics, Issues, Milestones, trash and CSV import. */
+export function ProjectTabs({ project, current }: { project: Project; current: ProjectTab | "trash" | "csv" }) {
+  const { workspace } = useScope();
+  const base = { workspace, project: project.id };
   const tabs: { id: typeof current; label: string; to: Route }[] = [
-    { id: "issues", label: "Issues", to: base },
-    { id: "boards", label: "Boards", to: { ...base, tab: "boards" } },
+    { id: "board", label: "Board", to: base },
+    { id: "backlog", label: "Backlog", to: { ...base, tab: "backlog" } },
+    { id: "epics", label: "Epics", to: { ...base, tab: "epics" } },
+    { id: "issues", label: "Issues", to: { ...base, tab: "issues" } },
     { id: "milestones", label: "Milestones", to: { ...base, tab: "milestones" } },
     { id: "trash", label: "Trash", to: { ...base, trash: true } },
     ...(project.capabilities.mutateIssues ? [{ id: "csv" as const, label: "Import CSV", to: { ...base, csv: true } }] : []),
@@ -156,7 +158,7 @@ export function ProjectTabs({ project, current }: { project: Project; current: "
 }
 
 export function ProjectIssues({ project, trash, csv }: { project: Project; trash: boolean; csv: boolean }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   // Sort, grouping and columns live in the URL next to the filter chips, so a reload or a shared link keeps them (docs/06).
   const route = useRoute();
@@ -178,8 +180,8 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     queryKey: key("issues", project.id, sort, filter),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
-    queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/orgs/{org}/issues/query", {
-      params: { path: { org }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
+    queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/workspaces/{workspace}/issues/query", {
+      params: { path: { workspace }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
       body: {
         filter: combine({ kind: "project", id: project.id }, filter),
         sort: sorts[sort],

@@ -12,10 +12,10 @@ import (
 )
 
 type recurrenceFixture struct {
-	t     *testing.T
-	svc   *tenancy.Service
-	owner *client
-	org   string
+	t         *testing.T
+	svc       *tenancy.Service
+	owner     *client
+	workspace string
 }
 
 func (f recurrenceFixture) run(at time.Time) {
@@ -28,7 +28,7 @@ func (f recurrenceFixture) run(at time.Time) {
 // issuesTitled counts issues in the project with exactly this title.
 func (f recurrenceFixture) issuesTitled(project, title string) []map[string]any {
 	f.t.Helper()
-	body, _ := issueRequest(f.t, f.owner, 200, "POST", f.org+"/issues/query?limit=100", map[string]any{"filter": map[string]any{"kind": "project", "id": leafID(project)}}, "", "")
+	body, _ := issueRequest(f.t, f.owner, 200, "POST", f.workspace+"/issues/query?limit=100", map[string]any{"filter": map[string]any{"kind": "project", "id": leafID(project)}}, "", "")
 	var out []map[string]any
 	for _, item := range body["items"].([]any) {
 		if issue := item.(map[string]any); issue["title"] == title {
@@ -40,14 +40,13 @@ func (f recurrenceFixture) issuesTitled(project, title string) []map[string]any 
 
 func TestRecurringIssues(t *testing.T) {
 	db, owner, a, b, _ := bootMembershipServer(t)
-	f := recurrenceFixture{t: t, svc: tenancy.New(db.App), owner: owner, org: a}
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	manager, managerID := registerOrgMember(t, owner, a, "manager@example.test", "member")
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, a, "ops", "Ops")
-	project := createProjectFixture(t, owner, a, team, "ops", "OPS", "Ops")
-	putTeamFixture(t, owner, a, team, memberID, "member")
-	grantFixture(t, owner, project, "userId", managerID, "manager")
+	f := recurrenceFixture{t: t, svc: tenancy.New(db.App), owner: owner, workspace: a}
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	manager, managerID := registerWorkspaceMember(t, owner, a, "manager@example.test", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
+	project := createProjectFixture(t, owner, a, "ops", "OPS", "Ops")
+	memberGrant := grantFixture(t, owner, project, memberID, "contributor")
+	grantFixture(t, owner, project, managerID, "manager")
 
 	tpl, _ := issueRequest(t, owner, 201, "POST", project+"/templates", map[string]any{"name": "Standup", "type": "task", "title": "Standup notes", "dueOffsetDays": 0}, "", "")
 	rules := project + "/recurrences"
@@ -144,7 +143,7 @@ func TestRecurringIssues(t *testing.T) {
 	grants, _ := issueRequest(t, owner, 200, "GET", project+"/grants", nil, "", "")
 	for _, g := range grants["items"].([]any) {
 		if grant := g.(map[string]any); grant["userId"] == managerID {
-			orgRequest(t, owner, 204, "DELETE", project+"/grants/"+grant["id"].(string), nil, orgPrecondition(orgVersion(t, owner, project)))
+			workspaceRequest(t, owner, 204, "DELETE", project+"/grants/"+grant["id"].(string), nil, workspacePrecondition(workspaceVersion(t, owner, project)))
 		}
 	}
 	resumed, _ := time.Parse(time.RFC3339, rule["nextOccurrenceAt"].(string))
@@ -157,7 +156,7 @@ func TestRecurringIssues(t *testing.T) {
 	// A template that no longer validates pauses the rule too.
 	bad, _ := issueRequest(t, owner, 201, "POST", project+"/templates", map[string]any{"name": "Assigned", "type": "task", "title": "Assigned chore", "assigneeIds": []string{memberID}}, "", "")
 	badRule, _ := issueRequest(t, owner, 201, "POST", rules, map[string]any{"templateId": bad["id"], "frequency": "weekly", "byDay": []string{"MO", "TH"}, "startDate": "2026-01-01", "time": "07:15", "timeZone": "Europe/Berlin"}, "", "")
-	orgRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+memberID, nil, orgPrecondition(orgVersion(t, owner, a+"/teams/"+team)))
+	revokeGrantFixture(t, owner, project, memberGrant)
 	at, _ := time.Parse(time.RFC3339, badRule["nextOccurrenceAt"].(string))
 	f.run(at.Add(time.Minute))
 	badRule, _ = issueRequest(t, owner, 200, "GET", rules+"/"+badRule["id"].(string), nil, "", "")
@@ -170,9 +169,8 @@ func TestRecurringIssues(t *testing.T) {
 // every local day gets exactly one occurrence.
 func TestRecurrenceDaylightSaving(t *testing.T) {
 	db, owner, a, _, _ := bootMembershipServer(t)
-	f := recurrenceFixture{t: t, svc: tenancy.New(db.App), owner: owner, org: a}
-	team := createTeamFixture(t, owner, a, "home", "Home")
-	project := createProjectFixture(t, owner, a, team, "home", "HOME", "Home")
+	f := recurrenceFixture{t: t, svc: tenancy.New(db.App), owner: owner, workspace: a}
+	project := createProjectFixture(t, owner, a, "home", "HOME", "Home")
 	tpl, _ := issueRequest(t, owner, 201, "POST", project+"/templates", map[string]any{"name": "Night", "type": "task", "title": "Night job", "dueOffsetDays": 0}, "", "")
 	rule, _ := issueRequest(t, owner, 201, "POST", project+"/recurrences", map[string]any{"templateId": tpl["id"], "frequency": "daily",
 		"startDate": "2027-03-13", "time": "02:30", "timeZone": "America/New_York"}, "", "")

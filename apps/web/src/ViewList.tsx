@@ -15,15 +15,15 @@ type Page = components["schemas"]["IssueQueryPage"];
 
 /** Duplicates a view the caller can read into a personal view and opens it. */
 export function DuplicateView({ view }: { view: SavedView }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const action = useAction();
   return <>
     <button type="button" className="secondary" disabled={action.busy || !view.query} title={view.query ? undefined : "This view refers to things you can’t see."}
       onClick={() => void action.run(async () => {
-        const copy = data(await api.POST("/orgs/{org}/views/{view}/duplicate", {
-          params: { path: { org, view: view.id }, header: { "Idempotency-Key": requestKey() } },
+        const copy = data(await api.POST("/workspaces/{workspace}/views/{view}/duplicate", {
+          params: { path: { workspace, view: view.id }, header: { "Idempotency-Key": requestKey() } },
         }));
-        navigate({ org, view: copy.id });
+        navigate({ workspace, view: copy.id });
       })}>Duplicate</button>
     <Alert>{action.error}</Alert>
   </>;
@@ -31,7 +31,7 @@ export function DuplicateView({ view }: { view: SavedView }) {
 
 /** A saved view shown as a list, grouped and with the columns the view stores. */
 export function ViewList({ view }: { view: SavedView }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const [editing, setEditing] = useState(false);
   const { chips, filter, setChips } = useURLFilter();
@@ -44,11 +44,11 @@ export function ViewList({ view }: { view: SavedView }) {
     queryFn: async ({ pageParam, signal }): Promise<Page> => {
       const query = { limit: 100, ...(pageParam && { cursor: pageParam }) };
       if (filter && view.query) {
-        return data(await api.POST("/orgs/{org}/issues/query", {
-          params: { path: { org }, query }, signal, body: withFilter(view.query, combine(view.query.filter, filter)),
+        return data(await api.POST("/workspaces/{workspace}/issues/query", {
+          params: { path: { workspace }, query }, signal, body: withFilter(view.query, combine(view.query.filter, filter)),
         }));
       }
-      return data(await api.GET("/orgs/{org}/views/{view}/results", { params: { path: { org, view: view.id }, query }, signal }));
+      return data(await api.GET("/workspaces/{workspace}/views/{view}/results", { params: { path: { workspace, view: view.id }, query }, signal }));
     },
   });
   const items = results.data?.pages.flatMap((page) => page.items) ?? [];

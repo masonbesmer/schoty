@@ -19,13 +19,11 @@ func bulkResults(t *testing.T, body map[string]any) map[string]map[string]any {
 
 func TestBulkEdit(t *testing.T) {
 	_, owner, a, b, ownerID := bootMembershipServer(t)
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	other := createTeamFixture(t, owner, a, "secret", "Secret")
-	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	hidden := createProjectFixture(t, owner, a, other, "secret", "SEC", "Secret")
-	putTeamFixture(t, owner, a, team, memberID, "member")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	hidden := createProjectFixture(t, owner, a, "secret", "SEC", "Secret")
+	grantFixture(t, owner, project, memberID, "contributor")
 	label, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"projectId": leafID(project), "name": "Triage"}, "", "")
 	keep, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"projectId": leafID(project), "name": "Keep"}, "", "")
 

@@ -33,17 +33,17 @@ struct APIProblem: Error, Equatable {
     }
 }
 
-/// Issue, board and search operations for one organization, through the account's
+/// Issue, board and search operations for one workspace, through the account's
 /// session. Nothing here is cached beyond the caller's in-memory models.
 struct IssueAPI: Sendable {
     let session: APISession
-    let org: String
+    let workspace: String
 
     private static func tag(_ version: Int64) -> String { "\"\(version)\"" }
     private static func key() -> String { UUID().uuidString }
 
     func projectTypes(_ project: String) async throws -> [ProjectIssueType] {
-        switch try await session.run({ try await $0.getProjectIssueTypes(path: .init(org: org, project: project)) }) {
+        switch try await session.run({ try await $0.getProjectIssueTypes(path: .init(workspace: workspace, project: project)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -52,7 +52,7 @@ struct IssueAPI: Sendable {
     /// The project's issue templates (first page of 100; projects keep few templates).
     func templates(_ project: String) async throws -> [Components.Schemas.IssueTemplate] {
         switch try await session.run({
-            try await $0.listIssueTemplates(path: .init(org: org, project: project), query: .init(limit: 100))
+            try await $0.listIssueTemplates(path: .init(workspace: workspace, project: project), query: .init(limit: 100))
         }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -63,7 +63,7 @@ struct IssueAPI: Sendable {
     func bulk(_ issues: [Issue], _ changes: Components.Schemas.IssueBulkChanges) async throws -> Components.Schemas.IssueBulkResult {
         let body = Components.Schemas.IssueBulkEdit(items: issues.map { .init(id: $0.id, version: $0.version) }, atomic: false, changes: changes)
         switch try await session.run({
-            try await $0.bulkEditIssues(path: .init(org: org), headers: .init(idempotencyKey: Self.key()), body: .json(body))
+            try await $0.bulkEditIssues(path: .init(workspace: workspace), headers: .init(idempotencyKey: Self.key()), body: .json(body))
         }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -74,20 +74,75 @@ struct IssueAPI: Sendable {
 
     func issues(project: String, sort: Components.Schemas.IssueSort?, cursor: String?) async throws -> IssuePage {
         let query = Components.Schemas.IssueQuery(filter: .init(kind: .project, id: project), sort: sort)
-        switch try await session.run({ try await $0.queryIssues(path: .init(org: org), query: .init(cursor: cursor, limit: 50), body: .json(query)) }) {
+        switch try await session.run({ try await $0.queryIssues(path: .init(workspace: workspace), query: .init(cursor: cursor, limit: 50), body: .json(query)) }) {
         case .ok(let r): let page = try r.body.json; return .init(items: page.items, total: page.total, next: page.nextCursor)
+        case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+        }
+    }
+
+    /// Every issue a query matches, page by page; `childCounts` adds each issue's done and total children (ADR 0083).
+    func allIssues(_ query: Components.Schemas.IssueQuery, childCounts: Bool = false) async throws -> [Issue] {
+        var items: [Issue] = []
+        var cursor: String?
+        repeat {
+            switch try await session.run({
+                try await $0.queryIssues(path: .init(workspace: workspace), query: .init(cursor: cursor, limit: 100, childCounts: childCounts ? true : nil),
+                                         body: .json(query))
+            }) {
+            case .ok(let r): let page = try r.body.json; items += page.items; cursor = page.nextCursor
+            case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+            }
+        } while cursor != nil
+        return items
+    }
+
+    /// A project's epics with their child counts.
+    func epics(project: String) async throws -> [Issue] {
+        try await allIssues(.init(filter: .init(kind: .and, children: [.init(kind: .project, id: project), .init(kind: ._type, value: "epic")])),
+                            childCounts: true)
+    }
+
+    /// The project's backlog in rank order (ADR 0083), narrowed to one epic's issues when `epic` is set.
+    func backlog(project: String, epic: String?, cursor: String?) async throws -> IssuePage {
+        switch try await session.run({
+            try await $0.listBacklog(path: .init(workspace: workspace, project: project), query: .init(epic: epic, cursor: cursor, limit: 100))
+        }) {
+        case .ok(let r): let page = try r.body.json; return .init(items: page.items, total: page.total, next: page.nextCursor)
+        case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+        }
+    }
+
+    func reorderBacklog(project: String, _ issue: Issue, after previous: String?, before next: String?) async throws {
+        let body = Components.Schemas.BoardReorder(issueId: issue.id, previousId: previous, nextId: next)
+        switch try await session.run({
+            try await $0.reorderBacklog(path: .init(workspace: workspace, project: project),
+                                        headers: .init(ifMatch: Self.tag(issue.version), idempotencyKey: Self.key()), body: .json(body))
+        }) {
+        case .ok: return
+        case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+        }
+    }
+
+    /// Moves a backlog issue onto the project's default board through a transition into its first To do column.
+    func moveToBoard(project: String, _ issue: Issue, transition: String?, acknowledgeBlocked: Bool) async throws {
+        let body = Components.Schemas.BacklogMove(issueId: issue.id, transitionId: transition, acknowledgedWarnings: acknowledgeBlocked ? ["blocked"] : nil)
+        switch try await session.run({
+            try await $0.moveBacklogToBoard(path: .init(workspace: workspace, project: project),
+                                            headers: .init(ifMatch: Self.tag(issue.version), idempotencyKey: Self.key()), body: .json(body))
+        }) {
+        case .ok: return
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
     }
 
     func issue(_ reference: String) async throws -> Issue {
         if UUID(uuidString: reference) != nil {
-            switch try await session.run({ try await $0.getIssue(path: .init(org: org, issue: reference)) }) {
+            switch try await session.run({ try await $0.getIssue(path: .init(workspace: workspace, issue: reference)) }) {
             case .ok(let r): return try r.body.json
             case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
             }
         }
-        switch try await session.run({ try await $0.getIssueByKey(path: .init(org: org, issueKey: reference)) }) {
+        switch try await session.run({ try await $0.getIssueByKey(path: .init(workspace: workspace, issueKey: reference)) }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -95,7 +150,7 @@ struct IssueAPI: Sendable {
 
     func create(_ body: Components.Schemas.IssueCreate, idempotencyKey: String = UUID().uuidString) async throws -> Issue {
         switch try await session.run({
-            try await $0.createIssue(path: .init(org: org), headers: .init(idempotencyKey: idempotencyKey), body: .json(body))
+            try await $0.createIssue(path: .init(workspace: workspace), headers: .init(idempotencyKey: idempotencyKey), body: .json(body))
         }) {
         case .created(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -104,7 +159,7 @@ struct IssueAPI: Sendable {
 
     /// Saves against `version`; a 412 surfaces as `APIProblem` with `currentVersion`.
     func milestones(_ project: String) async throws -> [Components.Schemas.Milestone] {
-        switch try await session.run({ try await $0.listMilestones(path: .init(org: org, project: project)) }) {
+        switch try await session.run({ try await $0.listMilestones(path: .init(workspace: workspace, project: project)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -112,7 +167,7 @@ struct IssueAPI: Sendable {
 
     func update(_ id: String, version: Int64, _ body: Components.Schemas.IssuePatch) async throws -> Issue {
         switch try await session.run({
-            try await $0.updateIssue(path: .init(org: org, issue: id), headers: .init(ifMatch: Self.tag(version)), body: .json(body))
+            try await $0.updateIssue(path: .init(workspace: workspace, issue: id), headers: .init(ifMatch: Self.tag(version)), body: .json(body))
         }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -121,7 +176,7 @@ struct IssueAPI: Sendable {
 
     func trash(_ issue: Issue, detachChildren: Bool) async throws {
         switch try await session.run({
-            try await $0.trashIssue(path: .init(org: org, issue: issue.id), query: .init(detachChildren: detachChildren),
+            try await $0.trashIssue(path: .init(workspace: workspace, issue: issue.id), query: .init(detachChildren: detachChildren),
                                     headers: .init(ifMatch: Self.tag(issue.version), idempotencyKey: Self.key()))
         }) {
         case .noContent: return
@@ -130,14 +185,14 @@ struct IssueAPI: Sendable {
     }
 
     func children(_ id: String) async throws -> [Issue] {
-        switch try await session.run({ try await $0.listIssueChildren(path: .init(org: org, issue: id), query: .init(limit: 100)) }) {
+        switch try await session.run({ try await $0.listIssueChildren(path: .init(workspace: workspace, issue: id), query: .init(limit: 100)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
     }
 
     func transitions(_ id: String) async throws -> Components.Schemas.WorkflowTransitionPage {
-        switch try await session.run({ try await $0.listIssueTransitions(path: .init(org: org, issue: id)) }) {
+        switch try await session.run({ try await $0.listIssueTransitions(path: .init(workspace: workspace, issue: id)) }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -146,7 +201,7 @@ struct IssueAPI: Sendable {
     func transition(_ issue: Issue, to transition: String, acknowledgeBlocked: Bool) async throws -> Issue {
         let body = Components.Schemas.IssueTransition(transitionId: transition, acknowledgedWarnings: acknowledgeBlocked ? ["blocked"] : nil)
         switch try await session.run({
-            try await $0.transitionIssue(path: .init(org: org, issue: issue.id),
+            try await $0.transitionIssue(path: .init(workspace: workspace, issue: issue.id),
                                          headers: .init(ifMatch: Self.tag(issue.version), idempotencyKey: Self.key()), body: .json(body))
         }) {
         case .ok(let r): return try r.body.json
@@ -155,7 +210,7 @@ struct IssueAPI: Sendable {
     }
 
     func search(_ text: String) async throws -> [SearchResult] {
-        switch try await session.run({ try await $0.searchOrganization(path: .init(org: org), query: .init(q: text, limit: 50)) }) {
+        switch try await session.run({ try await $0.searchWorkspace(path: .init(workspace: workspace), query: .init(q: text, limit: 50)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -169,7 +224,7 @@ struct IssueAPI: Sendable {
         var list = ViewList()
         var cursor: String?
         repeat {
-            let (status, body) = try await session.get("/orgs/\(org)/views", query: cursor.map { [.init(name: "cursor", value: $0)] } ?? [])
+            let (status, body) = try await session.get("/workspaces/\(workspace)/views", query: cursor.map { [.init(name: "cursor", value: $0)] } ?? [])
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .custom { try SchotyDateTranscoder().decode($0.singleValueContainer().decode(String.self)) }
             guard status == 200 else { throw APIProblem(status, try? decoder.decode(Components.Schemas.Problem.self, from: body)) }
@@ -204,7 +259,7 @@ struct IssueAPI: Sendable {
 
     /// A saved view's background image bytes (ADR 0061), at most the 5 MiB upload limit.
     func backgroundImage(_ view: String) async throws -> Data {
-        switch try await session.run({ try await $0.getViewBackgroundImage(path: .init(org: org, view: view)) }) {
+        switch try await session.run({ try await $0.getViewBackgroundImage(path: .init(workspace: workspace, view: view)) }) {
         case .ok(let r):
             switch r.body {
             case .png(let body), .jpeg(let body), .imageWebp(let body): return try await Data(collecting: body, upTo: 5 * 1024 * 1024)
@@ -214,7 +269,7 @@ struct IssueAPI: Sendable {
     }
 
     func columns(_ view: String) async throws -> BoardColumns {
-        switch try await session.run({ try await $0.getBoardColumns(path: .init(org: org, view: view)) }) {
+        switch try await session.run({ try await $0.getBoardColumns(path: .init(workspace: workspace, view: view)) }) {
         case .ok(let r): return try r.body.json
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -226,7 +281,7 @@ struct IssueAPI: Sendable {
         var cursor: String?
         repeat {
             switch try await session.run({
-                try await $0.listBoardCards(path: .init(org: org, view: view), query: .init(column: column, cursor: cursor, limit: 100))
+                try await $0.listBoardCards(path: .init(workspace: workspace, view: view), query: .init(column: column, cursor: cursor, limit: 100))
             }) {
             case .ok(let r): let page = try r.body.json; items += page.items; cursor = page.nextCursor
             case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -240,7 +295,7 @@ struct IssueAPI: Sendable {
         let body = Components.Schemas.BoardMove(issueId: issue.id, columnId: column, previousId: previous, nextId: next,
                                                 transitionId: transition, acknowledgedWarnings: acknowledgeBlocked ? ["blocked"] : nil)
         switch try await session.run({
-            try await $0.moveBoardCard(path: .init(org: org, view: view),
+            try await $0.moveBoardCard(path: .init(workspace: workspace, view: view),
                                        headers: .init(ifMatch: Self.tag(issue.version), idempotencyKey: Self.key()), body: .json(body))
         }) {
         case .ok: return
@@ -251,7 +306,7 @@ struct IssueAPI: Sendable {
     func reorder(view: String, _ issue: Issue, after previous: String?, before next: String?) async throws {
         let body = Components.Schemas.BoardReorder(issueId: issue.id, previousId: previous, nextId: next)
         switch try await session.run({
-            try await $0.reorderBoardCard(path: .init(org: org, view: view),
+            try await $0.reorderBoardCard(path: .init(workspace: workspace, view: view),
                                           headers: .init(ifMatch: Self.tag(issue.version), idempotencyKey: Self.key()), body: .json(body))
         }) {
         case .ok: return

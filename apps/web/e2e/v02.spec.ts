@@ -6,21 +6,21 @@ import { base, login, post } from "./helpers.ts";
 test.describe.configure({ mode: "serial" });
 
 async function starter(page: Page) {
-  const orgs = await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string }[] };
-  for (const org of orgs.items) {
-    const projects = await (await page.request.get(`/api/v1/orgs/${org.id}/projects`)).json() as { items: { id: string; key: string }[] };
+  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  for (const workspace of workspaces.items) {
+    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
     const project = projects.items.find((item) => item.key === "START");
-    if (project) return { org: org.id, project: project.id };
+    if (project) return { workspace: workspace.id, project: project.id };
   }
-  throw new Error("starter organization not found");
+  throw new Error("starter workspace not found");
 }
 
 test("create an issue from a template (A01)", async ({ page }) => {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const { org, project } = await starter(page);
-  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  const { workspace, project } = await starter(page);
+  await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   const panel = page.getByRole("region", { name: "Issue templates" });
   await panel.getByRole("button", { name: "New template" }).click();
   const dialog = page.getByRole("dialog", { name: "New template" });
@@ -33,7 +33,7 @@ test("create an issue from a template (A01)", async ({ page }) => {
   await dialog.getByRole("button", { name: "Create template" }).click();
   await expect(panel.getByText("Bug report")).toBeVisible();
 
-  await page.goto(`/?org=${org}&project=${project}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await page.getByRole("button", { name: "New issue…" }).click();
   const create = page.getByRole("dialog", { name: /New issue in/u });
   await create.getByLabel("Template").selectOption({ label: "Bug report" });
@@ -49,8 +49,8 @@ test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const { org, project } = await starter(page);
-  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  const { workspace, project } = await starter(page);
+  await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   const panel = page.getByRole("region", { name: "Recurring issues" });
   await panel.getByRole("button", { name: "New recurring issue" }).click();
   const dialog = page.getByRole("dialog", { name: "New recurring issue" });
@@ -74,8 +74,8 @@ test("bulk edit selected issues (A03)", async ({ page }) => {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const { org, project } = await starter(page);
-  await page.goto(`/?org=${org}&project=${project}`);
+  const { workspace, project } = await starter(page);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
     await page.getByLabel("Quick add to START").fill(title);
     await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -101,25 +101,25 @@ test("inbox updates live, opens the issue and marks it read; My work lists it (A
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const { org, project } = await starter(page);
+  const { workspace, project } = await starter(page);
   const email = "inbox@example.test";
-  const invite = await (await post(page, `/orgs/${org}/invites`, { email, role: "member" })).json() as { token: string };
+  const invite = await (await post(page, `/workspaces/${workspace}/invites`, { email, role: "member" })).json() as { token: string };
   const context = await browser.newContext({ baseURL: base });
   const member = await context.newPage();
   try {
-    const redeemed = await member.request.post(`/api/v1/orgs/${org}/invites/redeem`, {
+    const redeemed = await member.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
       headers: { Origin: base }, data: { token: invite.token, displayName: "Inbox Person", password: "inbox fixture password only" },
     });
     expect(redeemed.status()).toBe(201);
-    const me = await (await member.request.get("/api/v1/me")).json() as { id: string };
-    const tag = (await page.request.get(`/api/v1/orgs/${org}/projects/${project}`)).headers().etag ?? "";
-    expect((await page.request.post(`/api/v1/orgs/${org}/projects/${project}/grants`, {
+    const me = await (await member.request.get("/api/v2/me")).json() as { id: string };
+    const tag = (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${project}`)).headers().etag ?? "";
+    expect((await page.request.post(`/api/v2/workspaces/${workspace}/projects/${project}/grants`, {
       headers: { Origin: base, "If-Match": tag }, data: { userId: me.id, role: "contributor" },
     })).status()).toBe(201);
 
-    await member.goto(`/?org=${org}&page=inbox`);
+    await member.goto(`/?workspace=${workspace}&page=inbox`);
     await expect(member.getByText("You’re all caught up.")).toBeVisible();
-    const response = await page.request.post(`/api/v1/orgs/${org}/issues`, {
+    const response = await page.request.post(`/api/v2/workspaces/${workspace}/issues`, {
       headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, title: "Inbox ping", assigneeIds: [me.id] },
     });
     expect(response.status()).toBe(201);
@@ -144,15 +144,15 @@ test("show a saved view as a grouped list and change its columns (A07)", async (
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const { org, project } = await starter(page);
-  const created = await page.request.post(`/api/v1/orgs/${org}/views`, {
+  const { workspace, project } = await starter(page);
+  const created = await page.request.post(`/api/v2/workspaces/${workspace}/views`, {
     headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
     data: { name: "Triage list", scope: "personal", query: { filter: { kind: "project", id: project }, sort: { field: "priority", direction: "desc" } },
       display: { layout: "list", grouping: "priority", columns: ["key", "title", "priority"] } },
   });
   expect(created.status()).toBe(201);
   const view = await created.json() as { id: string };
-  await page.goto(`/?org=${org}&view=${view.id}`);
+  await page.goto(`/?workspace=${workspace}&view=${view.id}`);
   await expect(page.getByRole("heading", { name: "Triage list" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Urgent" })).toContainText("Bulk one");
   await expect(page.getByRole("region", { name: "Urgent" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority"]);
@@ -166,28 +166,28 @@ test("show a saved view as a grouped list and change its columns (A07)", async (
   await expect(page.getByRole("heading", { name: "Triage list (copy)" })).toBeVisible();
 });
 
-test("export an archive, import it as a new organization, and download an issue as Markdown (A08)", async ({ page }) => {
+test("export an archive, import it as a new workspace, and download an issue as Markdown (A08)", async ({ page }) => {
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const { org, project } = await starter(page);
-  await page.goto(`/?org=${org}&settings=data`);
+  const { workspace, project } = await starter(page);
+  await page.goto(`/?workspace=${workspace}&settings=data`);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download archive" }).click();
   const archive = await (await download).path();
 
   await page.getByRole("link", { name: "Backups and import" }).click();
-  const panel = page.getByRole("region", { name: "Import an organization" });
+  const panel = page.getByRole("region", { name: "Import a workspace" });
   await panel.getByLabel("Archive").setInputFiles(archive);
-  await panel.getByLabel("New organization name").fill("Imported workspace");
+  await panel.getByLabel("New workspace name").fill("Imported workspace");
   await panel.getByRole("button", { name: "Import" }).click();
   const status = panel.getByRole("status");
   await expect(status).toContainText("Imported Imported workspace");
   await status.getByRole("link", { name: "Imported workspace" }).click();
   await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
 
-  // Markdown export of one issue in the original organization.
-  await page.goto(`/?org=${org}&project=${project}`);
+  // Markdown export of one issue in the original workspace.
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await page.getByRole("row", { name: /Bulk one/u }).getByRole("link").click();
   const md = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download as Markdown" }).click();

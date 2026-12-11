@@ -19,9 +19,11 @@ struct PaneLayoutTests {
 
 struct ServerURLTests {
     @Test func normalizes() throws {
-        #expect(try normalizeServerURL("Schoty.Example.lan/").absoluteString == "https://schoty.example.lan/api/v1")
-        #expect(try normalizeServerURL("https://x.test/schoty/api/v1/").absoluteString == "https://x.test/schoty/api/v1")
-        #expect(try normalizeServerURL("http://127.0.0.1:8080").absoluteString == "http://127.0.0.1:8080/api/v1")
+        #expect(try normalizeServerURL("Schoty.Example.lan/").absoluteString == "https://schoty.example.lan/api/v2")
+        #expect(try normalizeServerURL("https://x.test/schoty/api/v2/").absoluteString == "https://x.test/schoty/api/v2")
+        // A Schoty 1 address someone pastes still reaches the Schoty 2 API (ADR 0083).
+        #expect(try normalizeServerURL("https://x.test/schoty/api/v1/").absoluteString == "https://x.test/schoty/api/v2")
+        #expect(try normalizeServerURL("http://127.0.0.1:8080").absoluteString == "http://127.0.0.1:8080/api/v2")
     }
 
     @Test func rejectsUnsafe() {

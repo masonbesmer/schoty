@@ -111,9 +111,9 @@ func TestSignatureVectors(t *testing.T) {
 }
 
 func TestLinksAndHosts(t *testing.T) {
-	org, project, issue := uuid.New(), uuid.New(), uuid.New()
-	got := LinkURL("https://p.example.com/{org}/{project}/{issue}?x={issue}", org, project, issue)
-	if got != "https://p.example.com/"+org.String()+"/"+project.String()+"/"+issue.String()+"?x="+issue.String() {
+	workspace, project, issue := uuid.New(), uuid.New(), uuid.New()
+	got := LinkURL("https://p.example.com/{workspace}/{project}/{issue}?x={issue}", workspace, project, issue)
+	if got != "https://p.example.com/"+workspace.String()+"/"+project.String()+"/"+issue.String()+"?x="+issue.String() {
 		t.Fatal(got)
 	}
 	for endpoint, refused := range map[string]bool{

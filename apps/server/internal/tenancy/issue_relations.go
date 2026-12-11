@@ -36,22 +36,22 @@ func relatedIssue(id, project uuid.UUID, prefix, title string, number int64) api
 	return api.RelatedIssue{Id: id, ProjectId: project, Key: prefix + "-" + strconv.FormatInt(number, 10), Title: title}
 }
 
-func (s *Service) ListIssueRelations(ctx context.Context, actor, org, id uuid.UUID, cursor *string, limit int32) (api.IssueRelationPage, error) {
+func (s *Service) ListIssueRelations(ctx context.Context, actor, workspace, id uuid.UUID, cursor *string, limit int32) (api.IssueRelationPage, error) {
 	after, err := pageStart(cursor, limit)
 	page := api.IssueRelationPage{Items: []api.IssueRelation{}}
 	if err != nil {
 		return page, err
 	}
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		if _, _, err := getReadableIssue(ctx, q, actor, org, id, current.policy()); err != nil {
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		if _, _, err := getReadableIssue(ctx, q, actor, workspace, id, current.policy()); err != nil {
 			return err
 		}
-		projectIDs, prefixes, err := issueProjects(ctx, q, actor, org, current.policy(), nil, false)
+		projectIDs, prefixes, err := issueProjects(ctx, q, actor, workspace, current.policy(), nil, false)
 		if err != nil {
 			return err
 		}
 		rows, err := q.ListVisibleIssueRelations(ctx, sqlcdb.ListVisibleIssueRelationsParams{
-			OrgID: org, IssueID: id, ReadableProjectIds: projectIDs, AfterID: after, PageSize: limit + 1,
+			WorkspaceID: workspace, IssueID: id, ReadableProjectIds: projectIDs, AfterID: after, PageSize: limit + 1,
 		})
 		if err != nil {
 			return err
@@ -71,22 +71,22 @@ func (s *Service) ListIssueRelations(ctx context.Context, actor, org, id uuid.UU
 
 // ListIssueReferencedBy lists non-trashed issues the caller can read whose description or
 // comments reference a readable issue, newest reference first (ADR 0060).
-func (s *Service) ListIssueReferencedBy(ctx context.Context, actor, org, id uuid.UUID, cursor *string, limit int32) (api.IssueBacklinkPage, error) {
+func (s *Service) ListIssueReferencedBy(ctx context.Context, actor, workspace, id uuid.UUID, cursor *string, limit int32) (api.IssueBacklinkPage, error) {
 	before, err := pageStart(cursor, limit)
 	page := api.IssueBacklinkPage{Items: []api.IssueBacklink{}}
 	if err != nil {
 		return page, err
 	}
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		if _, _, err := getReadableIssue(ctx, q, actor, org, id, current.policy()); err != nil {
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		if _, _, err := getReadableIssue(ctx, q, actor, workspace, id, current.policy()); err != nil {
 			return err
 		}
-		projectIDs, prefixes, err := issueProjects(ctx, q, actor, org, current.policy(), nil, false)
+		projectIDs, prefixes, err := issueProjects(ctx, q, actor, workspace, current.policy(), nil, false)
 		if err != nil {
 			return err
 		}
 		rows, err := q.ListIssueBacklinks(ctx, sqlcdb.ListIssueBacklinksParams{
-			OrgID: org, TargetIssueID: id, ReadableProjectIds: projectIDs, BeforeID: before, PageSize: limit + 1,
+			WorkspaceID: workspace, TargetIssueID: id, ReadableProjectIds: projectIDs, BeforeID: before, PageSize: limit + 1,
 		})
 		if err != nil {
 			return err
@@ -95,7 +95,7 @@ func (s *Service) ListIssueReferencedBy(ctx context.Context, actor, org, id uuid
 			rows = rows[:limit]
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		for _, row := range rows {
 			item := api.IssueBacklink{IssueId: row.IssueID, ProjectId: row.ProjectID, ProjectKey: prefixes[row.ProjectID],
 				Key: prefixes[row.ProjectID] + "-" + strconv.FormatInt(row.Number, 10), Title: row.Title, Status: row.Status,
@@ -124,16 +124,16 @@ type relationCommand struct {
 	Create     *api.IssueRelationCreate
 }
 
-func (s *Service) CreateIssueRelation(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.IssueRelationCreate) (api.IssueRelation, int64, error) {
-	return s.mutateIssueRelation(ctx, actor, org, meta, key, relationCommand{IssueID: id, Tag: tag, Create: &input})
+func (s *Service) CreateIssueRelation(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.IssueRelationCreate) (api.IssueRelation, int64, error) {
+	return s.mutateIssueRelation(ctx, actor, workspace, meta, key, relationCommand{IssueID: id, Tag: tag, Create: &input})
 }
 
-func (s *Service) DeleteIssueRelation(ctx context.Context, actor, org, id, relation uuid.UUID, meta AuditMeta, tag *string, key string) (int64, error) {
-	_, version, err := s.mutateIssueRelation(ctx, actor, org, meta, key, relationCommand{IssueID: id, RelationID: relation, Tag: tag})
+func (s *Service) DeleteIssueRelation(ctx context.Context, actor, workspace, id, relation uuid.UUID, meta AuditMeta, tag *string, key string) (int64, error) {
+	_, version, err := s.mutateIssueRelation(ctx, actor, workspace, meta, key, relationCommand{IssueID: id, RelationID: relation, Tag: tag})
 	return version, err
 }
 
-func (s *Service) mutateIssueRelation(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, key string, command relationCommand) (api.IssueRelation, int64, error) {
+func (s *Service) mutateIssueRelation(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, key string, command relationCommand) (api.IssueRelation, int64, error) {
 	var result api.IssueRelation
 	var version int64
 	digest, err := issueRequestDigest(key, command)
@@ -146,9 +146,9 @@ func (s *Service) mutateIssueRelation(ctx context.Context, actor, org uuid.UUID,
 		action = relationCreated
 		relationVersion = 1
 	}
-	err = s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
-		receipt, err := q.FindIssueMutationReceipt(ctx, sqlcdb.FindIssueMutationReceiptParams{OrgID: org, ActorID: actor, Operation: action, RequestKey: key})
+	err = s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
+		receipt, err := q.FindIssueMutationReceipt(ctx, sqlcdb.FindIssueMutationReceiptParams{WorkspaceID: workspace, ActorID: actor, Operation: action, RequestKey: key})
 		if err == nil {
 			result, version, err = m.replayRelation(ctx, receipt, digest, command.Create != nil)
 			return err
@@ -171,21 +171,21 @@ func (s *Service) mutateIssueRelation(ctx context.Context, actor, org uuid.UUID,
 		if err != nil {
 			return err
 		}
-		version, err = q.BumpIssueVersion(ctx, sqlcdb.BumpIssueVersionParams{OrgID: org, ID: anchor.ID})
+		version, err = q.BumpIssueVersion(ctx, sqlcdb.BumpIssueVersionParams{WorkspaceID: workspace, ID: anchor.ID})
 		if err != nil {
 			return err
 		}
-		if err := q.SaveIssueMutationReceipt(ctx, sqlcdb.SaveIssueMutationReceiptParams{OrgID: org, ActorID: actor, Operation: action,
+		if err := q.SaveIssueMutationReceipt(ctx, sqlcdb.SaveIssueMutationReceiptParams{WorkspaceID: workspace, ActorID: actor, Operation: action,
 			RequestKey: key, RequestDigest: digest[:], SourceProjectID: project.ID, IssueID: anchor.ID, Version: version, RelationID: &result.Id}); err != nil {
 			return err
 		}
-		return record(ctx, q, actor, meta, org, action, "issue_relation", result.Id, relationVersion)
+		return record(ctx, q, actor, meta, workspace, action, "issue_relation", result.Id, relationVersion)
 	})
 	return result, version, err
 }
 
 func (m issueMutation) writableRelatedIssue(ctx context.Context, id uuid.UUID) (sqlcdb.Issue, Project, error) {
-	row, project, err := getReadableIssue(ctx, m.q, m.actor, m.org, id, m.policy)
+	row, project, err := getReadableIssue(ctx, m.q, m.actor, m.workspace, id, m.policy)
 	if err != nil {
 		return row, project, err
 	}
@@ -220,7 +220,7 @@ func (m issueMutation) linkIssue(ctx context.Context, anchor sqlcdb.Issue, input
 		return result, IssueFieldError{Field: "kind", Code: "invalid_relation_kind"}
 	}
 	if kind == "blocks" {
-		cycle, err := m.q.IssueBlockerCycle(ctx, sqlcdb.IssueBlockerCycleParams{OrgID: m.org, SourceID: from, TargetID: to})
+		cycle, err := m.q.IssueBlockerCycle(ctx, sqlcdb.IssueBlockerCycleParams{WorkspaceID: m.workspace, SourceID: from, TargetID: to})
 		if err != nil {
 			return result, err
 		}
@@ -228,7 +228,7 @@ func (m issueMutation) linkIssue(ctx context.Context, anchor sqlcdb.Issue, input
 			return result, ErrIssueGraphCycle
 		}
 	}
-	edge, err := m.q.CreateIssueRelation(ctx, sqlcdb.CreateIssueRelationParams{OrgID: m.org, Kind: kind, FromIssueID: from, ToIssueID: to})
+	edge, err := m.q.CreateIssueRelation(ctx, sqlcdb.CreateIssueRelationParams{WorkspaceID: m.workspace, Kind: kind, FromIssueID: from, ToIssueID: to})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return result, ErrIssueRelationExists
 	}
@@ -240,7 +240,7 @@ func (m issueMutation) linkIssue(ctx context.Context, anchor sqlcdb.Issue, input
 }
 
 func (m issueMutation) unlinkIssue(ctx context.Context, anchor, id uuid.UUID) (api.IssueRelation, error) {
-	edge, err := m.q.GetIssueRelation(ctx, sqlcdb.GetIssueRelationParams{OrgID: m.org, ID: id})
+	edge, err := m.q.GetIssueRelation(ctx, sqlcdb.GetIssueRelationParams{WorkspaceID: m.workspace, ID: id})
 	if err != nil {
 		return api.IssueRelation{}, missingIssue(err)
 	}
@@ -251,7 +251,7 @@ func (m issueMutation) unlinkIssue(ctx context.Context, anchor, id uuid.UUID) (a
 	if err != nil {
 		return result, err
 	}
-	return result, m.q.RemoveIssueRelation(ctx, sqlcdb.RemoveIssueRelationParams{OrgID: m.org, ID: id})
+	return result, m.q.RemoveIssueRelation(ctx, sqlcdb.RemoveIssueRelationParams{WorkspaceID: m.workspace, ID: id})
 }
 
 func (m issueMutation) relationFromAnchor(ctx context.Context, anchor uuid.UUID, edge sqlcdb.IssueRelation) (api.IssueRelation, error) {
@@ -275,14 +275,14 @@ func (m issueMutation) replayRelation(ctx context.Context, receipt sqlcdb.IssueM
 	if _, err := m.project(ctx, receipt.SourceProjectID, true); err != nil {
 		return api.IssueRelation{}, 0, err
 	}
-	anchor, _, err := getReadableIssue(ctx, m.q, m.actor, m.org, receipt.IssueID, m.policy)
+	anchor, _, err := getReadableIssue(ctx, m.q, m.actor, m.workspace, receipt.IssueID, m.policy)
 	if err != nil {
 		return api.IssueRelation{}, 0, err
 	}
 	if _, err := m.project(ctx, anchor.ProjectID, true); err != nil {
 		return api.IssueRelation{}, 0, err
 	}
-	edge, err := m.q.GetIssueRelation(ctx, sqlcdb.GetIssueRelationParams{OrgID: m.org, ID: *receipt.RelationID})
+	edge, err := m.q.GetIssueRelation(ctx, sqlcdb.GetIssueRelationParams{WorkspaceID: m.workspace, ID: *receipt.RelationID})
 	if err != nil {
 		return api.IssueRelation{}, 0, missingIssue(err)
 	}

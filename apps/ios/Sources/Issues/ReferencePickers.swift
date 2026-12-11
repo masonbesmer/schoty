@@ -8,7 +8,7 @@ extension IssueAPI {
         var cursor: String?
         repeat {
             switch try await session.run({
-                try await $0.listAssignableUsers(path: .init(org: org, project: project), query: .init(cursor: cursor, limit: 100))
+                try await $0.listAssignableUsers(path: .init(workspace: workspace, project: project), query: .init(cursor: cursor, limit: 100))
             }) {
             case .ok(let r): let page = try r.body.json; items += page.items; cursor = page.nextCursor
             case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -22,7 +22,7 @@ extension IssueAPI {
         var cursor: String?
         repeat {
             switch try await session.run({
-                try await $0.listIssueLabels(path: .init(org: org), query: .init(cursor: cursor, limit: 100, projectId: project))
+                try await $0.listIssueLabels(path: .init(workspace: workspace), query: .init(cursor: cursor, limit: 100, projectId: project))
             }) {
             case .ok(let r): let page = try r.body.json; items += page.items; cursor = page.nextCursor
             case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -46,7 +46,7 @@ func choices(_ options: [Choice], selected: [String], unavailable: String) -> [C
 /// Assignee and label pickers for create and edit. Lists that fail to load are reported and
 /// leave the selection unchanged.
 struct ReferencePickers: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let project: String
     @Binding var assignees: [String]
     @Binding var labels: [String]

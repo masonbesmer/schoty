@@ -1,13 +1,13 @@
 import XCTest
 
-/// App Store screenshots (V10-5) of the seeded demo organization (deploy/app-store-seed.py).
+/// App Store screenshots (V10-5) of the seeded demo workspace (deploy/app-store-seed.py).
 /// Opt-in: runs only with `TEST_RUNNER_SCHOTY_SCREENSHOT_DIR` and `TEST_RUNNER_SCHOTY_PRODUCT_URL`
-/// (`make app-store-screenshots`). Writes `<n>-<screen>.png` into that directory.
+/// (`task app-store-screenshots`). Writes `<n>-<screen>.png` into that directory.
 final class AppStoreScreenshotUITests: XCTestCase {
     @MainActor
     func testAppStoreScreenshots() async throws {
         let env = ProcessInfo.processInfo.environment
-        try XCTSkipUnless(env["SCHOTY_SCREENSHOT_DIR"] != nil, "App Store screenshots: make app-store-screenshots")
+        try XCTSkipUnless(env["SCHOTY_SCREENSHOT_DIR"] != nil, "App Store screenshots: task app-store-screenshots")
         let directory = URL(fileURLWithPath: try XCTUnwrap(env["SCHOTY_SCREENSHOT_DIR"]))
         let issueKey = try XCTUnwrap(env["SCHOTY_SCREENSHOT_ISSUE"])
         let server = try await Server(try XCTUnwrap(env["SCHOTY_PRODUCT_URL"]))
@@ -40,7 +40,12 @@ final class AppStoreScreenshotUITests: XCTestCase {
         open("board-Mobile sprint", waitFor: "card-")
         try shoot("2-board")
 
-        open("project-MOB", waitFor: "issue-")
+        // A project opens on its board (ADR 0083); the screenshot shows its issue list.
+        backToRoot(app)
+        app.buttons["project-MOB"].tap()
+        showProjectTab("Issues", in: app)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'issue-'")).firstMatch
+            .waitForExistence(timeout: 20), "project-MOB shows no issue- rows")
         let row = app.descendants(matching: .any)["issue-\(issueKey)"]
         reveal(row, in: app)
         row.tap()

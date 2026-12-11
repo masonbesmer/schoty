@@ -34,12 +34,12 @@ import (
 // returns its secret.
 func enrollTOTP(t *testing.T, c *client) []byte {
 	t.Helper()
-	out, _ := orgRequest(t, c, 201, "POST", "/api/v1/me/totp", nil, sameOrigin)
+	out, _ := workspaceRequest(t, c, 201, "POST", "/api/v2/me/totp", nil, sameOrigin)
 	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(out["secret"].(string))
 	if err != nil {
 		t.Fatal(err)
 	}
-	orgRequest(t, c, 200, "POST", "/api/v1/me/totp/confirm", map[string]string{"code": totpNow(secret)}, sameOrigin)
+	workspaceRequest(t, c, 200, "POST", "/api/v2/me/totp/confirm", map[string]string{"code": totpNow(secret)}, sameOrigin)
 	return secret
 }
 
@@ -56,7 +56,7 @@ func totpNow(secret []byte) string {
 // registerPasskey registers a virtual authenticator's passkey for c through the API.
 func registerPasskey(t *testing.T, c *client) {
 	t.Helper()
-	out, _ := orgRequest(t, c, 200, "POST", "/api/v1/me/passkeys/options", nil, sameOrigin)
+	out, _ := workspaceRequest(t, c, 200, "POST", "/api/v2/me/passkeys/options", nil, sameOrigin)
 	opts, _ := json.Marshal(out["options"])
 	att, err := virtualwebauthn.ParseAttestationOptions(string(opts))
 	if err != nil {
@@ -66,7 +66,7 @@ func registerPasskey(t *testing.T, c *client) {
 	dev := virtualwebauthn.NewAuthenticatorWithOptions(virtualwebauthn.AuthenticatorOptions{})
 	cred := virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)
 	reg := `{"ceremony":"` + out["ceremony"].(string) + `","name":"Key","credential":` + virtualwebauthn.CreateAttestationResponse(rp, dev, cred, *att) + `}`
-	if code, body, _ := c.do("POST", "/api/v1/me/passkeys", reg, sameOrigin); code != 201 {
+	if code, body, _ := c.do("POST", "/api/v2/me/passkeys", reg, sameOrigin); code != 201 {
 		t.Fatalf("register passkey: %d %v", code, body)
 	}
 }
@@ -78,18 +78,18 @@ func nativeAccessToken(t *testing.T, c *client) *client {
 	sum := sha256.Sum256([]byte(verifier))
 	approval := fieldObject{"clientId": "schoty-ios", "redirectUri": "schoty://auth/callback", "codeChallenge": base64.RawURLEncoding.EncodeToString(sum[:]),
 		"codeChallengeMethod": "S256", "state": "state-0123456789abcdef"}
-	out, _ := issueRequest(t, c, 200, "POST", "/api/v1/auth/authorize", approval, "", "")
+	out, _ := issueRequest(t, c, 200, "POST", "/api/v2/auth/authorize", approval, "", "")
 	loc, _ := url.Parse(fmt.Sprint(out["redirectTo"]))
-	tokens, _ := issueRequest(t, &client{t: t, srv: c.srv}, 200, "POST", "/api/v1/auth/token", fieldObject{"grantType": "authorization_code", "code": loc.Query().Get("code"),
+	tokens, _ := issueRequest(t, &client{t: t, srv: c.srv}, 200, "POST", "/api/v2/auth/token", fieldObject{"grantType": "authorization_code", "code": loc.Query().Get("code"),
 		"codeVerifier": verifier, "clientId": "schoty-ios", "redirectUri": "schoty://auth/callback", "deviceName": "iPhone"}, "", "")
 	return &client{t: t, srv: c.srv, bearer: tokens["accessToken"].(string)}
 }
 
-func setTwoFactor(t *testing.T, c *client, org string, on bool, want int) map[string]any {
+func setTwoFactor(t *testing.T, c *client, workspace string, on bool, want int) map[string]any {
 	t.Helper()
-	cur, res := orgRequest(t, c, 200, "GET", org, nil, nil)
+	cur, res := workspaceRequest(t, c, 200, "GET", workspace, nil, nil)
 	body := fieldObject{"name": cur["name"], "requireTwoFactor": on}
-	out, _ := issueRequest(t, c, want, "PATCH", org, body, res.Header.Get("ETag"), "")
+	out, _ := issueRequest(t, c, want, "PATCH", workspace, body, res.Header.Get("ETag"), "")
 	return out
 }
 
@@ -100,22 +100,21 @@ func wantTwoFactorRequired(t *testing.T, c *client, method, path string) {
 	}
 }
 
-func TestOrganizationTwoFactorPolicy(t *testing.T) {
+func TestWorkspaceTwoFactorPolicy(t *testing.T) {
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	recv := startReceiver(t)
 	cfg := pluginConfig(recv, "127.0.0.1")
 	d, owner, a, b, ownerID := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 300 * time.Millisecond, Plugins: cfg})
-	admin, _ := registerOrgMember(t, owner, a, "admin@example.test", "admin")
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	guest, guestID := registerOrgMember(t, owner, a, "guest@example.test", "guest")
-	// The member also belongs to organization b.
-	token, _ := issueOrgInvite(t, owner, b, "member@example.test", "member")
-	orgRequest(t, member, 201, "POST", b+"/invites/redeem", map[string]string{"token": token}, sameOrigin)
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, a, team, memberID, "member")
-	grantFixture(t, owner, eng, "userId", guestID, "viewer")
+	admin, _ := registerWorkspaceMember(t, owner, a, "admin@example.test", "admin")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	guest, guestID := registerWorkspaceMember(t, owner, a, "guest@example.test", "guest")
+	// The member also belongs to workspace b.
+	token, _ := issueWorkspaceInvite(t, owner, b, "member@example.test", "member")
+	workspaceRequest(t, member, 201, "POST", b+"/invites/redeem", map[string]string{"token": token}, sameOrigin)
+	eng := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, eng, memberID, "contributor")
+	grantFixture(t, owner, eng, guestID, "viewer")
 	_, issuePath := createGraphIssue(t, owner, a, eng, "Policy", nil)
 	issues := a + "/issues"
 
@@ -126,15 +125,15 @@ func TestOrganizationTwoFactorPolicy(t *testing.T) {
 		"scopes": []string{"issues:read"}, "events": []string{"issue.created"}, "projects": []string{leafID(eng)}, "grant": "viewer", "config": fieldObject{"greeting": "hi"}}, "", "")
 	pluginToken := &client{t: t, srv: owner.srv, bearer: installed["token"].(string)}
 
-	if org, _ := orgRequest(t, owner, 200, "GET", a, nil, nil); org["requireTwoFactor"] != false || org["callerCompliant"] != false {
-		t.Fatalf("default: %v", org)
+	if workspace, _ := workspaceRequest(t, owner, 200, "GET", a, nil, nil); workspace["requireTwoFactor"] != false || workspace["callerCompliant"] != false {
+		t.Fatalf("default: %v", workspace)
 	}
 	// Turning it on: owner only, recent authentication, the owner must have two factors;
 	// an unconfirmed authenticator does not count.
 	if out := setTwoFactor(t, owner, a, true, 422); out["code"] != "two_factor_not_enrolled" {
 		t.Fatalf("owner without factors: %v", out)
 	}
-	orgRequest(t, owner, 201, "POST", "/api/v1/me/totp", nil, sameOrigin)
+	workspaceRequest(t, owner, 201, "POST", "/api/v2/me/totp", nil, sameOrigin)
 	if out := setTwoFactor(t, owner, a, true, 422); out["code"] != "two_factor_not_enrolled" {
 		t.Fatalf("owner with an unconfirmed authenticator: %v", out)
 	}
@@ -152,8 +151,8 @@ func TestOrganizationTwoFactorPolicy(t *testing.T) {
 	if out := setTwoFactor(t, owner, a, true, 403); out["code"] != "recent_auth_required" {
 		t.Fatalf("stale session: %v", out)
 	}
-	orgRequest(t, owner, 204, "POST", "/api/v1/auth/reauthenticate", map[string]string{"password": orgFixturePassword}, sameOrigin)
-	if count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'organization.two_factor_policy_changed'`) != 0 {
+	workspaceRequest(t, owner, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	if count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'workspace.two_factor_policy_changed'`) != 0 {
 		t.Fatal("refused changes were audited")
 	}
 
@@ -163,8 +162,8 @@ func TestOrganizationTwoFactorPolicy(t *testing.T) {
 	if out := setTwoFactor(t, owner, a, true, 200); out["requireTwoFactor"] != true || out["callerCompliant"] != true {
 		t.Fatalf("on: %v", out)
 	}
-	if count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'organization.two_factor_policy_changed' AND actor_user_id = $1
-		AND org_id = $2 AND details->>'requireTwoFactor' = 'true'`, ownerID, leafID(a)) != 1 {
+	if count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'workspace.two_factor_policy_changed' AND actor_user_id = $1
+		AND workspace_id = $2 AND details->>'requireTwoFactor' = 'true'`, ownerID, leafID(a)) != 1 {
 		t.Fatal("turning on not audited")
 	}
 	// The open subscription ends; a new one is refused.
@@ -172,15 +171,15 @@ func TestOrganizationTwoFactorPolicy(t *testing.T) {
 		t.Fatalf("open stream: %v", m)
 	}
 	refused := openStream(t, member, "")
-	refused.send(map[string]any{"type": "subscribe", "org": leafID(a)})
+	refused.send(map[string]any{"type": "subscribe", "workspace": leafID(a)})
 	if m := refused.next("permission_revoked"); m["code"] != "two_factor_required" {
 		t.Fatalf("new stream: %v", m)
 	}
 
-	// Non-compliant people: the organization read and account security only.
+	// Non-compliant people: the workspace read and account security only.
 	for _, c := range []*client{member, guest} {
-		if org, _ := orgRequest(t, c, 200, "GET", a, nil, nil); org["requireTwoFactor"] != true || org["callerCompliant"] != false {
-			t.Fatalf("read organization: %v", org)
+		if workspace, _ := workspaceRequest(t, c, 200, "GET", a, nil, nil); workspace["requireTwoFactor"] != true || workspace["callerCompliant"] != false {
+			t.Fatalf("read workspace: %v", workspace)
 		}
 		wantTwoFactorRequired(t, c, "GET", issues)
 		wantTwoFactorRequired(t, c, "GET", issuePath)
@@ -188,8 +187,8 @@ func TestOrganizationTwoFactorPolicy(t *testing.T) {
 		wantTwoFactorRequired(t, c, "GET", a+"/views")
 		wantTwoFactorRequired(t, c, "GET", issuePath+"/attachments")
 		wantTwoFactorRequired(t, c, "GET", a+"/export")
-		orgRequest(t, c, 200, "GET", "/api/v1/me/totp", nil, nil)
-		orgRequest(t, c, 200, "GET", "/api/v1/me/passkeys", nil, nil)
+		workspaceRequest(t, c, 200, "GET", "/api/v2/me/totp", nil, nil)
+		workspaceRequest(t, c, 200, "GET", "/api/v2/me/passkeys", nil, nil)
 	}
 	wantTwoFactorRequired(t, member, "POST", issuePath+"/comments")
 	wantTwoFactorRequired(t, memberToken, "GET", issuePath)
@@ -201,7 +200,7 @@ func TestOrganizationTwoFactorPolicy(t *testing.T) {
 		t.Fatal("mcp session opened before the policy still answers")
 	}
 	// Starting TOTP enrollment without confirming it does not count.
-	orgRequest(t, member, 201, "POST", "/api/v1/me/totp", nil, sameOrigin)
+	workspaceRequest(t, member, 201, "POST", "/api/v2/me/totp", nil, sameOrigin)
 	wantTwoFactorRequired(t, member, "GET", issuePath)
 	// Turning it off also needs an owner with recent authentication.
 	if out := setTwoFactor(t, admin, a, false, 403); out["code"] != "forbidden" {
@@ -213,8 +212,8 @@ func TestOrganizationTwoFactorPolicy(t *testing.T) {
 	if out := setTwoFactor(t, owner, a, false, 403); out["code"] != "recent_auth_required" {
 		t.Fatalf("stale session turning off: %v", out)
 	}
-	orgRequest(t, owner, 204, "POST", "/api/v1/auth/reauthenticate", map[string]string{"password": orgFixturePassword}, sameOrigin)
-	// Compliant people, service identities, plugins and other organizations are unaffected.
+	workspaceRequest(t, owner, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	// Compliant people, service identities, plugins and other workspaces are unaffected.
 	issueRequest(t, owner, 200, "GET", issuePath, nil, "", "")
 	issueRequest(t, admin, 200, "GET", issuePath, nil, "", "")
 	issueRequest(t, botToken, 200, "GET", issuePath, nil, "", "")
@@ -222,7 +221,7 @@ func TestOrganizationTwoFactorPolicy(t *testing.T) {
 	issueRequest(t, pluginToken, 200, "GET", a+"/plugins/self", nil, "", "")
 	issueRequest(t, member, 200, "GET", b+"/issues", nil, "", "")
 	// Non-members still get 404, not the policy.
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
 	issueRequest(t, outsider, 404, "GET", issues, nil, "", "")
 
 	// Enrolling restores access in the same session, token and stream. A native token minted
@@ -238,16 +237,16 @@ func TestOrganizationTwoFactorPolicy(t *testing.T) {
 	}
 	again := openStream(t, member, a)
 	registerPasskey(t, guest)
-	if org, _ := orgRequest(t, guest, 200, "GET", a, nil, nil); org["callerCompliant"] != true {
-		t.Fatalf("guest with passkey: %v", org)
+	if workspace, _ := workspaceRequest(t, guest, 200, "GET", a, nil, nil); workspace["callerCompliant"] != true {
+		t.Fatalf("guest with passkey: %v", workspace)
 	}
 	issueRequest(t, guest, 200, "GET", issuePath, nil, "", "")
-	keys, _ := orgRequest(t, guest, 200, "GET", "/api/v1/me/passkeys", nil, nil)
-	orgRequest(t, guest, 204, "DELETE", "/api/v1/me/passkeys/"+keys["items"].([]any)[0].(map[string]any)["id"].(string), nil, sameOrigin)
+	keys, _ := workspaceRequest(t, guest, 200, "GET", "/api/v2/me/passkeys", nil, nil)
+	workspaceRequest(t, guest, 204, "DELETE", "/api/v2/me/passkeys/"+keys["items"].([]any)[0].(map[string]any)["id"].(string), nil, sameOrigin)
 	wantTwoFactorRequired(t, guest, "GET", issuePath)
 
 	// Removing the last factor is allowed and refuses access again, the stream included.
-	orgRequest(t, member, 204, "DELETE", "/api/v1/me/totp", nil, sameOrigin)
+	workspaceRequest(t, member, 204, "DELETE", "/api/v2/me/totp", nil, sameOrigin)
 	wantTwoFactorRequired(t, member, "GET", issuePath)
 	if m := again.next("permission_revoked"); m["code"] != "two_factor_required" {
 		t.Fatalf("stream after removing the factor: %v", m)
@@ -255,20 +254,20 @@ func TestOrganizationTwoFactorPolicy(t *testing.T) {
 
 	// Turning it off restores access and is audited.
 	setTwoFactor(t, owner, a, false, 200)
-	if count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'organization.two_factor_policy_changed' AND details->>'requireTwoFactor' = 'false'`) != 1 {
+	if count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'workspace.two_factor_policy_changed' AND details->>'requireTwoFactor' = 'false'`) != 1 {
 		t.Fatal("turning off not audited")
 	}
 	issueRequest(t, member, 200, "GET", issuePath, nil, "", "")
 	openStream(t, member, a)
 }
 
-// Every organization route of the generated API applies the policy: a new route cannot skip
-// it. Open: reading the organization, the person's own API tokens (list, revoke), push and
+// Every workspace route of the generated API applies the policy: a new route cannot skip
+// it. Open: reading the workspace, the person's own API tokens (list, revoke), push and
 // Live Activity tokens (remove), leaving (DELETE of their own membership, walked here with
 // another id), and the two signed webhooks (not people).
-func TestTwoFactorPolicyCoversEveryOrganizationRoute(t *testing.T) {
+func TestTwoFactorPolicyCoversEveryWorkspaceRoute(t *testing.T) {
 	d, owner, a, _, ownerID := bootServer(t, httpserver.Deps{Push: testSender(t, startFakeAPNs(t), startFakeAPNs(t))})
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	personal, _ := issueRequest(t, member, 201, "POST", a+"/me/api-tokens", fieldObject{"name": "laptop", "scopes": []string{"issues:read"}}, "", "")
 	issueRequest(t, member, 204, "POST", a+"/me/push-devices", pushBody(hexToken(3), "sandbox"), "", "")
 	enrollTOTP(t, owner)
@@ -276,18 +275,18 @@ func TestTwoFactorPolicyCoversEveryOrganizationRoute(t *testing.T) {
 	base, _ := url.Parse(origin)
 	routes := httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Identity: identity.New(d.App), Sec: httpserver.Security{BaseURL: base}}).(chi.Routes)
 	open := map[string]bool{
-		"GET /api/v1/orgs/{org}":                                        true,
-		"GET /api/v1/orgs/{org}/me/api-tokens":                          true,
-		"DELETE /api/v1/orgs/{org}/me/api-tokens/{token}":               true,
-		"DELETE /api/v1/orgs/{org}/me/push-devices":                     true,
-		"DELETE /api/v1/orgs/{org}/agent-runs/{agentRun}/live-activity": true,
-		"POST /api/v1/orgs/{org}/git/connections/{connection}/webhook":  true,
-		"POST /api/v1/orgs/{org}/automations/{rule}/webhook":            true,
+		"GET /api/v2/workspaces/{workspace}":                                        true,
+		"GET /api/v2/workspaces/{workspace}/me/api-tokens":                          true,
+		"DELETE /api/v2/workspaces/{workspace}/me/api-tokens/{token}":               true,
+		"DELETE /api/v2/workspaces/{workspace}/me/push-devices":                     true,
+		"DELETE /api/v2/workspaces/{workspace}/agent-runs/{agentRun}/live-activity": true,
+		"POST /api/v2/workspaces/{workspace}/git/connections/{connection}/webhook":  true,
+		"POST /api/v2/workspaces/{workspace}/automations/{rule}/webhook":            true,
 	}
-	param := strings.NewReplacer("{org}", leafID(a))
+	param := strings.NewReplacer("{workspace}", leafID(a))
 	checked := 0
 	err := chi.Walk(routes, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
-		if !strings.HasPrefix(route, "/api/v1/orgs/{org}") || open[method+" "+route] {
+		if !strings.HasPrefix(route, "/api/v2/workspaces/{workspace}") || open[method+" "+route] {
 			return nil
 		}
 		path := param.Replace(route)
@@ -305,9 +304,9 @@ func TestTwoFactorPolicyCoversEveryOrganizationRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("%d organization routes checked", checked)
+	t.Logf("%d workspace routes checked", checked)
 	if checked < 150 {
-		t.Fatalf("only %d organization routes found", checked)
+		t.Fatalf("only %d workspace routes found", checked)
 	}
 	issueRequest(t, owner, 200, "GET", a+"/issues", nil, "", "")
 
@@ -321,22 +320,22 @@ func TestTwoFactorPolicyCoversEveryOrganizationRoute(t *testing.T) {
 		t.Fatalf("live activity: %v", out)
 	}
 	wantTwoFactorRequired(t, member, "DELETE", a+"/members/"+ownerID)
-	// Leaving: any member, recent authentication and the organization ETag; the last owner stays.
-	_, res := orgRequest(t, member, 200, "GET", a, nil, nil)
+	// Leaving: any member, recent authentication and the workspace ETag; the last owner stays.
+	_, res := workspaceRequest(t, member, 200, "GET", a, nil, nil)
 	issueRequest(t, member, 204, "DELETE", a+"/members/"+memberID, nil, res.Header.Get("ETag"), "")
 	issueRequest(t, member, 404, "GET", a, nil, "", "")
-	_, res = orgRequest(t, owner, 200, "GET", a, nil, nil)
+	_, res = workspaceRequest(t, owner, 200, "GET", a, nil, nil)
 	if out, _ := issueRequest(t, owner, 409, "DELETE", a+"/members/"+ownerID, nil, res.Header.Get("ETag"), ""); out["code"] != "last_owner" {
 		t.Fatalf("last owner leaving: %v", out)
 	}
 }
 
-// An open stream learns of the policy from the organization event, not the heartbeat.
+// An open stream learns of the policy from the workspace event, not the heartbeat.
 func TestTwoFactorPolicyClosesStreamPromptly(t *testing.T) {
 	hub := realtime.NewHub(time.Minute)
 	go hub.Run(t.Context())
 	_, owner, a, _, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 30 * time.Second})
-	member, _ := registerOrgMember(t, owner, a, "member@example.test", "member")
+	member, _ := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
 	enrollTOTP(t, owner)
 	live := openStream(t, member, a)
 	start := time.Now()
@@ -365,10 +364,9 @@ func TestTwoFactorPolicyWithholdsNotifications(t *testing.T) {
 	base, _ := url.Parse(origin)
 	jobs := tenancy.New(d.App)
 	jobs.EnableEmail(sender, base)
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, a, team, memberID, "member")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	eng := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, eng, memberID, "contributor")
 	_, path := createGraphIssue(t, owner, a, eng, "Watched", nil)
 	issueRequest(t, member, 200, "PUT", path+"/watch", nil, "", "")
 	issueRequest(t, member, 200, "PUT", a+"/notification-preferences", fieldObject{"items": []any{fieldObject{"kind": "commented", "inApp": true, "email": true, "push": true}}}, "", "")
@@ -422,26 +420,25 @@ func TestTwoFactorPolicyWithholdsNotifications(t *testing.T) {
 
 // V77-F3: an approval by a person the two-factor policy refuses does not count.
 func TestTwoFactorPolicyRefusedApprovals(t *testing.T) {
-	_, owner, org, _, _ := bootServer(t, httpserver.Deps{})
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	alice, aliceID := registerOrgMember(t, owner, org, "alice@example.test", "member")
-	bob, bobID := registerOrgMember(t, owner, org, "bob@example.test", "member")
-	putTeamFixture(t, owner, org, team, aliceID, "member")
-	putTeamFixture(t, owner, org, team, bobID, "member")
+	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	alice, aliceID := registerWorkspaceMember(t, owner, workspace, "alice@example.test", "member")
+	bob, bobID := registerWorkspaceMember(t, owner, workspace, "bob@example.test", "member")
+	grantFixture(t, owner, eng, aliceID, "contributor")
+	grantFixture(t, owner, eng, bobID, "contributor")
 	statuses := []fieldObject{workflowStatus("backlog", "backlog"), workflowStatus("active", "active")}
-	flow := draftWorkflow(t, owner, org, workflowBody("backlog", statuses, []fieldObject{
+	flow := draftWorkflow(t, owner, workspace, workflowBody("backlog", statuses, []fieldObject{
 		{"id": approveStart, "name": "Start", "from": "backlog", "to": "active", "condition": fieldObject{"kind": "approvals", "count": 1}}}))
 	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
 	bindWorkflow(t, owner, eng, flow, 1)
-	_, path := createGraphIssue(t, owner, org, eng, "Approved", nil)
+	_, path := createGraphIssue(t, owner, workspace, eng, "Approved", nil)
 	issueRequest(t, bob, 200, "POST", path+"/approvals", nil, issueTag(t, bob, path), "")
 	if listed, _ := issueRequest(t, alice, 200, "GET", path+"/transitions", nil, "", ""); len(listed["items"].([]any)) != 1 {
 		t.Fatalf("before the policy: %v", listed)
 	}
 	enrollTOTP(t, owner)
 	enrollTOTP(t, alice)
-	setTwoFactor(t, owner, org, true, 200)
+	setTwoFactor(t, owner, workspace, true, 200)
 	transitionFails(t, alice, path, approveStart, "transition_unavailable", []string{"approvals"})
 	enrollTOTP(t, bob)
 	transitionTo(t, alice, path, approveStart, "active")
@@ -451,14 +448,13 @@ func TestTwoFactorPolicyRefusedApprovals(t *testing.T) {
 // refuses; they stop with reason owner_two_factor.
 func TestTwoFactorPolicyStopsOwnersRules(t *testing.T) {
 	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32)}
-	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
+	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
 	svc := tenancy.New(d.App)
 	svc.EnableGit(*cfg)
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	manager, managerID := registerOrgMember(t, owner, org, "manager@example.test", "member")
-	grantFixture(t, owner, eng, "userId", managerID, "manager")
-	issue, _ := createGraphIssue(t, owner, org, eng, "Hooked", nil)
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	manager, managerID := registerWorkspaceMember(t, owner, workspace, "manager@example.test", "member")
+	grantFixture(t, owner, eng, managerID, "manager")
+	issue, _ := createGraphIssue(t, owner, workspace, eng, "Hooked", nil)
 
 	rules := eng + "/automations"
 	hook := rule(t, manager, rules, "Hook", definition(map[string]any{"type": "webhook"}, []map[string]any{
@@ -476,7 +472,7 @@ func TestTwoFactorPolicyStopsOwnersRules(t *testing.T) {
 	}
 
 	enrollTOTP(t, owner)
-	setTwoFactor(t, owner, org, true, 200)
+	setTwoFactor(t, owner, workspace, true, 200)
 	body := `{"issueKey":"` + issue["key"].(string) + `"}`
 	ts := fmt.Sprint(time.Now().Unix())
 	mac := hmac.New(sha256.New, []byte(secretOut["secret"].(string)))

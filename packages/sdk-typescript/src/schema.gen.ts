@@ -61,7 +61,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Anonymous, read-only projection of an active publication, built on every request from its issue and field allowlists. 404 when the token is unknown, the publication is revoked or deleted, its publisher may no longer publish, the organization setting is `off`, the project is archived, or the instance does not allow public boards. Issues that left the project or were trashed are omitted. Cookies are neither read nor set. At most 60 requests a minute per client address, then 429 `rate_limited` with `Retry-After`. */
+        /** @description Anonymous, read-only projection of an active publication, built on every request from its issue and field allowlists. 404 when the token is unknown, the publication is revoked or deleted, its publisher may no longer publish, the workspace setting is `off`, the project is archived, or the instance does not allow public boards. Issues that left the project or were trashed are omitted. Cookies are neither read nor set. At most 60 requests a minute per client address, then 429 `rate_limited` with `Retry-After`. */
         get: operations["getPublicBoard"];
         put?: never;
         post?: never;
@@ -99,7 +99,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Creates the first instance administrator, organization, team, and private project with a one-time token from `schoty admin setup-token`. */
+        /** @description Creates the first instance administrator, workspace, and private project with a one-time token from `schoty admin setup-token`. */
         post: operations["completeSetup"];
         delete?: never;
         options?: never;
@@ -171,6 +171,57 @@ export interface paths {
         head?: never;
         /** @description Changes the listed preferences; omitted ones keep their value. */
         patch: operations["updateMyPreferences"];
+        trace?: never;
+    };
+    "/me/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Upgrade notices for the signed-in account that are not dismissed and not older than 30 days (ADR 0083). Clients show the keys they know. Sessions only. */
+        get: operations["listMyNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notices/{notice}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Hides one of the caller's notices for good. Another person's notice is not found. Sessions only. */
+        post: operations["dismissMyNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Sets the caller's password without email. With a password already set, currentPassword is required; an account made through single sign-on without one needs a recent sign-in instead (sign in again with single sign-on). Other sessions are signed out. Sessions only. */
+        put: operations["changeMyPassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/me/sso": {
@@ -255,6 +306,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every person on the instance with their account and security state. Instance administrators with a session only. */
+        get: operations["listUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Changes a person's name, email, status or instance-administrator flag; absent fields stay. Requires recent authentication. Disabling signs them out everywhere, API tokens included. 409 email_taken; 422 last_admin when it would leave no active instance administrator; 422 self_management for disabling or demoting yourself. */
+        patch: operations["updateUser"];
+        trace?: never;
+    };
+    "/admin/users/{user}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Sets a person's password without email and signs them out everywhere. Requires recent authentication. */
+        put: operations["setUserPassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user}/sign-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ends all of a person's sessions and API tokens. Requires recent authentication. */
+        post: operations["signOutUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user}/two-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication. */
+        delete: operations["resetUserTwoFactor"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user}/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Removes a person's single sign-on link. Requires recent authentication. */
+        delete: operations["unlinkUserSSO"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Restores a deleted workspace (ADR 0081). Instance administrators with recent authentication. */
+        post: operations["restoreWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Permanently deletes a deleted workspace, its audit events and files (ADR 0082). It cannot be undone. Instance administrators with recent authentication. A live workspace answers 404. */
+        post: operations["purgeWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users/{user}/password-reset": {
         parameters: {
             query?: never;
@@ -329,10 +520,46 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Instance-level audit events (those not belonging to an organization), as stored. Instance administrators with a session only; API tokens get 403 token_not_allowed. A bad cursor, limit or filter is 422 invalid_audit_query. */
+        /** @description Instance-level audit events (those not belonging to a workspace), as stored. Instance administrators with a session only; API tokens get 403 token_not_allowed. A bad cursor, limit or filter is 422 invalid_audit_query. */
         get: operations["listInstanceAuditEvents"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every workspace on the instance, with whether the caller is a member. Instance administrators only; others get 403. */
+        get: operations["listAllWorkspaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/workspaces/{workspace}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Adds the calling instance administrator to the workspace as an owner, with recent authentication. Recorded in the workspace's audit log as workspace.admin_joined. A caller who is already a member is unchanged. 204 either way; 404 for an unknown workspace. */
+        post: operations["joinWorkspaceAsAdmin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -604,55 +831,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs": {
+    "/workspaces": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description Lists only organizations in which the signed-in account has a membership. */
-        get: operations["listOrganizations"];
+        /** @description Lists only workspaces in which the signed-in account has a membership. */
+        get: operations["listWorkspaces"];
         put?: never;
-        /** @description Requires an instance administrator with recent authentication. The caller becomes the organization's first owner. The unique slug prevents duplicate creation. */
-        post: operations["createOrganization"];
+        /** @description Any signed-in person with recent authentication may create a workspace and becomes its first owner. The unique slug prevents duplicate creation. */
+        post: operations["createWorkspace"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}": {
+    "/workspaces/{workspace}/deleted-projects": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description Requires a current organization membership. Open to a person refused by the two-factor policy (`requireTwoFactor` true, `callerCompliant` false), like listing and revoking their API tokens, removing their push and Live Activity tokens, and leaving the organization; every other organization route answers 403 `two_factor_required` (ADR 0057). */
-        get: operations["getOrganization"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** @description Requires an organization owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey and to have signed in with it (else 422 `two_factor_not_enrolled`, ADR 0066). */
-        patch: operations["updateOrganization"];
-        trace?: never;
-    };
-    "/orgs/{org}/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                org: components["parameters"]["Org"];
-            };
-            cookie?: never;
-        };
-        /** @description Streams the organization dataset as newline-delimited JSON for an organization owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-org-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038). */
-        get: operations["exportOrganization"];
+        /** @description Deleted projects awaiting restore or purge. Workspace owners and admins, or instance administrators. */
+        get: operations["listDeletedProjects"];
         put?: never;
         post?: never;
         delete?: never;
@@ -661,17 +868,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/usage": {
+    "/workspaces/{workspace}/projects/{project}/purge": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
         };
-        /** @description Attachment storage used against the organization quota. Organization owners and admins only. */
-        get: operations["getOrganizationUsage"];
+        get?: never;
+        put?: never;
+        /** @description Permanently deletes a deleted project's data and files (ADR 0082). It cannot be undone; the project key stays reserved. Workspace owners or instance administrators, with recent authentication. A live project answers 404. */
+        post: operations["purgeProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/projects/{project}/undelete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Restores a deleted project. Workspace owners and admins, or instance administrators, with recent authentication. */
+        post: operations["undeleteProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /** @description Requires a current workspace membership. Open to a person refused by the two-factor policy (`requireTwoFactor` true, `callerCompliant` false), like listing and revoking their API tokens, removing their push and Live Activity tokens, and leaving the workspace; every other workspace route answers 403 `two_factor_required` (ADR 0057). */
+        get: operations["getWorkspace"];
+        put?: never;
+        post?: never;
+        /** @description Deletes the workspace for everyone at once (soft delete, ADR 0081): its owners or an instance administrator, with recent authentication. Data is kept; an instance administrator can restore it. */
+        delete: operations["deleteWorkspace"];
+        options?: never;
+        head?: never;
+        /** @description Requires a workspace owner or admin and the current strong ETag. An absent If-Match returns 428. An absent `publicBoards` keeps the current setting. Widening `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) requires recent authentication (403 `recent_auth_required`). An absent `requireTwoFactor` keeps the current setting; changing it needs an owner (else 403 `forbidden`) with recent authentication, and turning it on needs the caller to have TOTP or a passkey and to have signed in with it (else 422 `two_factor_not_enrolled`, ADR 0066). */
+        patch: operations["updateWorkspace"];
+        trace?: never;
+    };
+    "/workspaces/{workspace}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /** @description Streams the workspace dataset as newline-delimited JSON for a workspace owner or admin with recent authentication. Line 1 is a header (`kind: header`, `format: schoty-workspace-export`, `version`, `schemaVersion`, `excluded`), then one `kind: row` line per record (`table`, `row`), then a `kind: footer` line with row counts. A stream without the footer is incomplete. Attachments are a manifest; credentials are never included. With `format=archive` the response is a ZIP holding `export.ndjson` and `attachments/<id>` files (ADR 0038). */
+        get: operations["exportWorkspace"];
         put?: never;
         post?: never;
         delete?: never;
@@ -680,19 +948,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/git/connections": {
+    "/workspaces/{workspace}/usage": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description GitHub connections of the organization. Organization owners and admins only. Credentials are never returned. */
+        /** @description Attachment storage used against the workspace quota. Workspace owners and admins only. */
+        get: operations["getWorkspaceUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/git/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /** @description GitHub connections of the workspace. Workspace owners and admins only. Credentials are never returned. */
         get: operations["listGitConnections"];
         put?: never;
-        /** @description Adds a GitHub App installation or fine-grained personal access token connection after checking the credential with GitHub. Requires an organization owner or admin with recent authentication. The webhook secret is returned only in this response. */
+        /** @description Adds a GitHub App installation or fine-grained personal access token connection after checking the credential with GitHub. Requires a workspace owner or admin with recent authentication. The webhook secret is returned only in this response. */
         post: operations["createGitConnection"];
         delete?: never;
         options?: never;
@@ -700,12 +987,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/git/connections/{connection}": {
+    "/workspaces/{workspace}/git/connections/{connection}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 connection: components["parameters"]["GitConnectionID"];
             };
             cookie?: never;
@@ -721,16 +1008,16 @@ export interface paths {
         patch: operations["updateGitConnection"];
         trace?: never;
     };
-    "/orgs/{org}/git/repositories": {
+    "/workspaces/{workspace}/git/repositories": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description Repositories added from the organization's connections, with polling health. Organization owners and admins only. */
+        /** @description Repositories added from the workspace's connections, with polling health. Workspace owners and admins only. */
         get: operations["listGitRepositories"];
         put?: never;
         /** @description Resolves owner/name through the connection and stores the repository's stable id. 404 when the credential cannot read it. */
@@ -741,12 +1028,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/git/repositories/{repository}": {
+    "/workspaces/{workspace}/git/repositories/{repository}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 repository: components["parameters"]["GitRepositoryID"];
             };
             cookie?: never;
@@ -761,12 +1048,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/repositories": {
+    "/workspaces/{workspace}/projects/{project}/repositories": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -781,19 +1068,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/repositories/{repository}": {
+    "/workspaces/{workspace}/projects/{project}/repositories/{repository}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 repository: components["parameters"]["GitRepositoryID"];
             };
             cookie?: never;
         };
         get?: never;
-        /** @description Maps a repository to a project. Organization owners and admins only. */
+        /** @description Maps a repository to a project. Workspace owners and admins only. */
         put: operations["mapProjectRepository"];
         post?: never;
         /** @description Removes the mapping. Existing links to this project's issues from the repository are removed. */
@@ -803,12 +1090,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/git-links": {
+    "/workspaces/{workspace}/issues/{issue}/git-links": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -824,12 +1111,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/git-links/refresh": {
+    "/workspaces/{workspace}/issues/{issue}/git-links/refresh": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -844,12 +1131,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/git-branches": {
+    "/workspaces/{workspace}/issues/{issue}/git-branches": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -865,12 +1152,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/git-links/{link}": {
+    "/workspaces/{workspace}/issues/{issue}/git-links/{link}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 link: components["parameters"]["GitLinkID"];
             };
@@ -886,17 +1173,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/audit-events": {
+    "/workspaces/{workspace}/audit-events": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description The organization's audit events, as stored (already redacted). Organization owners and admins with a session only; API tokens get 403 token_not_allowed. Client addresses are omitted. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query. */
-        get: operations["listOrganizationAuditEvents"];
+        /** @description The workspace's audit events, as stored (already redacted). Workspace owners and admins with a session only; API tokens get 403 token_not_allowed. Client addresses are omitted. The actor's display name is included while the actor is a member. A bad cursor, limit or filter is 422 invalid_audit_query. */
+        get: operations["listWorkspaceAuditEvents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -905,17 +1192,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/members": {
+    "/workspaces/{workspace}/members": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description Lists members for an organization owner or admin. */
-        get: operations["listOrganizationMembers"];
+        /** @description Lists members for a workspace owner or admin. */
+        get: operations["listWorkspaceMembers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -924,12 +1211,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/members/{user}": {
+    "/workspaces/{workspace}/members/{user}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 user: string;
             };
             cookie?: never;
@@ -937,26 +1224,26 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Requires recent authentication and the current organization ETag. Owners and admins remove members they may manage; any member may remove themselves (leave). The last active owner cannot be removed. */
-        delete: operations["removeOrganizationMember"];
+        /** @description Requires recent authentication and the current workspace ETag. Owners and admins remove members they may manage; any member may remove themselves (leave). The last active owner cannot be removed. */
+        delete: operations["removeWorkspaceMember"];
         options?: never;
         head?: never;
-        /** @description Requires recent authentication and the current organization ETag. Only owners can appoint or change owners and admins. */
-        patch: operations["updateOrganizationMember"];
+        /** @description Requires recent authentication and the current workspace ETag. Only owners can appoint or change owners and admins. */
+        patch: operations["updateWorkspaceMember"];
         trace?: never;
     };
-    "/orgs/{org}/plugins/review": {
+    "/workspaces/{workspace}/plugins/review": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** @description Validates a pasted plugin manifest (`packages/api-contract/plugin-manifest.schema.json`) and returns what an install would grant: publisher, endpoint host, scopes, events, links and the projects that can be granted. Nothing is stored and nothing is fetched. Organization owners and admins only; API tokens cannot manage plugins. 422 `invalid_manifest` with field errors. */
+        /** @description Validates a pasted plugin manifest (`packages/api-contract/plugin-manifest.schema.json`) and returns what an install would grant: publisher, endpoint host, scopes, events, links and the projects that can be granted. Nothing is stored and nothing is fetched. Workspace owners and admins only; API tokens cannot manage plugins. 422 `invalid_manifest` with field errors. */
         post: operations["reviewPlugin"];
         delete?: never;
         options?: never;
@@ -964,19 +1251,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/plugins": {
+    "/workspaces/{workspace}/plugins": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description Installed plugins, oldest first. Organization owners and admins only. */
+        /** @description Installed plugins, oldest first. Workspace owners and admins only. */
         get: operations["listPlugins"];
         put?: never;
-        /** @description Installs a reviewed manifest. `scopes` and `events` must equal the manifest's exactly (else 422 `review_mismatch`). Creates the install's service identity with a `viewer` or `contributor` grant on each listed project, an API token limited to the scopes and those projects, and a webhook secret; the token and the secret are returned only in this response. Requires an organization owner or admin who authenticated recently. 409 `plugin_installed` when the plugin id is already installed. */
+        /** @description Installs a reviewed manifest. `scopes` and `events` must equal the manifest's exactly (else 422 `review_mismatch`). Creates the install's service identity with a `viewer` or `contributor` grant on each listed project, an API token limited to the scopes and those projects, and a webhook secret; the token and the secret are returned only in this response. Requires a workspace owner or admin who authenticated recently. 409 `plugin_installed` when the plugin id is already installed. */
         post: operations["installPlugin"];
         delete?: never;
         options?: never;
@@ -984,12 +1271,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/plugins/self": {
+    "/workspaces/{workspace}/plugins/self": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -1003,12 +1290,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/plugins/{install}": {
+    "/workspaces/{workspace}/plugins/{install}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 install: components["parameters"]["PluginInstallID"];
             };
             cookie?: never;
@@ -1024,12 +1311,12 @@ export interface paths {
         patch: operations["updatePlugin"];
         trace?: never;
     };
-    "/orgs/{org}/plugins/{install}/rotate-secret": {
+    "/workspaces/{workspace}/plugins/{install}/rotate-secret": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 install: components["parameters"]["PluginInstallID"];
             };
             cookie?: never;
@@ -1044,12 +1331,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/plugins/{install}/ping": {
+    "/workspaces/{workspace}/plugins/{install}/ping": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 install: components["parameters"]["PluginInstallID"];
             };
             cookie?: never;
@@ -1064,12 +1351,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/plugins/{install}/deliveries": {
+    "/workspaces/{workspace}/plugins/{install}/deliveries": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 install: components["parameters"]["PluginInstallID"];
             };
             cookie?: never;
@@ -1084,19 +1371,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/service-identities": {
+    "/workspaces/{workspace}/service-identities": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description Service identities of the organization. Organization owners and admins only. */
+        /** @description Service identities of the workspace. Workspace owners and admins only. */
         get: operations["listServiceIdentities"];
         put?: never;
-        /** @description Creates a service identity: a member of the organization (role member) that cannot sign in. Give it project access with project grants. Organization owners and admins only. */
+        /** @description Creates a service identity: a member of the workspace (role member) that cannot sign in. Give it project access with project grants. Workspace owners and admins only. */
         post: operations["createServiceIdentity"];
         delete?: never;
         options?: never;
@@ -1104,12 +1391,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/service-identities/{serviceIdentity}": {
+    "/workspaces/{workspace}/service-identities/{serviceIdentity}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 /** @description The service identity's user id. */
                 serviceIdentity: components["parameters"]["ServiceIdentityID"];
             };
@@ -1125,12 +1412,12 @@ export interface paths {
         patch: operations["updateServiceIdentity"];
         trace?: never;
     };
-    "/orgs/{org}/service-identities/{serviceIdentity}/tokens": {
+    "/workspaces/{workspace}/service-identities/{serviceIdentity}/tokens": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 /** @description The service identity's user id. */
                 serviceIdentity: components["parameters"]["ServiceIdentityID"];
             };
@@ -1146,12 +1433,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/service-identities/{serviceIdentity}/tokens/{token}": {
+    "/workspaces/{workspace}/service-identities/{serviceIdentity}/tokens/{token}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 /** @description The service identity's user id. */
                 serviceIdentity: components["parameters"]["ServiceIdentityID"];
                 token: components["parameters"]["APITokenID"];
@@ -1167,19 +1454,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-profiles": {
+    "/workspaces/{workspace}/agent-profiles": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description Agent profiles of the organization. Any member may read them to queue a run. */
+        /** @description Agent profiles of the workspace. Any member may read them to queue a run. */
         get: operations["listAgentProfiles"];
         put?: never;
-        /** @description Adds an agent profile for a service identity (one profile per identity). Organization owners and admins only. The agent acts as the service identity, so its project grants decide where it may work. */
+        /** @description Adds an agent profile for a service identity (one profile per identity). Workspace owners and admins only. The agent acts as the service identity, so its project grants decide where it may work. */
         post: operations["createAgentProfile"];
         delete?: never;
         options?: never;
@@ -1187,12 +1474,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-profiles/{agentProfile}": {
+    "/workspaces/{workspace}/agent-profiles/{agentProfile}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentProfile: components["parameters"]["AgentProfileID"];
             };
             cookie?: never;
@@ -1204,16 +1491,16 @@ export interface paths {
         delete: operations["deleteAgentProfile"];
         options?: never;
         head?: never;
-        /** @description Changes a profile. Organization owners and admins only. */
+        /** @description Changes a profile. Workspace owners and admins only. */
         patch: operations["updateAgentProfile"];
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/pipelines": {
+    "/workspaces/{workspace}/projects/{project}/pipelines": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -1229,12 +1516,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/pipelines/{pipeline}": {
+    "/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 pipeline: components["parameters"]["PipelineID"];
             };
@@ -1250,12 +1537,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/pipelines/{pipeline}/publish": {
+    "/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/publish": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 pipeline: components["parameters"]["PipelineID"];
             };
@@ -1271,12 +1558,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/pipelines/{pipeline}/versions": {
+    "/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/versions": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 pipeline: components["parameters"]["PipelineID"];
             };
@@ -1291,12 +1578,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/agent-runs": {
+    "/workspaces/{workspace}/issues/{issue}/agent-runs": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -1312,12 +1599,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-runs": {
+    "/workspaces/{workspace}/agent-runs": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -1331,12 +1618,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-runs/{agentRun}": {
+    "/workspaces/{workspace}/agent-runs/{agentRun}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -1351,12 +1638,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-runs/{agentRun}/events": {
+    "/workspaces/{workspace}/agent-runs/{agentRun}/events": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -1372,12 +1659,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-runs/{agentRun}/cancel": {
+    "/workspaces/{workspace}/agent-runs/{agentRun}/cancel": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -1392,12 +1679,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-runs/{agentRun}/requeue": {
+    "/workspaces/{workspace}/agent-runs/{agentRun}/requeue": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -1412,12 +1699,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-runs/{agentRun}/pipeline": {
+    "/workspaces/{workspace}/agent-runs/{agentRun}/pipeline": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -1432,12 +1719,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-runs/{agentRun}/claim": {
+    "/workspaces/{workspace}/agent-runs/{agentRun}/claim": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -1452,12 +1739,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-runs/{agentRun}/heartbeat": {
+    "/workspaces/{workspace}/agent-runs/{agentRun}/heartbeat": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -1472,12 +1759,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-runs/{agentRun}/usage": {
+    "/workspaces/{workspace}/agent-runs/{agentRun}/run-token": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Agent protocol (ADR 0078). Issues a token for the Schoty MCP endpoint bound to the current claim: it works only while this fence holds the run, only in the run's project and only for the Schoty MCP tools the run's approved plan grants (mcp__schoty__<tool>). Writes made with it are audited with the run and the plan's hash. 409 plan_not_approved until the run's latest plan approval is approved. The secret is shown once; the REST API refuses it. */
+        post: operations["issueAgentRunToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/agent-runs/{agentRun}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -1492,19 +1799,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-runs/{agentRun}/approval-requests": {
+    "/workspaces/{workspace}/agent-runs/{agentRun}/approval-requests": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** @description Agent protocol. Asks people with project access to approve a stage, a merge or another step. The payload is immutable and the approval expires (24 hours). The run waits in waiting_approval. */
+        /** @description Agent protocol. Asks people with project access to approve a stage, a merge or another step, or asks them a question (kind question, ADR 0077) whose answer the agent reads from its heartbeat. The payload is immutable and the approval expires (24 hours). The run waits in waiting_approval. A question for a stage that is not running is 409 stage_not_running. */
         post: operations["requestAgentApproval"];
         delete?: never;
         options?: never;
@@ -1512,12 +1819,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-runs/{agentRun}/complete": {
+    "/workspaces/{workspace}/agent-runs/{agentRun}/complete": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -1532,12 +1839,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/approvals": {
+    "/workspaces/{workspace}/approvals": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -1551,19 +1858,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/approvals/{approval}/approve": {
+    "/workspaces/{workspace}/approvals/{approval}/approve": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 approval: components["parameters"]["ApprovalID"];
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** @description A person who contributes to the run's project approves (never a service identity or an API token). Decided approvals 409 approval_decided, expired ones 409 approval_expired. A start approval makes the run ready; other approvals return it to running. */
+        /** @description A person who contributes to the run's project approves (never a service identity or an API token). Decided approvals 409 approval_decided, expired ones 409 approval_expired. A start approval makes the run ready; other approvals return it to running. Approving a question needs an answer, which the agent reads from its heartbeat. */
         post: operations["approveApproval"];
         delete?: never;
         options?: never;
@@ -1571,12 +1878,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/approvals/{approval}/reject": {
+    "/workspaces/{workspace}/approvals/{approval}/reject": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 approval: components["parameters"]["ApprovalID"];
             };
             cookie?: never;
@@ -1591,19 +1898,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/model-providers": {
+    "/workspaces/{workspace}/model-providers": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description Model providers of the organization. Organization owners and admins only. Keys are never returned. */
+        /** @description Model providers of the workspace. Workspace owners and admins only. Keys are never returned. */
         get: operations["listModelProviders"];
         put?: never;
-        /** @description Adds a model provider. The base URL must be https, or http for a host the server operator lists in SCHOTY_AI_PRIVATE_HOSTS. The API key is sealed with the instance master key and never returned. Organization owners and admins only; requires recent authentication. */
+        /** @description Adds a model provider. The base URL must be https, or http for a host the server operator lists in SCHOTY_AI_PRIVATE_HOSTS. The API key is sealed with the instance master key and never returned. Workspace owners and admins only; requires recent authentication. */
         post: operations["createModelProvider"];
         delete?: never;
         options?: never;
@@ -1611,12 +1918,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/model-providers/{provider}": {
+    "/workspaces/{workspace}/model-providers/{provider}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 provider: components["parameters"]["ModelProviderID"];
             };
             cookie?: never;
@@ -1632,16 +1939,16 @@ export interface paths {
         patch: operations["updateModelProvider"];
         trace?: never;
     };
-    "/orgs/{org}/assist-providers": {
+    "/workspaces/{workspace}/assist-providers": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description Enabled providers any organization member may use for AI assist, with the issue fields each may receive. */
+        /** @description Enabled providers any workspace member may use for AI assist, with the issue fields each may receive. */
         get: operations["listAssistProviders"];
         put?: never;
         post?: never;
@@ -1651,19 +1958,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/budgets": {
+    "/workspaces/{workspace}/budgets": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description AI budgets with current spend. Organization owners and admins only. */
+        /** @description AI budgets with current spend. Workspace owners and admins only. */
         get: operations["listBudgets"];
         put?: never;
-        /** @description Adds a budget for the organization, a project, a member (user) or an agent (service identity). Every model call and agent run reserves an estimate against all applicable budgets first and is refused (402 budget_exceeded) if any would be exceeded. One budget per scope and period. */
+        /** @description Adds a budget for the workspace, a project, a member (user) or an agent (service identity). Every model call and agent run reserves an estimate against all applicable budgets first and is refused (402 budget_exceeded) if any would be exceeded. One budget per scope and period. */
         post: operations["createBudget"];
         delete?: never;
         options?: never;
@@ -1671,12 +1978,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/budgets/{budget}": {
+    "/workspaces/{workspace}/budgets/{budget}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 budget: components["parameters"]["BudgetID"];
             };
             cookie?: never;
@@ -1691,12 +1998,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/ai/summary": {
+    "/workspaces/{workspace}/issues/{issue}/ai/summary": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -1711,12 +2018,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/ai/subtasks": {
+    "/workspaces/{workspace}/issues/{issue}/ai/subtasks": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -1731,32 +2038,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/invites": {
+    "/workspaces/{workspace}/invites": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description Active invitations visible to the organization owner or admin. */
-        get: operations["listOrganizationInvites"];
+        /** @description Active invitations visible to the workspace owner or admin. */
+        get: operations["listWorkspaceInvites"];
         put?: never;
         /** @description Requires recent authentication. Owners can invite an admin, member, or guest. Admins can invite a member or guest. */
-        post: operations["createOrganizationInvite"];
+        post: operations["createWorkspaceInvite"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/invites/{invite}": {
+    "/workspaces/{workspace}/invites/{invite}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 invite: string;
             };
             cookie?: never;
@@ -1765,127 +2072,44 @@ export interface paths {
         put?: never;
         post?: never;
         /** @description Revokes an open invitation. Requires recent authentication and authority over the invited role. */
-        delete: operations["revokeOrganizationInvite"];
+        delete: operations["revokeWorkspaceInvite"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/invites/redeem": {
+    "/workspaces/{workspace}/invites/redeem": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
         /** @description An invitee without an account supplies a display name and password. An existing invitee sends the token using a recently authenticated session for the invited email. */
-        post: operations["redeemOrganizationInvite"];
+        post: operations["redeemWorkspaceInvite"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/teams": {
+    "/workspaces/{workspace}/projects": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
-            };
-            cookie?: never;
-        };
-        /** @description Lists teams for non-guest organization members. */
-        get: operations["listTeams"];
-        put?: never;
-        /** @description Creates a team as an organization owner or admin. */
-        post: operations["createTeam"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/orgs/{org}/teams/{team}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                org: components["parameters"]["Org"];
-                team: components["parameters"]["TeamID"];
-            };
-            cookie?: never;
-        };
-        /** @description Returns team details to non-guest organization members. */
-        get: operations["getTeam"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** @description Renames the team using its current ETag. Requires organization administration or team leadership. */
-        patch: operations["updateTeam"];
-        trace?: never;
-    };
-    "/orgs/{org}/teams/{team}/members": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                org: components["parameters"]["Org"];
-                team: components["parameters"]["TeamID"];
-            };
-            cookie?: never;
-        };
-        /** @description Returns the roster to organization admins and members of the team. */
-        get: operations["listTeamMembers"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/orgs/{org}/teams/{team}/members/{teamUser}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                org: components["parameters"]["Org"];
-                team: components["parameters"]["TeamID"];
-                teamUser: components["parameters"]["TeamUserID"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /** @description Adds or updates an active non-guest organization member. Requires recent sign-in and the team ETag. Organization owners and admins manage lead roles. */
-        put: operations["setTeamMember"];
-        post?: never;
-        /** @description Removes the membership using the team ETag and recent sign-in. Organization owners and admins manage lead roles. */
-        delete: operations["removeTeamMember"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/orgs/{org}/projects": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
         /** @description Lists only accessible projects. Archived projects are included when requested. */
         get: operations["listProjects"];
         put?: never;
-        /** @description Creates a project as an organization owner or admin or as lead of the owning team. Default visibility is private. */
+        /** @description Creates a project as a workspace owner or admin. The creator gets a manager grant on it. Default visibility is private. */
         post: operations["createProject"];
         delete?: never;
         options?: never;
@@ -1893,12 +2117,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}": {
+    "/workspaces/{workspace}/projects/{project}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -1907,19 +2131,20 @@ export interface paths {
         get: operations["getProject"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** @description Deletes the project for everyone at once (soft delete, ADR 0081): workspace owners and admins, or an instance administrator, with recent authentication. Restore with POST .../undelete. */
+        delete: operations["deleteProject"];
         options?: never;
         head?: never;
-        /** @description Updates project settings using the project ETag. Organization owners and admins can change the owning team. */
+        /** @description Updates project settings using the project ETag. */
         patch: operations["updateProject"];
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/archive": {
+    "/workspaces/{workspace}/projects/{project}/archive": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -1934,12 +2159,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/restore": {
+    "/workspaces/{workspace}/projects/{project}/restore": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -1954,12 +2179,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/grants": {
+    "/workspaces/{workspace}/projects/{project}/grants": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -1967,7 +2192,7 @@ export interface paths {
         /** @description Lists project grants for project managers. */
         get: operations["listProjectGrants"];
         put?: never;
-        /** @description Grants access to exactly one user or team. Requires recent sign-in and the project ETag. */
+        /** @description Grants a workspace member access. Requires recent sign-in and the project ETag. */
         post: operations["createProjectGrant"];
         delete?: never;
         options?: never;
@@ -1975,12 +2200,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/grants/{grant}": {
+    "/workspaces/{workspace}/projects/{project}/grants/{grant}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 grant: components["parameters"]["GrantID"];
             };
@@ -1996,12 +2221,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues": {
+    "/workspaces/{workspace}/issues": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -2014,12 +2239,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/bulk": {
+    "/workspaces/{workspace}/issues/bulk": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -2033,12 +2258,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/schedule": {
+    "/workspaces/{workspace}/schedule": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -2052,19 +2277,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/dashboards": {
+    "/workspaces/{workspace}/dashboards": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
         /** @description Dashboards the caller can read, ordered by id. */
         get: operations["listDashboards"];
         put?: never;
-        /** @description Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, organization for organization admins. Every widget's saved view must be readable by the caller. */
+        /** @description Creates a dashboard owned by the caller. Edit rights follow saved views: personal for its owner, project for project managers, workspace for workspace admins. Every widget's saved view must be readable by the caller. */
         post: operations["createDashboard"];
         delete?: never;
         options?: never;
@@ -2072,12 +2297,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/dashboards/{dashboard}": {
+    "/workspaces/{workspace}/dashboards/{dashboard}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 dashboard: components["parameters"]["DashboardID"];
             };
             cookie?: never;
@@ -2093,12 +2318,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/dashboards/{dashboard}/data": {
+    "/workspaces/{workspace}/dashboards/{dashboard}/data": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 dashboard: components["parameters"]["DashboardID"];
             };
             cookie?: never;
@@ -2113,19 +2338,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/reschedule-preview": {
+    "/workspaces/{workspace}/issues/{issue}/reschedule-preview": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** @description Plans new dates for the issue and walks its `blocks` successors (at most 500 issues): a successor that would start on or before its latest predecessor's due date moves to start the day after, keeping its length. Issues in another project, in a done or canceled status, without both dates, or on a cycle are reported as conflicts and never moved. Writes nothing to issues; returns a plan token for the caller that expires after 10 minutes. A caller keeps at most 20 live plans in the organization (older ones become invalid). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`. */
+        /** @description Plans new dates for the issue and walks its `blocks` successors (at most 500 issues): a successor that would start on or before its latest predecessor's due date moves to start the day after, keeping its length. Issues in another project, in a done or canceled status, without both dates, or on a cycle are reported as conflicts and never moved. Writes nothing to issues; returns a plan token for the caller that expires after 10 minutes. A caller keeps at most 20 live plans in the workspace (older ones become invalid). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`. */
         post: operations["previewReschedule"];
         delete?: never;
         options?: never;
@@ -2133,12 +2358,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/reschedule": {
+    "/workspaces/{workspace}/issues/{issue}/reschedule": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -2153,12 +2378,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}": {
+    "/workspaces/{workspace}/issues/{issue}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -2172,12 +2397,12 @@ export interface paths {
         patch: operations["updateIssue"];
         trace?: never;
     };
-    "/orgs/{org}/issues/by-key/{issueKey}": {
+    "/workspaces/{workspace}/issues/by-key/{issueKey}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issueKey: components["parameters"]["IssueKey"];
             };
             cookie?: never;
@@ -2192,19 +2417,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/move": {
+    "/workspaces/{workspace}/issues/{issue}/move": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** @description Moves within the organization. Provide replacement assignees or labels if existing values are incompatible with the destination. */
+        /** @description Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination. */
         post: operations["moveIssue"];
         delete?: never;
         options?: never;
@@ -2212,12 +2437,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/restore": {
+    "/workspaces/{workspace}/issues/{issue}/restore": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -2231,12 +2456,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/children": {
+    "/workspaces/{workspace}/issues/{issue}/children": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -2251,12 +2476,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/referenced-by": {
+    "/workspaces/{workspace}/issues/{issue}/referenced-by": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -2271,12 +2496,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/relations": {
+    "/workspaces/{workspace}/issues/{issue}/relations": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -2284,7 +2509,7 @@ export interface paths {
         /** @description Paginates relations whose other endpoint is readable and live. */
         get: operations["listIssueRelations"];
         put?: never;
-        /** @description Links two writable issues in the organization. If-Match applies to the route issue. */
+        /** @description Links two writable issues in the workspace. If-Match applies to the route issue. */
         post: operations["createIssueRelation"];
         delete?: never;
         options?: never;
@@ -2292,12 +2517,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/relations/{relation}": {
+    "/workspaces/{workspace}/issues/{issue}/relations/{relation}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 relation: components["parameters"]["IssueRelationID"];
             };
@@ -2313,12 +2538,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/templates": {
+    "/workspaces/{workspace}/projects/{project}/templates": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -2334,17 +2559,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/publications": {
+    "/workspaces/{workspace}/projects/{project}/publications": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
         };
-        /** @description Public board publications of the project, ordered by id. Organization owners and admins may always list, read, revoke (`active: false`) and delete publications. Everyone else needs the right to publish in the project (organization setting `publicBoards`: `admins` for organization owners and admins, `managers` also for project managers) and gets 409 `public_boards_disabled` when the instance does not allow public boards. Creating, updating to active and rotating always need the publish right, the instance setting (else 409) and an unarchived project. */
+        /** @description Public board publications of the project, ordered by id. Workspace owners and admins may always list, read, revoke (`active: false`) and delete publications. Everyone else needs the right to publish in the project (workspace setting `publicBoards`: `admins` for workspace owners and admins, `managers` also for project managers) and gets 409 `public_boards_disabled` when the instance does not allow public boards. Creating, updating to active and rotating always need the publish right, the instance setting (else 409) and an unarchived project. */
         get: operations["listPublications"];
         put?: never;
         /** @description Publishes the listed issues of this project with the listed fields. Every issue must be in the project and not trashed (else 422 `invalid_publication` with one `issueIds` field error per offending issue, its id in `message`). The caller becomes the publisher. The response carries the public URL once; only a hash of its token is stored. Requires recent authentication (403 `recent_auth_required`). */
@@ -2355,12 +2580,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/publications/{publication}": {
+    "/workspaces/{workspace}/projects/{project}/publications/{publication}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 publication: components["parameters"]["PublicationID"];
             };
@@ -2376,12 +2601,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/publications/{publication}/rotate-token": {
+    "/workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 publication: components["parameters"]["PublicationID"];
             };
@@ -2397,17 +2622,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/assignable-users": {
+    "/workspaces/{workspace}/projects/{project}/assignable-users": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
         };
-        /** @description People who may be assigned issues of a readable project (active organization members, not guests, who can read the project), in id order. Contributors and managers of the project see all of them; anyone with a lower project role, every guest included, sees at most themselves (ADR 0059). */
+        /** @description People who may be assigned issues of a readable project (active workspace members, not guests, who can read the project), in id order. Contributors and managers of the project see all of them; anyone with a lower project role, every guest included, sees at most themselves (ADR 0059). */
         get: operations["listAssignableUsers"];
         put?: never;
         post?: never;
@@ -2417,12 +2642,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/milestones": {
+    "/workspaces/{workspace}/projects/{project}/backlog": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description The project's backlog (ADR 0083): its live issues whose status is in the backlog category, in backlog rank, then unranked ones in id order. `epic` keeps the issues below a readable epic (an unknown, unreadable or non-epic issue 422 `invalid_issue_filter`). */
+        get: operations["listBacklog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/projects/{project}/backlog/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Places a backlog issue between two others of the same backlog (both optional; neither puts it last). Needs permission to edit the issue. A neighbor that is not in the backlog 409 `stale_board`; an issue that is not 404. */
+        post: operations["reorderBacklog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/projects/{project}/backlog/move-to-board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Moves a backlog issue into the first column of the project's default board that maps a todo status of its type, after the column's ranked cards, through a workflow transition chosen as a board move chooses one (docs/05): 409 `transition_choice_required` lists candidates, 422 `transition_unavailable` when none is valid. A default board without such a column 409 `board_column_missing`; an issue that is not in the backlog 404. */
+        post: operations["moveBacklogToBoard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/projects/{project}/milestones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -2438,12 +2723,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/milestones/{milestone}": {
+    "/workspaces/{workspace}/projects/{project}/milestones/{milestone}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 milestone: components["parameters"]["MilestoneID"];
             };
@@ -2460,12 +2745,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/milestones/{milestone}/release": {
+    "/workspaces/{workspace}/projects/{project}/milestones/{milestone}/release": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 milestone: components["parameters"]["MilestoneID"];
             };
@@ -2481,12 +2766,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/milestones/{milestone}/release-notes": {
+    "/workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 milestone: components["parameters"]["MilestoneID"];
             };
@@ -2502,12 +2787,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/automations": {
+    "/workspaces/{workspace}/projects/{project}/automations": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -2523,12 +2808,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/automations/import": {
+    "/workspaces/{workspace}/projects/{project}/automations/import": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -2543,12 +2828,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/automations/{automation}": {
+    "/workspaces/{workspace}/projects/{project}/automations/{automation}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -2565,12 +2850,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/automations/{automation}/publish": {
+    "/workspaces/{workspace}/projects/{project}/automations/{automation}/publish": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -2586,12 +2871,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/automations/{automation}/state": {
+    "/workspaces/{workspace}/projects/{project}/automations/{automation}/state": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -2607,12 +2892,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/automations/{automation}/webhook-secret": {
+    "/workspaces/{workspace}/projects/{project}/automations/{automation}/webhook-secret": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -2628,12 +2913,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/automations/{automation}/versions": {
+    "/workspaces/{workspace}/projects/{project}/automations/{automation}/versions": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -2648,12 +2933,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/automations/{automation}/dry-run": {
+    "/workspaces/{workspace}/projects/{project}/automations/{automation}/dry-run": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -2669,12 +2954,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/automations/{automation}/export": {
+    "/workspaces/{workspace}/projects/{project}/automations/{automation}/export": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -2690,12 +2975,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/automations/{automation}/runs": {
+    "/workspaces/{workspace}/projects/{project}/automations/{automation}/runs": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -2710,12 +2995,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/automations/{automation}/runs/{run}": {
+    "/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
                 run: string;
@@ -2731,12 +3016,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/retry": {
+    "/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/retry": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
                 run: string;
@@ -2753,12 +3038,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/automations/{automation}/runs/{run}/cancel": {
+    "/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/cancel": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
                 run: string;
@@ -2775,12 +3060,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/templates/{template}": {
+    "/workspaces/{workspace}/projects/{project}/templates/{template}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 template: components["parameters"]["TemplateID"];
             };
@@ -2797,12 +3082,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/recurrences": {
+    "/workspaces/{workspace}/projects/{project}/recurrences": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -2818,12 +3103,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/recurrences/{recurrence}": {
+    "/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 recurrence: components["parameters"]["RecurrenceID"];
             };
@@ -2840,12 +3125,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/recurrences/{recurrence}/state": {
+    "/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/state": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 recurrence: components["parameters"]["RecurrenceID"];
             };
@@ -2861,12 +3146,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/recurrences/{recurrence}/catch-up": {
+    "/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/catch-up": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 recurrence: components["parameters"]["RecurrenceID"];
             };
@@ -2882,12 +3167,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/recurrences/{recurrence}/occurrences": {
+    "/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/occurrences": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 recurrence: components["parameters"]["RecurrenceID"];
             };
@@ -2903,12 +3188,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/notifications": {
+    "/workspaces/{workspace}/notifications": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -2922,12 +3207,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/notifications/read-all": {
+    "/workspaces/{workspace}/notifications/read-all": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -2940,12 +3225,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/notifications/{notification}": {
+    "/workspaces/{workspace}/notifications/{notification}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 notification: string;
             };
             cookie?: never;
@@ -2960,12 +3245,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/notification-preferences": {
+    "/workspaces/{workspace}/notification-preferences": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -2979,12 +3264,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/me/notification-rules": {
+    "/workspaces/{workspace}/me/notification-rules": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -2998,12 +3283,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/me/notification-rules/projects/{project}": {
+    "/workspaces/{workspace}/me/notification-rules/projects/{project}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -3019,12 +3304,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/watch": {
+    "/workspaces/{workspace}/issues/{issue}/watch": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -3041,12 +3326,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/me/dashboard": {
+    "/workspaces/{workspace}/me/dashboard": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -3060,19 +3345,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/me/api-tokens": {
+    "/workspaces/{workspace}/me/api-tokens": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description The caller's own API tokens for this organization. */
+        /** @description The caller's own API tokens for this workspace. */
         get: operations["listMyAPITokens"];
         put?: never;
-        /** @description Creates a personal API token that acts as the caller inside this organization only, limited to its scopes. Requires recent authentication. The secret is returned once. */
+        /** @description Creates a personal API token that acts as the caller inside this workspace only, limited to its scopes. Requires recent authentication. The secret is returned once. */
         post: operations["createMyAPIToken"];
         delete?: never;
         options?: never;
@@ -3080,12 +3365,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/me/api-tokens/{token}": {
+    "/workspaces/{workspace}/me/api-tokens/{token}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 token: components["parameters"]["APITokenID"];
             };
             cookie?: never;
@@ -3099,12 +3384,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/me/push-devices": {
+    "/workspaces/{workspace}/me/push-devices": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -3119,12 +3404,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/agent-runs/{agentRun}/live-activity": {
+    "/workspaces/{workspace}/agent-runs/{agentRun}/live-activity": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -3140,12 +3425,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/views/{view}/duplicate": {
+    "/workspaces/{workspace}/views/{view}/duplicate": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -3160,7 +3445,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/import": {
+    "/workspaces/import": {
         parameters: {
             query?: never;
             header?: never;
@@ -3169,20 +3454,20 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Creates a new organization from an archive made by `exportOrganization` with `format=archive` on a server with the same schema version. Every ID is replaced; members are matched to accounts by email, others become disabled accounts. Instance administrators only, with recent authentication. Nothing is created if any check fails. */
-        post: operations["importOrganization"];
+        /** @description Creates a new workspace from an archive made by `exportWorkspace` with `format=archive` on a server with the same schema version. Every ID is replaced; members are matched to accounts by email, others become disabled accounts. Instance administrators only, with recent authentication. Nothing is created if any check fails. */
+        post: operations["importWorkspace"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/markdown": {
+    "/workspaces/{workspace}/issues/{issue}/markdown": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -3197,16 +3482,16 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/labels": {
+    "/workspaces/{workspace}/labels": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        /** @description Lists organization labels and, when a readable project is specified, its project labels. */
+        /** @description Lists workspace labels and, when a readable project is specified, its project labels. */
         get: operations["listIssueLabels"];
         put?: never;
         post: operations["createIssueLabel"];
@@ -3216,12 +3501,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/fields": {
+    "/workspaces/{workspace}/fields": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -3234,12 +3519,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/fields/{field}": {
+    "/workspaces/{workspace}/fields/{field}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 field: components["parameters"]["FieldID"];
             };
             cookie?: never;
@@ -3253,12 +3538,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/fields/{field}/preview": {
+    "/workspaces/{workspace}/fields/{field}/preview": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 field: components["parameters"]["FieldID"];
             };
             cookie?: never;
@@ -3272,12 +3557,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issue-types": {
+    "/workspaces/{workspace}/issue-types": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -3290,12 +3575,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issue-types/{typeId}": {
+    "/workspaces/{workspace}/issue-types/{typeId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 typeId: components["parameters"]["IssueTypeID"];
             };
             cookie?: never;
@@ -3309,12 +3594,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/issue-types": {
+    "/workspaces/{workspace}/projects/{project}/issue-types": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -3328,12 +3613,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/issue-types/{typeId}": {
+    "/workspaces/{workspace}/projects/{project}/issue-types/{typeId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 typeId: components["parameters"]["IssueTypeID"];
             };
@@ -3348,12 +3633,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/workflows": {
+    "/workspaces/{workspace}/workflows": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -3366,12 +3651,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/workflows/{workflow}": {
+    "/workspaces/{workspace}/workflows/{workflow}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 workflow: components["parameters"]["WorkflowID"];
             };
             cookie?: never;
@@ -3385,12 +3670,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/workflows/{workflow}/draft": {
+    "/workspaces/{workspace}/workflows/{workflow}/draft": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 workflow: components["parameters"]["WorkflowID"];
             };
             cookie?: never;
@@ -3404,12 +3689,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/workflows/{workflow}/preview": {
+    "/workspaces/{workspace}/workflows/{workflow}/preview": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 workflow: components["parameters"]["WorkflowID"];
             };
             cookie?: never;
@@ -3423,12 +3708,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/workflows/{workflow}/publish": {
+    "/workspaces/{workspace}/workflows/{workflow}/publish": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 workflow: components["parameters"]["WorkflowID"];
             };
             cookie?: never;
@@ -3442,12 +3727,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/workflows/{workflow}/versions": {
+    "/workspaces/{workspace}/workflows/{workflow}/versions": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 workflow: components["parameters"]["WorkflowID"];
             };
             cookie?: never;
@@ -3461,12 +3746,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/issue-types/{typeId}/workflow": {
+    "/workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 typeId: components["parameters"]["IssueTypeID"];
             };
@@ -3481,12 +3766,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/transitions": {
+    "/workspaces/{workspace}/issues/{issue}/transitions": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -3500,12 +3785,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/approvals": {
+    "/workspaces/{workspace}/issues/{issue}/approvals": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -3521,12 +3806,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/approvals/mine": {
+    "/workspaces/{workspace}/issues/{issue}/approvals/mine": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -3541,12 +3826,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/transition": {
+    "/workspaces/{workspace}/issues/{issue}/transition": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -3560,12 +3845,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/comments": {
+    "/workspaces/{workspace}/issues/{issue}/comments": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -3579,12 +3864,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/comments/{comment}": {
+    "/workspaces/{workspace}/issues/{issue}/comments/{comment}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 comment: components["parameters"]["CommentID"];
             };
@@ -3599,17 +3884,17 @@ export interface paths {
         patch: operations["updateIssueComment"];
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/plugin-links": {
+    "/workspaces/{workspace}/issues/{issue}/plugin-links": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
         };
-        /** @description Issue-detail links of enabled plugins granted the issue's project, for anyone who can read the issue. URLs are on the plugin endpoint's origin with `{org}`, `{project}` and `{issue}` replaced by ids. */
+        /** @description Issue-detail links of enabled plugins granted the issue's project, for anyone who can read the issue. URLs are on the plugin endpoint's origin with `{workspace}`, `{project}` and `{issue}` replaced by ids. */
         get: operations["listIssuePluginLinks"];
         put?: never;
         post?: never;
@@ -3619,12 +3904,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/activity": {
+    "/workspaces/{workspace}/issues/{issue}/activity": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -3638,12 +3923,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/attachments": {
+    "/workspaces/{workspace}/issues/{issue}/attachments": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -3657,19 +3942,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/attachments/initiate": {
+    "/workspaces/{workspace}/issues/{issue}/attachments/initiate": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** @description Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations per uploader in an organization (then 429 `too_many_pending_uploads`), and 60 requests a minute per caller (then 429 `rate_limited` with `Retry-After`). */
+        /** @description Reserves an attachment upload. At most 20 unfinished (pending or staged) reservations per uploader in a workspace (then 429 `too_many_pending_uploads`), and 60 requests a minute per caller (then 429 `rate_limited` with `Retry-After`). */
         post: operations["initiateIssueAttachment"];
         delete?: never;
         options?: never;
@@ -3677,12 +3962,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/attachments/{attachment}": {
+    "/workspaces/{workspace}/issues/{issue}/attachments/{attachment}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 attachment: components["parameters"]["AttachmentID"];
             };
@@ -3697,12 +3982,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/attachments/{attachment}/content": {
+    "/workspaces/{workspace}/issues/{issue}/attachments/{attachment}/content": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 attachment: components["parameters"]["AttachmentID"];
             };
@@ -3718,12 +4003,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/{issue}/attachments/{attachment}/complete": {
+    "/workspaces/{workspace}/issues/{issue}/attachments/{attachment}/complete": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 attachment: components["parameters"]["AttachmentID"];
             };
@@ -3738,16 +4023,16 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/search": {
+    "/workspaces/{workspace}/search": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
-        get: operations["searchOrganization"];
+        get: operations["searchWorkspace"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3756,12 +4041,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/issues/query": {
+    "/workspaces/{workspace}/issues/query": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -3774,12 +4059,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/views": {
+    "/workspaces/{workspace}/views": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -3792,12 +4077,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/views/{view}": {
+    "/workspaces/{workspace}/views/{view}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -3811,20 +4096,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/views/{view}/background-image": {
+    "/workspaces/{workspace}/views/{view}/background-image": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
         };
-        /** @description The view's background image bytes, to whoever may read the view (other organization, unreadable view or no image 404). `Content-Type` is the type sniffed at upload; `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private`. */
+        /** @description The view's background image bytes, to whoever may read the view (other workspace, unreadable view or no image 404). `Content-Type` is the type sniffed at upload; `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`, `Cache-Control: private`. */
         get: operations["getViewBackgroundImage"];
         put?: never;
-        /** @description Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the organization attachment quota (409 `attachment_quota`). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`. */
+        /** @description Sets the view's background image (ADR 0061), replacing any previous image and clearing a preset `background`, with a new view version. Whoever may edit the view (403 otherwise); API tokens cannot. PNG, JPEG or WebP by content (the file name and part type are ignored; anything else 422 `invalid_background_image`), at most 4096×4096 pixels (422 `invalid_background_image`) and 5 MiB (413 `background_image_too_large`). Counts against the workspace attachment quota (409 `attachment_quota`). At most 60 requests a minute per caller, then 429 `rate_limited` with `Retry-After`. */
         post: operations["uploadViewBackgroundImage"];
         /** @description Clears the view's background image (404 when it has none), with a new view version. */
         delete: operations["deleteViewBackgroundImage"];
@@ -3833,12 +4118,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/views/{view}/results": {
+    "/workspaces/{workspace}/views/{view}/results": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -3852,12 +4137,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/views/{view}/export.csv": {
+    "/workspaces/{workspace}/views/{view}/export.csv": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -3872,19 +4157,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/imports/csv/preview": {
+    "/workspaces/{workspace}/projects/{project}/imports/csv/preview": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** @description Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per organization at a time (409 `import_in_progress`). At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`). */
+        /** @description Checks a CSV file against the project as `importCsv` would and reports every row's outcome without writing anything. Contributors and above (viewer 403). One import or preview runs per workspace at a time (409 `import_in_progress`). At most 60 requests a minute per caller, and 6 previews and imports together a minute per workspace (429 `rate_limited` with `Retry-After`). */
         post: operations["previewCsvImport"];
         delete?: never;
         options?: never;
@@ -3892,19 +4177,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/projects/{project}/imports/csv": {
+    "/workspaces/{workspace}/projects/{project}/imports/csv": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** @description Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per organization at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller, and 6 previews and imports together a minute per organization (429 `rate_limited` with `Retry-After`). */
+        /** @description Creates one issue per CSV row through the normal create and transition rules, all or nothing in one transaction (ADR 0058). When any row fails, nothing is created and `committed` is false. A repeat with the same Idempotency-Key and file returns the first committed result; the same key with another file or project is 409 `idempotency_conflict`; a repeat lists only rows whose issues the caller can still read, with their current keys. One import or preview runs per workspace at a time (409 `import_in_progress`). Contributors and above (viewer 403). The file is not stored. At most 60 requests a minute per caller, and 6 previews and imports together a minute per workspace (429 `rate_limited` with `Retry-After`). */
         post: operations["importCsv"];
         delete?: never;
         options?: never;
@@ -3912,12 +4197,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/views/{view}/columns": {
+    "/workspaces/{workspace}/views/{view}/columns": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -3931,12 +4216,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/views/{view}/cards": {
+    "/workspaces/{workspace}/views/{view}/cards": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -3950,12 +4235,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/views/{view}/move-card": {
+    "/workspaces/{workspace}/views/{view}/move-card": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -3969,12 +4254,12 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/orgs/{org}/views/{view}/reorder": {
+    "/workspaces/{workspace}/views/{view}/reorder": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -3993,13 +4278,13 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @enum {string} */
-        OrgRole: "owner" | "admin" | "member" | "guest";
-        OrgMember: {
+        WorkspaceRole: "owner" | "admin" | "member" | "guest";
+        WorkspaceMember: {
             /** Format: uuid */
             userId: string;
             email: string;
             displayName: string;
-            role: components["schemas"]["OrgRole"];
+            role: components["schemas"]["WorkspaceRole"];
             active: boolean;
             /**
              * @description Service identities cannot sign in; their role and membership are fixed.
@@ -4019,7 +4304,7 @@ export interface components {
             action: string;
             targetType?: string;
             targetId?: string;
-            /** @description Instance route only; the organization route omits client addresses. */
+            /** @description Instance route only; the workspace route omits client addresses. */
             clientIp?: string;
             requestId?: string;
             details: {
@@ -4030,63 +4315,63 @@ export interface components {
             items: components["schemas"]["AuditEvent"][];
             nextCursor?: string;
         };
-        OrgMemberPage: {
-            items: components["schemas"]["OrgMember"][];
+        WorkspaceMemberPage: {
+            items: components["schemas"]["WorkspaceMember"][];
             nextCursor?: string;
         };
-        OrgMemberUpdate: {
-            role: components["schemas"]["OrgRole"];
+        WorkspaceMemberUpdate: {
+            role: components["schemas"]["WorkspaceRole"];
         };
         /** @enum {string} */
-        OrgInvitedRole: "admin" | "member" | "guest";
-        OrgInvite: {
+        WorkspaceInvitedRole: "admin" | "member" | "guest";
+        WorkspaceInvite: {
             /** Format: uuid */
             id: string;
             email: string;
-            role: components["schemas"]["OrgInvitedRole"];
+            role: components["schemas"]["WorkspaceInvitedRole"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             expiresAt: string;
         };
-        OrgInvitePage: {
-            items: components["schemas"]["OrgInvite"][];
+        WorkspaceInvitePage: {
+            items: components["schemas"]["WorkspaceInvite"][];
             nextCursor?: string;
         };
-        OrgInviteCreate: {
+        WorkspaceInviteCreate: {
             email: string;
-            role: components["schemas"]["OrgInvitedRole"];
+            role: components["schemas"]["WorkspaceInvitedRole"];
         };
-        OrgInviteCreated: {
-            invite: components["schemas"]["OrgInvite"];
+        WorkspaceInviteCreated: {
+            invite: components["schemas"]["WorkspaceInvite"];
             token: string;
         };
-        OrgInviteRedeem: {
+        WorkspaceInviteRedeem: {
             token: string;
             displayName?: string;
             password?: string;
         };
-        OrgInviteRedeemed: {
+        WorkspaceInviteRedeemed: {
             /** Format: uuid */
-            organizationId: string;
-            role: components["schemas"]["OrgInvitedRole"];
+            workspaceId: string;
+            role: components["schemas"]["WorkspaceInvitedRole"];
         };
-        Organization: {
+        Workspace: {
             /** Format: uuid */
             id: string;
             slug: string;
             name: string;
-            role: components["schemas"]["OrgRole"];
+            role: components["schemas"]["WorkspaceRole"];
             /** Format: int64 */
             version: number;
             publicBoards?: components["schemas"]["PublicBoardsSetting"];
-            /** @description Members and guests must have TOTP or a passkey (ADR 0057) and sign in with it (ADR 0066). While true, a person without either, or whose session or native token did not sign in with a passkey or a TOTP or recovery code, gets 403 `two_factor_required` on every organization route except reading the organization, and on the event stream. */
+            /** @description Members and guests must have TOTP or a passkey (ADR 0057) and sign in with it (ADR 0066). While true, a person without either, or whose session or native token did not sign in with a passkey or a TOTP or recovery code, gets 403 `two_factor_required` on every workspace route except reading the workspace, and on the event stream. */
             requireTwoFactor?: boolean;
             /** @description The caller has TOTP or a passkey and, for a session or native token, signed in with it (ADR 0066); or is a service identity. Read-only. */
             callerCompliant?: boolean;
         };
         /**
-         * @description Who may publish public boards in the organization (docs/03 "Public publish").
+         * @description Who may publish public boards in the workspace (docs/03 "Public publish").
          * @enum {string}
          */
         PublicBoardsSetting: "off" | "admins" | "managers";
@@ -4147,8 +4432,8 @@ export interface components {
         /** @description Public projection. Only the title and the publication's allowlisted fields of its listed issues. */
         PublicBoard: {
             name: string;
-            /** @description Display name of the organization that published the board. */
-            organizationName: string;
+            /** @description Display name of the workspace that published the board. */
+            workspaceName: string;
             layout: components["schemas"]["PublicationLayout"];
             fields: components["schemas"]["PublicationField"][];
             issues: components["schemas"]["PublicIssue"][];
@@ -4166,58 +4451,62 @@ export interface components {
             /** @description Display names. */
             assignees?: string[];
         };
-        OrganizationPage: {
-            items: components["schemas"]["Organization"][];
+        WorkspacePage: {
+            items: components["schemas"]["Workspace"][];
             nextCursor?: string;
         };
-        OrganizationCreate: {
+        AdminWorkspacePage: {
+            items: {
+                /** Format: date-time */
+                deletedAt?: string;
+                /** Format: uuid */
+                id: string;
+                slug: string;
+                name: string;
+                isMember: boolean;
+            }[];
+            nextCursor?: string;
+        };
+        AdminUserPage: {
+            items: components["schemas"]["AdminUser"][];
+            nextCursor?: string;
+        };
+        AdminUser: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            displayName: string;
+            /** @enum {string} */
+            status: "active" | "disabled";
+            isInstanceAdmin: boolean;
+            hasPassword: boolean;
+            ssoLinked: boolean;
+            totp: boolean;
+            /** Format: int64 */
+            passkeys: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AdminUserUpdate: {
+            displayName?: string;
+            email?: string;
+            /** @enum {string} */
+            status?: "active" | "disabled";
+            isInstanceAdmin?: boolean;
+        };
+        WorkspaceCreate: {
             slug: string;
             name: string;
         };
-        OrganizationUpdate: {
+        WorkspaceUpdate: {
             name: string;
             publicBoards?: components["schemas"]["PublicBoardsSetting"];
             requireTwoFactor?: boolean;
         };
         /** @enum {string} */
-        TeamRole: "lead" | "member";
-        /** @enum {string} */
-        ProjectVisibility: "private" | "organization";
+        ProjectVisibility: "private" | "workspace";
         /** @enum {string} */
         ProjectGrantRole: "manager" | "contributor" | "viewer" | "guest-commenter";
-        Team: {
-            /** Format: uuid */
-            id: string;
-            slug: string;
-            name: string;
-            /** Format: int64 */
-            version: number;
-        };
-        TeamPage: {
-            items: components["schemas"]["Team"][];
-            nextCursor?: string;
-        };
-        TeamCreate: {
-            slug: string;
-            name: string;
-        };
-        TeamUpdate: {
-            name: string;
-        };
-        TeamMember: {
-            /** Format: uuid */
-            userId: string;
-            displayName: string;
-            role: components["schemas"]["TeamRole"];
-            active: boolean;
-        };
-        TeamMemberPage: {
-            items: components["schemas"]["TeamMember"][];
-            nextCursor?: string;
-        };
-        TeamMemberInput: {
-            role: components["schemas"]["TeamRole"];
-        };
         ProjectCapabilities: {
             administer: boolean;
             mutateIssues: boolean;
@@ -4226,8 +4515,6 @@ export interface components {
         Project: {
             /** Format: uuid */
             id: string;
-            /** Format: uuid */
-            owningTeamId: string;
             slug: string;
             key: string;
             name: string;
@@ -4243,8 +4530,6 @@ export interface components {
             nextCursor?: string;
         };
         ProjectCreate: {
-            /** Format: uuid */
-            owningTeamId: string;
             slug: string;
             key: string;
             name: string;
@@ -4253,16 +4538,12 @@ export interface components {
         ProjectUpdate: {
             name?: string;
             visibility?: components["schemas"]["ProjectVisibility"];
-            /** Format: uuid */
-            owningTeamId?: string;
         };
         ProjectGrant: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            userId?: string;
-            /** Format: uuid */
-            teamId?: string;
+            userId: string;
             role: components["schemas"]["ProjectGrantRole"];
         };
         ProjectGrantPage: {
@@ -4271,9 +4552,7 @@ export interface components {
         };
         ProjectGrantCreate: {
             /** Format: uuid */
-            userId?: string;
-            /** Format: uuid */
-            teamId?: string;
+            userId: string;
             role: components["schemas"]["ProjectGrantRole"];
         };
         Health: {
@@ -4373,7 +4652,7 @@ export interface components {
         };
         PluginLink: {
             label: string;
-            /** @description On the endpoint's origin; may contain `{org}`, `{project}` and `{issue}`. */
+            /** @description On the endpoint's origin; may contain `{workspace}`, `{project}` and `{issue}`. */
             url: string;
         };
         /** @description A validated plugin manifest (`packages/api-contract/plugin-manifest.schema.json`). */
@@ -4645,14 +4924,14 @@ export interface components {
             items: components["schemas"]["AssistProvider"][];
         };
         /** @enum {string} */
-        BudgetScope: "org" | "project" | "user" | "agent";
+        BudgetScope: "workspace" | "project" | "user" | "agent";
         Budget: {
             /** Format: uuid */
             id: string;
             scope: components["schemas"]["BudgetScope"];
             /**
              * Format: uuid
-             * @description The project, user, or agent (service identity) id; absent for org.
+             * @description The project, user, or agent (service identity) id; absent for workspace.
              */
             scopeId?: string;
             /**
@@ -4746,6 +5025,8 @@ export interface components {
             email: string;
             displayName: string;
             isInstanceAdmin: boolean;
+            /** @description The account can sign in with a password (false for one made through single sign-on until a password is set). */
+            hasPassword?: boolean;
         };
         /**
          * @description Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
@@ -4757,6 +5038,17 @@ export interface components {
         };
         UserPreferencesPatch: {
             accent?: components["schemas"]["Accent"];
+        };
+        UpgradeNotice: {
+            /** Format: uuid */
+            id: string;
+            /** @description What changed, e.g. workspaces-2.0. Later releases add keys. */
+            key: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        UpgradeNoticeList: {
+            items: components["schemas"]["UpgradeNotice"][];
         };
         AssignableUser: {
             /** Format: uuid */
@@ -4849,7 +5141,7 @@ export interface components {
             lastSuccess?: components["schemas"]["BackupRun"];
             runs: components["schemas"]["BackupRun"][];
         };
-        OrganizationUsage: {
+        WorkspaceUsage: {
             /**
              * Format: int64
              * @description Bytes of uploaded and reserved attachments counted against the quota.
@@ -5339,10 +5631,10 @@ export interface components {
             total: number;
             nextCursor?: string;
         };
-        /** @description A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value. */
+        /** @description A bounded, typed filter. Boolean nodes take children. Entity leaves take id. Scalar leaves take value. Custom fields take id, operator, and value. `status-category` takes a StatusCategory as value and matches the category of the issue's status in its workflow. `epic` takes the id of a readable issue of type epic and matches the issues below it (children, their children, and so on). */
         IssueFilter: {
             /** @enum {string} */
-            kind: "and" | "or" | "not" | "project" | "type" | "status" | "priority" | "assignee" | "label" | "milestone" | "start-date" | "due-date" | "custom-field" | "assigned-to-me" | "unassigned";
+            kind: "and" | "or" | "not" | "project" | "type" | "status" | "status-category" | "priority" | "assignee" | "label" | "milestone" | "epic" | "start-date" | "due-date" | "custom-field" | "assigned-to-me" | "unassigned";
             children?: components["schemas"]["IssueFilter"][];
             /** Format: uuid */
             id?: string;
@@ -5369,13 +5661,13 @@ export interface components {
             nextCursor?: string;
         };
         /** @enum {string} */
-        SavedViewScope: "personal" | "team" | "project" | "organization";
+        SavedViewScope: "personal" | "project" | "workspace";
         SavedViewInput: {
             name: string;
             scope: components["schemas"]["SavedViewScope"];
             /**
              * Format: uuid
-             * @description Required for team and project scope.
+             * @description Required for project scope.
              */
             scopeId?: string;
             query: components["schemas"]["IssueQuery"];
@@ -5415,6 +5707,8 @@ export interface components {
             /** Format: int64 */
             version: number;
             canEdit: boolean;
+            /** @description The project's default board (ADR 0083), created with the project. It stays a board shared with its project, and it cannot be deleted while it is the project's only board (409 `default_board`); deleting it otherwise makes the oldest other board the default. */
+            projectDefault: boolean;
             display: components["schemas"]["ViewDisplay"];
             /** @description Omitted when the caller cannot inspect every saved filter reference. */
             query?: components["schemas"]["IssueQuery"];
@@ -5482,6 +5776,14 @@ export interface components {
             fields?: components["schemas"]["IssueFieldValues"];
             acknowledgedWarnings?: string[];
         };
+        BacklogMove: {
+            /** Format: uuid */
+            issueId: string;
+            /** Format: uuid */
+            transitionId?: string;
+            fields?: components["schemas"]["IssueFieldValues"];
+            acknowledgedWarnings?: string[];
+        };
         BoardMoveResult: {
             issue: components["schemas"]["Issue"];
             /** Format: uuid */
@@ -5508,7 +5810,7 @@ export interface components {
             parentId?: string;
             /** Format: uuid */
             authorId?: string;
-            /** @description The author's display name while they are a member of the organization, else "Former member"; present with authorId. Never an email address. */
+            /** @description The author's display name while they are a member of the workspace, else "Former member"; present with authorId. Never an email address. */
             authorName?: string;
             body?: components["schemas"]["RichTextDoc"];
             /** Format: int64 */
@@ -5729,6 +6031,14 @@ export interface components {
             checklist?: components["schemas"]["IssueChecklist"];
             /** @description True when a live issue the caller can read, not in a done or canceled status, blocks this one (a `blocks` relation, ADR 0074). Omitted otherwise. */
             blocked?: boolean;
+            childCounts?: components["schemas"]["IssueChildCounts"];
+        };
+        /** @description The issue's live direct children, and those of them whose status is in the done category. Only when the request asks for it (queryIssues `childCounts=true`, ADR 0083). */
+        IssueChildCounts: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            done: number;
         };
         /** @description Task items of the description, nested ones included. Omitted when the description has none. */
         IssueChecklist: {
@@ -5979,7 +6289,7 @@ export interface components {
             draft: components["schemas"]["AutomationDefinition"];
             /**
              * Format: uuid
-             * @description A service identity of the organization that can edit issues in the project; the rule then runs as it. Omit to run as the owner (replaces the stored value).
+             * @description A service identity of the workspace that can edit issues in the project; the rule then runs as it. Omit to run as the owner (replaces the stored value).
              */
             runAs?: string;
         };
@@ -6439,8 +6749,8 @@ export interface components {
             /** Format: int64 */
             unreadNotifications: number;
         };
-        OrganizationImport: {
-            organization: components["schemas"]["Organization"];
+        WorkspaceImport: {
+            workspace: components["schemas"]["Workspace"];
             rows: {
                 [key: string]: number;
             };
@@ -6486,7 +6796,7 @@ export interface components {
             issueId: string;
         };
         /** @enum {string} */
-        DashboardScope: "personal" | "project" | "organization";
+        DashboardScope: "personal" | "project" | "workspace";
         /** @enum {string} */
         DashboardWidgetKind: "view_list" | "view_count" | "calendar" | "my_work";
         /** @description A widget on a 12-column grid: `x + w` ≤ 12; widgets may not overlap. `viewId` is required for every kind except `my_work`, which has none. `limit` (1–50) is required for `view_list`, `days` (1–60, starting today) for `calendar`; `groupBy` is optional for `view_count`. Other kinds do not take these fields. */
@@ -6766,7 +7076,7 @@ export interface components {
             capabilities: string[];
             /** @description Free-text label of the harness the adapter runs (for people). */
             harness: string;
-            /** @description Git repositories (mappings of this organization) the agent may use. */
+            /** @description Git repositories (mappings of this workspace) the agent may use. */
             repositoryIds: string[];
             /**
              * Format: int32
@@ -6775,6 +7085,7 @@ export interface components {
             concurrency: number;
             /** @description Runs wait for a person to approve the start. */
             startApproval: boolean;
+            mergePolicy: components["schemas"]["AgentMergePolicy"];
             enabled: boolean;
             /** Format: date-time */
             createdAt: string;
@@ -6801,6 +7112,7 @@ export interface components {
             concurrency: number;
             /** @default true */
             startApproval: boolean;
+            mergePolicy?: components["schemas"]["AgentMergePolicy"];
             /** @default true */
             enabled: boolean;
         };
@@ -6813,8 +7125,14 @@ export interface components {
             /** Format: int32 */
             concurrency?: number;
             startApproval?: boolean;
+            mergePolicy?: components["schemas"]["AgentMergePolicy"];
             enabled?: boolean;
         };
+        /**
+         * @description ADR 0080. auto lets the adapter ask the Git provider to merge the agent's pull request on its own once branch protection allows, for runs in which a person approved a plan, when the adapter's repository configuration also enables it. Default manual.
+         * @enum {string}
+         */
+        AgentMergePolicy: "manual" | "auto";
         PipelineDefinition: {
             /**
              * Format: int32
@@ -6836,6 +7154,13 @@ export interface components {
             approval: boolean;
             /** Format: int32 */
             retries: number;
+            /**
+             * @description Where the stage works; none is a non-code stage without a repository (ADR 0078). Default repository.
+             * @enum {string}
+             */
+            workspace?: "repository" | "none";
+            /** @description The read-only plan stage (at most one; no needs, no approval). Stages that need it must be gated, and their gate is a person's approval of the plan (ADR 0078). */
+            plan?: boolean;
             inputs: components["schemas"]["PipelineStageInput"][];
             outputs: components["schemas"]["PipelineStageOutput"][];
         };
@@ -7039,6 +7364,7 @@ export interface components {
         AgentRunPipeline: {
             /** Format: uuid */
             runId: string;
+            mergePolicy: components["schemas"]["AgentMergePolicy"];
             /** @description The run's budget currency; report costMinor in it. */
             currency: string;
             state: components["schemas"]["AgentRunState"];
@@ -7094,6 +7420,13 @@ export interface components {
             fence: number;
             leaseSecret: string;
         };
+        AgentRunToken: {
+            /** @description Shown once. */
+            token: string;
+            scopes: string[];
+            /** @description Schoty MCP tool names the token may call; "*" is every tool. */
+            tools: string[];
+        };
         AgentHeartbeat: {
             state: components["schemas"]["AgentRunState"];
             cancelRequested: boolean;
@@ -7106,10 +7439,12 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "start" | "stage" | "merge" | "custom";
+            kind: "start" | "stage" | "merge" | "custom" | "question" | "plan" | "permission";
             /** @enum {string} */
             state: "pending" | "approved" | "rejected" | "expired" | "canceled";
             stageId?: string;
+            /** @description The person's answer; present only for an approved question. */
+            answer?: string;
         };
         AgentEventInput: {
             /** Format: int64 */
@@ -7151,11 +7486,11 @@ export interface components {
             fence: number;
             leaseSecret: string;
             /** @enum {string} */
-            kind: "stage" | "merge" | "custom";
-            /** @description Required for kind stage. */
+            kind: "stage" | "merge" | "custom" | "question" | "plan" | "permission";
+            /** @description Required for kinds stage, question, plan and permission. A question's or permission's stage must be running; a plan approval names the gated stage that needs the plan stage, which must have succeeded (409 plan_not_ready). Such a stage takes a plan approval, not a stage approval. */
             stageId?: string;
             summary: string;
-            /** @description At most 16 KiB of JSON; immutable once requested. */
+            /** @description At most 16 KiB of JSON; immutable once requested. For kind question, `question` holds the question as Markdown (1–8,000 characters, untrusted). For kind plan, the plan (ADR 0078): `summary` (1–2,000 characters), `steps` (1–50 strings of at most 1,000) and `grants` (at most 50 of `tool`, optional `pattern`, `why`); anything else is 422 invalid_plan. For kind permission, `tool` and `input`, the tool call outside the plan. */
             payload?: {
                 [key: string]: unknown;
             };
@@ -7175,6 +7510,7 @@ export interface components {
         Approval: {
             /** Format: uuid */
             id: string;
+            mergePolicy?: components["schemas"]["AgentMergePolicy"];
             /** Format: uuid */
             runId: string;
             /** Format: uuid */
@@ -7185,7 +7521,7 @@ export interface components {
             agentName?: string;
             stageId?: string;
             /** @enum {string} */
-            kind: "start" | "stage" | "merge" | "custom";
+            kind: "start" | "stage" | "merge" | "custom" | "question" | "plan" | "permission";
             summary: string;
             payload: {
                 [key: string]: unknown;
@@ -7203,6 +7539,8 @@ export interface components {
             /** Format: date-time */
             decidedAt?: string;
             comment?: string;
+            /** @description The answer to an approved question. */
+            answer?: string;
             /** Format: date-time */
             createdAt: string;
         };
@@ -7211,6 +7549,8 @@ export interface components {
         };
         ApprovalDecision: {
             comment?: string;
+            /** @description Required to approve a question (422 answer_required) and refused otherwise (422 answer_not_allowed). Immutable once decided. */
+            answer?: string;
         };
     };
     responses: {
@@ -7225,7 +7565,7 @@ export interface components {
         };
     };
     parameters: {
-        Org: string;
+        WorkspaceID: string;
         PluginInstallID: string;
         /** @description The service identity's user id. */
         ServiceIdentityID: string;
@@ -7236,8 +7576,6 @@ export interface components {
         PipelineID: string;
         AgentRunID: string;
         ApprovalID: string;
-        TeamID: string;
-        TeamUserID: string;
         ProjectID: string;
         RecurrenceID: string;
         AutomationID: string;
@@ -7253,7 +7591,7 @@ export interface components {
         IssueProjectFilter: string;
         /** @description Lists only trashed issues in projects where the caller can mutate issues. */
         TrashedIssues: boolean;
-        /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+        /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
         IssueIdempotencyKey: string;
         FieldID: string;
         IssueTypeID: components["schemas"]["IssueType"];
@@ -7563,6 +7901,74 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listMyNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notices, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeNoticeList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    dismissMyNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notice: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notice dismissed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    changeMyPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    currentPassword?: string;
+                    newPassword: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     getSSOLink: {
         parameters: {
             query?: never;
@@ -7712,6 +8118,187 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listUsers: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description People, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserUpdate"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    setUserPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    signOutUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    resetUserTwoFactor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    unlinkUserSSO: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    restoreWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    purgeWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     createPasswordReset: {
         parameters: {
             query?: never;
@@ -7831,6 +8418,51 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuditEventPage"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAllWorkspaces: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspaces, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWorkspacePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    joinWorkspaceAsAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller is a member of the workspace. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };
@@ -8302,7 +8934,7 @@ export interface operations {
             };
         };
     };
-    listOrganizations: {
+    listWorkspaces: {
         parameters: {
             query?: {
                 cursor?: components["parameters"]["Cursor"];
@@ -8314,19 +8946,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Organizations and the caller's current role in each. */
+            /** @description Workspaces and the caller's current role in each. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrganizationPage"];
+                    "application/json": components["schemas"]["WorkspacePage"];
                 };
             };
             default: components["responses"]["Problem"];
         };
     };
-    createOrganization: {
+    createWorkspace: {
         parameters: {
             query?: never;
             header?: never;
@@ -8335,48 +8967,145 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrganizationCreate"];
+                "application/json": components["schemas"]["WorkspaceCreate"];
             };
         };
         responses: {
-            /** @description Organization created. */
+            /** @description Workspace created. */
             201: {
                 headers: {
                     ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Organization"];
+                    "application/json": components["schemas"]["Workspace"];
                 };
             };
             default: components["responses"]["Problem"];
         };
     };
-    getOrganization: {
+    listDeletedProjects: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Organization and the caller's role. */
+            /** @description Deleted projects, newest deletion first (at most 200). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            /** Format: date-time */
+                            deletedAt: string;
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    purgeProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    undeleteProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace and the caller's role. */
             200: {
                 headers: {
                     ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Organization"];
+                    "application/json": components["schemas"]["Workspace"];
                 };
             };
             default: components["responses"]["Problem"];
         };
     };
-    updateOrganization: {
+    deleteWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateWorkspace: {
         parameters: {
             query?: never;
             header?: {
@@ -8384,37 +9113,37 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrganizationUpdate"];
+                "application/json": components["schemas"]["WorkspaceUpdate"];
             };
         };
         responses: {
-            /** @description Organization updated. */
+            /** @description Workspace updated. */
             200: {
                 headers: {
                     ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Organization"];
+                    "application/json": components["schemas"]["Workspace"];
                 };
             };
             default: components["responses"]["Problem"];
         };
     };
-    exportOrganization: {
+    exportWorkspace: {
         parameters: {
             query?: {
                 format?: "ndjson" | "archive";
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -8434,12 +9163,12 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    getOrganizationUsage: {
+    getWorkspaceUsage: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -8451,7 +9180,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrganizationUsage"];
+                    "application/json": components["schemas"]["WorkspaceUsage"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -8462,7 +9191,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -8485,7 +9214,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -8512,7 +9241,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 connection: components["parameters"]["GitConnectionID"];
             };
             cookie?: never;
@@ -8534,7 +9263,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 connection: components["parameters"]["GitConnectionID"];
             };
             cookie?: never;
@@ -8562,7 +9291,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -8585,7 +9314,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -8612,7 +9341,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 repository: components["parameters"]["GitRepositoryID"];
             };
             cookie?: never;
@@ -8634,7 +9363,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -8658,7 +9387,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 repository: components["parameters"]["GitRepositoryID"];
             };
@@ -8681,7 +9410,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 repository: components["parameters"]["GitRepositoryID"];
             };
@@ -8704,7 +9433,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -8728,7 +9457,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -8756,7 +9485,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -8782,7 +9511,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -8806,7 +9535,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -8834,7 +9563,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 link: components["parameters"]["GitLinkID"];
             };
@@ -8852,7 +9581,7 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    listOrganizationAuditEvents: {
+    listWorkspaceAuditEvents: {
         parameters: {
             query?: {
                 /** @description Only events by this user. */
@@ -8869,7 +9598,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -8887,7 +9616,7 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    listOrganizationMembers: {
+    listWorkspaceMembers: {
         parameters: {
             query?: {
                 cursor?: components["parameters"]["Cursor"];
@@ -8895,26 +9624,26 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Members and the organization version. */
+            /** @description Members and the workspace version. */
             200: {
                 headers: {
                     ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrgMemberPage"];
+                    "application/json": components["schemas"]["WorkspaceMemberPage"];
                 };
             };
             default: components["responses"]["Problem"];
         };
     };
-    removeOrganizationMember: {
+    removeWorkspaceMember: {
         parameters: {
             query?: never;
             header?: {
@@ -8922,14 +9651,14 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 user: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Membership removed and organization version advanced. */
+            /** @description Membership removed and workspace version advanced. */
             204: {
                 headers: {
                     ETag: components["headers"]["ETag"];
@@ -8940,7 +9669,7 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    updateOrganizationMember: {
+    updateWorkspaceMember: {
         parameters: {
             query?: never;
             header?: {
@@ -8948,25 +9677,25 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 user: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrgMemberUpdate"];
+                "application/json": components["schemas"]["WorkspaceMemberUpdate"];
             };
         };
         responses: {
-            /** @description Updated member and organization version. */
+            /** @description Updated member and workspace version. */
             200: {
                 headers: {
                     ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrgMember"];
+                    "application/json": components["schemas"]["WorkspaceMember"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -8977,7 +9706,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -9004,7 +9733,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -9027,7 +9756,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -9055,7 +9784,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -9078,7 +9807,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 install: components["parameters"]["PluginInstallID"];
             };
             cookie?: never;
@@ -9106,7 +9835,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 install: components["parameters"]["PluginInstallID"];
             };
             cookie?: never;
@@ -9131,7 +9860,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 install: components["parameters"]["PluginInstallID"];
             };
             cookie?: never;
@@ -9163,7 +9892,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 install: components["parameters"]["PluginInstallID"];
             };
             cookie?: never;
@@ -9188,7 +9917,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 install: components["parameters"]["PluginInstallID"];
             };
             cookie?: never;
@@ -9212,7 +9941,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 install: components["parameters"]["PluginInstallID"];
             };
             cookie?: never;
@@ -9236,7 +9965,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -9259,7 +9988,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -9290,7 +10019,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 /** @description The service identity's user id. */
                 serviceIdentity: components["parameters"]["ServiceIdentityID"];
             };
@@ -9320,7 +10049,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 /** @description The service identity's user id. */
                 serviceIdentity: components["parameters"]["ServiceIdentityID"];
             };
@@ -9345,7 +10074,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 /** @description The service identity's user id. */
                 serviceIdentity: components["parameters"]["ServiceIdentityID"];
             };
@@ -9374,7 +10103,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 /** @description The service identity's user id. */
                 serviceIdentity: components["parameters"]["ServiceIdentityID"];
                 token: components["parameters"]["APITokenID"];
@@ -9398,7 +10127,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -9421,7 +10150,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -9452,7 +10181,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentProfile: components["parameters"]["AgentProfileID"];
             };
             cookie?: never;
@@ -9477,7 +10206,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentProfile: components["parameters"]["AgentProfileID"];
             };
             cookie?: never;
@@ -9506,7 +10235,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -9530,7 +10259,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -9559,7 +10288,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 pipeline: components["parameters"]["PipelineID"];
             };
@@ -9588,7 +10317,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 pipeline: components["parameters"]["PipelineID"];
             };
@@ -9621,7 +10350,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 pipeline: components["parameters"]["PipelineID"];
             };
@@ -9647,7 +10376,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 pipeline: components["parameters"]["PipelineID"];
             };
@@ -9672,7 +10401,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -9696,7 +10425,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -9731,7 +10460,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -9754,7 +10483,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -9781,7 +10510,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -9805,7 +10534,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -9833,7 +10562,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -9857,7 +10586,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -9881,7 +10610,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -9905,7 +10634,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -9929,7 +10658,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -9952,12 +10681,40 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    issueAgentRunToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                agentRun: components["parameters"]["AgentRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentLeaseProof"];
+            };
+        };
+        responses: {
+            /** @description Token issued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunToken"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     reportAgentRunUsage: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -9985,7 +10742,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -10013,7 +10770,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -10044,7 +10801,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -10067,7 +10824,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 approval: components["parameters"]["ApprovalID"];
             };
             cookie?: never;
@@ -10095,7 +10852,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 approval: components["parameters"]["ApprovalID"];
             };
             cookie?: never;
@@ -10123,7 +10880,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -10146,7 +10903,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -10177,7 +10934,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 provider: components["parameters"]["ModelProviderID"];
             };
             cookie?: never;
@@ -10202,7 +10959,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 provider: components["parameters"]["ModelProviderID"];
             };
             cookie?: never;
@@ -10231,7 +10988,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -10254,7 +11011,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -10277,7 +11034,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -10308,7 +11065,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 budget: components["parameters"]["BudgetID"];
             };
             cookie?: never;
@@ -10340,7 +11097,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 budget: components["parameters"]["BudgetID"];
             };
             cookie?: never;
@@ -10362,7 +11119,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -10390,7 +11147,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -10413,7 +11170,7 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    listOrganizationInvites: {
+    listWorkspaceInvites: {
         parameters: {
             query?: {
                 cursor?: components["parameters"]["Cursor"];
@@ -10421,7 +11178,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -10433,24 +11190,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrgInvitePage"];
+                    "application/json": components["schemas"]["WorkspaceInvitePage"];
                 };
             };
             default: components["responses"]["Problem"];
         };
     };
-    createOrganizationInvite: {
+    createWorkspaceInvite: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrgInviteCreate"];
+                "application/json": components["schemas"]["WorkspaceInviteCreate"];
             };
         };
         responses: {
@@ -10460,18 +11217,18 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrgInviteCreated"];
+                    "application/json": components["schemas"]["WorkspaceInviteCreated"];
                 };
             };
             default: components["responses"]["Problem"];
         };
     };
-    revokeOrganizationInvite: {
+    revokeWorkspaceInvite: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 invite: string;
             };
             cookie?: never;
@@ -10488,18 +11245,18 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    redeemOrganizationInvite: {
+    redeemWorkspaceInvite: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrgInviteRedeem"];
+                "application/json": components["schemas"]["WorkspaceInviteRedeem"];
             };
         };
         responses: {
@@ -10510,207 +11267,8 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrgInviteRedeemed"];
+                    "application/json": components["schemas"]["WorkspaceInviteRedeemed"];
                 };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    listTeams: {
-        parameters: {
-            query?: {
-                cursor?: components["parameters"]["Cursor"];
-                limit?: components["parameters"]["Limit"];
-            };
-            header?: never;
-            path: {
-                org: components["parameters"]["Org"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The authorized result. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamPage"];
-                };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    createTeam: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                org: components["parameters"]["Org"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TeamCreate"];
-            };
-        };
-        responses: {
-            /** @description The authorized result. */
-            201: {
-                headers: {
-                    ETag: components["headers"]["ETag"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Team"];
-                };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    getTeam: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                org: components["parameters"]["Org"];
-                team: components["parameters"]["TeamID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The authorized result. */
-            200: {
-                headers: {
-                    ETag: components["headers"]["ETag"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Team"];
-                };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    updateTeam: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
-                "If-Match"?: components["parameters"]["VersionPrecondition"];
-            };
-            path: {
-                org: components["parameters"]["Org"];
-                team: components["parameters"]["TeamID"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TeamUpdate"];
-            };
-        };
-        responses: {
-            /** @description The authorized result. */
-            200: {
-                headers: {
-                    ETag: components["headers"]["ETag"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Team"];
-                };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    listTeamMembers: {
-        parameters: {
-            query?: {
-                cursor?: components["parameters"]["Cursor"];
-                limit?: components["parameters"]["Limit"];
-            };
-            header?: never;
-            path: {
-                org: components["parameters"]["Org"];
-                team: components["parameters"]["TeamID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The authorized result. */
-            200: {
-                headers: {
-                    ETag: components["headers"]["ETag"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamMemberPage"];
-                };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    setTeamMember: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
-                "If-Match"?: components["parameters"]["VersionPrecondition"];
-            };
-            path: {
-                org: components["parameters"]["Org"];
-                team: components["parameters"]["TeamID"];
-                teamUser: components["parameters"]["TeamUserID"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TeamMemberInput"];
-            };
-        };
-        responses: {
-            /** @description The authorized result. */
-            200: {
-                headers: {
-                    ETag: components["headers"]["ETag"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamMember"];
-                };
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    removeTeamMember: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
-                "If-Match"?: components["parameters"]["VersionPrecondition"];
-            };
-            path: {
-                org: components["parameters"]["Org"];
-                team: components["parameters"]["TeamID"];
-                teamUser: components["parameters"]["TeamUserID"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Operation completed. */
-            204: {
-                headers: {
-                    ETag: components["headers"]["ETag"];
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             default: components["responses"]["Problem"];
         };
@@ -10724,7 +11282,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -10747,7 +11305,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -10775,7 +11333,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -10795,6 +11353,28 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    deleteProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     updateProject: {
         parameters: {
             query?: never;
@@ -10803,7 +11383,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -10835,7 +11415,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -10863,7 +11443,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -10891,7 +11471,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -10919,7 +11499,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -10951,7 +11531,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 grant: components["parameters"]["GrantID"];
             };
@@ -10985,7 +11565,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -11007,11 +11587,11 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -11038,11 +11618,11 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -11075,7 +11655,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -11101,7 +11681,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -11124,7 +11704,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -11152,7 +11732,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 dashboard: components["parameters"]["DashboardID"];
             };
             cookie?: never;
@@ -11180,7 +11760,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 dashboard: components["parameters"]["DashboardID"];
             };
             cookie?: never;
@@ -11212,7 +11792,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 dashboard: components["parameters"]["DashboardID"];
             };
             cookie?: never;
@@ -11236,7 +11816,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 dashboard: components["parameters"]["DashboardID"];
             };
             cookie?: never;
@@ -11260,7 +11840,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -11288,7 +11868,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -11316,7 +11896,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -11345,11 +11925,11 @@ export interface operations {
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -11375,7 +11955,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -11404,7 +11984,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issueKey: components["parameters"]["IssueKey"];
             };
             cookie?: never;
@@ -11430,11 +12010,11 @@ export interface operations {
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -11464,11 +12044,11 @@ export interface operations {
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -11496,7 +12076,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -11523,7 +12103,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -11550,7 +12130,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -11575,11 +12155,11 @@ export interface operations {
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -11609,11 +12189,11 @@ export interface operations {
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 relation: components["parameters"]["IssueRelationID"];
             };
@@ -11640,7 +12220,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -11664,7 +12244,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -11696,7 +12276,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -11720,7 +12300,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -11749,7 +12329,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 publication: components["parameters"]["PublicationID"];
             };
@@ -11778,7 +12358,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 publication: components["parameters"]["PublicationID"];
             };
@@ -11811,7 +12391,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 publication: components["parameters"]["PublicationID"];
             };
@@ -11837,7 +12417,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 publication: components["parameters"]["PublicationID"];
             };
@@ -11866,7 +12446,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -11885,12 +12465,108 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    listBacklog: {
+        parameters: {
+            query?: {
+                epic?: string;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueQueryPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    reorderBacklog: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardReorder"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. The ETag is the issue version. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    moveBacklogToBoard: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
+                "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
+            };
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacklogMove"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. The ETag is the issue version. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardMoveResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listMilestones: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -11914,7 +12590,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -11943,7 +12619,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 milestone: components["parameters"]["MilestoneID"];
             };
@@ -11972,7 +12648,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 milestone: components["parameters"]["MilestoneID"];
             };
@@ -12005,7 +12681,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 milestone: components["parameters"]["MilestoneID"];
             };
@@ -12031,7 +12707,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 milestone: components["parameters"]["MilestoneID"];
             };
@@ -12061,7 +12737,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 milestone: components["parameters"]["MilestoneID"];
             };
@@ -12086,7 +12762,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -12110,7 +12786,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -12139,7 +12815,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -12167,7 +12843,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -12196,7 +12872,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -12229,7 +12905,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -12255,7 +12931,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -12284,7 +12960,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -12314,7 +12990,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -12339,7 +13015,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -12364,7 +13040,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -12393,7 +13069,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -12421,7 +13097,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
             };
@@ -12446,7 +13122,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
                 run: string;
@@ -12472,7 +13148,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
                 run: string;
@@ -12498,7 +13174,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 automation: components["parameters"]["AutomationID"];
                 run: string;
@@ -12524,7 +13200,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 template: components["parameters"]["TemplateID"];
             };
@@ -12553,7 +13229,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 template: components["parameters"]["TemplateID"];
             };
@@ -12586,7 +13262,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 template: components["parameters"]["TemplateID"];
             };
@@ -12612,7 +13288,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -12636,7 +13312,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -12665,7 +13341,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 recurrence: components["parameters"]["RecurrenceID"];
             };
@@ -12694,7 +13370,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 recurrence: components["parameters"]["RecurrenceID"];
             };
@@ -12727,7 +13403,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 recurrence: components["parameters"]["RecurrenceID"];
             };
@@ -12753,7 +13429,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 recurrence: components["parameters"]["RecurrenceID"];
             };
@@ -12788,7 +13464,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 recurrence: components["parameters"]["RecurrenceID"];
             };
@@ -12824,7 +13500,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 recurrence: components["parameters"]["RecurrenceID"];
             };
@@ -12854,7 +13530,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -12877,7 +13553,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -12903,7 +13579,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 notification: string;
             };
             cookie?: never;
@@ -12933,7 +13609,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -12956,7 +13632,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -12985,7 +13661,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13008,7 +13684,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -13038,7 +13714,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -13060,7 +13736,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -13084,7 +13760,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -13108,7 +13784,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -13134,7 +13810,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13157,7 +13833,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13180,7 +13856,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13207,7 +13883,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 token: components["parameters"]["APITokenID"];
             };
             cookie?: never;
@@ -13229,7 +13905,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13254,7 +13930,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13281,7 +13957,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -13307,7 +13983,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 agentRun: components["parameters"]["AgentRunID"];
             };
             cookie?: never;
@@ -13328,11 +14004,11 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -13352,7 +14028,7 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    importOrganization: {
+    importWorkspace: {
         parameters: {
             query: {
                 slug: string;
@@ -13368,13 +14044,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Organization created. */
+            /** @description Workspace created. */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrganizationImport"];
+                    "application/json": components["schemas"]["WorkspaceImport"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -13385,7 +14061,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -13414,7 +14090,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13437,7 +14113,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13467,7 +14143,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13490,7 +14166,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13518,7 +14194,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 field: components["parameters"]["FieldID"];
             };
             cookie?: never;
@@ -13546,7 +14222,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 field: components["parameters"]["FieldID"];
             };
             cookie?: never;
@@ -13578,7 +14254,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 field: components["parameters"]["FieldID"];
             };
             cookie?: never;
@@ -13609,7 +14285,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13632,7 +14308,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13663,7 +14339,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 typeId: components["parameters"]["IssueTypeID"];
             };
             cookie?: never;
@@ -13692,7 +14368,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -13720,7 +14396,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 typeId: components["parameters"]["IssueTypeID"];
             };
@@ -13753,7 +14429,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13775,11 +14451,11 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -13807,7 +14483,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 workflow: components["parameters"]["WorkflowID"];
             };
             cookie?: never;
@@ -13835,7 +14511,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 workflow: components["parameters"]["WorkflowID"];
             };
             cookie?: never;
@@ -13865,11 +14541,11 @@ export interface operations {
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 workflow: components["parameters"]["WorkflowID"];
             };
             cookie?: never;
@@ -13901,7 +14577,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 workflow: components["parameters"]["WorkflowID"];
             };
             cookie?: never;
@@ -13930,11 +14606,11 @@ export interface operations {
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 workflow: components["parameters"]["WorkflowID"];
             };
             cookie?: never;
@@ -13966,7 +14642,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 workflow: components["parameters"]["WorkflowID"];
             };
             cookie?: never;
@@ -13993,7 +14669,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
                 typeId: components["parameters"]["IssueTypeID"];
             };
@@ -14023,7 +14699,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -14048,7 +14724,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -14075,7 +14751,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -14103,7 +14779,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -14129,11 +14805,11 @@ export interface operations {
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -14167,7 +14843,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -14192,11 +14868,11 @@ export interface operations {
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -14228,7 +14904,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 comment: components["parameters"]["CommentID"];
             };
@@ -14255,7 +14931,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 comment: components["parameters"]["CommentID"];
             };
@@ -14285,7 +14961,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -14312,7 +14988,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -14339,7 +15015,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -14364,11 +15040,11 @@ export interface operations {
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
             };
             cookie?: never;
@@ -14397,7 +15073,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 attachment: components["parameters"]["AttachmentID"];
             };
@@ -14426,7 +15102,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 attachment: components["parameters"]["AttachmentID"];
             };
@@ -14453,7 +15129,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 attachment: components["parameters"]["AttachmentID"];
             };
@@ -14484,7 +15160,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 attachment: components["parameters"]["AttachmentID"];
             };
@@ -14515,11 +15191,11 @@ export interface operations {
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 issue: components["parameters"]["IssueID"];
                 attachment: components["parameters"]["AttachmentID"];
             };
@@ -14540,7 +15216,7 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    searchOrganization: {
+    searchWorkspace: {
         parameters: {
             query: {
                 q: components["parameters"]["SearchQuery"];
@@ -14550,7 +15226,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -14573,10 +15249,12 @@ export interface operations {
             query?: {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                /** @description With true, each issue carries childCounts (ADR 0083). */
+                childCounts?: boolean;
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -14606,7 +15284,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -14628,11 +15306,11 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
             };
             cookie?: never;
         };
@@ -14660,7 +15338,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -14688,7 +15366,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -14720,7 +15398,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -14743,7 +15421,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -14773,7 +15451,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -14805,7 +15483,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -14833,7 +15511,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -14857,7 +15535,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -14884,7 +15562,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -14911,11 +15589,11 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 project: components["parameters"]["ProjectID"];
             };
             cookie?: never;
@@ -14943,7 +15621,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -14971,7 +15649,7 @@ export interface operations {
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -15005,7 +15683,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -15030,11 +15708,11 @@ export interface operations {
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;
@@ -15064,11 +15742,11 @@ export interface operations {
             header: {
                 /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
                 "If-Match"?: components["parameters"]["VersionPrecondition"];
-                /** @description Caller-generated key scoped to actor, organization and operation. Reuse with the same input to retry a committed mutation. */
+                /** @description Caller-generated key scoped to actor, workspace and operation. Reuse with the same input to retry a committed mutation. */
                 "Idempotency-Key": components["parameters"]["IssueIdempotencyKey"];
             };
             path: {
-                org: components["parameters"]["Org"];
+                workspace: components["parameters"]["WorkspaceID"];
                 view: components["parameters"]["ViewID"];
             };
             cookie?: never;

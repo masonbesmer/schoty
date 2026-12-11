@@ -46,6 +46,46 @@ type Stage struct {
 	Retries        int      `json:"retries"`
 	Inputs         []Input  `json:"inputs"`
 	Outputs        []Output `json:"outputs"`
+	// Workspace is "repository" (the default when empty) or "none": a non-code stage that
+	// works without a repository (ADR 0078).
+	Workspace string `json:"workspace,omitempty"`
+	// Plan marks the read-only stage whose plan a person approves before the stages that
+	// need it run (ADR 0078).
+	Plan bool `json:"plan,omitempty"`
+}
+
+// Workspaces.
+const (
+	WorkspaceRepository = "repository"
+	WorkspaceNone       = "none"
+)
+
+// PlanStage is the pipeline's plan stage, if it has one.
+func (d Definition) PlanStage() (Stage, bool) {
+	for _, s := range d.Stages {
+		if s.Plan {
+			return s, true
+		}
+	}
+	return Stage{}, false
+}
+
+// NeedsPlan reports whether the stage needs the plan stage directly: its gate is then the
+// person's approval of the plan (ADR 0078).
+func (d Definition) NeedsPlan(id string) bool {
+	plan, ok := d.PlanStage()
+	s, _ := d.Stage(id)
+	return ok && slices.Contains(s.Needs, plan.ID)
+}
+
+// NoRepository reports whether every stage works without a repository.
+func (d Definition) NoRepository() bool {
+	for _, s := range d.Stages {
+		if s.Workspace != WorkspaceNone {
+			return false
+		}
+	}
+	return true
 }
 
 // Input names a value and where it comes from: "<stageId>.<output>" of an earlier stage
@@ -156,6 +196,18 @@ func Validate(d Definition) error {
 			seen[n] = true
 		}
 	}
+	plans := 0
+	for _, s := range d.Stages {
+		if s.Plan {
+			plans++
+		}
+		if d.NeedsPlan(s.ID) && !s.Approval {
+			add(s.ID, "Stage %s needs the plan stage, so a person must approve the plan before it starts: turn on its approval.", s.ID)
+		}
+	}
+	if plans > 1 {
+		add("", "A pipeline has at most one plan stage.")
+	}
 	if len(out) > 0 {
 		return out
 	}
@@ -199,6 +251,15 @@ func validateStage(s Stage, add func(string, string, ...any)) {
 	}
 	if s.Retries < 0 || s.Retries > MaxRetries {
 		add(s.ID, "Stage %s retries 0 to %d times.", s.ID, MaxRetries)
+	}
+	if s.Workspace != "" && s.Workspace != WorkspaceRepository && s.Workspace != WorkspaceNone {
+		add(s.ID, "Stage %s works in a repository or in none.", s.ID)
+	}
+	if s.Plan && (len(s.Needs) > 0 || s.Approval) {
+		add(s.ID, "The plan stage %s runs first: it needs no other stage and no approval.", s.ID)
+	}
+	if s.Workspace == WorkspaceNone && slices.ContainsFunc(s.Outputs, func(o Output) bool { return o.Type == OutputPullRequest }) {
+		add(s.ID, "Stage %s works without a repository, so it cannot output a pull request.", s.ID)
 	}
 	if len(s.Needs) > MaxStages {
 		add(s.ID, "Stage %s needs too many stages.", s.ID)

@@ -51,7 +51,7 @@
     "links": [
       {
         "label": "Open in Hello",
-        "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+        "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
       }
     ]
   },

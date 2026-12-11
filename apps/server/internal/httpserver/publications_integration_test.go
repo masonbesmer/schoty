@@ -81,19 +81,18 @@ func TestPublicBoards(t *testing.T) {
 	d, owner, a, b, ownerID := bootServer(t, httpserver.Deps{PublicBoards: true, Log: slog.New(slog.NewTextHandler(logs, nil)),
 		Sec: httpserver.Security{TrustedProxies: loopback}, Attachments: storage, Web: web})
 	srv := owner.srv
-	admin, adminID := registerOrgMember(t, owner, a, "admin@example.test", "admin")
-	manager, managerID := registerOrgMember(t, owner, a, "manager@example.test", "member")
-	contributor, contributorID := registerOrgMember(t, owner, a, "contributor@example.test", "member")
-	viewer, viewerID := registerOrgMember(t, owner, a, "viewer@example.test", "member")
-	guest, guestID := registerOrgMember(t, owner, a, "guest@example.test", "guest")
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	eng := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering Confidential")
-	other := createProjectFixture(t, owner, a, team, "ops", "OPS", "Operations")
-	managerGrant := grantFixture(t, owner, eng, "userId", managerID, "manager")
-	grantFixture(t, owner, eng, "userId", contributorID, "contributor")
-	grantFixture(t, owner, eng, "userId", viewerID, "viewer")
-	grantFixture(t, owner, eng, "userId", guestID, "viewer")
+	admin, adminID := registerWorkspaceMember(t, owner, a, "admin@example.test", "admin")
+	manager, managerID := registerWorkspaceMember(t, owner, a, "manager@example.test", "member")
+	contributor, contributorID := registerWorkspaceMember(t, owner, a, "contributor@example.test", "member")
+	viewer, viewerID := registerWorkspaceMember(t, owner, a, "viewer@example.test", "member")
+	guest, guestID := registerWorkspaceMember(t, owner, a, "guest@example.test", "guest")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
+	eng := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering Confidential")
+	other := createProjectFixture(t, owner, a, "ops", "OPS", "Operations")
+	managerGrant := grantFixture(t, owner, eng, managerID, "manager")
+	grantFixture(t, owner, eng, contributorID, "contributor")
+	grantFixture(t, owner, eng, viewerID, "viewer")
+	grantFixture(t, owner, eng, guestID, "viewer")
 
 	label, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"projectId": leafID(eng), "name": "Roadmap"}, "", "")
 	create := func(project, title string, extra fieldObject) string {
@@ -135,19 +134,19 @@ func TestPublicBoards(t *testing.T) {
 		return fieldObject{"name": "Public roadmap", "layout": "board", "fields": fields, "issueIds": ids, "slug": "eng-roadmap"}
 	}
 	setPublicBoards := func(value string) {
-		orgRequest(t, owner, 200, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": value}, orgPrecondition(orgVersion(t, owner, a)))
+		workspaceRequest(t, owner, 200, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": value}, workspacePrecondition(workspaceVersion(t, owner, a)))
 	}
 
-	// The organization setting starts off: nobody may publish.
-	if org, _ := orgRequest(t, owner, 200, "GET", a, nil, nil); org["publicBoards"] != "off" {
-		t.Fatalf("default setting: %v", org)
+	// The workspace setting starts off: nobody may publish.
+	if workspace, _ := workspaceRequest(t, owner, 200, "GET", a, nil, nil); workspace["publicBoards"] != "off" {
+		t.Fatalf("default setting: %v", workspace)
 	}
 	issueRequest(t, owner, 403, "POST", pubs, input([]string{"status"}, one), "", "")
-	orgRequest(t, owner, 422, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": "everyone"}, orgPrecondition(orgVersion(t, owner, a)))
-	orgRequest(t, manager, 403, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": "managers"}, orgPrecondition(orgVersion(t, owner, a)))
-	orgRequest(t, admin, 200, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": "admins"}, orgPrecondition(orgVersion(t, owner, a)))
+	workspaceRequest(t, owner, 422, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": "everyone"}, workspacePrecondition(workspaceVersion(t, owner, a)))
+	workspaceRequest(t, manager, 403, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": "managers"}, workspacePrecondition(workspaceVersion(t, owner, a)))
+	workspaceRequest(t, admin, 200, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": "admins"}, workspacePrecondition(workspaceVersion(t, owner, a)))
 
-	// admins: project managers, contributors, viewers and guests may not; other organizations see nothing.
+	// admins: project managers, contributors, viewers and guests may not; other workspaces see nothing.
 	for _, c := range []*client{manager, contributor, viewer, guest} {
 		issueRequest(t, c, 403, "POST", pubs, input([]string{"status"}, one), "", "")
 		issueRequest(t, c, 403, "GET", pubs, nil, "", "")
@@ -195,7 +194,7 @@ func TestPublicBoards(t *testing.T) {
 	if list, _ := issueRequest(t, owner, 200, "GET", pubs, nil, "", ""); len(list["items"].([]any)) != 1 {
 		t.Fatalf("list: %v", list)
 	}
-	// Other organization's routes: the project and publication are not there.
+	// Other workspace's routes: the project and publication are not there.
 	issueRequest(t, owner, 404, "GET", b+"/projects/"+leafID(eng)+"/publications/"+pub["id"].(string), nil, "", "")
 	issueRequest(t, outsider, 404, "GET", path, nil, "", "")
 	issueRequest(t, outsider, 404, "PUT", path, input([]string{"status"}, one), `"1"`, "")
@@ -206,8 +205,8 @@ func TestPublicBoards(t *testing.T) {
 	issueRequest(t, viewer, 403, "DELETE", path, nil, `"1"`, "")
 	issueRequest(t, guest, 403, "POST", path+"/rotate-token", nil, `"1"`, "")
 
-	board := "/api/v1/public/boards/" + token
-	bySlug := "/api/v1/public/boards/s/eng-roadmap"
+	board := "/api/v2/public/boards/" + token
+	bySlug := "/api/v2/public/boards/s/eng-roadmap"
 	const addr = "198.51.100.1"
 	expect := func(path string, want ...string) map[string]any {
 		t.Helper()
@@ -231,7 +230,7 @@ func TestPublicBoards(t *testing.T) {
 		!strings.Contains(header.Get("Content-Security-Policy"), "default-src 'none'") || header.Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("public response: %d %v %v", code, header, body)
 	}
-	if body["name"] != "Public roadmap" || body["organizationName"] != "Primary" || body["layout"] != "board" || mustJSON(t, body["fields"]) != `["key","status"]` ||
+	if body["name"] != "Public roadmap" || body["workspaceName"] != "Primary" || body["layout"] != "board" || mustJSON(t, body["fields"]) != `["key","status"]` ||
 		!slices.Equal(publicTitles(body), []string{"Published one", "Published two", "Published three"}) {
 		t.Fatalf("public board: %v", body)
 	}
@@ -252,18 +251,17 @@ func TestPublicBoards(t *testing.T) {
 	if _, slugBody, _, _ := publicGet(t, srv, bySlug, addr, ""); mustJSON(t, slugBody) != mustJSON(t, body) {
 		t.Fatalf("slug board differs: %v", slugBody)
 	}
-	expect("/api/v1/public/boards/not-a-token")
-	expect("/api/v1/public/boards/schoty_pub_" + strings.Repeat("A", 43))
-	expect("/api/v1/public/boards/" + strings.Repeat("A", 43))
-	expect("/api/v1/public/boards/s/unknown-slug")
+	expect("/api/v2/public/boards/not-a-token")
+	expect("/api/v2/public/boards/schoty_pub_" + strings.Repeat("A", 43))
+	expect("/api/v2/public/boards/" + strings.Repeat("A", 43))
+	expect("/api/v2/public/boards/s/unknown-slug")
 
 	// Slugs are unique on the instance.
-	setPublicBoardsIn := func(org string) {
-		orgRequest(t, owner, 200, "PATCH", org, map[string]string{"name": "Second Org", "publicBoards": "admins"}, orgPrecondition(orgVersion(t, owner, org)))
+	setPublicBoardsIn := func(workspace string) {
+		workspaceRequest(t, owner, 200, "PATCH", workspace, map[string]string{"name": "Second Workspace", "publicBoards": "admins"}, workspacePrecondition(workspaceVersion(t, owner, workspace)))
 	}
 	setPublicBoardsIn(b)
-	bTeam := createTeamFixture(t, owner, b, "b-eng", "B")
-	bProject := createProjectFixture(t, owner, b, bTeam, "b-eng", "BEN", "B project")
+	bProject := createProjectFixture(t, owner, b, "b-eng", "BEN", "B project")
 	if code, body, _ := owner.do("POST", bProject+"/publications", mustJSON(t, fieldObject{"name": "B", "layout": "list", "fields": []string{}, "issueIds": []string{}, "slug": "eng-roadmap"}), sameOrigin); code != 409 || body["code"] != "slug_taken" {
 		t.Fatalf("duplicate slug: %d %v", code, body)
 	}
@@ -337,7 +335,7 @@ func TestPublicBoards(t *testing.T) {
 	expect(bySlug)
 	setPublicBoards("managers")
 	expect(board, "Published one")
-	orgRequest(t, owner, 204, "DELETE", eng+"/grants/"+managerGrant, nil, orgPrecondition(orgVersion(t, owner, eng)))
+	workspaceRequest(t, owner, 204, "DELETE", eng+"/grants/"+managerGrant, nil, workspacePrecondition(workspaceVersion(t, owner, eng)))
 	expect(board)
 	issueRequest(t, manager, 404, "GET", path, nil, "", "")
 	listInput["issueIds"] = []string{one, elsewhere}
@@ -408,7 +406,7 @@ func TestPublicBoards(t *testing.T) {
 	}
 	issueRequest(t, owner, 428, "POST", path+"/rotate-token", nil, "", "")
 	expect(board)
-	newBoard := "/api/v1/public/boards/" + newToken
+	newBoard := "/api/v2/public/boards/" + newToken
 	expect(newBoard, "Published one")
 
 	// A token issued before the schoty_pub_ prefix (43 base64url characters) still works (V6-7 F7).
@@ -416,17 +414,17 @@ func TestPublicBoards(t *testing.T) {
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE publications SET token_hash = sha256($1::bytea) WHERE id = $2`, []byte(legacy), pub["id"]); err != nil {
 		t.Fatal(err)
 	}
-	expect("/api/v1/public/boards/"+legacy, "Published one")
+	expect("/api/v2/public/boards/"+legacy, "Published one")
 	expect(newBoard)
 	if _, err := d.Owner.Exec(t.Context(), `UPDATE publications SET token_hash = sha256($1::bytea) WHERE id = $2`, []byte(newToken), pub["id"]); err != nil {
 		t.Fatal(err)
 	}
 
 	// Archived project: 404, and no edits.
-	orgRequest(t, owner, 200, "POST", eng+"/archive", nil, orgPrecondition(orgVersion(t, owner, eng)))
+	workspaceRequest(t, owner, 200, "POST", eng+"/archive", nil, workspacePrecondition(workspaceVersion(t, owner, eng)))
 	expect(newBoard)
 	issueRequest(t, owner, 403, "PUT", path, listInput, tagOf(), "")
-	orgRequest(t, owner, 200, "POST", eng+"/restore", nil, orgPrecondition(orgVersion(t, owner, eng)))
+	workspaceRequest(t, owner, 200, "POST", eng+"/restore", nil, workspacePrecondition(workspaceVersion(t, owner, eng)))
 	expect(newBoard, "Published one")
 
 	// Instance setting off (same database): publishing 409 and public URLs 404; owners and
@@ -457,10 +455,10 @@ func TestPublicBoards(t *testing.T) {
 			t.Fatalf("public board with the instance setting off: %d", code)
 		}
 	}
-	if _, instance, _ := off.do("GET", "/api/v1/instance", "", nil); instance["publicBoardsEnabled"] != false {
+	if _, instance, _ := off.do("GET", "/api/v2/instance", "", nil); instance["publicBoardsEnabled"] != false {
 		t.Fatalf("instance: %v", instance)
 	}
-	if _, instance, _ := owner.do("GET", "/api/v1/instance", "", nil); instance["publicBoardsEnabled"] != true {
+	if _, instance, _ := owner.do("GET", "/api/v2/instance", "", nil); instance["publicBoardsEnabled"] != true {
 		t.Fatalf("instance: %v", instance)
 	}
 
@@ -486,7 +484,7 @@ func TestPublicBoards(t *testing.T) {
 	if code, body, _, header := publicGet(t, srv, bySlug, "203.0.113.7", ""); code != 429 || body["code"] != "rate_limited" || header.Get("Retry-After") != "60" {
 		t.Fatalf("61st request: %d %v", code, body)
 	}
-	if code, _, _, _ := publicGet(t, srv, "/api/v1/public/boards/s/unknown-slug", "203.0.113.7", ""); code != 429 {
+	if code, _, _, _ := publicGet(t, srv, "/api/v2/public/boards/s/unknown-slug", "203.0.113.7", ""); code != 429 {
 		t.Fatalf("limit counts every public request: %d", code)
 	}
 	// The web pages share the limit: the shell is served with 429 so it can explain.
@@ -561,12 +559,12 @@ func TestPublicBoards(t *testing.T) {
 			t.Fatalf("token or slug in the request log")
 		}
 	}
-	if !strings.Contains(logged, "/api/v1/public/boards/{token}") || !strings.Contains(logged, "/api/v1/public/boards/s/{slug}") {
+	if !strings.Contains(logged, "/api/v2/public/boards/{token}") || !strings.Contains(logged, "/api/v2/public/boards/s/{slug}") {
 		t.Fatal("public requests missing from the request log")
 	}
 
 	// Publishing needs a recent sign-in: create, rotate, reactivate, turning indexable on and
-	// widening the organization setting. Revoking, deleting and narrowing do not (V6-7 F5).
+	// widening the workspace setting. Revoking, deleting and narrowing do not (V6-7 F5).
 	signedInAgo := func(ago string) {
 		if _, err := d.Owner.Exec(t.Context(), `UPDATE sessions SET recent_auth_at = now() - $2::interval WHERE user_id = $1`, adminID, ago); err != nil {
 			t.Fatal(err)
@@ -591,13 +589,13 @@ func TestPublicBoards(t *testing.T) {
 	issueRequest(t, admin, 200, "PUT", againPath, againInput, tagOfPath(t, owner, againPath), "")
 	againInput["active"] = true
 	recentRequired("PUT", againPath, againInput, tagOfPath(t, owner, againPath))
-	recentRequired("PATCH", a, map[string]string{"name": "Primary", "publicBoards": "managers"}, orgVersion(t, owner, a))
-	orgRequest(t, admin, 200, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": "off"}, orgPrecondition(orgVersion(t, owner, a)))
-	recentRequired("PATCH", a, map[string]string{"name": "Primary", "publicBoards": "admins"}, orgVersion(t, owner, a))
-	orgRequest(t, admin, 200, "PATCH", a, map[string]string{"name": "Renamed while stale", "publicBoards": "off"}, orgPrecondition(orgVersion(t, owner, a)))
+	recentRequired("PATCH", a, map[string]string{"name": "Primary", "publicBoards": "managers"}, workspaceVersion(t, owner, a))
+	workspaceRequest(t, admin, 200, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": "off"}, workspacePrecondition(workspaceVersion(t, owner, a)))
+	recentRequired("PATCH", a, map[string]string{"name": "Primary", "publicBoards": "admins"}, workspaceVersion(t, owner, a))
+	workspaceRequest(t, admin, 200, "PATCH", a, map[string]string{"name": "Renamed while stale", "publicBoards": "off"}, workspacePrecondition(workspaceVersion(t, owner, a)))
 	issueRequest(t, admin, 204, "DELETE", againPath, nil, tagOfPath(t, owner, againPath), "")
 	signedInAgo("0 seconds")
-	orgRequest(t, admin, 200, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": "managers"}, orgPrecondition(orgVersion(t, owner, a)))
+	workspaceRequest(t, admin, 200, "PATCH", a, map[string]string{"name": "Primary", "publicBoards": "managers"}, workspacePrecondition(workspaceVersion(t, owner, a)))
 	issueRequest(t, admin, 201, "POST", pubs, input([]string{"status"}, three), "", "")
 }
 

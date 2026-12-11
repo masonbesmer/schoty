@@ -12,8 +12,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Adr0083Grant struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	UserID      uuid.UUID
+	DirectID    *uuid.UUID
+	DirectRole  *string
+	Role        interface{}
+}
+
 type AgentApproval struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	ID          uuid.UUID
 	RunID       uuid.UUID
 	ProjectID   uuid.UUID
@@ -29,10 +38,11 @@ type AgentApproval struct {
 	DecidedAt   *time.Time
 	Comment     *string
 	CreatedAt   time.Time
+	Answer      *string
 }
 
 type AgentProfile struct {
-	OrgID             uuid.UUID
+	WorkspaceID       uuid.UUID
 	ID                uuid.UUID
 	ServiceIdentityID uuid.UUID
 	DisplayName       string
@@ -47,10 +57,11 @@ type AgentProfile struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	Version           int64
+	MergePolicy       string
 }
 
 type AgentRun struct {
-	OrgID             uuid.UUID
+	WorkspaceID       uuid.UUID
 	ID                uuid.UUID
 	ProjectID         uuid.UUID
 	IssueID           uuid.UUID
@@ -84,7 +95,7 @@ type AgentRun struct {
 }
 
 type AgentRunEvent struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	RunID       uuid.UUID
 	Seq         int64
 	Fence       int64
@@ -98,7 +109,7 @@ type AgentRunEvent struct {
 }
 
 type AgentRunLiveActivity struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	ID          uuid.UUID
 	RunID       uuid.UUID
 	Token       string
@@ -110,18 +121,18 @@ type AgentRunLiveActivity struct {
 }
 
 type AgentRunStage struct {
-	OrgID      uuid.UUID
-	RunID      uuid.UUID
-	StageID    string
-	Position   int32
-	State      string
-	Attempts   int32
-	StartedAt  *time.Time
-	FinishedAt *time.Time
+	WorkspaceID uuid.UUID
+	RunID       uuid.UUID
+	StageID     string
+	Position    int32
+	State       string
+	Attempts    int32
+	StartedAt   *time.Time
+	FinishedAt  *time.Time
 }
 
 type AgentRunUsage struct {
-	OrgID         uuid.UUID
+	WorkspaceID   uuid.UUID
 	RunID         uuid.UUID
 	UsageID       string
 	ReservationID uuid.UUID
@@ -133,7 +144,7 @@ type AgentRunUsage struct {
 }
 
 type AiBudget struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	ID          uuid.UUID
 	Scope       string
 	ScopeID     *uuid.UUID
@@ -149,7 +160,7 @@ type AiBudget struct {
 }
 
 type AiReservation struct {
-	OrgID          uuid.UUID
+	WorkspaceID    uuid.UUID
 	ID             uuid.UUID
 	SubjectKind    string
 	SubjectID      uuid.UUID
@@ -167,25 +178,29 @@ type AiReservation struct {
 }
 
 type ApiToken struct {
-	OrgID      uuid.UUID
-	ID         uuid.UUID
-	UserID     uuid.UUID
-	Name       string
-	Prefix     string
-	TokenHash  []byte
-	Scopes     []string
-	ExpiresAt  *time.Time
-	LastUsedAt *time.Time
-	RevokedAt  *time.Time
-	CreatedBy  uuid.UUID
-	CreatedAt  time.Time
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	Name        string
+	Prefix      string
+	TokenHash   []byte
+	Scopes      []string
+	ExpiresAt   *time.Time
+	LastUsedAt  *time.Time
+	RevokedAt   *time.Time
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	RunID       *uuid.UUID
+	RunFence    *int64
+	RunTools    []string
+	PlanHash    []byte
 }
 
 type AuditEvent struct {
 	ID          uuid.UUID
 	OccurredAt  time.Time
 	ActorUserID *uuid.UUID
-	OrgID       *uuid.UUID
+	WorkspaceID *uuid.UUID
 	Action      string
 	TargetType  *string
 	TargetID    *string
@@ -215,7 +230,7 @@ type AuthCode struct {
 }
 
 type AutomationRule struct {
-	OrgID            uuid.UUID
+	WorkspaceID      uuid.UUID
 	ID               uuid.UUID
 	ProjectID        uuid.UUID
 	Name             string
@@ -237,7 +252,7 @@ type AutomationRule struct {
 }
 
 type AutomationRuleVersion struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	RuleID      uuid.UUID
 	Number      int32
 	Definition  []byte
@@ -247,7 +262,7 @@ type AutomationRuleVersion struct {
 }
 
 type AutomationRun struct {
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	ID           uuid.UUID
 	RuleID       uuid.UUID
 	RuleVersion  int32
@@ -263,7 +278,7 @@ type AutomationRun struct {
 }
 
 type AutomationStep struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	RunID       uuid.UUID
 	NodeID      string
 	Status      string
@@ -297,23 +312,23 @@ type BackupWorker struct {
 }
 
 type BoardColumn struct {
-	OrgID    uuid.UUID
-	ViewID   uuid.UUID
-	ID       uuid.UUID
-	Name     string
-	Position int32
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ID          uuid.UUID
+	Name        string
+	Position    int32
 }
 
 type BoardRank struct {
-	OrgID    uuid.UUID
-	ViewID   uuid.UUID
-	IssueID  uuid.UUID
-	Rank     string
-	ColumnID *uuid.UUID
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	IssueID     uuid.UUID
+	Rank        string
+	ColumnID    *uuid.UUID
 }
 
 type BulkEditReceipt struct {
-	OrgID         uuid.UUID
+	WorkspaceID   uuid.UUID
 	ActorID       uuid.UUID
 	RequestKey    string
 	RequestDigest []byte
@@ -322,83 +337,83 @@ type BulkEditReceipt struct {
 }
 
 type CollaborationReceipt struct {
-	OrgID      uuid.UUID
-	ActorID    uuid.UUID
-	Operation  string
-	RequestKey string
-	Digest     []byte
-	IssueID    uuid.UUID
-	ResourceID uuid.UUID
-	Version    int64
+	WorkspaceID uuid.UUID
+	ActorID     uuid.UUID
+	Operation   string
+	RequestKey  string
+	Digest      []byte
+	IssueID     uuid.UUID
+	ResourceID  uuid.UUID
+	Version     int64
 }
 
 type ColumnStatusMapping struct {
-	OrgID     uuid.UUID
-	ViewID    uuid.UUID
-	ColumnID  uuid.UUID
-	ProjectID uuid.UUID
-	TypeKey   string
-	Status    string
-	IsDefault bool
+	WorkspaceID uuid.UUID
+	ViewID      uuid.UUID
+	ColumnID    uuid.UUID
+	ProjectID   uuid.UUID
+	TypeKey     string
+	Status      string
+	IsDefault   bool
 }
 
 type CommentRevision struct {
-	OrgID      uuid.UUID
-	IssueID    uuid.UUID
-	CommentID  uuid.UUID
-	Version    int64
-	Body       []byte
-	EditedBy   uuid.UUID
-	RecordedAt time.Time
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	CommentID   uuid.UUID
+	Version     int64
+	Body        []byte
+	EditedBy    uuid.UUID
+	RecordedAt  time.Time
 }
 
 type CsvImport struct {
-	OrgID      uuid.UUID
-	ProjectID  uuid.UUID
-	UserID     uuid.UUID
-	RequestKey string
-	FileSha256 []byte
-	Result     []byte
-	CreatedAt  time.Time
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	UserID      uuid.UUID
+	RequestKey  string
+	FileSha256  []byte
+	Result      []byte
+	CreatedAt   time.Time
 }
 
 type CustomFieldDef struct {
-	OrgID      uuid.UUID
-	ID         uuid.UUID
-	Kind       string
-	Definition []byte
-	Version    int64
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	Kind        string
+	Definition  []byte
+	Version     int64
 }
 
 type CustomFieldOption struct {
-	OrgID    uuid.UUID
-	FieldID  uuid.UUID
-	OptionID uuid.UUID
+	WorkspaceID uuid.UUID
+	FieldID     uuid.UUID
+	OptionID    uuid.UUID
 }
 
 type Dashboard struct {
-	OrgID     uuid.UUID
-	ID        uuid.UUID
-	OwnerID   uuid.UUID
-	Scope     string
-	ProjectID *uuid.UUID
-	Name      string
-	Widgets   []byte
-	Version   int64
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	DeletedAt *time.Time
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	OwnerID     uuid.UUID
+	Scope       string
+	ProjectID   *uuid.UUID
+	Name        string
+	Widgets     []byte
+	Version     int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   *time.Time
 }
 
 type DocumentMention struct {
-	OrgID     uuid.UUID
-	IssueID   uuid.UUID
-	CommentID *uuid.UUID
-	UserID    uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	CommentID   *uuid.UUID
+	UserID      uuid.UUID
 }
 
 type FieldBinding struct {
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	ProjectID    uuid.UUID
 	TypeKey      string
 	FieldID      uuid.UUID
@@ -407,7 +422,7 @@ type FieldBinding struct {
 }
 
 type GitCheck struct {
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	RepositoryID uuid.UUID
 	HeadSha      string
 	Name         string
@@ -417,7 +432,7 @@ type GitCheck struct {
 }
 
 type GitConnection struct {
-	OrgID               uuid.UUID
+	WorkspaceID         uuid.UUID
 	ID                  uuid.UUID
 	Name                string
 	Kind                string
@@ -439,14 +454,14 @@ type GitConnection struct {
 }
 
 type GitDelivery struct {
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	ConnectionID uuid.UUID
 	DeliveryID   string
 	ReceivedAt   time.Time
 }
 
 type GitLink struct {
-	OrgID           uuid.UUID
+	WorkspaceID     uuid.UUID
 	ID              uuid.UUID
 	IssueID         uuid.UUID
 	RepositoryID    uuid.UUID
@@ -466,7 +481,7 @@ type GitLink struct {
 }
 
 type GitRepository struct {
-	OrgID            uuid.UUID
+	WorkspaceID      uuid.UUID
 	ID               uuid.UUID
 	ConnectionID     uuid.UUID
 	ProviderRepoID   int64
@@ -506,7 +521,7 @@ type Invite struct {
 }
 
 type Issue struct {
-	OrgID          uuid.UUID
+	WorkspaceID    uuid.UUID
 	ID             uuid.UUID
 	ProjectID      uuid.UUID
 	Number         int64
@@ -530,94 +545,94 @@ type Issue struct {
 }
 
 type IssueActivity struct {
-	OrgID      uuid.UUID
-	IssueID    uuid.UUID
-	ID         uuid.UUID
-	ActorID    uuid.UUID
-	Kind       string
-	Version    int64
-	OccurredAt time.Time
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	ID          uuid.UUID
+	ActorID     uuid.UUID
+	Kind        string
+	Version     int64
+	OccurredAt  time.Time
 }
 
 type IssueAlias struct {
-	OrgID   uuid.UUID
-	Prefix  string
-	Number  int64
-	IssueID uuid.UUID
+	WorkspaceID uuid.UUID
+	Prefix      string
+	Number      int64
+	IssueID     uuid.UUID
 }
 
 type IssueApproval struct {
-	OrgID      uuid.UUID
-	IssueID    uuid.UUID
-	UserID     uuid.UUID
-	ApprovedAt time.Time
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	UserID      uuid.UUID
+	ApprovedAt  time.Time
 }
 
 type IssueAssignee struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	UserID  uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	UserID      uuid.UUID
 }
 
 type IssueAttachment struct {
-	OrgID      uuid.UUID
-	IssueID    *uuid.UUID
-	ID         uuid.UUID
-	UploaderID uuid.UUID
-	Name       string
-	ByteSize   int64
-	Sha256     string
-	MediaType  *string
-	State      string
-	Version    int64
-	CreatedAt  time.Time
-	ExpiresAt  *time.Time
-	ViewID     *uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     *uuid.UUID
+	ID          uuid.UUID
+	UploaderID  uuid.UUID
+	Name        string
+	ByteSize    int64
+	Sha256      string
+	MediaType   *string
+	State       string
+	Version     int64
+	CreatedAt   time.Time
+	ExpiresAt   *time.Time
+	ViewID      *uuid.UUID
 }
 
 type IssueComment struct {
-	OrgID     uuid.UUID
-	IssueID   uuid.UUID
-	ID        uuid.UUID
-	ParentID  *uuid.UUID
-	AuthorID  uuid.UUID
-	Body      []byte
-	Version   int64
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	DeletedAt *time.Time
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	ID          uuid.UUID
+	ParentID    *uuid.UUID
+	AuthorID    uuid.UUID
+	Body        []byte
+	Version     int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   *time.Time
 }
 
 type IssueFieldOptionValue struct {
-	OrgID    uuid.UUID
-	IssueID  uuid.UUID
-	FieldID  uuid.UUID
-	OptionID uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	FieldID     uuid.UUID
+	OptionID    uuid.UUID
 }
 
 type IssueFieldUserValue struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	FieldID uuid.UUID
-	UserID  uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	FieldID     uuid.UUID
+	UserID      uuid.UUID
 }
 
 type IssueFieldValue struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	FieldID uuid.UUID
-	Kind    string
-	Value   []byte
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	FieldID     uuid.UUID
+	Kind        string
+	Value       []byte
 }
 
 type IssueLabel struct {
-	OrgID   uuid.UUID
-	IssueID uuid.UUID
-	LabelID uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	LabelID     uuid.UUID
 }
 
 type IssueMutationReceipt struct {
-	OrgID           uuid.UUID
+	WorkspaceID     uuid.UUID
 	ActorID         uuid.UUID
 	Operation       string
 	RequestKey      string
@@ -629,7 +644,7 @@ type IssueMutationReceipt struct {
 }
 
 type IssueReference struct {
-	OrgID           uuid.UUID
+	WorkspaceID     uuid.UUID
 	ID              uuid.UUID
 	SourceIssueID   uuid.UUID
 	SourceCommentID *uuid.UUID
@@ -637,7 +652,7 @@ type IssueReference struct {
 }
 
 type IssueRelation struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	ID          uuid.UUID
 	Kind        string
 	FromIssueID uuid.UUID
@@ -646,7 +661,7 @@ type IssueRelation struct {
 }
 
 type IssueTemplate struct {
-	OrgID           uuid.UUID
+	WorkspaceID     uuid.UUID
 	ID              uuid.UUID
 	ProjectID       uuid.UUID
 	Name            string
@@ -671,21 +686,21 @@ type IssueType struct {
 }
 
 type IssueWatcher struct {
-	OrgID     uuid.UUID
-	IssueID   uuid.UUID
-	UserID    uuid.UUID
-	CreatedAt time.Time
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	UserID      uuid.UUID
+	CreatedAt   time.Time
 }
 
 type Label struct {
-	OrgID     uuid.UUID
-	ID        uuid.UUID
-	ProjectID *uuid.UUID
-	Name      string
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	ProjectID   *uuid.UUID
+	Name        string
 }
 
 type Milestone struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	ID          uuid.UUID
 	ProjectID   uuid.UUID
 	Name        string
@@ -702,7 +717,7 @@ type Milestone struct {
 }
 
 type ModelInvocation struct {
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	ID           uuid.UUID
 	ProviderID   *uuid.UUID
 	UserID       uuid.UUID
@@ -719,7 +734,7 @@ type ModelInvocation struct {
 }
 
 type ModelProvider struct {
-	OrgID            uuid.UUID
+	WorkspaceID      uuid.UUID
 	ID               uuid.UUID
 	Name             string
 	Kind             string
@@ -752,7 +767,7 @@ type NativeRefreshToken struct {
 }
 
 type Notification struct {
-	OrgID         uuid.UUID
+	WorkspaceID   uuid.UUID
 	ID            uuid.UUID
 	RecipientID   uuid.UUID
 	Kind          string
@@ -769,21 +784,21 @@ type Notification struct {
 }
 
 type NotificationPreference struct {
-	OrgID     uuid.UUID
-	UserID    uuid.UUID
-	Kind      string
-	InApp     bool
-	Email     bool
-	UpdatedAt time.Time
-	Push      *bool
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+	Kind        string
+	InApp       bool
+	Email       bool
+	UpdatedAt   time.Time
+	Push        *bool
 }
 
 type NotificationRule struct {
-	OrgID     uuid.UUID
-	UserID    uuid.UUID
-	ProjectID uuid.UUID
-	Level     string
-	UpdatedAt time.Time
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+	ProjectID   uuid.UUID
+	Level       string
+	UpdatedAt   time.Time
 }
 
 type OidcIdentity struct {
@@ -793,47 +808,8 @@ type OidcIdentity struct {
 	CreatedAt time.Time
 }
 
-type OrgInvite struct {
-	OrgID           uuid.UUID
-	ID              uuid.UUID
-	TokenHash       []byte
-	EmailNormalized string
-	Role            string
-	CreatedBy       uuid.UUID
-	CreatedAt       time.Time
-	ExpiresAt       time.Time
-	RedeemedAt      *time.Time
-	RedeemedUserID  *uuid.UUID
-	RevokedAt       *time.Time
-}
-
-type OrgIssueType struct {
-	OrgID   uuid.UUID
-	Key     string
-	Name    string
-	Icon    string
-	Version int64
-}
-
-type OrgMembership struct {
-	OrgID     uuid.UUID
-	UserID    uuid.UUID
-	Role      string
-	CreatedAt time.Time
-}
-
-type Organization struct {
-	ID               uuid.UUID
-	Slug             string
-	Name             string
-	CreatedAt        time.Time
-	Version          int64
-	PublicBoards     string
-	RequireTwoFactor bool
-}
-
 type OutboxDispatch struct {
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	EventSeq     int64
 	Position     int64
 	DispatchedAt time.Time
@@ -841,7 +817,7 @@ type OutboxDispatch struct {
 
 type OutboxEvent struct {
 	Seq          int64
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	EventID      uuid.UUID
 	Type         string
 	ResourceType string
@@ -876,7 +852,7 @@ type PasswordReset struct {
 }
 
 type Pipeline struct {
-	OrgID            uuid.UUID
+	WorkspaceID      uuid.UUID
 	ID               uuid.UUID
 	ProjectID        uuid.UUID
 	Name             string
@@ -888,7 +864,7 @@ type Pipeline struct {
 }
 
 type PipelineVersion struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	PipelineID  uuid.UUID
 	Number      int32
 	Definition  []byte
@@ -897,7 +873,7 @@ type PipelineVersion struct {
 }
 
 type PluginDelivery struct {
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	ID           uuid.UUID
 	InstallID    uuid.UUID
 	EventType    string
@@ -915,7 +891,7 @@ type PluginDelivery struct {
 }
 
 type PluginInstall struct {
-	OrgID         uuid.UUID
+	WorkspaceID   uuid.UUID
 	ID            uuid.UUID
 	PluginID      string
 	Manifest      []byte
@@ -936,43 +912,43 @@ type PluginInstall struct {
 }
 
 type Project struct {
-	OrgID        uuid.UUID
-	ID           uuid.UUID
-	Key          string
-	Name         string
-	CreatedAt    time.Time
-	OwningTeamID uuid.UUID
-	Slug         string
-	Visibility   string
-	ArchivedAt   *time.Time
-	Version      int64
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	Key         string
+	Name        string
+	CreatedAt   time.Time
+	Slug        string
+	Visibility  string
+	ArchivedAt  *time.Time
+	Version     int64
+	DeletedAt   *time.Time
+	PurgedAt    *time.Time
 }
 
 type ProjectCounter struct {
-	OrgID      uuid.UUID
-	ProjectID  uuid.UUID
-	NextNumber int64
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	NextNumber  int64
 }
 
 type ProjectGrant struct {
-	OrgID     uuid.UUID
-	ID        uuid.UUID
-	ProjectID uuid.UUID
-	UserID    *uuid.UUID
-	TeamID    *uuid.UUID
-	Role      string
-	CreatedAt time.Time
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	UserID      uuid.UUID
+	Role        string
+	CreatedAt   time.Time
 }
 
 type ProjectRepository struct {
-	OrgID        uuid.UUID
+	WorkspaceID  uuid.UUID
 	ProjectID    uuid.UUID
 	RepositoryID uuid.UUID
 	CreatedAt    time.Time
 }
 
 type ProjectTypeConfig struct {
-	OrgID           uuid.UUID
+	WorkspaceID     uuid.UUID
 	ProjectID       uuid.UUID
 	TypeKey         string
 	InitialStatus   string
@@ -982,7 +958,7 @@ type ProjectTypeConfig struct {
 }
 
 type Publication struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	ID          uuid.UUID
 	ProjectID   uuid.UUID
 	Name        string
@@ -1018,7 +994,7 @@ type RecoveryCode struct {
 }
 
 type RecurrenceOccurrence struct {
-	OrgID          uuid.UUID
+	WorkspaceID    uuid.UUID
 	RuleID         uuid.UUID
 	OccurrenceDate pgtype.Date
 	OccursAt       time.Time
@@ -1028,7 +1004,7 @@ type RecurrenceOccurrence struct {
 }
 
 type RecurrenceRule struct {
-	OrgID         uuid.UUID
+	WorkspaceID   uuid.UUID
 	ID            uuid.UUID
 	ProjectID     uuid.UUID
 	TemplateID    uuid.UUID
@@ -1051,33 +1027,33 @@ type RecurrenceRule struct {
 }
 
 type ReschedulePlan struct {
-	OrgID      uuid.UUID
-	TokenHash  []byte
-	ActorID    uuid.UUID
-	IssueID    uuid.UUID
-	StartDate  pgtype.Date
-	DueDate    pgtype.Date
-	PlanDigest []byte
-	ExpiresAt  time.Time
+	WorkspaceID uuid.UUID
+	TokenHash   []byte
+	ActorID     uuid.UUID
+	IssueID     uuid.UUID
+	StartDate   pgtype.Date
+	DueDate     pgtype.Date
+	PlanDigest  []byte
+	ExpiresAt   time.Time
 }
 
 type SavedView struct {
-	OrgID        uuid.UUID
-	ID           uuid.UUID
-	Name         string
-	Version      int64
-	OwnerID      *uuid.UUID
-	Scope        string
-	TeamID       *uuid.UUID
-	ProjectID    *uuid.UUID
-	Query        []byte
-	DeletedAt    *time.Time
-	BoardVersion int64
-	Display      []byte
+	WorkspaceID    uuid.UUID
+	ID             uuid.UUID
+	Name           string
+	Version        int64
+	OwnerID        *uuid.UUID
+	Scope          string
+	ProjectID      *uuid.UUID
+	Query          []byte
+	DeletedAt      *time.Time
+	BoardVersion   int64
+	Display        []byte
+	ProjectDefault bool
 }
 
 type ServiceIdentity struct {
-	OrgID       uuid.UUID
+	WorkspaceID uuid.UUID
 	UserID      uuid.UUID
 	Description string
 	CreatedBy   uuid.UUID
@@ -1110,28 +1086,19 @@ type SetupToken struct {
 	CreatedAt time.Time
 }
 
-type Team struct {
-	OrgID     uuid.UUID
-	ID        uuid.UUID
-	Slug      string
-	Name      string
-	Version   int64
-	CreatedAt time.Time
-}
-
-type TeamMembership struct {
-	OrgID     uuid.UUID
-	TeamID    uuid.UUID
-	UserID    uuid.UUID
-	Role      string
-	CreatedAt time.Time
-}
-
 type TotpFactor struct {
 	UserID       uuid.UUID
 	SecretEnc    []byte
 	ConfirmedAt  *time.Time
 	LastUsedStep int64
+}
+
+type UpgradeNotice struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	Key         string
+	CreatedAt   time.Time
+	DismissedAt *time.Time
 }
 
 type User struct {
@@ -1154,16 +1121,16 @@ type UserPreference struct {
 }
 
 type ViewCreationReceipt struct {
-	OrgID      uuid.UUID
-	ActorID    uuid.UUID
-	RequestKey string
-	Digest     []byte
-	ViewID     uuid.UUID
-	Version    int64
+	WorkspaceID uuid.UUID
+	ActorID     uuid.UUID
+	RequestKey  string
+	Digest      []byte
+	ViewID      uuid.UUID
+	Version     int64
 }
 
 type Workflow struct {
-	OrgID         uuid.UUID
+	WorkspaceID   uuid.UUID
 	ID            uuid.UUID
 	Name          string
 	Revision      int64
@@ -1172,18 +1139,58 @@ type Workflow struct {
 }
 
 type WorkflowMutationReceipt struct {
-	OrgID      uuid.UUID
-	ActorID    uuid.UUID
-	Operation  string
-	RequestKey string
-	Digest     []byte
-	WorkflowID uuid.UUID
-	Revision   int64
+	WorkspaceID uuid.UUID
+	ActorID     uuid.UUID
+	Operation   string
+	RequestKey  string
+	Digest      []byte
+	WorkflowID  uuid.UUID
+	Revision    int64
 }
 
 type WorkflowVersion struct {
-	OrgID      uuid.UUID
-	WorkflowID uuid.UUID
-	Version    int64
-	Definition []byte
+	WorkspaceID uuid.UUID
+	WorkflowID  uuid.UUID
+	Version     int64
+	Definition  []byte
+}
+
+type Workspace struct {
+	ID               uuid.UUID
+	Slug             string
+	Name             string
+	CreatedAt        time.Time
+	Version          int64
+	PublicBoards     string
+	RequireTwoFactor bool
+	DeletedAt        *time.Time
+}
+
+type WorkspaceInvite struct {
+	WorkspaceID     uuid.UUID
+	ID              uuid.UUID
+	TokenHash       []byte
+	EmailNormalized string
+	Role            string
+	CreatedBy       uuid.UUID
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
+	RedeemedAt      *time.Time
+	RedeemedUserID  *uuid.UUID
+	RevokedAt       *time.Time
+}
+
+type WorkspaceIssueType struct {
+	WorkspaceID uuid.UUID
+	Key         string
+	Name        string
+	Icon        string
+	Version     int64
+}
+
+type WorkspaceMembership struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+	Role        string
+	CreatedAt   time.Time
 }

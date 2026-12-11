@@ -9,7 +9,7 @@ import (
 )
 
 // TestOllamaLive runs both assist prompts against a local Ollama through its
-// OpenAI-compatible endpoint (make test-ollama-live). SCHOTY_LIVE_OLLAMA_URL and
+// OpenAI-compatible endpoint (task test-ollama-live). SCHOTY_LIVE_OLLAMA_URL and
 // SCHOTY_LIVE_OLLAMA_MODEL override the defaults.
 func TestOllamaLive(t *testing.T) {
 	raw := cmp.Or(os.Getenv("SCHOTY_LIVE_OLLAMA_URL"), "http://127.0.0.1:11434")

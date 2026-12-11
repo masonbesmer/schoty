@@ -48,6 +48,7 @@ type Meta struct {
 type Service struct {
 	pool          *pgxpool.Pool
 	tenant        *tenancy.Service
+	noStarter     bool // setup creates no workspace (the server default; the library default seeds, for tests)
 	q             *sqlcdb.Queries
 	now           func() time.Time
 	masterKey     []byte
@@ -68,6 +69,9 @@ type Option func(*Service)
 
 // WithMasterKey enables features that encrypt secrets at rest (TOTP).
 func WithMasterKey(k []byte) Option { return func(s *Service) { s.masterKey = k } }
+
+// WithStarter chooses whether first-time setup creates the Workspace workspace and its Starter project.
+func WithStarter(on bool) Option { return func(s *Service) { s.noStarter = !on } }
 
 // WithClock replaces time.Now (tests).
 func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = now } }
@@ -100,17 +104,23 @@ type Principal struct {
 	AuthMethod      string     // how the session was established (password, passkey, ...)
 	SecondFactor    bool       // the session (or native token's session) signed in with a second factor (ADR 0066)
 	AccessExpiresAt *time.Time // present for a verified native access token
-	// API token principals (ADR 0044): the token, its organization and scopes. The HTTP
-	// layer admits them only to operations their scopes list, inside TokenOrg.
-	TokenID  uuid.UUID
-	TokenOrg uuid.UUID
-	Scopes   []string
+	// API token principals (ADR 0044): the token, its workspace and scopes. The HTTP
+	// layer admits them only to operations their scopes list, inside TokenWorkspace.
+	TokenID        uuid.UUID
+	TokenWorkspace uuid.UUID
+	Scopes         []string
+	// Run tokens (ADR 0078): valid only while the run's claim holds, in the run's project,
+	// for the Schoty MCP tools the approved plan grants; PlanHash is that plan's payload hash.
+	RunID      uuid.UUID
+	RunProject uuid.UUID
+	RunTools   []string
+	PlanHash   []byte
 }
 
-// TwoFactorSession reports whether the organization two-factor policy counts this sign-in
+// TwoFactorSession reports whether the workspace two-factor policy counts this sign-in
 // (ADR 0066): a session or native token established with a passkey, or completed with TOTP or
 // a recovery code. Personal API tokens keep the enrollment rule: under the policy only such a
-// session can create one, since token creation is an organization route.
+// session can create one, since token creation is a workspace route.
 func (p Principal) TwoFactorSession() bool { return p.TokenID != uuid.Nil || p.SecondFactor }
 
 // SessionResult is returned to the HTTP layer, which sets the cookie.
@@ -171,7 +181,7 @@ func (s *Service) CreateSetupToken(ctx context.Context) (string, error) {
 	return token, s.q.InsertSetupToken(ctx, sqlcdb.InsertSetupTokenParams{TokenHash: hash, ExpiresAt: s.now().Add(SetupTokenTTL)})
 }
 
-// Setup creates the first instance administrator and starter workspace exactly once. The instance_settings row
+// Setup creates the first instance administrator (and, with WithStarter, a starter workspace) exactly once. The instance_settings row
 // lock serializes concurrent attempts; the token is single-use.
 func (s *Service) Setup(ctx context.Context, m Meta, token, email, name, password string) (SessionResult, error) {
 	if !s.credentialIP.Allow("ip:" + m.IP.String()) {
@@ -240,6 +250,9 @@ func (s *Service) Setup(ctx context.Context, m Meta, token, email, name, passwor
 		}
 		if err := s.audit(ctx, q, m, &u.ID, "instance.setup", "user", u.ID.String(), nil); err != nil {
 			return err
+		}
+		if s.noStarter {
+			return nil
 		}
 		return s.tenant.Bootstrap(ctx, tx, u.ID, tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID})
 	})

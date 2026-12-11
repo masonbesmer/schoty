@@ -23,7 +23,7 @@ const newStage = (stages: Stage[]): Stage => {
 
 /** Project settings › Pipelines (ADR 0046): managers edit drafts and publish immutable versions; contributors read them. */
 export function Pipelines({ project }: { project: Project }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const readable = project.capabilities.mutateIssues || project.capabilities.administer;
   const pipelines = usePipelines(project.id, readable);
   const refresh = useRefresh();
@@ -49,8 +49,8 @@ export function Pipelines({ project }: { project: Project }) {
       const form = event.currentTarget;
       const name = new FormData(form).get("name");
       action.run(async () => {
-        const created = data(await api.POST("/orgs/{org}/projects/{project}/pipelines", {
-          params: { path: { org, project: project.id } },
+        const created = data(await api.POST("/workspaces/{workspace}/projects/{project}/pipelines", {
+          params: { path: { workspace, project: project.id } },
           body: { name: typeof name === "string" ? name.trim() : "", draft: { schemaVersion: 1, stages: [newStage([])] } },
         }));
         form.reset();
@@ -66,19 +66,19 @@ export function Pipelines({ project }: { project: Project }) {
 }
 
 function PipelineEditor({ project, pipeline, manage }: { project: Project; pipeline: Pipeline; manage: boolean }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
   const [name, setName] = useState(pipeline.name);
   const [def, setDef] = useState<Definition>(pipeline.draft);
-  const path = { org, project: project.id, pipeline: pipeline.id };
+  const path = { workspace, project: project.id, pipeline: pipeline.id };
   const versions = useQuery({
     queryKey: useKey()("pipeline-versions", pipeline.id, pipeline.publishedVersion),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/projects/{project}/pipelines/{pipeline}/versions", { params: { path }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/versions", { params: { path }, signal })).items,
   });
   const dirty = name !== pipeline.name || JSON.stringify(def) !== JSON.stringify(pipeline.draft);
   const setStage = (i: number, stage: Stage) => { setDef({ ...def, stages: def.stages.map((s, j) => j === i ? stage : s) }); };
-  const save = async () => data(await api.PUT("/orgs/{org}/projects/{project}/pipelines/{pipeline}", {
+  const save = async () => data(await api.PUT("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}", {
     params: { path, header: { "If-Match": versionTag(pipeline.version) } }, body: { name: name.trim(), draft: def },
   }));
 
@@ -102,7 +102,7 @@ function PipelineEditor({ project, pipeline, manage }: { project: Project; pipel
         <button type="button" onClick={() => {
           action.run(async () => {
             const saved = dirty ? await save() : pipeline;
-            data(await api.POST("/orgs/{org}/projects/{project}/pipelines/{pipeline}/publish", { params: { path, header: { "If-Match": versionTag(saved.version) } } }));
+            data(await api.POST("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/publish", { params: { path, header: { "If-Match": versionTag(saved.version) } } }));
             await refresh();
           });
         }}>Publish</button>
@@ -134,8 +134,14 @@ function StageForm({ stage, index, stages, onChange, onRemove }: {
         onChange={(e) => { onChange({ ...stage, timeoutSeconds: Number(e.target.value) }); }} /></label>
       <label className="field"><span>Retries</span><input type="number" min={0} max={3} value={stage.retries}
         onChange={(e) => { onChange({ ...stage, retries: Number(e.target.value) }); }} /></label>
+      <label className="field"><span>Workspace</span><select value={stage.workspace ?? "repository"}
+        onChange={(e) => { onChange({ ...stage, workspace: e.target.value as NonNullable<Stage["workspace"]> }); }}>
+        <option value="repository">Repository: branch and pull request</option>
+        <option value="none">None: no repository, no pull request</option>
+      </select></label>
     </div>
     <label className="check"><input type="checkbox" checked={stage.approval} onChange={(e) => { onChange({ ...stage, approval: e.target.checked }); }} /> Needs approval before it starts</label>
+    <label className="check"><input type="checkbox" checked={stage.plan ?? false} onChange={(e) => { onChange({ ...stage, plan: e.target.checked }); }} /> Plan stage: writes a plan that a person approves before the stages that need it act</label>
     {others.length > 0 && <fieldset>
       <legend>Needs</legend>
       <div className="check-row">{others.map((o) => <label key={o.id} className="check"><input type="checkbox" checked={stage.needs.includes(o.id)} onChange={() => {

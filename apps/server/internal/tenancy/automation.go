@@ -55,7 +55,7 @@ const ruleColumns = `r.id, r.project_id, r.name, r.enabled, r.disabled_reason, r
 	r.next_run_at, r.webhook_secret IS NOT NULL, r.skipped_runs, r.last_skip_reason, r.created_at, r.updated_at, r.version, r.run_as, v.run_as`
 
 const ruleFrom = ` FROM automation_rules r LEFT JOIN automation_rule_versions v
-	ON (v.org_id, v.rule_id, v.number) = (r.org_id, r.id, r.published_version)`
+	ON (v.workspace_id, v.rule_id, v.number) = (r.workspace_id, r.id, r.published_version)`
 
 func scanRule(row pgx.Row) (AutomationRule, error) {
 	var r AutomationRule
@@ -82,10 +82,10 @@ func scanRule(row pgx.Row) (AutomationRule, error) {
 }
 
 // inAutomations runs fn in a project the actor administers.
-func (s *Service) inAutomations(ctx context.Context, actor, org, project uuid.UUID, write bool, fn func(issueMutation, Project) error) error {
-	return s.inOrganization(ctx, actor, org, write, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, actor: actor, org: org, policy: current.policy()}
-		p, err := getProject(ctx, q, actor, org, project, current.policy())
+func (s *Service) inAutomations(ctx context.Context, actor, workspace, project uuid.UUID, write bool, fn func(issueMutation, Project) error) error {
+	return s.inWorkspace(ctx, actor, workspace, write, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
+		p, err := getProject(ctx, q, actor, workspace, project, current.policy())
 		if err != nil {
 			return err
 		}
@@ -101,11 +101,11 @@ func (s *Service) inAutomations(ctx context.Context, actor, org, project uuid.UU
 
 func (m issueMutation) rule(ctx context.Context, project, id uuid.UUID, lock bool) (AutomationRule, error) {
 	if lock {
-		if _, err := m.q.tx.Exec(ctx, `SELECT 1 FROM automation_rules WHERE org_id = $1 AND project_id = $2 AND id = $3 FOR UPDATE`, m.org, project, id); err != nil {
+		if _, err := m.q.tx.Exec(ctx, `SELECT 1 FROM automation_rules WHERE workspace_id = $1 AND project_id = $2 AND id = $3 FOR UPDATE`, m.workspace, project, id); err != nil {
 			return AutomationRule{}, err
 		}
 	}
-	r, err := scanRule(m.q.tx.QueryRow(ctx, `SELECT `+ruleColumns+ruleFrom+` WHERE r.org_id = $1 AND r.project_id = $2 AND r.id = $3`, m.org, project, id))
+	r, err := scanRule(m.q.tx.QueryRow(ctx, `SELECT `+ruleColumns+ruleFrom+` WHERE r.workspace_id = $1 AND r.project_id = $2 AND r.id = $3`, m.workspace, project, id))
 	if err != nil {
 		return r, err
 	}
@@ -139,11 +139,11 @@ func (m issueMutation) missingReferences(ctx context.Context, project uuid.UUID,
 		}
 	}
 	for _, id := range compact(refs.Labels) {
-		n, err := m.q.CountApplicableLabels(ctx, sqlcdb.CountApplicableLabelsParams{OrgID: m.org, ProjectID: &project, LabelIds: []uuid.UUID{id}})
+		n, err := m.q.CountApplicableLabels(ctx, sqlcdb.CountApplicableLabelsParams{WorkspaceID: m.workspace, ProjectID: &project, LabelIds: []uuid.UUID{id}})
 		check("label", n == 1, err, id.String())
 	}
 	for _, id := range compact(refs.Users) {
-		member, err := m.q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: m.org, UserID: id})
+		member, err := m.q.GetWorkspaceMember(ctx, sqlcdb.GetWorkspaceMemberParams{WorkspaceID: m.workspace, UserID: id})
 		check("user", err == nil && member.Active, nil, id.String())
 	}
 	exists := func(query string, args ...any) bool {
@@ -152,17 +152,17 @@ func (m issueMutation) missingReferences(ctx context.Context, project uuid.UUID,
 		return ok
 	}
 	for _, id := range compact(refs.Milestones) {
-		check("milestone", exists(`SELECT 1 FROM milestones WHERE org_id = $1 AND project_id = $2 AND id = $3`, m.org, project, id), nil, id.String())
+		check("milestone", exists(`SELECT 1 FROM milestones WHERE workspace_id = $1 AND project_id = $2 AND id = $3`, m.workspace, project, id), nil, id.String())
 	}
 	for _, id := range compact(refs.Templates) {
-		check("template", exists(`SELECT 1 FROM issue_templates WHERE org_id = $1 AND project_id = $2 AND id = $3`, m.org, project, id), nil, id.String())
+		check("template", exists(`SELECT 1 FROM issue_templates WHERE workspace_id = $1 AND project_id = $2 AND id = $3`, m.workspace, project, id), nil, id.String())
 	}
 	statuses := map[string]bool{}
 	types := map[string]bool{}
 	rows, err := m.q.tx.Query(ctx, `SELECT t.type_key, s.id FROM project_type_configs t
-		LEFT JOIN workflow_versions v ON (v.org_id, v.workflow_id, v.version) = (t.org_id, t.workflow_id, t.workflow_version)
+		LEFT JOIN workflow_versions v ON (v.workspace_id, v.workflow_id, v.version) = (t.workspace_id, t.workflow_id, t.workflow_version)
 		LEFT JOIN LATERAL jsonb_to_recordset(v.definition->'statuses') AS s(id text) ON true
-		WHERE t.org_id = $1 AND t.project_id = $2`, m.org, project)
+		WHERE t.workspace_id = $1 AND t.project_id = $2`, m.workspace, project)
 	if err == nil {
 		for rows.Next() {
 			var typ string
@@ -185,7 +185,7 @@ func (m issueMutation) missingReferences(ctx context.Context, project uuid.UUID,
 	return out
 }
 
-// checkRunAs accepts an active service identity of the organization that can edit issues
+// checkRunAs accepts an active service identity of the workspace that can edit issues
 // in the project (ADR 0044). The caller is a project administrator (inAutomations).
 func (m issueMutation) checkRunAs(ctx context.Context, project uuid.UUID, runAs *uuid.UUID) error {
 	if runAs == nil {
@@ -194,17 +194,17 @@ func (m issueMutation) checkRunAs(ctx context.Context, project uuid.UUID, runAs 
 	invalid := IssueFieldError{Field: "runAs", Code: "invalid_service_identity"}
 	var active bool
 	err := m.q.tx.QueryRow(ctx, `SELECT s.disabled_at IS NULL AND u.status = 'active' FROM service_identities s JOIN users u ON u.id = s.user_id
-		WHERE s.org_id = $1 AND s.user_id = $2`, m.org, *runAs).Scan(&active)
+		WHERE s.workspace_id = $1 AND s.user_id = $2`, m.workspace, *runAs).Scan(&active)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && !active {
 		return invalid
 	} else if err != nil {
 		return err
 	}
 	// A plugin's identity acts only through its own token (ADR 0053).
-	if managed, err := pluginIdentity(ctx, m.q, m.org, *runAs); err != nil || managed {
+	if managed, err := pluginIdentity(ctx, m.q, m.workspace, *runAs); err != nil || managed {
 		return cmp.Or(err, error(invalid))
 	}
-	if ok, err := canEditIssuesAs(ctx, m.q, *runAs, m.org, project); err != nil || !ok {
+	if ok, err := canEditIssuesAs(ctx, m.q, *runAs, m.workspace, project); err != nil || !ok {
 		if err == nil {
 			err = IssueFieldError{Field: "runAs", Code: "no_project_access"}
 		}
@@ -214,14 +214,14 @@ func (m issueMutation) checkRunAs(ctx context.Context, project uuid.UUID, runAs 
 }
 
 // canEditIssuesAs reports whether user may create and edit issues in the project.
-func canEditIssuesAs(ctx context.Context, q *tenantTx, user, org, project uuid.UUID) (bool, error) {
-	o, err := getOrganization(ctx, q, user, org)
+func canEditIssuesAs(ctx context.Context, q *tenantTx, user, workspace, project uuid.UUID) (bool, error) {
+	o, err := getWorkspace(ctx, q, user, workspace)
 	if errors.Is(err, ErrNotFound) {
 		return false, nil
 	} else if err != nil {
 		return false, err
 	}
-	p, err := getProject(ctx, q, user, org, project, o.policy())
+	p, err := getProject(ctx, q, user, workspace, project, o.policy())
 	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
 		return false, nil
 	} else if err != nil {
@@ -236,8 +236,8 @@ func compact(ids []uuid.UUID) []uuid.UUID {
 	return slices.Compact(out)
 }
 
-func automationEvent(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, org, project uuid.UUID) error {
-	return recordEvent(ctx, q, actor, meta, org, "project.automations_changed", "project", project, nil)
+func automationEvent(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace, project uuid.UUID) error {
+	return recordEvent(ctx, q, actor, meta, workspace, "project.automations_changed", "project", project, nil)
 }
 
 func validRuleName(name string) (string, error) {
@@ -261,10 +261,10 @@ func draftJSON(d automation.Definition) ([]byte, error) {
 	return raw, nil
 }
 
-func (s *Service) ListAutomations(ctx context.Context, actor, org, project uuid.UUID) ([]AutomationRule, error) {
+func (s *Service) ListAutomations(ctx context.Context, actor, workspace, project uuid.UUID) ([]AutomationRule, error) {
 	out := []AutomationRule{}
-	err := s.inAutomations(ctx, actor, org, project, false, func(m issueMutation, _ Project) error {
-		rows, err := m.q.tx.Query(ctx, `SELECT `+ruleColumns+ruleFrom+` WHERE r.org_id = $1 AND r.project_id = $2 ORDER BY r.name, r.id LIMIT 500`, org, project)
+	err := s.inAutomations(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
+		rows, err := m.q.tx.Query(ctx, `SELECT `+ruleColumns+ruleFrom+` WHERE r.workspace_id = $1 AND r.project_id = $2 ORDER BY r.name, r.id LIMIT 500`, workspace, project)
 		if err != nil {
 			return err
 		}
@@ -281,9 +281,9 @@ func (s *Service) ListAutomations(ctx context.Context, actor, org, project uuid.
 	return out, err
 }
 
-func (s *Service) GetAutomation(ctx context.Context, actor, org, project, id uuid.UUID) (AutomationRule, error) {
+func (s *Service) GetAutomation(ctx context.Context, actor, workspace, project, id uuid.UUID) (AutomationRule, error) {
 	var out AutomationRule
-	err := s.inAutomations(ctx, actor, org, project, false, func(m issueMutation, _ Project) error {
+	err := s.inAutomations(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
 		var err error
 		out, err = m.rule(ctx, project, id, false)
 		return err
@@ -291,7 +291,7 @@ func (s *Service) GetAutomation(ctx context.Context, actor, org, project, id uui
 	return out, err
 }
 
-func (s *Service) CreateAutomation(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, name string, draft automation.Definition, runAs *uuid.UUID) (AutomationRule, error) {
+func (s *Service) CreateAutomation(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, name string, draft automation.Definition, runAs *uuid.UUID) (AutomationRule, error) {
 	name, err := validRuleName(name)
 	if err != nil {
 		return AutomationRule{}, err
@@ -301,27 +301,27 @@ func (s *Service) CreateAutomation(ctx context.Context, actor, org, project uuid
 		return AutomationRule{}, err
 	}
 	var out AutomationRule
-	err = s.inAutomations(ctx, actor, org, project, true, func(m issueMutation, _ Project) error {
+	err = s.inAutomations(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		if err := m.checkRunAs(ctx, project, runAs); err != nil {
 			return err
 		}
 		var id uuid.UUID
-		if err := m.q.tx.QueryRow(ctx, `INSERT INTO automation_rules (org_id, project_id, name, draft, run_as) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-			org, project, name, raw, runAs).Scan(&id); err != nil {
+		if err := m.q.tx.QueryRow(ctx, `INSERT INTO automation_rules (workspace_id, project_id, name, draft, run_as) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+			workspace, project, name, raw, runAs).Scan(&id); err != nil {
 			return err
 		}
-		if err := gitAudit(ctx, m.q, actor, meta, org, "automation.created", "automation_rule", id, map[string]any{"name": name}); err != nil {
+		if err := gitAudit(ctx, m.q, actor, meta, workspace, "automation.created", "automation_rule", id, map[string]any{"name": name}); err != nil {
 			return err
 		}
 		if out, err = m.rule(ctx, project, id, false); err != nil {
 			return err
 		}
-		return automationEvent(ctx, m.q, actor, meta, org, project)
+		return automationEvent(ctx, m.q, actor, meta, workspace, project)
 	})
 	return out, err
 }
 
-func (s *Service) UpdateAutomation(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string, name string, draft automation.Definition, runAs *uuid.UUID) (AutomationRule, error) {
+func (s *Service) UpdateAutomation(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string, name string, draft automation.Definition, runAs *uuid.UUID) (AutomationRule, error) {
 	name, err := validRuleName(name)
 	if err != nil {
 		return AutomationRule{}, err
@@ -331,7 +331,7 @@ func (s *Service) UpdateAutomation(ctx context.Context, actor, org, project, id 
 		return AutomationRule{}, err
 	}
 	var out AutomationRule
-	err = s.inAutomations(ctx, actor, org, project, true, func(m issueMutation, _ Project) error {
+	err = s.inAutomations(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		current, err := m.rule(ctx, project, id, true)
 		if err != nil {
 			return err
@@ -343,24 +343,24 @@ func (s *Service) UpdateAutomation(ctx context.Context, actor, org, project, id 
 			if err := m.checkRunAs(ctx, project, runAs); err != nil {
 				return err
 			}
-			if err := gitAudit(ctx, m.q, actor, meta, org, "automation.run_as_changed", "automation_rule", id, map[string]any{"runAs": runAs}); err != nil {
+			if err := gitAudit(ctx, m.q, actor, meta, workspace, "automation.run_as_changed", "automation_rule", id, map[string]any{"runAs": runAs}); err != nil {
 				return err
 			}
 		}
 		if _, err := m.q.tx.Exec(ctx, `UPDATE automation_rules SET name = $3, draft = $4, run_as = $5, updated_at = now(), version = version + 1
-			WHERE org_id = $1 AND id = $2`, org, id, name, raw, runAs); err != nil {
+			WHERE workspace_id = $1 AND id = $2`, workspace, id, name, raw, runAs); err != nil {
 			return err
 		}
 		if out, err = m.rule(ctx, project, id, false); err != nil {
 			return err
 		}
-		return automationEvent(ctx, m.q, actor, meta, org, project)
+		return automationEvent(ctx, m.q, actor, meta, workspace, project)
 	})
 	return out, err
 }
 
-func (s *Service) DeleteAutomation(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string) error {
-	return s.inAutomations(ctx, actor, org, project, true, func(m issueMutation, _ Project) error {
+func (s *Service) DeleteAutomation(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string) error {
+	return s.inAutomations(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		current, err := m.rule(ctx, project, id, true)
 		if err != nil {
 			return err
@@ -368,13 +368,13 @@ func (s *Service) DeleteAutomation(ctx context.Context, actor, org, project, id 
 		if err := checkVersion(tag, current.Version); err != nil {
 			return err
 		}
-		if _, err := m.q.tx.Exec(ctx, `DELETE FROM automation_rules WHERE org_id = $1 AND id = $2`, org, id); err != nil {
+		if _, err := m.q.tx.Exec(ctx, `DELETE FROM automation_rules WHERE workspace_id = $1 AND id = $2`, workspace, id); err != nil {
 			return err
 		}
-		if err := gitAudit(ctx, m.q, actor, meta, org, "automation.deleted", "automation_rule", id, nil); err != nil {
+		if err := gitAudit(ctx, m.q, actor, meta, workspace, "automation.deleted", "automation_rule", id, nil); err != nil {
 			return err
 		}
-		return automationEvent(ctx, m.q, actor, meta, org, project)
+		return automationEvent(ctx, m.q, actor, meta, workspace, project)
 	})
 }
 
@@ -393,9 +393,9 @@ func nextScheduled(d automation.Definition, now time.Time) (*time.Time, error) {
 
 // PublishAutomation stores the draft, with its runAs, as a new immutable version. The
 // publisher becomes the rule's owner.
-func (s *Service) PublishAutomation(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string) (AutomationRule, error) {
+func (s *Service) PublishAutomation(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string) (AutomationRule, error) {
 	var out AutomationRule
-	err := s.inAutomations(ctx, actor, org, project, true, func(m issueMutation, _ Project) error {
+	err := s.inAutomations(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		current, err := m.rule(ctx, project, id, true)
 		if err != nil {
 			return err
@@ -417,8 +417,8 @@ func (s *Service) PublishAutomation(ctx context.Context, actor, org, project, id
 			return err
 		}
 		raw, _ := json.Marshal(current.Draft)
-		if _, err := m.q.tx.Exec(ctx, `INSERT INTO automation_rule_versions (org_id, rule_id, number, definition, published_by, run_as) VALUES ($1, $2, $3, $4, $5, $6)`,
-			org, id, next, raw, actor, current.RunAs); err != nil {
+		if _, err := m.q.tx.Exec(ctx, `INSERT INTO automation_rule_versions (workspace_id, rule_id, number, definition, published_by, run_as) VALUES ($1, $2, $3, $4, $5, $6)`,
+			workspace, id, next, raw, actor, current.RunAs); err != nil {
 			return err
 		}
 		at, err := nextScheduled(current.Draft, time.Now())
@@ -427,7 +427,7 @@ func (s *Service) PublishAutomation(ctx context.Context, actor, org, project, id
 		}
 		if _, err := m.q.tx.Exec(ctx, `UPDATE automation_rules SET published_version = $3, trigger_type = $4, owner_id = $5, next_run_at = $6,
 			disabled_reason = CASE WHEN enabled THEN NULL ELSE disabled_reason END, updated_at = now(), version = version + 1
-			WHERE org_id = $1 AND id = $2`, org, id, next, current.Draft.Trigger.Type, actor, at); err != nil {
+			WHERE workspace_id = $1 AND id = $2`, workspace, id, next, current.Draft.Trigger.Type, actor, at); err != nil {
 			return err
 		}
 		if needsSecret(current.Draft) && !current.HasSecret {
@@ -435,13 +435,13 @@ func (s *Service) PublishAutomation(ctx context.Context, actor, org, project, id
 				return err
 			}
 		}
-		if err := gitAudit(ctx, m.q, actor, meta, org, "automation.published", "automation_rule", id, map[string]any{"version": next, "runAs": current.RunAs}); err != nil {
+		if err := gitAudit(ctx, m.q, actor, meta, workspace, "automation.published", "automation_rule", id, map[string]any{"version": next, "runAs": current.RunAs}); err != nil {
 			return err
 		}
 		if out, err = m.rule(ctx, project, id, false); err != nil {
 			return err
 		}
-		return automationEvent(ctx, m.q, actor, meta, org, project)
+		return automationEvent(ctx, m.q, actor, meta, workspace, project)
 	})
 	return out, err
 }
@@ -454,9 +454,9 @@ func needsSecret(d automation.Definition) bool {
 }
 
 // SetAutomationState enables (as the caller) or disables the published version.
-func (s *Service) SetAutomationState(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta, tag *string, enabled bool) (AutomationRule, error) {
+func (s *Service) SetAutomationState(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string, enabled bool) (AutomationRule, error) {
 	var out AutomationRule
-	err := s.inAutomations(ctx, actor, org, project, true, func(m issueMutation, _ Project) error {
+	err := s.inAutomations(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		current, err := m.rule(ctx, project, id, true)
 		if err != nil {
 			return err
@@ -478,26 +478,26 @@ func (s *Service) SetAutomationState(ctx context.Context, actor, org, project, i
 		}
 		if _, err := m.q.tx.Exec(ctx, `UPDATE automation_rules SET enabled = $3, owner_id = CASE WHEN $3 THEN $4 ELSE owner_id END,
 			disabled_reason = CASE WHEN $3 THEN NULL ELSE 'manual' END, next_run_at = $5, updated_at = now(), version = version + 1
-			WHERE org_id = $1 AND id = $2`, org, id, enabled, actor, at); err != nil {
+			WHERE workspace_id = $1 AND id = $2`, workspace, id, enabled, actor, at); err != nil {
 			return err
 		}
 		action := "automation.disabled"
 		if enabled {
 			action = "automation.enabled"
 		}
-		if err := gitAudit(ctx, m.q, actor, meta, org, action, "automation_rule", id, nil); err != nil {
+		if err := gitAudit(ctx, m.q, actor, meta, workspace, action, "automation_rule", id, nil); err != nil {
 			return err
 		}
 		if out, err = m.rule(ctx, project, id, false); err != nil {
 			return err
 		}
-		return automationEvent(ctx, m.q, actor, meta, org, project)
+		return automationEvent(ctx, m.q, actor, meta, workspace, project)
 	})
 	return out, err
 }
 
-func secretAAD(org, id uuid.UUID) string {
-	return "automation-secret:" + org.String() + ":" + id.String()
+func secretAAD(workspace, id uuid.UUID) string {
+	return "automation-secret:" + workspace.String() + ":" + id.String()
 }
 
 func (s *Service) rotateSecret(ctx context.Context, m issueMutation, id uuid.UUID) (string, error) {
@@ -507,18 +507,18 @@ func (s *Service) rotateSecret(ctx context.Context, m issueMutation, id uuid.UUI
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)
 	secret := hex.EncodeToString(raw)
-	sealed, err := s.git.seal([]byte(secret), secretAAD(m.org, id))
+	sealed, err := s.git.seal([]byte(secret), secretAAD(m.workspace, id))
 	if err != nil {
 		return "", err
 	}
-	_, err = m.q.tx.Exec(ctx, `UPDATE automation_rules SET webhook_secret = $3, updated_at = now(), version = version + 1 WHERE org_id = $1 AND id = $2`, m.org, id, sealed)
+	_, err = m.q.tx.Exec(ctx, `UPDATE automation_rules SET webhook_secret = $3, updated_at = now(), version = version + 1 WHERE workspace_id = $1 AND id = $2`, m.workspace, id, sealed)
 	return secret, err
 }
 
 // RotateAutomationSecret replaces the rule's webhook signing secret and returns it once.
-func (s *Service) RotateAutomationSecret(ctx context.Context, actor, org, project, id uuid.UUID, meta AuditMeta) (string, error) {
+func (s *Service) RotateAutomationSecret(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta) (string, error) {
 	var secret string
-	err := s.inAutomations(ctx, actor, org, project, true, func(m issueMutation, _ Project) error {
+	err := s.inAutomations(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		if _, err := m.rule(ctx, project, id, true); err != nil {
 			return err
 		}
@@ -526,16 +526,16 @@ func (s *Service) RotateAutomationSecret(ctx context.Context, actor, org, projec
 		if secret, err = s.rotateSecret(ctx, m, id); err != nil {
 			return err
 		}
-		return gitAudit(ctx, m.q, actor, meta, org, "automation.secret_rotated", "automation_rule", id, nil)
+		return gitAudit(ctx, m.q, actor, meta, workspace, "automation.secret_rotated", "automation_rule", id, nil)
 	})
 	return secret, err
 }
 
-func (s *Service) ruleSecret(org, id uuid.UUID, sealed []byte) ([]byte, error) {
+func (s *Service) ruleSecret(workspace, id uuid.UUID, sealed []byte) ([]byte, error) {
 	if s.git == nil || sealed == nil {
 		return nil, ErrAutomationSecrets
 	}
-	return s.git.open(sealed, secretAAD(org, id))
+	return s.git.open(sealed, secretAAD(workspace, id))
 }
 
 type AutomationVersion struct {
@@ -545,14 +545,14 @@ type AutomationVersion struct {
 	PublishedAt time.Time
 }
 
-func (s *Service) ListAutomationVersions(ctx context.Context, actor, org, project, id uuid.UUID) ([]AutomationVersion, error) {
+func (s *Service) ListAutomationVersions(ctx context.Context, actor, workspace, project, id uuid.UUID) ([]AutomationVersion, error) {
 	out := []AutomationVersion{}
-	err := s.inAutomations(ctx, actor, org, project, false, func(m issueMutation, _ Project) error {
+	err := s.inAutomations(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
 		if _, err := m.rule(ctx, project, id, false); err != nil {
 			return err
 		}
 		rows, err := m.q.tx.Query(ctx, `SELECT number, definition, published_by, published_at FROM automation_rule_versions
-			WHERE org_id = $1 AND rule_id = $2 ORDER BY number DESC LIMIT 100`, org, id)
+			WHERE workspace_id = $1 AND rule_id = $2 ORDER BY number DESC LIMIT 100`, workspace, id)
 		if err != nil {
 			return err
 		}
@@ -570,7 +570,7 @@ func (s *Service) ListAutomationVersions(ctx context.Context, actor, org, projec
 }
 
 // ImportAutomation creates a disabled rule from an export and reports unresolved references.
-func (s *Service) ImportAutomation(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, name string, d automation.Definition) (AutomationRule, []string, error) {
+func (s *Service) ImportAutomation(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, name string, d automation.Definition) (AutomationRule, []string, error) {
 	if err := automation.Validate(d); err != nil {
 		var p automation.Problems
 		if errors.As(err, &p) {
@@ -578,12 +578,12 @@ func (s *Service) ImportAutomation(ctx context.Context, actor, org, project uuid
 		}
 		return AutomationRule{}, nil, IssueFieldError{Field: "definition", Code: "unsupported_schema"}
 	}
-	rule, err := s.CreateAutomation(ctx, actor, org, project, meta, name, d, nil)
+	rule, err := s.CreateAutomation(ctx, actor, workspace, project, meta, name, d, nil)
 	if err != nil {
 		return rule, nil, err
 	}
 	var missing []string
-	err = s.inAutomations(ctx, actor, org, project, false, func(m issueMutation, _ Project) error {
+	err = s.inAutomations(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
 		missing = m.missingReferences(ctx, project, d)
 		return nil
 	})
@@ -598,10 +598,10 @@ type DryRunStep struct{ NodeID, Type, Outcome, Description string }
 
 // DryRunAutomation walks the graph against an issue the caller can read. Conditions see
 // the issue as it is now; actions are validated and described, never applied.
-func (s *Service) DryRunAutomation(ctx context.Context, actor, org, project, id uuid.UUID, issueID *uuid.UUID, published bool) (automation.Problems, []DryRunStep, error) {
+func (s *Service) DryRunAutomation(ctx context.Context, actor, workspace, project, id uuid.UUID, issueID *uuid.UUID, published bool) (automation.Problems, []DryRunStep, error) {
 	var problems automation.Problems
 	steps := []DryRunStep{}
-	err := s.inAutomations(ctx, actor, org, project, false, func(m issueMutation, _ Project) error {
+	err := s.inAutomations(ctx, actor, workspace, project, false, func(m issueMutation, _ Project) error {
 		rule, err := m.rule(ctx, project, id, false)
 		if err != nil {
 			return err

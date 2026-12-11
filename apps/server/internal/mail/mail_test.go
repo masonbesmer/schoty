@@ -40,7 +40,7 @@ func TestSendOverStartTLS(t *testing.T) {
 	}
 	s.Roots = sink.Roots
 	subject := "[ENG-1] Fix\r\nBcc: evil@example.test"
-	if err := s.Send(t.Context(), stdmail.Address{Address: "ada@example.test", Name: "Ada"}, subject, "Hello\nhttps://x.test/?org=1"); err != nil {
+	if err := s.Send(t.Context(), stdmail.Address{Address: "ada@example.test", Name: "Ada"}, subject, "Hello\nhttps://x.test/?workspace=1"); err != nil {
 		t.Fatal(err)
 	}
 	got := sink.Messages()

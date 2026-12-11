@@ -1,4 +1,4 @@
-# Disposable PostgreSQL for integration tests. Used only via `make test-integration`,
+# Disposable PostgreSQL for integration tests. Used only via `task test-integration`,
 # under its own compose project name so it never touches persistent user volumes.
 services:
   postgres:

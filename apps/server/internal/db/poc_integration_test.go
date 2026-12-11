@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -24,7 +25,7 @@ import (
 )
 
 type fixture struct {
-	orgA, orgB, projA, projB uuid.UUID
+	workspaceA, workspaceB, projA, projB uuid.UUID
 }
 
 func seed(t *testing.T, d *dbtest.DB) fixture {
@@ -36,14 +37,32 @@ func seed(t *testing.T, d *dbtest.DB) fixture {
 			t.Fatal(err)
 		}
 	}
-	must(d.Owner.QueryRow(ctx, `INSERT INTO organizations (slug, name) VALUES ('org-a','A') RETURNING id`).Scan(&f.orgA))
-	must(d.Owner.QueryRow(ctx, `INSERT INTO organizations (slug, name) VALUES ('org-b','B') RETURNING id`).Scan(&f.orgB))
-	var teamA, teamB uuid.UUID
-	must(d.Owner.QueryRow(ctx, `INSERT INTO teams (org_id, slug, name) VALUES ($1,'engineering','Engineering') RETURNING id`, f.orgA).Scan(&teamA))
-	must(d.Owner.QueryRow(ctx, `INSERT INTO teams (org_id, slug, name) VALUES ($1,'operations','Operations') RETURNING id`, f.orgB).Scan(&teamB))
-	must(d.Owner.QueryRow(ctx, `INSERT INTO projects (org_id, owning_team_id, slug, key, name) VALUES ($1,$2,'eng','ENG','Eng') RETURNING id`, f.orgA, teamA).Scan(&f.projA))
-	must(d.Owner.QueryRow(ctx, `INSERT INTO projects (org_id, owning_team_id, slug, key, name) VALUES ($1,$2,'ops','OPS','Ops') RETURNING id`, f.orgB, teamB).Scan(&f.projB))
-	_, err := d.Owner.Exec(ctx, `INSERT INTO project_counters (org_id, project_id) VALUES ($1,$2),($3,$4)`, f.orgA, f.projA, f.orgB, f.projB)
+	// Migration tests seed a schema from before ADR 0083, which still says organization.
+	var current bool
+	must(d.Owner.QueryRow(ctx, `SELECT to_regclass('workspaces') IS NOT NULL`).Scan(&current))
+	sql := func(q string) string {
+		if current {
+			return q
+		}
+		return strings.NewReplacer("workspaces", "organizations", "workspace_id", "org_id").Replace(q)
+	}
+	must(d.Owner.QueryRow(ctx, sql(`INSERT INTO workspaces (slug, name) VALUES ('workspace-a','A') RETURNING id`)).Scan(&f.workspaceA))
+	must(d.Owner.QueryRow(ctx, sql(`INSERT INTO workspaces (slug, name) VALUES ('workspace-b','B') RETURNING id`)).Scan(&f.workspaceB))
+	// Before 00062 (ADR 0083) every project needs an owning team.
+	var teams bool
+	must(d.Owner.QueryRow(ctx, `SELECT to_regclass('teams') IS NOT NULL`).Scan(&teams))
+	project := func(workspace uuid.UUID, slug, key string) (id uuid.UUID) {
+		if !teams {
+			must(d.Owner.QueryRow(ctx, sql(`INSERT INTO projects (workspace_id, slug, key, name) VALUES ($1,$2,$3,$3) RETURNING id`), workspace, slug, key).Scan(&id))
+			return id
+		}
+		var team uuid.UUID
+		must(d.Owner.QueryRow(ctx, sql(`INSERT INTO teams (workspace_id, slug, name) VALUES ($1,$2,$2) RETURNING id`), workspace, slug).Scan(&team))
+		must(d.Owner.QueryRow(ctx, sql(`INSERT INTO projects (workspace_id, owning_team_id, slug, key, name) VALUES ($1,$2,$3,$4,$4) RETURNING id`), workspace, team, slug, key).Scan(&id))
+		return id
+	}
+	f.projA, f.projB = project(f.workspaceA, "eng", "ENG"), project(f.workspaceB, "ops", "OPS")
+	_, err := d.Owner.Exec(ctx, sql(`INSERT INTO project_counters (workspace_id, project_id) VALUES ($1,$2),($3,$4)`), f.workspaceA, f.projA, f.workspaceB, f.projB)
 	must(err)
 	return f
 }
@@ -56,24 +75,24 @@ func pgCode(err error) string {
 	return ""
 }
 
-func createIssue(ctx context.Context, tx pgx.Tx, org, project uuid.UUID, title string) (uuid.UUID, int64, error) {
+func createIssue(ctx context.Context, tx pgx.Tx, workspace, project uuid.UUID, title string) (uuid.UUID, int64, error) {
 	var n int64
 	if err := tx.QueryRow(ctx, `UPDATE project_counters SET next_number = next_number + 1
 		WHERE project_id = $1 RETURNING next_number - 1`, project).Scan(&n); err != nil {
 		return uuid.Nil, 0, err
 	}
 	var id uuid.UUID
-	err := tx.QueryRow(ctx, `INSERT INTO issues (org_id, project_id, number, title) VALUES ($1,$2,$3,$4) RETURNING id`,
-		org, project, n, title).Scan(&id)
+	err := tx.QueryRow(ctx, `INSERT INTO issues (workspace_id, project_id, number, title) VALUES ($1,$2,$3,$4) RETURNING id`,
+		workspace, project, n, title).Scan(&id)
 	return id, n, err
 }
 
-func TestCrossOrgForeignKeyRejected(t *testing.T) {
+func TestCrossWorkspaceForeignKeyRejected(t *testing.T) {
 	d := dbtest.New(t)
 	f := seed(t, d)
-	// Owner bypasses RLS: the composite FK alone must reject org B pointing at org A's project.
+	// Owner bypasses RLS: the composite FK alone must reject workspace B pointing at workspace A's project.
 	_, err := d.Owner.Exec(context.Background(),
-		`INSERT INTO issues (org_id, project_id, number, title) VALUES ($1,$2,1,'x')`, f.orgB, f.projA)
+		`INSERT INTO issues (workspace_id, project_id, number, title) VALUES ($1,$2,1,'x')`, f.workspaceB, f.projA)
 	if pgCode(err) != "23503" {
 		t.Fatalf("want foreign_key_violation, got %v", err)
 	}
@@ -93,24 +112,24 @@ func TestRowLevelSecurityScopesAndDoesNotLeakAcrossPooledConns(t *testing.T) {
 	}
 	defer pool.Close()
 
-	for _, o := range []struct{ org, proj uuid.UUID }{{f.orgA, f.projA}, {f.orgB, f.projB}} {
-		if err := db.InOrgTx(ctx, pool, o.org, func(tx pgx.Tx) error {
-			_, _, err := createIssue(ctx, tx, o.org, o.proj, "t")
+	for _, o := range []struct{ workspace, proj uuid.UUID }{{f.workspaceA, f.projA}, {f.workspaceB, f.projB}} {
+		if err := db.InWorkspaceTx(ctx, pool, o.workspace, func(tx pgx.Tx) error {
+			_, _, err := createIssue(ctx, tx, o.workspace, o.proj, "t")
 			return err
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	count := func(org uuid.UUID) (n int) {
-		if err := db.InOrgTx(ctx, pool, org, func(tx pgx.Tx) error {
+	count := func(workspace uuid.UUID) (n int) {
+		if err := db.InWorkspaceTx(ctx, pool, workspace, func(tx pgx.Tx) error {
 			return tx.QueryRow(ctx, `SELECT count(*) FROM issues`).Scan(&n)
 		}); err != nil {
 			t.Fatal(err)
 		}
 		return n
 	}
-	if count(f.orgA) != 1 || count(f.orgB) != 1 {
-		t.Fatal("each org must see exactly its own issue")
+	if count(f.workspaceA) != 1 || count(f.workspaceB) != 1 {
+		t.Fatal("each workspace must see exactly its own issue")
 	}
 	var unscoped int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM issues`).Scan(&unscoped); err != nil {
@@ -119,25 +138,25 @@ func TestRowLevelSecurityScopesAndDoesNotLeakAcrossPooledConns(t *testing.T) {
 	if unscoped != 0 {
 		t.Fatalf("unscoped query on reused connection saw %d rows", unscoped)
 	}
-	var orgs int
-	if err := db.InOrgTx(ctx, pool, f.orgA, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT count(*) FROM organizations`).Scan(&orgs)
-	}); err != nil || orgs != 1 {
-		t.Fatalf("scoped org lookup saw %d organizations (err %v), want 1", orgs, err)
+	var workspaces int
+	if err := db.InWorkspaceTx(ctx, pool, f.workspaceA, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT count(*) FROM workspaces`).Scan(&workspaces)
+	}); err != nil || workspaces != 1 {
+		t.Fatalf("scoped workspace lookup saw %d workspaces (err %v), want 1", workspaces, err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM organizations`).Scan(&orgs); err != nil || orgs != 0 {
-		t.Fatalf("unscoped org lookup saw %d organizations (err %v), want 0", orgs, err)
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM workspaces`).Scan(&workspaces); err != nil || workspaces != 0 {
+		t.Fatalf("unscoped workspace lookup saw %d workspaces (err %v), want 0", workspaces, err)
 	}
 	// WITH CHECK: scoped to A, writing a row for B is refused.
-	err = db.InOrgTx(ctx, pool, f.orgA, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO issues (org_id, project_id, number, title) VALUES ($1,$2,99,'x')`, f.orgB, f.projB)
+	err = db.InWorkspaceTx(ctx, pool, f.workspaceA, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO issues (workspace_id, project_id, number, title) VALUES ($1,$2,99,'x')`, f.workspaceB, f.projB)
 		return err
 	})
 	if pgCode(err) != "42501" {
 		t.Fatalf("want RLS violation, got %v", err)
 	}
-	if !errors.Is(db.InOrgTx(ctx, pool, uuid.Nil, func(pgx.Tx) error { return nil }), db.ErrNoOrg) {
-		t.Fatal("nil org must be refused")
+	if !errors.Is(db.InWorkspaceTx(ctx, pool, uuid.Nil, func(pgx.Tx) error { return nil }), db.ErrNoWorkspace) {
+		t.Fatal("nil workspace must be refused")
 	}
 }
 
@@ -154,14 +173,14 @@ func TestRollbackEmitsNoEventsOrJobs(t *testing.T) {
 		t.Fatal(err)
 	}
 	write := func(fail bool) error {
-		return db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
-			id, _, err := createIssue(ctx, tx, f.orgA, f.projA, "evented")
+		return db.InWorkspaceTx(ctx, d.App, f.workspaceA, func(tx pgx.Tx) error {
+			id, _, err := createIssue(ctx, tx, f.workspaceA, f.projA, "evented")
 			if err != nil {
 				return err
 			}
 			var seq int64
-			if err := tx.QueryRow(ctx, `INSERT INTO outbox_events (org_id, type, resource_type, resource_id, version)
-				VALUES ($1,'issue.created','issue',$2,1) RETURNING seq`, f.orgA, id).Scan(&seq); err != nil {
+			if err := tx.QueryRow(ctx, `INSERT INTO outbox_events (workspace_id, type, resource_type, resource_id, version)
+				VALUES ($1,'issue.created','issue',$2,1) RETURNING seq`, f.workspaceA, id).Scan(&seq); err != nil {
 				return err
 			}
 			if _, err := jobs.InsertTx(ctx, tx, dispatchOutboxArgs{Seq: seq}, nil); err != nil {
@@ -207,8 +226,8 @@ func TestConcurrentKeyAllocationIsUnique(t *testing.T) {
 	var wg sync.WaitGroup
 	for range N {
 		wg.Go(func() {
-			err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
-				_, n, err := createIssue(ctx, tx, f.orgA, f.projA, "c")
+			err := db.InWorkspaceTx(ctx, d.App, f.workspaceA, func(tx pgx.Tx) error {
+				_, n, err := createIssue(ctx, tx, f.workspaceA, f.projA, "c")
 				nums <- n
 				return err
 			})
@@ -238,16 +257,16 @@ func TestConcurrentRankInsertsUnique(t *testing.T) {
 	f := seed(t, d)
 	ctx := context.Background()
 	var view, anchor uuid.UUID
-	err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO saved_views (org_id, name) VALUES ($1,'Board') RETURNING id`, f.orgA).Scan(&view); err != nil {
+	err := db.InWorkspaceTx(ctx, d.App, f.workspaceA, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `INSERT INTO saved_views (workspace_id, name) VALUES ($1,'Board') RETURNING id`, f.workspaceA).Scan(&view); err != nil {
 			return err
 		}
 		var err error
-		if anchor, _, err = createIssue(ctx, tx, f.orgA, f.projA, "anchor"); err != nil {
+		if anchor, _, err = createIssue(ctx, tx, f.workspaceA, f.projA, "anchor"); err != nil {
 			return err
 		}
 		k, _ := rank.Between("", "")
-		_, err = tx.Exec(ctx, `INSERT INTO board_ranks (org_id, view_id, issue_id, rank) VALUES ($1,$2,$3,$4)`, f.orgA, view, anchor, k)
+		_, err = tx.Exec(ctx, `INSERT INTO board_ranks (workspace_id, view_id, issue_id, rank) VALUES ($1,$2,$3,$4)`, f.workspaceA, view, anchor, k)
 		return err
 	})
 	if err != nil {
@@ -257,11 +276,11 @@ func TestConcurrentRankInsertsUnique(t *testing.T) {
 	var wg sync.WaitGroup
 	for range N {
 		wg.Go(func() {
-			err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
+			err := db.InWorkspaceTx(ctx, d.App, f.workspaceA, func(tx pgx.Tx) error {
 				if _, err := tx.Exec(ctx, `SELECT 1 FROM saved_views WHERE id = $1 FOR UPDATE`, view); err != nil {
 					return err
 				}
-				id, _, err := createIssue(ctx, tx, f.orgA, f.projA, "card")
+				id, _, err := createIssue(ctx, tx, f.workspaceA, f.projA, "card")
 				if err != nil {
 					return err
 				}
@@ -277,7 +296,7 @@ func TestConcurrentRankInsertsUnique(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				_, err = tx.Exec(ctx, `INSERT INTO board_ranks (org_id, view_id, issue_id, rank) VALUES ($1,$2,$3,$4)`, f.orgA, view, id, k)
+				_, err = tx.Exec(ctx, `INSERT INTO board_ranks (workspace_id, view_id, issue_id, rank) VALUES ($1,$2,$3,$4)`, f.workspaceA, view, id, k)
 				return err
 			})
 			if err != nil {
@@ -307,17 +326,17 @@ func TestPerfSmokeListPage(t *testing.T) {
 	d := dbtest.New(t)
 	f := seed(t, d)
 	ctx := context.Background()
-	if _, err := d.Owner.Exec(ctx, `INSERT INTO issues (org_id, project_id, number, title)
-		SELECT $1, $2, g, 'Issue ' || g FROM generate_series(1, 10000) g`, f.orgA, f.projA); err != nil {
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO issues (workspace_id, project_id, number, title)
+		SELECT $1, $2, g, 'Issue ' || g FROM generate_series(1, 10000) g`, f.workspaceA, f.projA); err != nil {
 		t.Fatal(err)
 	}
 	_, _ = d.Owner.Exec(ctx, `ANALYZE issues`)
 	var durs []time.Duration
 	for range 200 {
 		start := time.Now()
-		err := db.InOrgTx(ctx, d.App, f.orgA, func(tx pgx.Tx) error {
+		err := db.InWorkspaceTx(ctx, d.App, f.workspaceA, func(tx pgx.Tx) error {
 			rows, err := tx.Query(ctx, `SELECT id, number, title FROM issues
-				WHERE org_id=$1 AND project_id=$2 AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT 50`, f.orgA, f.projA)
+				WHERE workspace_id=$1 AND project_id=$2 AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT 50`, f.workspaceA, f.projA)
 			if err != nil {
 				return err
 			}

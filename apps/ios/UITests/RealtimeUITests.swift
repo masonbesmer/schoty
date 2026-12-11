@@ -1,7 +1,7 @@
 import Synchronization
 import XCTest
 
-/// Cross-client live updates against a disposable Schoty server (`make test-ios-product`):
+/// Cross-client live updates against a disposable Schoty server (`task test-ios-product`):
 /// a second, invited user edits an issue the app has open, both see each other's
 /// presence, an unsaved local edit survives a remote save and is saved over only after
 /// review, and revoking the app's session from the web ends it through the stream.
@@ -11,7 +11,7 @@ final class RealtimeUITests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 
@@ -20,12 +20,12 @@ final class RealtimeUITests: XCTestCase {
     @MainActor
     func testLiveUpdatesPresenceConflictAndRevocation() async throws {
         let server = try XCTUnwrap(self.server)
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
-        let peer = try await server.invitePeer(org, project: project)
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
+        let peer = try await server.invitePeer(workspace, project: project)
         defer { peer.close() }
         let title = "Live issue \(UUID().uuidString.prefix(6))"
-        let created = try await server.createIssue(org, project: project, title: title)
+        let created = try await server.createIssue(workspace, project: project, title: title)
         let id = try XCTUnwrap(created["id"] as? String)
         let key = try XCTUnwrap(created["key"] as? String)
         let (code, verifier) = try await server.authorizationCode()
@@ -36,10 +36,16 @@ final class RealtimeUITests: XCTestCase {
             "SCHOTY_UITEST_KEYCHAIN": "schoty.uitest.\(UUID())",
         ]
         app.launch()
+        let start = app.buttons["project-START"]
+        XCTAssertTrue(start.waitForExistence(timeout: 20), "workspace did not open")
+        // The status sits at the end of the sidebar, which can be taller than the screen.
         let status = app.descendants(matching: .any)["streamStatus"]
-        XCTAssertTrue(status.waitForExistence(timeout: 20), "workspace did not open")
+        reveal(status, in: app)
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "stream status not shown")
         XCTAssertTrue(wait(for: status, label: "Real-time updates: Live"), "stream did not go live")
-        app.buttons["project-START"].tap()
+        for _ in 0..<4 where !start.isHittable { app.swipeDown() }
+        start.tap()
+        showProjectTab("Issues", in: app)
         let row = app.descendants(matching: .any)["issue-\(key)"]
         reveal(row, in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 10))
@@ -48,7 +54,7 @@ final class RealtimeUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
 
         // Presence: each side sees the other on the issue, and only there.
-        let stream = try await peer.openStream(org: org)
+        let stream = try await peer.openStream(workspace: workspace)
         defer { stream.close() }
         try await stream.send(["type": "presence", "issueId": id])
         let presence = app.descendants(matching: .any)["presence"]
@@ -62,13 +68,13 @@ final class RealtimeUITests: XCTestCase {
 
         // A remote save appears without any action in the app.
         let remote = title + " remote"
-        var version = try await peer.patch(org, issue: id, version: 1, ["title": remote])
+        var version = try await peer.patch(workspace, issue: id, version: 1, ["title": remote])
         XCTAssertTrue(wait(for: field, value: remote), "remote title did not arrive")
 
         // An unsaved local edit survives a newer remote version and is saved over only after review.
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
         field.typeText(" mine")
-        version = try await peer.patch(org, issue: id, version: version, ["priority": "urgent"])
+        version = try await peer.patch(workspace, issue: id, version: version, ["priority": "urgent"])
         let notice = app.descendants(matching: .any)["remoteUpdate"]
         XCTAssertTrue(notice.waitForExistence(timeout: 15), "remote update notice not shown")
         XCTAssertEqual(field.value as? String, remote + " mine")
@@ -79,7 +85,7 @@ final class RealtimeUITests: XCTestCase {
         reveal(saveOver, in: app)
         saveOver.tap()
         try await eventually {
-            let saved = try await server.issue(org, project: project, title: remote + " mine")
+            let saved = try await server.issue(workspace, project: project, title: remote + " mine")
             return saved?["priority"] as? String == "urgent"
         }
 
@@ -103,28 +109,28 @@ final class RealtimeUITests: XCTestCase {
 extension Server {
     /// Invites a new member, signs them up in a separate cookie session, and grants
     /// them contributor access to the project.
-    func invitePeer(_ org: String, project: String) async throws -> Peer {
+    func invitePeer(_ workspace: String, project: String) async throws -> Peer {
         let email = "peer-\(UUID().uuidString.prefix(8).lowercased())@example.test"
-        let (invite, status) = try await send("POST", "orgs/\(org)/invites", ["email": email, "role": "member"])
+        let (invite, status) = try await send("POST", "workspaces/\(workspace)/invites", ["email": email, "role": "member"])
         XCTAssertEqual(status, 201)
         let peer = Peer(address: address, base: base)
-        let (_, redeemed) = try await peer.send("POST", "orgs/\(org)/invites/redeem", [
+        let (_, redeemed) = try await peer.send("POST", "workspaces/\(workspace)/invites/redeem", [
             "token": try XCTUnwrap(invite["token"] as? String), "displayName": "Realtime Peer",
             "password": "realtime peer fixture password",
         ])
         XCTAssertEqual(redeemed, 201)
-        let (members, _) = try await send("GET", "orgs/\(org)/members?limit=100")
+        let (members, _) = try await send("GET", "workspaces/\(workspace)/members?limit=100")
         let user = try XCTUnwrap((members["items"] as? [[String: Any]])?.first { $0["email"] as? String == email }?["userId"] as? String)
-        let (projectBody, _) = try await send("GET", "orgs/\(org)/projects/\(project)")
+        let (projectBody, _) = try await send("GET", "workspaces/\(workspace)/projects/\(project)")
         let projectVersion = try XCTUnwrap(projectBody["version"] as? Int)
-        let (_, granted) = try await send("POST", "orgs/\(org)/projects/\(project)/grants", ["userId": user, "role": "contributor"],
+        let (_, granted) = try await send("POST", "workspaces/\(workspace)/projects/\(project)/grants", ["userId": user, "role": "contributor"],
                                           headers: ["If-Match": "\"\(projectVersion)\""])
         XCTAssertEqual(granted, 201)
         return peer
     }
 
-    func createIssue(_ org: String, project: String, title: String) async throws -> [String: Any] {
-        let (body, status) = try await send("POST", "orgs/\(org)/issues", ["projectId": project, "title": title],
+    func createIssue(_ workspace: String, project: String, title: String) async throws -> [String: Any] {
+        let (body, status) = try await send("POST", "workspaces/\(workspace)/issues", ["projectId": project, "title": title],
                                             headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(status, 201)
         return body
@@ -171,14 +177,14 @@ final class Peer: Sendable {
     }
 
     /// Saves fields with the given base version and returns the new version.
-    func patch(_ org: String, issue: String, version: Int, _ fields: [String: Any]) async throws -> Int {
-        let (body, status) = try await send("PATCH", "orgs/\(org)/issues/\(issue)", fields, headers: ["If-Match": "\"\(version)\""])
+    func patch(_ workspace: String, issue: String, version: Int, _ fields: [String: Any]) async throws -> Int {
+        let (body, status) = try await send("PATCH", "workspaces/\(workspace)/issues/\(issue)", fields, headers: ["If-Match": "\"\(version)\""])
         XCTAssertEqual(status, 200, "\(body)")
         return try XCTUnwrap(body["version"] as? Int)
     }
 
     /// The browser-style event stream: session cookie plus the instance Origin.
-    func openStream(org: String) async throws -> PeerStream {
+    func openStream(workspace: String) async throws -> PeerStream {
         var url = try XCTUnwrap(URLComponents(url: base.appending(path: "events"), resolvingAgainstBaseURL: false))
         url.scheme = url.scheme == "https" ? "wss" : "ws"
         var request = URLRequest(url: try XCTUnwrap(url.url))
@@ -188,7 +194,7 @@ final class Peer: Sendable {
         let stream = PeerStream(task: session.webSocketTask(with: request))
         let hello = try await stream.next(within: 10) { $0["type"] as? String == "hello" }
         XCTAssertNotNil(hello, "no hello from the event stream")
-        try await stream.send(["type": "subscribe", "org": org])
+        try await stream.send(["type": "subscribe", "workspace": workspace])
         let subscribed = try await stream.next(within: 10) { $0["type"] as? String == "subscribed" }
         XCTAssertNotNil(subscribed, "peer did not subscribe")
         return stream

@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Dashboard is the caller's personal overview in one organization (V2-6). "Open" means
+// Dashboard is the caller's personal overview in one workspace (V2-6). "Open" means
 // the issue's status category is not done or canceled in its bound workflow.
 type Dashboard struct {
 	Today                             time.Time
@@ -23,10 +23,10 @@ const dashboardAssignedLimit, dashboardCreatedLimit = 100, 10
 
 // openIssues selects open, non-trashed issues in readable projects ($2) that match cond.
 const openIssues = `SELECT i.id FROM issues i
-	JOIN project_type_configs t ON (t.org_id, t.project_id, t.type_key) = (i.org_id, i.project_id, i.type_key)
-	LEFT JOIN workflow_versions v ON (v.org_id, v.workflow_id, v.version) = (t.org_id, t.workflow_id, t.workflow_version)
+	JOIN project_type_configs t ON (t.workspace_id, t.project_id, t.type_key) = (i.workspace_id, i.project_id, i.type_key)
+	LEFT JOIN workflow_versions v ON (v.workspace_id, v.workflow_id, v.version) = (t.workspace_id, t.workflow_id, t.workflow_version)
 	LEFT JOIN LATERAL jsonb_to_recordset(v.definition->'statuses') AS s(id text, category text) ON s.id = i.status
-	WHERE i.org_id = $1 AND i.project_id = ANY($2::uuid[]) AND i.deleted_at IS NULL
+	WHERE i.workspace_id = $1 AND i.project_id = ANY($2::uuid[]) AND i.deleted_at IS NULL
 	AND COALESCE(s.category, CASE WHEN t.workflow_id IS NULL THEN i.status ELSE '' END) NOT IN ('done', 'canceled') AND `
 
 func (m issueMutation) dashboardIssues(ctx context.Context, prefixes map[uuid.UUID]string, query string, args ...any) ([]Issue, error) {
@@ -38,7 +38,7 @@ func (m issueMutation) dashboardIssues(ctx context.Context, prefixes map[uuid.UU
 	if err != nil || len(ids) == 0 {
 		return []Issue{}, err
 	}
-	found, err := m.q.GetIssueQueryRows(ctx, sqlcdb.GetIssueQueryRowsParams{OrgID: m.org, IssueIds: ids})
+	found, err := m.q.GetIssueQueryRows(ctx, sqlcdb.GetIssueQueryRowsParams{WorkspaceID: m.workspace, IssueIds: ids})
 	if err != nil {
 		return nil, err
 	}
@@ -67,14 +67,14 @@ func zoneToday(zone string) (time.Time, error) {
 
 // PersonalDashboard buckets open issues assigned to the caller by due date in their time
 // zone: overdue, today, the next seven days, and the rest (later or no due date).
-func (s *Service) PersonalDashboard(ctx context.Context, actor, org uuid.UUID, zone string) (Dashboard, error) {
+func (s *Service) PersonalDashboard(ctx context.Context, actor, workspace uuid.UUID, zone string) (Dashboard, error) {
 	today, err := zoneToday(zone)
 	if err != nil {
 		return Dashboard{}, err
 	}
 	var d Dashboard
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		d, err = issueMutation{q: q, actor: actor, org: org, policy: current.policy()}.personalDashboard(ctx, today)
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		d, err = issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}.personalDashboard(ctx, today)
 		return err
 	})
 	return d, err
@@ -82,13 +82,13 @@ func (s *Service) PersonalDashboard(ctx context.Context, actor, org uuid.UUID, z
 
 func (m issueMutation) personalDashboard(ctx context.Context, today time.Time) (Dashboard, error) {
 	d := Dashboard{Today: today, Overdue: []Issue{}, DueToday: []Issue{}, Upcoming: []Issue{}, Rest: []Issue{}}
-	projects, prefixes, err := issueProjects(ctx, m.q, m.actor, m.org, m.policy, nil, false)
+	projects, prefixes, err := issueProjects(ctx, m.q, m.actor, m.workspace, m.policy, nil, false)
 	if err != nil {
 		return d, err
 	}
 	assigned, err := m.dashboardIssues(ctx, prefixes, openIssues+`EXISTS (SELECT FROM issue_assignees a
-		WHERE (a.org_id, a.issue_id, a.user_id) = (i.org_id, i.id, $3)) ORDER BY i.due_date NULLS LAST, i.id LIMIT $4`,
-		m.org, projects, m.actor, dashboardAssignedLimit)
+		WHERE (a.workspace_id, a.issue_id, a.user_id) = (i.workspace_id, i.id, $3)) ORDER BY i.due_date NULLS LAST, i.id LIMIT $4`,
+		m.workspace, projects, m.actor, dashboardAssignedLimit)
 	if err != nil {
 		return d, err
 	}
@@ -106,8 +106,8 @@ func (m issueMutation) personalDashboard(ctx context.Context, today time.Time) (
 		}
 	}
 	if d.CreatedByMe, err = m.dashboardIssues(ctx, prefixes, openIssues+`i.creator_id = $3 ORDER BY i.id DESC LIMIT $4`,
-		m.org, projects, m.actor, dashboardCreatedLimit); err != nil {
+		m.workspace, projects, m.actor, dashboardCreatedLimit); err != nil {
 		return d, err
 	}
-	return d, m.q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+` AND n.read_at IS NULL`, m.org, m.actor, projects).Scan(&d.Unread)
+	return d, m.q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+` AND n.read_at IS NULL`, m.workspace, m.actor, projects).Scan(&d.Unread)
 }

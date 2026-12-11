@@ -37,7 +37,7 @@ var emailVerbs = map[string]string{
 type pendingEmail struct {
 	to                      stdmail.Address
 	key, title, kind, actor string
-	org                     uuid.UUID
+	workspace               uuid.UUID
 	attempts                int16
 }
 
@@ -48,39 +48,39 @@ func (s *Service) RunNotificationEmails(ctx context.Context) error {
 	if s.mailer == nil {
 		return nil
 	}
-	rows, err := s.pool.Query(ctx, `SELECT org_id, id FROM pending_notification_emails(50)`)
+	rows, err := s.pool.Query(ctx, `SELECT workspace_id, id FROM pending_notification_emails(50)`)
 	if err != nil {
 		return err
 	}
-	type due struct{ org, id uuid.UUID }
+	type due struct{ workspace, id uuid.UUID }
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (due, error) {
 		var d due
-		return d, r.Scan(&d.org, &d.id)
+		return d, r.Scan(&d.workspace, &d.id)
 	})
 	if err != nil {
 		return err
 	}
 	var errs []error
 	for _, d := range list {
-		if err := s.sendNotificationEmail(ctx, d.org, d.id); err != nil {
+		if err := s.sendNotificationEmail(ctx, d.workspace, d.id); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func (s *Service) setEmailState(ctx context.Context, org, id uuid.UUID, state string, attempts int16) error {
-	return db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE notifications SET email_state = $3, email_attempts = $4 WHERE org_id = $1 AND id = $2 AND email_state = 'pending'`,
-			org, id, state, attempts)
+func (s *Service) setEmailState(ctx context.Context, workspace, id uuid.UUID, state string, attempts int16) error {
+	return db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE notifications SET email_state = $3, email_attempts = $4 WHERE workspace_id = $1 AND id = $2 AND email_state = 'pending'`,
+			workspace, id, state, attempts)
 		return err
 	})
 }
 
-func (s *Service) sendNotificationEmail(ctx context.Context, org, id uuid.UUID) error {
+func (s *Service) sendNotificationEmail(ctx context.Context, workspace, id uuid.UUID) error {
 	var p pendingEmail
 	deliver := false
-	err := db.InOrgTx(ctx, s.pool, org, func(tx pgx.Tx) error {
+	err := db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		q := s.tenantTx(tx)
 		var recipient, project uuid.UUID
 		var name, address string
@@ -89,12 +89,12 @@ func (s *Service) sendNotificationEmail(ctx context.Context, org, id uuid.UUID) 
 				AND NOT (o.require_two_factor AND NOT two_factor_compliant(u.id)),
 			pr.id, pr.key || '-' || i.number, i.title, i.deleted_at IS NOT NULL, a.display_name
 			FROM notifications n
-			JOIN organizations o ON o.id = n.org_id
+			JOIN workspaces o ON o.id = n.workspace_id
 			JOIN users u ON u.id = n.recipient_id
 			JOIN users a ON a.id = n.actor_id
-			JOIN issues i ON (i.org_id, i.id) = (n.org_id, n.issue_id)
-			JOIN projects pr ON (pr.org_id, pr.id) = (i.org_id, i.project_id)
-			WHERE n.org_id = $1 AND n.id = $2 AND n.email_state = 'pending' FOR UPDATE OF n`, org, id).
+			JOIN issues i ON (i.workspace_id, i.id) = (n.workspace_id, n.issue_id)
+			JOIN projects pr ON (pr.workspace_id, pr.id) = (i.workspace_id, i.project_id) AND pr.deleted_at IS NULL
+			WHERE n.workspace_id = $1 AND n.id = $2 AND n.email_state = 'pending' FOR UPDATE OF n`, workspace, id).
 			Scan(&recipient, &p.kind, &p.attempts, &address, &name, &deliver, &project, &p.key, &p.title, &trashed, &p.actor)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -102,41 +102,41 @@ func (s *Service) sendNotificationEmail(ctx context.Context, org, id uuid.UUID) 
 		if err != nil {
 			return err
 		}
-		m := issueMutation{q: q, org: org, actor: recipient}
+		m := issueMutation{q: q, workspace: workspace, actor: recipient}
 		readable, err := m.canRead(ctx, recipient, project)
 		if err != nil {
 			return err
 		}
 		want := notificationDefaults[p.kind].email
 		var inApp bool
-		if err := tx.QueryRow(ctx, `SELECT in_app, email FROM notification_preferences WHERE org_id = $1 AND user_id = $2 AND kind = $3`,
-			org, recipient, p.kind).Scan(&inApp, &want); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if err := tx.QueryRow(ctx, `SELECT in_app, email FROM notification_preferences WHERE workspace_id = $1 AND user_id = $2 AND kind = $3`,
+			workspace, recipient, p.kind).Scan(&inApp, &want); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		deliver = deliver && readable && want && !trashed
 		if !deliver {
-			_, err := tx.Exec(ctx, `UPDATE notifications SET email_state = 'dropped' WHERE org_id = $1 AND id = $2`, org, id)
+			_, err := tx.Exec(ctx, `UPDATE notifications SET email_state = 'dropped' WHERE workspace_id = $1 AND id = $2`, workspace, id)
 			return err
 		}
-		p.org, p.to = org, stdmail.Address{Name: name, Address: address}
+		p.workspace, p.to = workspace, stdmail.Address{Name: name, Address: address}
 		return nil
 	})
 	if err != nil || !deliver {
 		return err
 	}
 	link := s.baseURL.JoinPath("/")
-	link.RawQuery = url.Values{"org": {org.String()}, "issue": {p.key}}.Encode()
+	link.RawQuery = url.Values{"workspace": {workspace.String()}, "issue": {p.key}}.Encode()
 	subject := "[" + p.key + "] " + p.title
 	body := p.actor + " " + emailVerbs[p.kind] + " " + p.key + ": " + p.title + "\n\n" + link.String() +
 		"\n\nYou receive this email because of your notification settings in Schoty.\n"
 	sendErr := s.mailer.Send(ctx, p.to, subject, body)
 	switch {
 	case sendErr == nil:
-		return s.setEmailState(ctx, org, id, "sent", p.attempts+1)
+		return s.setEmailState(ctx, workspace, id, "sent", p.attempts+1)
 	case errors.Is(sendErr, mail.ErrRejected), errors.Is(sendErr, mail.ErrRecipient), p.attempts+1 >= emailMaxAttempts:
-		return errors.Join(sendErr, s.setEmailState(ctx, org, id, "dropped", p.attempts+1))
+		return errors.Join(sendErr, s.setEmailState(ctx, workspace, id, "dropped", p.attempts+1))
 	default:
-		return errors.Join(sendErr, s.setEmailState(ctx, org, id, "pending", p.attempts+1))
+		return errors.Join(sendErr, s.setEmailState(ctx, workspace, id, "pending", p.attempts+1))
 	}
 }
 

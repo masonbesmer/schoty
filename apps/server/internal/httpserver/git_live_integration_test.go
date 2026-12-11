@@ -14,7 +14,7 @@ import (
 	"schoty/internal/tenancy"
 )
 
-// TestGitHubLive runs against real GitHub (make test-github-live). The fixture repository
+// TestGitHubLive runs against real GitHub (task test-github-live). The fixture repository
 // has pull request #1 titled "START-1 ..." with a successful "fixture-ci" commit status.
 // It needs SCHOTY_LIVE_GITHUB_REPO (owner/name) and either SCHOTY_LIVE_GITHUB_TOKEN_FILE (a
 // fine-grained read-only token for that repository only) or SCHOTY_LIVE_GITHUB_APP_DIR (a
@@ -48,13 +48,13 @@ func TestGitHubLive(t *testing.T) {
 		rejected = fieldObject{"name": "GitHub", "kind": "pat", "token": "github_pat_invalid"}
 	}
 	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: github.HTTPClient(nil)} // production SSRF policy
-	d, owner, org, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
+	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{Git: cfg})
 	poller := tenancy.New(d.App)
 	poller.EnableGit(*cfg)
 
 	var start string
-	for _, id := range projectIDs(t, owner, org) {
-		p := org + "/projects/" + id
+	for _, id := range projectIDs(t, owner, workspace) {
+		p := workspace + "/projects/" + id
 		if row, _ := issueRequest(t, owner, 200, "GET", p, nil, "", ""); row["key"] == "START" {
 			start = p
 		}
@@ -62,19 +62,19 @@ func TestGitHubLive(t *testing.T) {
 	if start == "" {
 		t.Fatal("starter project not found")
 	}
-	issue, issuePath := createGraphIssue(t, owner, org, start, "Live-fixture", nil)
+	issue, issuePath := createGraphIssue(t, owner, workspace, start, "Live-fixture", nil)
 	if issue["key"] != "START-1" {
 		t.Fatalf("expected START-1, got %v", issue["key"])
 	}
 
-	conns := org + "/git/connections"
+	conns := workspace + "/git/connections"
 	if out, _ := issueRequest(t, owner, 422, "POST", conns, rejected, "", ""); out["code"] != "git_credential_rejected" {
 		t.Fatalf("invalid credential: %v", out)
 	}
 	created, _ := issueRequest(t, owner, 201, "POST", conns, credential, "", "")
 	conn := created["connection"].(map[string]any)
-	issueRequest(t, owner, 404, "POST", org+"/git/repositories", fieldObject{"connectionId": conn["id"], "fullName": "torvalds/linux-not-a-repo"}, "", "")
-	repo, _ := issueRequest(t, owner, 201, "POST", org+"/git/repositories", fieldObject{"connectionId": conn["id"], "fullName": repoName}, "", "")
+	issueRequest(t, owner, 404, "POST", workspace+"/git/repositories", fieldObject{"connectionId": conn["id"], "fullName": "torvalds/linux-not-a-repo"}, "", "")
+	repo, _ := issueRequest(t, owner, 201, "POST", workspace+"/git/repositories", fieldObject{"connectionId": conn["id"], "fullName": repoName}, "", "")
 	issueRequest(t, owner, 204, "PUT", start+"/repositories/"+repo["id"].(string), nil, "", "")
 
 	// LAN polling links the PR by the key in its title and reads its commit status.

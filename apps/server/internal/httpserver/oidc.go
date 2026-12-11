@@ -55,6 +55,8 @@ func (h *handlers) OidcCallback(ctx context.Context, req api.OidcCallbackRequest
 	switch {
 	case errors.Is(err, identity.ErrOIDCNotLinked):
 		return redirect(loginError("sso_not_linked"))
+	case errors.Is(err, identity.ErrOIDCNotAllowed):
+		return redirect(loginError("sso_not_allowed"))
 	case errors.Is(err, identity.ErrOIDCAlreadyLinked):
 		return redirect(loginError("sso_linked_elsewhere"))
 	case errors.Is(err, identity.ErrOIDCHasLink):

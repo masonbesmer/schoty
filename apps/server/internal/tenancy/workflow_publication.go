@@ -27,10 +27,10 @@ type workflowPublication struct {
 	disabled map[string]bool
 }
 
-func (s *Service) PreviewWorkflowPublication(ctx context.Context, actor, org, id uuid.UUID, tag *string, input api.WorkflowMappings) (api.WorkflowPreview, error) {
+func (s *Service) PreviewWorkflowPublication(ctx context.Context, actor, workspace, id uuid.UUID, tag *string, input api.WorkflowMappings) (api.WorkflowPreview, error) {
 	var preview api.WorkflowPreview
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
-		row, err := checkedWorkflow(ctx, q, org, id, tag)
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
+		row, err := checkedWorkflow(ctx, q, workspace, id, tag)
 		if err != nil {
 			return err
 		}
@@ -41,14 +41,14 @@ func (s *Service) PreviewWorkflowPublication(ctx context.Context, actor, org, id
 	return preview, err
 }
 
-func (s *Service) PublishWorkflow(ctx context.Context, actor, org, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.WorkflowPublish) (api.Workflow, error) {
+func (s *Service) PublishWorkflow(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, key string, input api.WorkflowPublish) (api.Workflow, error) {
 	request := struct {
 		ID    uuid.UUID
 		Tag   *string
 		Input api.WorkflowPublish
 	}{id, tag, input}
-	return s.writeWorkflow(ctx, actor, org, meta, "workflow.published", key, request, func(q *tenantTx) (sqlcdb.Workflow, error) {
-		row, err := checkedWorkflow(ctx, q, org, id, tag)
+	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.published", key, request, func(q *tenantTx) (sqlcdb.Workflow, error) {
+		row, err := checkedWorkflow(ctx, q, workspace, id, tag)
 		if err != nil {
 			return row, err
 		}
@@ -66,12 +66,12 @@ func (s *Service) PublishWorkflow(ctx context.Context, actor, org, id uuid.UUID,
 			return row, ErrWorkflowBinding
 		}
 		version := row.LatestVersion + 1
-		if err := q.CreateWorkflowVersion(ctx, sqlcdb.CreateWorkflowVersionParams{OrgID: org, WorkflowID: id, Version: version, Definition: row.Draft}); err != nil {
+		if err := q.CreateWorkflowVersion(ctx, sqlcdb.CreateWorkflowVersionParams{WorkspaceID: workspace, WorkflowID: id, Version: version, Definition: row.Draft}); err != nil {
 			return row, err
 		}
 		projects := map[uuid.UUID]bool{}
 		for _, binding := range plan.bindings {
-			_, err := q.SetBindingWorkflow(ctx, sqlcdb.SetBindingWorkflowParams{OrgID: org, ProjectID: binding.ProjectID,
+			_, err := q.SetBindingWorkflow(ctx, sqlcdb.SetBindingWorkflowParams{WorkspaceID: workspace, ProjectID: binding.ProjectID,
 				TypeKey: binding.TypeKey, WorkflowID: &id, WorkflowVersion: &version})
 			if err != nil {
 				return row, err
@@ -83,19 +83,19 @@ func (s *Service) PublishWorkflow(ctx context.Context, actor, org, id uuid.UUID,
 			if target, ok := plan.mappings[status]; ok {
 				status = target
 			}
-			if err := updateWorkflowIssue(ctx, q, actor, org, issue.ID, meta, status); err != nil {
+			if err := updateWorkflowIssue(ctx, q, actor, workspace, issue.ID, meta, status); err != nil {
 				return row, err
 			}
 		}
-		if err := applyBoardMappings(ctx, q, actor, org, meta, plan); err != nil {
+		if err := applyBoardMappings(ctx, q, actor, workspace, meta, plan); err != nil {
 			return row, err
 		}
 		for project := range projects {
-			if _, err := recordWorkflowProject(ctx, q, actor, org, project, meta); err != nil {
+			if _, err := recordWorkflowProject(ctx, q, actor, workspace, project, meta); err != nil {
 				return row, err
 			}
 		}
-		return q.FinishWorkflowPublication(ctx, sqlcdb.FinishWorkflowPublicationParams{OrgID: org, ID: id, LatestVersion: version})
+		return q.FinishWorkflowPublication(ctx, sqlcdb.FinishWorkflowPublicationParams{WorkspaceID: workspace, ID: id, LatestVersion: version})
 	})
 }
 
@@ -113,11 +113,11 @@ func planWorkflowPublication(ctx context.Context, q *tenantTx, row sqlcdb.Workfl
 		return plan, err
 	}
 
-	bindings, err := q.ListWorkflowBindings(ctx, sqlcdb.ListWorkflowBindingsParams{OrgID: row.OrgID, WorkflowID: &row.ID})
+	bindings, err := q.ListWorkflowBindings(ctx, sqlcdb.ListWorkflowBindingsParams{WorkspaceID: row.WorkspaceID, WorkflowID: &row.ID})
 	if err != nil {
 		return plan, err
 	}
-	issues, err := q.ListWorkflowIssues(ctx, sqlcdb.ListWorkflowIssuesParams{OrgID: row.OrgID, WorkflowID: &row.ID})
+	issues, err := q.ListWorkflowIssues(ctx, sqlcdb.ListWorkflowIssuesParams{WorkspaceID: row.WorkspaceID, WorkflowID: &row.ID})
 	if err != nil {
 		return plan, err
 	}
@@ -128,7 +128,7 @@ func planWorkflowPublication(ctx context.Context, q *tenantTx, row sqlcdb.Workfl
 	plan.preview.BindingCount, plan.preview.IssueCount = int32(len(bindings)), int32(len(issues))
 	old := map[int64]api.WorkflowDefinition{}
 	if row.LatestVersion > 0 {
-		previous, err := loadWorkflowVersion(ctx, q, row.OrgID, row.ID, row.LatestVersion)
+		previous, err := loadWorkflowVersion(ctx, q, row.WorkspaceID, row.ID, row.LatestVersion)
 		if err != nil {
 			return plan, err
 		}
@@ -137,11 +137,11 @@ func planWorkflowPublication(ctx context.Context, q *tenantTx, row sqlcdb.Workfl
 	} else {
 		plan.preview.ChangedRequiredFields = changedWorkflowRequirements(api.WorkflowDefinition{}, candidate)
 	}
-	m := issueMutation{q: q, org: row.OrgID}
+	m := issueMutation{q: q, workspace: row.WorkspaceID}
 	for _, binding := range bindings {
 		version := *binding.WorkflowVersion
 		if _, exists := old[version]; !exists {
-			def, err := loadWorkflowVersion(ctx, q, row.OrgID, row.ID, version)
+			def, err := loadWorkflowVersion(ctx, q, row.WorkspaceID, row.ID, version)
 			if err != nil {
 				return plan, err
 			}
@@ -194,15 +194,15 @@ func planWorkflowPublication(ctx context.Context, q *tenantTx, row sqlcdb.Workfl
 		}
 	}
 	snapshot, err := json.Marshal(struct {
-		Org, ID  uuid.UUID
-		Revision int64
-		Bindings []sqlcdb.ListWorkflowBindingsRow
-		Issues   []sqlcdb.ListWorkflowIssuesRow
-		Mappings map[string]string
-		Boards   []sqlcdb.ColumnStatusMapping
-		Disabled map[string]bool
-		Preview  api.WorkflowPreview
-	}{row.OrgID, row.ID, row.Revision, bindings, issues, plan.mappings, plan.boards, plan.disabled, plan.preview})
+		Workspace, ID uuid.UUID
+		Revision      int64
+		Bindings      []sqlcdb.ListWorkflowBindingsRow
+		Issues        []sqlcdb.ListWorkflowIssuesRow
+		Mappings      map[string]string
+		Boards        []sqlcdb.ColumnStatusMapping
+		Disabled      map[string]bool
+		Preview       api.WorkflowPreview
+	}{row.WorkspaceID, row.ID, row.Revision, bindings, issues, plan.mappings, plan.boards, plan.disabled, plan.preview})
 	if err != nil {
 		return plan, err
 	}
@@ -263,8 +263,8 @@ func workflowCompatible(def api.WorkflowDefinition, fields map[uuid.UUID]issueFi
 	return compatible
 }
 
-func validateWorkflowFieldChange(ctx context.Context, q *tenantTx, org, field uuid.UUID, proposed api.FieldDefinitionInput) error {
-	bindings, err := q.ListBindingsForField(ctx, sqlcdb.ListBindingsForFieldParams{OrgID: org, FieldID: field})
+func validateWorkflowFieldChange(ctx context.Context, q *tenantTx, workspace, field uuid.UUID, proposed api.FieldDefinitionInput) error {
+	bindings, err := q.ListBindingsForField(ctx, sqlcdb.ListBindingsForFieldParams{WorkspaceID: workspace, FieldID: field})
 	if err != nil {
 		return err
 	}
@@ -273,7 +273,7 @@ func validateWorkflowFieldChange(ctx context.Context, q *tenantTx, org, field uu
 	}
 	for _, binding := range bindings {
 		config, err := q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{
-			OrgID: org, ProjectID: binding.ProjectID, TypeKey: binding.TypeKey,
+			WorkspaceID: workspace, ProjectID: binding.ProjectID, TypeKey: binding.TypeKey,
 		})
 		if err != nil {
 			return err
@@ -281,7 +281,7 @@ func validateWorkflowFieldChange(ctx context.Context, q *tenantTx, org, field uu
 		if config.WorkflowID == nil {
 			continue
 		}
-		def, err := loadWorkflowVersion(ctx, q, org, *config.WorkflowID, *config.WorkflowVersion)
+		def, err := loadWorkflowVersion(ctx, q, workspace, *config.WorkflowID, *config.WorkflowVersion)
 		if err != nil {
 			return err
 		}
@@ -303,41 +303,41 @@ func validateWorkflowFieldChange(ctx context.Context, q *tenantTx, org, field uu
 	return nil
 }
 
-func updateWorkflowIssue(ctx context.Context, q *tenantTx, actor, org, id uuid.UUID, meta AuditMeta, status string) error {
-	row, err := q.SetIssueWorkflowStatus(ctx, sqlcdb.SetIssueWorkflowStatusParams{OrgID: org, ID: id, Status: status})
+func updateWorkflowIssue(ctx context.Context, q *tenantTx, actor, workspace, id uuid.UUID, meta AuditMeta, status string) error {
+	row, err := q.SetIssueWorkflowStatus(ctx, sqlcdb.SetIssueWorkflowStatusParams{WorkspaceID: workspace, ID: id, Status: status})
 	if err != nil {
 		return err
 	}
-	return record(ctx, q, actor, meta, org, "issue.updated", "issue", id, row.Version)
+	return record(ctx, q, actor, meta, workspace, "issue.updated", "issue", id, row.Version)
 }
 
-func recordWorkflowProject(ctx context.Context, q *tenantTx, actor, org, project uuid.UUID, meta AuditMeta) (int64, error) {
-	version, err := q.BumpProjectVersion(ctx, sqlcdb.BumpProjectVersionParams{OrgID: org, ID: project})
+func recordWorkflowProject(ctx context.Context, q *tenantTx, actor, workspace, project uuid.UUID, meta AuditMeta) (int64, error) {
+	version, err := q.BumpProjectVersion(ctx, sqlcdb.BumpProjectVersionParams{WorkspaceID: workspace, ID: project})
 	if err != nil {
 		return 0, err
 	}
-	return version, record(ctx, q, actor, meta, org, "project.updated", "project", project, version)
+	return version, record(ctx, q, actor, meta, workspace, "project.updated", "project", project, version)
 }
 
-func (s *Service) BindProjectWorkflow(ctx context.Context, actor, org, project uuid.UUID, meta AuditMeta, typeKey string, tag *string, input api.WorkflowBinding) (api.ProjectIssueType, int64, error) {
+func (s *Service) BindProjectWorkflow(ctx context.Context, actor, workspace, project uuid.UUID, meta AuditMeta, typeKey string, tag *string, input api.WorkflowBinding) (api.ProjectIssueType, int64, error) {
 	var result api.ProjectIssueType
 	var version int64
-	err := s.inProject(ctx, actor, org, project, true, func(q *tenantTx, p Project) error {
+	err := s.inProject(ctx, actor, workspace, project, true, func(q *tenantTx, p Project) error {
 		if !p.Policy.CanAdminister() || p.Policy.Archived {
 			return ErrForbidden
 		}
 		if err := checkVersion(tag, p.Version); err != nil {
 			return err
 		}
-		config, err := q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{OrgID: org, ProjectID: project, TypeKey: typeKey})
+		config, err := q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{WorkspaceID: workspace, ProjectID: project, TypeKey: typeKey})
 		if err != nil {
 			return missingIssue(err)
 		}
-		def, err := loadWorkflowVersion(ctx, q, org, input.WorkflowId, input.Version)
+		def, err := loadWorkflowVersion(ctx, q, workspace, input.WorkflowId, input.Version)
 		if err != nil {
 			return err
 		}
-		m := issueMutation{q: q, org: org}
+		m := issueMutation{q: q, workspace: workspace}
 		fields, err := m.fieldRules(ctx, project, typeKey)
 		if err != nil {
 			return err
@@ -349,7 +349,7 @@ func (s *Service) BindProjectWorkflow(ctx context.Context, actor, org, project u
 		if err != nil {
 			return err
 		}
-		rows, err := q.ListBindingIssues(ctx, sqlcdb.ListBindingIssuesParams{OrgID: org, ProjectID: project, TypeKey: typeKey})
+		rows, err := q.ListBindingIssues(ctx, sqlcdb.ListBindingIssuesParams{WorkspaceID: workspace, ProjectID: project, TypeKey: typeKey})
 		if err != nil {
 			return err
 		}
@@ -363,20 +363,24 @@ func (s *Service) BindProjectWorkflow(ctx context.Context, actor, org, project u
 				return ErrWorkflowBinding
 			}
 		}
-		if _, err := q.SetBindingWorkflow(ctx, sqlcdb.SetBindingWorkflowParams{OrgID: org, ProjectID: project, TypeKey: typeKey,
+		if _, err := q.SetBindingWorkflow(ctx, sqlcdb.SetBindingWorkflowParams{WorkspaceID: workspace, ProjectID: project, TypeKey: typeKey,
 			WorkflowID: &input.WorkflowId, WorkflowVersion: &input.Version}); err != nil {
 			return err
 		}
+		// The default board follows the type's new statuses (ADR 0083).
+		if err := q.MapDefaultBoard(ctx, sqlcdb.MapDefaultBoardParams{WorkspaceID: workspace, ProjectID: project, TypeKey: typeKey}); err != nil {
+			return err
+		}
 		for _, row := range rows {
-			if err := updateWorkflowIssue(ctx, q, actor, org, row.ID, meta, row.Status); err != nil {
+			if err := updateWorkflowIssue(ctx, q, actor, workspace, row.ID, meta, row.Status); err != nil {
 				return err
 			}
 		}
-		t, err := q.GetOrgIssueType(ctx, sqlcdb.GetOrgIssueTypeParams{OrgID: org, Key: typeKey})
+		t, err := q.GetWorkspaceIssueType(ctx, sqlcdb.GetWorkspaceIssueTypeParams{WorkspaceID: workspace, Key: typeKey})
 		if err != nil {
 			return err
 		}
-		bindings, err := q.ListTypeFieldBindings(ctx, sqlcdb.ListTypeFieldBindingsParams{OrgID: org, ProjectID: project, TypeKey: &typeKey})
+		bindings, err := q.ListTypeFieldBindings(ctx, sqlcdb.ListTypeFieldBindingsParams{WorkspaceID: workspace, ProjectID: project, TypeKey: &typeKey})
 		if err != nil {
 			return err
 		}
@@ -385,7 +389,7 @@ func (s *Service) BindProjectWorkflow(ctx context.Context, actor, org, project u
 			return err
 		}
 		result.Workflow = &input
-		version, err = recordWorkflowProject(ctx, q, actor, org, project, meta)
+		version, err = recordWorkflowProject(ctx, q, actor, workspace, project, meta)
 		return err
 	})
 	return result, version, err
@@ -408,7 +412,7 @@ func planBoardMappings(ctx context.Context, q *tenantTx, row sqlcdb.Workflow, ca
 			plan.disabled[status] = true
 		}
 	}
-	rows, err := q.ListWorkflowBoardMappings(ctx, sqlcdb.ListWorkflowBoardMappingsParams{OrgID: row.OrgID, WorkflowID: row.ID})
+	rows, err := q.ListWorkflowBoardMappings(ctx, sqlcdb.ListWorkflowBoardMappingsParams{WorkspaceID: row.WorkspaceID, WorkflowID: row.ID})
 	if err != nil {
 		return err
 	}
@@ -437,12 +441,12 @@ func planBoardMappings(ctx context.Context, q *tenantTx, row sqlcdb.Workflow, ca
 	return nil
 }
 
-func applyBoardMappings(ctx context.Context, q *tenantTx, actor, org uuid.UUID, meta AuditMeta, plan workflowPublication) error {
+func applyBoardMappings(ctx context.Context, q *tenantTx, actor, workspace uuid.UUID, meta AuditMeta, plan workflowPublication) error {
 	views := map[uuid.UUID]bool{}
 	for _, mapping := range plan.boards {
 		views[mapping.ViewID] = true
 		if target := plan.mappings[mapping.Status]; target != "" && !plan.disabled[mapping.Status] {
-			changed, err := q.RepointColumnMapping(ctx, sqlcdb.RepointColumnMappingParams{OrgID: org, ViewID: mapping.ViewID,
+			changed, err := q.RepointColumnMapping(ctx, sqlcdb.RepointColumnMappingParams{WorkspaceID: workspace, ViewID: mapping.ViewID,
 				ProjectID: mapping.ProjectID, TypeKey: mapping.TypeKey, Source: mapping.Status, Target: target})
 			if err != nil {
 				return err
@@ -451,17 +455,17 @@ func applyBoardMappings(ctx context.Context, q *tenantTx, actor, org uuid.UUID, 
 				continue
 			}
 		}
-		if err := q.DeleteColumnMapping(ctx, sqlcdb.DeleteColumnMappingParams{OrgID: org, ViewID: mapping.ViewID,
+		if err := q.DeleteColumnMapping(ctx, sqlcdb.DeleteColumnMappingParams{WorkspaceID: workspace, ViewID: mapping.ViewID,
 			ProjectID: mapping.ProjectID, TypeKey: mapping.TypeKey, Status: mapping.Status}); err != nil {
 			return err
 		}
 	}
 	for view := range views {
-		row, err := q.BumpViewVersion(ctx, sqlcdb.BumpViewVersionParams{OrgID: org, ID: view})
+		row, err := q.BumpViewVersion(ctx, sqlcdb.BumpViewVersionParams{WorkspaceID: workspace, ID: view})
 		if err != nil {
 			return err
 		}
-		if err := record(ctx, q, actor, meta, org, "view.updated", "view", view, row.Version); err != nil {
+		if err := record(ctx, q, actor, meta, workspace, "view.updated", "view", view, row.Version); err != nil {
 			return err
 		}
 	}

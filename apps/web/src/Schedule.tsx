@@ -29,13 +29,13 @@ const datesText = (start?: string, due?: string) => `${start ?? "—"} → ${due
 const milestoneDay = (m: Milestone) => m.targetDate ?? m.startDate;
 
 function useSchedule(view: string, range: Range) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("schedule", view, range.from, range.to),
     placeholderData: keepPreviousData,
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/schedule", {
-      params: { path: { org }, query: { from: range.from, to: range.to, viewId: view } }, signal,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/schedule", {
+      params: { path: { workspace }, query: { from: range.from, to: range.to, viewId: view } }, signal,
     })),
   });
 }
@@ -63,7 +63,7 @@ function useOpen() {
  * `restore` puts focus back where the change started once it has been applied.
  */
 function useReschedule(restore: (item: Item) => void) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   const [plan, setPlan] = useState<{ item: Item; dates: Dates; preview: Preview; refused?: "stale" | "invalid" }>();
@@ -74,11 +74,11 @@ function useReschedule(restore: (item: Item) => void) {
     if (applied) restore(applied);
   }, [applied]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const preview = async (item: Item, dates: Dates) => data(await api.POST("/orgs/{org}/issues/{issue}/reschedule-preview", {
-    params: { path: { org, issue: item.id } }, body: dates,
+  const preview = async (item: Item, dates: Dates) => data(await api.POST("/workspaces/{workspace}/issues/{issue}/reschedule-preview", {
+    params: { path: { workspace, issue: item.id } }, body: dates,
   }));
   const apply = async (item: Item, token: string) => {
-    data(await api.POST("/orgs/{org}/issues/{issue}/reschedule", { params: { path: { org, issue: item.id } }, body: { token } }));
+    data(await api.POST("/workspaces/{workspace}/issues/{issue}/reschedule", { params: { path: { workspace, issue: item.id } }, body: { token } }));
     setPlan(undefined);
     setNotice(`Rescheduled ${item.key}.`);
     await refresh();

@@ -23,6 +23,8 @@ type Issue struct {
 	CustomFields []api.IssueFieldValue
 	// Blocked: an open, live issue the reader can see blocks this one (ADR 0074).
 	Blocked bool
+	// ChildCounts: only when the query asked for them (ADR 0083).
+	ChildCounts *api.IssueChildCounts
 }
 
 type IssuePage struct {
@@ -32,11 +34,11 @@ type IssuePage struct {
 
 var issueKeyPattern = regexp.MustCompile(`^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]{0,18})$`)
 
-func (s *Service) GetIssue(ctx context.Context, actor, org, id uuid.UUID) (Issue, error) {
-	return s.readIssue(ctx, actor, org, id, "", 0)
+func (s *Service) GetIssue(ctx context.Context, actor, workspace, id uuid.UUID) (Issue, error) {
+	return s.readIssue(ctx, actor, workspace, id, "", 0)
 }
 
-func (s *Service) GetIssueByKey(ctx context.Context, actor, org uuid.UUID, key string) (Issue, error) {
+func (s *Service) GetIssueByKey(ctx context.Context, actor, workspace uuid.UUID, key string) (Issue, error) {
 	parts := issueKeyPattern.FindStringSubmatch(key)
 	if parts == nil {
 		return Issue{}, ErrNotFound
@@ -45,43 +47,43 @@ func (s *Service) GetIssueByKey(ctx context.Context, actor, org uuid.UUID, key s
 	if err != nil {
 		return Issue{}, ErrNotFound
 	}
-	return s.readIssue(ctx, actor, org, uuid.Nil, parts[1], number)
+	return s.readIssue(ctx, actor, workspace, uuid.Nil, parts[1], number)
 }
 
-func (s *Service) readIssue(ctx context.Context, actor, org, id uuid.UUID, prefix string, number int64) (Issue, error) {
+func (s *Service) readIssue(ctx context.Context, actor, workspace, id uuid.UUID, prefix string, number int64) (Issue, error) {
 	var result Issue
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
 		if prefix != "" {
-			resolved, err := q.ResolveIssueAlias(ctx, sqlcdb.ResolveIssueAliasParams{OrgID: org, Prefix: prefix, Number: number})
+			resolved, err := q.ResolveIssueAlias(ctx, sqlcdb.ResolveIssueAliasParams{WorkspaceID: workspace, Prefix: prefix, Number: number})
 			if err != nil {
 				return missingIssue(err)
 			}
 			id = resolved
 		}
-		row, project, err := getReadableIssue(ctx, q, actor, org, id, current.policy())
+		row, project, err := getReadableIssue(ctx, q, actor, workspace, id, current.policy())
 		if err != nil {
 			return err
 		}
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		result, err = m.loadIssue(ctx, row, project.Key)
 		return err
 	})
 	return result, err
 }
 
-func (s *Service) ListIssues(ctx context.Context, actor, org uuid.UUID, project *uuid.UUID, trashed bool, cursor *string, limit int32, filter IssueFieldFilter) (IssuePage, error) {
+func (s *Service) ListIssues(ctx context.Context, actor, workspace uuid.UUID, project *uuid.UUID, trashed bool, cursor *string, limit int32, filter IssueFieldFilter) (IssuePage, error) {
 	after, err := pageStart(cursor, limit)
 	if err != nil {
 		return IssuePage{}, err
 	}
 	page := IssuePage{Items: []Issue{}}
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		ids, prefixes, err := issueProjects(ctx, q, actor, org, current.policy(), project, trashed)
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		ids, prefixes, err := issueProjects(ctx, q, actor, workspace, current.policy(), project, trashed)
 		if err != nil || len(ids) == 0 {
 			return err
 		}
-		params := sqlcdb.ListIssuesParams{OrgID: org, ProjectIds: ids, Trashed: trashed, AfterID: after, PageSize: limit + 1}
-		if err := prepareIssueFieldFilter(ctx, q, org, project, filter, &params); err != nil {
+		params := sqlcdb.ListIssuesParams{WorkspaceID: workspace, ProjectIds: ids, Trashed: trashed, AfterID: after, PageSize: limit + 1}
+		if err := prepareIssueFieldFilter(ctx, q, workspace, project, filter, &params); err != nil {
 			return err
 		}
 		rows, err := q.ListIssues(ctx, params)
@@ -92,18 +94,18 @@ func (s *Service) ListIssues(ctx context.Context, actor, org uuid.UUID, project 
 			rows = rows[:limit]
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		page.Items, err = m.loadIssues(ctx, rows, prefixes)
 		return err
 	})
 	return page, err
 }
 
-func issueProjects(ctx context.Context, q *tenantTx, actor, org uuid.UUID, policy access.Organization, project *uuid.UUID, trashed bool) ([]uuid.UUID, map[uuid.UUID]string, error) {
+func issueProjects(ctx context.Context, q *tenantTx, actor, workspace uuid.UUID, policy access.Workspace, project *uuid.UUID, trashed bool) ([]uuid.UUID, map[uuid.UUID]string, error) {
 	prefixes := map[uuid.UUID]string{}
 	var ids []uuid.UUID
 	const batch = 100
-	params := sqlcdb.ListProjectAccessParams{ActorID: actor, OrgID: org, ProjectID: project, IncludeArchived: true, PageSize: batch}
+	params := sqlcdb.ListProjectAccessParams{ActorID: actor, WorkspaceID: workspace, ProjectID: project, IncludeArchived: true, PageSize: batch}
 	for {
 		rows, err := q.ListProjectAccess(ctx, params)
 		if err != nil {
@@ -136,7 +138,7 @@ func (m issueMutation) loadIssue(ctx context.Context, row sqlcdb.Issue, prefix s
 }
 
 func (m issueMutation) loadIssues(ctx context.Context, rows []sqlcdb.Issue, prefixes map[uuid.UUID]string) ([]Issue, error) {
-	q, org := m.q, m.org
+	q, workspace := m.q, m.workspace
 	items := make([]Issue, len(rows))
 	if len(rows) == 0 {
 		return items, nil
@@ -156,7 +158,7 @@ func (m issueMutation) loadIssues(ctx context.Context, rows []sqlcdb.Issue, pref
 		items[i] = Issue{Issue: row, Key: prefixes[row.ProjectID] + "-" + strconv.FormatInt(row.Number, 10),
 			AssigneeIDs: []uuid.UUID{}, LabelIDs: []uuid.UUID{}, CustomFields: []api.IssueFieldValue{}}
 	}
-	assignees, err := q.ListIssueAssignments(ctx, sqlcdb.ListIssueAssignmentsParams{OrgID: org, IssueIds: ids})
+	assignees, err := q.ListIssueAssignments(ctx, sqlcdb.ListIssueAssignmentsParams{WorkspaceID: workspace, IssueIds: ids})
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +166,7 @@ func (m issueMutation) loadIssues(ctx context.Context, rows []sqlcdb.Issue, pref
 		i := index[row.IssueID]
 		items[i].AssigneeIDs = append(items[i].AssigneeIDs, row.UserID)
 	}
-	labels, err := q.ListIssueLabelIDs(ctx, sqlcdb.ListIssueLabelIDsParams{OrgID: org, IssueIds: ids})
+	labels, err := q.ListIssueLabelIDs(ctx, sqlcdb.ListIssueLabelIDsParams{WorkspaceID: workspace, IssueIds: ids})
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +174,7 @@ func (m issueMutation) loadIssues(ctx context.Context, rows []sqlcdb.Issue, pref
 		i := index[row.IssueID]
 		items[i].LabelIDs = append(items[i].LabelIDs, row.LabelID)
 	}
-	values, err := q.ListVisibleIssueFieldValues(ctx, sqlcdb.ListVisibleIssueFieldValuesParams{OrgID: org, IssueIds: ids})
+	values, err := q.ListVisibleIssueFieldValues(ctx, sqlcdb.ListVisibleIssueFieldValuesParams{WorkspaceID: workspace, IssueIds: ids})
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +199,7 @@ func (m issueMutation) markBlocked(ctx context.Context, items []Issue, index map
 	for i, item := range items {
 		ids[i] = item.ID
 	}
-	blockers, err := m.q.ListOpenIssueBlockers(ctx, sqlcdb.ListOpenIssueBlockersParams{OrgID: m.org, IssueIds: ids})
+	blockers, err := m.q.ListOpenIssueBlockers(ctx, sqlcdb.ListOpenIssueBlockersParams{WorkspaceID: m.workspace, IssueIds: ids})
 	if err != nil {
 		return err
 	}
@@ -205,7 +207,7 @@ func (m issueMutation) markBlocked(ctx context.Context, items []Issue, index map
 	for _, row := range blockers {
 		ok, seen := readable[row.ProjectID]
 		if !seen {
-			_, _, err := issueProjects(ctx, m.q, m.actor, m.org, m.policy, &row.ProjectID, false)
+			_, _, err := issueProjects(ctx, m.q, m.actor, m.workspace, m.policy, &row.ProjectID, false)
 			if err != nil && !errors.Is(err, ErrNotFound) {
 				return err
 			}

@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 )
 
-type presenceKey struct{ org, issue uuid.UUID }
+type presenceKey struct{ workspace, issue uuid.UUID }
 
 type viewer struct {
 	user    uuid.UUID
@@ -24,24 +24,24 @@ type viewer struct {
 // Hub tracks local subscribers for wake-ups and issue presence. Presence lives in
 // memory only and is advisory: it never grants access and is not a lock.
 type Hub struct {
-	mu       sync.Mutex
-	orgs     map[uuid.UUID]map[*client]struct{}
-	presence map[presenceKey]map[*client]viewer
-	ttl      time.Duration
-	now      func() time.Time
-	done     chan struct{}
+	mu         sync.Mutex
+	workspaces map[uuid.UUID]map[*client]struct{}
+	presence   map[presenceKey]map[*client]viewer
+	ttl        time.Duration
+	now        func() time.Time
+	done       chan struct{}
 }
 
 // NewHub returns a hub whose presence entries expire after ttl without a heartbeat.
 func NewHub(ttl time.Duration) *Hub {
-	return &Hub{orgs: map[uuid.UUID]map[*client]struct{}{}, presence: map[presenceKey]map[*client]viewer{}, ttl: ttl, now: time.Now, done: make(chan struct{})}
+	return &Hub{workspaces: map[uuid.UUID]map[*client]struct{}{}, presence: map[presenceKey]map[*client]viewer{}, ttl: ttl, now: time.Now, done: make(chan struct{})}
 }
 
-// Notify wakes local subscribers of an organization. It never blocks.
-func (h *Hub) Notify(org uuid.UUID) {
+// Notify wakes local subscribers of a workspace. It never blocks.
+func (h *Hub) Notify(workspace uuid.UUID) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for c := range h.orgs[org] {
+	for c := range h.workspaces[workspace] {
 		select {
 		case c.wake <- struct{}{}:
 		default:
@@ -54,27 +54,27 @@ func (h *Hub) Clients() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	n := 0
-	for _, clients := range h.orgs {
+	for _, clients := range h.workspaces {
 		n += len(clients)
 	}
 	return n
 }
 
-func (h *Hub) subscribe(c *client, org uuid.UUID) {
+func (h *Hub) subscribe(c *client, workspace uuid.UUID) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.unsubscribeLocked(c)
-	if h.orgs[org] == nil {
-		h.orgs[org] = map[*client]struct{}{}
+	if h.workspaces[workspace] == nil {
+		h.workspaces[workspace] = map[*client]struct{}{}
 	}
-	h.orgs[org][c] = struct{}{}
+	h.workspaces[workspace][c] = struct{}{}
 }
 
 func (h *Hub) unsubscribeLocked(c *client) {
-	for org, clients := range h.orgs {
+	for workspace, clients := range h.workspaces {
 		delete(clients, c)
 		if len(clients) == 0 {
-			delete(h.orgs, org)
+			delete(h.workspaces, workspace)
 		}
 	}
 }

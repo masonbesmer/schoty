@@ -18,8 +18,8 @@ base="http://127.0.0.1:$SCHOTY_PORT"
 
 rm -rf "$SCHOTY_SECRETS_DIR"; ./deploy/init-secrets.sh "$SCHOTY_SECRETS_DIR" >/dev/null
 step "build and start"; dc up -d --build --wait --wait-timeout 180
-step "health";   curl -fsS "$base/api/v1/health" | tee /dev/stderr | grep "\"version\":\"${SCHOTY_VERSION:-1.2.0}\"" >/dev/null
-step "ready";    curl -fsS "$base/api/v1/ready"; echo
+step "health";   curl -fsS "$base/api/v2/health" | tee /dev/stderr | grep "\"version\":\"${SCHOTY_VERSION:-2.0.0}\"" >/dev/null
+step "ready";    curl -fsS "$base/api/v2/ready"; echo
 step "metrics requires token"
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/metrics")" = 401
 curl -fsS -H "Authorization: Bearer $(cat "$SCHOTY_SECRETS_DIR/metrics_token")" "$base/metrics" | grep schoty_http_request_duration_seconds >/dev/null
@@ -42,19 +42,19 @@ setup_token="$(dc exec -T app /usr/local/bin/schoty admin setup-token | sed -n '
 setup_password="$(openssl rand -hex 24)"
 cookie_jar="$SCHOTY_SECRETS_DIR/smoke-cookie"
 printf '{"setupToken":"%s","email":"operator@example.test","displayName":"Smoke Operator","password":"%s"}' "$setup_token" "$setup_password" |
-  curl -fsS -o /dev/null -c "$cookie_jar" -H "Origin: $SCHOTY_BASE_URL" -H 'Content-Type: application/json' --data-binary @- "$base/api/v1/setup"
+  curl -fsS -o /dev/null -c "$cookie_jar" -H "Origin: $SCHOTY_BASE_URL" -H 'Content-Type: application/json' --data-binary @- "$base/api/v2/setup"
 unset setup_token setup_password
 step "a backup requested through the API is queued (the worker's first scheduled run may still be active)"
 for _ in {1..30}; do
-  code="$(curl -s -o "$SCHOTY_SECRETS_DIR/run.json" -w '%{http_code}' -b "$cookie_jar" -X POST -H "Origin: $SCHOTY_BASE_URL" "$base/api/v1/admin/backups/runs")"
+  code="$(curl -s -o "$SCHOTY_SECRETS_DIR/run.json" -w '%{http_code}' -b "$cookie_jar" -X POST -H "Origin: $SCHOTY_BASE_URL" "$base/api/v2/admin/backups/runs")"
   [ "$code" = 202 ] && break
   sleep 1
 done
 test "$code" = 202
 run_id="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' < "$SCHOTY_SECRETS_DIR/run.json")"
 dc down; dc up -d --wait --wait-timeout 120
-curl -fsS "$base/api/v1/ready" | grep '"ready"' >/dev/null
-curl -fsS -b "$cookie_jar" "$base/api/v1/orgs" | python3 -c '
+curl -fsS "$base/api/v2/ready" | grep '"ready"' >/dev/null
+curl -fsS -b "$cookie_jar" "$base/api/v2/workspaces" | python3 -c '
 import json, sys
 items = json.load(sys.stdin)["items"]
 assert len(items) == 1 and items[0]["slug"] == "workspace" and items[0]["role"] == "owner"
@@ -63,13 +63,13 @@ test "$(dc exec -T db psql -U schoty_owner -d schoty -tAc "SELECT count(*) FROM 
 step "River dispatches the committed setup events"
 for _ in {1..20}; do
   dispatches="$(dc exec -T db psql -U schoty_owner -d schoty -tAc "SELECT count(*) FROM outbox_dispatches")"
-  [ "$dispatches" = 3 ] && break
+  [ "$dispatches" = 2 ] && break
   sleep 1
 done
-test "$dispatches" = 3
+test "$dispatches" = 2 # workspace and project (no team since ADR 0083)
 step "the backup worker runs the requested backup"
 for _ in {1..90}; do
-  state="$(curl -fsS -b "$cookie_jar" "$base/api/v1/admin/backups" | python3 -c '
+  state="$(curl -fsS -b "$cookie_jar" "$base/api/v2/admin/backups" | python3 -c '
 import json, sys
 st = json.load(sys.stdin)
 assert st["available"], st

@@ -26,11 +26,11 @@ var notificationDefaults = map[string]channels{
 }
 
 // preference is the user's channels for a kind, the defaults where unset.
-func preference(ctx context.Context, q *tenantTx, org, user uuid.UUID, kind string) (channels, error) {
+func preference(ctx context.Context, q *tenantTx, workspace, user uuid.UUID, kind string) (channels, error) {
 	c := notificationDefaults[kind]
 	var push *bool
-	err := q.tx.QueryRow(ctx, `SELECT in_app, email, push FROM notification_preferences WHERE org_id = $1 AND user_id = $2 AND kind = $3`,
-		org, user, kind).Scan(&c.inApp, &c.email, &push)
+	err := q.tx.QueryRow(ctx, `SELECT in_app, email, push FROM notification_preferences WHERE workspace_id = $1 AND user_id = $2 AND kind = $3`,
+		workspace, user, kind).Scan(&c.inApp, &c.email, &push)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
 	}
@@ -50,15 +50,15 @@ func (m issueMutation) canRead(ctx context.Context, user, project uuid.UUID) (bo
 
 // projectRole is user's effective role in the project now; empty when they cannot read it.
 func (m issueMutation) projectRole(ctx context.Context, user, project uuid.UUID) (access.ProjectRole, error) {
-	member, err := m.q.GetOrgMember(ctx, sqlcdb.GetOrgMemberParams{OrgID: m.org, UserID: user})
+	member, err := m.q.GetWorkspaceMember(ctx, sqlcdb.GetWorkspaceMemberParams{WorkspaceID: m.workspace, UserID: user})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
 	if err != nil || !member.Active {
 		return "", err
 	}
-	policy := access.Organization{Active: true, Role: access.OrgRole(member.Role)}
-	p, err := getProject(ctx, m.q, user, m.org, project, policy)
+	policy := access.Workspace{Active: true, Role: access.WorkspaceRole(member.Role)}
+	p, err := getProject(ctx, m.q, user, m.workspace, project, policy)
 	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
 		return "", nil
 	}
@@ -95,7 +95,7 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 	}
 	cause := issue.String() + ":" + strconv.FormatInt(xact, 10)
 	// One lookup for every recipient's read access, mute rule and channels (ADR 0056).
-	rows, err := m.q.ListNotificationRecipients(ctx, sqlcdb.ListNotificationRecipientsParams{OrgID: m.org, ProjectID: project, Kind: kind, UserIds: people})
+	rows, err := m.q.ListNotificationRecipients(ctx, sqlcdb.ListNotificationRecipientsParams{WorkspaceID: m.workspace, ProjectID: project, Kind: kind, UserIds: people})
 	if err != nil {
 		return err
 	}
@@ -105,14 +105,13 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 	}
 	for _, r := range people {
 		state, ok := found[r]
-		// The organization's two-factor policy withholds all content from refused people (ADR 0057).
+		// The workspace's two-factor policy withholds all content from refused people (ADR 0057).
 		if !ok || !state.Active || state.TwoFactorRefused {
 			continue
 		}
 		// The same rules as canRead, on the batched facts.
-		policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: state.Project, OwningTeamRole: state.OwningTeamRole,
-			UserGrant: state.UserGrant, TeamGrants: state.TeamGrants, GrantsOnly: state.GrantsOnly},
-			access.Organization{Active: true, Role: access.OrgRole(state.Role)})
+		policy := access.ProjectFromRow(sqlcdb.ListProjectAccessRow{Project: state.Project, UserGrant: state.UserGrant, GrantsOnly: state.GrantsOnly},
+			access.Workspace{Active: true, Role: access.WorkspaceRole(state.Role)})
 		if !policy.CanRead() || policy.EffectiveRole() == "" {
 			continue
 		}
@@ -143,20 +142,20 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 			continue
 		}
 		var id uuid.UUID
-		err = m.q.tx.QueryRow(ctx, `INSERT INTO notifications (org_id, recipient_id, kind, issue_id, comment_id, actor_id, cause, in_app, email_state, message)
+		err = m.q.tx.QueryRow(ctx, `INSERT INTO notifications (workspace_id, recipient_id, kind, issue_id, comment_id, actor_id, cause, in_app, email_state, message)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING RETURNING id`,
-			m.org, r, kind, issue, comment, m.actor, cause, pref.inApp, emailState, message).Scan(&id)
+			m.workspace, r, kind, issue, comment, m.actor, cause, pref.inApp, emailState, message).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		if err := enqueuePush(ctx, m.q, m.org, id, devices); err != nil {
+		if err := enqueuePush(ctx, m.q, m.workspace, id, devices); err != nil {
 			return err
 		}
 		if pref.inApp {
-			if err := m.q.writer.Append(ctx, m.q.tx, sqlcdb.AppendTenantEventParams{OrgID: m.org, Type: "notification.created",
+			if err := m.q.writer.Append(ctx, m.q.tx, sqlcdb.AppendTenantEventParams{WorkspaceID: m.workspace, Type: "notification.created",
 				ResourceType: "notification", ResourceID: id}); err != nil {
 				return err
 			}
@@ -168,7 +167,7 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 // watchers are the people an issue's updates concern: its creator, assignees and watchers,
 // and everyone whose level for the project is `all` (ADR 0056).
 func (m issueMutation) watchers(ctx context.Context, issue sqlcdb.Issue) ([]uuid.UUID, error) {
-	people, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{OrgID: m.org, IssueID: issue.ID})
+	people, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{WorkspaceID: m.workspace, IssueID: issue.ID})
 	if err != nil {
 		return nil, err
 	}
@@ -182,8 +181,8 @@ func (m issueMutation) watchers(ctx context.Context, issue sqlcdb.Issue) ([]uuid
 // followers are the issue's explicit watchers and, with all, the people whose level for the
 // project is `all`. notify rechecks read access and mute for each of them.
 func (m issueMutation) followers(ctx context.Context, issue, project uuid.UUID, all bool) ([]uuid.UUID, error) {
-	rows, err := m.q.tx.Query(ctx, `SELECT user_id FROM issue_watchers WHERE org_id = $1 AND issue_id = $2
-		UNION SELECT user_id FROM notification_rules WHERE $4 AND org_id = $1 AND project_id = $3 AND level = 'all'`, m.org, issue, project, all)
+	rows, err := m.q.tx.Query(ctx, `SELECT user_id FROM issue_watchers WHERE workspace_id = $1 AND issue_id = $2
+		UNION SELECT user_id FROM notification_rules WHERE $4 AND workspace_id = $1 AND project_id = $3 AND level = 'all'`, m.workspace, issue, project, all)
 	if err != nil {
 		return nil, err
 	}
@@ -215,19 +214,19 @@ const notificationColumns = `n.id, n.issue_id, n.actor_id, n.kind, p.key || '-' 
 
 // visible limits notifications to the recipient's in-app rows on issues they can read now.
 const notificationVisible = `FROM notifications n
-	JOIN issues i ON (i.org_id, i.id) = (n.org_id, n.issue_id) AND i.deleted_at IS NULL
-	JOIN projects p ON (p.org_id, p.id) = (i.org_id, i.project_id)
+	JOIN issues i ON (i.workspace_id, i.id) = (n.workspace_id, n.issue_id) AND i.deleted_at IS NULL
+	JOIN projects p ON (p.workspace_id, p.id) = (i.workspace_id, i.project_id)
 	JOIN users u ON u.id = n.actor_id
-	WHERE n.org_id = $1 AND n.recipient_id = $2 AND n.in_app AND i.project_id = ANY($3::uuid[])`
+	WHERE n.workspace_id = $1 AND n.recipient_id = $2 AND n.in_app AND i.project_id = ANY($3::uuid[])`
 
 func scanNotification(row pgx.Row) (Notification, error) {
 	var n Notification
 	return n, row.Scan(&n.ID, &n.IssueID, &n.ActorID, &n.Kind, &n.IssueKey, &n.IssueTitle, &n.ActorName, &n.CommentID, &n.CreatedAt, &n.ReadAt, &n.Message)
 }
 
-func (s *Service) inInbox(ctx context.Context, actor, org uuid.UUID, write bool, fn func(*tenantTx, []uuid.UUID) error) error {
-	return s.inOrganization(ctx, actor, org, write, getOrganization, func(q *tenantTx, current Organization) error {
-		projects, _, err := issueProjects(ctx, q, actor, org, current.policy(), nil, false)
+func (s *Service) inInbox(ctx context.Context, actor, workspace uuid.UUID, write bool, fn func(*tenantTx, []uuid.UUID) error) error {
+	return s.inWorkspace(ctx, actor, workspace, write, getWorkspace, func(q *tenantTx, current Workspace) error {
+		projects, _, err := issueProjects(ctx, q, actor, workspace, current.policy(), nil, false)
 		if err != nil {
 			return err
 		}
@@ -235,7 +234,7 @@ func (s *Service) inInbox(ctx context.Context, actor, org uuid.UUID, write bool,
 	})
 }
 
-func (s *Service) ListNotifications(ctx context.Context, actor, org uuid.UUID, filter NotificationFilter, cursor *string, limit int32) (NotificationPage, error) {
+func (s *Service) ListNotifications(ctx context.Context, actor, workspace uuid.UUID, filter NotificationFilter, cursor *string, limit int32) (NotificationPage, error) {
 	page := NotificationPage{Items: []Notification{}}
 	var before *uuid.UUID
 	if cursor != nil {
@@ -248,10 +247,10 @@ func (s *Service) ListNotifications(ctx context.Context, actor, org uuid.UUID, f
 	if filter.Kind != nil && !slices.Contains(NotificationKinds, *filter.Kind) {
 		return page, IssueFieldError{Field: "kind", Code: "invalid_kind"}
 	}
-	err := s.inInbox(ctx, actor, org, false, func(q *tenantTx, projects []uuid.UUID) error {
+	err := s.inInbox(ctx, actor, workspace, false, func(q *tenantTx, projects []uuid.UUID) error {
 		rows, err := q.tx.Query(ctx, `SELECT `+notificationColumns+` `+notificationVisible+`
 			AND ($4::uuid IS NULL OR n.id < $4) AND (NOT $5 OR n.read_at IS NULL) AND ($6::text IS NULL OR n.kind = $6)
-			ORDER BY n.id DESC LIMIT $7`, org, actor, projects, before, filter.UnreadOnly, filter.Kind, limit+1)
+			ORDER BY n.id DESC LIMIT $7`, workspace, actor, projects, before, filter.UnreadOnly, filter.Kind, limit+1)
 		if err != nil {
 			return err
 		}
@@ -266,26 +265,26 @@ func (s *Service) ListNotifications(ctx context.Context, actor, org uuid.UUID, f
 		if len(items) > 0 {
 			page.Items = items
 		}
-		return q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+` AND n.read_at IS NULL`, org, actor, projects).Scan(&page.Unread)
+		return q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+` AND n.read_at IS NULL`, workspace, actor, projects).Scan(&page.Unread)
 	})
 	return page, err
 }
 
 // UnreadNotifications counts unread in-app notifications the caller can still see.
-func (s *Service) UnreadNotifications(ctx context.Context, actor, org uuid.UUID) (int64, error) {
+func (s *Service) UnreadNotifications(ctx context.Context, actor, workspace uuid.UUID) (int64, error) {
 	var n int64
-	err := s.inInbox(ctx, actor, org, false, func(q *tenantTx, projects []uuid.UUID) error {
-		return q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+` AND n.read_at IS NULL`, org, actor, projects).Scan(&n)
+	err := s.inInbox(ctx, actor, workspace, false, func(q *tenantTx, projects []uuid.UUID) error {
+		return q.tx.QueryRow(ctx, `SELECT count(*) `+notificationVisible+` AND n.read_at IS NULL`, workspace, actor, projects).Scan(&n)
 	})
 	return n, err
 }
 
-func (s *Service) MarkNotification(ctx context.Context, actor, org, id uuid.UUID, read bool) (Notification, error) {
+func (s *Service) MarkNotification(ctx context.Context, actor, workspace, id uuid.UUID, read bool) (Notification, error) {
 	var n Notification
-	err := s.inInbox(ctx, actor, org, true, func(q *tenantTx, projects []uuid.UUID) error {
+	err := s.inInbox(ctx, actor, workspace, true, func(q *tenantTx, projects []uuid.UUID) error {
 		var err error
 		n, err = scanNotification(q.tx.QueryRow(ctx, `SELECT `+notificationColumns+` `+notificationVisible+` AND n.id = $4 FOR UPDATE OF n`,
-			org, actor, projects, id))
+			workspace, actor, projects, id))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -296,29 +295,29 @@ func (s *Service) MarkNotification(ctx context.Context, actor, org, id uuid.UUID
 			return nil
 		}
 		err = q.tx.QueryRow(ctx, `UPDATE notifications SET read_at = CASE WHEN $3 THEN statement_timestamp() END
-			WHERE org_id = $1 AND id = $2 RETURNING read_at`, org, id, read).Scan(&n.ReadAt)
+			WHERE workspace_id = $1 AND id = $2 RETURNING read_at`, workspace, id, read).Scan(&n.ReadAt)
 		return err
 	})
 	return n, err
 }
 
 // MarkAllNotificationsRead marks every visible unread notification read.
-func (s *Service) MarkAllNotificationsRead(ctx context.Context, actor, org uuid.UUID) (int64, error) {
+func (s *Service) MarkAllNotificationsRead(ctx context.Context, actor, workspace uuid.UUID) (int64, error) {
 	var n int64
-	err := s.inInbox(ctx, actor, org, true, func(q *tenantTx, projects []uuid.UUID) error {
-		tag, err := q.tx.Exec(ctx, `UPDATE notifications SET read_at = statement_timestamp() WHERE org_id = $1 AND id IN (
-			SELECT n.id `+notificationVisible+` AND n.read_at IS NULL)`, org, actor, projects)
+	err := s.inInbox(ctx, actor, workspace, true, func(q *tenantTx, projects []uuid.UUID) error {
+		tag, err := q.tx.Exec(ctx, `UPDATE notifications SET read_at = statement_timestamp() WHERE workspace_id = $1 AND id IN (
+			SELECT n.id `+notificationVisible+` AND n.read_at IS NULL)`, workspace, actor, projects)
 		n = tag.RowsAffected()
 		return err
 	})
 	return n, err
 }
 
-func (s *Service) NotificationPreferences(ctx context.Context, actor, org uuid.UUID) ([]api.NotificationPreference, error) {
+func (s *Service) NotificationPreferences(ctx context.Context, actor, workspace uuid.UUID) ([]api.NotificationPreference, error) {
 	out := make([]api.NotificationPreference, len(NotificationKinds))
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, _ Organization) error {
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, _ Workspace) error {
 		for i, kind := range NotificationKinds {
-			c, err := preference(ctx, q, org, actor, kind)
+			c, err := preference(ctx, q, workspace, actor, kind)
 			if err != nil {
 				return err
 			}
@@ -329,7 +328,7 @@ func (s *Service) NotificationPreferences(ctx context.Context, actor, org uuid.U
 	return out, err
 }
 
-func (s *Service) SetNotificationPreferences(ctx context.Context, actor, org uuid.UUID, prefs []api.NotificationPreference) ([]api.NotificationPreference, error) {
+func (s *Service) SetNotificationPreferences(ctx context.Context, actor, workspace uuid.UUID, prefs []api.NotificationPreference) ([]api.NotificationPreference, error) {
 	seen := map[api.NotificationKind]bool{}
 	for _, p := range prefs {
 		if !slices.Contains(NotificationKinds, string(p.Kind)) || seen[p.Kind] {
@@ -337,13 +336,13 @@ func (s *Service) SetNotificationPreferences(ctx context.Context, actor, org uui
 		}
 		seen[p.Kind] = true
 	}
-	err := s.inOrganization(ctx, actor, org, true, getOrganization, func(q *tenantTx, _ Organization) error {
+	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, _ Workspace) error {
 		for _, p := range prefs {
 			// An omitted push keeps the current setting.
-			if _, err := q.tx.Exec(ctx, `INSERT INTO notification_preferences (org_id, user_id, kind, in_app, email, push) VALUES ($1, $2, $3, $4, $5, $6)
-				ON CONFLICT (org_id, user_id, kind) DO UPDATE SET in_app = EXCLUDED.in_app, email = EXCLUDED.email,
+			if _, err := q.tx.Exec(ctx, `INSERT INTO notification_preferences (workspace_id, user_id, kind, in_app, email, push) VALUES ($1, $2, $3, $4, $5, $6)
+				ON CONFLICT (workspace_id, user_id, kind) DO UPDATE SET in_app = EXCLUDED.in_app, email = EXCLUDED.email,
 				push = COALESCE(EXCLUDED.push, notification_preferences.push), updated_at = statement_timestamp()`,
-				org, actor, string(p.Kind), p.InApp, p.Email, p.Push); err != nil {
+				workspace, actor, string(p.Kind), p.InApp, p.Email, p.Push); err != nil {
 				return err
 			}
 		}
@@ -352,7 +351,7 @@ func (s *Service) SetNotificationPreferences(ctx context.Context, actor, org uui
 	if err != nil {
 		return nil, err
 	}
-	return s.NotificationPreferences(ctx, actor, org)
+	return s.NotificationPreferences(ctx, actor, workspace)
 }
 
 // EmailEnabled reports whether notification email is delivered (an SMTP server is configured).

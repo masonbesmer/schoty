@@ -18,31 +18,31 @@ import (
 func TestAuditViewer(t *testing.T) {
 	d, owner, a, b, ownerID := bootServer(t, httpserver.Deps{})
 	ctx := context.Background()
-	orgA, orgB := strings.TrimPrefix(a, "/api/v1/orgs/"), strings.TrimPrefix(b, "/api/v1/orgs/")
-	admin, adminID := registerOrgMember(t, owner, a, "admin@example.test", "admin")
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	guest, _ := registerOrgMember(t, owner, a, "guest@example.test", "guest")
-	outsider, outsiderID := registerOrgMember(t, owner, b, "outsider@example.test", "member")
+	workspaceA, workspaceB := strings.TrimPrefix(a, "/api/v2/workspaces/"), strings.TrimPrefix(b, "/api/v2/workspaces/")
+	admin, adminID := registerWorkspaceMember(t, owner, a, "admin@example.test", "admin")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	guest, _ := registerWorkspaceMember(t, owner, a, "guest@example.test", "guest")
+	outsider, outsiderID := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
 	_, bot := agentToken(t, owner, a, "Reader", []string{"issues:read"})
-	// member becomes an instance administrator but stays an ordinary org member.
+	// member becomes an instance administrator but stays an ordinary workspace member.
 	if _, err := d.Owner.Exec(ctx, `UPDATE users SET is_instance_admin = true WHERE id = $1`, memberID); err != nil {
 		t.Fatal(err)
 	}
 
 	base := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	insert := func(org any, actor any, action, targetType string, at time.Time) string {
+	insert := func(workspace any, actor any, action, targetType string, at time.Time) string {
 		t.Helper()
 		var id string
-		if err := d.Owner.QueryRow(ctx, `INSERT INTO audit_events (org_id, actor_user_id, action, target_type, target_id, client_ip, request_id, details, occurred_at)
-			VALUES ($1, $2, $3, $4, 'x', '192.0.2.1', 'req-1', '{"k":"v"}', $5) RETURNING id`, org, actor, action, targetType, at).Scan(&id); err != nil {
+		if err := d.Owner.QueryRow(ctx, `INSERT INTO audit_events (workspace_id, actor_user_id, action, target_type, target_id, client_ip, request_id, details, occurred_at)
+			VALUES ($1, $2, $3, $4, 'x', '192.0.2.1', 'req-1', '{"k":"v"}', $5) RETURNING id`, workspace, actor, action, targetType, at).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		return id
 	}
-	aEvent := insert(orgA, adminID, "test.member.changed", "member", base)
-	aOutsider := insert(orgA, outsiderID, "test.member.removed", "member", base.Add(time.Minute))
-	aGone := insert(orgA, "00000000-0000-7000-8000-000000000001", "test.plugin.installed", "plugin", base.Add(2*time.Minute))
-	bEvent := insert(orgB, ownerID, "test.member.changed", "member", base)
+	aEvent := insert(workspaceA, adminID, "test.member.changed", "member", base)
+	aOutsider := insert(workspaceA, outsiderID, "test.member.removed", "member", base.Add(time.Minute))
+	aGone := insert(workspaceA, "00000000-0000-7000-8000-000000000001", "test.plugin.installed", "plugin", base.Add(2*time.Minute))
+	bEvent := insert(workspaceB, ownerID, "test.member.changed", "member", base)
 	instEvent := insert(nil, ownerID, "test.instance.invite", "invite", base)
 
 	list := func(c *client, path string, q url.Values, want int) map[string]any {
@@ -65,7 +65,7 @@ func TestAuditViewer(t *testing.T) {
 	t.Run("authorization", func(t *testing.T) {
 		for _, c := range []*client{owner, admin} {
 			if got := ids(list(c, a+"/audit-events", test, 200)); !slices.Equal(got, []string{aGone, aOutsider, aEvent}) {
-				t.Fatalf("org a events: %v", got)
+				t.Fatalf("workspace a events: %v", got)
 			}
 		}
 		for _, c := range []*client{member, guest} { // member is also an instance admin
@@ -76,32 +76,32 @@ func TestAuditViewer(t *testing.T) {
 		if body := list(bot, a+"/audit-events", nil, 403); body["code"] != "token_not_allowed" {
 			t.Fatalf("token: %v", body)
 		}
-		if body := list(bot, "/api/v1/admin/audit-events", nil, 403); body["code"] != "token_not_allowed" {
+		if body := list(bot, "/api/v2/admin/audit-events", nil, 403); body["code"] != "token_not_allowed" {
 			t.Fatalf("token admin: %v", body)
 		}
 		list(outsider, a+"/audit-events", nil, 404)
 		list(admin, b+"/audit-events", nil, 404)
-		list(owner, "/api/v1/orgs/00000000-0000-7000-8000-000000000002/audit-events", nil, 404)
+		list(owner, "/api/v2/workspaces/00000000-0000-7000-8000-000000000002/audit-events", nil, 404)
 		if got := ids(list(owner, b+"/audit-events", test, 200)); !slices.Equal(got, []string{bEvent}) {
-			t.Fatalf("org b events: %v", got)
+			t.Fatalf("workspace b events: %v", got)
 		}
-		list(admin, "/api/v1/admin/audit-events", nil, 403)
-		list(outsider, "/api/v1/admin/audit-events", nil, 403)
+		list(admin, "/api/v2/admin/audit-events", nil, 403)
+		list(outsider, "/api/v2/admin/audit-events", nil, 403)
 		for _, c := range []*client{owner, member} {
-			if got := ids(list(c, "/api/v1/admin/audit-events", test, 200)); !slices.Equal(got, []string{instEvent}) {
+			if got := ids(list(c, "/api/v2/admin/audit-events", test, 200)); !slices.Equal(got, []string{instEvent}) {
 				t.Fatalf("instance events: %v", got)
 			}
 		}
-		// Unfiltered, the instance list holds no organization's events and an org list no
-		// other organization's or instance events.
-		all := append(ids(list(owner, "/api/v1/admin/audit-events", url.Values{"limit": {"200"}}, 200)),
+		// Unfiltered, the instance list holds no workspace's events and a workspace list no
+		// other workspace's or instance events.
+		all := append(ids(list(owner, "/api/v2/admin/audit-events", url.Values{"limit": {"200"}}, 200)),
 			ids(list(owner, b+"/audit-events", url.Values{"limit": {"200"}}, 200))...)
 		if slices.Contains(all, aEvent) || slices.Contains(all, aOutsider) || slices.Contains(all, aGone) {
-			t.Fatal("org a event leaked")
+			t.Fatal("workspace a event leaked")
 		}
-		orgAll := ids(list(owner, a+"/audit-events", url.Values{"limit": {"200"}}, 200))
-		if slices.Contains(orgAll, bEvent) || slices.Contains(orgAll, instEvent) {
-			t.Fatal("foreign event in org a")
+		workspaceAll := ids(list(owner, a+"/audit-events", url.Values{"limit": {"200"}}, 200))
+		if slices.Contains(workspaceAll, bEvent) || slices.Contains(workspaceAll, instEvent) {
+			t.Fatal("foreign event in workspace a")
 		}
 	})
 
@@ -118,16 +118,16 @@ func TestAuditViewer(t *testing.T) {
 		}
 		for _, item := range items { // client addresses stay with instance administrators
 			if _, ok := item.(map[string]any)["clientIp"]; ok {
-				t.Fatalf("org route returned clientIp: %v", item)
+				t.Fatalf("workspace route returned clientIp: %v", item)
 			}
 		}
-		// Actors who are not members of this organization have no display name.
+		// Actors who are not members of this workspace have no display name.
 		for _, id := range []string{aOutsider, aGone} {
 			if _, ok := byID[id]["actorDisplayName"]; ok || byID[id]["actorId"] == nil {
 				t.Fatalf("non-member actor: %v", byID[id])
 			}
 		}
-		inst := list(owner, "/api/v1/admin/audit-events", test, 200)["items"].([]any)[0].(map[string]any)
+		inst := list(owner, "/api/v2/admin/audit-events", test, 200)["items"].([]any)[0].(map[string]any)
 		if inst["actorDisplayName"] != "Owner" || inst["clientIp"] != "192.0.2.1" {
 			t.Fatalf("instance event: %v", inst)
 		}
@@ -152,7 +152,7 @@ func TestAuditViewer(t *testing.T) {
 				t.Errorf("%s: %v, want %v", c.q.Encode(), got, c.want)
 			}
 		}
-		if got := ids(list(owner, "/api/v1/admin/audit-events", url.Values{"action": {"test."}, "targetType": {"member"}}, 200)); got != nil {
+		if got := ids(list(owner, "/api/v2/admin/audit-events", url.Values{"action": {"test."}, "targetType": {"member"}}, 200)); got != nil {
 			t.Errorf("instance targetType: %v", got)
 		}
 		for _, q := range []url.Values{{"action": {strings.Repeat("a", 101)}}, {"targetType": {strings.Repeat("t", 101)}}} {
@@ -166,7 +166,7 @@ func TestAuditViewer(t *testing.T) {
 		page := base.Add(time.Hour)
 		var want []string // newest first; two pairs share a timestamp
 		for i := range 6 {
-			id := insert(orgA, adminID, "test.page", "page", page.Add(time.Duration(5-i/2*2)*time.Second))
+			id := insert(workspaceA, adminID, "test.page", "page", page.Add(time.Duration(5-i/2*2)*time.Second))
 			want = append(want, id)
 		}
 		// Within a shared timestamp the larger id comes first.
@@ -181,8 +181,8 @@ func TestAuditViewer(t *testing.T) {
 			body := list(admin, a+"/audit-events", q, 200)
 			got = append(got, ids(body)...)
 			if n == 0 { // inserts between pages: a newer row is not seen, an older one is
-				insert(orgA, adminID, "test.page", "page", page.Add(time.Hour))
-				want = append(want, insert(orgA, adminID, "test.page", "page", page.Add(-time.Hour)))
+				insert(workspaceA, adminID, "test.page", "page", page.Add(time.Hour))
+				want = append(want, insert(workspaceA, adminID, "test.page", "page", page.Add(-time.Hour)))
 			}
 			next, ok := body["nextCursor"].(string)
 			if !ok {
@@ -194,8 +194,8 @@ func TestAuditViewer(t *testing.T) {
 			t.Fatalf("pages: %v, want %v", got, want)
 		}
 
-		if _, err := d.Owner.Exec(ctx, `INSERT INTO audit_events (org_id, action, occurred_at)
-			SELECT $1, 'test.bulk', $2::timestamptz + n * interval '1 second' FROM generate_series(1, 210) n`, orgA, base); err != nil {
+		if _, err := d.Owner.Exec(ctx, `INSERT INTO audit_events (workspace_id, action, occurred_at)
+			SELECT $1, 'test.bulk', $2::timestamptz + n * interval '1 second' FROM generate_series(1, 210) n`, workspaceA, base); err != nil {
 			t.Fatal(err)
 		}
 		bulk := url.Values{"action": {"test.bulk"}}
@@ -214,70 +214,70 @@ func TestAuditViewer(t *testing.T) {
 		tooEarly := uint64(time.Date(0, 12, 31, 0, 0, 0, 0, time.UTC).UnixMicro())
 		for _, bad := range []url.Values{{"limit": {"201"}}, {"limit": {"0"}}, {"cursor": {"garbage"}}, {"cursor": {"AAAAAAAAAAAAAAAAAAAAAA"}},
 			{"cursor": {farCursor(tooLate)}}, {"cursor": {farCursor(tooEarly)}}, {"cursor": {farCursor(1 << 63)}}} {
-			for _, path := range []string{a + "/audit-events", "/api/v1/admin/audit-events"} {
+			for _, path := range []string{a + "/audit-events", "/api/v2/admin/audit-events"} {
 				if body := list(owner, path, bad, 422); body["code"] != "invalid_audit_query" {
 					t.Errorf("%s %v: %v", path, bad, body)
 				}
 			}
 		}
 	})
-	t.Run("cursor from another organization", func(t *testing.T) {
-		older := insert(orgB, ownerID, "test.cross", "member", base.Add(-time.Hour))
-		insert(orgA, adminID, "test.cross", "member", base.Add(-2*time.Hour))
+	t.Run("cursor from another workspace", func(t *testing.T) {
+		older := insert(workspaceB, ownerID, "test.cross", "member", base.Add(-time.Hour))
+		insert(workspaceA, adminID, "test.cross", "member", base.Add(-2*time.Hour))
 		body := list(owner, a+"/audit-events", url.Values{"action": {"test."}, "limit": {"1"}}, 200)
 		q := url.Values{"cursor": {body["nextCursor"].(string)}, "limit": {"200"}}
 		got := ids(list(owner, b+"/audit-events", q, 200))
 		bRows := ids(list(owner, b+"/audit-events", url.Values{"limit": {"200"}}, 200))
 		if !slices.Contains(got, older) {
-			t.Fatalf("org b rows before the cursor missing: %v", got)
+			t.Fatalf("workspace b rows before the cursor missing: %v", got)
 		}
 		for _, id := range got {
 			if !slices.Contains(bRows, id) {
-				t.Fatalf("org a cursor on org b returned %s", id)
+				t.Fatalf("workspace a cursor on workspace b returned %s", id)
 			}
 		}
 	})
 
 	t.Run("revoked access", func(t *testing.T) {
-		ex, exID := registerOrgMember(t, owner, a, "ex-admin@example.test", "admin")
+		ex, exID := registerWorkspaceMember(t, owner, a, "ex-admin@example.test", "admin")
 		list(ex, a+"/audit-events", nil, 200)
-		if _, err := d.Owner.Exec(ctx, `UPDATE org_memberships SET role = 'member' WHERE user_id = $1`, exID); err != nil {
+		if _, err := d.Owner.Exec(ctx, `UPDATE workspace_memberships SET role = 'member' WHERE user_id = $1`, exID); err != nil {
 			t.Fatal(err)
 		}
 		if body := list(ex, a+"/audit-events", nil, 403); body["code"] != "forbidden" {
-			t.Fatalf("demoted org admin: %v", body)
+			t.Fatalf("demoted workspace admin: %v", body)
 		}
-		if _, err := d.Owner.Exec(ctx, `UPDATE org_memberships SET role = 'admin' WHERE user_id = $1`, exID); err != nil {
+		if _, err := d.Owner.Exec(ctx, `UPDATE workspace_memberships SET role = 'admin' WHERE user_id = $1`, exID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := d.Owner.Exec(ctx, `UPDATE users SET status = 'disabled' WHERE id = $1`, exID); err != nil {
 			t.Fatal(err)
 		}
 		if body := list(ex, a+"/audit-events", nil, 401); body["code"] != "unauthenticated" {
-			t.Fatalf("disabled org admin: %v", body)
+			t.Fatalf("disabled workspace admin: %v", body)
 		}
 
-		inst, instID := registerOrgMember(t, owner, a, "inst@example.test", "member")
+		inst, instID := registerWorkspaceMember(t, owner, a, "inst@example.test", "member")
 		if _, err := d.Owner.Exec(ctx, `UPDATE users SET is_instance_admin = true WHERE id = $1`, instID); err != nil {
 			t.Fatal(err)
 		}
-		list(inst, "/api/v1/admin/audit-events", nil, 200)
+		list(inst, "/api/v2/admin/audit-events", nil, 200)
 		if _, err := d.Owner.Exec(ctx, `UPDATE users SET is_instance_admin = false WHERE id = $1`, instID); err != nil {
 			t.Fatal(err)
 		}
-		if body := list(inst, "/api/v1/admin/audit-events", nil, 403); body["code"] != "forbidden" {
+		if body := list(inst, "/api/v2/admin/audit-events", nil, 403); body["code"] != "forbidden" {
 			t.Fatalf("demoted instance admin: %v", body)
 		}
 		if _, err := d.Owner.Exec(ctx, `UPDATE users SET is_instance_admin = true, status = 'disabled' WHERE id = $1`, instID); err != nil {
 			t.Fatal(err)
 		}
-		if body := list(inst, "/api/v1/admin/audit-events", nil, 401); body["code"] != "unauthenticated" {
+		if body := list(inst, "/api/v2/admin/audit-events", nil, 401); body["code"] != "unauthenticated" {
 			t.Fatalf("disabled instance admin: %v", body)
 		}
 	})
 
 	t.Run("rate limit", func(t *testing.T) {
-		flood, _ := registerOrgMember(t, owner, a, "flood@example.test", "admin")
+		flood, _ := registerWorkspaceMember(t, owner, a, "flood@example.test", "admin")
 		for range 60 {
 			list(flood, a+"/audit-events", url.Values{"limit": {"1"}}, 200)
 		}

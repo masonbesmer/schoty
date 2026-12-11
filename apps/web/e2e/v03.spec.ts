@@ -10,17 +10,17 @@ const fakegit = requiredEnv("SCHOTY_E2E_FAKEGIT");
 const sha = "b".repeat(40);
 
 async function starter(page: Page) {
-  const orgs = await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string }[] };
-  for (const org of orgs.items) {
-    const projects = await (await page.request.get(`/api/v1/orgs/${org.id}/projects`)).json() as { items: { id: string; key: string }[] };
+  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  for (const workspace of workspaces.items) {
+    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
     const project = projects.items.find((item) => item.key === "START");
-    if (project) return { org: org.id, project: project.id };
+    if (project) return { workspace: workspace.id, project: project.id };
   }
-  throw new Error("starter organization not found");
+  throw new Error("starter workspace not found");
 }
 
-async function createIssue(page: Page, org: string, project: string, title: string, priority?: string) {
-  const response = await page.request.post(`/api/v1/orgs/${org}/issues`, {
+async function createIssue(page: Page, workspace: string, project: string, title: string, priority?: string) {
+  const response = await page.request.post(`/api/v2/workspaces/${workspace}/issues`, {
     headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() }, data: { projectId: project, title, ...(priority && { priority }) } });
   expect(response.status()).toBe(201);
   return await response.json() as { id: string; key: string; version: number };
@@ -34,8 +34,8 @@ async function signIn(page: Page) {
 }
 
 test("connect a private Git host, see checks, and create a branch (B02, B03, B05)", async ({ page }) => {
-  const { org, project } = await signIn(page);
-  await page.goto(`/?org=${org}&settings=github`);
+  const { workspace, project } = await signIn(page);
+  await page.goto(`/?workspace=${workspace}&settings=github`);
   const form = page.getByRole("group", { name: "Add a connection" });
   await form.getByLabel("Token (read-only Contents, Pull requests, Commit statuses)").fill("fakegit-token");
   await form.getByLabel("API URL (GitHub Enterprise Server only)").fill("https://fakegit:8443");
@@ -51,12 +51,12 @@ test("connect a private Git host, see checks, and create a branch (B02, B03, B05
   await page.getByRole("button", { name: "Allow branches…" }).click();
   await expect(page.getByText("Creates branches as {type}/{key}-{title}")).toBeVisible();
 
-  const issue = await createIssue(page, org, project, "Checkout: retry payments");
+  const issue = await createIssue(page, workspace, project, "Checkout: retry payments");
   for (const [context, state] of [["unit", "success"], ["e2e", "failure"]]) {
     expect((await page.request.post(`${fakegit}/statuses`, { data: { sha, context, state } })).status()).toBe(204);
   }
   expect((await page.request.post(`${fakegit}/pulls`, { data: { number: 5, title: `${issue.key} retry payments`, ref: "retry", sha } })).status()).toBe(204);
-  await page.goto(`/?org=${org}&project=${project}&issue=${issue.id}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issue.id}`);
   const git = page.getByRole("region", { name: "Git" });
   await git.getByRole("button", { name: "Link pull request or commit" }).click();
   await git.getByLabel("Pull request number or commit SHA").fill("5");
@@ -79,8 +79,8 @@ test("connect a private Git host, see checks, and create a branch (B02, B03, B05
 });
 
 test("plan a milestone, assign an issue, release it and read the notes (B04)", async ({ page }) => {
-  const { org, project } = await signIn(page);
-  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  const { workspace, project } = await signIn(page);
+  await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   const panel = page.getByRole("region", { name: "Milestones" });
   await panel.getByRole("button", { name: "New milestone" }).click();
   const dialog = page.getByRole("dialog", { name: "New milestone" });
@@ -90,24 +90,24 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   const item = panel.getByRole("listitem", { name: "Release 1" });
   await expect(item).toContainText("Due 2027-03-31");
 
-  const issue = await createIssue(page, org, project, "Milestone *journey*");
-  await page.goto(`/?org=${org}&project=${project}&issue=${issue.id}`);
+  const issue = await createIssue(page, workspace, project, "Milestone *journey*");
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issue.id}`);
   const detail = page.getByRole("region", { name: /Milestone \*journey\*/u });
   // The milestone saves when it is picked.
   await detail.getByRole("button", { name: /^Milestone / }).click();
   await page.getByRole("dialog", { name: "Milestone" }).getByRole("button", { name: "Release 1" }).click();
   await expect(detail.getByRole("button", { name: "Milestone Release 1" })).toBeVisible();
-  await expect.poll(async () => (await (await page.request.get(`/api/v1/orgs/${org}/issues/${issue.id}`)).json() as { milestoneId?: string }).milestoneId)
+  await expect.poll(async () => (await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/${issue.id}`)).json() as { milestoneId?: string }).milestoneId)
     .toBeTruthy();
 
-  await page.goto(`/?org=${org}&project=${project}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   // The milestone filter is a chip of the filter bar (V12-2).
   await page.getByRole("region", { name: "Issues" }).getByRole("button", { name: "+ Filter" }).click();
   await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Milestone", exact: true }).click();
   await page.getByRole("dialog", { name: "Filter by Milestone" }).getByRole("option", { name: "Release 1", exact: true }).click();
   await expect(page.getByText("1 issues")).toBeVisible();
 
-  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   await expect(item).toContainText("0 of 1 done");
   await item.getByRole("button", { name: "Release…" }).click();
   const release = page.getByRole("dialog", { name: "Release Release 1" });
@@ -123,8 +123,8 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
 });
 
 test("build, publish and dry run an automation, see it run, and export it (B06, B07, B08)", async ({ page }) => {
-  const { org, project } = await signIn(page);
-  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  const { workspace, project } = await signIn(page);
+  await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   const panel = page.getByRole("region", { name: "Automations" });
   await panel.getByLabel("New rule name").fill("Escalate urgent");
   await panel.getByRole("button", { name: "Create rule" }).click();
@@ -148,17 +148,17 @@ test("build, publish and dry run an automation, see it run, and export it (B06, 
   const result = await new AxeBuilder({ page }).include(".automation-editor").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 
-  const urgent = await createIssue(page, org, project, "Database down", "urgent");
-  const calm = await createIssue(page, org, project, "Button color");
+  const urgent = await createIssue(page, workspace, project, "Database down", "urgent");
+  const calm = await createIssue(page, workspace, project, "Button color");
   await panel.getByLabel("Issue key").fill(calm.key);
   await panel.getByRole("button", { name: "Dry run the saved draft" }).click();
   await expect(panel.getByRole("list", { name: "Dry run steps" })).toContainText(`The condition is false for ${calm.key}.`);
   await expect(panel.getByRole("table")).toContainText("Succeeded", { timeout: 15_000 });
 
-  await page.goto(`/?org=${org}&project=${project}&issue=${urgent.id}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${urgent.id}`);
   await expect(page.getByRole("region", { name: "Activity" })).toContainText("Escalated by automation", { timeout: 15_000 });
 
-  await page.goto(`/?org=${org}&settings=projects&item=${project}`);
+  await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   await panel.getByRole("listitem", { name: "Escalate urgent" }).getByRole("button", { name: "Open" }).click();
   const download = page.waitForEvent("download");
   await panel.getByRole("button", { name: "Export" }).click();

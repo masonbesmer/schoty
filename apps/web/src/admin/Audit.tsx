@@ -3,7 +3,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { api, data, message } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
-import { isOrgAdmin, useKey, useScope } from "../issues.ts";
+import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { useMembers } from "./Access.tsx";
 
 type Page = components["schemas"]["AuditEventPage"];
@@ -13,30 +13,30 @@ type Filters = { actor?: string; action?: string; targetType?: string; from?: st
 const instant = (local: string) => local ? new Date(local).toISOString() : undefined;
 
 /**
- * Settings › Audit log (ADR 0054): organization events for owners and admins, instance
+ * Settings › Audit log (ADR 0054): workspace events for owners and admins, instance
  * events for instance administrators. Details are shown as text, never as markup.
  */
 export function AuditLog() {
-  const { org, role, instanceAdmin } = useScope();
+  const { workspace, role, instanceAdmin } = useScope();
   const key = useKey();
-  const orgAdmin = isOrgAdmin(role);
-  const [scope, setScope] = useState<"organization" | "instance">(orgAdmin ? "organization" : "instance");
+  const workspaceAdmin = isWorkspaceAdmin(role);
+  const [scope, setScope] = useState<"workspace" | "instance">(workspaceAdmin ? "workspace" : "instance");
   const [filters, setFilters] = useState<Filters>({});
   const form = useRef<HTMLFormElement>(null);
-  const members = useMembers(orgAdmin);
+  const members = useMembers(workspaceAdmin);
   const events = useInfiniteQuery({
     queryKey: key("admin", "audit", scope, filters),
-    enabled: orgAdmin || Boolean(instanceAdmin),
+    enabled: workspaceAdmin || Boolean(instanceAdmin),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: Page) => last.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<Page> => {
       const query = { ...filters, limit: 50, ...(pageParam && { cursor: pageParam }) };
       return scope === "instance"
         ? data(await api.GET("/admin/audit-events", { params: { query }, signal }))
-        : data(await api.GET("/orgs/{org}/audit-events", { params: { path: { org }, query }, signal }));
+        : data(await api.GET("/workspaces/{workspace}/audit-events", { params: { path: { workspace }, query }, signal }));
     },
   });
-  if (!orgAdmin && !instanceAdmin) return <p className="notice">Only organization owners and admins and instance administrators can read the audit log.</p>;
+  if (!workspaceAdmin && !instanceAdmin) return <p className="notice">Only workspace owners and admins and instance administrators can read the audit log.</p>;
   const items = events.data?.pages.flatMap((page) => page.items) ?? [];
 
   return <section className="panel" aria-labelledby="audit-title">
@@ -49,11 +49,11 @@ export function AuditLog() {
         actor: pick("actor"), action: pick("action"), targetType: pick("targetType"), from: instant(val(fields, "from")), to: instant(val(fields, "to")),
       }).filter(([, value]) => value !== undefined)));
     }}>
-      {orgAdmin && instanceAdmin && <label className="field"><span>Events of</span>
-        <select value={scope} onChange={(event) => { setScope(event.target.value === "instance" ? "instance" : "organization"); setFilters({}); form.current?.reset(); }}>
-          <option value="organization">This organization</option><option value="instance">The instance</option>
+      {workspaceAdmin && instanceAdmin && <label className="field"><span>Events of</span>
+        <select value={scope} onChange={(event) => { setScope(event.target.value === "instance" ? "instance" : "workspace"); setFilters({}); form.current?.reset(); }}>
+          <option value="workspace">This workspace</option><option value="instance">The instance</option>
         </select></label>}
-      {scope === "organization" ? <label className="field"><span>Actor</span><select name="actor" defaultValue="">
+      {scope === "workspace" ? <label className="field"><span>Actor</span><select name="actor" defaultValue="">
         <option value="">Anyone</option>
         {(members.data ?? []).map((member) => <option key={member.userId} value={member.userId}>{member.displayName}</option>)}
       </select></label> : <label className="field"><span>Actor (user id)</span><input name="actor" pattern="[0-9a-fA-F\-]{36}" title="A user id" /></label>}

@@ -4,33 +4,33 @@ import { useState } from "react";
 import { useAgentProfiles, type AgentProfile } from "../agents.ts";
 import { api, check, data, message, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
-import { isOrgAdmin, useKey, useScope } from "../issues.ts";
+import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 
 type ProfileBody = components["schemas"]["AgentProfileUpdate"] & { serviceIdentityId?: string };
 
-/** Organization settings › Agent profiles (ADR 0046): the agents that act as service identities. */
+/** Workspace settings › Agent profiles (ADR 0046): the agents that act as service identities. */
 export function AgentProfiles() {
-  const { org, role } = useScope();
+  const { workspace, role } = useScope();
   const client = useQueryClient();
   const action = useAdminAction();
   const [editing, setEditing] = useState<AgentProfile | "new">();
   const profiles = useAgentProfiles();
   const identities = useQuery({
     queryKey: useKey()("admin", "service-identities"),
-    enabled: isOrgAdmin(role),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/service-identities", { params: { path: { org } }, signal })).items,
+    enabled: isWorkspaceAdmin(role),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/service-identities", { params: { path: { workspace } }, signal })).items,
   });
   const repositories = useQuery({
     queryKey: useKey()("admin", "git-repositories"),
-    enabled: isOrgAdmin(role),
+    enabled: isWorkspaceAdmin(role),
     queryFn: async ({ signal }) => {
-      const { data: body, response } = await api.GET("/orgs/{org}/git/repositories", { params: { path: { org } }, signal });
+      const { data: body, response } = await api.GET("/workspaces/{workspace}/git/repositories", { params: { path: { workspace } }, signal });
       return response.ok && body ? body.items : []; // Git may not be configured on this server
     },
   });
-  if (!isOrgAdmin(role)) return <Forbidden />;
+  if (!isWorkspaceAdmin(role)) return <Forbidden />;
   const refresh = () => client.invalidateQueries({ queryKey: ["schoty"] });
   const free = (identities.data ?? []).filter((i) => i.active && !profiles.data?.some((p) => p.serviceIdentityId === i.id));
 
@@ -43,20 +43,21 @@ export function AgentProfiles() {
     {profiles.error && <Alert>{message(profiles.error)}</Alert>}
     {profiles.data && profiles.data.length > 0 && <table className="issues">
       <thead><tr><th scope="col">Agent</th><th scope="col">Service identity</th><th scope="col">Capabilities</th><th scope="col">Concurrency</th>
-        <th scope="col">Start approval</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+        <th scope="col">Start approval</th><th scope="col">Merge</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{profiles.data.map((p) => <tr key={p.id}>
         <td><span className="avatar-dot" style={{ background: p.avatarColor }} aria-hidden="true" /> {p.displayName}{p.harness && <> <span className="muted">({p.harness})</span></>}</td>
         <td>{p.serviceIdentityName}{!p.serviceIdentityActive && " (disabled)"}</td>
         <td>{p.capabilities.join(", ") || "None"}</td>
         <td>{p.concurrency}</td>
         <td>{p.startApproval ? "Required" : "Not required"}</td>
+        <td>{p.mergePolicy === "auto" ? "Automatic after an approved plan" : "Manual review"}</td>
         <td>{p.enabled ? "Enabled" : "Disabled"}</td>
         <td className="actions">
           <button className="secondary" onClick={() => { setEditing(p); }}>Edit<span className="visually-hidden"> {p.displayName}</span></button>
           <button className="quiet danger" disabled={action.busy} onClick={() => {
             ask({ title: `Delete the agent profile ${p.displayName}?`, detail: "Profiles with runs can only be disabled.", action: "Delete" }, () => {
               action.run(async () => {
-                check(await api.DELETE("/orgs/{org}/agent-profiles/{agentProfile}", { params: { path: { org, agentProfile: p.id }, header: { "If-Match": versionTag(p.version) } } }));
+                check(await api.DELETE("/workspaces/{workspace}/agent-profiles/{agentProfile}", { params: { path: { workspace, agentProfile: p.id }, header: { "If-Match": versionTag(p.version) } } }));
                 await refresh();
               });
             });
@@ -72,10 +73,10 @@ export function AgentProfiles() {
         onSubmit={(body) => {
           action.run(async () => {
             if (editing === "new") {
-              data(await api.POST("/orgs/{org}/agent-profiles", { params: { path: { org } }, body: body as components["schemas"]["AgentProfileInput"] }));
+              data(await api.POST("/workspaces/{workspace}/agent-profiles", { params: { path: { workspace } }, body: body as components["schemas"]["AgentProfileInput"] }));
             } else {
-              data(await api.PATCH("/orgs/{org}/agent-profiles/{agentProfile}", {
-                params: { path: { org, agentProfile: editing.id }, header: { "If-Match": versionTag(editing.version) } }, body,
+              data(await api.PATCH("/workspaces/{workspace}/agent-profiles/{agentProfile}", {
+                params: { path: { workspace, agentProfile: editing.id }, header: { "If-Match": versionTag(editing.version) } }, body,
               }));
             }
             setEditing(undefined);
@@ -98,6 +99,7 @@ function ProfileForm({ profile, identities, repositories, busy, onSubmit, onCanc
       capabilities: val(f, "capabilities").split(",").map((c) => c.trim().toLowerCase()).filter(Boolean),
       repositoryIds: f.getAll("repository").filter((x): x is string => typeof x === "string"),
       concurrency: Number(val(f, "concurrency")), startApproval: f.get("startApproval") === "on", enabled: f.get("enabled") === "on",
+      mergePolicy: val(f, "mergePolicy") === "auto" ? "auto" : "manual",
     };
     if (!profile) body.serviceIdentityId = val(f, "serviceIdentityId");
     onSubmit(body);
@@ -120,6 +122,11 @@ function ProfileForm({ profile, identities, repositories, busy, onSubmit, onCanc
           defaultChecked={profile?.repositoryIds.includes(r.id)} /> {r.fullName}</label>)}
       </fieldset>}
       <label className="check"><input type="checkbox" name="startApproval" defaultChecked={profile?.startApproval ?? true} /> Runs need a start approval</label>
+      <label className="field"><span>Pull requests</span><select name="mergePolicy" defaultValue={profile?.mergePolicy ?? "manual"} aria-describedby="merge-policy-help">
+        <option value="manual">Wait for a person's review</option>
+        <option value="auto">Merge automatically after an approved plan</option>
+      </select></label>
+      <p id="merge-policy-help" className="muted">Automatic merging also needs autoMerge on the repository in the adapter's configuration. The Git provider merges only when branch protection allows; without a required review, code from an approved plan lands once checks pass, without anyone reading the diff.</p>
       <label className="check"><input type="checkbox" name="enabled" defaultChecked={profile?.enabled ?? true} /> Enabled</label>
       <div className="actions">
         <button type="submit">{profile ? "Save agent profile" : "Create agent profile"}</button>

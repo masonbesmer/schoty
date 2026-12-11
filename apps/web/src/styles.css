@@ -42,6 +42,9 @@ form button { justify-self: start; }
 .field > :not(span) { font-size: 1rem; font-weight: 400; color: var(--ink); }
 .check { min-height: var(--target); display: flex; align-items: center; gap: .5rem; }
 .notice { background: var(--notice); border-radius: var(--radius); padding: .75rem 1rem; overflow-wrap: anywhere; }
+.upgrade-notice { display: grid; gap: .5rem; margin: .75rem 1rem; }
+.upgrade-notice :is(h2, ul, p) { margin: 0; }
+.upgrade-notice h2 { font-size: 1rem; }
 .error { color: var(--danger); border-inline-start: 3px solid var(--danger); }
 .skip { position: fixed; z-index: 5; inset: .5rem auto auto .5rem; transform: translateY(-150%); background: var(--panel); padding: .6rem; }
 .skip:focus { transform: translateY(0); }
@@ -521,3 +524,14 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .shortcut-list { border-collapse: collapse; inline-size: 100%; }
 .shortcut-list :is(th, td) { padding: .4rem .5rem; border-block-end: 1px solid var(--line); text-align: start; }
 .create-people { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; }
+
+/* 2.0 (V20-4): the Backlog, Epics and epic pages (ADR 0083). */
+.backlog { list-style: none; padding: 0; margin-block: .5rem 1rem; }
+.backlog li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .75rem; min-height: var(--target); padding-block: .35rem; border-block-end: 1px solid var(--line); }
+.backlog li[draggable="true"] { cursor: grab; }
+.backlog li[data-dragging] { opacity: .5; }
+.backlog li > a { flex: 1 1 16rem; }
+.epics li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
+.epics li > a { flex: 1 1 16rem; }
+.progress { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.progress progress { width: 6rem; height: .5rem; accent-color: var(--accent); }

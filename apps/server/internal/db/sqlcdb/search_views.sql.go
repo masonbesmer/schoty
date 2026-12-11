@@ -12,94 +12,92 @@ import (
 )
 
 const createView = `-- name: CreateView :one
-INSERT INTO saved_views (org_id,name,owner_id,scope,team_id,project_id,query,display)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
+INSERT INTO saved_views (workspace_id,name,owner_id,scope,project_id,query,display)
+VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display, project_default
 `
 
 type CreateViewParams struct {
-	OrgID     uuid.UUID
-	Name      string
-	OwnerID   *uuid.UUID
-	Scope     string
-	TeamID    *uuid.UUID
-	ProjectID *uuid.UUID
-	Query     []byte
-	Display   []byte
+	WorkspaceID uuid.UUID
+	Name        string
+	OwnerID     *uuid.UUID
+	Scope       string
+	ProjectID   *uuid.UUID
+	Query       []byte
+	Display     []byte
 }
 
 func (q *Queries) CreateView(ctx context.Context, arg CreateViewParams) (SavedView, error) {
 	row := q.db.QueryRow(ctx, createView,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.Name,
 		arg.OwnerID,
 		arg.Scope,
-		arg.TeamID,
 		arg.ProjectID,
 		arg.Query,
 		arg.Display,
 	)
 	var i SavedView
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Name,
 		&i.Version,
 		&i.OwnerID,
 		&i.Scope,
-		&i.TeamID,
 		&i.ProjectID,
 		&i.Query,
 		&i.DeletedAt,
 		&i.BoardVersion,
 		&i.Display,
+		&i.ProjectDefault,
 	)
 	return i, err
 }
 
 const deleteView = `-- name: DeleteView :one
-UPDATE saved_views SET deleted_at=statement_timestamp(),version=version+1 WHERE org_id=$1 AND id=$2 RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
+UPDATE saved_views SET deleted_at=statement_timestamp(),version=version+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display, project_default
 `
 
 type DeleteViewParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) DeleteView(ctx context.Context, arg DeleteViewParams) (SavedView, error) {
-	row := q.db.QueryRow(ctx, deleteView, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, deleteView, arg.WorkspaceID, arg.ID)
 	var i SavedView
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Name,
 		&i.Version,
 		&i.OwnerID,
 		&i.Scope,
-		&i.TeamID,
 		&i.ProjectID,
 		&i.Query,
 		&i.DeletedAt,
 		&i.BoardVersion,
 		&i.Display,
+		&i.ProjectDefault,
 	)
 	return i, err
 }
 
 const findViewReceipt = `-- name: FindViewReceipt :one
-SELECT org_id, actor_id, request_key, digest, view_id, version FROM view_creation_receipts WHERE org_id=$1 AND actor_id=$2 AND request_key=$3
+SELECT workspace_id, actor_id, request_key, digest, view_id, version FROM view_creation_receipts WHERE workspace_id=$1 AND actor_id=$2 AND request_key=$3
 `
 
 type FindViewReceiptParams struct {
-	OrgID      uuid.UUID
-	ActorID    uuid.UUID
-	RequestKey string
+	WorkspaceID uuid.UUID
+	ActorID     uuid.UUID
+	RequestKey  string
 }
 
 func (q *Queries) FindViewReceipt(ctx context.Context, arg FindViewReceiptParams) (ViewCreationReceipt, error) {
-	row := q.db.QueryRow(ctx, findViewReceipt, arg.OrgID, arg.ActorID, arg.RequestKey)
+	row := q.db.QueryRow(ctx, findViewReceipt, arg.WorkspaceID, arg.ActorID, arg.RequestKey)
 	var i ViewCreationReceipt
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ActorID,
 		&i.RequestKey,
 		&i.Digest,
@@ -110,19 +108,19 @@ func (q *Queries) FindViewReceipt(ctx context.Context, arg FindViewReceiptParams
 }
 
 const getFilterLabel = `-- name: GetFilterLabel :one
-SELECT org_id, id, project_id, name FROM labels WHERE org_id=$1 AND id=$2
+SELECT workspace_id, id, project_id, name FROM labels WHERE workspace_id=$1 AND id=$2
 `
 
 type GetFilterLabelParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetFilterLabel(ctx context.Context, arg GetFilterLabelParams) (Label, error) {
-	row := q.db.QueryRow(ctx, getFilterLabel, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getFilterLabel, arg.WorkspaceID, arg.ID)
 	var i Label
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Name,
@@ -131,16 +129,16 @@ func (q *Queries) GetFilterLabel(ctx context.Context, arg GetFilterLabelParams) 
 }
 
 const getIssueQueryRows = `-- name: GetIssueQueryRows :many
-SELECT org_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done FROM issues WHERE org_id=$1 AND id=ANY($2::uuid[])
+SELECT workspace_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done FROM issues WHERE workspace_id=$1 AND id=ANY($2::uuid[])
 `
 
 type GetIssueQueryRowsParams struct {
-	OrgID    uuid.UUID
-	IssueIds []uuid.UUID
+	WorkspaceID uuid.UUID
+	IssueIds    []uuid.UUID
 }
 
 func (q *Queries) GetIssueQueryRows(ctx context.Context, arg GetIssueQueryRowsParams) ([]Issue, error) {
-	rows, err := q.db.Query(ctx, getIssueQueryRows, arg.OrgID, arg.IssueIds)
+	rows, err := q.db.Query(ctx, getIssueQueryRows, arg.WorkspaceID, arg.IssueIds)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +147,7 @@ func (q *Queries) GetIssueQueryRows(ctx context.Context, arg GetIssueQueryRowsPa
 	for rows.Next() {
 		var i Issue
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ID,
 			&i.ProjectID,
 			&i.Number,
@@ -182,47 +180,47 @@ func (q *Queries) GetIssueQueryRows(ctx context.Context, arg GetIssueQueryRowsPa
 }
 
 const getView = `-- name: GetView :one
-SELECT org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display FROM saved_views WHERE org_id=$1 AND id=$2
+SELECT workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display, project_default FROM saved_views WHERE workspace_id=$1 AND id=$2
 `
 
 type GetViewParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetView(ctx context.Context, arg GetViewParams) (SavedView, error) {
-	row := q.db.QueryRow(ctx, getView, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getView, arg.WorkspaceID, arg.ID)
 	var i SavedView
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Name,
 		&i.Version,
 		&i.OwnerID,
 		&i.Scope,
-		&i.TeamID,
 		&i.ProjectID,
 		&i.Query,
 		&i.DeletedAt,
 		&i.BoardVersion,
 		&i.Display,
+		&i.ProjectDefault,
 	)
 	return i, err
 }
 
 const listReadableFieldBindings = `-- name: ListReadableFieldBindings :many
 SELECT DISTINCT b.project_id
-FROM field_bindings b JOIN project_type_configs t USING (org_id,project_id,type_key)
-WHERE b.org_id=$1 AND b.field_id=$2 AND t.active
+FROM field_bindings b JOIN project_type_configs t USING (workspace_id,project_id,type_key)
+WHERE b.workspace_id=$1 AND b.field_id=$2 AND t.active
 `
 
 type ListReadableFieldBindingsParams struct {
-	OrgID   uuid.UUID
-	FieldID uuid.UUID
+	WorkspaceID uuid.UUID
+	FieldID     uuid.UUID
 }
 
 func (q *Queries) ListReadableFieldBindings(ctx context.Context, arg ListReadableFieldBindingsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listReadableFieldBindings, arg.OrgID, arg.FieldID)
+	rows, err := q.db.Query(ctx, listReadableFieldBindings, arg.WorkspaceID, arg.FieldID)
 	if err != nil {
 		return nil, err
 	}
@@ -242,21 +240,21 @@ func (q *Queries) ListReadableFieldBindings(ctx context.Context, arg ListReadabl
 }
 
 const saveViewReceipt = `-- name: SaveViewReceipt :exec
-INSERT INTO view_creation_receipts (org_id,actor_id,request_key,digest,view_id,version) VALUES ($1,$2,$3,$4,$5,$6)
+INSERT INTO view_creation_receipts (workspace_id,actor_id,request_key,digest,view_id,version) VALUES ($1,$2,$3,$4,$5,$6)
 `
 
 type SaveViewReceiptParams struct {
-	OrgID      uuid.UUID
-	ActorID    uuid.UUID
-	RequestKey string
-	Digest     []byte
-	ViewID     uuid.UUID
-	Version    int64
+	WorkspaceID uuid.UUID
+	ActorID     uuid.UUID
+	RequestKey  string
+	Digest      []byte
+	ViewID      uuid.UUID
+	Version     int64
 }
 
 func (q *Queries) SaveViewReceipt(ctx context.Context, arg SaveViewReceiptParams) error {
 	_, err := q.db.Exec(ctx, saveViewReceipt,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ActorID,
 		arg.RequestKey,
 		arg.Digest,
@@ -267,17 +265,17 @@ func (q *Queries) SaveViewReceipt(ctx context.Context, arg SaveViewReceiptParams
 }
 
 const scanViews = `-- name: ScanViews :many
-SELECT org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display FROM saved_views WHERE org_id=$1 AND id>$2 AND deleted_at IS NULL AND owner_id IS NOT NULL
+SELECT workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display, project_default FROM saved_views WHERE workspace_id=$1 AND id>$2 AND deleted_at IS NULL AND owner_id IS NOT NULL
 ORDER BY id LIMIT 100
 `
 
 type ScanViewsParams struct {
-	OrgID   uuid.UUID
-	AfterID uuid.UUID
+	WorkspaceID uuid.UUID
+	AfterID     uuid.UUID
 }
 
 func (q *Queries) ScanViews(ctx context.Context, arg ScanViewsParams) ([]SavedView, error) {
-	rows, err := q.db.Query(ctx, scanViews, arg.OrgID, arg.AfterID)
+	rows, err := q.db.Query(ctx, scanViews, arg.WorkspaceID, arg.AfterID)
 	if err != nil {
 		return nil, err
 	}
@@ -286,18 +284,18 @@ func (q *Queries) ScanViews(ctx context.Context, arg ScanViewsParams) ([]SavedVi
 	for rows.Next() {
 		var i SavedView
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ID,
 			&i.Name,
 			&i.Version,
 			&i.OwnerID,
 			&i.Scope,
-			&i.TeamID,
 			&i.ProjectID,
 			&i.Query,
 			&i.DeletedAt,
 			&i.BoardVersion,
 			&i.Display,
+			&i.ProjectDefault,
 		); err != nil {
 			return nil, err
 		}
@@ -309,21 +307,21 @@ func (q *Queries) ScanViews(ctx context.Context, arg ScanViewsParams) ([]SavedVi
 	return items, nil
 }
 
-const searchOrganization = `-- name: SearchOrganization :many
+const searchWorkspace = `-- name: SearchWorkspace :many
 WITH request AS (
-  SELECT $1::uuid AS org, $2::uuid[] AS projects,
+  SELECT $1::uuid AS workspace, $2::uuid[] AS projects,
     lower($3::text) AS text, websearch_to_tsquery('simple',$3::text) AS terms,
     '%'||replace(replace(replace(lower($3::text),'!','!!'),'%','!%'),'_','!_')||'%' AS pattern,
-    $4::text AS kind, $5::boolean AS org_labels
+    $4::text AS kind, $5::boolean AS workspace_labels
 ), issue_ids AS (
   SELECT i.id
-  FROM request r JOIN issues i ON i.org_id=r.org AND i.project_id=ANY(r.projects) AND i.deleted_at IS NULL
+  FROM request r JOIN issues i ON i.workspace_id=r.workspace AND i.project_id=ANY(r.projects) AND i.deleted_at IS NULL
   WHERE r.kind IN ('','issue') AND (schoty_issue_search(i.title,i.search_text) @@ r.terms OR
     (strpos(r.text,' ')=0 AND lower(i.title) % r.text) OR lower(i.title) LIKE r.pattern ESCAPE '!')
   UNION
   SELECT i.id
-  FROM request r JOIN projects p ON p.org_id=r.org AND p.id=ANY(r.projects) AND p.key=upper(split_part(r.text,'-',1))
-  JOIN issues i ON (i.org_id,i.project_id)=(p.org_id,p.id) AND i.deleted_at IS NULL
+  FROM request r JOIN projects p ON p.workspace_id=r.workspace AND p.id=ANY(r.projects) AND p.key=upper(split_part(r.text,'-',1))
+  JOIN issues i ON (i.workspace_id,i.project_id)=(p.workspace_id,p.id) AND i.deleted_at IS NULL
     AND i.number=CASE WHEN pg_input_is_valid(split_part(r.text,'-',2),'bigint') THEN split_part(r.text,'-',2)::bigint END
   WHERE r.kind IN ('','issue') AND lower(p.key||'-'||i.number)=r.text
 ), matches AS MATERIALIZED (
@@ -332,35 +330,31 @@ WITH request AS (
     (CASE WHEN lower(p.key||'-'||i.number)=r.text THEN 100000 ELSE 0 END +
       (ts_rank_cd(schoty_issue_search(i.title,i.search_text),r.terms)*1000)::int +
       (similarity(lower(i.title),r.text)*1000)::int)::int AS score
-  FROM request r JOIN issues i ON i.org_id=r.org
+  FROM request r JOIN issues i ON i.workspace_id=r.workspace
   JOIN issue_ids found ON found.id=i.id
-  JOIN projects p ON (p.org_id,p.id)=(i.org_id,i.project_id)
+  JOIN projects p ON (p.workspace_id,p.id)=(i.workspace_id,i.project_id)
   UNION ALL
   SELECT p.id,'project',p.name,p.id,p.key,'',(similarity(lower(p.name),r.text)*1000)::int
-  FROM request r JOIN projects p ON p.org_id=r.org AND p.id=ANY(r.projects)
+  FROM request r JOIN projects p ON p.workspace_id=r.workspace AND p.id=ANY(r.projects)
   WHERE r.kind IN ('','project') AND (lower(p.key)=r.text OR lower(p.name)%r.text OR lower(p.name) LIKE r.pattern ESCAPE '!')
   UNION ALL
   SELECT l.id,'label',l.name,l.project_id,'','',(similarity(lower(l.name),r.text)*1000)::int
-  FROM request r JOIN labels l ON l.org_id=r.org AND (l.project_id=ANY(r.projects) OR l.project_id IS NULL AND r.org_labels)
+  FROM request r JOIN labels l ON l.workspace_id=r.workspace AND (l.project_id=ANY(r.projects) OR l.project_id IS NULL AND r.workspace_labels)
   WHERE r.kind IN ('','label') AND (lower(l.name)%r.text OR lower(l.name) LIKE r.pattern ESCAPE '!')
   UNION ALL
   SELECT account.id,'user',account.display_name,NULL,'','',(similarity(lower(account.display_name),r.text)*1000)::int
-  FROM request r JOIN org_memberships member ON member.org_id=r.org AND member.role<>'guest'
+  FROM request r JOIN workspace_memberships member ON member.workspace_id=r.workspace AND member.role<>'guest'
   JOIN users account ON account.id=member.user_id AND account.status='active'
   WHERE r.kind IN ('','user') AND (lower(account.display_name)%r.text OR lower(account.display_name) LIKE r.pattern ESCAPE '!')
     AND EXISTS (
-      SELECT FROM projects allowed WHERE allowed.org_id=r.org AND allowed.id=ANY(r.projects)
-      AND CASE WHEN EXISTS (SELECT FROM plugin_installs pi WHERE pi.org_id=r.org AND pi.user_id=member.user_id)
+      SELECT FROM projects allowed WHERE allowed.workspace_id=r.workspace AND allowed.id=ANY(r.projects)
+      AND CASE WHEN EXISTS (SELECT FROM plugin_installs pi WHERE pi.workspace_id=r.workspace AND pi.user_id=member.user_id)
         -- A plugin's service identity reaches only projects granted to it directly (ADR 0053).
-        THEN EXISTS (SELECT FROM project_grants g WHERE g.org_id=r.org AND g.project_id=allowed.id
+        THEN EXISTS (SELECT FROM project_grants g WHERE g.workspace_id=r.workspace AND g.project_id=allowed.id
           AND g.user_id=member.user_id AND g.role IN ('viewer','contributor'))
-        ELSE (member.role IN ('owner','admin') OR allowed.visibility='organization'
-        OR EXISTS (SELECT FROM team_memberships tm WHERE tm.org_id=r.org AND tm.team_id=allowed.owning_team_id AND tm.user_id=member.user_id)
-        OR EXISTS (SELECT FROM project_grants g WHERE g.org_id=r.org AND g.project_id=allowed.id
-          AND (g.user_id=member.user_id OR EXISTS (
-            SELECT FROM team_memberships tm WHERE tm.org_id=r.org AND tm.team_id=g.team_id AND tm.user_id=member.user_id
-          ))
-        ))
+        ELSE (member.role IN ('owner','admin') OR allowed.visibility='workspace'
+        OR EXISTS (SELECT FROM project_grants g WHERE g.workspace_id=r.workspace AND g.project_id=allowed.id AND g.user_id=member.user_id)
+        )
       END
     )
 ), page AS (
@@ -378,20 +372,20 @@ FROM (SELECT count(*) AS total FROM matches) n LEFT JOIN page p ON true
 ORDER BY p.score DESC,p.kind,p.id
 `
 
-type SearchOrganizationParams struct {
-	OrgID            uuid.UUID
-	ProjectIds       []uuid.UUID
-	SearchTerm       string
-	SearchKind       string
-	IncludeOrgLabels bool
-	HasCursor        bool
-	AfterScore       int32
-	AfterKind        string
-	AfterID          uuid.UUID
-	PageSize         int32
+type SearchWorkspaceParams struct {
+	WorkspaceID            uuid.UUID
+	ProjectIds             []uuid.UUID
+	SearchTerm             string
+	SearchKind             string
+	IncludeWorkspaceLabels bool
+	HasCursor              bool
+	AfterScore             int32
+	AfterKind              string
+	AfterID                uuid.UUID
+	PageSize               int32
 }
 
-type SearchOrganizationRow struct {
+type SearchWorkspaceRow struct {
 	ID        uuid.UUID
 	Kind      string
 	Name      string
@@ -402,13 +396,13 @@ type SearchOrganizationRow struct {
 	Total     int64
 }
 
-func (q *Queries) SearchOrganization(ctx context.Context, arg SearchOrganizationParams) ([]SearchOrganizationRow, error) {
-	rows, err := q.db.Query(ctx, searchOrganization,
-		arg.OrgID,
+func (q *Queries) SearchWorkspace(ctx context.Context, arg SearchWorkspaceParams) ([]SearchWorkspaceRow, error) {
+	rows, err := q.db.Query(ctx, searchWorkspace,
+		arg.WorkspaceID,
 		arg.ProjectIds,
 		arg.SearchTerm,
 		arg.SearchKind,
-		arg.IncludeOrgLabels,
+		arg.IncludeWorkspaceLabels,
 		arg.HasCursor,
 		arg.AfterScore,
 		arg.AfterKind,
@@ -419,9 +413,9 @@ func (q *Queries) SearchOrganization(ctx context.Context, arg SearchOrganization
 		return nil, err
 	}
 	defer rows.Close()
-	var items []SearchOrganizationRow
+	var items []SearchWorkspaceRow
 	for rows.Next() {
-		var i SearchOrganizationRow
+		var i SearchWorkspaceRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Kind,
@@ -443,76 +437,74 @@ func (q *Queries) SearchOrganization(ctx context.Context, arg SearchOrganization
 }
 
 const updateView = `-- name: UpdateView :one
-UPDATE saved_views SET name=$3,scope=$4,team_id=$5,project_id=$6,query=$7,display=$8,version=version+1
-WHERE org_id=$1 AND id=$2 RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
+UPDATE saved_views SET name=$3,scope=$4,project_id=$5,query=$6,display=$7,version=version+1
+WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display, project_default
 `
 
 type UpdateViewParams struct {
-	OrgID     uuid.UUID
-	ID        uuid.UUID
-	Name      string
-	Scope     string
-	TeamID    *uuid.UUID
-	ProjectID *uuid.UUID
-	Query     []byte
-	Display   []byte
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	Name        string
+	Scope       string
+	ProjectID   *uuid.UUID
+	Query       []byte
+	Display     []byte
 }
 
 func (q *Queries) UpdateView(ctx context.Context, arg UpdateViewParams) (SavedView, error) {
 	row := q.db.QueryRow(ctx, updateView,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.Name,
 		arg.Scope,
-		arg.TeamID,
 		arg.ProjectID,
 		arg.Query,
 		arg.Display,
 	)
 	var i SavedView
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Name,
 		&i.Version,
 		&i.OwnerID,
 		&i.Scope,
-		&i.TeamID,
 		&i.ProjectID,
 		&i.Query,
 		&i.DeletedAt,
 		&i.BoardVersion,
 		&i.Display,
+		&i.ProjectDefault,
 	)
 	return i, err
 }
 
 const updateViewDisplay = `-- name: UpdateViewDisplay :one
-UPDATE saved_views SET display=$3,version=version+1 WHERE org_id=$1 AND id=$2 RETURNING org_id, id, name, version, owner_id, scope, team_id, project_id, query, deleted_at, board_version, display
+UPDATE saved_views SET display=$3,version=version+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, version, owner_id, scope, project_id, query, deleted_at, board_version, display, project_default
 `
 
 type UpdateViewDisplayParams struct {
-	OrgID   uuid.UUID
-	ID      uuid.UUID
-	Display []byte
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+	Display     []byte
 }
 
 func (q *Queries) UpdateViewDisplay(ctx context.Context, arg UpdateViewDisplayParams) (SavedView, error) {
-	row := q.db.QueryRow(ctx, updateViewDisplay, arg.OrgID, arg.ID, arg.Display)
+	row := q.db.QueryRow(ctx, updateViewDisplay, arg.WorkspaceID, arg.ID, arg.Display)
 	var i SavedView
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.Name,
 		&i.Version,
 		&i.OwnerID,
 		&i.Scope,
-		&i.TeamID,
 		&i.ProjectID,
 		&i.Query,
 		&i.DeletedAt,
 		&i.BoardVersion,
 		&i.Display,
+		&i.ProjectDefault,
 	)
 	return i, err
 }

@@ -25,4 +25,4 @@ When the server rejects the access token and the refresh grant returns `invalid_
 
 ## Tests
 
-`make test-ios-product` now starts two independent disposable instances (separate databases, secrets, and installation IDs). The live test signs the same email into both, checks separate Keychain entries and organizations, checks that server B denies server A's organization ID, revokes A's native session from A's web session list, and confirms that only A ends.
+`task test-ios-product` now starts two independent disposable instances (separate databases, secrets, and installation IDs). The live test signs the same email into both, checks separate Keychain entries and organizations, checks that server B denies server A's organization ID, revokes A's native session from A's web session list, and confirms that only A ends.

@@ -3,17 +3,17 @@ import Observation
 import OpenAPIRuntime
 import SwiftUI
 
-/// In-memory state for one organization in one account session. A switch replaces
-/// the whole store (the view is keyed by session and organization), so nothing from
+/// In-memory state for one workspace in one account session. A switch replaces
+/// the whole store (the view is keyed by session and workspace), so nothing from
 /// the previous scope survives.
 @MainActor @Observable
-final class WorkspaceStore {
+final class ShellStore {
     let api: IssueAPI
     let stream: EventStream
     private(set) var projects: [ProductProject]
     /// Bumped after every mutation and remote change; screens reload when it changes.
     private(set) var revision = 0
-    /// The organization was removed from this account (ADR 0023 `permission_revoked`).
+    /// The workspace was removed from this account (ADR 0023 `permission_revoked`).
     private(set) var revoked = false
     /// The server accepts push and Live Activity tokens.
     let pushEnabled: Bool
@@ -39,11 +39,11 @@ final class WorkspaceStore {
         self.pushEnabled = pushEnabled
         self.onSessionEnded = onSessionEnded
         let session = api.session
-        stream = EventStream(org: api.org) { try await WebSocketConnection.open(session) }
+        stream = EventStream(workspace: api.workspace) { try await WebSocketConnection.open(session) }
         stream.onRefetch = { [weak self] in self?.remoteChange() }
         stream.onAccessChanged = { [weak self] in self?.accessChanged() }
         stream.onRevoked = { [weak self] in self?.revoke() }
-        // The account screen reads the organization again and shows the enrollment notice.
+        // The account screen reads the workspace again and shows the enrollment notice.
         stream.onTwoFactorRequired = onTwoFactorRequired
         stream.onSignInRequired = onSessionEnded
     }
@@ -66,14 +66,14 @@ final class WorkspaceStore {
     private func accessChanged() {
         types = [:]
         Task {
-            do { projects = try await api.session.projects(org: api.org) }
+            do { projects = try await api.session.projects(workspace: api.workspace) }
             catch AccountError.signInRequired { onSessionEnded() }
             catch {}
             changed()
         }
     }
 
-    /// Clears everything from the organization. If the session itself ended, the
+    /// Clears everything from the workspace. If the session itself ended, the
     /// account screen takes over with its sign-in prompt.
     private func revoke() {
         revoked = true
@@ -82,7 +82,7 @@ final class WorkspaceStore {
         editSessions = [:]
         changed()
         Task {
-            do { _ = try await api.session.organizations() }
+            do { _ = try await api.session.workspaces() }
             catch AccountError.signInRequired { onSessionEnded() }
             catch {}
         }
@@ -157,7 +157,7 @@ final class IssueEditSession {
     init(reference: String) { self.reference = reference }
 }
 
-enum WorkspaceSection: Hashable {
+enum ShellSection: Hashable {
     case project(String)
     case board(SavedView)
     case search
@@ -182,7 +182,7 @@ enum WorkspaceSection: Hashable {
         case "reschedule_plan_stale": return "Issues changed since the preview. Preview again."
         case "reschedule_plan_invalid": return "This preview expired or was already used. Preview again."
         case "reschedule_too_large": return "Too many dependent issues to reschedule at once."
-        case "two_factor_required": return "This organization requires two-factor authentication."
+        case "two_factor_required": return "This workspace requires two-factor authentication."
         case "transition_validation_failed" where !problem.failedRules.isEmpty, "transition_unavailable" where !problem.failedRules.isEmpty:
             return blockedTransitionMessage(problem.failedRules)
         default: return problem.detail ?? "The server could not complete the request (\(problem.status))."
@@ -222,15 +222,19 @@ func blockedTransitionMessage(_ rules: [String]) -> String {
     return "This status change needs \(unique.formatted(.list(type: .and)))."
 }
 
-struct WorkspaceView: View {
-    @State var store: WorkspaceStore
-    let organization: ProductOrg
+struct ShellView: View {
+    @State var store: ShellStore
+    let workspace: ProductWorkspace
     var openRequest: AccountScreenModel.OpenIssueRequest?
     var onOpened: () -> Void = {}
     let onAccounts: () -> Void
-    @State private var section: WorkspaceSection?
+    @State private var section: ShellSection?
+    /// The open project's page and Epic filter (ADR 0083). Each project opens on its board, unfiltered.
+    @State private var projectTab = ProjectTab.board
+    @State private var epicFilter: String?
     @State private var issue: String?
     @State private var views: [SavedView] = []
+    @State private var viewsLoaded = false
     /// Names of saved views a newer server sent in a form this app cannot read.
     @State private var newerViews: [String] = []
     @State private var viewsError: String?
@@ -244,34 +248,40 @@ struct WorkspaceView: View {
     @State private var pendingApprovals = 0
     @State private var dashboards: [Dashboard] = []
     @State private var dashboardsError: String?
+    @State private var upgradeNotice: UpgradeNotice?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
+            if let upgradeNotice, !store.revoked {
+                UpgradeNoticeBanner(session: store.api.session, notice: upgradeNotice) { self.upgradeNotice = nil }
+            }
             if store.revoked {
                 ContentUnavailableView {
                     Label("Access removed", systemImage: "lock")
                 } description: {
-                    Text("You no longer have access to \(organization.name). Its content was cleared from this device.")
+                    Text("You no longer have access to \(workspace.name). Its content was cleared from this device.")
                 } actions: {
                     Button("Accounts", action: onAccounts)
                 }
                 .accessibilityIdentifier("workspaceRevoked")
             } else {
-                workspace
+                shell
             }
         }
         // The stream lives as long as this workspace; switching sessions or
-        // organizations replaces the view and cancels it.
+        // workspaces replaces the view and cancels it.
         .task { await store.stream.run() }
         // A tapped notification's issue, already fetched by its own account, only in that
-        // account's workspace for that organization.
+        // account's workspace for that workspace.
         .task(id: openRequest?.id) {
             guard let openRequest, openRequest.matches(store.api) else { return }
             if let key = openRequest.key { issue = key } else { section = .myWork; compactColumn = .content }
             onOpened()
         }
         .task { await DeviceData.refreshActivities(store.api) }
+        // Advisory: without the list the workspace still works, so a failure shows nothing.
+        .task { upgradeNotice = try? await store.api.session.notices().first { $0.key == "workspaces-2.0" } }
         .onChange(of: scenePhase) { if scenePhase == .active { Task { await DeviceData.refreshActivities(store.api) } } }
     }
 
@@ -279,7 +289,7 @@ struct WorkspaceView: View {
     /// with a horizontal hinge, the board or list sits above the hinge and the issue below
     /// it (docs/07-ios.md, ADR 0003). Unsaved edits live in the store's edit session, so
     /// switching between the two keeps them.
-    private var workspace: some View {
+    private var shell: some View {
         let layout = PaneLayout.resolve(
             posture: posture.posture,
             hasDivisionRegion: !posture.divisionRegions.isEmpty,
@@ -333,8 +343,35 @@ struct WorkspaceView: View {
         .accessibilityIdentifier("workspaceStacked")
     }
 
+    /// A board, or a project on its Board page, gets the whole width.
+    private var wideBoard: Bool {
+        switch section {
+        case .board: true
+        case .project: projectTab == .board
+        default: false
+        }
+    }
+
+    /// Choosing another section opens a project on its board again; in the same transaction, so the
+    /// layout is chosen for the board at once.
+    private var sectionSelection: Binding<ShellSection?> {
+        Binding(get: { section }, set: { next in
+            if next != section { (projectTab, epicFilter) = (.board, nil) }
+            section = next
+        })
+    }
+
+    /// Another page of the project; on a compact width the page itself shows, not the empty detail.
+    private var projectTabSelection: Binding<ProjectTab> {
+        Binding(get: { projectTab }, set: { next in
+            projectTab = next
+            issue = nil
+            compactColumn = next == .board ? .detail : .content
+        })
+    }
+
     @ViewBuilder private var split: some View {
-        if case .board = section {
+        if wideBoard {
             // A board gets the whole width; the selected issue opens beside it in an
             // inspector (a sheet on the outer display) and closing it gives the width back.
             NavigationSplitView(preferredCompactColumn: $compactColumn) {
@@ -368,17 +405,17 @@ struct WorkspaceView: View {
     }
 
     private var sidebar: some View {
-        List(selection: $section) {
+        List(selection: sectionSelection) {
             Section {
-                NavigationLink(value: WorkspaceSection.myWork) { Label("My work", systemImage: "person.crop.circle.badge.checkmark") }
+                NavigationLink(value: ShellSection.myWork) { Label("My work", systemImage: "person.crop.circle.badge.checkmark") }
                     .accessibilityIdentifier("myWorkSection")
-                NavigationLink(value: WorkspaceSection.inbox) { Label("Inbox", systemImage: "tray") }
+                NavigationLink(value: ShellSection.inbox) { Label("Inbox", systemImage: "tray") }
                     .badge(Int(unread))
                     .accessibilityIdentifier("inboxSection")
-                NavigationLink(value: WorkspaceSection.approvals) { Label("Approvals", systemImage: "checkmark.seal") }
+                NavigationLink(value: ShellSection.approvals) { Label("Approvals", systemImage: "checkmark.seal") }
                     .badge(pendingApprovals)
                     .accessibilityIdentifier("approvalsSection")
-                NavigationLink(value: WorkspaceSection.schedule) { Label("Schedule", systemImage: "calendar") }
+                NavigationLink(value: ShellSection.schedule) { Label("Schedule", systemImage: "calendar") }
                     .accessibilityIdentifier("scheduleSection")
             }
             if !dashboards.isEmpty || dashboardsError != nil {
@@ -388,14 +425,14 @@ struct WorkspaceView: View {
                         Button("Retry") { store.changed() }.accessibilityIdentifier("retryDashboards")
                     }
                     ForEach(dashboards, id: \.id) { dashboard in
-                        NavigationLink(value: WorkspaceSection.dashboard(dashboard)) { Label(dashboard.name, systemImage: "square.grid.2x2") }
+                        NavigationLink(value: ShellSection.dashboard(dashboard)) { Label(dashboard.name, systemImage: "square.grid.2x2") }
                             .accessibilityIdentifier("dashboard-\(dashboard.name)")
                     }
                 }
             }
             Section(titled: "Projects") {
                 ForEach(store.projects, id: \.id) { project in
-                    NavigationLink(value: WorkspaceSection.project(project.id)) {
+                    NavigationLink(value: ShellSection.project(project.id)) {
                         // The key as text beside the name: in the fixed-width icon slot it was truncated.
                         Label {
                             HStack {
@@ -409,13 +446,15 @@ struct WorkspaceView: View {
                     .accessibilityIdentifier("project-\(project.key)")
                 }
             }
+            // A project's default board is its Board page, so it is not listed again here.
+            let boards = views.filter { !$0.projectDefault }
             Section(titled: "Boards") {
                 if let viewsError { Text(viewsError).foregroundStyle(.readableRed) }
-                if views.isEmpty && newerViews.isEmpty && viewsError == nil {
+                if boards.isEmpty && newerViews.isEmpty && viewsError == nil {
                     Text("No boards yet. Create boards on the web.").foregroundStyle(.readableSecondary)
                 }
-                ForEach(views, id: \.id) { view in
-                    NavigationLink(value: WorkspaceSection.board(view)) { Label(view.name, systemImage: "rectangle.split.3x1") }
+                ForEach(boards, id: \.id) { view in
+                    NavigationLink(value: ShellSection.board(view)) { Label(view.name, systemImage: "rectangle.split.3x1") }
                         .accessibilityIdentifier("board-\(view.name)")
                 }
                 ForEach(newerViews, id: \.self) { name in
@@ -427,24 +466,25 @@ struct WorkspaceView: View {
                     .accessibilityIdentifier("newerBoard-\(name)")
                 }
             }
-            NavigationLink(value: WorkspaceSection.search) { Label("Search", systemImage: "magnifyingglass") }
+            NavigationLink(value: ShellSection.search) { Label("Search", systemImage: "magnifyingglass") }
                 .accessibilityIdentifier("searchSection")
             Section { StreamStatusLabel(status: store.stream.status) }
         }
         .labelStyle(WrappingLabelStyle())
-        .navigationTitle(organization.name)
+        .navigationTitle(workspace.name)
         .toolbar {
             Button("Accounts", systemImage: "person.crop.circle", action: onAccounts).accessibilityIdentifier("accounts")
         }
         .task(id: store.revision) {
             do { let list = try await store.api.views(); (views, newerViews, viewsError) = (list.views, list.newer, nil) }
             catch { if !Task.isCancelled { viewsError = describe(error) } }
+            viewsLoaded = true
             // The badge is advisory; the inbox itself reports errors.
             if let page = try? await store.api.notifications(unread: true, limit: 1) { unread = page.unreadCount }
             if let pending = try? await store.api.pendingApprovals() { pendingApprovals = pending.count }
             do { dashboards = try await store.api.dashboards(); dashboardsError = nil }
             catch { if !Task.isCancelled { dashboardsError = describe(error) } }
-            // The widgets' snapshot; dropped if the account or organization changed meanwhile.
+            // The widgets' snapshot; dropped if the account or workspace changed meanwhile.
             // On failure the previous snapshot stays and turns stale.
             do {
                 DeviceData.write(try await store.api.dashboard(), scope: store.api.scope, session: ObjectIdentifier(store.api.session))
@@ -456,7 +496,12 @@ struct WorkspaceView: View {
 
     @ViewBuilder private var content: some View {
         switch section {
-        case .project(let id): if let project = store.project(id) { IssueListView(store: store, project: project, selection: $issue).id(id) }
+        case .project(let id):
+            if let project = store.project(id) {
+                ProjectView(store: store, project: project, board: views.first { $0.projectDefault && $0.scopeId == id }, viewsLoaded: viewsLoaded, viewsError: viewsError,
+                            tab: projectTabSelection, epic: $epicFilter, selection: $issue)
+                    .id(id)
+            }
         case .board(let view):
             if view.display.layout == .list {
                 ViewListView(store: store, view: view, selection: $issue).id(view.id)
@@ -479,6 +524,44 @@ struct WorkspaceView: View {
         } else {
             ContentUnavailableView("No issue selected", systemImage: "doc.text")
         }
+    }
+}
+
+/// The 2.0 upgrade notice (ADR 0083), above the workspace until the person dismisses it or the
+/// server stops listing it after 30 days.
+struct UpgradeNoticeBanner: View {
+    let session: APISession
+    let notice: UpgradeNotice
+    let onDismissed: () -> Void
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Schoty 2.0").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("Organizations are now workspaces.")
+            Text("Teams are gone. Team access became direct project grants, listed under Settings → Projects on the web.")
+            Text("API clients, plugins and agent adapters must move to /api/v2. Plugins must be enabled again after review.")
+            Link("Schoty 2.0 release notes", destination: URL(string: "https://github.com/masonbesmer/schoty/releases/tag/v2.0.0")!)
+            if let error { Text(error).foregroundStyle(.readableRed) }
+            Button("Dismiss") {
+                busy = true
+                Task {
+                    do { try await session.dismissNotice(notice.id); onDismissed() }
+                    catch { self.error = describe(error) }
+                    busy = false
+                }
+            }
+            .buttonStyle(.bordered)
+            .disabled(busy)
+            .accessibilityIdentifier("dismissUpgradeNotice")
+        }
+        .font(.subheadline)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(Color(.secondarySystemBackground))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("upgradeNotice")
     }
 }
 

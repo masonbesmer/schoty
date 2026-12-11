@@ -34,12 +34,11 @@ func TestNotificationEmail(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	_, leaverID := registerOrgMember(t, owner, a, "leaver@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, a, team, memberID, "member")
-	putTeamFixture(t, owner, a, team, leaverID, "member")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	_, leaverID := registerWorkspaceMember(t, owner, a, "leaver@example.test", "member")
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, project, memberID, "contributor")
+	leaverGrant := grantFixture(t, owner, project, leaverID, "contributor")
 
 	prefs, _ := issueRequest(t, member, 200, "GET", a+"/notification-preferences", nil, "", "")
 	if prefs["emailAvailable"] != true {
@@ -76,7 +75,7 @@ func TestNotificationEmail(t *testing.T) {
 
 	// Access revoked between the notification and sending: dropped.
 	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "Third", "assigneeIds": []string{leaverID}}, "", "three")
-	orgRequest(t, owner, 204, "DELETE", a+"/teams/"+team+"/members/"+leaverID, nil, orgPrecondition(orgVersion(t, owner, a+"/teams/"+team)))
+	revokeGrantFixture(t, owner, project, leaverGrant)
 	run()
 	if len(sink.Messages()) != 1 {
 		t.Fatal("email sent after access was revoked")
@@ -98,7 +97,7 @@ func TestNotificationEmail(t *testing.T) {
 	// Service identities get in-app notifications only (their addresses are not routable).
 	bot, _ := issueRequest(t, owner, 201, "POST", a+"/service-identities", fieldObject{"name": "Bot"}, "", "")
 	botID := bot["id"].(string)
-	grantFixture(t, owner, project, "userId", botID, "contributor")
+	grantFixture(t, owner, project, botID, "contributor")
 	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "Fifth", "assigneeIds": []string{botID}}, "", "five")
 	run()
 	if len(sink.Messages()) != 1 {
@@ -112,10 +111,9 @@ func TestNotificationEmail(t *testing.T) {
 // Without SMTP nothing is queued or sent, and clients are told email is unavailable.
 func TestNotificationEmailDisabled(t *testing.T) {
 	db, owner, a, _, _ := bootMembershipServer(t)
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, a, team, memberID, "member")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, project, memberID, "contributor")
 	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "Fix", "assigneeIds": []string{memberID}}, "", "one")
 	var pending int
 	if err := db.Owner.QueryRow(t.Context(), `SELECT count(*) FROM notifications WHERE email_state <> 'none'`).Scan(&pending); err != nil || pending != 0 {

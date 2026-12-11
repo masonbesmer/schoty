@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { requiredEnv } from "./helpers.ts";
 
-const email = requiredEnv("SCHOTY_OIDC_SCHOTY_EMAIL");
 const password = requiredEnv("SCHOTY_OIDC_SCHOTY_PASSWORD");
 const idpUser = requiredEnv("SCHOTY_OIDC_USERNAME");
 const idpPassword = requiredEnv("SCHOTY_OIDC_PASSWORD");
@@ -15,34 +14,32 @@ async function authentik(page: Page) {
   await page.getByRole("button", { name: /^(continue|log in)$/iu }).click();
 }
 
-test("Authentik sign-in requires an explicit link, then signs in", async ({ page }) => {
-  // 1. Not linked: no account is created or matched by email.
+test("Authentik sign-in provisions an account that can then set a password", async ({ page }) => {
+  // 1. No Schoty account matches: the first sign-in creates one (ADR 0081).
   await page.goto("/login");
   await page.getByRole("button", { name: "Continue with Authentik" }).click();
   await authentik(page);
-  await page.waitForURL(/\/login\?error=sso_not_linked/u);
-  await expect(page.getByRole("alert")).toContainText("link your single sign-on account in Account settings");
-
-  // 2. Password sign-in, then link from Account with a fresh password confirmation.
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-  await page.goto("/account");
-  await page.getByLabel("Password to link single sign-on").fill(password);
-  await page.getByRole("button", { name: "Link Authentik" }).click();
-  // Authentik still has the session from step 1, so it returns straight away.
-  await page.waitForURL(/\/account\?sso=linked/u);
-  await expect(page.getByRole("status")).toContainText("Authentik is linked");
+  const me = await (await page.request.get("/api/v2/me")).json() as { email: string; hasPassword: boolean };
+  expect(me.email).toBe("oidc-tester@example.test");
+  expect(me.hasPassword).toBe(false);
 
-  // 3. Sign out of Schoty and sign in with Authentik only.
+  // 2. The fresh single sign-on counts as recent sign-in: a password can be set without email.
+  await page.goto("/account");
+  await page.getByLabel("New password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm new password").fill(password);
+  await page.getByRole("button", { name: "Set password" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Password set" })).toBeVisible();
+
+  // 3. Sign out and sign in with Authentik again: the same account.
   await page.goto("/");
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL(/\/login/u);
   await page.getByRole("button", { name: "Continue with Authentik" }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-  const me = await (await page.request.get("/api/v1/me")).json() as { email: string };
-  expect(me.email).toBe(email);
+  const again = await (await page.request.get("/api/v2/me")).json() as { email: string; hasPassword: boolean };
+  expect(again.email).toBe("oidc-tester@example.test");
+  expect(again.hasPassword).toBe(true);
 });
 
 test("a new browser signs in through the Authentik login form", async ({ browser, baseURL }) => {

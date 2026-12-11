@@ -11,7 +11,7 @@ Status: accepted (2026-12-01). Evidence: P4-3 in docs/STATUS.md.
 - **Web fix.** The web comment form now sends `If-Match` with the issue version. Without it the server answered 428, so web comments had never worked. `e2e/issues.spec.ts` now posts a comment.
 
 ## Round-trip evidence
-`CollaborationUITests` seeds a description in the web editor's canonical JSON (heading, mention, issue reference, bold and italic, link, lists, checklist, code block, and an attachment image), edits it in the app, adds a mention through the native picker, saves, and posts a rich comment. It asserts that only the edited paragraph changed. With `SCHOTY_ROUNDTRIP_DIR` set by `make test-ios-product`, the seed, the saved description, and the comment are written out, and `packages/editor/test/roundtrip.test.ts` loads each into the web editor and requires identical canonical output.
+`CollaborationUITests` seeds a description in the web editor's canonical JSON (heading, mention, issue reference, bold and italic, link, lists, checklist, code block, and an attachment image), edits it in the app, adds a mention through the native picker, saves, and posts a rich comment. It asserts that only the edited paragraph changed. With `SCHOTY_ROUNDTRIP_DIR` set by `task test-ios-product`, the seed, the saved description, and the comment are written out, and `packages/editor/test/roundtrip.test.ts` loads each into the web editor and requires identical canonical output.
 
 ## Limitations
 - Comment authors show as "You" or "Member". There is still no scoped user lookup for non-managers (HANDOFF lists it).

@@ -2,7 +2,7 @@
 
 Effective 2026-12-05. Applies to the Schoty iOS app and its widgets.
 
-Schoty is self-hosted. The app is a client for a Schoty server that you, your employer or another organization runs (the "operator"). The developer of the app runs no service the app talks to and receives no data from it.
+Schoty is self-hosted. The app is a client for a Schoty server that you, your employer or another group runs (the "operator"). The developer of the app runs no service the app talks to and receives no data from it.
 
 ## What the app sends, and where
 
@@ -22,7 +22,7 @@ Push is off until you turn it on in the app. The operator's server sends notific
 
 ## What stays on the device
 
-Sign-in tokens are stored in the iOS Keychain. The app remembers the last-opened organization and project, and keeps a small snapshot for the widgets (shared with the widget extension through an App Group, without credentials). Removing an account in the app deletes its tokens from the device.
+Sign-in tokens are stored in the iOS Keychain. The app remembers the last-opened workspace and project, and keeps a small snapshot for the widgets (shared with the widget extension through an App Group, without credentials). Removing an account in the app deletes its tokens from the device.
 
 ## What the app does not do
 

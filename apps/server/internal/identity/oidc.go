@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"schoty/internal/db/sqlcdb"
+	"schoty/internal/tenancy"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
@@ -26,13 +27,17 @@ var (
 	ErrOIDCAlreadyLinked = errors.New("identity: this sign-on identity is linked to another account")
 	ErrOIDCHasLink       = errors.New("identity: this account already has a single sign-on link")
 	ErrOIDCFailed        = errors.New("identity: single sign-on failed")
+	ErrOIDCNotAllowed    = errors.New("identity: this sign-on identity is not in the group allowed to use Schoty")
 )
 
 // OIDCConfig is the administrator-configured provider. HTTPClient is used for discovery,
 // JWKS and token calls (TLS verification always on; tests inject a client trusting a test CA).
 type OIDCConfig struct {
 	Issuer, ClientID, ClientSecret, RedirectURL string
-	HTTPClient                                  *http.Client
+	// UserGroup (optional) is required to sign in or be provisioned; AdminGroup members are
+	// instance administrators, synced at each sign-on. Groups come from the GroupsClaim claim.
+	UserGroup, AdminGroup, GroupsClaim string
+	HTTPClient                         *http.Client
 }
 
 type oidcState struct {
@@ -104,7 +109,7 @@ func SafeNext(next string) string {
 // OIDCStart returns the provider authorization URL and a browser-binding secret the
 // caller must set as a short-lived cookie; the callback only succeeds in the same browser
 // (prevents login CSRF and identity-link CSRF). Linking requires a signed-in user with a
-// recent sign-in; there is no implicit linking by email and no account creation.
+// recent sign-in. Login mode also links by verified email or provisions an account (ADR 0081).
 func (s *Service) OIDCStart(ctx context.Context, p *Principal, mode, next string) (authURL, binding string, err error) {
 	if s.oidc == nil {
 		return "", "", ErrOIDCDisabled
@@ -215,18 +220,28 @@ func (s *Service) OIDCCallback(ctx context.Context, m Meta, code, state, binding
 		return OIDCResult{Mode: "link", Next: c.Next}, err
 	}
 
-	id, err := s.q.GetOIDCIdentity(ctx, sqlcdb.GetOIDCIdentityParams{Issuer: issuer, Subject: idt.Subject})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && id.Status != "active") {
-		_ = s.audit(ctx, s.q, m, nil, "auth.oidc_not_linked", "", "", map[string]any{"issuer": issuer})
-		return OIDCResult{}, ErrOIDCNotLinked
-	} else if err != nil {
-		return OIDCResult{}, err
+	var claims oidcClaims
+	if err := idt.Claims(&claims.raw); err != nil {
+		return OIDCResult{}, ErrOIDCFailed
 	}
+	claims.parse(s.oidc.cfg.GroupsClaim)
+	if g := s.oidc.cfg.UserGroup; g != "" && !claims.in(g) {
+		_ = s.audit(ctx, s.q, m, nil, "auth.oidc_not_allowed", "", "", map[string]any{"issuer": issuer})
+		return OIDCResult{}, ErrOIDCNotAllowed
+	}
+	admin := s.oidc.cfg.AdminGroup != "" && claims.in(s.oidc.cfg.AdminGroup)
+
 	var res SessionResult
-	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
-		u, err := q.GetUser(ctx, id.UserID)
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		u, err := s.oidcAccount(ctx, tx, q, m, issuer, idt.Subject, claims, admin)
 		if err != nil {
 			return err
+		}
+		if s.oidc.cfg.AdminGroup != "" && u.IsInstanceAdmin != admin {
+			if err := s.syncInstanceAdmin(ctx, q, m, u, admin); err != nil {
+				return err
+			}
 		}
 		// External sign-on is a first factor here; accounts with TOTP still complete it.
 		mfa, err := s.hasConfirmedTOTP(ctx, u.ID)
@@ -238,7 +253,152 @@ func (s *Service) OIDCCallback(ctx context.Context, m Meta, code, state, binding
 		}
 		return s.audit(ctx, q, m, &u.ID, "auth.login", "user", u.ID.String(), map[string]any{"method": "oidc", "mfa_pending": mfa})
 	})
-	return OIDCResult{Mode: "login", Session: &res, Next: c.Next}, err
+	if errors.Is(err, ErrOIDCNotLinked) || errors.Is(err, ErrOIDCNotAllowed) {
+		_ = s.audit(ctx, s.q, m, nil, "auth.oidc_not_linked", "", "", map[string]any{"issuer": issuer})
+	}
+	if err != nil {
+		return OIDCResult{}, err
+	}
+	return OIDCResult{Mode: "login", Session: &res, Next: c.Next}, nil
+}
+
+type oidcClaims struct {
+	raw           map[string]any
+	email, name   string
+	emailVerified bool
+	groups        map[string]bool
+}
+
+func (c *oidcClaims) parse(groupsClaim string) {
+	str := func(k string) string { v, _ := c.raw[k].(string); return strings.TrimSpace(v) }
+	c.email = str("email")
+	c.emailVerified, _ = c.raw["email_verified"].(bool)
+	c.name = str("name")
+	if c.name == "" {
+		c.name = str("preferred_username")
+	}
+	c.groups = map[string]bool{}
+	if groupsClaim == "" {
+		groupsClaim = "groups"
+	}
+	switch v := c.raw[groupsClaim].(type) {
+	case []any:
+		for _, g := range v {
+			if g, ok := g.(string); ok {
+				c.groups[g] = true
+			}
+		}
+	case string:
+		c.groups[v] = true
+	}
+}
+
+func (c *oidcClaims) in(group string) bool { return c.groups[group] }
+
+// oidcAccount returns the account for (issuer, subject): the linked one; else an account
+// with the same verified email, which it links; else a new account, which it provisions.
+// Both need an email the provider marks verified. Before setup, only a member of the
+// configured admin group can be provisioned, and becomes the instance administrator.
+func (s *Service) oidcAccount(ctx context.Context, tx pgx.Tx, q *sqlcdb.Queries, m Meta, issuer, subject string, c oidcClaims, admin bool) (sqlcdb.User, error) {
+	id, err := q.GetOIDCIdentity(ctx, sqlcdb.GetOIDCIdentityParams{Issuer: issuer, Subject: subject})
+	if err == nil {
+		if id.Status != "active" {
+			return sqlcdb.User{}, ErrOIDCNotLinked
+		}
+		return q.GetUser(ctx, id.UserID)
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return sqlcdb.User{}, err
+	}
+	display, normalized, err := NormalizeEmail(c.email)
+	if err != nil || !c.emailVerified {
+		// No usable, provider-verified email: nothing to link or provision, so nobody can
+		// claim an address they do not own (account pre-hijacking).
+		return sqlcdb.User{}, ErrOIDCNotLinked
+	}
+	link := func(u sqlcdb.User, how string) (sqlcdb.User, error) {
+		err := q.InsertOIDCIdentity(ctx, sqlcdb.InsertOIDCIdentityParams{Issuer: issuer, Subject: subject, UserID: u.ID})
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23505" {
+			return sqlcdb.User{}, ErrOIDCNotLinked // the account is linked to another identity
+		} else if err != nil {
+			return sqlcdb.User{}, err
+		}
+		return u, s.audit(ctx, q, m, &u.ID, "auth.oidc_linked", "user", u.ID.String(), map[string]any{"issuer": issuer, "how": how})
+	}
+	existing, err := q.GetUserByEmail(ctx, normalized)
+	if err == nil {
+		if existing.Status != "active" || existing.Kind != "person" {
+			return sqlcdb.User{}, ErrOIDCNotLinked
+		}
+		return link(existing, "verified_email")
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return sqlcdb.User{}, err
+	}
+
+	done, err := q.InstanceSetupCompleted(ctx) // FOR UPDATE: serializes claiming the instance
+	if err != nil {
+		return sqlcdb.User{}, err
+	}
+	first := !done
+	// Claiming the instance without a setup token needs a configured admin group and membership of it.
+	if first && !admin {
+		return sqlcdb.User{}, ErrOIDCNotAllowed
+	}
+	name := c.name
+	if name == "" || len([]rune(name)) > 200 {
+		name = display
+	}
+	u, err := q.InsertUser(ctx, sqlcdb.InsertUserParams{Email: display, EmailNormalized: normalized, DisplayName: truncate(name, 200),
+		IsInstanceAdmin: first || admin, WebauthnHandle: randomHandle()})
+	if err != nil {
+		return sqlcdb.User{}, err
+	}
+	if err := s.audit(ctx, q, m, &u.ID, "user.provisioned", "user", u.ID.String(), map[string]any{"issuer": issuer}); err != nil {
+		return sqlcdb.User{}, err
+	}
+	if first {
+		if err := q.MarkSetupCompleted(ctx); err != nil {
+			return sqlcdb.User{}, err
+		}
+		if err := q.DeleteAllSetupTokens(ctx); err != nil {
+			return sqlcdb.User{}, err
+		}
+		if err := s.audit(ctx, q, m, &u.ID, "instance.setup", "user", u.ID.String(), map[string]any{"method": "oidc"}); err != nil {
+			return sqlcdb.User{}, err
+		}
+		if !s.noStarter {
+			if err := s.tenant.Bootstrap(ctx, tx, u.ID, tenancy.AuditMeta{IP: m.IP, RequestID: m.RequestID}); err != nil {
+				return sqlcdb.User{}, err
+			}
+			// Bootstrap scoped the transaction to the new workspace; the sign-in that follows writes instance rows.
+			if _, err := tx.Exec(ctx, `SELECT set_config('schoty.workspace_id', '', true)`); err != nil {
+				return sqlcdb.User{}, err
+			}
+		}
+	}
+	return link(u, "provisioned")
+}
+
+// syncInstanceAdmin applies the admin group to the account; it never removes the last
+// active instance administrator.
+func (s *Service) syncInstanceAdmin(ctx context.Context, q *sqlcdb.Queries, m Meta, u sqlcdb.User, admin bool) error {
+	if !admin {
+		others, err := q.CountOtherActiveAdmins(ctx, u.ID)
+		if err != nil {
+			return err
+		}
+		if others == 0 {
+			return s.audit(ctx, q, m, &u.ID, "user.admin_kept_last", "user", u.ID.String(), nil)
+		}
+	}
+	if err := q.SetUserInstanceAdmin(ctx, sqlcdb.SetUserInstanceAdminParams{ID: u.ID, IsInstanceAdmin: admin}); err != nil {
+		return err
+	}
+	action := "user.admin_granted"
+	if !admin {
+		action = "user.admin_revoked"
+	}
+	return s.audit(ctx, q, m, &u.ID, action, "user", u.ID.String(), map[string]any{"source": "oidc_group"})
 }
 
 // SSOLink describes the account's single sign-on link, if any.
@@ -262,6 +422,11 @@ func (s *Service) SSOLinkOf(ctx context.Context, p Principal) (*SSOLink, error) 
 func (s *Service) UnlinkSSO(ctx context.Context, m Meta, p Principal) error {
 	if err := s.RequireRecentAuth(p); err != nil {
 		return err
+	}
+	if has, err := s.HasPassword(ctx, p.UserID); err != nil {
+		return err
+	} else if !has {
+		return ErrPasswordRequired // unlinking would leave no way to sign in
 	}
 	return s.tx(ctx, func(q *sqlcdb.Queries) error {
 		n, err := q.DeleteUserOIDCIdentities(ctx, p.UserID)

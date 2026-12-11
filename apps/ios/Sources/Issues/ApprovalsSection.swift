@@ -8,7 +8,7 @@ extension IssueAPI {
     private static func tag(_ version: Int64) -> String { "\"\(version)\"" }
 
     func approvals(_ issue: String) async throws -> [IssueApproval] {
-        switch try await session.run({ try await $0.listIssueApprovals(path: .init(org: org, issue: issue)) }) {
+        switch try await session.run({ try await $0.listIssueApprovals(path: .init(workspace: workspace, issue: issue)) }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -16,7 +16,7 @@ extension IssueAPI {
 
     /// Approves or withdraws against the version the person saw; the issue version does not change.
     func setApproval(_ issue: Issue, approved: Bool) async throws -> [IssueApproval] {
-        let path = Operations.ApproveIssue.Input.Path(org: org, issue: issue.id)
+        let path = Operations.ApproveIssue.Input.Path(workspace: workspace, issue: issue.id)
         if approved {
             switch try await session.run({ try await $0.approveIssue(path: path, headers: .init(ifMatch: Self.tag(issue.version))) }) {
             case .ok(let r): return try r.body.json.items
@@ -24,7 +24,7 @@ extension IssueAPI {
             }
         }
         switch try await session.run({
-            try await $0.withdrawIssueApproval(path: .init(org: org, issue: issue.id), headers: .init(ifMatch: Self.tag(issue.version)))
+            try await $0.withdrawIssueApproval(path: .init(workspace: workspace, issue: issue.id), headers: .init(ifMatch: Self.tag(issue.version)))
         }) {
         case .ok(let r): return try r.body.json.items
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
@@ -32,7 +32,7 @@ extension IssueAPI {
     }
 
     func watching(_ issue: String) async throws -> Bool {
-        switch try await session.run({ try await $0.getIssueWatch(path: .init(org: org, issue: issue)) }) {
+        switch try await session.run({ try await $0.getIssueWatch(path: .init(workspace: workspace, issue: issue)) }) {
         case .ok(let r): return try r.body.json.watching
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -40,12 +40,12 @@ extension IssueAPI {
 
     func setWatching(_ issue: String, _ on: Bool) async throws -> Bool {
         if on {
-            switch try await session.run({ try await $0.watchIssue(path: .init(org: org, issue: issue)) }) {
+            switch try await session.run({ try await $0.watchIssue(path: .init(workspace: workspace, issue: issue)) }) {
             case .ok(let r): return try r.body.json.watching
             case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
             }
         }
-        switch try await session.run({ try await $0.unwatchIssue(path: .init(org: org, issue: issue)) }) {
+        switch try await session.run({ try await $0.unwatchIssue(path: .init(workspace: workspace, issue: issue)) }) {
         case .ok(let r): return try r.body.json.watching
         case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
         }
@@ -57,7 +57,7 @@ extension IssueAPI {
 /// list with the issue, so `issue.approvals_changed` and status changes (which clear approvals)
 /// refresh it.
 struct ApprovalsSection: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let issue: Issue
     @Binding var approvals: [IssueApproval]
     /// Why the list could not be loaded with the issue.
@@ -121,7 +121,7 @@ struct ApprovalsSection: View {
 /// Watching sends comments, status changes and approvals of this issue to the person,
 /// whatever their project level, unless the project is muted (ADR 0056).
 struct WatchButton: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let issue: String
     /// Failures are shown with the issue's other errors.
     let onError: (String) -> Void

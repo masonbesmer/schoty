@@ -3,13 +3,13 @@ import { base, login } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
-async function starterOrg(page: Page) {
-  const orgs = await (await page.request.get("/api/v1/orgs")).json() as { items: { id: string }[] };
-  for (const org of orgs.items) {
-    const projects = await (await page.request.get(`/api/v1/orgs/${org.id}/projects`)).json() as { items: { key: string }[] };
-    if (projects.items.some((project) => project.key === "START")) return org.id;
+async function starterWorkspace(page: Page) {
+  const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
+  for (const workspace of workspaces.items) {
+    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { key: string }[] };
+    if (projects.items.some((project) => project.key === "START")) return workspace.id;
   }
-  throw new Error("starter organization not found");
+  throw new Error("starter workspace not found");
 }
 
 const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name} \\d+ cards$`, "u") });
@@ -18,11 +18,12 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const org = await starterOrg(page);
-  await page.goto(`/?org=${org}`);
+  const workspace = await starterWorkspace(page);
+  await page.goto(`/?workspace=${workspace}`);
 
   // Quick create in the project list.
   await page.getByRole("link", { name: "START Starter" }).click();
+  await page.getByRole("link", { name: "Issues", exact: true }).click();
   await page.getByLabel("Quick add to START").fill("Journey card");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   const row = page.getByRole("row", { name: /Journey card/u });
@@ -58,10 +59,10 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await detail.getByRole("button", { name: /^Priority / }).click();
   await page.getByRole("dialog", { name: "Priority" }).getByRole("button", { name: "High" }).click();
   await expect(detail.getByRole("button", { name: "Priority High" })).toBeVisible();
-  await expect.poll(async () => (await (await page.request.get(`/api/v1/orgs/${org}/issues/by-key/${key}`)).json() as { priority: string }).priority).toBe("high");
-  const current = await (await page.request.get(`/api/v1/orgs/${org}/issues/by-key/${key}`)).json() as { id: string; version: number };
+  await expect.poll(async () => (await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/by-key/${key}`)).json() as { priority: string }).priority).toBe("high");
+  const current = await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/by-key/${key}`)).json() as { id: string; version: number };
   await detail.getByLabel("Title").fill("Journey card edited");
-  const concurrent = await page.request.patch(`/api/v1/orgs/${org}/issues/${current.id}`, {
+  const concurrent = await page.request.patch(`/api/v2/workspaces/${workspace}/issues/${current.id}`, {
     headers: { Origin: base, "If-Match": `"${String(current.version)}"` }, data: { title: "Journey card from the API", dueDate: { value: "2027-01-15" } },
   });
   expect(concurrent.status()).toBe(200);
@@ -93,6 +94,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await page.getByRole("dialog", { name: `Move to trash: ${key}` }).getByRole("button", { name: "Move to trash" }).click();
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toHaveCount(0);
   await page.getByRole("link", { name: "START Starter" }).click();
+  await page.getByRole("link", { name: "Issues", exact: true }).click();
   await expect(page.getByRole("row", { name: /Journey card edited/u })).toHaveCount(0);
   await page.getByRole("link", { name: "Trash" }).click();
   await page.getByRole("button", { name: `Restore ${key}` }).click();

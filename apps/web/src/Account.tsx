@@ -4,6 +4,8 @@ import type { Instance, Me } from "./Auth.tsx";
 import { api, check, data, message, pages, safeNext } from "./api.ts";
 import { Alert, Field, Form, useAction, val } from "./forms.tsx";
 import { registerPasskey, supportsPasskeys } from "./passkeys.ts";
+import { Workspaces } from "./Workspaces.tsx";
+import { Password } from "./Password.tsx";
 import { Tokens, type TokenInput } from "./Tokens.tsx";
 import { accents, showAccent, type Accent } from "./accent.ts";
 
@@ -50,7 +52,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
   return <main className="account-page" id="main-content">
     <a href={safeNext(new URLSearchParams(location.search).get("next"))} className="back">← Workspace</a>
     <h1>Account</h1>
-    <p>{user.displayName} · {user.email}</p>
+    <p>{user.displayName} · {user.email}{user.isInstanceAdmin && <> · <a href="/admin">Instance administration</a></>}</p>
     <Alert>{action.error || loadError}</Alert>
     {notice && <p role="status" className="notice">{notice}</p>}
     {!security && (loadError
@@ -137,7 +139,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           </Form>
         </> : <Form busy={action.busy} submit={(fields) => void action.run(async () => {
           await confirmPassword(fields);
-          location.assign("/api/v1/auth/oidc/start?" + new URLSearchParams({ mode: "link", next: "/account" }).toString());
+          location.assign("/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "link", next: "/account" }).toString());
         })}>
           <PasswordField label="Password to link single sign-on" />
           <button className="secondary">Link {instance.oidcProvider}</button>
@@ -159,6 +161,8 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
       </section>
       <APITokens />
     </>}
+    {security && <Password user={user} />}
+    <Workspaces user={user} />
     <Appearance />
   </main>;
 }
@@ -199,31 +203,31 @@ function Appearance() {
   </section>;
 }
 
-/** Account › API tokens: personal tokens act as the account in one organization. */
+/** Account › API tokens: personal tokens act as the account in one workspace. */
 function APITokens() {
-  const [orgs, setOrgs] = useState<components["schemas"]["Organization"][]>();
-  const [org, setOrg] = useState("");
+  const [workspaces, setWorkspaces] = useState<components["schemas"]["Workspace"][]>();
+  const [workspace, setWorkspace] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     const request = new AbortController();
-    void pages(async (cursor) => data(await api.GET("/orgs", { params: { query: cursor ? { cursor } : {} }, signal: request.signal }))).then((items) => {
-      setOrgs(items);
-      setOrg(items[0]?.id ?? "");
+    void pages(async (cursor) => data(await api.GET("/workspaces", { params: { query: cursor ? { cursor } : {} }, signal: request.signal }))).then((items) => {
+      setWorkspaces(items);
+      setWorkspace(items[0]?.id ?? "");
     }, (reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
     return () => { request.abort(); };
   }, []);
-  const load = useCallback(async () => data(await api.GET("/orgs/{org}/me/api-tokens", { params: { path: { org } } })).items, [org]);
-  const name = orgs?.find((item) => item.id === org)?.name ?? "";
+  const load = useCallback(async () => data(await api.GET("/workspaces/{workspace}/me/api-tokens", { params: { path: { workspace } } })).items, [workspace]);
+  const name = workspaces?.find((item) => item.id === workspace)?.name ?? "";
   return <section className="panel" aria-labelledby="api-tokens-title">
     <h2 id="api-tokens-title">API tokens</h2>
-    <p>A personal token acts as you in one organization, limited to its scopes. It cannot change your account or organization settings.</p>
+    <p>A personal token acts as you in one workspace, limited to its scopes. It cannot change your account or workspace settings.</p>
     <Alert>{error}</Alert>
-    {orgs && orgs.length > 1 && <label className="field"><span>Organization</span>
-      <select value={org} onChange={(event) => { setOrg(event.target.value); }}>
-        {orgs.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+    {workspaces && workspaces.length > 1 && <label className="field"><span>Workspace</span>
+      <select value={workspace} onChange={(event) => { setWorkspace(event.target.value); }}>
+        {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>}
-    {org && <Tokens key={org} owner={name} load={load}
-      create={async (body: TokenInput) => data(await api.POST("/orgs/{org}/me/api-tokens", { params: { path: { org } }, body }))}
-      revoke={async (token) => { check(await api.DELETE("/orgs/{org}/me/api-tokens/{token}", { params: { path: { org, token } } })); }} />}
+    {workspace && <Tokens key={workspace} owner={name} load={load}
+      create={async (body: TokenInput) => data(await api.POST("/workspaces/{workspace}/me/api-tokens", { params: { path: { workspace } }, body }))}
+      revoke={async (token) => { check(await api.DELETE("/workspaces/{workspace}/me/api-tokens/{token}", { params: { path: { workspace, token } } })); }} />}
   </section>;
 }

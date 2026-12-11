@@ -10,7 +10,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -54,7 +54,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -67,7 +67,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -87,7 +87,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://B\u00fccher.example/hook",
         "scopes": [
           "issues:read",
@@ -148,7 +148,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -192,7 +192,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -207,7 +207,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -251,7 +251,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -266,7 +266,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "http://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -310,7 +310,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -325,7 +325,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://user:pw@hello.example.com/",
         "scopes": [
           "issues:read",
@@ -369,7 +369,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -384,7 +384,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook?x=1",
         "scopes": [
           "issues:read",
@@ -428,7 +428,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -443,7 +443,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -503,7 +503,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -563,7 +563,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -622,7 +622,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -682,7 +682,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -761,7 +761,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -805,7 +805,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -820,7 +820,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -864,7 +864,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -879,7 +879,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [],
         "events": [
@@ -920,7 +920,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -935,7 +935,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -979,7 +979,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -987,184 +987,6 @@
     {
       "name": "unknown member",
       "field": "manifest",
-      "manifest": {
-        "manifestVersion": 1,
-        "id": "dev.schoty.hello",
-        "name": "Hello",
-        "publisher": "Schoty examples",
-        "version": "1.0.0",
-        "description": "Comments on new issues.",
-        "apiVersion": 1,
-        "endpoint": "https://hello.example.com/webhook",
-        "scopes": [
-          "issues:read",
-          "issues:write"
-        ],
-        "events": [
-          "issue.created",
-          "comment.created"
-        ],
-        "configSchema": {
-          "type": "object",
-          "properties": {
-            "greeting": {
-              "type": "string",
-              "title": "Greeting",
-              "maxLength": 200
-            },
-            "tone": {
-              "type": "string",
-              "title": "Tone",
-              "enum": [
-                "formal",
-                "casual"
-              ]
-            },
-            "delaySeconds": {
-              "type": "number",
-              "title": "Delay (seconds)",
-              "minimum": 0,
-              "maximum": 3600
-            },
-            "enabled": {
-              "type": "boolean",
-              "title": "Comment on new issues"
-            }
-          },
-          "required": [
-            "greeting"
-          ]
-        },
-        "links": [
-          {
-            "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
-          }
-        ],
-        "script": "alert(1)"
-      }
-    },
-    {
-      "name": "wrong type",
-      "field": "name",
-      "manifest": {
-        "manifestVersion": 1,
-        "id": "dev.schoty.hello",
-        "name": 42,
-        "publisher": "Schoty examples",
-        "version": "1.0.0",
-        "description": "Comments on new issues.",
-        "apiVersion": 1,
-        "endpoint": "https://hello.example.com/webhook",
-        "scopes": [
-          "issues:read",
-          "issues:write"
-        ],
-        "events": [
-          "issue.created",
-          "comment.created"
-        ],
-        "configSchema": {
-          "type": "object",
-          "properties": {
-            "greeting": {
-              "type": "string",
-              "title": "Greeting",
-              "maxLength": 200
-            },
-            "tone": {
-              "type": "string",
-              "title": "Tone",
-              "enum": [
-                "formal",
-                "casual"
-              ]
-            },
-            "delaySeconds": {
-              "type": "number",
-              "title": "Delay (seconds)",
-              "minimum": 0,
-              "maximum": 3600
-            },
-            "enabled": {
-              "type": "boolean",
-              "title": "Comment on new issues"
-            }
-          },
-          "required": [
-            "greeting"
-          ]
-        },
-        "links": [
-          {
-            "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
-          }
-        ]
-      }
-    },
-    {
-      "name": "manifest version 2",
-      "field": "manifestVersion",
-      "manifest": {
-        "manifestVersion": 2,
-        "id": "dev.schoty.hello",
-        "name": "Hello",
-        "publisher": "Schoty examples",
-        "version": "1.0.0",
-        "description": "Comments on new issues.",
-        "apiVersion": 1,
-        "endpoint": "https://hello.example.com/webhook",
-        "scopes": [
-          "issues:read",
-          "issues:write"
-        ],
-        "events": [
-          "issue.created",
-          "comment.created"
-        ],
-        "configSchema": {
-          "type": "object",
-          "properties": {
-            "greeting": {
-              "type": "string",
-              "title": "Greeting",
-              "maxLength": 200
-            },
-            "tone": {
-              "type": "string",
-              "title": "Tone",
-              "enum": [
-                "formal",
-                "casual"
-              ]
-            },
-            "delaySeconds": {
-              "type": "number",
-              "title": "Delay (seconds)",
-              "minimum": 0,
-              "maximum": 3600
-            },
-            "enabled": {
-              "type": "boolean",
-              "title": "Comment on new issues"
-            }
-          },
-          "required": [
-            "greeting"
-          ]
-        },
-        "links": [
-          {
-            "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
-          }
-        ]
-      }
-    },
-    {
-      "name": "api version 2",
-      "field": "apiVersion",
       "manifest": {
         "manifestVersion": 1,
         "id": "dev.schoty.hello",
@@ -1216,20 +1038,139 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
+          }
+        ],
+        "script": "alert(1)"
+      }
+    },
+    {
+      "name": "wrong type",
+      "field": "name",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": 42,
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 2,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
     },
     {
-      "name": "bad version",
-      "field": "version",
+      "name": "manifest version 2",
+      "field": "manifestVersion",
+      "manifest": {
+        "manifestVersion": 2,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "1.0.0",
+        "description": "Comments on new issues.",
+        "apiVersion": 2,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "api version 1",
+      "field": "apiVersion",
       "manifest": {
         "manifestVersion": 1,
         "id": "dev.schoty.hello",
         "name": "Hello",
         "publisher": "Schoty examples",
-        "version": "latest",
+        "version": "1.0.0",
         "description": "Comments on new issues.",
         "apiVersion": 1,
         "endpoint": "https://hello.example.com/webhook",
@@ -1275,7 +1216,66 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "bad version",
+      "field": "version",
+      "manifest": {
+        "manifestVersion": 1,
+        "id": "dev.schoty.hello",
+        "name": "Hello",
+        "publisher": "Schoty examples",
+        "version": "latest",
+        "description": "Comments on new issues.",
+        "apiVersion": 2,
+        "endpoint": "https://hello.example.com/webhook",
+        "scopes": [
+          "issues:read",
+          "issues:write"
+        ],
+        "events": [
+          "issue.created",
+          "comment.created"
+        ],
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "greeting": {
+              "type": "string",
+              "title": "Greeting",
+              "maxLength": 200
+            },
+            "tone": {
+              "type": "string",
+              "title": "Tone",
+              "enum": [
+                "formal",
+                "casual"
+              ]
+            },
+            "delaySeconds": {
+              "type": "number",
+              "title": "Delay (seconds)",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "enabled": {
+              "type": "boolean",
+              "title": "Comment on new issues"
+            }
+          },
+          "required": [
+            "greeting"
+          ]
+        },
+        "links": [
+          {
+            "label": "Open in Hello",
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -1290,7 +1290,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1335,7 +1335,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -1350,7 +1350,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1394,7 +1394,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -1409,7 +1409,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1456,7 +1456,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -1471,7 +1471,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1515,7 +1515,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       },
@@ -1531,7 +1531,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1575,7 +1575,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -1590,7 +1590,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -1815,7 +1815,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -1830,7 +1830,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2076,7 +2076,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       },
@@ -2092,8 +2092,8 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
-        "endpoint": "https://org.example.com/webhook",
+        "apiVersion": 2,
+        "endpoint": "https://workspace.example.com/webhook",
         "scopes": [
           "issues:read",
           "issues:write"
@@ -2136,7 +2136,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://{org}.example.com/x"
+            "url": "https://{workspace}.example.com/x"
           }
         ]
       }
@@ -2151,7 +2151,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2195,7 +2195,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com:{org}/x"
+            "url": "https://hello.example.com:{workspace}/x"
           }
         ]
       }
@@ -2211,7 +2211,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2270,7 +2270,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2314,7 +2314,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -2329,7 +2329,7 @@
         "publisher": "Schoty\u200b examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2373,7 +2373,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -2388,7 +2388,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "First\nSecond",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2432,7 +2432,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -2447,7 +2447,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2491,7 +2491,7 @@
         "links": [
           {
             "label": "Open\u0007",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -2506,7 +2506,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2550,7 +2550,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -2565,7 +2565,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2621,7 +2621,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",
@@ -2664,7 +2664,7 @@
         "links": [
           {
             "label": "Open in Hello",
-            "url": "https://hello.example.com/orgs/{org}/projects/{project}/issues/{issue}"
+            "url": "https://hello.example.com/workspaces/{workspace}/projects/{project}/issues/{issue}"
           }
         ]
       }
@@ -2678,7 +2678,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -2700,7 +2700,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -2720,7 +2720,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -2740,7 +2740,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -2759,7 +2759,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -2780,7 +2780,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://my_host.example.com/h",
         "scopes": [
           "issues:read"
@@ -2800,7 +2800,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://-a.example.com/h",
         "scopes": [
           "issues:read"
@@ -2820,7 +2820,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://ex%41mple.com/h",
         "scopes": [
           "issues:read"
@@ -2840,7 +2840,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://0x7f.1/h",
         "scopes": [
           "issues:read"
@@ -2860,7 +2860,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://2130706433/h",
         "scopes": [
           "issues:read"
@@ -2880,7 +2880,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1.0,
+        "apiVersion": 2.0,
         "endpoint": "https://hooks.example.org:8443",
         "scopes": [
           "issues:read"
@@ -2900,7 +2900,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hooks.example.org/\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
         "scopes": [
           "issues:read"
@@ -2919,7 +2919,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hooks.example.org/h?",
         "scopes": [
           "issues:read"
@@ -2938,7 +2938,7 @@
         "name": "Minimal",
         "publisher": "Example",
         "version": "0.1.0-beta.1",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hooks.example.org/h#",
         "scopes": [
           "issues:read"
@@ -2958,7 +2958,7 @@
         "publisher": "Schoty examples",
         "version": "1.0.0",
         "description": "Comments on new issues.",
-        "apiVersion": 1,
+        "apiVersion": 2,
         "endpoint": "https://hello.example.com/webhook",
         "scopes": [
           "issues:read",

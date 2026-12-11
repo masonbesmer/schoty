@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 export function requiredEnv(name: string) {
   const value = process.env[name];
-  if (!value) throw new Error("Use make test-e2e to start the Schoty browser test instance.");
+  if (!value) throw new Error("Use task test-e2e to start the Schoty browser test instance.");
   return value;
 }
 
@@ -17,7 +17,7 @@ export async function login(page: Page, email = ownerEmail, password = ownerPass
 }
 
 export async function post(page: Page, path: string, body: object, status = 201) {
-  const response = await page.request.post("/api/v1" + path, { headers: { Origin: base }, data: body });
+  const response = await page.request.post("/api/v2" + path, { headers: { Origin: base }, data: body });
   expect(response.status(), path).toBe(status);
   return response;
 }

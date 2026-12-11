@@ -1,13 +1,13 @@
 import XCTest
 
-/// v0.2 native journeys (docs/14-v0.2.md) against a disposable server (`make test-ios-product`).
+/// v0.2 native journeys (docs/14-v0.2.md) against a disposable server (`task test-ios-product`).
 final class V02UITests: XCTestCase {
     private var server: Server!
 
     override func setUp() async throws {
         continueAfterFailure = false
         let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 
@@ -29,10 +29,10 @@ final class V02UITests: XCTestCase {
     @MainActor
     func testCreateIssueFromTemplate() async throws {
         let server = try XCTUnwrap(self.server)
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let name = "Native template \(UUID().uuidString.prefix(6))"
-        let (_, created) = try await server.send("POST", "orgs/\(org)/projects/\(project)/templates", [
+        let (_, created) = try await server.send("POST", "workspaces/\(workspace)/projects/\(project)/templates", [
             "name": name, "type": "task", "title": "From \(name)", "priority": "urgent",
         ])
         XCTAssertEqual(created, 201)
@@ -41,6 +41,7 @@ final class V02UITests: XCTestCase {
         let projectRow = app.buttons["project-START"]
         XCTAssertTrue(projectRow.waitForExistence(timeout: 20), "workspace did not open")
         projectRow.tap()
+        showProjectTab("Issues", in: app)
         let new = app.buttons["newIssue"]
         XCTAssertTrue(new.waitForExistence(timeout: 10))
         new.tap()
@@ -49,8 +50,8 @@ final class V02UITests: XCTestCase {
         picker.tap()
         app.buttons[name].firstMatch.tap()
         app.buttons["createIssue"].tap()
-        try await eventually { try await server.issue(org, project: project, title: "From \(name)") != nil }
-        let issue = try await server.issue(org, project: project, title: "From \(name)")
+        try await eventually { try await server.issue(workspace, project: project, title: "From \(name)") != nil }
+        let issue = try await server.issue(workspace, project: project, title: "From \(name)")
         XCTAssertEqual(issue?["priority"] as? String, "urgent")
     }
 
@@ -58,12 +59,12 @@ final class V02UITests: XCTestCase {
     @MainActor
     func testBulkPriority() async throws {
         let server = try XCTUnwrap(self.server)
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let tag = UUID().uuidString.prefix(6)
         var keys: [String] = []
         for n in 1...2 {
-            let (issue, status) = try await server.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": "Bulk \(tag) \(n)"],
+            let (issue, status) = try await server.send("POST", "workspaces/\(workspace)/issues", ["projectId": project, "title": "Bulk \(tag) \(n)"],
                                                          headers: ["Idempotency-Key": UUID().uuidString])
             XCTAssertEqual(status, 201)
             keys.append(try XCTUnwrap(issue["key"] as? String))
@@ -73,6 +74,7 @@ final class V02UITests: XCTestCase {
         let projectRow = app.buttons["project-START"]
         XCTAssertTrue(projectRow.waitForExistence(timeout: 20), "workspace did not open")
         projectRow.tap()
+        showProjectTab("Issues", in: app)
         let select = app.buttons["selectIssues"]
         XCTAssertTrue(select.waitForExistence(timeout: 10))
         select.tap()
@@ -99,7 +101,7 @@ final class V02UITests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 10))
         XCTAssertEqual(result.label, "Updated 2 of 2.")
         for n in 1...2 {
-            try await eventually { try await server.issue(org, project: project, title: "Bulk \(tag) \(n)")?["priority"] as? String == "urgent" }
+            try await eventually { try await server.issue(workspace, project: project, title: "Bulk \(tag) \(n)")?["priority"] as? String == "urgent" }
         }
     }
 
@@ -107,24 +109,24 @@ final class V02UITests: XCTestCase {
     @MainActor
     func testInboxAndMyWork() async throws {
         let server = try XCTUnwrap(self.server)
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let (me, _) = try await server.send("GET", "me")
         let myID = try XCTUnwrap(me["id"] as? String)
         // Someone else must act: invite a second member and assign through their session.
         let email = "assigner-\(UUID().uuidString.prefix(6).lowercased())@example.test"
-        let (invite, invited) = try await server.send("POST", "orgs/\(org)/invites", ["email": email, "role": "member"])
+        let (invite, invited) = try await server.send("POST", "workspaces/\(workspace)/invites", ["email": email, "role": "member"])
         XCTAssertEqual(invited, 201)
-        let other = try await Server(server.address, signUp: (org: org, token: try XCTUnwrap(invite["token"] as? String)))
+        let other = try await Server(server.address, signUp: (workspace: workspace, token: try XCTUnwrap(invite["token"] as? String)))
         defer { other.close() }
-        let (projectRow, _) = try await server.send("GET", "orgs/\(org)/projects/\(project)")
+        let (projectRow, _) = try await server.send("GET", "workspaces/\(workspace)/projects/\(project)")
         let (otherMe, _) = try await other.send("GET", "me")
-        let (_, granted) = try await server.send("POST", "orgs/\(org)/projects/\(project)/grants",
+        let (_, granted) = try await server.send("POST", "workspaces/\(workspace)/projects/\(project)/grants",
                                                  ["userId": try XCTUnwrap(otherMe["id"] as? String), "role": "contributor"],
                                                  headers: ["If-Match": "\"\(try XCTUnwrap(projectRow["version"] as? Int))\""])
         XCTAssertEqual(granted, 201)
         let title = "Inbox \(UUID().uuidString.prefix(6))"
-        let (issue, created) = try await other.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": title, "assigneeIds": [myID]],
+        let (issue, created) = try await other.send("POST", "workspaces/\(workspace)/issues", ["projectId": project, "title": title, "assigneeIds": [myID]],
                                                     headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(created, 201)
         let key = try XCTUnwrap(issue["key"] as? String)
@@ -138,7 +140,7 @@ final class V02UITests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 10), "issue did not open")
         try await eventually {
-            let (page, _) = try await server.send("GET", "orgs/\(org)/notifications?unread=true")
+            let (page, _) = try await server.send("GET", "workspaces/\(workspace)/notifications?unread=true")
             return !((page["items"] as? [[String: Any]]) ?? []).contains { $0["issueKey"] as? String == key }
         }
         backToRoot(app)
@@ -154,14 +156,14 @@ final class V02UITests: XCTestCase {
     @MainActor
     func testGroupedListView() async throws {
         let server = try XCTUnwrap(self.server)
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let tag = UUID().uuidString.prefix(6)
-        let (_, created) = try await server.send("POST", "orgs/\(org)/issues", ["projectId": project, "title": "Grouped \(tag)", "priority": "high"],
+        let (_, created) = try await server.send("POST", "workspaces/\(workspace)/issues", ["projectId": project, "title": "Grouped \(tag)", "priority": "high"],
                                                  headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(created, 201)
         let name = "List \(tag)"
-        let (_, viewCreated) = try await server.send("POST", "orgs/\(org)/views", [
+        let (_, viewCreated) = try await server.send("POST", "workspaces/\(workspace)/views", [
             "name": name, "scope": "personal", "query": ["filter": ["kind": "project", "id": project]],
             "display": ["layout": "list", "grouping": "priority", "columns": []],
         ], headers: ["Idempotency-Key": UUID().uuidString])

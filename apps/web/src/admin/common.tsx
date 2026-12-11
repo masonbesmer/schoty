@@ -33,6 +33,7 @@ export function useAdminAction() {
     }}>
       <fieldset disabled={action.busy}>
         <p>This change needs a recent sign-in.</p>
+        <p className="muted">No password? <a href={"/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "login", next: location.pathname + location.search }).toString()}>Sign in again with single sign-on</a>.</p>
         <label className="field"><span>Password</span><input name="password" type="password" required autoComplete="current-password" data-autofocus /></label>
         <Alert>{action.error}</Alert>
         <button type="submit">Confirm and continue</button>
@@ -42,17 +43,16 @@ export function useAdminAction() {
   return { busy: action.busy, error: action.error, run, dialog };
 }
 
-export const orgRoles = ["owner", "admin", "member", "guest"] as const;
+export const workspaceRoles = ["owner", "admin", "member", "guest"] as const;
 export const invitedRoles = ["admin", "member", "guest"] as const;
-export const teamRoles = ["lead", "member"] as const;
 export const grantRoles = ["manager", "contributor", "viewer", "guest-commenter"] as const;
 export const roleLabel: Record<string, string> = {
-  owner: "Owner", admin: "Admin", member: "Member", guest: "Guest", lead: "Lead",
+  owner: "Owner", admin: "Admin", member: "Member", guest: "Guest",
   manager: "Manager", contributor: "Contributor", viewer: "Viewer", "guest-commenter": "Guest commenter",
 };
 
 export function Forbidden() {
-  return <p className="notice">You don’t have permission to manage this. Ask an organization admin.</p>;
+  return <p className="notice">You don’t have permission to manage this. Ask a workspace admin.</p>;
 }
 
 /** Splits a display name into a URL-safe slug suggestion. */

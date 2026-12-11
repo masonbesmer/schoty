@@ -10,18 +10,18 @@ import (
 	"github.com/google/uuid"
 )
 
-// AccessFingerprint summarizes what the actor can read in an organization: the
-// organization role and the readable project set. Realtime transports compare it
+// AccessFingerprint summarizes what the actor can read in a workspace: the
+// workspace role and the readable project set. Realtime transports compare it
 // between deliveries to tell clients to discard cached data after access changes.
 // It returns ErrTwoFactorRequired while the two-factor policy refuses the actor, or the
 // actor's sign-in did not use a second factor (secondFactor false, ADR 0066).
-func (s *Service) AccessFingerprint(ctx context.Context, actor, org uuid.UUID, secondFactor bool) (string, error) {
+func (s *Service) AccessFingerprint(ctx context.Context, actor, workspace uuid.UUID, secondFactor bool) (string, error) {
 	var fingerprint string
-	err := s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
 		if current.SessionBlocked(secondFactor) {
 			return ErrTwoFactorRequired
 		}
-		projects, _, err := issueProjects(ctx, q, actor, org, current.policy(), nil, false)
+		projects, _, err := issueProjects(ctx, q, actor, workspace, current.policy(), nil, false)
 		if err != nil {
 			return err
 		}

@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, Checklist, useAction, val } from "./forms.tsx";
@@ -29,14 +29,14 @@ const UNMAPPED = "unmapped";
 const NONE: Issue[] = [];
 
 function useCards(view: string, column: string) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   return useInfiniteQuery({
     queryKey: key("board", view, "cards", column),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: CardPage) => page.nextCursor,
-    queryFn: async ({ pageParam, signal }): Promise<CardPage> => data(await api.GET("/orgs/{org}/views/{view}/cards", {
-      params: { path: { org, view }, query: { limit: 100, ...(column !== UNMAPPED && { column }), ...(pageParam && { cursor: pageParam }) } },
+    queryFn: async ({ pageParam, signal }): Promise<CardPage> => data(await api.GET("/workspaces/{workspace}/views/{view}/cards", {
+      params: { path: { workspace, view }, query: { limit: 100, ...(column !== UNMAPPED && { column }), ...(pageParam && { cursor: pageParam }) } },
       signal,
     })),
   });
@@ -48,7 +48,7 @@ type Order = Record<string, Issue[]>;
 function Card({ issue, column, columns, order, manual, fields, onMove }: {
   issue: Issue; column: string; columns: Column[]; order: Order; manual: boolean; fields: CardField[]; onMove: (move: Move) => void;
 }) {
-  const { org, user } = useScope();
+  const { workspace, user } = useScope();
   const route = useRoute();
   const types = useProjectTypes(issue.projectId).data;
   const people = usePeople([issue.projectId]);
@@ -79,7 +79,7 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
     event.dataTransfer.setData("text/plain", issue.id);
     event.dataTransfer.effectAllowed = "move";
   }} data-issue={issue.id} {...menu.contextProps}>
-    <a href={href({ org, issue: issue.key })} onKeyDown={keyboard} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
+    <a href={href({ workspace, issue: issue.key })} onKeyDown={keyboard} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
       aria-describedby="board-help" onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
       <span className="card-key">{issue.key}</span>
       <span className="card-title">{issue.title}</span>
@@ -201,7 +201,7 @@ function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, o
  * server uses. The order is the URL sort or else the view's, so manual reordering is off meanwhile.
  */
 function useFilteredCards(view: SavedView, filter: IssueFilter | undefined, sort: IssueSort | undefined) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const query = view.query ?? {};
   return useInfiniteQuery({
@@ -209,8 +209,8 @@ function useFilteredCards(view: SavedView, filter: IssueFilter | undefined, sort
     enabled: Boolean((filter || sort) && view.query),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
-    queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/orgs/{org}/issues/query", {
-      params: { path: { org }, query: { limit: 100, ...(pageParam && { cursor: pageParam }) } }, signal,
+    queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/workspaces/{workspace}/issues/query", {
+      params: { path: { workspace }, query: { limit: 100, ...(pageParam && { cursor: pageParam }) } }, signal,
       body: { ...withFilter(query, combine(query.filter, filter)), ...(sort && { sort }) },
     })),
   });
@@ -239,7 +239,9 @@ function FilteredColumns({ board, results, ...props }: Omit<ColumnProps, "column
   </>;
 }
 
-function TransitionChoice({ pending, onChoose, onClose }: { pending: Pending; onChoose: (next: Pending) => void; onClose: () => void }) {
+/** Asks which transition to take, or whether to move an issue with open blockers (board and backlog moves). */
+export function TransitionChoice<T extends { issue: Issue; transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined }>(
+  { pending, target = "this column", onChoose, onClose }: { pending: T; target?: string; onChoose: (next: T) => void; onClose: () => void }) {
   if (pending.warning) {
     return <Dialog title="Open blockers" onClose={onClose}>
       <p>{pending.issue.key} has open blockers. Move it anyway?</p>
@@ -250,7 +252,7 @@ function TransitionChoice({ pending, onChoose, onClose }: { pending: Pending; on
     </Dialog>;
   }
   return <Dialog title="Choose a transition" onClose={onClose}>
-    <p>More than one transition leads to this column for {pending.issue.key}.</p>
+    <p>More than one transition leads to {target} for {pending.issue.key}.</p>
     <div className="actions">{(pending.transitions ?? []).map((item) =>
       <button key={item.id} onClick={() => { onChoose({ ...pending, transitions: undefined, transitionId: item.id }); }}>{item.name}</button>)}
       <button className="secondary" onClick={onClose}>Cancel</button>
@@ -258,13 +260,14 @@ function TransitionChoice({ pending, onChoose, onClose }: { pending: Pending; on
   </Dialog>;
 }
 
-export function Board({ view }: { view: SavedView }) {
-  const { org } = useScope();
+/** A board. `extra` narrows its cards like a filter chip (the Epic filter, ADR 0083); `tools` sit next to its filters. */
+export function Board({ view, extra, tools }: { view: SavedView; extra?: IssueFilter | undefined; tools?: ReactNode }) {
+  const { workspace } = useScope();
   const key = useKey();
   const refresh = useRefresh();
   const columns = useQuery({
     queryKey: key("board", view.id, "columns"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/views/{view}/columns", { params: { path: { org, view: view.id } }, signal })),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/views/{view}/columns", { params: { path: { workspace, view: view.id } }, signal })),
   });
   const [order, setOrder] = useState<Order>({});
   const client = useQueryClient();
@@ -274,7 +277,8 @@ export function Board({ view }: { view: SavedView }) {
   const action = useAction();
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
-  const { chips, filter, setChips } = useURLFilter();
+  const { chips, filter: chipFilter, setChips } = useURLFilter();
+  const filter = combine(chipFilter, extra);
   const route = useRoute();
   const sortKey = parseSort(route.sort);
   const sort = sortKey && sorts[sortKey];
@@ -293,12 +297,12 @@ export function Board({ view }: { view: SavedView }) {
         const headers = { "If-Match": versionTag(next.issue.version), "Idempotency-Key": requestKey() };
         const anchors = { ...(next.previousId && { previousId: next.previousId }), ...(next.nextId && { nextId: next.nextId }) };
         if (from === next.column) {
-          data(await api.POST("/orgs/{org}/views/{view}/reorder", {
-            params: { path: { org, view: view.id }, header: headers }, body: { issueId: next.issue.id, ...anchors },
+          data(await api.POST("/workspaces/{workspace}/views/{view}/reorder", {
+            params: { path: { workspace, view: view.id }, header: headers }, body: { issueId: next.issue.id, ...anchors },
           }));
         } else {
-          data(await api.POST("/orgs/{org}/views/{view}/move-card", {
-            params: { path: { org, view: view.id }, header: headers },
+          data(await api.POST("/workspaces/{workspace}/views/{view}/move-card", {
+            params: { path: { workspace, view: view.id }, header: headers },
             body: { issueId: next.issue.id, columnId: next.column, ...anchors, ...(next.transitionId && { transitionId: next.transitionId }),
               ...(acknowledged.current && { acknowledgedWarnings: ["blocked"] }) },
           }));
@@ -364,15 +368,17 @@ export function Board({ view }: { view: SavedView }) {
           {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
         </select>
       </label>
+      {tools}
     </div>
-    {projectForAdd && <QuickCreate project={projectForAdd} />}
+    {/* New issues start in the backlog, which a project's default board leaves out. */}
+    {projectForAdd && !view.projectDefault && <QuickCreate project={projectForAdd} />}
     <Alert>{action.error}</Alert>
     {columns.error && <Alert>{message(columns.error)}</Alert>}
     {columns.isPending && <p role="status">Loading board…</p>}
     {board && board.columns.length === 0 && <EmptyBoard view={view} columns={board} />}
     {board && board.columns.length > 0 && <div className="board" aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}
-      style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(org, view)}")` } as CSSProperties : undefined}>
+      style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(workspace, view)}")` } as CSSProperties : undefined}>
       {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} onMove={move} onLoaded={loaded} /> : <>
         {board.columns.map((column) => <LiveColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
           order={order} manual={board.manualRank} fields={fields} onMove={move}
@@ -390,13 +396,13 @@ export function Board({ view }: { view: SavedView }) {
       onChoose={(next) => { if (pending.warning) acknowledged.current = true; move(next); }} />}
     {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={() => { setEditing(undefined); }} />}
     {editing === "view" && <ViewSharing view={view} onClose={() => { setEditing(undefined); }} />}
-    <a className="muted" href={href({ org, view: view.id })}>Link to this board</a>
+    <a className="muted" href={href({ workspace, view: view.id })}>Link to this board</a>
   </section>;
 }
 
 /** Builds one column per workflow status of a project, mapping every issue type that has the status. */
 function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const refresh = useRefresh();
   const [project, setProject] = useState(view.scope === "project" ? view.scopeId ?? "" : projects[0]?.id ?? "");
   const types = useProjectTypes(project || undefined);
@@ -413,8 +419,8 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
           column.mappings.push({ projectId: project, type: type.type.key, status: status.id, default: false });
         }
       }
-      data(await api.PUT("/orgs/{org}/views/{view}/columns", {
-        params: { path: { org, view: view.id }, header: { "If-Match": versionTag(columns.viewVersion) } }, body: { columns: result },
+      data(await api.PUT("/workspaces/{workspace}/views/{view}/columns", {
+        params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(columns.viewVersion) } }, body: { columns: result },
       }));
       await refresh();
     });
@@ -434,7 +440,7 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
 }
 
 export function NewBoard({ project: chosen, onClose }: { project?: string; onClose: () => void }) {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   return <Dialog title="New board" onClose={onClose}>
@@ -444,14 +450,14 @@ export function NewBoard({ project: chosen, onClose }: { project?: string; onClo
       void action.run(async () => {
         const project = val(fields, "project");
         const shared = fields.get("visibility") === "project";
-        const view = data(await api.POST("/orgs/{org}/views", {
-          params: { path: { org }, header: { "Idempotency-Key": requestKey() } },
+        const view = data(await api.POST("/workspaces/{workspace}/views", {
+          params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
           body: { name: val(fields, "name").trim(), scope: shared ? "project" : "personal", ...(shared && { scopeId: project }),
             query: { filter: { kind: "project", id: project } } },
         }));
         await refresh();
         onClose();
-        navigate({ org, view: view.id });
+        navigate({ workspace, view: view.id });
       });
     }}>
       <fieldset disabled={action.busy}>

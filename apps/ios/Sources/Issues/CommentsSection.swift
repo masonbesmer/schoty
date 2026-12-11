@@ -4,7 +4,7 @@ import SwiftUI
 /// Threaded comments with the shared editor as the composer. Root comments are listed;
 /// replies load on request. Authors edit or delete their own comments.
 struct CommentsSection: View {
-    let store: WorkspaceStore
+    let store: ShellStore
     let issue: Issue
     let composer: EditorController
     @State private var comments: [IssueComment] = []

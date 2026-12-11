@@ -34,7 +34,7 @@ async function stale(result: { response: Response }, refresh: () => Promise<void
 }
 
 export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boolean; administer: boolean } }) {
-  const { org, user } = useScope();
+  const { workspace, user } = useScope();
   const key = useKey();
   const refresh = useRefresh();
   const client = useQueryClient();
@@ -46,32 +46,32 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
   const limit = useQuery({ queryKey: key("instance"), staleTime: Infinity, queryFn: async ({ signal }) => data(await api.GET("/instance", { signal })).attachmentMaxBytes });
   const files = useQuery({
     queryKey: key("issue", issue.id, "attachments"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/attachments", { params: { path: { org, issue: issue.id }, query: { limit: 100 } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/attachments", { params: { path: { workspace, issue: issue.id }, query: { limit: 100 } }, signal })).items,
   });
-  const path = (attachment: string) => ({ org, issue: issue.id, attachment });
+  const path = (attachment: string) => ({ workspace, issue: issue.id, attachment });
   const upload = async (file: File) => {
     if (limit.data !== undefined && file.size > limit.data) throw new Error(`${file.name} is ${fileSize(file.size)}; files can be at most ${fileSize(limit.data)}.`);
     if (file.size === 0) throw new Error(`${file.name} is empty.`);
     setProgress(`Uploading ${file.name}…`);
     const sha256 = hex(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
-    const initiated = await api.POST("/orgs/{org}/issues/{issue}/attachments/initiate", {
-      params: { path: { org, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+    const initiated = await api.POST("/workspaces/{workspace}/issues/{issue}/attachments/initiate", {
+      params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
       body: { name: file.name, byteSize: file.size, sha256 },
     });
     await stale(initiated, refresh);
     const reserved = data(initiated);
     let version = reserved.version;
     try {
-      version = data(await api.PUT("/orgs/{org}/issues/{issue}/attachments/{attachment}/content", {
+      version = data(await api.PUT("/workspaces/{workspace}/issues/{issue}/attachments/{attachment}/content", {
         params: { path: path(reserved.id), header: { "If-Match": versionTag(version) } },
         body: file as unknown as string, bodySerializer: (body: unknown) => body as Blob, headers: { "Content-Type": "application/octet-stream" },
       })).version;
-      data(await api.POST("/orgs/{org}/issues/{issue}/attachments/{attachment}/complete", {
+      data(await api.POST("/workspaces/{workspace}/issues/{issue}/attachments/{attachment}/complete", {
         params: { path: path(reserved.id), header: { "If-Match": versionTag(version), "Idempotency-Key": requestKey() } },
       }));
     } catch (error) {
       // Release the reservation so it does not hold quota until it expires; the first error is the one to show.
-      await api.DELETE("/orgs/{org}/issues/{issue}/attachments/{attachment}", { params: { path: path(reserved.id), header: { "If-Match": versionTag(version) } } }).catch(() => undefined);
+      await api.DELETE("/workspaces/{workspace}/issues/{issue}/attachments/{attachment}", { params: { path: path(reserved.id), header: { "If-Match": versionTag(version) } } }).catch(() => undefined);
       throw error;
     }
   };
@@ -86,7 +86,7 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
     <h3 id={`${id}-title`}>Attachments</h3>
     {files.error && <Alert>{message(files.error)}</Alert>}
     {items.length > 0 && <ul className="records">{items.map((item) => <li key={item.id} data-attachment={item.id}>
-      <a href={`/api/v1/orgs/${org}/issues/${issue.id}/attachments/${item.id}/content`} download={item.name}>{item.name}</a>
+      <a href={`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/${item.id}/content`} download={item.name}>{item.name}</a>
       <span className="muted"> · {fileSize(item.byteSize)} · <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleDateString()}</time></span>
       {can.mutate && (item.uploaderId === user || can.administer) && <button type="button" className="quiet" onClick={() => { setRemoving(item); }}>
         Delete<span className="visually-hidden"> {item.name}</span></button>}
@@ -117,7 +117,7 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
 }
 
 function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attachment: Attachment; onClose: (deleted: boolean) => void }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
@@ -126,8 +126,8 @@ function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attach
     <Alert>{action.error}</Alert>
     <div className="actions">
       <button type="button" className="danger-fill" data-autofocus disabled={action.busy} onClick={() => void action.run(async () => {
-        const result = await api.DELETE("/orgs/{org}/issues/{issue}/attachments/{attachment}", {
-          params: { path: { org, issue: issue.id, attachment: attachment.id }, header: { "If-Match": versionTag(attachment.version) } },
+        const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}/attachments/{attachment}", {
+          params: { path: { workspace, issue: issue.id, attachment: attachment.id }, header: { "If-Match": versionTag(attachment.version) } },
         });
         if (!result.response.ok) {
           await client.invalidateQueries({ queryKey: key("issue", issue.id, "attachments") });
@@ -154,7 +154,7 @@ const kindLabel = (kind: RelationKind) => kinds.find((item) => item.id === kind)
  * Changing a `blocks` relation can change `Issue.blocked` (ADR 0074), so the issue is refetched.
  */
 export function Relations({ issue, editable }: { issue: Issue; editable: boolean }) {
-  const { org, projects } = useScope();
+  const { workspace, projects } = useScope();
   const key = useKey();
   const route = useRoute();
   const refresh = useRefresh();
@@ -166,13 +166,13 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
   const [target, setTarget] = useState("");
   const relations = useQuery({
     queryKey: key("issue", issue.id, "relations"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}/issues/{issue}/relations", { params: { path: { org, issue: issue.id }, query: { limit: 100 } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/relations", { params: { path: { workspace, issue: issue.id }, query: { limit: 100 } }, signal })).items,
   });
   const items = relations.data ?? [];
   const write = () => ({ "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() });
   const remove = (relation: Relation) => void action.run(async () => {
-    const result = await api.DELETE("/orgs/{org}/issues/{issue}/relations/{relation}", {
-      params: { path: { org, issue: issue.id, relation: relation.id }, header: write() },
+    const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}/relations/{relation}", {
+      params: { path: { workspace, issue: issue.id, relation: relation.id }, header: write() },
     });
     await stale(result, refresh);
     if (!result.response.ok) data(result);
@@ -195,11 +195,11 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
       event.preventDefault();
       void action.run(async () => {
         const wanted = target.trim().toUpperCase();
-        const other = await api.GET("/orgs/{org}/issues/by-key/{issueKey}", { params: { path: { org, issueKey: wanted } } });
+        const other = await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: wanted } } });
         if (other.response.status === 404) throw new Error(`No issue ${wanted} that you can read.`);
         const found = data(other);
-        const created = await api.POST("/orgs/{org}/issues/{issue}/relations", {
-          params: { path: { org, issue: issue.id }, header: write() }, body: { kind, issueId: found.id },
+        const created = await api.POST("/workspaces/{workspace}/issues/{issue}/relations", {
+          params: { path: { workspace, issue: issue.id }, header: write() }, body: { kind, issueId: found.id },
         });
         await stale(created, refresh);
         data(created);

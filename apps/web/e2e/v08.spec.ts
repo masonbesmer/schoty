@@ -21,11 +21,11 @@ async function noViolations(page: Page, name: string) {
 }
 
 async function api<T>(page: Page, method: "GET" | "POST" | "PUT", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
-  const response = await page.request.fetch(`/api/v1${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
   expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
   return await response.json() as T;
 }
-const etag = async (page: Page, path: string) => (await page.request.get(`/api/v1${path}`)).headers().etag ?? "";
+const etag = async (page: Page, path: string) => (await page.request.get(`/api/v2${path}`)).headers().etag ?? "";
 const paragraph = (...content: object[]) => ({ type: "paragraph", content });
 const text = (value: string) => ({ type: "text", text: value });
 const task = (label: string, checked: boolean) => ({ type: "taskItem", attrs: { checked }, content: [paragraph(text(label))] });
@@ -33,28 +33,27 @@ const task = (label: string, checked: boolean) => ({ type: "taskItem", attrs: { 
 type Issue = { id: string; key: string };
 let owner: Page;
 let viewer: Page;
-let org = "";
+let workspace = "";
 let core = "";
 let ops = "";
 
 async function project(name: string, key: string) {
-  const team = (await api<{ items: { id: string }[] }>(owner, "GET", `/orgs/${org}/teams`)).items[0]?.id;
-  return (await api<{ id: string }>(owner, "POST", `/orgs/${org}/projects`,
-    { owningTeamId: team, slug: `${key.toLowerCase()}-${run}`, key, name, visibility: "private" }, {}, 201)).id;
+  return (await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `${key.toLowerCase()}-${run}`, key, name, visibility: "private" }, {}, 201)).id;
 }
-const createIssue = (projectId: string, title: string, content: object[] = []) => api<Issue>(owner, "POST", `/orgs/${org}/issues`,
+const createIssue = (projectId: string, title: string, content: object[] = []) => api<Issue>(owner, "POST", `/workspaces/${workspace}/issues`,
   { projectId, title, ...(content.length > 0 && { description: { type: "doc", schemaVersion: 1, content } }) }, { "Idempotency-Key": crypto.randomUUID() }, 201);
 
 /** A member who can read CORE only: invited, signed in in their own context. */
 async function invite(browser: Browser) {
-  const { token } = await api<{ token: string }>(owner, "POST", `/orgs/${org}/invites`, { email: `dana-${run}@example.test`, role: "member" }, {}, 201);
+  const { token } = await api<{ token: string }>(owner, "POST", `/workspaces/${workspace}/invites`, { email: `dana-${run}@example.test`, role: "member" }, {}, 201);
   const page = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
-  expect((await page.request.post(`/api/v1/orgs/${org}/invites/redeem`, {
+  expect((await page.request.post(`/api/v2/workspaces/${workspace}/invites/redeem`, {
     headers: { Origin: base }, data: { token, displayName: `Dana ${run}`, password: "v08 member fixture password only" },
   })).status()).toBe(201);
   const me = await api<{ id: string }>(page, "GET", "/me");
-  await api(owner, "POST", `/orgs/${org}/projects/${core}/grants`, { userId: me.id, role: "viewer" },
-    { "If-Match": await etag(owner, `/orgs/${org}/projects/${core}`) }, 201);
+  await api(owner, "POST", `/workspaces/${workspace}/projects/${core}/grants`, { userId: me.id, role: "viewer" },
+    { "If-Match": await etag(owner, `/workspaces/${workspace}/projects/${core}`) }, 201);
   return page;
 }
 
@@ -63,8 +62,8 @@ test.beforeAll(async ({ browser }) => {
   await owner.goto("/login");
   await login(owner);
   await expect(owner.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
-  const orgs = await api<{ items: { id: string; slug: string }[] }>(owner, "GET", "/orgs");
-  org = orgs.items.find((item) => item.slug === "workspace")?.id ?? orgs.items[0]?.id ?? "";
+  const workspaces = await api<{ items: { id: string; slug: string }[] }>(owner, "GET", "/workspaces");
+  workspace = workspaces.items.find((item) => item.slug === "workspace")?.id ?? workspaces.items[0]?.id ?? "";
   core = await project(`Core ${run}`, `C${run.toUpperCase()}`);
   ops = await project(`Ops ${run}`, `O${run.toUpperCase()}`);
   viewer = await invite(browser);
@@ -72,10 +71,10 @@ test.beforeAll(async ({ browser }) => {
 
 /** A board of CORE with one column per status, built in the browser. */
 async function board(name: string) {
-  const view = await api<{ id: string }>(owner, "POST", `/orgs/${org}/views`, {
+  const view = await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/views`, {
     name, scope: "project", scopeId: core, query: { filter: { kind: "project", id: core } }, display: { layout: "board", grouping: "none", columns: [] },
   }, { "Idempotency-Key": crypto.randomUUID() }, 201);
-  await owner.goto(`/?org=${org}&view=${view.id}`);
+  await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
   await owner.getByRole("button", { name: "Add status columns" }).click();
   await expect(owner.locator(".board .column").first()).toBeVisible();
   return view.id;
@@ -99,7 +98,7 @@ test("checklist: ticking a task item changes the progress on the board card and 
   await expect(card.getByRole("progressbar", { name: "Checklist: 2 of 3 done" })).toBeVisible();
   await expect(card).toContainText("2/3");
 
-  await owner.goto(`/?org=${org}&project=${core}`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   const row = owner.getByRole("row", { name: new RegExp(issue.key, "u") });
   await expect(row.getByRole("progressbar", { name: "Checklist: 2 of 3 done" })).toBeVisible();
   await noViolations(owner, "issue list with checklist progress");
@@ -109,9 +108,9 @@ test("references: a readable chip shows title and status, a reader without acces
   const target = await createIssue(ops, `Rotate keys ${run}`);
   const source = await createIssue(core, `Plan migration ${run}`, [paragraph(text("Blocked on "), { type: "issueRef", attrs: { id: target.id, key: target.key } }, text(" first."))]);
 
-  await owner.goto(`/?org=${org}&project=${core}&issue=${source.key}`);
-  const status = (await api<{ status: string }>(owner, "GET", `/orgs/${org}/issues/${target.id}`)).status;
-  const types = await api<{ items: { type: { key: string }; statuses?: { id: string; name: string }[] }[] }>(owner, "GET", `/orgs/${org}/projects/${ops}/issue-types`);
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues&issue=${source.key}`);
+  const status = (await api<{ status: string }>(owner, "GET", `/workspaces/${workspace}/issues/${target.id}`)).status;
+  const types = await api<{ items: { type: { key: string }; statuses?: { id: string; name: string }[] }[] }>(owner, "GET", `/workspaces/${workspace}/projects/${ops}/issue-types`);
   const statusName = types.items.flatMap((item) => item.statuses ?? []).find((item) => item.id === status)?.name ?? "";
   expect(statusName).not.toBe("");
   const chip = owner.locator(".editor .issue-ref");
@@ -119,7 +118,7 @@ test("references: a readable chip shows title and status, a reader without acces
   await noViolations(owner, "issue with a reference chip");
 
   // The same document for a reader of CORE without access to OPS.
-  await viewer.goto(`/?org=${org}&project=${core}&issue=${source.key}`);
+  await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues&issue=${source.key}`);
   const neutral = viewer.locator(".editor .issue-ref");
   await expect(neutral).toHaveText("Unavailable reference");
   await expect(neutral).toHaveClass(/unavailable/u);
@@ -128,7 +127,7 @@ test("references: a readable chip shows title and status, a reader without acces
   await expect(viewer.getByText(target.key)).toHaveCount(0);
   await noViolations(viewer, "issue with an unavailable reference");
 
-  await owner.goto(`/?org=${org}&project=${ops}&issue=${target.key}`);
+  await owner.goto(`/?workspace=${workspace}&project=${ops}&tab=issues&issue=${target.key}`);
   const backlinks = owner.getByRole("region", { name: "Referenced by" });
   await expect(backlinks.getByRole("listitem")).toHaveCount(1);
   await expect(backlinks).toContainText(`${source.key} Plan migration ${run}`);
@@ -175,7 +174,7 @@ test("board background: upload an image, see it behind a scrim, refuse an SVG, r
   await expect(settings.getByRole("img", { name: "Current background image" })).toHaveCount(0);
   await owner.keyboard.press("Escape");
   await expect(boardArea).not.toHaveAttribute("data-image");
-  const saved = await api<{ display: { backgroundImage?: string } }>(owner, "GET", `/orgs/${org}/views/${view}`);
+  const saved = await api<{ display: { backgroundImage?: string } }>(owner, "GET", `/workspaces/${workspace}/views/${view}`);
   expect(saved.display.backgroundImage).toBeUndefined();
 
   // Choosing a preset while an image is stored removes the image, then saves the preset.
@@ -187,7 +186,7 @@ test("board background: upload an image, see it behind a scrim, refuse an SVG, r
   await expect(settings).toHaveCount(0);
   await expect(boardArea).toHaveAttribute("data-background", "slate");
   await expect(boardArea).not.toHaveAttribute("data-image");
-  const preset = await api<{ display: { background?: string; backgroundImage?: string } }>(owner, "GET", `/orgs/${org}/views/${view}`);
+  const preset = await api<{ display: { background?: string; backgroundImage?: string } }>(owner, "GET", `/workspaces/${workspace}/views/${view}`);
   expect(preset.display).toMatchObject({ background: "slate" });
   expect(preset.display.backgroundImage).toBeUndefined();
 });

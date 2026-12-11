@@ -16,28 +16,26 @@ import (
 // and assignable users.
 
 func TestViewGroupingByField(t *testing.T) {
-	_, owner, org, otherOrg, _ := bootMembershipServer(t)
-	member, memberID := registerOrgMember(t, owner, org, "member@example.test", "member")
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	hidden := createTeamFixture(t, owner, org, "ops", "Operations")
-	project := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	private := createProjectFixture(t, owner, org, hidden, "ops", "OPS", "Operations")
-	putTeamFixture(t, owner, org, team, memberID, "lead") // edits the team's views
+	_, owner, workspace, otherWorkspace, _ := bootMembershipServer(t)
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
+	project := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	private := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
+	grantFixture(t, owner, project, memberID, "manager") // edits the project's views
 	choiceDef := fieldObject{"name": "Platform", "kind": "single-select", "active": true,
 		"options": []fieldObject{{"id": "3db91f66-ebb0-43e0-b54a-af8bd80109e4", "name": "iOS", "active": true}}}
-	choice := createFieldFixture(t, owner, org, choiceDef)
-	flag := createFieldFixture(t, owner, org, fieldObject{"name": "Blocked", "kind": "boolean", "active": true})
-	people := createFieldFixture(t, owner, org, fieldObject{"name": "Reviewers", "kind": "multi-user", "active": true})
-	text := createFieldFixture(t, owner, org, fieldObject{"name": "Notes", "kind": "short-text", "active": true})
-	unbound := createFieldFixture(t, owner, org, fieldObject{"name": "Unbound", "kind": "multi-select", "active": true,
+	choice := createFieldFixture(t, owner, workspace, choiceDef)
+	flag := createFieldFixture(t, owner, workspace, fieldObject{"name": "Blocked", "kind": "boolean", "active": true})
+	people := createFieldFixture(t, owner, workspace, fieldObject{"name": "Reviewers", "kind": "multi-user", "active": true})
+	text := createFieldFixture(t, owner, workspace, fieldObject{"name": "Notes", "kind": "short-text", "active": true})
+	unbound := createFieldFixture(t, owner, workspace, fieldObject{"name": "Unbound", "kind": "multi-select", "active": true,
 		"options": []fieldObject{{"id": "c8f4dc24-0fc5-4ef6-b832-90ffd6205742", "name": "A", "active": true}}})
-	secret := createFieldFixture(t, owner, org, fieldObject{"name": "Secret", "kind": "user", "active": true})
-	foreign := createFieldFixture(t, owner, otherOrg, fieldObject{"name": "Foreign", "kind": "boolean", "active": true})
+	secret := createFieldFixture(t, owner, workspace, fieldObject{"name": "Secret", "kind": "user", "active": true})
+	foreign := createFieldFixture(t, owner, otherWorkspace, fieldObject{"name": "Foreign", "kind": "boolean", "active": true})
 	bind := func(id string) fieldObject { return fieldObject{"fieldId": id, "required": false} }
 	setProjectType(t, owner, project, "task", true, bind(choice), bind(flag), bind(people), bind(text))
 	setProjectType(t, owner, private, "task", true, bind(secret))
 
-	views := org + "/views"
+	views := workspace + "/views"
 	create := func(c *client, want int, key, scope string, display map[string]any) map[string]any {
 		t.Helper()
 		row, _ := issueRequest(t, c, want, "POST", views, map[string]any{"name": key, "scope": scope, "query": map[string]any{}, "display": display}, "", key)
@@ -55,7 +53,7 @@ func TestViewGroupingByField(t *testing.T) {
 		}
 	}
 	// Unsupported kind, not applicable, applicable only where the caller cannot read,
-	// another organization's, unknown, missing or misplaced groupFieldId: 422.
+	// another workspace's, unknown, missing or misplaced groupFieldId: 422.
 	for name, display := range map[string]map[string]any{
 		"text":     grouped(text),
 		"unbound":  grouped(unbound),
@@ -72,21 +70,21 @@ func TestViewGroupingByField(t *testing.T) {
 	}
 	// The owner reads the private project, so may group by its field; a member's copy of
 	// that shared view drops the grouping it could not save.
-	shared := create(owner, 201, "shared", "organization", grouped(secret))
+	shared := create(owner, 201, "shared", "workspace", grouped(secret))
 	copied, _ := issueRequest(t, member, 201, "POST", views+"/"+shared["id"].(string)+"/duplicate", nil, "", "dup")
 	if d := copied["display"].(map[string]any); d["grouping"] != "none" || d["groupFieldId"] != nil {
 		t.Fatalf("copy kept an unsavable grouping: %v", d)
 	}
 	// A copy keeps a grouping the caller can read.
-	readable := create(owner, 201, "readable", "organization", grouped(flag))
+	readable := create(owner, 201, "readable", "workspace", grouped(flag))
 	copied, _ = issueRequest(t, member, 201, "POST", views+"/"+readable["id"].(string)+"/duplicate", nil, "", "dup-readable")
 	if d := copied["display"].(map[string]any); d["grouping"] != "field" || d["groupFieldId"] != flag {
 		t.Fatalf("copy dropped a readable grouping: %v", d)
 	}
-	// An owner editing the member's team view is checked as the editor: the owner may
+	// An owner editing the member's project view is checked as the editor: the owner may
 	// group it by the field of the private project, the member may not.
 	input := func(display map[string]any) map[string]any {
-		return map[string]any{"name": "member-shared", "scope": "team", "scopeId": team, "query": map[string]any{}, "display": display}
+		return map[string]any{"name": "member-shared", "scope": "project", "scopeId": leafID(project), "query": map[string]any{}, "display": display}
 	}
 	memberShared, _ := issueRequest(t, member, 201, "POST", views, input(grouped(flag)), "", "member-shared")
 	sharedPath := views + "/" + memberShared["id"].(string)
@@ -97,7 +95,7 @@ func TestViewGroupingByField(t *testing.T) {
 	// A field deactivated later: the view keeps its grouping; saving it again is refused.
 	kept := create(member, 201, "kept", "personal", grouped(choice))
 	choiceDef["active"] = false
-	issueRequest(t, owner, 200, "PUT", org+"/fields/"+choice, fieldObject{"definition": choiceDef}, `"1"`, "")
+	issueRequest(t, owner, 200, "PUT", workspace+"/fields/"+choice, fieldObject{"definition": choiceDef}, `"1"`, "")
 	path := views + "/" + kept["id"].(string)
 	got, res := issueRequest(t, member, 200, "GET", path, nil, "", "")
 	if d := got["display"].(map[string]any); d["grouping"] != "field" || d["groupFieldId"] != choice {
@@ -113,9 +111,9 @@ func TestViewGroupingByField(t *testing.T) {
 }
 
 func TestAccentPreference(t *testing.T) {
-	_, owner, org, _, _ := bootMembershipServer(t)
-	member, _ := registerOrgMember(t, owner, org, "member@example.test", "member")
-	prefs := "/api/v1/me/preferences"
+	_, owner, workspace, _, _ := bootMembershipServer(t)
+	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
+	prefs := "/api/v2/me/preferences"
 	accent := func(c *client) any {
 		t.Helper()
 		row, _ := issueRequest(t, c, 200, "GET", prefs, nil, "", "")
@@ -143,7 +141,7 @@ func TestAccentPreference(t *testing.T) {
 		t.Fatal("foreign-origin patch changed the accent")
 	}
 	issueRequest(t, &client{t: t, srv: owner.srv}, 401, "GET", prefs, nil, "", "")
-	token, _ := issueRequest(t, owner, 201, "POST", org+"/me/api-tokens", fieldObject{"name": "laptop", "scopes": []string{"issues:read"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
+	token, _ := issueRequest(t, owner, 201, "POST", workspace+"/me/api-tokens", fieldObject{"name": "laptop", "scopes": []string{"issues:read"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
 	bearer := &client{t: t, srv: owner.srv, bearer: token["secret"].(string)}
 	if out, _ := issueRequest(t, bearer, 403, "GET", prefs, nil, "", ""); out["code"] != "token_not_allowed" {
 		t.Fatalf("token: %v", out)
@@ -151,16 +149,15 @@ func TestAccentPreference(t *testing.T) {
 }
 
 func TestCommentAuthorNames(t *testing.T) {
-	d, owner, org, _, _ := bootMembershipServer(t)
-	writer, writerID := registerOrgMember(t, owner, org, "writer@example.test", "member")
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	project := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, org, team, writerID, "member")
+	d, owner, workspace, _, _ := bootMembershipServer(t)
+	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")
+	project := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, project, writerID, "contributor")
 	if _, err := d.Owner.Exec(t.Context(), "UPDATE users SET display_name = 'Robin Writer' WHERE id = $1", writerID); err != nil {
 		t.Fatal(err)
 	}
-	issue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(project), "title": "Names"}, "", "names")
-	comments := org + "/issues/" + issue["id"].(string) + "/comments"
+	issue, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(project), "title": "Names"}, "", "names")
+	comments := workspace + "/issues/" + issue["id"].(string) + "/comments"
 	body := func(text string) fieldObject { return fieldObject{"body": document(paragraph(richText(text)))} }
 	created, _ := issueRequest(t, writer, 201, "POST", comments, body("first"), `"1"`, "c1")
 	if created["authorName"] != "Robin Writer" {
@@ -188,33 +185,32 @@ func TestCommentAuthorNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	names("Robin Writer", nil) // a disabled account is still a member
-	orgRequest(t, owner, 204, "DELETE", org+"/members/"+writerID, nil, orgPrecondition(orgVersion(t, owner, org)))
+	workspaceRequest(t, owner, 204, "DELETE", workspace+"/members/"+writerID, nil, workspacePrecondition(workspaceVersion(t, owner, workspace)))
 	names("Former member", nil)
 }
 
 func TestAssignableUsers(t *testing.T) {
 	recv := startReceiver(t)
-	d, owner, org, otherOrg, ownerID := bootServer(t, httpserver.Deps{Plugins: pluginConfig(recv, "127.0.0.1")})
-	contributor, contributorID := registerOrgMember(t, owner, org, "contributor@example.test", "member")
-	lead, leadID := registerOrgMember(t, owner, org, "lead@example.test", "member")
-	viewer, viewerID := registerOrgMember(t, owner, org, "viewer@example.test", "member")
-	guest, guestID := registerOrgMember(t, owner, org, "guest@example.test", "guest")
-	commenter, commenterID := registerOrgMember(t, owner, org, "commenter@example.test", "guest")
-	outsider, _ := registerOrgMember(t, owner, org, "outsider@example.test", "member")
-	_, disabledID := registerOrgMember(t, owner, org, "disabled@example.test", "member")
-	team := createTeamFixture(t, owner, org, "eng", "Engineering")
-	project := createProjectFixture(t, owner, org, team, "eng", "ENG", "Engineering")
-	putTeamFixture(t, owner, org, team, contributorID, "member")
-	putTeamFixture(t, owner, org, team, leadID, "lead")
-	putTeamFixture(t, owner, org, team, disabledID, "member")
-	grantFixture(t, owner, project, "userId", viewerID, "viewer")
-	grantFixture(t, owner, project, "userId", guestID, "viewer")
-	grantFixture(t, owner, project, "userId", commenterID, "guest-commenter")
+	d, owner, workspace, otherWorkspace, ownerID := bootServer(t, httpserver.Deps{Plugins: pluginConfig(recv, "127.0.0.1")})
+	contributor, contributorID := registerWorkspaceMember(t, owner, workspace, "contributor@example.test", "member")
+	lead, leadID := registerWorkspaceMember(t, owner, workspace, "lead@example.test", "member")
+	viewer, viewerID := registerWorkspaceMember(t, owner, workspace, "viewer@example.test", "member")
+	guest, guestID := registerWorkspaceMember(t, owner, workspace, "guest@example.test", "guest")
+	commenter, commenterID := registerWorkspaceMember(t, owner, workspace, "commenter@example.test", "guest")
+	outsider, _ := registerWorkspaceMember(t, owner, workspace, "outsider@example.test", "member")
+	_, disabledID := registerWorkspaceMember(t, owner, workspace, "disabled@example.test", "member")
+	project := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, project, contributorID, "contributor")
+	grantFixture(t, owner, project, leadID, "manager")
+	grantFixture(t, owner, project, disabledID, "contributor")
+	grantFixture(t, owner, project, viewerID, "viewer")
+	grantFixture(t, owner, project, guestID, "viewer")
+	grantFixture(t, owner, project, commenterID, "guest-commenter")
 	// An agent's service identity is assignable; a plugin's is not (ADR 0053, 0059).
-	agent, _ := issueRequest(t, owner, 201, "POST", org+"/service-identities", fieldObject{"name": "Agent"}, "", "")
+	agent, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities", fieldObject{"name": "Agent"}, "", "")
 	agentID := agent["id"].(string)
-	grantFixture(t, owner, project, "userId", agentID, "contributor")
-	plugin, _ := issueRequest(t, owner, 201, "POST", org+"/plugins", fieldObject{"manifest": testManifest(recv.URL+"/hook", []string{"issues:read"}, nil),
+	grantFixture(t, owner, project, agentID, "contributor")
+	plugin, _ := issueRequest(t, owner, 201, "POST", workspace+"/plugins", fieldObject{"manifest": testManifest(recv.URL+"/hook", []string{"issues:read"}, nil),
 		"scopes": []string{"issues:read"}, "events": []string{}, "projects": []string{leafID(project)}, "grant": "viewer", "config": fieldObject{"greeting": "hi"}}, "", "")
 	pluginID := plugin["install"].(map[string]any)["serviceIdentityId"].(string)
 	if _, err := d.Owner.Exec(t.Context(), "UPDATE users SET status = 'disabled' WHERE id = $1", disabledID); err != nil {
@@ -267,25 +263,25 @@ func TestAssignableUsers(t *testing.T) {
 		t.Fatalf("plugin token sees %v", got)
 	}
 	issueRequest(t, outsider, 404, "GET", path, nil, "", "")
-	issueRequest(t, contributor, 404, "GET", otherOrg+"/projects/"+leafID(project)+"/assignable-users", nil, "", "")
-	issueRequest(t, owner, 404, "GET", otherOrg+"/projects/"+leafID(project)+"/assignable-users", nil, "", "")
+	issueRequest(t, contributor, 404, "GET", otherWorkspace+"/projects/"+leafID(project)+"/assignable-users", nil, "", "")
+	issueRequest(t, owner, 404, "GET", otherWorkspace+"/projects/"+leafID(project)+"/assignable-users", nil, "", "")
 	// Personal tokens with issues:read may list, as they may read milestones.
-	token, _ := issueRequest(t, contributor, 201, "POST", org+"/me/api-tokens", fieldObject{"name": "cli", "scopes": []string{"issues:read"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
+	token, _ := issueRequest(t, contributor, 201, "POST", workspace+"/me/api-tokens", fieldObject{"name": "cli", "scopes": []string{"issues:read"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
 	bearer := &client{t: t, srv: owner.srv, bearer: token["secret"].(string)}
 	if got := list(bearer, ""); !slices.Equal(got, everyone) {
 		t.Fatalf("token sees %v", got)
 	}
-	issueRequest(t, bearer, 404, "GET", otherOrg+"/projects/"+leafID(project)+"/assignable-users", nil, "", "")
-	writeOnly, _ := issueRequest(t, contributor, 201, "POST", org+"/me/api-tokens", fieldObject{"name": "writer", "scopes": []string{"issues:write"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
+	issueRequest(t, bearer, 404, "GET", otherWorkspace+"/projects/"+leafID(project)+"/assignable-users", nil, "", "")
+	writeOnly, _ := issueRequest(t, contributor, 201, "POST", workspace+"/me/api-tokens", fieldObject{"name": "writer", "scopes": []string{"issues:write"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
 	if out, _ := issueRequest(t, &client{t: t, srv: owner.srv, bearer: writeOnly["secret"].(string)}, 403, "GET", path, nil, "", ""); out["code"] != "insufficient_scope" {
 		t.Fatalf("scope: %v", out)
 	}
 	// The list matches the assignee rule: listed people can be assigned, others cannot.
-	issue, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(project), "title": "Assign", "assigneeIds": everyone}, "", "a1")
+	issue, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(project), "title": "Assign", "assigneeIds": everyone}, "", "a1")
 	if got := issue["assigneeIds"].([]any); len(got) != len(everyone) {
 		t.Fatalf("assignees %v", got)
 	}
 	for _, id := range []string{guestID, commenterID, disabledID, pluginID} {
-		issueRequest(t, owner, 422, "POST", org+"/issues", fieldObject{"projectId": leafID(project), "title": "No", "assigneeIds": []string{id}}, "", "n-"+id)
+		issueRequest(t, owner, 422, "POST", workspace+"/issues", fieldObject{"projectId": leafID(project), "title": "No", "assigneeIds": []string{id}}, "", "n-"+id)
 	}
 }

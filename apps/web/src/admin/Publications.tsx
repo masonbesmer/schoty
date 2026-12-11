@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { APIError, api, check, data, message, pages, problemCode, versionTag } from "../api.ts";
 import { Alert, focusSoon, val } from "../forms.tsx";
-import { isOrgAdmin, useKey, useScope, type Project } from "../issues.ts";
+import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 
@@ -25,12 +25,12 @@ export function useInstance() {
   });
 }
 
-export function useOrganization() {
-  const { org } = useScope();
+export function useWorkspace() {
+  const { workspace } = useScope();
   const key = useKey();
   return useQuery({
-    queryKey: key("organization"),
-    queryFn: async ({ signal }) => data(await api.GET("/orgs/{org}", { params: { path: { org } }, signal })),
+    queryKey: key("workspace"),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}", { params: { path: { workspace } }, signal })),
   });
 }
 
@@ -54,27 +54,27 @@ function OnceURL({ url, onDone }: { url: string; onDone: () => void }) {
 
 /** Project settings › Public boards (ADR 0052): list, create, rotate, revoke or reactivate, delete. */
 export function Publications({ project }: { project: Project }) {
-  const { org, role } = useScope();
+  const { workspace, role } = useScope();
   const key = useKey()("admin", "publications", project.id);
   const client = useQueryClient();
   const instance = useInstance();
-  const organization = useOrganization();
+  const workspaceQuery = useWorkspace();
   const action = useAdminAction();
   const [url, setURL] = useState<string>();
   const list = useQuery({
     queryKey: key,
     retry: false,
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/orgs/{org}/projects/{project}/publications", {
-      params: { path: { org, project: project.id }, query: cursor ? { cursor } : {} }, signal,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/publications", {
+      params: { path: { workspace, project: project.id }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
   const refresh = () => client.invalidateQueries({ queryKey: key });
   // Without the publish right the section is not for this person.
   if (problemCode(list.error) === "forbidden") return null;
   const enabled = instance.data?.publicBoardsEnabled === true;
-  const setting = organization.data?.publicBoards ?? "off";
+  const setting = workspaceQuery.data?.publicBoards ?? "off";
   const canPublish = enabled && setting !== "off" && Boolean(list.data) && !project.archivedAt;
-  const path = (item: Publication) => ({ path: { org, project: project.id, publication: item.id }, header: { "If-Match": versionTag(item.version) } });
+  const path = (item: Publication) => ({ path: { workspace, project: project.id, publication: item.id }, header: { "If-Match": versionTag(item.version) } });
   const input = (item: Publication, active: boolean): PublicationInput => ({ name: item.name, layout: item.layout, fields: item.fields,
     issueIds: item.issueIds, slug: item.slug ?? null, indexable: item.indexable, active });
 
@@ -83,9 +83,9 @@ export function Publications({ project }: { project: Project }) {
     <h3 id="publications-title" tabIndex={-1}>Public boards</h3>
     <p className="muted">A public board shows only the issues and fields you pick, read-only, to anyone with its link. Descriptions, comments, attachments and custom fields are never shared.</p>
     {instance.data && !enabled && <p className="notice">Public boards are turned off on this server.
-      {isOrgAdmin(role) && " You can still revoke and delete existing public boards."}</p>}
-    {enabled && organization.data && setting === "off" && <p className="notice">Public boards are turned off for this organization.
-      {isOrgAdmin(role) && " Turn them on in Settings › Organization."}</p>}
+      {isWorkspaceAdmin(role) && " You can still revoke and delete existing public boards."}</p>}
+    {enabled && workspaceQuery.data && setting === "off" && <p className="notice">Public boards are turned off for this workspace.
+      {isWorkspaceAdmin(role) && " Turn them on in Settings › Workspace."}</p>}
     {list.error && problemCode(list.error) !== "public_boards_disabled" && <Alert>{message(list.error)}</Alert>}
     {url && <OnceURL url={url} onDone={() => { setURL(undefined); focusSoon("publications-title"); }} />}
     <Alert>{action.error}</Alert>
@@ -101,7 +101,7 @@ export function Publications({ project }: { project: Project }) {
           {canPublish && item.active && <button className="secondary" disabled={action.busy} onClick={() => {
             ask({ title: `Rotate the link of ${item.name}?`, detail: "The current URL stops working.", action: "Rotate link" }, () => {
               action.run(async () => {
-                const rotated = data(await api.POST("/orgs/{org}/projects/{project}/publications/{publication}/rotate-token", { params: path(item) }));
+                const rotated = data(await api.POST("/workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token", { params: path(item) }));
                 setURL(rotated.url);
                 await refresh();
               });
@@ -109,14 +109,14 @@ export function Publications({ project }: { project: Project }) {
           }}>Rotate link<span className="visually-hidden"> of {item.name}</span></button>}
           {(item.active || canPublish) && <button className={item.active ? "secondary danger" : "secondary"} disabled={action.busy} onClick={() => {
             action.run(async () => {
-              data(await api.PUT("/orgs/{org}/projects/{project}/publications/{publication}", { params: path(item), body: input(item, !item.active) }));
+              data(await api.PUT("/workspaces/{workspace}/projects/{project}/publications/{publication}", { params: path(item), body: input(item, !item.active) }));
               await refresh();
             });
           }}>{item.active ? "Revoke" : "Reactivate"}<span className="visually-hidden"> {item.name}</span></button>}
           <button className="quiet danger" disabled={action.busy} onClick={() => {
             ask({ title: `Delete the public board ${item.name}?`, detail: "Its links stop working and it cannot be restored.", action: "Delete" }, () => {
               action.run(async () => {
-                check(await api.DELETE("/orgs/{org}/projects/{project}/publications/{publication}", { params: path(item) }));
+                check(await api.DELETE("/workspaces/{workspace}/projects/{project}/publications/{publication}", { params: path(item) }));
                 await refresh();
               });
             });
@@ -129,7 +129,7 @@ export function Publications({ project }: { project: Project }) {
 }
 
 function NewPublication({ project, onCreated }: { project: Project; onCreated: (url: string) => Promise<void> }) {
-  const { org } = useScope();
+  const { workspace } = useScope();
   const key = useKey();
   const id = useId();
   const action = useAdminAction();
@@ -137,7 +137,7 @@ function NewPublication({ project, onCreated }: { project: Project; onCreated: (
   const issues = useQuery({
     queryKey: key("admin", "publication-issues", project.id),
     queryFn: async ({ signal }) => pages(async (cursor) => {
-      const page = data(await api.GET("/orgs/{org}/issues", { params: { path: { org }, query: { projectId: project.id, limit: 100, ...(cursor && { cursor }) } }, signal }));
+      const page = data(await api.GET("/workspaces/{workspace}/issues", { params: { path: { workspace }, query: { projectId: project.id, limit: 100, ...(cursor && { cursor }) } }, signal }));
       return { items: page.items, ...(page.nextCursor && { nextCursor: page.nextCursor }) };
     }),
   });
@@ -161,8 +161,8 @@ function NewPublication({ project, onCreated }: { project: Project; onCreated: (
     const slug = val(fields, "slug").trim();
     action.run(async () => {
       try {
-        const created = data(await api.POST("/orgs/{org}/projects/{project}/publications", {
-          params: { path: { org, project: project.id } },
+        const created = data(await api.POST("/workspaces/{workspace}/projects/{project}/publications", {
+          params: { path: { workspace, project: project.id } },
           body: { name: val(fields, "name").trim(), layout, fields: chosen, issueIds, slug: slug || null, indexable: fields.get("indexable") === "on", active: true },
         }));
         form.reset();
@@ -213,24 +213,24 @@ function NewPublication({ project, onCreated }: { project: Project; onCreated: (
 }
 
 const settingLabel: Record<components["schemas"]["PublicBoardsSetting"], string> = {
-  off: "Nobody (off)", admins: "Organization owners and admins", managers: "Owners, admins and project managers",
+  off: "Nobody (off)", admins: "Workspace owners and admins", managers: "Owners, admins and project managers",
 };
 
-/** Settings › Organization: who may publish public boards. Hidden while the server turns public boards off. */
-export function OrganizationSettings() {
-  const { org, role } = useScope();
+/** Settings › Workspace: who may publish public boards. Hidden while the server turns public boards off. */
+export function WorkspaceSettings() {
+  const { workspace, role } = useScope();
   const client = useQueryClient();
   const key = useKey();
   const instance = useInstance();
-  const organization = useOrganization();
+  const workspaceQuery = useWorkspace();
   const action = useAdminAction();
   const [saved, setSaved] = useState(false);
-  if (!isOrgAdmin(role)) return <p className="notice">Only organization owners and admins manage organization settings.</p>;
-  const current = organization.data;
-  return <section className="panel" aria-labelledby="organization-title">
+  if (!isWorkspaceAdmin(role)) return <p className="notice">Only workspace owners and admins manage workspace settings.</p>;
+  const current = workspaceQuery.data;
+  return <section className="panel" aria-labelledby="workspace-title">
     {action.dialog}
-    <h2 id="organization-title">Organization</h2>
-    {(instance.error ?? organization.error) && <Alert>{message(instance.error ?? organization.error)}</Alert>}
+    <h2 id="workspace-title">Workspace</h2>
+    {(instance.error ?? workspaceQuery.error) && <Alert>{message(instance.error ?? workspaceQuery.error)}</Alert>}
     {instance.data && !instance.data.publicBoardsEnabled && <p className="notice">Public boards are turned off on this server (<code>SCHOTY_PUBLIC_BOARDS</code>).
       Existing public boards stay unreachable; owners and admins can still revoke and delete them in each project’s settings.</p>}
     {instance.data?.publicBoardsEnabled && current && <form onSubmit={(event) => {
@@ -238,11 +238,11 @@ export function OrganizationSettings() {
       const fields = new FormData(event.currentTarget);
       setSaved(false);
       action.run(async () => {
-        data(await api.PATCH("/orgs/{org}", {
-          params: { path: { org }, header: { "If-Match": versionTag(current.version) } },
+        data(await api.PATCH("/workspaces/{workspace}", {
+          params: { path: { workspace }, header: { "If-Match": versionTag(current.version) } },
           body: { name: current.name, publicBoards: val(fields, "publicBoards") as keyof typeof settingLabel },
         }));
-        await client.invalidateQueries({ queryKey: key("organization") });
+        await client.invalidateQueries({ queryKey: key("workspace") });
         setSaved(true);
       });
     }}>
@@ -255,7 +255,7 @@ export function OrganizationSettings() {
         <p className="muted">Public boards show chosen issues and fields to anyone with the link. Turning this off makes every existing public board unreachable.</p>
         <Alert>{action.error}</Alert>
         {saved && <p role="status">Saved.</p>}
-        <button type="submit">Save organization settings</button>
+        <button type="submit">Save workspace settings</button>
       </fieldset>
     </form>}
   </section>;

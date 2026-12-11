@@ -16,7 +16,7 @@ struct SchotyApp: App {
     }
 }
 
-/// The open organization's workspace, or account and server selection.
+/// The open workspace's workspace, or account and server selection.
 struct SchotyRoot: View {
     @State private var model = IntentHost.model
     @State private var showingAccounts = false
@@ -25,15 +25,15 @@ struct SchotyRoot: View {
 
     var body: some View {
         Group {
-            if let session = model.session, let organization = model.organization, !model.busy, !model.twoFactorRequired {
-                WorkspaceView(store: WorkspaceStore(api: IssueAPI(session: session, org: organization.id), projects: model.projects,
+            if let session = model.session, let workspace = model.workspace, !model.busy, !model.twoFactorRequired {
+                ShellView(store: ShellStore(api: IssueAPI(session: session, workspace: workspace.id), projects: model.projects,
                                                     pushEnabled: model.pushEnabled == true,
                                                     onTwoFactorRequired: { Task { await model.twoFactorRevoked() } }) {
                                   model.sessionEnded(session)
                               },
-                              organization: organization, openRequest: model.openRequest, onOpened: model.openedIssue) { showingAccounts = true }
-                    // A new session or organization starts from an empty store.
-                    .id("\(ObjectIdentifier(session))-\(organization.id)")
+                              workspace: workspace, openRequest: model.openRequest, onOpened: model.openedIssue) { showingAccounts = true }
+                    // A new session or workspace starts from an empty store.
+                    .id("\(ObjectIdentifier(session))-\(workspace.id)")
                     .sheet(isPresented: $showingAccounts) { AccountScreen(model: model) }
             } else {
                 AccountScreen(model: model)

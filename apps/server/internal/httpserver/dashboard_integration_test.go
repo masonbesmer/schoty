@@ -18,14 +18,12 @@ func titles(v any) []string {
 
 func TestPersonalDashboard(t *testing.T) {
 	_, owner, a, b, _ := bootMembershipServer(t)
-	member, memberID := registerOrgMember(t, owner, a, "member@example.test", "member")
-	outsider, _ := registerOrgMember(t, owner, b, "outsider@example.test", "member")
-	team := createTeamFixture(t, owner, a, "eng", "Engineering")
-	other := createTeamFixture(t, owner, a, "ops", "Ops")
-	project := createProjectFixture(t, owner, a, team, "eng", "ENG", "Engineering")
-	second := createProjectFixture(t, owner, a, other, "ops", "OPS", "Ops")
-	putTeamFixture(t, owner, a, team, memberID, "member")
-	putTeamFixture(t, owner, a, other, memberID, "member")
+	member, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, b, "outsider@example.test", "member")
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	second := createProjectFixture(t, owner, a, "ops", "OPS", "Ops")
+	grantFixture(t, owner, project, memberID, "contributor")
+	secondGrant := grantFixture(t, owner, second, memberID, "contributor")
 
 	const zone = "Pacific/Kiritimati" // UTC+14: "today" is often tomorrow in UTC.
 	loc, _ := time.LoadLocation(zone)
@@ -58,7 +56,7 @@ func TestPersonalDashboard(t *testing.T) {
 			fmt.Sprintf(`"%v"`, current["version"]), fmt.Sprintf("done-%d", i))
 	}
 	// Losing access to the second project removes its issues.
-	orgRequest(t, owner, 204, "DELETE", a+"/teams/"+other+"/members/"+memberID, nil, orgPrecondition(orgVersion(t, owner, a+"/teams/"+other)))
+	revokeGrantFixture(t, owner, second, secondGrant)
 
 	issueRequest(t, member, 422, "GET", a+"/me/dashboard?timeZone=Mars/Base", nil, "", "")
 	issueRequest(t, outsider, 404, "GET", a+"/me/dashboard?timeZone=UTC", nil, "", "")

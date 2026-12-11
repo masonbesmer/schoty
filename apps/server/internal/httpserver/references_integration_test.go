@@ -24,14 +24,14 @@ func taskItem(checked bool, text string, nested ...fieldObject) fieldObject {
 }
 
 // refIssue is createGraphIssue with an idempotency key valid for titles with spaces.
-func refIssue(t *testing.T, owner *client, org, project, title string, options fieldObject) (fieldObject, string) {
+func refIssue(t *testing.T, owner *client, workspace, project, title string, options fieldObject) (fieldObject, string) {
 	t.Helper()
 	body := fieldObject{"projectId": leafID(project), "title": title}
 	for key, value := range options {
 		body[key] = value
 	}
-	row, _ := issueRequest(t, owner, 201, "POST", org+"/issues", body, "", strings.ReplaceAll(title, " ", "-"))
-	return row, org + "/issues/" + row["id"].(string)
+	row, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", body, "", strings.ReplaceAll(title, " ", "-"))
+	return row, workspace + "/issues/" + row["id"].(string)
 }
 
 func taskList(items ...fieldObject) fieldObject {
@@ -52,27 +52,26 @@ func checklistOf(v any) string {
 
 // V8-1 checklist counts on every description write path and issue representation (ADR 0060).
 func TestIssueChecklistProgress(t *testing.T) {
-	d, owner, org, _, ownerID := bootServer(t, httpserver.Deps{})
-	team := createTeamFixture(t, owner, org, "core", "Core")
-	project := createProjectFixture(t, owner, org, team, "core", "CORE", "Core")
+	d, owner, workspace, _, ownerID := bootServer(t, httpserver.Deps{})
+	project := createProjectFixture(t, owner, workspace, "core", "CORE", "Core")
 
 	// Create: nested items count, comments do not.
 	desc := document(taskList(taskItem(true, "one", taskItem(false, "nested"), taskItem(true, "nested done")), taskItem(false, "two")))
-	created, path := refIssue(t, owner, org, project, "Checklist", fieldObject{"description": desc, "assigneeIds": []string{ownerID}})
+	created, path := refIssue(t, owner, workspace, project, "Checklist", fieldObject{"description": desc, "assigneeIds": []string{ownerID}})
 	if got := checklistOf(created); got != "2/4" {
 		t.Fatalf("created checklist %s", got)
 	}
 	issueRequest(t, owner, 201, "POST", path+"/comments", fieldObject{"body": document(taskList(taskItem(true, "comment item")))}, `"1"`, "c1")
-	plain, _ := refIssue(t, owner, org, project, "Plain", nil)
+	plain, _ := refIssue(t, owner, workspace, project, "Plain", nil)
 	if got := checklistOf(plain); got != "none" {
 		t.Fatalf("issue without items has checklist %s", got)
 	}
 
 	// Every issue representation carries it: detail, list, query and My work.
 	detail, _ := issueRequest(t, owner, 200, "GET", path, nil, "", "")
-	list, _ := issueRequest(t, owner, 200, "GET", org+"/issues?projectId="+leafID(project), nil, "", "")
-	query, _ := issueRequest(t, owner, 200, "POST", org+"/issues/query", fieldObject{}, "", "")
-	mine, _ := issueRequest(t, owner, 200, "GET", org+"/me/dashboard?timeZone=UTC", nil, "", "")
+	list, _ := issueRequest(t, owner, 200, "GET", workspace+"/issues?projectId="+leafID(project), nil, "", "")
+	query, _ := issueRequest(t, owner, 200, "POST", workspace+"/issues/query", fieldObject{}, "", "")
+	mine, _ := issueRequest(t, owner, 200, "GET", workspace+"/me/dashboard?timeZone=UTC", nil, "", "")
 	find := func(items any) any {
 		for _, item := range items.([]any) {
 			if item.(map[string]any)["id"] == created["id"] {
@@ -88,16 +87,16 @@ func TestIssueChecklistProgress(t *testing.T) {
 		}
 	}
 	// Board cards and a dashboard view_list widget.
-	view, _ := issueRequest(t, owner, 201, "POST", org+"/views", fieldObject{"name": "Board", "scope": "organization", "query": fieldObject{}}, "", "board")
-	board := org + "/views/" + view["id"].(string)
+	view, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Board", "scope": "workspace", "query": fieldObject{}}, "", "board")
+	board := workspace + "/views/" + view["id"].(string)
 	columns, _ := issueRequest(t, owner, 200, "PUT", board+"/columns", fieldObject{"columns": []fieldObject{
 		boardColumn(nil, "Backlog", boardMapping(project, "backlog", true))}}, `"1"`, "")
 	if got := checklistOf(find(boardCards(t, owner, board, columnIDs(columns)[0])["items"])); got != "2/4" {
 		t.Fatalf("board card checklist %s", got)
 	}
-	dash, _ := issueRequest(t, owner, 201, "POST", org+"/dashboards", fieldObject{"name": "Mine", "scope": "personal",
+	dash, _ := issueRequest(t, owner, 201, "POST", workspace+"/dashboards", fieldObject{"name": "Mine", "scope": "personal",
 		"widgets": []fieldObject{widget("view_list", 0, 0, 4, 4, fieldObject{"viewId": view["id"], "limit": 10})}}, "", "")
-	data, _ := issueRequest(t, owner, 200, "GET", org+"/dashboards/"+dash["id"].(string)+"/data?timeZone=UTC", nil, "", "")
+	data, _ := issueRequest(t, owner, 200, "GET", workspace+"/dashboards/"+dash["id"].(string)+"/data?timeZone=UTC", nil, "", "")
 	listWidget := data["widgets"].([]any)[0].(map[string]any)["list"].(map[string]any)
 	if got := checklistOf(find(listWidget["items"])); got != "2/4" {
 		t.Fatalf("view_list checklist %s", got)
@@ -125,7 +124,7 @@ func TestIssueChecklistProgress(t *testing.T) {
 	if raw, _ := json.Marshal(readTpl); strings.Contains(storedTpl, "Forged") || strings.Contains(string(raw), "Forged") || !strings.Contains(storedTpl, plain["id"].(string)) {
 		t.Fatalf("template kept client attributes: %s", storedTpl)
 	}
-	fromTemplate, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(project), "templateId": tpl["id"]}, "", "tpl")
+	fromTemplate, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(project), "templateId": tpl["id"]}, "", "tpl")
 	if got := checklistOf(fromTemplate); got != "1/2" {
 		t.Fatalf("template checklist %s", got)
 	}
@@ -133,16 +132,16 @@ func TestIssueChecklistProgress(t *testing.T) {
 	// CSV import: descriptions are text (richtext.FromText), so Markdown task syntax is no checklist.
 	out := csvImport(t, owner, 200, project+"/imports/csv", "csv-1", "Title,Description\nImported,\"- [x] done\n- [ ] open\"\n",
 		map[string]string{"mapping": `{"Title":"title","Description":"description"}`})
-	imported, _ := issueRequest(t, owner, 200, "GET", org+"/issues/"+out["rows"].([]any)[0].(map[string]any)["issueId"].(string), nil, "", "")
+	imported, _ := issueRequest(t, owner, 200, "GET", workspace+"/issues/"+out["rows"].([]any)[0].(map[string]any)["issueId"].(string), nil, "", "")
 	if got := checklistOf(imported); got != "none" || !strings.Contains(fmt.Sprint(imported["description"]), "- [x] done") {
 		t.Fatalf("CSV import checklist %s", got)
 	}
 
 	// MCP: replacing the description with text clears the count.
-	withItems, withItemsPath := refIssue(t, owner, org, project, "Agent target", fieldObject{"description": document(taskList(taskItem(true, "x")))})
-	bot, _ := issueRequest(t, owner, 201, "POST", org+"/service-identities", fieldObject{"name": "Assistant"}, "", "")
-	grantFixture(t, owner, project, "userId", bot["id"].(string), "contributor")
-	_, secret := serviceToken(t, owner, org, bot["id"].(string), []string{"mcp", "issues:read", "issues:write"})
+	withItems, withItemsPath := refIssue(t, owner, workspace, project, "Agent target", fieldObject{"description": document(taskList(taskItem(true, "x")))})
+	bot, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities", fieldObject{"name": "Assistant"}, "", "")
+	grantFixture(t, owner, project, bot["id"].(string), "contributor")
+	_, secret := serviceToken(t, owner, workspace, bot["id"].(string), []string{"mcp", "issues:read", "issues:write"})
 	cs := mcpConnect(t, owner.srv, secret)
 	mcpCall(t, cs, "update_issue", map[string]any{"issue": withItems["key"], "expectedVersion": withItems["version"], "description": "Rewritten by the agent"}, false)
 	if after, _ := issueRequest(t, owner, 200, "GET", withItemsPath, nil, "", ""); checklistOf(withItems) != "1/1" || checklistOf(after) != "none" {
@@ -157,26 +156,25 @@ func TestIssueChecklistProgress(t *testing.T) {
 
 // V8-1 reference attributes on read, unavailable references, and referenced-by (ADR 0060).
 func TestIssueReferencesAndReferencedBy(t *testing.T) {
-	d, owner, org, otherOrg, _ := bootServer(t, httpserver.Deps{})
-	member, memberID := registerOrgMember(t, owner, org, "member@example.test", "member")
-	team := createTeamFixture(t, owner, org, "core", "Core")
-	core := createProjectFixture(t, owner, org, team, "core", "CORE", "Core")
-	ops := createProjectFixture(t, owner, org, team, "ops", "OPS", "Operations")
-	private := createProjectFixture(t, owner, org, team, "private", "PRV", "Private")
-	lost := createProjectFixture(t, owner, org, team, "lost", "LOST", "Lost")
-	grantFixture(t, owner, core, "userId", memberID, "contributor")
-	lostGrant := grantFixture(t, owner, lost, "userId", memberID, "viewer")
+	d, owner, workspace, otherWorkspace, _ := bootServer(t, httpserver.Deps{})
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
+	core := createProjectFixture(t, owner, workspace, "core", "CORE", "Core")
+	ops := createProjectFixture(t, owner, workspace, "ops", "OPS", "Operations")
+	private := createProjectFixture(t, owner, workspace, "private", "PRV", "Private")
+	lost := createProjectFixture(t, owner, workspace, "lost", "LOST", "Lost")
+	grantFixture(t, owner, core, memberID, "contributor")
+	lostGrant := grantFixture(t, owner, lost, memberID, "viewer")
 
-	target, targetPath := refIssue(t, owner, org, core, "Target", nil)
-	opsIssue, _ := refIssue(t, owner, org, ops, "Deploy pipeline", nil)
-	hidden, _ := refIssue(t, owner, org, private, "Confidential plan", nil)
-	trashed, trashedPath := refIssue(t, owner, org, core, "Soon trashed", nil)
-	gone, _ := refIssue(t, owner, org, lost, "Access revoked", nil)
+	target, targetPath := refIssue(t, owner, workspace, core, "Target", nil)
+	opsIssue, _ := refIssue(t, owner, workspace, ops, "Deploy pipeline", nil)
+	hidden, _ := refIssue(t, owner, workspace, private, "Confidential plan", nil)
+	trashed, trashedPath := refIssue(t, owner, workspace, core, "Soon trashed", nil)
+	gone, _ := refIssue(t, owner, workspace, lost, "Access revoked", nil)
 
 	// A client-sent title and status are accepted and dropped, never stored.
 	forged := fieldObject{"type": "issueRef", "attrs": fieldObject{"id": opsIssue["id"], "key": "X-1", "title": "Forged title", "statusName": "Forged status", "statusCategory": "done"}}
 	doc := document(paragraph(forged), paragraph(issueRef(hidden["id"])), paragraph(issueRef(trashed["id"])), paragraph(issueRef(gone["id"])))
-	source, sourcePath := refIssue(t, owner, org, core, "Source", fieldObject{"description": doc})
+	source, sourcePath := refIssue(t, owner, workspace, core, "Source", fieldObject{"description": doc})
 	var stored string
 	if err := d.Owner.QueryRow(t.Context(), `SELECT description::text FROM issues WHERE id = $1`, source["id"]).Scan(&stored); err != nil {
 		t.Fatal(err)
@@ -185,7 +183,7 @@ func TestIssueReferencesAndReferencedBy(t *testing.T) {
 		t.Fatalf("stored client attributes: %s", stored)
 	}
 	issueRequest(t, owner, 204, "DELETE", trashedPath, nil, `"1"`, "trash")
-	orgRequest(t, owner, 204, "DELETE", lost+"/grants/"+lostGrant, nil, orgPrecondition(orgVersion(t, owner, lost)))
+	workspaceRequest(t, owner, 204, "DELETE", lost+"/grants/"+lostGrant, nil, workspacePrecondition(workspaceVersion(t, owner, lost)))
 
 	// The owner reads all live references with the current key, title and status.
 	nodes := func(c *client) []string {
@@ -220,8 +218,8 @@ func TestIssueReferencesAndReferencedBy(t *testing.T) {
 	}
 
 	// A document read with a long non-Latin title saves again unchanged (the attributes are dropped).
-	cyrillic, _ := issueRequest(t, owner, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(core), "title": strings.Repeat("ж", 300)}, "", "cyrillic")
-	roundTrip, roundTripPath := refIssue(t, owner, org, core, "Round trip", fieldObject{"description": document(paragraph(issueRef(cyrillic["id"])))})
+	cyrillic, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(core), "title": strings.Repeat("ж", 300)}, "", "cyrillic")
+	roundTrip, roundTripPath := refIssue(t, owner, workspace, core, "Round trip", fieldObject{"description": document(paragraph(issueRef(cyrillic["id"])))})
 	if !strings.Contains(fmt.Sprint(roundTrip["description"]), strings.Repeat("ж", 300)) {
 		t.Fatalf("no title on read: %v", roundTrip["description"])
 	}
@@ -229,10 +227,10 @@ func TestIssueReferencesAndReferencedBy(t *testing.T) {
 
 	// referenced-by: sources in the description and comments, newest first, paged.
 	ref := document(paragraph(richText("see "), issueRef(target["id"])))
-	s1, s1Path := refIssue(t, owner, org, core, "S1 core description", fieldObject{"description": ref})
-	_, s2Path := refIssue(t, owner, org, ops, "S2 ops comment", nil)
+	s1, s1Path := refIssue(t, owner, workspace, core, "S1 core description", fieldObject{"description": ref})
+	_, s2Path := refIssue(t, owner, workspace, ops, "S2 ops comment", nil)
 	comment, _ := issueRequest(t, owner, 201, "POST", s2Path+"/comments", fieldObject{"body": ref}, `"1"`, "s2")
-	s3, _ := refIssue(t, owner, org, ops, "S3 ops description", fieldObject{"description": ref})
+	s3, _ := refIssue(t, owner, workspace, ops, "S3 ops description", fieldObject{"description": ref})
 	backlinks := func(c *client, query string) ([]string, map[string]any) {
 		page, _ := issueRequest(t, c, 200, "GET", targetPath+"/referenced-by"+query, nil, "", "")
 		var out []string
@@ -269,7 +267,7 @@ func TestIssueReferencesAndReferencedBy(t *testing.T) {
 	}
 	// Deleting the comment and editing the reference out of a description remove the entries.
 	issueRequest(t, owner, 204, "DELETE", s2Path+"/comments/"+comment["id"].(string), nil, `"1"`, "")
-	issueRequest(t, owner, 200, "PATCH", org+"/issues/"+s3["id"].(string), fieldObject{"description": document(paragraph(richText("no ref")))}, `"1"`, "")
+	issueRequest(t, owner, 200, "PATCH", workspace+"/issues/"+s3["id"].(string), fieldObject{"description": document(paragraph(richText("no ref")))}, `"1"`, "")
 	if got, _ := backlinks(owner, ""); !slices.Equal(got, all[2:]) {
 		t.Fatalf("after comment deletion and edit %v", got)
 	}
@@ -281,24 +279,23 @@ func TestIssueReferencesAndReferencedBy(t *testing.T) {
 		t.Fatal("unexpected checklist")
 	}
 
-	// Other organization, unreadable issue: 404. API tokens with issues:read may call it.
-	issueRequest(t, owner, 404, "GET", otherOrg+"/issues/"+target["id"].(string)+"/referenced-by", nil, "", "")
-	issueRequest(t, member, 404, "GET", org+"/issues/"+hidden["id"].(string)+"/referenced-by", nil, "", "")
+	// Other workspace, unreadable issue: 404. API tokens with issues:read may call it.
+	issueRequest(t, owner, 404, "GET", otherWorkspace+"/issues/"+target["id"].(string)+"/referenced-by", nil, "", "")
+	issueRequest(t, member, 404, "GET", workspace+"/issues/"+hidden["id"].(string)+"/referenced-by", nil, "", "")
 	issueRequest(t, member, 404, "GET", trashedPath+"/referenced-by", nil, "", "")
-	token, _ := issueRequest(t, member, 201, "POST", org+"/me/api-tokens", fieldObject{"name": "cli", "scopes": []string{"issues:read"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
+	token, _ := issueRequest(t, member, 201, "POST", workspace+"/me/api-tokens", fieldObject{"name": "cli", "scopes": []string{"issues:read"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
 	bearer := &client{t: t, srv: owner.srv, bearer: token["secret"].(string)}
 	if got, _ := backlinks(bearer, ""); !slices.Equal(got, all[2:]) {
 		t.Fatalf("token referenced-by %v", got)
 	}
-	writeOnly, _ := issueRequest(t, member, 201, "POST", org+"/me/api-tokens", fieldObject{"name": "w", "scopes": []string{"issues:write"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
+	writeOnly, _ := issueRequest(t, member, 201, "POST", workspace+"/me/api-tokens", fieldObject{"name": "w", "scopes": []string{"issues:write"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
 	issueRequest(t, &client{t: t, srv: owner.srv, bearer: writeOnly["secret"].(string)}, 403, "GET", targetPath+"/referenced-by", nil, "", "")
 
-	// The index cannot point across organizations.
-	foreign, _ := issueRequest(t, owner, 201, "POST", otherOrg+"/issues", fieldObject{"projectId": leafID(createProjectFixture(t, owner, otherOrg,
-		createTeamFixture(t, owner, otherOrg, "foreign", "Foreign"), "foreign", "XO", "Foreign")), "title": "Foreign"}, "", "foreign")
-	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO issue_references (org_id, source_issue_id, target_issue_id) SELECT org_id, id, $2 FROM issues WHERE id = $1`,
+	// The index cannot point across workspaces.
+	foreign, _ := issueRequest(t, owner, 201, "POST", otherWorkspace+"/issues", fieldObject{"projectId": leafID(createProjectFixture(t, owner, otherWorkspace, "foreign", "XO", "Foreign")), "title": "Foreign"}, "", "foreign")
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO issue_references (workspace_id, source_issue_id, target_issue_id) SELECT workspace_id, id, $2 FROM issues WHERE id = $1`,
 		source["id"], foreign["id"]); err == nil || !strings.Contains(err.Error(), "23503") {
-		t.Fatalf("cross-organization reference: %v", err)
+		t.Fatalf("cross-workspace reference: %v", err)
 	}
 	issueRequest(t, owner, 422, "PATCH", sourcePath, fieldObject{"description": document(paragraph(issueRef(foreign["id"])))}, `"1"`, "")
 }
@@ -306,24 +303,22 @@ func TestIssueReferencesAndReferencedBy(t *testing.T) {
 // V9-1: references the writer cannot read survive an edit of a description, comment or
 // template, and nothing about their targets is revealed (ADR 0064).
 func TestUnreadableReferencesSurviveSave(t *testing.T) {
-	d, owner, org, otherOrg, _ := bootServer(t, httpserver.Deps{})
-	member, memberID := registerOrgMember(t, owner, org, "member@example.test", "member")
-	team := createTeamFixture(t, owner, org, "core", "Core")
-	core := createProjectFixture(t, owner, org, team, "core", "CORE", "Core")
-	private := createProjectFixture(t, owner, org, team, "private", "PRV", "Private")
-	lost := createProjectFixture(t, owner, org, team, "lost", "LOST", "Lost")
-	grantFixture(t, owner, core, "userId", memberID, "manager")
-	lostGrant := grantFixture(t, owner, lost, "userId", memberID, "contributor")
+	d, owner, workspace, otherWorkspace, _ := bootServer(t, httpserver.Deps{})
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
+	core := createProjectFixture(t, owner, workspace, "core", "CORE", "Core")
+	private := createProjectFixture(t, owner, workspace, "private", "PRV", "Private")
+	lost := createProjectFixture(t, owner, workspace, "lost", "LOST", "Lost")
+	grantFixture(t, owner, core, memberID, "manager")
+	lostGrant := grantFixture(t, owner, lost, memberID, "contributor")
 
-	readable, _ := refIssue(t, owner, org, core, "Readable", nil)
-	hidden, hiddenPath := refIssue(t, owner, org, private, "Confidential plan", nil)
-	trashed, trashedPath := refIssue(t, owner, org, core, "Soon trashed", nil)
-	gone, _ := refIssue(t, owner, org, lost, "Access revoked", nil)
-	foreign, _ := issueRequest(t, owner, 201, "POST", otherOrg+"/issues", fieldObject{"projectId": leafID(createProjectFixture(t, owner, otherOrg,
-		createTeamFixture(t, owner, otherOrg, "foreign", "Foreign"), "foreign", "XO", "Foreign")), "title": "Foreign"}, "", "foreign")
+	readable, _ := refIssue(t, owner, workspace, core, "Readable", nil)
+	hidden, hiddenPath := refIssue(t, owner, workspace, private, "Confidential plan", nil)
+	trashed, trashedPath := refIssue(t, owner, workspace, core, "Soon trashed", nil)
+	gone, _ := refIssue(t, owner, workspace, lost, "Access revoked", nil)
+	foreign, _ := issueRequest(t, owner, 201, "POST", otherWorkspace+"/issues", fieldObject{"projectId": leafID(createProjectFixture(t, owner, otherWorkspace, "foreign", "XO", "Foreign")), "title": "Foreign"}, "", "foreign")
 
 	// The owner writes a description with a hidden, a readable and a soon trashed reference.
-	source, sourcePath := refIssue(t, owner, org, core, "Source", fieldObject{"description": document(
+	source, sourcePath := refIssue(t, owner, workspace, core, "Source", fieldObject{"description": document(
 		paragraph(richText("see "), issueRef(hidden["id"]), richText(" and "), issueRef(readable["id"])),
 		paragraph(issueRef(trashed["id"])))})
 	issueRequest(t, owner, 204, "DELETE", trashedPath, nil, `"1"`, "trash")
@@ -337,7 +332,7 @@ func TestUnreadableReferencesSurviveSave(t *testing.T) {
 	comment, _ := issueRequest(t, member, 201, "POST", sourcePath+"/comments", fieldObject{"body": document(
 		paragraph(richText("blocked by "), issueRef(gone["id"])))}, `"1"`, "c1")
 	commentPath := sourcePath + "/comments/" + comment["id"].(string)
-	orgRequest(t, owner, 204, "DELETE", lost+"/grants/"+lostGrant, nil, orgPrecondition(orgVersion(t, owner, lost)))
+	workspaceRequest(t, owner, 204, "DELETE", lost+"/grants/"+lostGrant, nil, workspacePrecondition(workspaceVersion(t, owner, lost)))
 
 	leaks := func(name string, v any) {
 		t.Helper()
@@ -425,7 +420,7 @@ func TestUnreadableReferencesSurviveSave(t *testing.T) {
 		t.Fatalf("index after placeholders deleted %v", got)
 	}
 
-	// Guessed ids the member cannot read: missing, trashed, unreadable and other-organization
+	// Guessed ids the member cannot read: missing, trashed, unreadable and other-workspace
 	// targets get the same refusal and nothing is stored.
 	refused := func(method, path string, payload func(any) fieldObject, tag string) {
 		t.Helper()
@@ -481,7 +476,7 @@ func TestUnreadableReferencesSurviveSave(t *testing.T) {
 	refused("PUT", tplPath, func(id any) fieldObject {
 		return fieldObject{"name": "Release", "type": "task", "description": document(paragraph(issueRef(id)))}
 	}, `"2"`)
-	created, _ := issueRequest(t, member, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(core), "templateId": tpl["id"]}, "", "from-tpl")
+	created, _ := issueRequest(t, member, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(core), "templateId": tpl["id"]}, "", "from-tpl")
 	leaks("member create from template", created)
 	if doc := stored(description, created["id"].(string)); !strings.Contains(doc, hidden["id"].(string)) {
 		t.Fatalf("issue from template %s", doc)
@@ -505,16 +500,15 @@ func TestUnreadableReferencesSurviveSave(t *testing.T) {
 // ADR 0064: a document may hold more than the 100 distinct references a write may send
 // (references kept for other readers); every read still works.
 func TestReferencesBeyondTheWriteLimit(t *testing.T) {
-	_, owner, org, _, _ := bootServer(t, httpserver.Deps{})
-	member, memberID := registerOrgMember(t, owner, org, "member@example.test", "member")
-	team := createTeamFixture(t, owner, org, "core", "Core")
-	core := createProjectFixture(t, owner, org, team, "core", "CORE", "Core")
-	private := createProjectFixture(t, owner, org, team, "private", "PRV", "Private")
-	grantFixture(t, owner, core, "userId", memberID, "manager")
+	_, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
+	core := createProjectFixture(t, owner, workspace, "core", "CORE", "Core")
+	private := createProjectFixture(t, owner, workspace, "private", "PRV", "Private")
+	grantFixture(t, owner, core, memberID, "manager")
 	refs := func(project, prefix string, n int) []fieldObject {
 		var out []fieldObject
 		for i := range n {
-			row, _ := refIssue(t, owner, org, project, fmt.Sprintf("%s %d", prefix, i), nil)
+			row, _ := refIssue(t, owner, workspace, project, fmt.Sprintf("%s %d", prefix, i), nil)
 			out = append(out, issueRef(row["id"]))
 		}
 		return out
@@ -534,7 +528,7 @@ func TestReferencesBeyondTheWriteLimit(t *testing.T) {
 		return strings.Count(string(raw), `"type":"issueRef"`)
 	}
 
-	_, sourcePath := refIssue(t, owner, org, core, "Source", fieldObject{"description": full})
+	_, sourcePath := refIssue(t, owner, workspace, core, "Source", fieldObject{"description": full})
 	read, _ := issueRequest(t, member, 200, "GET", sourcePath, nil, "", "")
 	issueRequest(t, member, 200, "PATCH", sourcePath, fieldObject{"description": extend(read)}, `"1"`, "")
 	if got := count(owner, sourcePath); got != 150 {
@@ -543,9 +537,9 @@ func TestReferencesBeyondTheWriteLimit(t *testing.T) {
 	if got := count(member, sourcePath); got != 90 {
 		t.Fatalf("member reads %d references", got)
 	}
-	issueRequest(t, owner, 200, "GET", org+"/issues?projectId="+leafID(core), nil, "", "")
-	issueRequest(t, member, 200, "GET", org+"/issues?projectId="+leafID(core), nil, "", "")
-	issueRequest(t, owner, 200, "POST", org+"/issues/query", fieldObject{}, "", "")
+	issueRequest(t, owner, 200, "GET", workspace+"/issues?projectId="+leafID(core), nil, "", "")
+	issueRequest(t, member, 200, "GET", workspace+"/issues?projectId="+leafID(core), nil, "", "")
+	issueRequest(t, owner, 200, "POST", workspace+"/issues/query", fieldObject{}, "", "")
 
 	tpl, _ := issueRequest(t, owner, 201, "POST", core+"/templates", fieldObject{"name": "Big", "type": "task", "title": "Big", "description": full}, "", "")
 	tplPath := core + "/templates/" + tpl["id"].(string)
@@ -556,8 +550,8 @@ func TestReferencesBeyondTheWriteLimit(t *testing.T) {
 	}
 	issueRequest(t, member, 200, "GET", core+"/templates", nil, "", "")
 	issueRequest(t, owner, 200, "GET", core+"/templates", nil, "", "")
-	created, _ := issueRequest(t, member, 201, "POST", org+"/issues", fieldObject{"projectId": leafID(core), "templateId": tpl["id"]}, "", "from-big")
-	if got := count(owner, org+"/issues/"+created["id"].(string)); got != 150 {
+	created, _ := issueRequest(t, member, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(core), "templateId": tpl["id"]}, "", "from-big")
+	if got := count(owner, workspace+"/issues/"+created["id"].(string)); got != 150 {
 		t.Fatalf("issue from template has %d references", got)
 	}
 }

@@ -16,7 +16,7 @@ private let issueJSON = #"""
 """#
 
 private func viewJSON(_ name: String, grouping: String) -> String {
-    #"{"id":"\#(name)","name":"\#(name)","ownerId":"u","scope":"organization","version":1,"canEdit":true,"display":{"layout":"board","grouping":"\#(grouping)","columns":[]}}"#
+    #"{"id":"\#(name)","name":"\#(name)","ownerId":"u","scope":"workspace","version":1,"canEdit":true,"projectDefault":false,"display":{"layout":"board","grouping":"\#(grouping)","columns":[]}}"#
 }
 
 /// One server: answers by operation, records what was asked.
@@ -25,7 +25,7 @@ private actor IntentServer: AccountAPI {
     private(set) var calls: [(operation: String, path: String, idempotencyKey: String?)] = []
     /// `priority` of the issue served, so a test can send a value this app does not know.
     var priority = "none"
-    /// The account still belongs to the scoped organization.
+    /// The account still belongs to the scoped workspace.
     var member = true
     init(_ url: URL) { self.url = url }
     func leave() { member = false }
@@ -45,15 +45,15 @@ private actor IntentServer: AccountAPI {
         calls.append((operation, request.path ?? "", request.headerFields[HTTPField.Name("Idempotency-Key")!]))
         let path = request.path ?? ""
         switch operation {
-        case "listOrganizations":
-            return (200, member ? #"{"items":[{"id":"org-1","slug":"o","name":"Org","role":"member","version":1}]}"# : #"{"items":[]}"#)
+        case "listWorkspaces":
+            return (200, member ? #"{"items":[{"id":"workspace-1","slug":"o","name":"Workspace","role":"member","version":1}]}"# : #"{"items":[]}"#)
         case "listProjects":
-            return (200, #"{"items":[{"id":"p1","owningTeamId":"t","slug":"core","key":"CORE","name":"Core","visibility":"private","version":1,"capabilities":{"administer":false,"mutateIssues":true,"comment":true}}]}"#)
+            return (200, #"{"items":[{"id":"p1","slug":"core","key":"CORE","name":"Core","visibility":"private","version":1,"capabilities":{"administer":false,"mutateIssues":true,"comment":true}}]}"#)
         case "getIssueByKey":
             return path.hasSuffix("/CORE-1") ? (200, String(format: issueJSON, priority))
                 : (404, #"{"type":"about:blank","title":"Not found","status":404,"code":"not_found","requestId":"r"}"#)
         case "createIssue": return (201, String(format: issueJSON, "none").replacingOccurrences(of: "CORE-1", with: "CORE-2"))
-        case "/orgs/org-1/views":
+        case "/workspaces/workspace-1/views":
             return (200, #"{"items":[\#(viewJSON("Known", grouping: "status")),\#(viewJSON("Future", grouping: "swimlane"))]}"#)
         default: return (500, "")
         }
@@ -118,7 +118,7 @@ extension DeviceStateTests {
         let account = try await accounts.completeSignIn(server: url, instanceID: "instance-a", code: "c", verifier: "v")
         let model = AccountScreenModel(accounts: accounts)
         IntentHost.model = model
-        AccountScreenModel.intentScope = scoped ? IntentScope(account: account.id, org: "org-1") : nil
+        AccountScreenModel.intentScope = scoped ? IntentScope(account: account.id, workspace: "workspace-1") : nil
         return IntentFixture(server: server, store: store, model: model, account: account)
     }
 
@@ -132,7 +132,7 @@ extension DeviceStateTests {
         defer { cleanUp(f) }
         _ = try await OpenMyWorkIntent().perform()
         let request = try #require(f.model.openRequest)
-        #expect(request.key == nil && request.account == f.account.id && request.org == "org-1")
+        #expect(request.key == nil && request.account == f.account.id && request.workspace == "workspace-1")
         #expect(f.model.active?.id == f.account.id)
     }
 
@@ -160,7 +160,7 @@ extension DeviceStateTests {
         create.issueTitle = "Never sent"
         await #expect(throws: AppIntentError.UserActionRequired.signin) { _ = try await create.perform() }
         // A scope whose account was signed out of this device.
-        AccountScreenModel.intentScope = IntentScope(account: f.account.id, org: "org-1")
+        AccountScreenModel.intentScope = IntentScope(account: f.account.id, workspace: "workspace-1")
         try f.store.remove(f.account.id)
         await #expect(throws: AppIntentError.UserActionRequired.signin) { _ = try await create.perform() }
         #expect(await f.server.calls.allSatisfy { $0.operation != "createIssue" })
@@ -183,14 +183,14 @@ extension DeviceStateTests {
         #expect(!calls.contains("createIssue"))
         // The create the intent makes after confirming sends that key.
         let session = try await f.model.intentSession().session
-        _ = try await IssueAPI(session: session, org: "org-1").create(.init(projectId: "p1", title: "T"), idempotencyKey: key)
+        _ = try await IssueAPI(session: session, workspace: "workspace-1").create(.init(projectId: "p1", title: "T"), idempotencyKey: key)
         #expect(await f.server.calls.last { $0.operation == "createIssue" }?.idempotencyKey == key)
 
         create.project = "NOPE"
         await #expect(throws: IntentFailure.projectNotAvailable) { _ = try await create.perform() }
     }
 
-    @Test func intentsNeedAnUnlockedDeviceAndAnOpenOrganization() async throws {
+    @Test func intentsNeedAnUnlockedDeviceAndAnOpenWorkspace() async throws {
         #expect(OpenMyWorkIntent.authenticationPolicy == .requiresAuthentication)
         #expect(OpenIssueIntent.authenticationPolicy == .requiresAuthentication)
         #expect(CreateIssueIntent.authenticationPolicy == .requiresAuthentication)
@@ -198,7 +198,7 @@ extension DeviceStateTests {
         let f = try await intentFixture()
         defer { cleanUp(f) }
         await f.server.leave()
-        await #expect(throws: IntentFailure.organizationNotAvailable) { _ = try await OpenMyWorkIntent().perform() }
+        await #expect(throws: IntentFailure.workspaceNotAvailable) { _ = try await OpenMyWorkIntent().perform() }
         #expect(f.model.openRequest == nil && f.model.notice == nil)
     }
 
@@ -206,13 +206,13 @@ extension DeviceStateTests {
         let f = try await intentFixture()
         defer { cleanUp(f) }
         let session = try await f.model.intentSession().session
-        let list = try await IssueAPI(session: session, org: "org-1").views()
+        let list = try await IssueAPI(session: session, workspace: "workspace-1").views()
         #expect(list.views.map(\.name) == ["Known"])
         #expect(list.newer == ["Future"])
 
         await f.server.setPriority("critical")
         do {
-            _ = try await IssueAPI(session: session, org: "org-1").issue("CORE-1")
+            _ = try await IssueAPI(session: session, workspace: "workspace-1").issue("CORE-1")
             Testing.Issue.record("an unknown enum value decoded")
         } catch {
             #expect(describe(error) == "This server is newer than the app. Update Schoty.")

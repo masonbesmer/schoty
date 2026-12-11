@@ -35,7 +35,7 @@ start() {
 # Creates the same fixture account an operator would through /setup.
 setup_account() {
     printf '{"setupToken":"%s","email":"simulator@example.test","displayName":"Simulator","password":"simulator fixture password"}' "$2" |
-        curl -fsS -o /dev/null -H "Origin: $1" -H 'Content-Type: application/json' --data-binary @- "$1/api/v1/setup"
+        curl -fsS -o /dev/null -H "Origin: $1" -H 'Content-Type: application/json' --data-binary @- "$1/api/v2/setup"
 }
 
 projects+=("$COMPOSE_PROJECT_NAME")
@@ -59,10 +59,14 @@ else
     test -n "$setup"
     setup_account "$SCHOTY_BASE_URL" "$setup"
     unset setup
+    # V20-2: the upgrade notice the 2.0 migration gives an administrator, here so that only
+    # V20UITests, which signs in to this instance, sees the banner.
+    dc exec -T db psql -U schoty_owner -d schoty -v ON_ERROR_STOP=1 -qc \
+        "INSERT INTO upgrade_notices (user_id, key) SELECT id, 'workspaces-2.0' FROM users WHERE email_normalized = 'simulator@example.test'" >/dev/null
     roundtrip="$secrets_root/roundtrip"
     mkdir -p "$roundtrip"
     TEST_RUNNER_SCHOTY_PRODUCT_URL="$first" TEST_RUNNER_SCHOTY_PRODUCT_URL_B="$SCHOTY_BASE_URL" TEST_RUNNER_SCHOTY_FAKEGIT_URL="$fakegit" \
-        TEST_RUNNER_SCHOTY_ROUNDTRIP_DIR="$roundtrip" make test-ios
+        TEST_RUNNER_SCHOTY_ROUNDTRIP_DIR="$roundtrip" task test-ios
     # Documents the app saved must load unchanged into the web editor.
     for f in seed description comment; do test -s "$roundtrip/$f.json" || { echo "missing iOS round-trip output $f.json" >&2; exit 1; }; done
     SCHOTY_ROUNDTRIP_DIR="$roundtrip" pnpm --filter @schoty/editor exec vitest run test/roundtrip.test.ts

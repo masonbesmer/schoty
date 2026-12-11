@@ -2,7 +2,7 @@ import CryptoKit
 import XCTest
 
 /// Daily issue work in the real app against a disposable Schoty server
-/// (`make test-ios-product`). The runner signs in through the product consent API
+/// (`task test-ios-product`). The runner signs in through the product consent API
 /// and hands the app a one-time code; the app performs the real PKCE exchange.
 final class IssueWorkflowUITests: XCTestCase {
     private var server: Server!
@@ -10,7 +10,7 @@ final class IssueWorkflowUITests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         let address = ProcessInfo.processInfo.environment["SCHOTY_PRODUCT_URL"] ?? "unconfigured"
-        try XCTSkipIf(address == "unconfigured", "Run make test-ios-product to start a disposable Schoty instance.")
+        try XCTSkipIf(address == "unconfigured", "Run task test-ios-product to start a disposable Schoty instance.")
         server = try await Server(address)
     }
 
@@ -19,10 +19,10 @@ final class IssueWorkflowUITests: XCTestCase {
     @MainActor
     func testCreateEditHierarchyBoardMoveAndSearch() async throws {
         let server = try XCTUnwrap(self.server)
-        let org = try await server.organization()
-        let project = try await server.project(org, key: "START")
+        let workspace = try await server.workspace()
+        let project = try await server.project(workspace, key: "START")
         let board = "Native board \(UUID().uuidString.prefix(6))"
-        let columns = try await server.createBoard(org, project: project, name: board)
+        let columns = try await server.createBoard(workspace, project: project, name: board)
         XCTAssertGreaterThanOrEqual(columns.count, 2)
         let (code, verifier) = try await server.authorizationCode()
 
@@ -37,14 +37,15 @@ final class IssueWorkflowUITests: XCTestCase {
         let projectRow = app.buttons["project-START"]
         XCTAssertTrue(projectRow.waitForExistence(timeout: 20), "workspace did not open")
         projectRow.tap()
+        showProjectTab("Issues", in: app)
         let quick = app.textFields["quickAdd"]
         XCTAssertTrue(quick.waitForExistence(timeout: 10))
         let title = "Native issue \(UUID().uuidString.prefix(6))"
         quick.tap()
         quick.typeText(title)
         app.buttons["quickAddButton"].tap()
-        try await eventually { try await server.issue(org, project: project, title: title) != nil }
-        let added = try await server.issue(org, project: project, title: title)
+        try await eventually { try await server.issue(workspace, project: project, title: title) != nil }
+        let added = try await server.issue(workspace, project: project, title: title)
         var issue = try XCTUnwrap(added)
         let key = try XCTUnwrap(issue["key"] as? String)
         let row = app.descendants(matching: .any)["issue-\(key)"]
@@ -60,8 +61,8 @@ final class IssueWorkflowUITests: XCTestCase {
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: title.count + 2) + edited)
         app.buttons["saveIssue"].tap()
-        try await eventually { try await server.issue(org, project: project, title: edited) != nil }
-        let saved = try await server.issue(org, project: project, title: edited)
+        try await eventually { try await server.issue(workspace, project: project, title: edited) != nil }
+        let saved = try await server.issue(workspace, project: project, title: edited)
         issue = try XCTUnwrap(saved)
 
         // Hierarchy: add a child from the detail.
@@ -75,8 +76,8 @@ final class IssueWorkflowUITests: XCTestCase {
         childTitle.typeText("Child of \(title)")
         app.buttons["createIssue"].tap()
         let parentID = try XCTUnwrap(issue["id"] as? String)
-        try await eventually { try await !server.children(org, issue: parentID).isEmpty }
-        let children = try await server.children(org, issue: parentID)
+        try await eventually { try await !server.children(workspace, issue: parentID).isEmpty }
+        let children = try await server.children(workspace, issue: parentID)
         XCTAssertEqual(children.map { $0["title"] as? String }, ["Child of \(title)"])
         let childKey = try XCTUnwrap(children.first?["key"] as? String)
         let childRow = app.buttons["child-\(childKey)"]
@@ -117,7 +118,7 @@ final class IssueWorkflowUITests: XCTestCase {
         app.buttons[target.name].firstMatch.tap()
         app.buttons["moveCard"].tap()
         try await eventually {
-            let moved = try await server.issue(org, project: project, title: edited)
+            let moved = try await server.issue(workspace, project: project, title: edited)
             return (moved?["status"] as? String).map { target.statuses.contains($0) } ?? false
         }
 
@@ -206,16 +207,16 @@ struct Server {
 
     init(_ address: String) async throws {
         self.address = address
-        base = try XCTUnwrap(URL(string: address)).appending(path: "api/v1")
+        base = try XCTUnwrap(URL(string: address)).appending(path: "api/v2")
         let login = try await send("POST", "auth/login", ["email": "simulator@example.test", "password": "simulator fixture password"])
         XCTAssertEqual(login.1, 200)
     }
 
-    /// A second person: redeems an organization invitation and keeps that session.
-    init(_ address: String, signUp: (org: String, token: String)) async throws {
+    /// A second person: redeems a workspace invitation and keeps that session.
+    init(_ address: String, signUp: (workspace: String, token: String)) async throws {
         self.address = address
-        base = try XCTUnwrap(URL(string: address)).appending(path: "api/v1")
-        let (_, status) = try await send("POST", "orgs/\(signUp.org)/invites/redeem", [
+        base = try XCTUnwrap(URL(string: address)).appending(path: "api/v2")
+        let (_, status) = try await send("POST", "workspaces/\(signUp.workspace)/invites/redeem", [
             "token": signUp.token, "displayName": "Second person", "password": "second fixture password only",
         ])
         XCTAssertEqual(status, 201)
@@ -239,22 +240,22 @@ struct Server {
         return (try XCTUnwrap(redirect.queryItems?.first { $0.name == "code" }?.value), verifier)
     }
 
-    func organization() async throws -> String {
-        let (body, _) = try await send("GET", "orgs")
+    func workspace() async throws -> String {
+        let (body, _) = try await send("GET", "workspaces")
         return try XCTUnwrap((body["items"] as? [[String: Any]])?.first?["id"] as? String)
     }
 
-    func project(_ org: String, key: String) async throws -> String {
-        let (body, _) = try await send("GET", "orgs/\(org)/projects")
+    func project(_ workspace: String, key: String) async throws -> String {
+        let (body, _) = try await send("GET", "workspaces/\(workspace)/projects")
         return try XCTUnwrap((body["items"] as? [[String: Any]])?.first { $0["key"] as? String == key }?["id"] as? String)
     }
 
     /// A personal board with one column per status of the project's task type.
-    func createBoard(_ org: String, project: String, name: String) async throws -> [Column] {
-        let (types, _) = try await send("GET", "orgs/\(org)/projects/\(project)/issue-types")
+    func createBoard(_ workspace: String, project: String, name: String) async throws -> [Column] {
+        let (types, _) = try await send("GET", "workspaces/\(workspace)/projects/\(project)/issue-types")
         let task = try XCTUnwrap((types["items"] as? [[String: Any]])?.first { ($0["type"] as? [String: Any])?["key"] as? String == "task" })
         let statuses = try XCTUnwrap(task["statuses"] as? [[String: Any]])
-        let (view, created) = try await send("POST", "orgs/\(org)/views", [
+        let (view, created) = try await send("POST", "workspaces/\(workspace)/views", [
             "name": name, "scope": "personal", "query": ["filter": ["kind": "project", "id": project]],
         ], headers: ["Idempotency-Key": UUID().uuidString])
         XCTAssertEqual(created, 201)
@@ -265,18 +266,18 @@ struct Server {
                 "projectId": project, "type": "task", "status": status["id"] as? String ?? "", "default": false,
             ]]] as [String: Any]
         }
-        let (_, saved) = try await send("PUT", "orgs/\(org)/views/\(id)/columns", ["columns": input], headers: ["If-Match": "\"\(version)\""])
+        let (_, saved) = try await send("PUT", "workspaces/\(workspace)/views/\(id)/columns", ["columns": input], headers: ["If-Match": "\"\(version)\""])
         XCTAssertEqual(saved, 200)
         return statuses.map { Column(name: $0["name"] as? String ?? "", statuses: [$0["id"] as? String ?? ""]) }
     }
 
-    func issue(_ org: String, project: String, title: String) async throws -> [String: Any]? {
-        let (body, _) = try await send("POST", "orgs/\(org)/issues/query?limit=100", ["filter": ["kind": "project", "id": project]])
+    func issue(_ workspace: String, project: String, title: String) async throws -> [String: Any]? {
+        let (body, _) = try await send("POST", "workspaces/\(workspace)/issues/query?limit=100", ["filter": ["kind": "project", "id": project]])
         return (body["items"] as? [[String: Any]])?.first { $0["title"] as? String == title }
     }
 
-    func children(_ org: String, issue: String) async throws -> [[String: Any]] {
-        let (body, _) = try await send("GET", "orgs/\(org)/issues/\(issue)/children")
+    func children(_ workspace: String, issue: String) async throws -> [[String: Any]] {
+        let (body, _) = try await send("GET", "workspaces/\(workspace)/issues/\(issue)/children")
         return body["items"] as? [[String: Any]] ?? []
     }
 

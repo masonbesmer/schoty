@@ -11,7 +11,18 @@ entries:
       name: OIDC Tester
       email: oidc-tester@example.test
       is_active: true
+      attributes: { email_verified: true }  # set by the administrator, never by the user
       password: !Env SCHOTY_OIDC_TEST_PASSWORD
+  # Authentik's managed email mapping always sends email_verified: false; Schoty links and
+  # provisions only verified emails (ADR 0081). This one trusts an administrator-set
+  # user attribute, as docs/INSTALL.md recommends.
+  - model: authentik_providers_oauth2.scopemapping
+    id: verified-email
+    identifiers: { name: Schoty verified email }
+    attrs:
+      scope_name: email
+      expression: |
+        return {"email": request.user.email, "email_verified": bool(request.user.attributes.get("email_verified", False))}
   - model: authentik_providers_oauth2.oauth2provider
     id: provider
     identifiers: { name: Schoty }
@@ -30,7 +41,7 @@ entries:
       sub_mode: hashed_user_id
       property_mappings:
         - !Find [authentik_core.propertymapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
-        - !Find [authentik_core.propertymapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+        - !KeyOf verified-email
         - !Find [authentik_core.propertymapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
   - model: authentik_core.application
     identifiers: { slug: schoty }

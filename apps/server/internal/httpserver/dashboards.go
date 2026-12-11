@@ -32,7 +32,7 @@ func (h *handlers) ListDashboards(ctx context.Context, req api.ListDashboardsReq
 	if problem != nil {
 		return api.ListDashboardsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	page, err := h.tenancy.ListDashboards(ctx, p.UserID, req.Org, req.Params.Cursor, pageLimit(req.Params.Limit))
+	page, err := h.tenancy.ListDashboards(ctx, p.UserID, req.Workspace, req.Params.Cursor, pageLimit(req.Params.Limit))
 	if status, problem := h.dashboardProblem(ctx, err); status != 0 {
 		return api.ListDashboardsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -46,7 +46,7 @@ func (h *handlers) CreateDashboard(ctx context.Context, req api.CreateDashboardR
 	if problem != nil {
 		return api.CreateDashboarddefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.CreateDashboard(ctx, p.UserID, req.Org, tenancyMeta(ctx), *req.Body)
+	row, err := h.tenancy.CreateDashboard(ctx, p.UserID, req.Workspace, tenancyMeta(ctx), *req.Body)
 	if status, problem := h.dashboardProblem(ctx, err); status != 0 {
 		return api.CreateDashboarddefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -60,7 +60,7 @@ func (h *handlers) GetDashboard(ctx context.Context, req api.GetDashboardRequest
 	if problem != nil {
 		return api.GetDashboarddefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.GetDashboard(ctx, p.UserID, req.Org, req.Dashboard)
+	row, err := h.tenancy.GetDashboard(ctx, p.UserID, req.Workspace, req.Dashboard)
 	if status, problem := h.dashboardProblem(ctx, err); status != 0 {
 		return api.GetDashboarddefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -74,7 +74,7 @@ func (h *handlers) UpdateDashboard(ctx context.Context, req api.UpdateDashboardR
 	if problem != nil {
 		return api.UpdateDashboarddefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	row, err := h.tenancy.ChangeDashboard(ctx, p.UserID, req.Org, req.Dashboard, tenancyMeta(ctx), req.Params.IfMatch, req.Body)
+	row, err := h.tenancy.ChangeDashboard(ctx, p.UserID, req.Workspace, req.Dashboard, tenancyMeta(ctx), req.Params.IfMatch, req.Body)
 	if status, problem := h.dashboardProblem(ctx, err); status != 0 {
 		return api.UpdateDashboarddefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -88,7 +88,7 @@ func (h *handlers) DeleteDashboard(ctx context.Context, req api.DeleteDashboardR
 	if problem != nil {
 		return api.DeleteDashboarddefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	_, err := h.tenancy.ChangeDashboard(ctx, p.UserID, req.Org, req.Dashboard, tenancyMeta(ctx), req.Params.IfMatch, nil)
+	_, err := h.tenancy.ChangeDashboard(ctx, p.UserID, req.Workspace, req.Dashboard, tenancyMeta(ctx), req.Params.IfMatch, nil)
 	if status, problem := h.dashboardProblem(ctx, err); status != 0 {
 		return api.DeleteDashboarddefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
@@ -102,7 +102,7 @@ func (h *handlers) GetDashboardData(ctx context.Context, req api.GetDashboardDat
 	if problem != nil {
 		return api.GetDashboardDatadefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	d, err := h.tenancy.DashboardData(ctx, p.UserID, req.Org, req.Dashboard, req.Params.TimeZone)
+	d, err := h.tenancy.DashboardData(ctx, p.UserID, req.Workspace, req.Dashboard, req.Params.TimeZone)
 	if status, problem := h.dashboardProblem(ctx, err); status != 0 {
 		return api.GetDashboardDatadefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {

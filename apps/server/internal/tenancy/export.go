@@ -19,84 +19,82 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// ExportFormat identifies the organization export. Bump ExportVersion on any
+// ExportFormat identifies the workspace export. Bump ExportVersion on any
 // incompatible change to the line shapes or table contents.
 const (
-	ExportFormat  = "schoty-org-export"
+	ExportFormat  = "schoty-workspace-export"
 	ExportVersion = 2 // 2: templates, recurrence, people (ADR 0038)
 )
 
 // exportTables are exported in this order (parents before children). Anything not
-// listed is not exported; ExportExcluded says why for the tables that hold org data.
+// listed is not exported; ExportExcluded says why for the tables that hold workspace data.
 var exportTables = []struct{ name, where string }{
-	{"organizations", "id = $1"},
-	{"org_memberships", "org_id = $1"},
-	{"teams", "org_id = $1"},
-	{"team_memberships", "org_id = $1"},
-	{"projects", "org_id = $1"},
-	{"project_counters", "org_id = $1"},
-	{"project_grants", "org_id = $1"},
+	{"workspaces", "id = $1"},
+	{"workspace_memberships", "workspace_id = $1"},
+	{"projects", "workspace_id = $1"},
+	{"project_counters", "workspace_id = $1"},
+	{"project_grants", "workspace_id = $1"},
 	{"issue_types", "true"},
-	{"org_issue_types", "org_id = $1"},
+	{"workspace_issue_types", "workspace_id = $1"},
 	// Workflows before the project type configurations that bind them.
-	{"workflows", "org_id = $1"},
-	{"workflow_versions", "org_id = $1"},
-	{"project_type_configs", "org_id = $1"},
-	{"labels", "org_id = $1"},
-	{"custom_field_defs", "org_id = $1"},
-	{"custom_field_options", "org_id = $1"},
-	{"field_bindings", "org_id = $1"},
-	{"milestones", "org_id = $1"},
-	{"issues", "org_id = $1"},
-	{"issue_aliases", "org_id = $1"},
-	{"issue_assignees", "org_id = $1"},
-	{"issue_labels", "org_id = $1"},
-	{"issue_field_values", "org_id = $1"},
-	{"issue_field_option_values", "org_id = $1"},
-	{"issue_field_user_values", "org_id = $1"},
-	{"issue_relations", "org_id = $1"},
-	{"issue_comments", "org_id = $1"},
-	{"comment_revisions", "org_id = $1"},
-	{"issue_activity", "org_id = $1"},
-	{"issue_templates", "org_id = $1"},
-	{"recurrence_rules", "org_id = $1"},
-	{"recurrence_occurrences", "org_id = $1"},
-	{"saved_views", "org_id = $1 AND scope <> 'personal'"},
+	{"workflows", "workspace_id = $1"},
+	{"workflow_versions", "workspace_id = $1"},
+	{"project_type_configs", "workspace_id = $1"},
+	{"labels", "workspace_id = $1"},
+	{"custom_field_defs", "workspace_id = $1"},
+	{"custom_field_options", "workspace_id = $1"},
+	{"field_bindings", "workspace_id = $1"},
+	{"milestones", "workspace_id = $1"},
+	{"issues", "workspace_id = $1"},
+	{"issue_aliases", "workspace_id = $1"},
+	{"issue_assignees", "workspace_id = $1"},
+	{"issue_labels", "workspace_id = $1"},
+	{"issue_field_values", "workspace_id = $1"},
+	{"issue_field_option_values", "workspace_id = $1"},
+	{"issue_field_user_values", "workspace_id = $1"},
+	{"issue_relations", "workspace_id = $1"},
+	{"issue_comments", "workspace_id = $1"},
+	{"comment_revisions", "workspace_id = $1"},
+	{"issue_activity", "workspace_id = $1"},
+	{"issue_templates", "workspace_id = $1"},
+	{"recurrence_rules", "workspace_id = $1"},
+	{"recurrence_occurrences", "workspace_id = $1"},
+	{"saved_views", "workspace_id = $1 AND scope <> 'personal'"},
 	// After saved_views: board background images are attachments of a view (ADR 0061).
-	{"issue_attachments", "org_id = $1 AND state = 'ready' AND (view_id IS NULL OR view_id IN (SELECT id FROM saved_views WHERE org_id = $1 AND scope <> 'personal'))"},
-	{"board_columns", "org_id = $1 AND view_id IN (SELECT id FROM saved_views WHERE org_id = $1 AND scope <> 'personal')"},
-	{"column_status_mappings", "org_id = $1 AND view_id IN (SELECT id FROM saved_views WHERE org_id = $1 AND scope <> 'personal')"},
-	{"board_ranks", "org_id = $1 AND view_id IN (SELECT id FROM saved_views WHERE org_id = $1 AND scope <> 'personal')"},
-	{"dashboards", "org_id = $1 AND scope <> 'personal'"},
-	{"git_repositories", "org_id = $1"},
-	{"project_repositories", "org_id = $1"},
-	{"git_links", "org_id = $1"},
+	{"issue_attachments", "workspace_id = $1 AND state = 'ready' AND (view_id IS NULL OR view_id IN (SELECT id FROM saved_views WHERE workspace_id = $1 AND scope <> 'personal'))"},
+	{"board_columns", "workspace_id = $1 AND view_id IN (SELECT id FROM saved_views WHERE workspace_id = $1 AND scope <> 'personal')"},
+	{"column_status_mappings", "workspace_id = $1 AND view_id IN (SELECT id FROM saved_views WHERE workspace_id = $1 AND scope <> 'personal')"},
+	{"board_ranks", "workspace_id = $1 AND view_id IN (SELECT id FROM saved_views WHERE workspace_id = $1 AND scope <> 'personal')"},
+	{"dashboards", "workspace_id = $1 AND scope <> 'personal'"},
+	{"git_repositories", "workspace_id = $1"},
+	{"project_repositories", "workspace_id = $1"},
+	{"git_links", "workspace_id = $1"},
 }
 
-// ExportExcluded documents organization data that the export leaves out.
+// ExportExcluded documents workspace data that the export leaves out.
 var ExportExcluded = []struct {
 	Name   string `json:"name"`
 	Reason string `json:"reason"`
 }{
-	{"users", "Only id, display name, email, and status of organization members are exported (table members), plus id and display name of former members whose work the export references (table people); never credentials, sessions, or second factors."},
+	{"users", "Only id, display name, email, and status of workspace members are exported (table members), plus id and display name of former members whose work the export references (table people); never credentials, sessions, or second factors."},
 	{"notifications, notification_preferences, notification_rules, issue_watchers", "Personal inbox state and notification settings (ADR 0056)."},
 	{"bulk_edit_receipts", "Request idempotency records."},
 	{"reschedule_plans", "Reschedule previews that expire after 10 minutes (ADR 0049)."},
 	{"attachment contents", "issue_attachments is a manifest (name, size, SHA-256, media type). The archive format (format=archive) includes the files."},
 	{"saved_views (personal)", "Personal views, and their board background images, are private to their owners."},
 	{"dashboards (personal)", "Personal dashboards are private to their owners. Widgets of exported dashboards that use a personal view keep its id, which does not exist after import, so they show as forbidden (ADR 0050)."},
-	{"org_invites", "Open invitations carry secret token hashes."},
+	{"workspace_invites", "Open invitations carry secret token hashes."},
 	{"automation_rules, automation_rule_versions, automation_runs, automation_steps", "Rules run as a person of the source server and may call its network; export them one at a time as JSON (ADR 0043)."},
 	{"service_identities, api_tokens", "Service identities are exported as members (their users have kind service on this server only); tokens are credentials and are never exported (ADR 0044)."},
 	{"model_providers, ai_budgets, ai_reservations, model_invocations", "Providers hold sealed API keys and endpoints of the source server; budgets and usage are its accounting (ADR 0045)."},
 	{"agent_profiles, pipelines, pipeline_versions, agent_runs, agent_run_stages, agent_run_events, agent_run_usage, agent_approvals", "Agent profiles belong to service identities of the source server; runs, leases, usage and approvals are its execution records (ADR 0046)."},
 	{"plugin_installs, plugin_deliveries", "Plugin installs hold sealed webhook secrets and belong to service identities and tokens of the source server; their deliveries are its logs. Install the plugins again after import (ADR 0053)."},
-	{"publications", "Public board tokens are credentials of the source server; publish again after import. The organization's publicBoards setting is not imported and starts off (ADR 0052)."},
+	{"publications", "Public board tokens are credentials of the source server; publish again after import. The workspace's publicBoards setting is not imported and starts off (ADR 0052)."},
 	{"agent_run_live_activities", "ActivityKit push tokens belong to devices and sessions of the source server (ADR 0051)."},
 	{"issue_approvals", "Approvals belong to an issue's current status and to members of the source server; approve again after import (ADR 0055)."},
 	{"git_checks", "Individual CI checks are read again from the Git host; each link's combined CI status is exported."},
 	{"git_connections, git_deliveries", "Connections hold sealed credentials and webhook secrets; deliveries are replay protection. Repositories, mappings, and links are exported."},
-	{"audit_events", "The security audit log is instance data, not organization content."},
+	{"audit_events", "The security audit log is instance data, not workspace content."},
 	{"outbox_events, outbox_dispatches", "Event delivery state."},
 	{"document_mentions", "Derived from descriptions and comments."},
 	{"issue_references", "Derived from descriptions and comments; rebuilt on import (ADR 0060)."},
@@ -104,15 +102,15 @@ var ExportExcluded = []struct {
 	{"csv_imports", "CSV import idempotency records: file SHA-256 and created issue keys, no file contents (ADR 0058)."},
 }
 
-// BeginExport authorizes an organization owner or admin and records the export in the
+// BeginExport authorizes a workspace owner or admin and records the export in the
 // audit log. The returned function streams NDJSON from one repeatable-read snapshot and
 // re-checks access inside that snapshot.
-func (s *Service) BeginExport(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, appVersion string) (func(context.Context, io.Writer) error, error) {
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
-		target, details := org.String(), []byte(`{"format":"`+ExportFormat+`","version":1}`)
-		row := sqlcdb.InsertAuditParams{ActorUserID: &actor, OrgID: &org, Action: "organization.exported",
+func (s *Service) BeginExport(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, appVersion string) (func(context.Context, io.Writer) error, error) {
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
+		target, details := workspace.String(), []byte(`{"format":"`+ExportFormat+`","version":1}`)
+		row := sqlcdb.InsertAuditParams{ActorUserID: &actor, WorkspaceID: &workspace, Action: "workspace.exported",
 			TargetType: new(string), TargetID: &target, Details: details}
-		*row.TargetType = "organization"
+		*row.TargetType = "workspace"
 		meta.apply(&row)
 		return q.InsertAudit(ctx, row)
 	})
@@ -120,7 +118,7 @@ func (s *Service) BeginExport(ctx context.Context, actor, org uuid.UUID, meta Au
 		return nil, err
 	}
 	return func(ctx context.Context, out io.Writer) error {
-		return s.writeExport(ctx, actor, org, appVersion, out, nil)
+		return s.writeExport(ctx, actor, workspace, appVersion, out, nil)
 	}, nil
 }
 
@@ -132,11 +130,11 @@ type exportFile struct {
 }
 
 // BeginArchiveExport is BeginExport as a ZIP with the attachment files (ADR 0038).
-func (s *Service) BeginArchiveExport(ctx context.Context, actor, org uuid.UUID, meta AuditMeta, appVersion string) (func(context.Context, io.Writer) error, error) {
+func (s *Service) BeginArchiveExport(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, appVersion string) (func(context.Context, io.Writer) error, error) {
 	if s.attachments == nil {
 		return nil, ErrStorageUnavailable
 	}
-	if _, err := s.BeginExport(ctx, actor, org, meta, appVersion); err != nil {
+	if _, err := s.BeginExport(ctx, actor, workspace, meta, appVersion); err != nil {
 		return nil, err
 	}
 	return func(ctx context.Context, out io.Writer) error {
@@ -146,11 +144,11 @@ func (s *Service) BeginArchiveExport(ctx context.Context, actor, org uuid.UUID, 
 			return err
 		}
 		var files []exportFile
-		if err := s.writeExport(ctx, actor, org, appVersion, entry, func(f exportFile) { files = append(files, f) }); err != nil {
+		if err := s.writeExport(ctx, actor, workspace, appVersion, entry, func(f exportFile) { files = append(files, f) }); err != nil {
 			return err
 		}
 		for _, f := range files {
-			src, err := s.attachments.Read(org, f.ID, f.ByteSize)
+			src, err := s.attachments.Read(workspace, f.ID, f.ByteSize)
 			if err != nil {
 				return fmt.Errorf("attachment %s: %w", f.ID, err)
 			}
@@ -173,28 +171,28 @@ func (s *Service) BeginArchiveExport(ctx context.Context, actor, org uuid.UUID, 
 
 // writeExport streams NDJSON from one repeatable-read snapshot after re-checking access.
 // file, when set, receives every exported ready attachment.
-func (s *Service) writeExport(ctx context.Context, actor, org uuid.UUID, appVersion string, out io.Writer, file func(exportFile)) error {
+func (s *Service) writeExport(ctx context.Context, actor, workspace uuid.UUID, appVersion string, out io.Writer, file func(exportFile)) error {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if err := db.ScopeOrg(ctx, tx, org); err != nil {
+	if err := db.ScopeWorkspace(ctx, tx, workspace); err != nil {
 		return err
 	}
-	if _, err := managedOrganization(ctx, s.tenantTx(tx), actor, org); err != nil {
+	if _, err := managedWorkspace(ctx, s.tenantTx(tx), actor, workspace); err != nil {
 		return err
 	}
 	w := bufio.NewWriterSize(out, 64<<10)
 	enc := json.NewEncoder(w)
 	if err := enc.Encode(map[string]any{"kind": "header", "format": ExportFormat, "version": ExportVersion,
-		"exportedAt": time.Now().UTC(), "appVersion": appVersion, "schemaVersion": db.LatestVersion(), "organizationId": org,
+		"exportedAt": time.Now().UTC(), "appVersion": appVersion, "schemaVersion": db.LatestVersion(), "workspaceId": workspace,
 		"excluded": ExportExcluded}); err != nil {
 		return err
 	}
 	counts := map[string]int{}
 	emit := func(table, query string) error {
-		rows, err := tx.Query(ctx, query, org)
+		rows, err := tx.Query(ctx, query, workspace)
 		if err != nil {
 			return err
 		}
@@ -219,7 +217,7 @@ func (s *Service) writeExport(ctx context.Context, actor, org uuid.UUID, appVers
 		return rows.Err()
 	}
 	if err := emit("members", `SELECT jsonb_build_object('id', u.id, 'displayName', u.display_name, 'email', u.email, 'status', u.status)
-		FROM org_memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 ORDER BY u.id`); err != nil {
+		FROM workspace_memberships m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = $1 ORDER BY u.id`); err != nil {
 		return err
 	}
 	people, err := peopleQuery(ctx, tx)
@@ -271,10 +269,10 @@ func peopleQuery(ctx context.Context, tx pgx.Tx) (string, error) {
 		return `SELECT NULL::jsonb WHERE false AND $1::uuid IS NOT NULL`, nil
 	}
 	return `SELECT jsonb_build_object('id', u.id, 'displayName', u.display_name) FROM users u WHERE u.id IN (` +
-		strings.Join(parts, " UNION ") + `) AND u.id NOT IN (SELECT user_id FROM org_memberships WHERE org_id = $1) ORDER BY u.id`, nil
+		strings.Join(parts, " UNION ") + `) AND u.id NOT IN (SELECT user_id FROM workspace_memberships WHERE workspace_id = $1) ORDER BY u.id`, nil
 }
 
-// Usage is attachment storage counted against the organization quota.
+// Usage is attachment storage counted against the workspace quota.
 type Usage struct{ AttachmentBytes, QuotaBytes, MaxFileBytes int64 }
 
 // AttachmentMaxBytes is the per-file attachment limit, or 0 when attachment storage is not configured.
@@ -285,15 +283,15 @@ func (s *Service) AttachmentMaxBytes() int64 {
 	return s.attachments.MaxBytes
 }
 
-// OrganizationUsage reports quota use to an organization owner or admin.
-func (s *Service) OrganizationUsage(ctx context.Context, actor, org uuid.UUID) (Usage, error) {
+// WorkspaceUsage reports quota use to a workspace owner or admin.
+func (s *Service) WorkspaceUsage(ctx context.Context, actor, workspace uuid.UUID) (Usage, error) {
 	if s.attachments == nil {
 		return Usage{}, ErrStorageUnavailable
 	}
 	u := Usage{QuotaBytes: s.attachments.QuotaBytes, MaxFileBytes: s.attachments.MaxBytes}
-	err := s.inManagedOrganization(ctx, actor, org, false, func(q *tenantTx, _ Organization) error {
+	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
 		var err error
-		u.AttachmentBytes, err = q.AttachmentQuotaBytes(ctx, org)
+		u.AttachmentBytes, err = q.AttachmentQuotaBytes(ctx, workspace)
 		return err
 	})
 	return u, err

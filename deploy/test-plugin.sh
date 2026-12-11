@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# make test-plugin (V6-4): the real server and PostgreSQL in a disposable compose project
+# task test-plugin (V6-4): the real server and PostgreSQL in a disposable compose project
 # with examples/plugin-hello behind a throwaway CA, driven by
 # examples/plugin-hello/test/plugin.test.ts. Ports and project name differ from
-# make test-e2e so both can run at once.
+# task test-e2e so both can run at once.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export COMPOSE_PROJECT_NAME="${SCHOTY_PLUGIN_TEST_PROJECT:-schoty-plugin-test}"

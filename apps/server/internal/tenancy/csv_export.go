@@ -23,10 +23,10 @@ var csvExportHeader = []string{"key", "title", "project", "type", "status", "pri
 
 // ExportViewCSV writes up to 10,000 of the view's issues the caller can read, in the view's
 // sort, as RFC 4180 CSV with formula-injection guarded cells. truncated reports more matches.
-func (s *Service) ExportViewCSV(ctx context.Context, actor, org, id uuid.UUID) (data []byte, truncated bool, err error) {
+func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.UUID) (data []byte, truncated bool, err error) {
 	var buf bytes.Buffer
-	err = s.inOrganization(ctx, actor, org, false, getOrganization, func(q *tenantTx, current Organization) error {
-		m := issueMutation{q: q, org: org, actor: actor, policy: current.policy()}
+	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		view, _, err := m.visibleView(ctx, id)
 		if err != nil {
 			return err
@@ -50,19 +50,19 @@ func (s *Service) ExportViewCSV(ctx context.Context, actor, org, id uuid.UUID) (
 		limit := b.arg(csvExportMaxRows+1, "int")
 		// The parent key is shown only when the parent's project is readable too.
 		rows, err := q.tx.Query(ctx, `WITH matched AS (SELECT i.id, row_number() OVER (ORDER BY `+order.expression+` `+order.direction+` NULLS LAST, i.id) AS n
-			FROM issues i WHERE i.org_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND (`+filter+`) ORDER BY n LIMIT `+limit+`)
+			FROM issues i WHERE i.workspace_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND (`+filter+`) ORDER BY n LIMIT `+limit+`)
 			SELECT p.key || '-' || i.number, i.title, p.name, i.project_id, i.type_key, t.name, i.status, i.priority,
 			  COALESCE((SELECT string_agg(u.display_name, ', ' ORDER BY u.display_name) FROM issue_assignees a JOIN users u ON u.id = a.user_id
-			    WHERE (a.org_id, a.issue_id) = (i.org_id, i.id)), ''),
-			  COALESCE((SELECT string_agg(l.name, ', ' ORDER BY l.name) FROM issue_labels il JOIN labels l ON (l.org_id, l.id) = (il.org_id, il.label_id)
-			    WHERE (il.org_id, il.issue_id) = (i.org_id, i.id)), ''),
+			    WHERE (a.workspace_id, a.issue_id) = (i.workspace_id, i.id)), ''),
+			  COALESCE((SELECT string_agg(l.name, ', ' ORDER BY l.name) FROM issue_labels il JOIN labels l ON (l.workspace_id, l.id) = (il.workspace_id, il.label_id)
+			    WHERE (il.workspace_id, il.issue_id) = (i.workspace_id, i.id)), ''),
 			  COALESCE(ms.name, ''),
-			  COALESCE((SELECT pp.key || '-' || pi.number FROM issues pi JOIN projects pp ON (pp.org_id, pp.id) = (pi.org_id, pi.project_id)
-			    WHERE (pi.org_id, pi.id) = (i.org_id, i.parent_id) AND pi.project_id = ANY($2::uuid[]) AND pi.deleted_at IS NULL), ''),
+			  COALESCE((SELECT pp.key || '-' || pi.number FROM issues pi JOIN projects pp ON (pp.workspace_id, pp.id) = (pi.workspace_id, pi.project_id)
+			    WHERE (pi.workspace_id, pi.id) = (i.workspace_id, i.parent_id) AND pi.project_id = ANY($2::uuid[]) AND pi.deleted_at IS NULL), ''),
 			  i.start_date, i.due_date, i.created_at, i.updated_at
-			FROM matched x JOIN issues i ON i.org_id = $1 AND i.id = x.id JOIN projects p ON (p.org_id, p.id) = (i.org_id, i.project_id)
-			JOIN org_issue_types t ON (t.org_id, t.key) = (i.org_id, i.type_key)
-			LEFT JOIN milestones ms ON (ms.org_id, ms.id) = (i.org_id, i.milestone_id)
+			FROM matched x JOIN issues i ON i.workspace_id = $1 AND i.id = x.id JOIN projects p ON (p.workspace_id, p.id) = (i.workspace_id, i.project_id)
+			JOIN workspace_issue_types t ON (t.workspace_id, t.key) = (i.workspace_id, i.type_key)
+			LEFT JOIN milestones ms ON (ms.workspace_id, ms.id) = (i.workspace_id, i.milestone_id)
 			ORDER BY x.n`, b.args...)
 		if err != nil {
 			return err

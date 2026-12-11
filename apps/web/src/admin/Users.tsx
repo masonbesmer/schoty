@@ -1,0 +1,100 @@
+import type { components } from "@schoty/sdk";
+import { useCallback, useEffect, useState } from "react";
+import { api, check, data, message, pages } from "../api.ts";
+import { Alert, val } from "../forms.tsx";
+import { ask } from "../confirm.tsx";
+import { useAdminAction } from "./common.tsx";
+
+type User = components["schemas"]["AdminUser"];
+
+/** Every person's account and security settings, for instance administrators (ADR 0081). */
+export function Users({ self }: { self: string }) {
+  const action = useAdminAction();
+  const [users, setUsers] = useState<User[]>();
+  const [error, setError] = useState("");
+  const [open, setOpen] = useState<string>();
+  const [notice, setNotice] = useState("");
+  const [version, setVersion] = useState(0);
+  const load = useCallback(() => { setVersion((v) => v + 1); return Promise.resolve(); }, []);
+  useEffect(() => {
+    const request = new AbortController();
+    void pages(async (cursor) => data(await api.GET("/admin/users", { params: { query: cursor ? { cursor } : {} }, signal: request.signal })))
+      .then(setUsers, (reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
+    return () => { request.abort(); };
+  }, [version]);
+  const act = (text: string, task: () => Promise<void>) => {
+    setNotice("");
+    action.run(async () => { await task(); await load(); setNotice(text); });
+  };
+  const path = (user: string) => ({ params: { path: { user } } });
+  return <section className="panel" aria-labelledby="users-title">
+    {action.dialog}
+    <h2 id="users-title">People</h2>
+    <p className="muted">Every change is recorded in the instance audit log.</p>
+    <Alert>{error || action.error}</Alert>
+    {notice && <p role="status" className="notice">{notice}</p>}
+    {!users ? !error && <p role="status">Loading people…</p> : <table className="table">
+      <thead><tr><th scope="col">Person</th><th scope="col">Status</th><th scope="col">Sign-in</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>{users.map((u) => <tr key={u.id}>
+        <td>{u.displayName}{u.isInstanceAdmin && <span className="badge"> admin</span>}<br /><span className="muted">{u.email}</span></td>
+        <td>{u.status === "active" ? "Active" : "Disabled"}</td>
+        <td className="muted">{[u.hasPassword && "password", u.ssoLinked && "single sign-on", u.totp && "authenticator", u.passkeys > 0 && `${String(u.passkeys)} passkey${u.passkeys === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "none"}</td>
+        <td><button className="secondary" aria-expanded={open === u.id} onClick={() => { setOpen(open === u.id ? undefined : u.id); }}>Manage</button></td>
+      </tr>)}</tbody>
+    </table>}
+    {users?.filter((u) => u.id === open).map((u) => <div key={u.id} className="panel" aria-label={`Manage ${u.displayName}`}>
+      <h3>{u.displayName}</h3>
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        act("Saved.", async () => {
+          check(await api.PATCH("/admin/users/{user}", { ...path(u.id), body: {
+            displayName: val(fields, "name"), email: val(fields, "email"),
+            status: val(fields, "status") as User["status"], isInstanceAdmin: fields.get("admin") === "on",
+          } }));
+        });
+      }}>
+        <fieldset disabled={action.busy}>
+          <label className="field"><span>Display name</span><input name="name" defaultValue={u.displayName} required maxLength={200} /></label>
+          <label className="field"><span>Email</span><input name="email" type="email" defaultValue={u.email} required maxLength={320} /></label>
+          <label className="field"><span>Status</span><select name="status" defaultValue={u.status} disabled={u.id === self}>
+            <option value="active">Active</option><option value="disabled">Disabled (signed out everywhere)</option></select></label>
+          <label className="check"><input type="checkbox" name="admin" defaultChecked={u.isInstanceAdmin} disabled={u.id === self} /> Instance administrator</label>
+          {u.id === self && <><input type="hidden" name="status" value={u.status} /><input type="hidden" name="admin" value={u.isInstanceAdmin ? "on" : ""} /></>}
+          <button type="submit">Save</button>
+        </fieldset>
+      </form>
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const password = val(new FormData(form), "password");
+        act("Password set; they were signed out everywhere.", async () => {
+          check(await api.PUT("/admin/users/{user}/password", { ...path(u.id), body: { password } }));
+          form.reset();
+        });
+      }}>
+        <fieldset disabled={action.busy}>
+          <label className="field"><span>New password</span><input name="password" type="password" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
+          <button type="submit" className="secondary">Set password</button>
+        </fieldset>
+      </form>
+      <div className="actions">
+        <button className="secondary" disabled={action.busy} onClick={() => {
+          ask({ title: `Sign ${u.displayName} out everywhere?`, detail: "Ends every session and API token.", action: "Sign out" }, () => {
+            act("Signed out everywhere.", async () => { check(await api.POST("/admin/users/{user}/sign-out", path(u.id))); });
+          });
+        }}>Sign out everywhere</button>
+        {(u.totp || u.passkeys > 0) && <button className="secondary danger" disabled={action.busy} onClick={() => {
+          ask({ title: `Reset two-factor for ${u.displayName}?`, detail: "Removes their authenticator app, recovery codes and passkeys.", action: "Reset" }, () => {
+            act("Two-factor reset.", async () => { check(await api.DELETE("/admin/users/{user}/two-factor", path(u.id))); });
+          });
+        }}>Reset two-factor</button>}
+        {u.ssoLinked && <button className="secondary" disabled={action.busy} onClick={() => {
+          ask({ title: `Unlink single sign-on for ${u.displayName}?`, detail: u.hasPassword ? "They can still sign in with their password." : "They have no password: set one first or they relink at their next sign-on.", action: "Unlink" }, () => {
+            act("Single sign-on unlinked.", async () => { check(await api.DELETE("/admin/users/{user}/sso", path(u.id))); });
+          });
+        }}>Unlink single sign-on</button>}
+      </div>
+    </div>)}
+  </section>;
+}

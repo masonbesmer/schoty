@@ -12,13 +12,13 @@ import (
 )
 
 const createIssueTemplate = `-- name: CreateIssueTemplate :one
-INSERT INTO issue_templates (org_id,project_id,name,type_key,title,description,priority,assignee_ids,label_ids,custom_fields,
+INSERT INTO issue_templates (workspace_id,project_id,name,type_key,title,description,priority,assignee_ids,label_ids,custom_fields,
   start_offset_days,due_offset_days,created_by)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING org_id, id, project_id, name, type_key, title, description, priority, assignee_ids, label_ids, custom_fields, start_offset_days, due_offset_days, version, created_by, created_at, updated_at
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING workspace_id, id, project_id, name, type_key, title, description, priority, assignee_ids, label_ids, custom_fields, start_offset_days, due_offset_days, version, created_by, created_at, updated_at
 `
 
 type CreateIssueTemplateParams struct {
-	OrgID           uuid.UUID
+	WorkspaceID     uuid.UUID
 	ProjectID       uuid.UUID
 	Name            string
 	TypeKey         string
@@ -35,7 +35,7 @@ type CreateIssueTemplateParams struct {
 
 func (q *Queries) CreateIssueTemplate(ctx context.Context, arg CreateIssueTemplateParams) (IssueTemplate, error) {
 	row := q.db.QueryRow(ctx, createIssueTemplate,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.Name,
 		arg.TypeKey,
@@ -51,7 +51,7 @@ func (q *Queries) CreateIssueTemplate(ctx context.Context, arg CreateIssueTempla
 	)
 	var i IssueTemplate
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Name,
@@ -73,33 +73,33 @@ func (q *Queries) CreateIssueTemplate(ctx context.Context, arg CreateIssueTempla
 }
 
 const deleteIssueTemplate = `-- name: DeleteIssueTemplate :exec
-DELETE FROM issue_templates WHERE org_id=$1 AND id=$2
+DELETE FROM issue_templates WHERE workspace_id=$1 AND id=$2
 `
 
 type DeleteIssueTemplateParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) DeleteIssueTemplate(ctx context.Context, arg DeleteIssueTemplateParams) error {
-	_, err := q.db.Exec(ctx, deleteIssueTemplate, arg.OrgID, arg.ID)
+	_, err := q.db.Exec(ctx, deleteIssueTemplate, arg.WorkspaceID, arg.ID)
 	return err
 }
 
 const getIssueTemplate = `-- name: GetIssueTemplate :one
-SELECT org_id, id, project_id, name, type_key, title, description, priority, assignee_ids, label_ids, custom_fields, start_offset_days, due_offset_days, version, created_by, created_at, updated_at FROM issue_templates WHERE org_id=$1 AND id=$2
+SELECT workspace_id, id, project_id, name, type_key, title, description, priority, assignee_ids, label_ids, custom_fields, start_offset_days, due_offset_days, version, created_by, created_at, updated_at FROM issue_templates WHERE workspace_id=$1 AND id=$2
 `
 
 type GetIssueTemplateParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) GetIssueTemplate(ctx context.Context, arg GetIssueTemplateParams) (IssueTemplate, error) {
-	row := q.db.QueryRow(ctx, getIssueTemplate, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, getIssueTemplate, arg.WorkspaceID, arg.ID)
 	var i IssueTemplate
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Name,
@@ -121,20 +121,20 @@ func (q *Queries) GetIssueTemplate(ctx context.Context, arg GetIssueTemplatePara
 }
 
 const listIssueTemplates = `-- name: ListIssueTemplates :many
-SELECT org_id, id, project_id, name, type_key, title, description, priority, assignee_ids, label_ids, custom_fields, start_offset_days, due_offset_days, version, created_by, created_at, updated_at FROM issue_templates WHERE org_id=$1 AND project_id=$2 AND id > $3
+SELECT workspace_id, id, project_id, name, type_key, title, description, priority, assignee_ids, label_ids, custom_fields, start_offset_days, due_offset_days, version, created_by, created_at, updated_at FROM issue_templates WHERE workspace_id=$1 AND project_id=$2 AND id > $3
 ORDER BY id LIMIT $4
 `
 
 type ListIssueTemplatesParams struct {
-	OrgID     uuid.UUID
-	ProjectID uuid.UUID
-	AfterID   uuid.UUID
-	PageSize  int32
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
 }
 
 func (q *Queries) ListIssueTemplates(ctx context.Context, arg ListIssueTemplatesParams) ([]IssueTemplate, error) {
 	rows, err := q.db.Query(ctx, listIssueTemplates,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ProjectID,
 		arg.AfterID,
 		arg.PageSize,
@@ -147,7 +147,7 @@ func (q *Queries) ListIssueTemplates(ctx context.Context, arg ListIssueTemplates
 	for rows.Next() {
 		var i IssueTemplate
 		if err := rows.Scan(
-			&i.OrgID,
+			&i.WorkspaceID,
 			&i.ID,
 			&i.ProjectID,
 			&i.Name,
@@ -176,19 +176,19 @@ func (q *Queries) ListIssueTemplates(ctx context.Context, arg ListIssueTemplates
 }
 
 const lockIssueTemplate = `-- name: LockIssueTemplate :one
-SELECT org_id, id, project_id, name, type_key, title, description, priority, assignee_ids, label_ids, custom_fields, start_offset_days, due_offset_days, version, created_by, created_at, updated_at FROM issue_templates WHERE org_id=$1 AND id=$2 FOR UPDATE
+SELECT workspace_id, id, project_id, name, type_key, title, description, priority, assignee_ids, label_ids, custom_fields, start_offset_days, due_offset_days, version, created_by, created_at, updated_at FROM issue_templates WHERE workspace_id=$1 AND id=$2 FOR UPDATE
 `
 
 type LockIssueTemplateParams struct {
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) LockIssueTemplate(ctx context.Context, arg LockIssueTemplateParams) (IssueTemplate, error) {
-	row := q.db.QueryRow(ctx, lockIssueTemplate, arg.OrgID, arg.ID)
+	row := q.db.QueryRow(ctx, lockIssueTemplate, arg.WorkspaceID, arg.ID)
 	var i IssueTemplate
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Name,
@@ -212,11 +212,11 @@ func (q *Queries) LockIssueTemplate(ctx context.Context, arg LockIssueTemplatePa
 const updateIssueTemplate = `-- name: UpdateIssueTemplate :one
 UPDATE issue_templates SET name=$3, type_key=$4, title=$5, description=$6, priority=$7, assignee_ids=$8, label_ids=$9,
   custom_fields=$10, start_offset_days=$11, due_offset_days=$12, version=version+1, updated_at=statement_timestamp()
-WHERE org_id=$1 AND id=$2 RETURNING org_id, id, project_id, name, type_key, title, description, priority, assignee_ids, label_ids, custom_fields, start_offset_days, due_offset_days, version, created_by, created_at, updated_at
+WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, project_id, name, type_key, title, description, priority, assignee_ids, label_ids, custom_fields, start_offset_days, due_offset_days, version, created_by, created_at, updated_at
 `
 
 type UpdateIssueTemplateParams struct {
-	OrgID           uuid.UUID
+	WorkspaceID     uuid.UUID
 	ID              uuid.UUID
 	Name            string
 	TypeKey         string
@@ -232,7 +232,7 @@ type UpdateIssueTemplateParams struct {
 
 func (q *Queries) UpdateIssueTemplate(ctx context.Context, arg UpdateIssueTemplateParams) (IssueTemplate, error) {
 	row := q.db.QueryRow(ctx, updateIssueTemplate,
-		arg.OrgID,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.Name,
 		arg.TypeKey,
@@ -247,7 +247,7 @@ func (q *Queries) UpdateIssueTemplate(ctx context.Context, arg UpdateIssueTempla
 	)
 	var i IssueTemplate
 	err := row.Scan(
-		&i.OrgID,
+		&i.WorkspaceID,
 		&i.ID,
 		&i.ProjectID,
 		&i.Name,

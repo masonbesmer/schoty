@@ -81,7 +81,7 @@ interface EventBase<T extends EventType> {
   id: string;
   type: T;
   occurredAt: string;
-  org: string;
+  workspace: string;
 }
 export type IssueEvent = EventBase<"issue.created" | "issue.updated" | "issue.transitioned" | "issue.deleted"> & {
   project: string;
@@ -100,7 +100,7 @@ export function parseWebhookEvent(body: Body): WebhookEvent {
   const e = v as Record<string, unknown>;
   const str = (k: string) => typeof e[k] === "string";
   const nil = (k: string) => e[k] === null;
-  const base = str("id") && str("occurredAt") && str("org");
+  const base = str("id") && str("occurredAt") && str("workspace");
   const shaped =
     e.type === "plugin.ping"
       ? nil("project") && nil("issue") && nil("comment")

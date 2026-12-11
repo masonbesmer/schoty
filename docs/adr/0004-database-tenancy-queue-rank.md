@@ -1,5 +1,5 @@
 # ADR 0004 — tenant isolation, job queue, outbox and ranking
-Status: accepted (2026-11-29). Evidence: `make test-integration` (P0-7), apps/server/internal/db/poc_integration_test.go.
+Status: accepted (2026-11-29). Evidence: `task test-integration` (P0-7), apps/server/internal/db/poc_integration_test.go.
 
 ## Decisions
 1. **Composite FKs + RLS, both.** Tenant tables carry `org_id`; parents are referenced by `(org_id, id)`. RLS policies (`ENABLE` + `FORCE`) compare `org_id` with the transaction-local setting `schoty.org_id`, set only by `db.InOrgTx` via `set_config(..., true)`. Runtime role `schoty_app` is `NOSUPERUSER NOBYPASSRLS` and not the table owner; migrations run as owner. Proven: cross-org FK insert fails (23503) even as superuser; a reused pooled connection without scope sees 0 rows; writing another org's row under scope fails (42501).

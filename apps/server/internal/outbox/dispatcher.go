@@ -22,8 +22,8 @@ import (
 const dispatchQueue = "outbox"
 
 type dispatchArgs struct {
-	OrgID uuid.UUID `json:"org_id"`
-	Seq   int64     `json:"seq"`
+	WorkspaceID uuid.UUID `json:"workspace_id"`
+	Seq         int64     `json:"seq"`
 }
 
 func (dispatchArgs) Kind() string { return "schoty_outbox_dispatch" }
@@ -59,11 +59,11 @@ func (w *Writer) AppendBy(ctx context.Context, tx pgx.Tx, actor uuid.UUID, event
 	if err != nil {
 		return err
 	}
-	if _, err = w.client.InsertTx(ctx, tx, dispatchArgs{OrgID: event.OrgID, Seq: seq}, nil); err != nil {
+	if _, err = w.client.InsertTx(ctx, tx, dispatchArgs{WorkspaceID: event.WorkspaceID, Seq: seq}, nil); err != nil {
 		return err
 	}
 	if kind := plugin.WebhookEvent(event.Type); kind != "" {
-		return w.queueWebhooks(ctx, tx, event.OrgID, seq, kind, actor)
+		return w.queueWebhooks(ctx, tx, event.WorkspaceID, seq, kind, actor)
 	}
 	return nil
 }
@@ -77,27 +77,27 @@ const MaxPluginBacklog = 1000
 // each; the jobs run once this transaction commits (V6-2, ADR 0053). Access is checked
 // again at delivery. An install whose backlog is full gets the delivery recorded dropped
 // (no job), and an audit entry at most once an hour.
-func (w *Writer) queueWebhooks(ctx context.Context, tx pgx.Tx, org uuid.UUID, seq int64, kind string, actor uuid.UUID) error {
+func (w *Writer) queueWebhooks(ctx context.Context, tx pgx.Tx, workspace uuid.UUID, seq int64, kind string, actor uuid.UUID) error {
 	rows, err := tx.Query(ctx, `WITH e AS (
-		SELECT e.org_id, e.event_id, e.occurred_at,
+		SELECT e.workspace_id, e.event_id, e.occurred_at,
 			CASE WHEN e.resource_type = 'issue' THEN e.resource_id ELSE c.issue_id END AS issue_id,
 			CASE WHEN e.resource_type = 'comment' THEN e.resource_id END AS comment_id,
 			coalesce(e.project_id, i.project_id) AS project_id
 		FROM outbox_events e
-		LEFT JOIN issue_comments c ON e.resource_type = 'comment' AND (c.org_id, c.id) = (e.org_id, e.resource_id)
-		LEFT JOIN issues i ON (i.org_id, i.id) = (c.org_id, c.issue_id)
-		WHERE e.org_id = $1 AND e.seq = $2 AND e.resource_type IN ('issue', 'comment')),
+		LEFT JOIN issue_comments c ON e.resource_type = 'comment' AND (c.workspace_id, c.id) = (e.workspace_id, e.resource_id)
+		LEFT JOIN issues i ON (i.workspace_id, i.id) = (c.workspace_id, c.issue_id)
+		WHERE e.workspace_id = $1 AND e.seq = $2 AND e.resource_type IN ('issue', 'comment')),
 	target AS (
-		SELECT e.*, p.id AS install_id, (SELECT count(*) FROM (SELECT FROM plugin_deliveries b WHERE b.org_id = p.org_id AND b.install_id = p.id
+		SELECT e.*, p.id AS install_id, (SELECT count(*) FROM (SELECT FROM plugin_deliveries b WHERE b.workspace_id = p.workspace_id AND b.install_id = p.id
 			AND b.status IN ('pending', 'retrying') LIMIT $5) n) >= $5 AS at_limit
-		FROM e JOIN plugin_installs p ON p.org_id = e.org_id AND p.enabled AND p.uninstalled_at IS NULL AND $3 = ANY (p.events)
-		WHERE p.user_id <> $4 AND EXISTS (SELECT FROM project_grants g WHERE g.org_id = e.org_id AND g.project_id = e.project_id AND g.user_id = p.user_id))
-	INSERT INTO plugin_deliveries (org_id, install_id, event_type, event_id, occurred_at, project_id, issue_id, comment_id, status, drop_reason)
-	SELECT org_id, install_id, $3, event_id, occurred_at, project_id, issue_id, comment_id,
+		FROM e JOIN plugin_installs p ON p.workspace_id = e.workspace_id AND p.enabled AND p.uninstalled_at IS NULL AND $3 = ANY (p.events)
+		WHERE p.user_id <> $4 AND EXISTS (SELECT FROM project_grants g WHERE g.workspace_id = e.workspace_id AND g.project_id = e.project_id AND g.user_id = p.user_id))
+	INSERT INTO plugin_deliveries (workspace_id, install_id, event_type, event_id, occurred_at, project_id, issue_id, comment_id, status, drop_reason)
+	SELECT workspace_id, install_id, $3, event_id, occurred_at, project_id, issue_id, comment_id,
 		CASE WHEN at_limit THEN 'dropped' ELSE 'pending' END, CASE WHEN at_limit THEN 'backlog_full' END
 	FROM target
 	ON CONFLICT (install_id, event_id) DO NOTHING
-	RETURNING id, install_id, status`, org, seq, kind, actor, MaxPluginBacklog)
+	RETURNING id, install_id, status`, workspace, seq, kind, actor, MaxPluginBacklog)
 	if err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func (w *Writer) queueWebhooks(ctx context.Context, tx pgx.Tx, org uuid.UUID, se
 			full = append(full, d.Install)
 			continue
 		}
-		if _, err := w.client.InsertTx(ctx, tx, plugin.DeliveryArgs{Org: org, Delivery: d.ID}, nil); err != nil {
+		if _, err := w.client.InsertTx(ctx, tx, plugin.DeliveryArgs{Workspace: workspace, Delivery: d.ID}, nil); err != nil {
 			return err
 		}
 	}
@@ -123,11 +123,11 @@ func (w *Writer) queueWebhooks(ctx context.Context, tx pgx.Tx, org uuid.UUID, se
 		return nil
 	}
 	_, err = tx.Exec(ctx, `WITH marked AS (
-		UPDATE plugin_installs SET backlog_full_at = now() WHERE org_id = $1 AND id = ANY ($2)
+		UPDATE plugin_installs SET backlog_full_at = now() WHERE workspace_id = $1 AND id = ANY ($2)
 			AND (backlog_full_at IS NULL OR backlog_full_at < now() - interval '1 hour') RETURNING id)
-	INSERT INTO audit_events (org_id, action, target_type, target_id, details)
+	INSERT INTO audit_events (workspace_id, action, target_type, target_id, details)
 	SELECT $1, 'plugin.deliveries_dropped', 'plugin_install', id::text, jsonb_build_object('reason', 'backlog_full', 'limit', $3::int) FROM marked`,
-		org, full, MaxPluginBacklog)
+		workspace, full, MaxPluginBacklog)
 	return err
 }
 
@@ -137,7 +137,7 @@ func NewQueue(pool *pgxpool.Pool, log *slog.Logger, register ...func(*river.Conf
 	return NewNotifyingQueue(pool, log, nil, register...)
 }
 
-// NewNotifyingQueue also calls staged(org) after a staging transaction commits.
+// NewNotifyingQueue also calls staged(workspace) after a staging transaction commits.
 // The callback is only a wake-up hint for local subscribers; it must not block.
 func NewNotifyingQueue(pool *pgxpool.Pool, log *slog.Logger, staged func(uuid.UUID), register ...func(*river.Config)) (*river.Client[pgx.Tx], error) {
 	// Each fetch takes at most MaxWorkers jobs; River's default 100 ms cooldown between
@@ -158,23 +158,23 @@ type dispatchWorker struct {
 }
 
 func (w *dispatchWorker) Work(ctx context.Context, job *river.Job[dispatchArgs]) error {
-	if job.Args.OrgID == uuid.Nil || job.Args.Seq <= 0 {
+	if job.Args.WorkspaceID == uuid.Nil || job.Args.Seq <= 0 {
 		return river.JobCancel(errors.New("invalid outbox job coordinates"))
 	}
 
-	err := db.InOrgTx(ctx, w.pool, job.Args.OrgID, func(tx pgx.Tx) error {
+	err := db.InWorkspaceTx(ctx, w.pool, job.Args.WorkspaceID, func(tx pgx.Tx) error {
 		q := sqlcdb.New(tx)
 		// Positions must become visible in allocation order within this tenant.
 		// This also coordinates with replay and application authorization changes.
-		if _, err := q.LockOrganization(ctx, job.Args.OrgID); errors.Is(err, pgx.ErrNoRows) {
+		if _, err := q.LockWorkspace(ctx, job.Args.WorkspaceID); errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		} else if err != nil {
 			return err
 		}
-		return q.StageOutboxDispatch(ctx, sqlcdb.StageOutboxDispatchParams{OrgID: job.Args.OrgID, Seq: job.Args.Seq})
+		return q.StageOutboxDispatch(ctx, sqlcdb.StageOutboxDispatchParams{WorkspaceID: job.Args.WorkspaceID, Seq: job.Args.Seq})
 	})
 	if err == nil && w.staged != nil {
-		w.staged(job.Args.OrgID)
+		w.staged(job.Args.WorkspaceID)
 	}
 	return err
 }

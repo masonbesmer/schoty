@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { Dialog } from "./Dialog.tsx";
-import { isOrgAdmin, useScope, useViews } from "./issues.ts";
+import { isWorkspaceAdmin, useScope, useViews } from "./issues.ts";
 import type { Theme } from "./prefs.ts";
 import { navigate } from "./route.ts";
 import { Keys, shortcutOf, shortcuts, type ShortcutAction } from "./shortcuts.tsx";
@@ -23,7 +23,7 @@ export function usePaletteShortcut(open: () => void) {
 }
 
 export function CommandPalette({ onClose, setTheme, run: act }: { onClose: () => void; setTheme: (theme: Theme) => void; run: (action: ShortcutAction) => void }) {
-  const { org, role, projects } = useScope();
+  const { workspace, role, projects } = useScope();
   const views = useViews();
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
@@ -31,15 +31,14 @@ export function CommandPalette({ onClose, setTheme, run: act }: { onClose: () =>
   const go = (route: Parameters<typeof navigate>[0]) => () => { navigate(route); };
   const query = text.trim();
   const commands: Command[] = [
-    ...projects.map((p) => ({ id: `project:${p.id}`, group: "Projects", label: `${p.key} ${p.name}`, run: go({ org, project: p.id }) })),
-    ...(views.data ?? []).map((v) => ({ id: `view:${v.id}`, group: "Boards and views", label: v.name, run: go({ org, view: v.id }) })),
-    ...projects.map((p) => ({ id: `trash:${p.id}`, group: "Projects", label: `Trash in ${p.name}`, run: go({ org, project: p.id, trash: true }) })),
-    { id: "settings:projects", group: "Settings", label: "Settings: Projects", run: go({ org, settings: "projects" }), keys: shortcutOf("settings") },
-    { id: "settings:teams", group: "Settings", label: "Settings: Teams", run: go({ org, settings: "teams" }) },
-    ...(isOrgAdmin(role) ? [
-      { id: "settings:members", group: "Settings", label: "Settings: Members", run: go({ org, settings: "members" }) },
-      { id: "settings:fields", group: "Settings", label: "Settings: Types and fields", run: go({ org, settings: "fields" }) },
-      { id: "settings:workflows", group: "Settings", label: "Settings: Workflows", run: go({ org, settings: "workflows" }) },
+    ...projects.map((p) => ({ id: `project:${p.id}`, group: "Projects", label: `${p.key} ${p.name}`, run: go({ workspace, project: p.id }) })),
+    ...(views.data ?? []).map((v) => ({ id: `view:${v.id}`, group: "Boards and views", label: v.name, run: go({ workspace, view: v.id }) })),
+    ...projects.map((p) => ({ id: `trash:${p.id}`, group: "Projects", label: `Trash in ${p.name}`, run: go({ workspace, project: p.id, trash: true }) })),
+    { id: "settings:projects", group: "Settings", label: "Settings: Projects", run: go({ workspace, settings: "projects" }), keys: shortcutOf("settings") },
+    ...(isWorkspaceAdmin(role) ? [
+      { id: "settings:members", group: "Settings", label: "Settings: Members", run: go({ workspace, settings: "members" }) },
+      { id: "settings:fields", group: "Settings", label: "Settings: Types and fields", run: go({ workspace, settings: "fields" }) },
+      { id: "settings:workflows", group: "Settings", label: "Settings: Workflows", run: go({ workspace, settings: "workflows" }) },
     ] : []),
     { id: "theme:light", group: "Appearance", label: "Theme: Light", run: () => { setTheme("light"); } },
     { id: "theme:dark", group: "Appearance", label: "Theme: Dark", run: () => { setTheme("dark"); } },
@@ -52,7 +51,7 @@ export function CommandPalette({ onClose, setTheme, run: act }: { onClose: () =>
   // Matching commands come first; a full-text search is always the last choice.
   const matches = [
     ...commands.filter((c) => words.every((word) => c.label.toLowerCase().includes(word))).slice(0, 11),
-    ...(query ? [{ id: "search", group: "Search", label: `Search for “${query}”`, run: go({ org, q: query }) }] : []),
+    ...(query ? [{ id: "search", group: "Search", label: `Search for “${query}”`, run: go({ workspace, q: query }) }] : []),
   ];
   const current = Math.min(active, matches.length - 1);
 
