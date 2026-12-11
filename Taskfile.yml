@@ -20,7 +20,7 @@ vars:
   SWIFT_SDK: packages/sdk-swift
   IOS: apps/ios
   # Product version of `task build` (the Compose build default in compose.yaml matches it).
-  SCHOTY_VERSION: '{{.SCHOTY_VERSION | default "2.0.0"}}'
+  SCHOTY_VERSION: '{{.SCHOTY_VERSION | default "2.1.0"}}'
   # Real PostgreSQL in a disposable compose project (tmpfs storage, own project name).
   TEST_COMPOSE: docker compose -p schoty-test -f deploy/compose.test.yaml
   TEST_DATABASE_URL: postgres://schoty_test:schoty-test-only@127.0.0.1:55432/schoty_test?sslmode=disable
