@@ -45,6 +45,7 @@ All run on `244e0d1` with `GOTOOLCHAIN=go1.27.5 SCHOTY_FAKEGIT_PORT=18190`, unde
 | `task test-agent` | 0 | |
 | `task test-e2e` | 0 | 82 passed |
 | `task build` | 0 | |
+| `task compose-smoke` | 0 | added after CI caught the 2.0.0 default in `deploy/compose-smoke.sh` (fixed) |
 | `task scan` | 0 | govulncheck (server, agent) and `pnpm audit`: no vulnerabilities |
 | contract/migration/iOS diff (above) | 0 | no diff |
 
