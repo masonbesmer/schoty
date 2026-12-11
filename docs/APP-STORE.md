@@ -20,7 +20,7 @@ No associated domains, iCloud, Sign in with Apple, HealthKit or other capabiliti
 - **Name:** Schoty (ADR 0067). If taken in App Store Connect: "Schoty PM" (the product name stays "Schoty"). Before registering: USPTO/EUIPO search in classes 9 and 42 (ADR 0067).
 - **Subtitle (≤30):** Self-hosted project tracking
 - **Promotional text:** Your issues, boards and agents on your own Schoty server.
-- **Description:** Schoty is the iOS app for Schoty, an open-source, self-hosted project management server. Sign in to your organization's server to work with issues, boards, saved views, schedules and approvals; follow AI agent runs with Live Activities; get push notifications for assignments and mentions; and see your issues and deadlines in widgets. Your data stays on the server you sign in to. Requires a Schoty server (Apache-2.0, github.com/masonbesmer/schoty).
+- **Description:** Schoty is the iOS app for Schoty, an open-source, self-hosted project management server. Sign in to your Schoty server to work with issues, boards, saved views, schedules and approvals; follow AI agent runs with Live Activities; get push notifications for assignments and mentions; and see your issues and deadlines in widgets. Your data stays on the server you sign in to. Requires a Schoty server (Apache-2.0, github.com/masonbesmer/schoty).
 - **Keywords (≤100):** project,issues,tracker,kanban,board,self-hosted,tasks,agile,sprint,open source
 - **Category:** Productivity (secondary: Developer Tools, optional).
 - **Support URL:** https://github.com/masonbesmer/schoty/blob/main/docs/SUPPORT.md
