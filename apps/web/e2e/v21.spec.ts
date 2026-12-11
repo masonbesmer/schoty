@@ -394,3 +394,69 @@ test("V21-5: Backlog as an Issues mode, tab=backlog links, counts, reorder off w
   await expect(backlog.getByRole("listitem")).toHaveCount(2);
   await axe(page, "backlog mode at 375px");
 });
+
+test("V21-6: cards show status once, key and parent on top, set properties as chips, card fields on and off", async ({ page }) => {
+  const workspace = await setup(page);
+  const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `cards-${run}`, key: `C${run.toUpperCase()}`, name: `Cards ${run}`, visibility: "private" }, {}, 201)).id;
+  type Issue = { id: string; key: string; version: number };
+  const me = await call<{ id: string }>(page, "GET", "/me");
+  const plan = async (issue: Issue) => call<Issue>(page, "POST", `/workspaces/${workspace}/issues/${issue.id}/transition`,
+    { transitionId: "00000000-0000-4000-8000-000000000001" }, { "If-Match": `"${String(issue.version)}"`, ...once() });
+  const issue = (title: string, extra: object = {}) => call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title, ...extra }, once(), 201);
+  const parent = await plan(await issue(`Parent ${run}`));
+  const child = await plan(await issue(`Child ${run}`, { parentId: parent.id, priority: "high", dueDate: "2026-12-24", assigneeIds: [me.id] }));
+  const views = (await call<{ items: { id: string; projectDefault: boolean; scopeId?: string }[] }>(page, "GET", `/workspaces/${workspace}/views?limit=100`)).items;
+  const view = views.find((item) => item.projectDefault && item.scopeId === project)?.id ?? "";
+  const toDo = page.getByRole("region", { name: /^To do/u });
+  const card = (item: Issue) => page.locator(".board .card").filter({ has: page.locator(".card-key", { hasText: new RegExp(`^${item.key}$`, "u") }) });
+
+  // The card reads key, title and status; the To do column names the status, so the card draws none.
+  await page.goto(`/?workspace=${workspace}&project=${project}`);
+  await expect(toDo.getByRole("listitem", { name: `${child.key} Child ${run}, To do`, exact: true })).toBeVisible();
+  await expect(card(child).locator(".lozenge, .row-status")).toHaveCount(0);
+  // Key and parent key on top, then the title; priority, due date and assignee as chips; Move and "…" in the foot.
+  await expect(card(child).locator(".card-parent")).toHaveText(`Parent: ${parent.key}`);
+  const top = await card(child).locator(".card-key").boundingBox();
+  const parentBox = await card(child).locator(".card-parent").boundingBox();
+  const title = await card(child).locator(".card-title").boundingBox();
+  expect(Math.abs((top?.y ?? 0) - (parentBox?.y ?? 99))).toBeLessThan(4);
+  expect(title?.y ?? 0).toBeGreaterThan((top?.y ?? 0) + (top?.height ?? 0) - 1);
+  await expect(card(child).locator(".card-priority")).toHaveAttribute("title", "Priority: High");
+  await expect(card(child).locator("time")).toHaveAttribute("datetime", "2026-12-24");
+  await expect(card(child).locator(".avatar")).toHaveCount(1);
+  const move = await card(child).getByRole("button", { name: `Move ${child.key}` }).boundingBox();
+  expect(move?.y ?? 0).toBeGreaterThanOrEqual((title?.y ?? 0) + (title?.height ?? 0));
+  await expect(card(parent).locator(".card-meta")).toBeHidden();
+  await axe(page, "board cards");
+
+  // Where the column's name is not the status, the card shows the status icon, named.
+  const columnsPath = `/workspaces/${workspace}/views/${view}/columns`;
+  const board = await call<{ viewVersion: number; columns: { id: string; name: string; mappings: object[] }[] }>(page, "GET", columnsPath);
+  await call(page, "PUT", columnsPath, { columns: board.columns.map((column) => ({ ...column, name: column.name === "To do" ? "Next" : column.name })) },
+    { "If-Match": `"${String(board.viewVersion)}"` });
+  await page.reload();
+  const next = page.getByRole("region", { name: /^Next/u });
+  await expect(next.getByRole("listitem", { name: `${child.key} Child ${run}, To do`, exact: true })).toBeVisible();
+  await expect(card(child).locator(".row-status")).toHaveAttribute("title", "To do");
+  await expect(card(child).locator(".row-status")).toContainText("To do");
+
+  // Card fields (ADR 0074): all off, then priority back on.
+  const setFields = async (cardFields: string[]) => {
+    const path = `/workspaces/${workspace}/views/${view}`;
+    const stored = await page.request.get(`/api/v2${path}`);
+    const current = await stored.json() as { name: string; scope: string; scopeId: string; query: object; display: object };
+    await call(page, "PUT", path, { name: current.name, scope: current.scope, scopeId: current.scopeId, query: current.query, display: { ...current.display, cardFields } },
+      { "If-Match": stored.headers().etag ?? "" });
+    await page.reload();
+  };
+  await setFields([]);
+  await expect(card(child).locator(".card-title")).toBeVisible();
+  for (const part of [".row-status", ".card-priority", "time", ".avatar"]) await expect(card(child).locator(part), part).toHaveCount(0);
+  await expect(card(child).locator(".card-parent")).toBeVisible();
+  await expect(next.getByRole("listitem", { name: `${child.key} Child ${run}, To do`, exact: true })).toBeVisible();
+  await setFields(["priority"]);
+  await expect(card(child).locator(".card-priority")).toBeVisible();
+  await expect(card(child).locator("time, .avatar, .row-status")).toHaveCount(0);
+  await axe(page, "board cards with one field");
+});

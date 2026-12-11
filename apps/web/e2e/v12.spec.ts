@@ -412,9 +412,10 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   const view = await board(`Card board ${run}`);
   const card = (issue: Issue | undefined) => owner.locator(".board .card").filter({ has: owner.locator(".card-key", { hasText: new RegExp(`^${issue?.key ?? ""}$`, "u") }) });
   const urgent = card(issues.urgent);
-  await expect(urgent.locator(".type")).toHaveAttribute("title", "Task");
-  await expect(urgent.locator(".lozenge")).toBeVisible();
-  await expect(urgent.getByText("Urgent", { exact: true })).toBeVisible();
+  // V21-6: Task is the default type and the column names the status, so neither draws; the card's label reads the status.
+  await expect(urgent.locator(".type, .lozenge, .row-status")).toHaveCount(0);
+  await expect(urgent).toHaveAccessibleName(`${issues.urgent?.key ?? ""} Urgent mine ${run}, Backlog`);
+  await expect(urgent.locator(".card-priority")).toHaveAttribute("title", "Priority: Urgent");
   await expect(urgent.locator(".avatar")).toHaveText(["WO"]);
   await expect(urgent.locator(".avatar")).toHaveAttribute("title", "Workspace Owner");
   await expect(urgent.locator(".label-chip")).toHaveText([`frontend-${run}`]);
@@ -449,7 +450,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   expect((await api<{ display: { cardFields?: string[] } }>(owner, "GET", `/workspaces/${workspace}/views/${view}`)).display.cardFields).toEqual([]);
   await owner.reload();
   await expect(urgent.locator(".card-title")).toBeVisible();
-  for (const part of [".type", ".lozenge", ".priority", ".avatar", ".label-chip", ".blocked", "time"]) await expect(urgent.locator(part), part).toHaveCount(0);
+  for (const part of [".type", ".lozenge", ".row-status", ".card-priority", ".avatar", ".label-chip", ".blocked", "time"]) await expect(urgent.locator(part), part).toHaveCount(0);
   await expect(urgent.locator(".card-key")).toHaveText(issues.urgent?.key ?? "");
 
   // Only labels and the blocker back on.

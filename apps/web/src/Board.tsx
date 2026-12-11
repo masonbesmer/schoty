@@ -10,8 +10,10 @@ import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ViewMenu } from "./ViewList.tsx";
 import { ViewOptions } from "./Popover.tsx";
-import { useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
-import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, PriorityLabel, StatusLozenge, TypeLabel } from "./Badges.tsx";
+import { priorityLabel, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { Avatars, BlockedBadge, DateText, LabelChips, StatusLozenge, TypeLabel } from "./Badges.tsx";
+import { PriorityIcon } from "@schoty/design-tokens";
+import { StatusMark } from "./IssueRows.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
@@ -47,8 +49,13 @@ function useCards(view: string, column: string) {
 /** Keeps the loaded card order of every column so keyboard moves can name neighbors. */
 type Order = Record<string, Issue[]>;
 
-function Card({ issue, column, columns, order, manual, fields, onMove }: {
-  issue: Issue; column: string; columns: Column[]; order: Order; manual: boolean; fields: CardField[]; onMove: (move: Move) => void;
+/**
+ * A card (ADR 0084): key and parent key on top, the title, then only the set properties as small chips, and counts and
+ * actions in the foot. Its column names the status, so the status shows as an icon only when it differs from the
+ * column's name; the card's label still reads key, title and status.
+ */
+function Card({ issue, column, name, columns, order, manual, fields, onMove }: {
+  issue: Issue; column: string; name: string; columns: Column[]; order: Order; manual: boolean; fields: CardField[]; onMove: (move: Move) => void;
 }) {
   const { workspace, user } = useScope();
   const route = useRoute();
@@ -61,6 +68,11 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
   const siblings = order[column] ?? [];
   const index = siblings.findIndex((item) => item.id === issue.id);
   const columnIndex = columns.findIndex((item) => item.id === column);
+  const status = workflowStatus(types, issue);
+  const statusName = status?.name ?? issue.status;
+  const parent = issue.parentId && Object.values(order).flat().find((item) => item.id === issue.parentId)?.key;
+  const priority = priorityLabel[issue.priority] ?? issue.priority;
+  const children = issue.childCounts;
 
   function keyboard(event: KeyboardEvent) {
     if (!event.altKey || column === UNMAPPED) return;
@@ -80,22 +92,27 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
     if (!event.currentTarget.contains(event.target as Node)) return;
     event.dataTransfer.setData("text/plain", issue.id);
     event.dataTransfer.effectAllowed = "move";
-  }} data-issue={issue.id} {...menu.contextProps}>
+  }} data-issue={issue.id} aria-label={`${issue.key} ${issue.title}, ${statusName}`} {...menu.contextProps}>
     <a href={href({ workspace, issue: issue.key })} onKeyDown={keyboard} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
       aria-describedby="board-help" onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
       <span className="card-key">{issue.key}</span>
       <span className="card-title">{issue.title}</span>
+      {parent && <span className="card-parent" title="Parent issue"><span className="visually-hidden">Parent: </span>{parent}</span>}
     </a>
     <span className="card-meta">
-      {show("type") && <TypeLabel types={types} type={issue.type} iconOnly />}
-      {show("status") && <IssueStatus types={types} issue={issue} />}
-      {show("priority") && issue.priority !== "none" && <PriorityLabel priority={issue.priority} />}
-      {show("dates") && issue.startDate && <DateText prefix="Start " value={issue.startDate} />}
-      {show("dates") && issue.dueDate && <DateText prefix="Due " value={issue.dueDate} />}
+      {show("status") && status && status.name !== name && <StatusMark status={status} />}
+      {show("type") && issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}
+      {show("priority") && issue.priority !== "none" && <span className={`card-priority priority-${issue.priority}`} title={`Priority: ${priority}`}>
+        <PriorityIcon priority={issue.priority} /><span className="visually-hidden">Priority: {priority}</span></span>}
       {show("blocked") && issue.blocked && <BlockedBadge />}
-      <Checklist checklist={issue.checklist} />
       {show("labels") && <LabelChips limit={3} names={issue.labelIds.map((id) => labels?.find((item) => item.id === id)?.name ?? "Label")} />}
+      {show("dates") && issue.startDate && <span className="card-date"><DateText prefix="Start " value={issue.startDate} /></span>}
+      {show("dates") && issue.dueDate && <span className="card-date"><DateText prefix="Due " value={issue.dueDate} /></span>}
       {show("assignees") && <Avatars names={issue.assigneeIds.map((id) => people.get(id) ?? (id === user ? "You" : `Person ${id.slice(-4)}`))} />}
+    </span>
+    <span className="card-foot">
+      <Checklist checklist={issue.checklist} />
+      {children && children.total > 0 && <span title="Child issues done">{children.done}/{children.total}<span className="visually-hidden"> child issues done</span></span>}
     </span>
     <span className="card-actions">
       {column !== UNMAPPED && <button type="button" className="quiet card-move" aria-label={`Move ${issue.key}`} onClick={() => { setChoosing(true); }}>Move…</button>}
@@ -191,7 +208,7 @@ function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, o
     <h3 id={`col-${column}`}>{status ? <StatusLozenge status={status}>{name}</StatusLozenge> : name} <span className="count" aria-label={`${String(total ?? 0)} cards`}>{total ?? "…"}</span></h3>
     {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
     {cards.error ? <Alert>{message(cards.error)}</Alert> : null}
-    <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
+    <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} name={name} columns={columns} order={order}
       manual={manual} fields={fields} onMove={onMove} />)}</ol>
     {cards.more && <button className="secondary" onClick={cards.more}>Load more</button>}
   </section>;

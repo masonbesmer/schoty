@@ -24,8 +24,8 @@ export type BacklogRows = { status: WorkflowStatus | undefined; reorder?: ((id: 
 const rank: Record<Category, number> = { backlog: 0, todo: 1, active: 2, done: 3, canceled: 4 };
 const categoryLabel: Record<Category, string> = { backlog: "Backlog", todo: "To do", active: "In progress", done: "Done", canceled: "Canceled" };
 
-/** A status as its category icon, named for assistive tech and the tooltip: the group header names it (ADR 0084). */
-function StatusMark({ status }: { status: WorkflowStatus }) {
+/** A status as its category icon, named for assistive tech and the tooltip: the group or column header names it (ADR 0084). */
+export function StatusMark({ status }: { status: WorkflowStatus }) {
   return <span className={`row-status status-${status.category}`} title={status.name}><StatusIcon category={status.category} /><span className="visually-hidden">{status.name}</span></span>;
 }
 
