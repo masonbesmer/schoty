@@ -97,6 +97,7 @@ final class V07UITests: XCTestCase {
 
         let app = try await launch(server)
         open("project-\(project.key)", in: app)
+        showProjectTab("Issues", in: app)
         open("issue-\(key)", in: app)
         XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 15), "issue did not open")
 
@@ -148,6 +149,7 @@ final class V07UITests: XCTestCase {
 
         let app = try await launch(server)
         open("project-START", in: app)
+        showProjectTab("Issues", in: app)
         open("issue-\(key)", in: app)
         let watch = app.buttons["watchIssue"]
         XCTAssertTrue(watch.waitForExistence(timeout: 15), "watch button not shown")
@@ -195,6 +197,7 @@ final class V07UITests: XCTestCase {
 
         let app = try await launch(server)
         open("project-START", in: app)
+        showProjectTab("Issues", in: app)
         let new = app.buttons["newIssue"]
         XCTAssertTrue(new.waitForExistence(timeout: 10))
         new.tap()

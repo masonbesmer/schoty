@@ -63,6 +63,9 @@ final class AccessibilityUITests: XCTestCase {
             || ["addChild", "reschedule"].contains($0.identifier) || $0.label == "Reschedule with dependent issues…"
     }
 
+    /// The epic page's Show on the board row (V20-5); testTextGrowsWithDynamicType checks that it grows.
+    private static let epicPage: Match = { $0.identifier == "showEpicOnBoard" }
+
     /// Runs every audit type on what is on screen. Each issue fails the test unless it is one of
     /// the narrow exclusions below, which are listed with their reasons in docs/STATUS.md.
     /// `partiallyUnsupported` and `elementless` enable exclusions 5 and 6 for the screens where
@@ -75,8 +78,10 @@ final class AccessibilityUITests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let statusItems = springboard.statusBars.descendants(matching: .any).allElementsBoundByIndex
             .map(\.frame).filter { $0.width > 0 && $0.width < 100 }
+        // On the outer display the back button floats in its own glass beside the content, below the bar.
         let chrome = app.navigationBars.allElementsBoundByIndex.map(\.frame)
             + statusItems.map { $0.insetBy(dx: -12, dy: -12) }
+            + app.buttons.matching(identifier: "BackButton").allElementsBoundByIndex.map(\.frame)
         let window = app.windows.firstMatch.frame
         let top = app.navigationBars.allElementsBoundByIndex.map(\.frame.maxY).max() ?? window.minY
         let visible = CGRect(x: window.minX, y: top, width: window.width, height: window.maxY - top)
@@ -212,6 +217,7 @@ final class AccessibilityUITests: XCTestCase {
         let key = try await createIssue(server, workspace, project, "Audited \(UUID().uuidString.prefix(6))")
         let app = try await signedIn(server)
         open("project-START", in: app)
+        showProjectTab("Issues", in: app)
         ready("issue-", in: app)
         try audit(app, "list")
         open("issue-\(key)", in: app)
@@ -234,6 +240,7 @@ final class AccessibilityUITests: XCTestCase {
 
         let app = try await signedIn(server)
         open("project-START", in: app)
+        showProjectTab("Issues", in: app)
         open("issue-\(key)", in: app)
         XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 15), "issue did not open")
         let link = app.buttons["pluginLink-0"]
@@ -318,6 +325,7 @@ final class AccessibilityUITests: XCTestCase {
             try audit(app, "\(mode) board with image", scrollEdge: true)
             backToRoot(app)
             open("project-START", in: app)
+            showProjectTab("Issues", in: app)
             open("issue-\(targetKey)", in: app)
             XCTAssertTrue(app.navigationBars[targetKey].waitForExistence(timeout: 15), "issue did not open")
             // The section first: dragging for an entry that is still loading scrolls past it to the
@@ -338,6 +346,40 @@ final class AccessibilityUITests: XCTestCase {
             }
             try audit(app, "\(mode) issue detail at references", partiallyUnsupported: { Self.atReferences($0) || inRow($0) },
                       elementless: true, scrollEdge: true)
+            app.terminate()
+        }
+    }
+
+    /// V20-5: a project's Board, Backlog and Epics pages and an epic's page (ADR 0083), in light and dark mode.
+    @MainActor
+    func testProjectViews() async throws {
+        let server = try await product()
+        let workspace = try await server.workspace()
+        let project = try await server.makeProject(workspace, name: "Audit views", test: self)
+        let epic = try await server.createIssue(workspace, project: project.id, title: "Audited epic", extra: ["type": "epic"])
+        let epicID = try XCTUnwrap(epic["id"] as? String)
+        _ = try await server.createIssue(workspace, project: project.id, title: "Planned child", extra: ["parentId": epicID])
+        var done = try await server.createIssue(workspace, project: project.id, title: "Finished child", extra: ["parentId": epicID])
+        for transition in Server.defaultTransitionsToDone { done = try await server.transition(workspace, done, transition) }
+        let planned = try await server.createIssue(workspace, project: project.id, title: "On the board")
+        _ = try await server.transition(workspace, planned, Server.defaultTransitionsToDone[0])
+        for dark in [false, true] {
+            XCUIDevice.shared.appearance = dark ? .dark : .light
+            defer { XCUIDevice.shared.appearance = .light }
+            let mode = dark ? "dark" : "light"
+            let app = try await signedIn(server)
+            open("project-\(project.key)", in: app)
+            ready("card-", in: app)
+            try audit(app, "\(mode) project board")
+            showProjectTab("Backlog", in: app)
+            ready("backlog-", in: app)
+            try audit(app, "\(mode) backlog")
+            showProjectTab("Epics", in: app)
+            ready("epic-", in: app)
+            try audit(app, "\(mode) epics")
+            open("epic-\(try XCTUnwrap(epic["key"] as? String))", in: app)
+            ready("epicChild-", in: app)
+            try audit(app, "\(mode) epic page", partiallyUnsupported: Self.epicPage)
             app.terminate()
         }
     }
@@ -389,7 +431,7 @@ final class AccessibilityUITests: XCTestCase {
     }
 
     /// Text grows with Dynamic Type: the elements the audit reports as "partially unsupported"
-    /// (sidebar and account rows, an agenda day and row, a status transition, Add photo, the
+    /// (sidebar and account rows, an agenda day and row, a status transition, the epic page's Show on the board, Add photo, the
     /// empty comments text) are taller at the
     /// largest accessibility size.
     @MainActor
@@ -402,6 +444,9 @@ final class AccessibilityUITests: XCTestCase {
         _ = try await installLinksPlugin(server, workspace, project)
         let key = try await createIssue(server, workspace, project, "Grows \(UUID().uuidString.prefix(6))",
                                         start: first.formatted(day), due: Calendar.current.date(byAdding: .day, value: 20, to: first)!.formatted(day))
+        let views = try await server.makeProject(workspace, name: "Grows", test: self)
+        let epic = try await server.createIssue(workspace, project: views.id, title: "Growing epic", extra: ["type": "epic"])
+        let epicKey = try XCTUnwrap(epic["key"] as? String)
         func height(_ element: XCUIElement, _ app: XCUIApplication) -> CGFloat {
             reveal(element, in: app)
             XCTAssertTrue(element.waitForExistence(timeout: 15), "\(element) not shown")
@@ -418,8 +463,15 @@ final class AccessibilityUITests: XCTestCase {
                 return [height(app.staticTexts[first.formatted(date: .complete, time: .omitted)].firstMatch, app),
                         height(app.descendants(matching: .any)["agenda-\(key)-start"].firstMatch, app)]
             }),
+            ("epic page", { app in
+                self.open("project-\(views.key)", in: app)
+                self.showProjectTab("Epics", in: app)
+                self.open("epic-\(epicKey)", in: app)
+                return [height(app.buttons["showEpicOnBoard"], app)]
+            }),
             ("issue detail", { app in
                 self.open("project-START", in: app)
+                self.showProjectTab("Issues", in: app)
                 self.open("issue-\(key)", in: app)
                 return [height(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'transition-'")).firstMatch, app),
                         height(app.staticTexts["noApprovals"], app), height(app.buttons["approveIssue"], app),
@@ -456,6 +508,7 @@ final class AccessibilityUITests: XCTestCase {
         ready("project-", "dashboard-", in: app)
         try audit(app, "dark sidebar", partiallyUnsupported: Self.text)
         open("project-START", in: app)
+        showProjectTab("Issues", in: app)
         open("issue-\(key)", in: app)
         XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 15), "issue did not open")
         ready("saveIssue", in: app)
@@ -485,6 +538,7 @@ final class AccessibilityUITests: XCTestCase {
             ready("project-", "dashboard-", in: app)
             try audit(app, "\(mode) accent sidebar", partiallyUnsupported: Self.text)
             open("project-START", in: app)
+            showProjectTab("Issues", in: app)
             open("issue-\(key)", in: app)
             XCTAssertTrue(app.navigationBars[key].waitForExistence(timeout: 15), "issue did not open")
             ready("saveIssue", in: app)

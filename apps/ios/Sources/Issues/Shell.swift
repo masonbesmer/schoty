@@ -229,8 +229,12 @@ struct ShellView: View {
     var onOpened: () -> Void = {}
     let onAccounts: () -> Void
     @State private var section: ShellSection?
+    /// The open project's page and Epic filter (ADR 0083). Each project opens on its board, unfiltered.
+    @State private var projectTab = ProjectTab.board
+    @State private var epicFilter: String?
     @State private var issue: String?
     @State private var views: [SavedView] = []
+    @State private var viewsLoaded = false
     /// Names of saved views a newer server sent in a form this app cannot read.
     @State private var newerViews: [String] = []
     @State private var viewsError: String?
@@ -339,8 +343,35 @@ struct ShellView: View {
         .accessibilityIdentifier("workspaceStacked")
     }
 
+    /// A board, or a project on its Board page, gets the whole width.
+    private var wideBoard: Bool {
+        switch section {
+        case .board: true
+        case .project: projectTab == .board
+        default: false
+        }
+    }
+
+    /// Choosing another section opens a project on its board again; in the same transaction, so the
+    /// layout is chosen for the board at once.
+    private var sectionSelection: Binding<ShellSection?> {
+        Binding(get: { section }, set: { next in
+            if next != section { (projectTab, epicFilter) = (.board, nil) }
+            section = next
+        })
+    }
+
+    /// Another page of the project; on a compact width the page itself shows, not the empty detail.
+    private var projectTabSelection: Binding<ProjectTab> {
+        Binding(get: { projectTab }, set: { next in
+            projectTab = next
+            issue = nil
+            compactColumn = next == .board ? .detail : .content
+        })
+    }
+
     @ViewBuilder private var split: some View {
-        if case .board = section {
+        if wideBoard {
             // A board gets the whole width; the selected issue opens beside it in an
             // inspector (a sheet on the outer display) and closing it gives the width back.
             NavigationSplitView(preferredCompactColumn: $compactColumn) {
@@ -374,7 +405,7 @@ struct ShellView: View {
     }
 
     private var sidebar: some View {
-        List(selection: $section) {
+        List(selection: sectionSelection) {
             Section {
                 NavigationLink(value: ShellSection.myWork) { Label("My work", systemImage: "person.crop.circle.badge.checkmark") }
                     .accessibilityIdentifier("myWorkSection")
@@ -415,12 +446,14 @@ struct ShellView: View {
                     .accessibilityIdentifier("project-\(project.key)")
                 }
             }
+            // A project's default board is its Board page, so it is not listed again here.
+            let boards = views.filter { !$0.projectDefault }
             Section(titled: "Boards") {
                 if let viewsError { Text(viewsError).foregroundStyle(.readableRed) }
-                if views.isEmpty && newerViews.isEmpty && viewsError == nil {
+                if boards.isEmpty && newerViews.isEmpty && viewsError == nil {
                     Text("No boards yet. Create boards on the web.").foregroundStyle(.readableSecondary)
                 }
-                ForEach(views, id: \.id) { view in
+                ForEach(boards, id: \.id) { view in
                     NavigationLink(value: ShellSection.board(view)) { Label(view.name, systemImage: "rectangle.split.3x1") }
                         .accessibilityIdentifier("board-\(view.name)")
                 }
@@ -445,6 +478,7 @@ struct ShellView: View {
         .task(id: store.revision) {
             do { let list = try await store.api.views(); (views, newerViews, viewsError) = (list.views, list.newer, nil) }
             catch { if !Task.isCancelled { viewsError = describe(error) } }
+            viewsLoaded = true
             // The badge is advisory; the inbox itself reports errors.
             if let page = try? await store.api.notifications(unread: true, limit: 1) { unread = page.unreadCount }
             if let pending = try? await store.api.pendingApprovals() { pendingApprovals = pending.count }
@@ -462,7 +496,12 @@ struct ShellView: View {
 
     @ViewBuilder private var content: some View {
         switch section {
-        case .project(let id): if let project = store.project(id) { IssueListView(store: store, project: project, selection: $issue).id(id) }
+        case .project(let id):
+            if let project = store.project(id) {
+                ProjectView(store: store, project: project, board: views.first { $0.projectDefault && $0.scopeId == id }, viewsLoaded: viewsLoaded, viewsError: viewsError,
+                            tab: projectTabSelection, epic: $epicFilter, selection: $issue)
+                    .id(id)
+            }
         case .board(let view):
             if view.display.layout == .list {
                 ViewListView(store: store, view: view, selection: $issue).id(view.id)

@@ -107,6 +107,7 @@ final class V05UITests: XCTestCase {
 
         let app = try await launch()
         open("project-START", in: app)
+        showProjectTab("Issues", in: app)
         let row = app.descendants(matching: .any)["issue-\(try XCTUnwrap(a["key"] as? String))"]
         reveal(row, in: app)
         row.tap()
