@@ -16,7 +16,7 @@ private let issueJSON = #"""
 """#
 
 private func viewJSON(_ name: String, grouping: String) -> String {
-    #"{"id":"\#(name)","name":"\#(name)","ownerId":"u","scope":"workspace","version":1,"canEdit":true,"display":{"layout":"board","grouping":"\#(grouping)","columns":[]}}"#
+    #"{"id":"\#(name)","name":"\#(name)","ownerId":"u","scope":"workspace","version":1,"canEdit":true,"projectDefault":false,"display":{"layout":"board","grouping":"\#(grouping)","columns":[]}}"#
 }
 
 /// One server: answers by operation, records what was asked.
