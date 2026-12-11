@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { createHash } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, login, viewAction, viewOptions } from "./helpers.ts";
 
 // v1.2 journeys (docs/26-v1.2.md). V12-2: the filter bar on the project list, saved list views and
 // boards. Names carry a per-run suffix so the file can run again on one stack.
@@ -208,7 +208,9 @@ test("board: a filtered board shows the issues/query results, and Save to view n
   await expect(viewer.getByRole("button", { name: "Priority: High", exact: true })).toBeVisible();
   await expect(viewer.locator(".board .card")).toHaveCount(2);
   await expect(viewer.getByRole("button", { name: "Save to view" })).toHaveCount(0);
-  await expect(viewer.getByRole("button", { name: "View settings" })).toHaveCount(0);
+  await viewer.getByRole("button", { name: "Board actions" }).click();
+  await expect(viewer.getByRole("menu", { name: "Board actions" }).getByRole("menuitem", { name: "View settings" })).toHaveCount(0);
+  await viewer.keyboard.press("Escape");
 
   await owner.getByRole("button", { name: "Save to view" }).click();
   await expect.poll(() => urlFilter(owner)).toBeNull();
@@ -225,7 +227,7 @@ test("view settings: the filter editor edits the view's chips and keeps its proj
   }, key(), 201);
   await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
   await expect(owner.locator("table.issues tbody tr")).toHaveCount(1);
-  await owner.getByRole("button", { name: "View settings" }).click();
+  await viewAction(owner, "View settings");
   const dialog = owner.getByRole("dialog", { name: "View settings" });
   await expect(dialog.getByRole("button", { name: "Priority: Low", exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Remove filter Priority: Low" }).click();
@@ -239,7 +241,7 @@ test("view settings: the filter editor edits the view's chips and keeps its proj
   expect(await rowKeys(owner)).toEqual([issues.urgent?.key]);
 
   // A list view with URL chips equals issues/query with the view's filter and the chips.
-  await owner.getByRole("button", { name: "View settings" }).click();
+  await viewAction(owner, "View settings");
   await owner.getByRole("dialog", { name: "View settings" }).getByRole("button", { name: "Remove filter Priority: Urgent" }).click();
   await owner.getByRole("dialog", { name: "View settings" }).getByRole("button", { name: "Save view" }).click();
   await expect(owner.locator("table.issues tbody tr")).toHaveCount(4);
@@ -298,28 +300,28 @@ test("project list: grouping, columns and sort live in the URL, survive a reload
   await expect(owner.locator("table.issues tbody tr")).toHaveCount(4);
   expect(await headers(owner)).toEqual(["", "Key", "Title", "Type", "Status", "Priority", "Due"]);
 
-  await owner.getByRole("combobox", { name: "Group by", exact: true }).selectOption({ label: "Priority" });
+  const menu = await viewOptions(owner);
+  await menu.getByRole("combobox", { name: "Group by", exact: true }).selectOption({ label: "Priority" });
   expect(param(owner, "group")).toBe("priority");
   await expect(headings(owner)).toHaveText(["Urgent 1", "High 2", "Low 1"]);
 
-  await owner.locator(".column-menu summary").click();
-  const menu = owner.locator(".column-menu");
   await menu.getByRole("checkbox", { name: "Type", exact: true }).uncheck();
   for (const column of ["Assignees", "Labels", "Start", "Updated"]) await menu.getByRole("checkbox", { name: column, exact: true }).check();
   expect(param(owner, "columns")).toBe("key,title,status,priority,due-date,assignees,labels,start-date,updated-at");
-  await noViolations(owner, "project list column menu");
-  await owner.keyboard.press("Escape");
-  await expect(menu.getByRole("group", { name: "Columns" })).toBeHidden();
-  await expect(owner.locator(".column-menu summary")).toBeFocused();
-  await owner.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Due date" });
+  await menu.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Due date" });
   expect(param(owner, "sort")).toBe("due");
+  await noViolations(owner, "project list view options");
+  await owner.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(owner.getByRole("button", { name: "View options" })).toBeFocused();
 
   const columns = ["", "Key", "Title", "Status", "Priority", "Due", "Assignees", "Labels", "Start", "Updated"];
   await owner.reload();
   await expect(headings(owner)).toHaveText(["Urgent 1", "High 2", "Low 1"]);
   expect(await headers(owner)).toEqual(columns);
-  await expect(owner.getByRole("combobox", { name: "Group by", exact: true })).toHaveValue("priority");
-  await expect(owner.getByRole("combobox", { name: "Sort", exact: true })).toHaveValue("due");
+  await expect((await viewOptions(owner)).getByRole("combobox", { name: "Group by", exact: true })).toHaveValue("priority");
+  await expect(menu.getByRole("combobox", { name: "Sort", exact: true })).toHaveValue("due");
+  await owner.keyboard.press("Escape");
   // Within a group the server's order holds: due 2027-02-01 before no due date.
   expect(await owner.locator(".view-group").nth(1).locator("tbody code").allTextContents()).toEqual([issues.high?.key, issues.highLabelled?.key]);
   expect(await wrapped(owner)).toEqual([]);
@@ -332,7 +334,8 @@ test("project list: grouping, columns and sort live in the URL, survive a reload
   await expect.poll(() => param(owner, "issue")).toBeNull();
 
   // A label grouping lists issues without a label last, and the chips still apply.
-  await owner.getByRole("combobox", { name: "Group by", exact: true }).selectOption({ label: "Label" });
+  await (await viewOptions(owner)).getByRole("combobox", { name: "Group by", exact: true }).selectOption({ label: "Label" });
+  await owner.keyboard.press("Escape");
   await expect(headings(owner)).toHaveText([`frontend-${run} 2`, "No label 2"]);
   await addChip(owner, "Priority", "High");
   await expect(owner.locator("table.issues tbody tr")).toHaveCount(2);
@@ -346,7 +349,8 @@ test("project list: grouping, columns and sort live in the URL, survive a reload
 
 test("board: a URL sort orders the cards like issues/query and survives a reload", async () => {
   await board(`Sort board ${run}`);
-  await owner.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Priority" });
+  await (await viewOptions(owner)).getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Priority" });
+  await owner.keyboard.press("Escape");
   expect(param(owner, "sort")).toBe("priority");
   await expect(owner.locator(".board .card")).toHaveCount(4);
   await expect(owner.getByText("Sorted: choose Board order to reorder cards.")).toBeVisible();
@@ -361,9 +365,10 @@ test("board: a URL sort orders the cards like issues/query and survives a reload
   await check();
   await owner.reload();
   await expect(owner.locator(".board .card")).toHaveCount(4);
-  await expect(owner.getByRole("combobox", { name: "Sort", exact: true })).toHaveValue("priority");
   await check();
-  await owner.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Board order" });
+  const options = await viewOptions(owner);
+  await expect(options.getByRole("combobox", { name: "Sort", exact: true })).toHaveValue("priority");
+  await options.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Board order" });
   expect(param(owner, "sort")).toBeNull();
   await expect(owner.getByText("Sorted: choose Board order to reorder cards.")).toHaveCount(0);
   await expect(owner.locator(".board .card")).toHaveCount(4);
@@ -427,7 +432,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await touch.context().close();
 
   // View settings turn every card field off; the view stores it and a reload keeps it.
-  await owner.getByRole("button", { name: "View settings" }).click();
+  await viewAction(owner, "View settings");
   const settings = owner.getByRole("dialog", { name: "View settings" });
   const fields = settings.getByRole("group", { name: "Card fields" });
   for (const field of ["Type", "Status", "Priority", "Assignees", "Labels", "Dates", "Blocked"]) await fields.getByRole("checkbox", { name: field, exact: true }).uncheck();
@@ -441,7 +446,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await expect(urgent.locator(".card-key")).toHaveText(issues.urgent?.key ?? "");
 
   // Only labels and the blocker back on.
-  await owner.getByRole("button", { name: "View settings" }).click();
+  await viewAction(owner, "View settings");
   for (const field of ["Labels", "Blocked"]) await fields.getByRole("checkbox", { name: field, exact: true }).check();
   await settings.getByRole("button", { name: "Save view" }).click();
   await expect(settings).toBeHidden();
@@ -458,8 +463,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await expect(row.locator(".blocked")).toBeVisible();
   expect(await wrapped(owner)).toEqual([]);
   await noViolations(owner, "project list rows");
-  await owner.locator(".column-menu summary").click();
-  await owner.locator(".column-menu").getByRole("checkbox", { name: "Mark blocked issues" }).uncheck();
+  await (await viewOptions(owner)).getByRole("checkbox", { name: "Mark blocked issues" }).uncheck();
   expect(param(owner, "blocked")).toBe("hide");
   await expect(row.locator(".blocked")).toHaveCount(0);
   await owner.reload();
@@ -1293,8 +1297,9 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await expect(owner.getByRole("region", { name: "Milestones" })).toContainText(`Hidden milestone ${run}`);
   await expect(owner.getByRole("navigation", { name: "Project pages" }).getByRole("link", { name: "Milestones" })).toHaveAttribute("aria-current", "page");
   await projects.getByRole("link", { name: `Board of Filter core ${run}` }).click();
-  const boards = owner.getByRole("region", { name: "Boards" });
-  await expect(boards.getByRole("link", { name: `Shell board ${run}` })).toBeVisible();
+  // The project's other boards are listed in the sidebar, not under its Board page (ADR 0084).
+  await expect(owner.getByRole("region", { name: "Board", exact: true })).toBeVisible();
+  await expect(nav.getByRole("navigation", { name: "Boards and views" }).getByRole("link", { name: `Shell board ${run}` })).toBeVisible();
   await noViolations(owner, "sidebar expanded, project boards");
 
   // Collapsed, the sidebar keeps its icons and names; the choice outlives a reload on this device.

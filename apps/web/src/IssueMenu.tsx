@@ -84,6 +84,24 @@ export function useIssueMenu(issue: Issue | undefined) {
   return { trigger, element, contextProps, choose };
 }
 
+/** Copies text and announces `done`; the clipboard API exists only on secure origins (https or localhost). */
+export function copy(text: string, done: string) {
+  if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${text}`); return; }
+  navigator.clipboard.writeText(text).then(() => { announce(done); }, () => { announce(`Could not copy. ${text}`); });
+}
+
+/** A button that opens a Menu under itself; closing with focus returns it to the button (account, workspace, project and board menus). */
+export function useMenuButton() {
+  const button = useRef<HTMLButtonElement>(null);
+  const [at, setAt] = useState<{ x: number; y: number }>();
+  const close = (focus: boolean) => { setAt(undefined); if (focus) button.current?.focus(); };
+  const toggle = () => {
+    const rect = button.current?.getBoundingClientRect();
+    setAt(at || !rect ? undefined : { x: rect.left, y: rect.bottom + 4 });
+  };
+  return { button, at, close, toggle, props: { ref: button, type: "button", "aria-haspopup": "menu", "aria-expanded": Boolean(at), onClick: toggle } as const };
+}
+
 function IssueActions({ issue, at, trigger, onClose, onChoose }: {
   issue: Issue; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void;
 }) {
@@ -92,11 +110,6 @@ function IssueActions({ issue, at, trigger, onClose, onChoose }: {
   const project = projects.find((item) => item.id === issue.projectId);
   const editable = project?.capabilities.mutateIssues ?? false;
   const link = new URL(href({ workspace, issue: issue.key }), location.origin).href;
-  const copy = (text: string, done: string) => {
-    // The clipboard API exists only on secure origins (https or localhost).
-    if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${text}`); return; }
-    navigator.clipboard.writeText(text).then(() => { announce(done); }, () => { announce(`Could not copy. ${text}`); });
-  };
   const items: Item[] = [
     { label: "Open", run: () => { navigate({ ...route, issue: issue.key }); } },
     { label: "Open in new tab", href: link },

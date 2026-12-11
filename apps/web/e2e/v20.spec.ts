@@ -138,9 +138,11 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
   // Board is the first tab and the page a project opens on.
   await page.goto(`/?workspace=${workspace}&project=${project}`);
   const tabs = page.getByRole("navigation", { name: "Project pages" }).getByRole("link");
-  await expect(tabs).toHaveText(["Board", "Backlog", "Epics", "Issues", "Milestones", "Trash", "Import CSV"]);
+  await expect(tabs).toHaveText(["Board", "Backlog", "Epics", "Issues", "Milestones"]);
   await expect(tabs.first()).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { name: "Board", exact: true })).toBeVisible();
+  // ADR 0084: the tab names the board's region; no heading repeats it.
+  await expect(page.getByRole("region", { name: "Board", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Board", exact: true })).toHaveCount(0);
   const toDo = page.getByRole("region", { name: /^To do/u });
   await expect(toDo).toBeVisible();
   await expect(page.getByRole("region", { name: /^Done/u })).toContainText(done.key);

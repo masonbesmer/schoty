@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, post } from "./helpers.ts";
+import { base, login, post, viewAction } from "./helpers.ts";
 
 // v0.2 journeys (docs/14-v0.2.md). Runs after the visual baselines so its data does not change them.
 test.describe.configure({ mode: "serial" });
@@ -156,13 +156,13 @@ test("show a saved view as a grouped list and change its columns (A07)", async (
   await expect(page.getByRole("heading", { name: "Triage list" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Urgent" })).toContainText("Bulk one");
   await expect(page.getByRole("region", { name: "Urgent" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority"]);
-  await page.getByRole("button", { name: "View settings" }).click();
+  await viewAction(page, "View settings");
   const dialog = page.getByRole("dialog", { name: "View settings" });
   await dialog.getByLabel("Group by").selectOption("status");
   await dialog.getByRole("checkbox", { name: "Due" }).check();
   await dialog.getByRole("button", { name: "Save view" }).click();
   await expect(page.getByRole("region", { name: "Backlog" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority", "Due"]);
-  await page.getByRole("button", { name: "Duplicate" }).click();
+  await viewAction(page, "Duplicate");
   await expect(page.getByRole("heading", { name: "Triage list (copy)" })).toBeVisible();
 });
 

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, login, viewAction } from "./helpers.ts";
 
 // v0.8 journeys (docs/21-v0.8.md, V8-4): checklist progress, reference chips and "Referenced by",
 // board background images. Names carry a per-run suffix so the file can run again on one stack.
@@ -144,7 +144,7 @@ test("board background: upload an image, see it behind a scrim, refuse an SVG, r
   const issue = await createIssue(core, `Paint the board ${run}`);
   const view = await board(`Image board ${run}`);
   const settings = owner.getByRole("dialog", { name: "View settings" });
-  await owner.getByRole("button", { name: "View settings" }).click();
+  await viewAction(owner, "View settings");
 
   // An SVG named .png is refused by content; the server's message is shown.
   await settings.getByLabel(/Upload image/u).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
@@ -169,7 +169,7 @@ test("board background: upload an image, see it behind a scrim, refuse an SVG, r
   await expect(owner.locator(".card", { hasText: issue.key })).toBeVisible();
   await noViolations(owner, "board with a background image");
 
-  await owner.getByRole("button", { name: "View settings" }).click();
+  await viewAction(owner, "View settings");
   await settings.getByRole("button", { name: "Remove background image" }).click();
   await expect(settings.getByRole("img", { name: "Current background image" })).toHaveCount(0);
   await owner.keyboard.press("Escape");
@@ -178,7 +178,7 @@ test("board background: upload an image, see it behind a scrim, refuse an SVG, r
   expect(saved.display.backgroundImage).toBeUndefined();
 
   // Choosing a preset while an image is stored removes the image, then saves the preset.
-  await owner.getByRole("button", { name: "View settings" }).click();
+  await viewAction(owner, "View settings");
   await settings.getByLabel(/Upload image/u).setInputFiles({ name: "board.png", mimeType: "image/png", buffer: png });
   await expect(settings.getByRole("img", { name: "Current background image" })).toBeVisible();
   await settings.getByLabel("Board background").selectOption("slate");

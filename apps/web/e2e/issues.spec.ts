@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, login, projectAction } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -96,7 +96,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await page.getByRole("link", { name: "START Starter" }).click();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
   await expect(page.getByRole("row", { name: /Journey card edited/u })).toHaveCount(0);
-  await page.getByRole("link", { name: "Trash" }).click();
+  await projectAction(page, "Trash");
   await page.getByRole("button", { name: `Restore ${key}` }).click();
   await expect(page.getByText("Trash is empty.")).toBeVisible();
   await page.getByRole("link", { name: "Issues", exact: true }).click();

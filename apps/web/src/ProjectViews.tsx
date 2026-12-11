@@ -4,7 +4,7 @@ import { useState, type DragEvent, type KeyboardEvent } from "react";
 import { APIError, api, data, message, pages, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { blockedMessage } from "./rules.ts";
-import { Board, NewBoard, TransitionChoice } from "./Board.tsx";
+import { Board, TransitionChoice } from "./Board.tsx";
 import { IssueStatus, PriorityLabel, TypeLabel } from "./Badges.tsx";
 import { ProjectTabs, QuickCreate } from "./IssueList.tsx";
 import { projectOfView, useKey, useProjectTypes, useRefresh, useScope, useViews, workflowStatus, type Issue, type Project } from "./issues.ts";
@@ -51,31 +51,18 @@ function Progress({ issue }: { issue: Issue }) {
   </span>;
 }
 
-/** The Board tab: the project's default board with the Epic filter, then its other boards. */
+/** The Board tab: the project's default board with the Epic filter; its other boards are in the sidebar (ADR 0084). */
 export function ProjectBoard({ project }: { project: Project }) {
-  const { workspace } = useScope();
   const route = useRoute();
   const views = useViews();
-  const [creating, setCreating] = useState(false);
-  const mine = views.data?.filter((view) => projectOfView(view) === project.id);
-  const main = mine?.find((view) => view.projectDefault);
-  const others = mine?.filter((view) => view !== main);
+  const main = views.data?.find((view) => projectOfView(view) === project.id && view.projectDefault);
   const epic: IssueFilter | undefined = route.epic ? { kind: "epic", id: route.epic } : undefined;
   return <>
     <ProjectTabs project={project} current="board" />
     {views.error && <Alert>{message(views.error)}</Alert>}
     {!views.data ? !views.error && <p role="status">Loading board…</p> :
-      main ? <Board key={main.id} view={main} extra={epic} tools={<EpicFilter project={project.id} />} /> : <p className="muted">This project has no board.</p>}
-    <section aria-label="Boards">
-      <h2>Other boards and views</h2>
-      {others && (others.length === 0 ? <p className="muted">No other boards or views show this project.</p> :
-        <ul className="records">{others.map((view) => <li key={view.id}>
-          <a href={href({ workspace, view: view.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, view: view.id }); }}>{view.name}</a>
-          <span className="muted"> · {view.display.layout === "list" ? "List" : "Board"} · {view.scope === "project" ? "Shared with the project" : "Only you"}</span>
-        </li>)}</ul>)}
-      <button className="secondary" onClick={() => { setCreating(true); }}>New project board</button>
-      {creating && <NewBoard project={project.id} onClose={() => { setCreating(false); }} />}
-    </section>
+      main ? <Board key={main.id} view={main} extra={epic} labelledBy="tab-board" newBoard={project.id} tools={<EpicFilter project={project.id} />} />
+        : <p className="muted">This project has no board.</p>}
   </>;
 }
 
@@ -180,13 +167,12 @@ export function Backlog({ project }: { project: Project }) {
 
   return <>
     <ProjectTabs project={project} current="backlog" />
-    <section aria-labelledby="backlog-title">
-      <div className="section-head">
-        <h2 id="backlog-title">Backlog</h2>
+    <section aria-labelledby="tab-backlog">
+      <div className="view-toolbar">
+        <EpicFilter project={project.id} />
         {backlog.data && <span className="muted">{total} {total === 1 ? "issue" : "issues"}</span>}
         {editable && route.epic && <span className="muted">Filtered by epic: clear the filter to reorder.</span>}
       </div>
-      <div className="board-tools"><EpicFilter project={project.id} /></div>
       {editable && <QuickCreate project={project} />}
       <p id="backlog-help" className="visually-hidden">Press Alt with the up or down arrow key to move the focused issue in the backlog.</p>
       <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
@@ -223,8 +209,7 @@ export function Epics({ project }: { project: Project }) {
   const epics = useEpics(project.id);
   return <>
     <ProjectTabs project={project} current="epics" />
-    <section aria-labelledby="epics-title">
-      <h2 id="epics-title">Epics</h2>
+    <section aria-labelledby="tab-epics">
       {epics.error && <Alert>{message(epics.error)}</Alert>}
       {epics.isPending && <p role="status">Loading epics…</p>}
       {epics.data && epics.data.length === 0 && <p className="muted">This project has no epics yet. Create an issue of type Epic to start one.</p>}

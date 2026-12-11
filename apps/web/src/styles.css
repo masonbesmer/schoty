@@ -127,13 +127,16 @@ textarea { resize: vertical; }
 .issues th { color: var(--muted); font-weight: 600; font-size: .857em; border-bottom-width: 2px; white-space: nowrap; }
 /* Headers and dates never break mid-value (V12-3); titles take the remaining width. */
 .issues td.date { white-space: nowrap; }
-.board-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
-.board-tools .filter-bar { flex: 1 1 auto; }
-.column-menu { position: relative; }
-.column-menu > summary { display: inline-flex; align-items: center; min-height: var(--target); padding: 0 .75rem; border-radius: var(--radius); background: var(--hover); font-weight: 500; cursor: pointer; }
-.column-menu .choices { position: absolute; z-index: 4; inset-block-start: calc(100% + 4px); inset-inline-start: 0; flex-direction: column; gap: .25rem; min-width: 12rem;
-  padding: .5rem .75rem; background: var(--panel); border-radius: var(--radius-lg); box-shadow: var(--overlay); }
-.column-menu .choices label { display: flex; align-items: center; gap: .5rem; min-height: var(--target); }
+/* ADR 0084: one toolbar row per view (Filter, View options, the view's "…" menu and primary action). */
+.view-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: 0 .75rem; }
+.view-toolbar .filter-bar { flex: 1 1 16rem; margin-block: 0; }
+.view-note { margin-block: -.25rem .75rem; font-size: .857em; }
+.view-options { display: grid; gap: .75rem; }
+.view-options .choices { flex-direction: column; gap: 0; }
+.view-options .choices label { display: flex; align-items: center; gap: .5rem; min-height: var(--target); font-weight: 400; }
+.view-options .choices legend { font-weight: 600; font-size: .857em; color: var(--muted); padding: 0; }
+.page-title { display: flex; align-items: center; gap: .25rem; margin-block-end: 1rem; }
+.page-title h1 { margin: 0; }
 .issues tbody tr:hover { background: var(--hover); }
 .trash-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
 .board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(17rem, 1fr); gap: .5rem; overflow-x: auto; padding-bottom: 1rem; align-items: start; }
@@ -518,6 +521,11 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .project-row .nav-link { flex: 1; min-width: 0; }
 .project-expand { flex: none; display: inline-grid; place-items: center; inline-size: var(--target); padding: 0; color: var(--muted); }
 .project-expand[aria-expanded="true"] .icon { rotate: 90deg; }
+/* The sidebar's project "…" shows on hover or focus where a pointer can hover, and always on touch. */
+@media (hover: hover) and (pointer: fine) {
+  .project-row .project-menu:not([aria-expanded="true"]) { opacity: 0; }
+  .project-row:is(:hover, :focus-within) .project-menu { opacity: 1; }
+}
 .project-pages { list-style: none; margin: 0 0 .25rem; padding: 0 0 0 1.25rem; }
 .project-pages .nav-link { font-weight: 400; }
 .project-index .new-board { display: flex; align-items: center; justify-content: center; gap: .5rem; }
@@ -526,7 +534,7 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 @media (min-width: 651px) {
   .project-index[data-collapsed="true"] { padding-inline: .375rem; }
   .project-index[data-collapsed="true"] :is(.nav-label, nav > h2) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .project-index[data-collapsed="true"] :is(.project-expand, .project-pages, .keys, .new-board, [aria-labelledby="nav-boards"] .icon, .switcher) { display: none; }
+  .project-index[data-collapsed="true"] :is(.project-expand, .project-menu, .project-pages, .keys, .new-board, [aria-labelledby="nav-boards"] .icon, .switcher) { display: none; }
   .project-index[data-collapsed="true"] .workspace-button { display: flex; justify-content: center; inline-size: 100%; margin-block-end: .75rem; padding-inline: 0; }
   .project-index[data-collapsed="true"] .nav-initials { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; border-radius: var(--radius); background: var(--hover); font: 700 .65rem var(--body); }
   .project-index[data-collapsed="true"] :is(.nav-link, .new-issue, .new-board) { position: relative; justify-content: center; padding-inline: 0; }

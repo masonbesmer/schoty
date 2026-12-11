@@ -9,7 +9,7 @@ import { Backlog, EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
 import { IssueView } from "./IssueDetail.tsx";
 import { Announcer } from "./announce.tsx";
 import { ProjectIssues, ProjectTabs } from "./IssueList.tsx";
-import { Menu } from "./IssueMenu.tsx";
+import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Milestones } from "./Milestones.tsx";
 import { NavIcon } from "@schoty/design-tokens";
 import { Approvals } from "./AgentRuns.tsx";
@@ -47,18 +47,6 @@ function Link({ to, current, icon, lead, label, children }: {
 }
 
 const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
-
-/** A button that opens a Menu under itself; closing with focus returns it to the button. */
-function useMenuButton() {
-  const button = useRef<HTMLButtonElement>(null);
-  const [at, setAt] = useState<{ x: number; y: number }>();
-  const close = (focus: boolean) => { setAt(undefined); if (focus) button.current?.focus(); };
-  const toggle = () => {
-    const rect = button.current?.getBoundingClientRect();
-    setAt(at || !rect ? undefined : { x: rect.left, y: rect.bottom + 4 });
-  };
-  return { button, at, close, toggle, props: { ref: button, type: "button", "aria-haspopup": "menu", "aria-expanded": Boolean(at), onClick: toggle } as const };
-}
 
 /**
  * The workspace switcher at the top of the sidebar (ADR 0084): a select, or in the collapsed sidebar a button with the
@@ -107,6 +95,25 @@ function AccountMenu({ user, theme, setTheme, openPalette, signOut, busy }: {
   </>;
 }
 
+/** A project's "…" menu (ADR 0084), next to its title and on its sidebar row: Trash, and Import CSV for those who may create issues. */
+function ProjectMenu({ project }: { project: Project }) {
+  const { workspace } = useScope();
+  const menu = useMenuButton();
+  const base = { workspace, project: project.id };
+  const name = `Actions for project ${project.name}`;
+  const items: { label: string; to: Route }[] = [
+    { label: "Trash", to: { ...base, trash: true } },
+    ...(project.capabilities.mutateIssues ? [{ label: "Import CSV", to: { ...base, csv: true } }] : []),
+  ];
+  return <>
+    <button {...menu.props} className="quiet menu-button project-menu" aria-label={name}>…</button>
+    {menu.at && <Menu label={name} at={menu.at} trigger={menu.button} onClose={menu.close}>
+      {items.map((item) => <a key={item.label} role="menuitem" tabIndex={-1} href={href(item.to)}
+        onClick={(event) => { event.preventDefault(); menu.close(true); navigate(item.to); }}>{item.label}</a>)}
+    </Menu>}
+  </>;
+}
+
 /**
  * A project in the sidebar, with a disclosure for its pages: Board, Backlog, Epics, Issues and Milestones (V12-10, ADR 0083). It opens
  * by itself when the user enters the project and otherwise stays as the user left it.
@@ -135,6 +142,7 @@ function ProjectLink({ project }: { project: Project }) {
       <button type="button" className="quiet project-expand" aria-expanded={open} aria-controls={`pages-${project.id}`} onClick={() => { setOpen(!open); }}>
         <NavIcon name="expand" /><span className="visually-hidden">Pages of {project.name}</span>
       </button>
+      <ProjectMenu project={project} />
     </div>
     {open && <ul className="project-pages" id={`pages-${project.id}`}>{pages.map((page) => <li key={page.label}>
       <Link to={page.to} current={page.current} icon={page.icon} label={page.label}><span className="visually-hidden"> of {project.name}</span></Link>
@@ -292,7 +300,8 @@ function Main({ workspace }: { workspace: Workspace }) {
         <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ workspace: workspace.id, project: titled.id })}
           onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
       </ol></nav>}
-      <h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? workspace.name}</h1>
+      <div className="page-title"><h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? workspace.name}</h1>
+        {project && !route.settings && !route.page && !route.q && !route.view && <ProjectMenu project={project} />}</div>
       {content}
       </Behind>
       {route.issue && <IssueView key={route.issue} reference={route.issue} />}

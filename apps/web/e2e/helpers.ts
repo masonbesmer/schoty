@@ -26,6 +26,26 @@ export async function signOut(page: Page) {
   await (await accountMenu(page)).getByRole("menuitem", { name: "Sign out" }).click();
 }
 
+/** Opens a board's or list view's "…" menu (ADR 0084) and picks an item. */
+export async function viewAction(page: Page, item: string) {
+  await page.getByRole("button", { name: /^(Board|View) actions$/u }).click();
+  await page.getByRole("menu", { name: /^(Board|View) actions$/u }).getByRole("menuitem", { name: item, exact: true }).click();
+}
+
+/** Opens the "…" menu next to the project's title (ADR 0084) and picks an item. */
+export async function projectAction(page: Page, item: string) {
+  await page.locator(".page-title").getByRole("button", { name: /^Actions for project /u }).click();
+  await page.getByRole("menu", { name: /^Actions for project /u }).getByRole("menuitem", { name: item, exact: true }).click();
+}
+
+/** The "View options" popover of a view's toolbar (ADR 0084), opened if it is closed. */
+export async function viewOptions(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "View options" });
+  if (!await dialog.isVisible()) await page.getByRole("button", { name: "View options" }).click();
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 export async function post(page: Page, path: string, body: object, status = 201) {
   const response = await page.request.post("/api/v2" + path, { headers: { Origin: base }, data: body });
   expect(response.status(), path).toBe(status);

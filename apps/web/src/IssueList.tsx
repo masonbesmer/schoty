@@ -1,5 +1,6 @@
 import { useMilestones } from "./Milestones.tsx";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
+import { ViewOptions } from "./Popover.tsx";
 import { combine } from "./filters.ts";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -138,23 +139,22 @@ function Trash({ project }: { project: Project }) {
   </>;
 }
 
-/** The pages of a project (V12-10, ADR 0083): Board first, then Backlog, Epics, Issues, Milestones, trash and CSV import. */
+/**
+ * The pages of a project (V12-10, ADR 0083, ADR 0084): Board first, then Backlog, Epics, Issues and Milestones. Trash and
+ * Import CSV are in the project's "…" menu. Each page's region is labelled by its tab (`tab-<id>`), so no heading repeats it.
+ */
 export function ProjectTabs({ project, current }: { project: Project; current: ProjectTab | "trash" | "csv" }) {
   const { workspace } = useScope();
   const base = { workspace, project: project.id };
-  const tabs: { id: typeof current; label: string; to: Route }[] = [
+  const tabs: { id: ProjectTab; label: string; to: Route }[] = [
     { id: "board", label: "Board", to: base },
     { id: "backlog", label: "Backlog", to: { ...base, tab: "backlog" } },
     { id: "epics", label: "Epics", to: { ...base, tab: "epics" } },
     { id: "issues", label: "Issues", to: { ...base, tab: "issues" } },
     { id: "milestones", label: "Milestones", to: { ...base, tab: "milestones" } },
-    { id: "trash", label: "Trash", to: { ...base, trash: true } },
-    ...(project.capabilities.mutateIssues ? [{ id: "csv" as const, label: "Import CSV", to: { ...base, csv: true } }] : []),
   ];
-  return <div className="section-head">
-    <nav className="tabs" aria-label="Project pages">{tabs.map((tab) => <a key={tab.id} href={href(tab.to)} aria-current={tab.id === current ? "page" : undefined}
-      onClick={(event) => { event.preventDefault(); navigate(tab.to); }}>{tab.label}</a>)}</nav>
-  </div>;
+  return <nav className="tabs" aria-label="Project pages">{tabs.map((tab) => <a key={tab.id} id={`tab-${tab.id}`} href={href(tab.to)}
+    aria-current={tab.id === current ? "page" : undefined} onClick={(event) => { event.preventDefault(); navigate(tab.to); }}>{tab.label}</a>)}</nav>;
 }
 
 export function ProjectIssues({ project, trash, csv }: { project: Project; trash: boolean; csv: boolean }) {
@@ -192,35 +192,26 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const total = issues.data?.pages[0]?.total ?? 0;
   const types = useProjectTypes(project.id).data;
   const fields = groupableFields([types]);
-  // The tab names the page; the project name is the page heading (V12-10).
-  return <section aria-label={trash ? "Trash" : csv ? "Import" : "Issues"}>
+  // The tab names the page; the project name is the page heading (V12-10). Trash and Import CSV have their own heading.
+  return <section aria-labelledby={trash ? "trash-title" : csv ? "import-title" : "tab-issues"}>
     <ProjectTabs project={project} current={trash ? "trash" : csv ? "csv" : "issues"} />
-    {csv ? <CsvImport project={project} /> : trash ? <Trash project={project} /> : <>
+    {csv ? <CsvImport project={project} /> : trash ? <><h2 id="trash-title">Trash</h2><Trash project={project} /></> : <>
       <QuickCreate project={project} />
-      <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} />
-      <div className="list-controls">
-        <label className="switcher"><span>Sort</span>
-          <select value={sort} onChange={(event) => { show({ sort: event.target.value === "created" ? undefined : event.target.value }); }}>
-            {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-          </select>
-        </label>
-        <GroupBy className="switcher" grouping={grouping} fieldId={fieldId} fields={fields}
-          hiddenField={types && grouping === "field" && fieldId && !fields.some((field) => field.id === fieldId) ? fieldId : undefined}
-          onChange={(next, field) => { show({ group: groupParam(next, field) }); }} />
-        {/* Escape or moving focus out closes the menu, so it never covers the focused row (WCAG 2.4.11). */}
-        <details className="column-menu" onKeyDown={(event) => {
-          if (event.key !== "Escape" || !event.currentTarget.open) return;
-          event.currentTarget.open = false;
-          event.currentTarget.querySelector("summary")?.focus();
-          event.stopPropagation();
-        }} onBlur={(event) => {
-          if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-        }}>
-          <summary>Columns</summary>
+      <div className="view-toolbar">
+        <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} />
+        {issues.data && <span className="muted">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
+        <ViewOptions>
+          <label className="field"><span>Sort</span>
+            <select value={sort} onChange={(event) => { show({ sort: event.target.value === "created" ? undefined : event.target.value }); }}>
+              {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select>
+          </label>
+          <GroupBy grouping={grouping} fieldId={fieldId} fields={fields}
+            hiddenField={types && grouping === "field" && fieldId && !fields.some((field) => field.id === fieldId) ? fieldId : undefined}
+            onChange={(next, field) => { show({ group: groupParam(next, field) }); }} />
           <ColumnChoices columns={columns} onChange={(next) => { show({ columns: columnsParam(next) }); }}
             blocked={route.blocked !== "hide"} onBlocked={(on) => { show({ blocked: on ? undefined : "hide" }); }} />
-        </details>
-        {issues.data && <span className="muted">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
+        </ViewOptions>
       </div>
       {issues.error && <Alert>{message(issues.error)}</Alert>}
       {issues.isPending && <p role="status">Loading issues…</p>}

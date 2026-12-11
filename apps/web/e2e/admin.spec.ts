@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, requiredEnv } from "./helpers.ts";
+import { base, login, requiredEnv, viewAction } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -57,7 +57,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
 
   // The board maps the new status into an existing column.
   await page.getByRole("link", { name: "Journey board" }).click();
-  await page.getByRole("button", { name: "Edit columns" }).click();
+  await viewAction(page, "Edit columns");
   await page.getByLabel("Column for Starter Task Review").selectOption({ label: "In progress" });
   await page.getByRole("button", { name: "Save columns" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);

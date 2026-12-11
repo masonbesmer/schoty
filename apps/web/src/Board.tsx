@@ -1,4 +1,5 @@
 import type { components } from "@schoty/sdk";
+import { flushSync } from "react-dom";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog } from "./Dialog.tsx";
@@ -6,8 +7,9 @@ import { APIError, api, data, message, problemCode, requestKey, versionTag } fro
 import { Alert, Checklist, useAction, val } from "./forms.tsx";
 import { blockedMessage } from "./rules.ts";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
-import { QuickCreate } from "./IssueList.tsx";
-import { DuplicateView } from "./ViewList.tsx";
+import { CreateIssue } from "./CreateIssue.tsx";
+import { ViewMenu } from "./ViewList.tsx";
+import { ViewOptions } from "./Popover.tsx";
 import { useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, PriorityLabel, StatusLozenge, TypeLabel } from "./Badges.tsx";
 import { href, navigate, useRoute } from "./route.ts";
@@ -260,8 +262,13 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
   </Dialog>;
 }
 
-/** A board. `extra` narrows its cards like a filter chip (the Epic filter, ADR 0083); `tools` sit next to its filters. */
-export function Board({ view, extra, tools }: { view: SavedView; extra?: IssueFilter | undefined; tools?: ReactNode }) {
+/**
+ * A board. `extra` narrows its cards like a filter chip (the Epic filter, ADR 0083); `tools` sit next to its filters.
+ * On a project's Board page the tab names it (`labelledBy`) and its "…" menu offers New project board (`newBoard`, ADR 0084).
+ */
+export function Board({ view, extra, tools, labelledBy, newBoard }: {
+  view: SavedView; extra?: IssueFilter | undefined; tools?: ReactNode; labelledBy?: string | undefined; newBoard?: string | undefined;
+}) {
   const { workspace } = useScope();
   const key = useKey();
   const refresh = useRefresh();
@@ -273,7 +280,11 @@ export function Board({ view, extra, tools }: { view: SavedView; extra?: IssueFi
   const client = useQueryClient();
   const [pending, setPending] = useState<Pending>();
   const [announcement, setAnnouncement] = useState("");
-  const [editing, setEditing] = useState<"columns" | "view">();
+  const [editing, setEditing] = useState<"columns" | "view" | "board" | "issue">();
+  // A dialog opened from the "…" menu or New issue gives focus back to that button when it closes.
+  const opener = useRef<HTMLElement | null>(null);
+  const edit = (what: typeof editing) => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setEditing(what); };
+  const closeEdit = () => { flushSync(() => { setEditing(undefined); }); if (opener.current?.isConnected) opener.current.focus(); };
   const action = useAction();
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
@@ -342,36 +353,32 @@ export function Board({ view, extra, tools }: { view: SavedView; extra?: IssueFi
   const board = columns.data;
   const firstProject = view.scope === "project" ? view.scopeId : undefined;
   const projectForAdd = useScope().projects.find((item) => item.id === firstProject);
-  return <section aria-labelledby="board-title" className="board-wrap">
-    <div className="section-head">
-      <h2 id="board-title">{view.name}</h2>
-      {board && !board.manualRank && <span className="muted">Sorted view: manual ordering is off.</span>}
-      {board?.manualRank && queried && <span className="muted">{filter && sort ? "Filtered and sorted: clear the filters and choose Board order to reorder cards." : filter ? "Filtered: clear the filters to reorder cards." : "Sorted: choose Board order to reorder cards."}</span>}
-      <span className="actions">
-        {board?.canEdit && <>
-          <button className="secondary" onClick={() => { setEditing("columns"); }}>Edit columns</button>
-          <button className="secondary" onClick={() => { setEditing("view"); }}>View settings</button>
-        </>}
-        <DuplicateView view={view} />
-      </span>
-    </div>
+  const note = board && !board.manualRank ? "Sorted view: manual ordering is off." : board?.manualRank && queried
+    ? filter && sort ? "Filtered and sorted: clear the filters and choose Board order to reorder cards." : filter ? "Filtered: clear the filters to reorder cards." : "Sorted: choose Board order to reorder cards."
+    : undefined;
+  return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap">
+    {!labelledBy && <h2 id="board-title">{view.name}</h2>}
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
-    <div className="board-tools">
+    <div className="view-toolbar">
       <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects}
         unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
         <SaveToView view={view} chips={chips} />
       </FilterBar>
-      <label className="switcher"><span>Sort</span>
-        <select value={view.query ? sortKey ?? "" : ""} disabled={!view.query} onChange={(event) => { navigate({ ...route, sort: event.target.value || undefined }, true); }}>
-          <option value="">Board order</option>
-          {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-        </select>
-      </label>
       {tools}
+      <ViewOptions>
+        <label className="field"><span>Sort</span>
+          <select value={view.query ? sortKey ?? "" : ""} disabled={!view.query} onChange={(event) => { navigate({ ...route, sort: event.target.value || undefined }, true); }}>
+            <option value="">Board order</option>
+            {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+        </label>
+      </ViewOptions>
+      <ViewMenu view={view} editColumns={board?.canEdit} onEdit={edit} onNewBoard={newBoard ? () => { edit("board"); } : undefined} />
+      {/* New issues start in the backlog, which a project's default board leaves out. */}
+      {projectForAdd && !view.projectDefault && <button type="button" onClick={() => { edit("issue"); }}>New issue</button>}
     </div>
-    {/* New issues start in the backlog, which a project's default board leaves out. */}
-    {projectForAdd && !view.projectDefault && <QuickCreate project={projectForAdd} />}
+    {note && <p className="muted view-note">{note}</p>}
     <Alert>{action.error}</Alert>
     {columns.error && <Alert>{message(columns.error)}</Alert>}
     {columns.isPending && <p role="status">Loading board…</p>}
@@ -394,9 +401,10 @@ export function Board({ view, extra, tools }: { view: SavedView; extra?: IssueFi
     </p>}
     {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} onClose={() => { setPending(undefined); }}
       onChoose={(next) => { if (pending.warning) acknowledged.current = true; move(next); }} />}
-    {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={() => { setEditing(undefined); }} />}
-    {editing === "view" && <ViewSharing view={view} onClose={() => { setEditing(undefined); }} />}
-    <a className="muted" href={href({ workspace, view: view.id })}>Link to this board</a>
+    {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={closeEdit} />}
+    {editing === "view" && <ViewSharing view={view} onClose={closeEdit} />}
+    {editing === "board" && <NewBoard project={newBoard} onClose={closeEdit} />}
+    {editing === "issue" && projectForAdd && <CreateIssue project={projectForAdd} onClose={closeEdit} />}
   </section>;
 }
 
@@ -439,7 +447,7 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
   </form>;
 }
 
-export function NewBoard({ project: chosen, onClose }: { project?: string; onClose: () => void }) {
+export function NewBoard({ project: chosen, onClose }: { project?: string | undefined; onClose: () => void }) {
   const { workspace, projects } = useScope();
   const refresh = useRefresh();
   const action = useAction();

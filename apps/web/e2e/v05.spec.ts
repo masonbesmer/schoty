@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { addDays, addMonths, weekStart } from "../src/dates.ts";
-import { base, login } from "./helpers.ts";
+import { base, login, viewAction } from "./helpers.ts";
 
 // v0.5 journeys (docs/17-v0.5.md, V5-4). Runs after the v0.4 journeys.
 test.describe.configure({ mode: "serial" });
@@ -353,7 +353,7 @@ test("board background applied from view settings; push column only when configu
   await page.goto(`/?workspace=${workspace}&view=${view.id}`);
   await page.getByRole("button", { name: "Add status columns" }).click();
   await expect(page.locator(".board")).toBeVisible();
-  await page.getByRole("button", { name: "View settings" }).click();
+  await viewAction(page, "View settings");
   const dialog = page.getByRole("dialog", { name: "View settings" });
   await dialog.getByRole("combobox", { name: "Board background" }).selectOption("lagoon");
   await dialog.getByRole("button", { name: "Save view" }).click();
@@ -361,7 +361,7 @@ test("board background applied from view settings; push column only when configu
   await expect(page.locator(".board")).toHaveAttribute("data-background", "lagoon");
   expect(await page.locator(".board").evaluate((element) => getComputedStyle(element).backgroundImage)).toContain("linear-gradient");
   expect((await get<{ display: { background?: string } }>(page, `/workspaces/${workspace}/views/${view.id}`)).display.background).toBe("lagoon");
-  await page.getByRole("button", { name: "View settings" }).click();
+  await viewAction(page, "View settings");
   await dialog.getByRole("combobox", { name: "Board background" }).selectOption({ label: "Default" });
   await dialog.getByRole("button", { name: "Save view" }).click();
   await expect(dialog).toHaveCount(0);

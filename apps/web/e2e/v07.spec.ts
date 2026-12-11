@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { base, login, ownerPassword } from "./helpers.ts";
+import { base, login, ownerPassword, viewAction, projectAction } from "./helpers.ts";
 
 // v0.7 journeys (docs/20-v0.7.md, V7-6): workflow rules and approvals, notification levels and
 // watching, the two-factor policy, CSV import and export, grouping by a custom field, pickers,
@@ -330,7 +330,7 @@ test("grouping: a list view grouped by a select field", async () => {
   }, { "Idempotency-Key": crypto.randomUUID() }, 201);
   await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
   await settled(owner);
-  await owner.getByRole("button", { name: "View settings" }).click();
+  await viewAction(owner, "View settings");
   const dialog = owner.getByRole("dialog", { name: "View settings" });
   await dialog.getByRole("combobox", { name: "Group by", exact: true }).selectOption("field");
   await dialog.getByRole("combobox", { name: "Group by field" }).selectOption({ label: `Size ${run}` });
@@ -355,7 +355,7 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
     `Imported beta ${run},JRA-2,Task,Backlog,Lowest,csv-${run},,,`,
   ].join("\r\n") + "\r\n";
   await owner.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
-  await owner.getByRole("link", { name: "Import CSV" }).click();
+  await projectAction(owner, "Import CSV");
   await expect(owner.getByRole("heading", { name: "Import CSV" })).toBeVisible();
   await owner.getByLabel("CSV file").setInputFiles({ name: "jira.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(owner.getByRole("table", { name: "Column mapping" })).toBeVisible();

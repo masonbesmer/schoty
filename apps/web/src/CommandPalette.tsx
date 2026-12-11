@@ -36,6 +36,8 @@ export function CommandPalette({ onClose, setTheme, signOut, run: act }: {
     ...projects.map((p) => ({ id: `project:${p.id}`, group: "Projects", label: `${p.key} ${p.name}`, run: go({ workspace, project: p.id }) })),
     ...(views.data ?? []).map((v) => ({ id: `view:${v.id}`, group: "Boards and views", label: v.name, run: go({ workspace, view: v.id }) })),
     ...projects.map((p) => ({ id: `trash:${p.id}`, group: "Projects", label: `Trash in ${p.name}`, run: go({ workspace, project: p.id, trash: true }) })),
+    ...projects.filter((p) => p.capabilities.mutateIssues)
+      .map((p) => ({ id: `csv:${p.id}`, group: "Projects", label: `Import CSV into ${p.name}`, run: go({ workspace, project: p.id, csv: true }) })),
     { id: "settings:projects", group: "Settings", label: "Settings: Projects", run: go({ workspace, settings: "projects" }), keys: shortcutOf("settings") },
     ...(isWorkspaceAdmin(role) ? [
       { id: "settings:members", group: "Settings", label: "Settings: Members", run: go({ workspace, settings: "members" }) },
