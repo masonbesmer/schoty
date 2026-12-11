@@ -2090,3 +2090,10 @@ Plan: `docs/21-v0.8.md` (tasks V8-1…V8-7, gates H01–H08).
 - cosign 2.x reports "no signatures found": the workflow signs with cosign 3 (new bundle format). INSTALL.md ("Published images") and the GitHub release both say to verify with cosign 3.x.
 - GitHub release: https://github.com/masonbesmer/schoty/releases/tag/v2.0.0 (body: the release report's "Release notes" plus install line and digest). The upgrade banner's link now resolves.
 - iOS 2.0.0 (build 200) archived from the tag (`xcodebuild archive`, Release, with the local `Config/Signing.local.xcconfig`) and uploaded to TestFlight with `xcodebuild -exportArchive` (`app-store-connect`, destination `upload`): "Upload succeeded"; App Store Connect processing. App Store review submission not done.
+
+### V21-0 — v2.1 plan, ADR 0084 (2026-12-11, Claude Code)
+
+- Branch `task/v21-quiet-design` off `develop` (`ef36e2e`). Operator request: copy Huly's cleaner design principles, compare both backlogs, write an ADR and v2.1 tasks.
+- Compared live: Schoty 2.0.0 (schoty.latte.cx, Moonlink: Board, Backlog, Issues, MOON-3) and Huly 0.7.426 (kanban.latte.cx, Moonlink: Issues list and board, view options, Backlog tab, MOON-236). Nothing created or changed; Huly's view mode switched to board and back. Note: docs/evidence/v2.1/ui-comparison-huly.md.
+- ADR 0084 (Proposed): canvas and panel, short top bar with an account menu, one toolbar per view, grouped rows instead of tables, forms on demand, status shown once; Backlog uses the shared rows. No API, schema or server change.
+- docs/28-v2.1.md: tasks V21-0…V21-9 and gates X01–X07. Awaiting operator approval before V21-1.
