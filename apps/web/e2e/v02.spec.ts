@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, post, viewAction } from "./helpers.ts";
+import { base, login, post, viewAction, quickAdd, viewOptions } from "./helpers.ts";
 
 // v0.2 journeys (docs/14-v0.2.md). Runs after the visual baselines so its data does not change them.
 test.describe.configure({ mode: "serial" });
@@ -34,7 +34,7 @@ test("create an issue from a template (A01)", async ({ page }) => {
   await expect(panel.getByText("Bug report")).toBeVisible();
 
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
-  await page.getByRole("button", { name: "New issue…" }).click();
+  await page.locator(".view-toolbar").getByRole("button", { name: "New issue", exact: true }).click();
   const create = page.getByRole("dialog", { name: /New issue in/u });
   await create.getByLabel("Template").selectOption({ label: "Bug report" });
   await expect(create.getByLabel("Priority")).toHaveValue("high");
@@ -77,13 +77,12 @@ test("bulk edit selected issues (A03)", async ({ page }) => {
   const { workspace, project } = await starter(page);
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
-    await page.getByLabel("Quick add to START").fill(title);
-    await page.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(page.getByRole("row", { name: new RegExp(title, "u") })).toBeVisible();
+    await quickAdd(page, title);
+    await expect(page.getByRole("listitem", { name: new RegExp(title, "u") })).toBeVisible();
   }
   const keys: string[] = [];
   for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
-    keys.push((await page.getByRole("row", { name: new RegExp(title, "u") }).locator("code").innerText()).trim());
+    keys.push((await page.getByRole("listitem", { name: new RegExp(title, "u") }).locator("code").innerText()).trim());
   }
   for (const key of keys) await page.getByLabel(`Select ${key}`, { exact: true }).check();
   const bar = page.getByRole("region", { name: "Bulk edit" });
@@ -91,7 +90,7 @@ test("bulk edit selected issues (A03)", async ({ page }) => {
   await bar.getByLabel("Set priority").selectOption("urgent");
   await expect(page.getByRole("status").filter({ hasText: "Updated" })).toContainText("Updated 3 of 3.");
   for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
-    await expect(page.getByRole("row", { name: new RegExp(title, "u") })).toContainText("Urgent");
+    await expect(page.getByRole("listitem", { name: new RegExp(title, "u") })).toContainText("Urgent");
   }
   // The selection stays cleared after success.
   await expect(bar).toHaveCount(0);
@@ -152,8 +151,14 @@ test("show a saved view as a grouped list and change its columns (A07)", async (
   });
   expect(created.status()).toBe(201);
   const view = await created.json() as { id: string };
+  // Rows by default (ADR 0084): no header row; the table stays as the Table display.
   await page.goto(`/?workspace=${workspace}&view=${view.id}`);
   await expect(page.getByRole("heading", { name: "Triage list" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Urgent" }).getByRole("listitem", { name: /Bulk one/u })).toBeVisible();
+  await expect(page.getByRole("columnheader")).toHaveCount(0);
+  await (await viewOptions(page)).getByRole("radio", { name: "Table" }).check();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/display=table/u);
   await expect(page.getByRole("region", { name: "Urgent" })).toContainText("Bulk one");
   await expect(page.getByRole("region", { name: "Urgent" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority"]);
   await viewAction(page, "View settings");
@@ -188,7 +193,7 @@ test("export an archive, import it as a new workspace, and download an issue as 
 
   // Markdown export of one issue in the original workspace.
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
-  await page.getByRole("row", { name: /Bulk one/u }).getByRole("link").click();
+  await page.getByRole("listitem", { name: /Bulk one/u }).getByRole("link").click();
   const md = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download as Markdown" }).click();
   const text = await readFile(await (await md).path(), "utf8");

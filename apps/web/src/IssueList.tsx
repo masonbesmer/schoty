@@ -13,9 +13,10 @@ import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue, type Project } from "./issues.ts";
 import { href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
-import { ColumnChoices, GroupBy, IssueTable } from "./IssueTable.tsx";
+import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
+import { IssueRows } from "./IssueRows.tsx";
 import { groupableFields } from "./grouping.ts";
-import { columnsParam, groupParam, parseColumns, parseGroup, parseSort, sortLabel, sorts } from "./display.ts";
+import { columnsParam, groupParam, parseColumns, parseGroup, parseSort, rowColumns, sortLabel, sorts } from "./display.ts";
 
 type IssuePage = components["schemas"]["IssueQueryPage"];
 
@@ -23,7 +24,7 @@ type BulkChanges = components["schemas"]["IssueBulkChanges"];
 type BulkResult = components["schemas"]["IssueBulkResult"];
 
 /** Applies one change to the selected issues and reports each issue's result. */
-function BulkBar({ project, issues, onDone }: { project: Project; issues: Issue[]; onDone: (result?: BulkResult) => void }) {
+function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues: Issue[]; onAll?: (() => void) | undefined; onDone: (result?: BulkResult) => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
@@ -42,7 +43,7 @@ function BulkBar({ project, issues, onDone }: { project: Project; issues: Issue[
     });
   }
   return <section className="bulk-bar" aria-label="Bulk edit">
-    <p><strong>{issues.length} selected</strong></p>
+    <p><strong>{issues.length} selected</strong>{onAll && <> <button type="button" className="link" onClick={onAll}>Select all loaded issues</button></>}</p>
     <fieldset disabled={action.busy || issues.length === 0} className="row">
       <label className="field"><span>Set priority</span><select value="" onChange={(e) => { apply({ priority: e.target.value as Issue["priority"] }); }}>
         <option value="" disabled>Choose…</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}
@@ -160,15 +161,17 @@ export function ProjectTabs({ project, current }: { project: Project; current: P
 export function ProjectIssues({ project, trash, csv }: { project: Project; trash: boolean; csv: boolean }) {
   const { workspace } = useScope();
   const key = useKey();
-  // Sort, grouping and columns live in the URL next to the filter chips, so a reload or a shared link keeps them (docs/06).
+  // Sort, grouping and display properties live in the URL next to the filter chips, so a reload or a shared link keeps them (docs/06).
+  // Without `group=` the list is grouped by status (ADR 0084); `group=none` turns grouping off.
   const route = useRoute();
   const sort = parseSort(route.sort) ?? "created";
-  const { grouping, fieldId = "" } = parseGroup(route.group);
-  const columns = parseColumns(route.columns);
+  const { grouping, fieldId = "" } = route.group === undefined ? { grouping: "status" as const } : parseGroup(route.group);
+  const properties = parseColumns(route.columns, rowColumns);
   const show = (next: Partial<Route>) => { navigate({ ...route, ...next }, true); };
   const { chips, filter, setChips } = useURLFilter();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulk, setBulk] = useState<BulkResult>();
+  const [creating, setCreating] = useState(false);
   const select = (ids: string[], on: boolean) => {
     setSelected((current) => {
       const next = new Set(current);
@@ -181,7 +184,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/workspaces/{workspace}/issues/query", {
-      params: { path: { workspace }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
+      params: { path: { workspace }, query: { limit: 50, childCounts: true, ...(pageParam && { cursor: pageParam }) } }, signal,
       body: {
         filter: combine({ kind: "project", id: project.id }, filter),
         sort: sorts[sort],
@@ -192,11 +195,13 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const total = issues.data?.pages[0]?.total ?? 0;
   const types = useProjectTypes(project.id).data;
   const fields = groupableFields([types]);
+  const editable = project.capabilities.mutateIssues;
+  // Empty status groups of the default type's workflow keep a "+" for every status while nothing is filtered out.
+  const statuses = editable && !filter ? types?.find((type) => type.active && type.type.key === "task")?.statuses : undefined;
   // The tab names the page; the project name is the page heading (V12-10). Trash and Import CSV have their own heading.
   return <section aria-labelledby={trash ? "trash-title" : csv ? "import-title" : "tab-issues"}>
     <ProjectTabs project={project} current={trash ? "trash" : csv ? "csv" : "issues"} />
     {csv ? <CsvImport project={project} /> : trash ? <><h2 id="trash-title">Trash</h2><Trash project={project} /></> : <>
-      <QuickCreate project={project} />
       <div className="view-toolbar">
         <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} />
         {issues.data && <span className="muted">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
@@ -208,22 +213,26 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           </label>
           <GroupBy grouping={grouping} fieldId={fieldId} fields={fields}
             hiddenField={types && grouping === "field" && fieldId && !fields.some((field) => field.id === fieldId) ? fieldId : undefined}
-            onChange={(next, field) => { show({ group: groupParam(next, field) }); }} />
-          <ColumnChoices columns={columns} onChange={(next) => { show({ columns: columnsParam(next) }); }}
+            onChange={(next, field) => { show({ group: next === "status" ? undefined : next === "none" ? "none" : groupParam(next, field) }); }} />
+          <ColumnChoices legend="Display properties" fixed={["key", "title"]} columns={properties} onChange={(next) => { show({ columns: columnsParam(next, rowColumns) }); }}
             blocked={route.blocked !== "hide"} onBlocked={(on) => { show({ blocked: on ? undefined : "hide" }); }} />
         </ViewOptions>
+        {editable && <button type="button" onClick={() => { setCreating(true); }}>New issue</button>}
       </div>
       {issues.error && <Alert>{message(issues.error)}</Alert>}
       {issues.isPending && <p role="status">Loading issues…</p>}
       {bulk && <BulkSummary result={bulk} keys={new Map(items.map((issue) => [issue.id, issue.key]))} />}
       {selected.size > 0 && <BulkBar project={project} issues={items.filter((issue) => selected.has(issue.id))}
+        onAll={selected.size < items.length ? () => { select(items.map((issue) => issue.id), true); } : undefined}
         onDone={(result) => {
           setBulk(result);
           setSelected(new Set(result?.results.filter((r) => r.outcome === "failed").map((r) => r.id)));
         }} />}
-      {issues.data && (items.length === 0 ? <p>{filter ? "No issues match these filters." : "No issues yet. Add one above."}</p> : <IssueTable issues={items} columns={columns} grouping={grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }}
-        blocked={route.blocked !== "hide"} />)}
+      {issues.data && items.length === 0 && (filter || !statuses || grouping !== "status") && <p>{filter ? "No issues match these filters." : "No issues yet."}</p>}
+      {issues.data && (items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={items} properties={properties} grouping={grouping} groupFieldId={fieldId}
+        selection={{ selected, onSelect: select }} blocked={route.blocked !== "hide"} project={editable ? project : undefined} statuses={statuses} />}
       {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
+      {creating && <CreateIssue project={project} onClose={() => { setCreating(false); }} />}
     </>}
   </section>;
 }

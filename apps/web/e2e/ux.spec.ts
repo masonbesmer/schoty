@@ -43,7 +43,7 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await page.getByRole("link", { name: "START Starter" }).click();
     await page.getByRole("link", { name: "Issues", exact: true }).click();
-    await expect(page.getByRole("table")).toBeVisible();
+    await expect(page.locator(".issue-row").first()).toBeVisible();
     await audit(page, `${theme} project list`);
     await page.getByRole("link", { name: "Journey board" }).click();
     await expect(page.getByRole("region", { name: /^Done \d+ cards$/u })).toBeVisible();
@@ -230,7 +230,7 @@ test("text scaled to 200% stays usable", async ({ page }) => {
   await page.goto(`/?workspace=${workspace}`);
   await page.getByRole("link", { name: "START Starter" }).click();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
-  await expect(page.getByLabel("Quick add to START")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "New issue in Backlog" })).toBeVisible();
+  await expect(page.locator(".view-toolbar").getByRole("button", { name: "New issue", exact: true })).toBeInViewport();
   expect(await noHorizontalScroll(page)).toBe(true);
 });

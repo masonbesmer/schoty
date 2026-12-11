@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, requiredEnv, viewAction } from "./helpers.ts";
+import { base, login, requiredEnv, viewAction, quickAdd } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -64,9 +64,8 @@ test("admin configuration changes the board and is denied to members", async ({ 
 
   await page.getByRole("link", { name: "START Starter" }).click();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
-  await page.getByLabel("Quick add to START").fill("Config card");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  const key = (await page.getByRole("row", { name: /Config card/u }).locator("code").innerText()).trim();
+  await quickAdd(page, "Config card");
+  const key = (await page.getByRole("listitem", { name: /Config card/u }).locator("code").innerText()).trim();
   await page.getByRole("link", { name: "Journey board" }).click();
   await page.getByRole("button", { name: `Move ${key}` }).click();
   await page.getByLabel("Column").selectOption({ label: "To do" });

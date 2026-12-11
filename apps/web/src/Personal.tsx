@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { IssueTable } from "./IssueTable.tsx";
+import { IssueRows } from "./IssueRows.tsx";
 import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
@@ -29,7 +29,7 @@ function Bucket({ title, issues, empty }: { title: string; issues: Issue[]; empt
   const id = `bucket-${title.toLowerCase().replace(/\W+/gu, "-")}`;
   return <section className="panel" aria-labelledby={id}>
     <h3 id={id}>{title} <span className="muted">{issues.length}</span></h3>
-    {issues.length === 0 ? <p className="muted">{empty}</p> : <IssueTable issues={issues} />}
+    {issues.length === 0 ? <p className="muted">{empty}</p> : <IssueRows issues={issues} label={title} />}
   </section>;
 }
 

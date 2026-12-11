@@ -106,14 +106,14 @@ test("board and issue panel", async ({ page }) => {
     await expect(page.getByRole("region", { name: "Release board" })).toHaveScreenshot(`board-fields-off-${theme}.png`);
   }
 
-  // List rows with every field column and the blocker mark, then with only key and title.
+  // Issue rows grouped by status (ADR 0084) with every property and the blocker mark, then with only key and title.
   const list = `/?workspace=${workspace}&project=${project}&tab=issues`;
   for (const [name, query] of [["on", "&columns=key,title,type,status,priority,assignees,labels,start-date,due-date"], ["off", "&columns=key,title&blocked=hide"]] as const) {
     for (const theme of themes) {
       await page.emulateMedia({ colorScheme: theme });
       await page.goto(list + query);
-      await expect(page.locator("table.issues tbody tr")).toHaveCount(4);
-      await expect(page.locator("table.issues")).toHaveScreenshot(`list-fields-${name}-${theme}.png`);
+      await expect(page.locator(".issue-row")).toHaveCount(4);
+      await expect(page.locator(".issue-list")).toHaveScreenshot(`list-fields-${name}-${theme}.png`);
     }
   }
 

@@ -557,3 +557,44 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .epics li > a { flex: 1 1 16rem; }
 .progress { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .85rem; white-space: nowrap; }
 .progress progress { width: 6rem; height: .5rem; accent-color: var(--accent); }
+
+/* v2.1 (V21-4, ADR 0084): one-line issue rows, grouped by status with counted, collapsible headers. */
+.issue-list { margin-block-end: 1rem; }
+.issue-rows { list-style: none; margin: 0; padding: 0; }
+.issue-group + .issue-group { margin-block-start: .5rem; }
+.group-head { display: flex; align-items: center; gap: .25rem; padding-inline: .5rem .25rem; border-radius: var(--radius); background: var(--sunken); }
+.group-head h3 { margin: 0; font-size: .857rem; }
+.group-toggle { display: inline-flex; align-items: center; gap: .4rem; padding-inline: 0 .5rem; color: var(--ink); font-weight: 600; }
+.group-toggle > .icon { color: var(--muted); }
+.group-toggle[aria-expanded="true"] > .icon { rotate: 90deg; }
+.group-toggle .count { font-weight: 500; }
+.group-add { display: inline-grid; place-items: center; min-width: var(--target); padding: 0; }
+.row-add { display: flex; padding: .375rem .5rem; border-block-end: 1px solid var(--divider); }
+.row-add input { max-width: 36rem; }
+.issue-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; min-height: 2.75rem; padding: .25rem .5rem; border-block-end: 1px solid var(--divider); }
+@media (hover: hover) { .issue-row:hover { background: var(--hover); } }
+/* The checkbox's label is its target: 24px, and --target (44px) under a coarse pointer. */
+.row-check { flex: none; display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; cursor: pointer; }
+.row-check input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
+.row-priority { flex: none; display: inline-grid; place-items: center; inline-size: 1rem; }
+.row-priority > span { display: inline-grid; color: var(--muted); }
+.row-priority > .priority-urgent, .row-priority > .priority-high { color: var(--danger); }
+.row-priority > .priority-medium { color: var(--warn); }
+.issue-row .row-key { flex: none; min-inline-size: 4.5rem; font: 500 .857rem var(--body); color: var(--muted); letter-spacing: .02em; white-space: nowrap; }
+.row-status { flex: none; display: inline-grid; place-items: center; color: var(--status-fg); }
+.row-title { flex: 1 1 12rem; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+.row-title > a { display: inline-flex; align-items: center; min-height: 24px; color: var(--ink); overflow-wrap: anywhere; }
+.row-parent, .row-children { color: var(--muted); font-size: .857rem; white-space: nowrap; }
+.row-meta { flex: none; display: flex; align-items: center; gap: .75rem; margin-inline-start: auto; color: var(--muted); font-size: .857rem; white-space: nowrap; }
+.row-meta:empty { display: none; }
+.row-start:has(+ .row-due)::after { content: " →" / ""; }
+.issue-row .menu-button { min-height: 24px; }
+@media (pointer: coarse) {
+  .row-check { min-width: var(--target); min-height: var(--target); }
+  .issue-row .menu-button { min-height: var(--target); }
+}
+/* The checkbox and "…" show on hover, focus within the row, or once anything is selected; always under a coarse pointer. */
+@media (hover: hover) and (pointer: fine) {
+  .issue-list:not([data-selecting]) :is(.issue-row, .group-head):not(:hover, :focus-within) .row-check:not(:has(:checked)),
+  .issue-row:not(:hover, :focus-within) .menu-button:not([aria-expanded="true"]) { opacity: 0; }
+}

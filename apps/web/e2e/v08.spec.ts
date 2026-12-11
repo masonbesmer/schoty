@@ -99,7 +99,7 @@ test("checklist: ticking a task item changes the progress on the board card and 
   await expect(card).toContainText("2/3");
 
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
-  const row = owner.getByRole("row", { name: new RegExp(issue.key, "u") });
+  const row = owner.getByRole("listitem", { name: new RegExp(issue.key, "u") });
   await expect(row.getByRole("progressbar", { name: "Checklist: 2 of 3 done" })).toBeVisible();
   await noViolations(owner, "issue list with checklist progress");
 });

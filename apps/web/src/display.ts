@@ -16,6 +16,8 @@ export const cardFieldsOf = (display: { cardFields?: CardField[] | undefined }):
   display.cardFields ? display.cardFields.filter((field) => allCardFields.includes(field)) : allCardFields;
 
 export const defaultColumns: Column[] = ["key", "title", "type", "status", "priority", "due-date"];
+/** What issue rows show when nothing is chosen (ADR 0084): key and title always, then these when they are set. */
+export const rowColumns: Column[] = ["key", "title", "type", "status", "priority", "labels", "due-date", "assignees"];
 export const columnLabel: Record<Column, string> = {
   key: "Key", title: "Title", type: "Type", status: "Status", priority: "Priority", assignees: "Assignees",
   labels: "Labels", "start-date": "Start", "due-date": "Due", "updated-at": "Updated",
@@ -46,10 +48,10 @@ export const groupParam = (grouping: Grouping, fieldId?: string): string | undef
   grouping === "none" ? undefined : grouping === "field" ? fieldId && `field:${fieldId}` : grouping;
 
 /** `columns=` lists known columns in order; an empty or unknown list means the default set. */
-export function parseColumns(value: string | undefined): Column[] {
+export function parseColumns(value: string | undefined, fallback = defaultColumns): Column[] {
   const columns = [...new Set((value ?? "").split(","))].filter((item): item is Column => allColumns.includes(item as Column));
-  return columns.length > 0 ? columns : defaultColumns;
+  return columns.length > 0 ? columns : fallback;
 }
 
-export const columnsParam = (columns: Column[]): string | undefined =>
-  columns.length === 0 || columns.join(",") === defaultColumns.join(",") ? undefined : columns.join(",");
+export const columnsParam = (columns: Column[], fallback = defaultColumns): string | undefined =>
+  columns.length === 0 || columns.join(",") === fallback.join(",") ? undefined : columns.join(",");

@@ -16,6 +16,8 @@ export type Route = {
   tab?: ProjectTab | undefined;
   /** The Epic filter of a project's Board and Backlog: an epic's id (ADR 0083). */
   epic?: string | undefined;
+  /** `table` shows a saved list view as the table instead of rows (ADR 0084). */
+  display?: "table" | undefined;
 };
 
 export const projectTabs = ["board", "backlog", "epics", "issues", "milestones"] as const;
@@ -33,7 +35,8 @@ function read(): Route {
     group: value("group"), columns: value("columns"), sort: value("sort"), blocked: value("blocked") === "hide" ? "hide" : undefined,
     as: (["calendar", "timeline"] as const).find((mode) => mode === value("as")),
     // Schoty 1 links say tab=boards for the page that is now the Board.
-    tab: value("tab") === "boards" ? "board" : projectTabs.find((tab) => tab === value("tab")), epic: value("epic") };
+    tab: value("tab") === "boards" ? "board" : projectTabs.find((tab) => tab === value("tab")), epic: value("epic"),
+    display: value("display") === "table" ? "table" : undefined };
 }
 
 export function href(route: Route): string {

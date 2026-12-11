@@ -6,10 +6,12 @@ import { ViewSharing } from "./BoardSettings.tsx";
 import { api, data, message, requestKey } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type SavedView } from "./issues.ts";
-import { href, navigate } from "./route.ts";
+import { href, navigate, useRoute } from "./route.ts";
+import { ViewOptions } from "./Popover.tsx";
+import { IssueRows } from "./IssueRows.tsx";
 import { Menu, copy, useMenuButton } from "./IssueMenu.tsx";
 import { IssueTable } from "./IssueTable.tsx";
-import { cardFieldsOf, defaultColumns } from "./display.ts";
+import { cardFieldsOf, defaultColumns, rowColumns } from "./display.ts";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter } from "./filters.ts";
 
@@ -75,6 +77,9 @@ export function ViewList({ view }: { view: SavedView }) {
   });
   const items = results.data?.pages.flatMap((page) => page.items) ?? [];
   const columns = view.display.columns.length > 0 ? view.display.columns : defaultColumns;
+  const blocked = cardFieldsOf(view.display).includes("blocked");
+  // Rows by default; `display=table` keeps the 2.0 table (ADR 0084). It is a URL choice, since the view's stored display has no such field.
+  const route = useRoute();
   return <section aria-labelledby="view-title">
     <h2 id="view-title">{view.name}</h2>
     <div className="view-toolbar">
@@ -83,13 +88,22 @@ export function ViewList({ view }: { view: SavedView }) {
         <SaveToView view={view} chips={chips} />
       </FilterBar>
       {results.data && <span className="muted">{results.data.pages[0]?.total ?? 0} issues</span>}
+      <ViewOptions>
+        <fieldset className="choices"><legend>Display</legend>
+          {([[undefined, "List"], ["table", "Table"]] as const).map(([value, label]) => <label key={label}>
+            <input type="radio" name={`display-${view.id}`} checked={route.display === value} onChange={() => { navigate({ ...route, display: value }, true); }} /> {label}
+          </label>)}
+        </fieldset>
+      </ViewOptions>
       <ViewMenu view={view} onEdit={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setEditing(true); }} />
     </div>
     {results.error && <Alert>{message(results.error)}</Alert>}
     {results.isPending && <p role="status">Loading view…</p>}
     {results.data && items.length === 0 && <p>{filter ? "No issues match these filters." : "No issues match this view."}</p>}
-    {items.length > 0 && <IssueTable issues={items} columns={columns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name}
-      blocked={cardFieldsOf(view.display).includes("blocked")} />}
+    {items.length > 0 && (route.display === "table"
+      ? <IssueTable issues={items} columns={columns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />
+      : <IssueRows issues={items} properties={view.display.columns.length > 0 ? view.display.columns : rowColumns} grouping={view.display.grouping}
+        groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />)}
     {results.hasNextPage && <button className="secondary" disabled={results.isFetchingNextPage} onClick={() => void results.fetchNextPage()}>Load more</button>}
     {editing && <ViewSharing view={view} onClose={() => { flushSync(() => { setEditing(false); }); opener.current?.focus(); }} />}
   </section>;

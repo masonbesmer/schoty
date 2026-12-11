@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, projectAction } from "./helpers.ts";
+import { base, login, projectAction, quickAdd } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -24,9 +24,8 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   // Quick create in the project list.
   await page.getByRole("link", { name: "START Starter" }).click();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
-  await page.getByLabel("Quick add to START").fill("Journey card");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  const row = page.getByRole("row", { name: /Journey card/u });
+  await quickAdd(page, "Journey card");
+  const row = page.getByRole("listitem", { name: /Journey card/u });
   await expect(row).toContainText("Backlog");
   const key = (await row.locator("code").innerText()).trim();
 
@@ -95,12 +94,16 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toHaveCount(0);
   await page.getByRole("link", { name: "START Starter" }).click();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
-  await expect(page.getByRole("row", { name: /Journey card edited/u })).toHaveCount(0);
+  await expect(page.getByRole("listitem", { name: /Journey card edited/u })).toHaveCount(0);
   await projectAction(page, "Trash");
   await page.getByRole("button", { name: `Restore ${key}` }).click();
   await expect(page.getByText("Trash is empty.")).toBeVisible();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
-  await expect(page.getByRole("row", { name: /Journey card edited/u })).toContainText("Done");
+  // Done starts collapsed (ADR 0084); its row reads the status in its label.
+  const done = page.getByRole("button", { name: /^Done \d+$/u });
+  await expect(done).toHaveAttribute("aria-expanded", "false");
+  await done.click();
+  await expect(page.getByRole("listitem", { name: /Journey card edited, Done$/u })).toBeVisible();
 
   // The board stays usable on a phone-width viewport with the keyboard alternative.
   await page.setViewportSize({ width: 390, height: 844 });

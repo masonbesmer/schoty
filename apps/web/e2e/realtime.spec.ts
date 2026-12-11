@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, login, quickAdd } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -47,15 +47,14 @@ test("two browsers converge, see presence, keep drafts, and stop after revocatio
     await expect(page.getByText("Live", { exact: true })).toBeVisible();
 
     // A change in one browser appears in the other without a reload.
-    await page.getByLabel("Quick add to START").fill("Realtime card");
-    await page.getByRole("button", { name: "Add", exact: true }).click();
-    const row = other.getByRole("row", { name: /Realtime card/u });
+    await quickAdd(page, "Realtime card");
+    const row = other.getByRole("listitem", { name: /Realtime card/u });
     await expect(row).toBeVisible();
     const key = (await row.locator("code").innerText()).trim();
 
     // Both open the issue and see each other.
     await row.getByRole("link").click();
-    await page.getByRole("row", { name: /Realtime card/u }).getByRole("link").click();
+    await page.getByRole("listitem", { name: /Realtime card/u }).getByRole("link").click();
     await expect(page.getByText("Also viewing: Plain Member")).toBeVisible();
     await expect(other.getByText("Also viewing: Workspace Owner")).toBeVisible();
 

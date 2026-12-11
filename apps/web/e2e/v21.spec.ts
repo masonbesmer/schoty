@@ -141,3 +141,138 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   await expect(board.getByRole("button", { name: "View options" })).toBeVisible();
   await axe(page, "board toolbar at 375px");
 });
+
+test("V21-4: grouped issue rows, collapse and group quick add survive reload, empty values draw nothing, 2.0 links", async ({ page, browser }) => {
+  const workspace = await setup(page);
+  const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `rows-${run}`, key: `R${run.toUpperCase()}`, name: `Rows ${run}`, visibility: "private" }, {}, 201)).id;
+  type Issue = { id: string; key: string; version: number; status: string };
+  const issue = (title: string, extra: object = {}) => call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title, ...extra }, once(), 201);
+  const full = await issue(`Full ${run}`, { priority: "high", dueDate: "2026-12-24" });
+  const bare = await issue(`Bare ${run}`);
+  let done = await issue(`Finished ${run}`);
+  for (const transitionId of ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"]) {
+    done = await call<Issue>(page, "POST", `/workspaces/${workspace}/issues/${done.id}/transition`, { transitionId }, { "If-Match": `"${String(done.version)}"`, ...once() });
+  }
+  const list = `/?workspace=${workspace}&project=${project}&tab=issues`;
+  const headings = page.locator(".view-group h3");
+  const row = (item: { key: string }) => page.locator(".issue-row").filter({ has: page.locator("code", { hasText: item.key }) });
+
+  // Grouped by status without group=; Done and Canceled start collapsed; no header row and no quick-add form at rest.
+  await page.goto(list);
+  await expect(headings).toHaveText(["Backlog 2", "To do 0", "In progress 0", "Done 1", "Canceled 0"]);
+  await expect(page.getByRole("columnheader")).toHaveCount(0);
+  await expect(page.locator("#main-content input:not([type=checkbox])")).toHaveCount(0);
+  const doneGroup = page.getByRole("button", { name: "Done 1" });
+  await expect(doneGroup).toHaveAttribute("aria-expanded", "false");
+  await expect(row(done)).toHaveCount(0);
+
+  // A row reads key, title and status; inside a status group the status is an icon, ungrouped it is the lozenge.
+  await expect(page.getByRole("listitem", { name: `${full.key} Full ${run}, Backlog` })).toBeVisible();
+  await expect(row(full).locator(".lozenge")).toHaveCount(0);
+  await expect(row(full).locator(".row-status")).toHaveAttribute("title", "Backlog");
+  // Empty values draw nothing: no priority, due date, assignee or type text on the bare row.
+  await expect(row(full).locator(".row-priority svg")).toHaveCount(1);
+  await expect(row(full).locator("time")).toHaveAttribute("datetime", "2026-12-24");
+  await expect(row(bare).locator(".row-priority > *")).toHaveCount(0);
+  await expect(row(bare).locator(".row-meta")).toBeHidden();
+  for (const text of ["No priority", "—", "Task", "No assignee"]) await expect(row(bare)).not.toContainText(text);
+
+  // Collapse and expand are remembered on this device.
+  await doneGroup.click();
+  await expect(row(done)).toBeVisible();
+  await page.getByRole("button", { name: "Backlog 2" }).click();
+  await expect(row(full)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Done 1" })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: "Backlog 2" })).toHaveAttribute("aria-expanded", "false");
+  await expect(row(done)).toBeVisible();
+  await page.getByRole("button", { name: "Backlog 2" }).click();
+
+  // Quick add in To do and In progress: created, then moved there through the workflow's transitions; Escape closes.
+  const add = page.getByRole("button", { name: "New issue in To do", exact: true });
+  await add.click();
+  const field = page.getByRole("textbox", { name: "New issue in To do" });
+  await expect(field).toBeFocused();
+  await axe(page, "group quick add");
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveCount(0);
+  await expect(add).toBeFocused();
+  for (const [group, status] of [["To do", "todo"], ["In progress", "active"]] as const) {
+    await page.getByRole("button", { name: `New issue in ${group}`, exact: true }).click();
+    await page.getByRole("textbox", { name: `New issue in ${group}` }).fill(`Added ${status} ${run}`);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#announcer")).toHaveText(new RegExp(`^Created \\S+ in ${group}\\.$`, "u"));
+    await expect(page.getByRole("region", { name: group, exact: true }).getByRole("listitem", { name: new RegExp(`Added ${status} ${run}, ${group}$`, "u") })).toBeVisible();
+    const found = await call<{ items: (Issue & { title: string })[] }>(page, "POST", `/workspaces/${workspace}/issues/query`, { filter: { kind: "project", id: project } });
+    expect(found.items.find((item) => item.title === `Added ${status} ${run}`)?.status).toBe(status);
+  }
+  await page.reload();
+  await expect(headings).toHaveText(["Backlog 2", "To do 1", "In progress 1", "Done 1", "Canceled 0"]);
+
+  // Display properties: priority off survives a reload through columns=.
+  await (await viewOptions(page)).getByRole("group", { name: "Display properties" }).getByRole("checkbox", { name: "Priority", exact: true }).uncheck();
+  await page.keyboard.press("Escape");
+  await expect(row(full).locator(".row-priority svg")).toHaveCount(0);
+  await page.reload();
+  expect(new URL(page.url()).searchParams.get("columns")).toBe("key,title,type,status,labels,due-date,assignees");
+  await expect(row(full).locator(".row-priority svg")).toHaveCount(0);
+  await expect(row(full).locator("time")).toBeVisible();
+
+  // 2.0 links: group= and columns= render the same issues as the API; group=none is ungrouped with the lozenge.
+  const keys = async () => (await page.locator(".issue-row code").allTextContents()).sort();
+  const all = (await call<{ items: Issue[] }>(page, "POST", `/workspaces/${workspace}/issues/query`, { filter: { kind: "project", id: project } })).items;
+  await page.goto(`${list}&group=priority&columns=key,title,priority`);
+  await expect(headings).toHaveText(["High 1", "No priority 4"]);
+  expect(await keys()).toEqual(all.map((item) => item.key).sort());
+  await page.goto(`${list}&group=none`);
+  await expect(page.locator(".issue-row")).toHaveCount(all.length);
+  await expect(headings).toHaveCount(0);
+  expect(await keys()).toEqual(all.map((item) => item.key).sort());
+  await expect(row(full).locator(".lozenge")).toHaveText("Backlog");
+  await axe(page, "ungrouped issue rows");
+
+  // The checkbox shows on hover or focus, and stays once anything is selected.
+  await page.goto(list);
+  const check = row(full).locator(".row-check");
+  await page.mouse.move(0, 0);
+  await expect(check).toHaveCSS("opacity", "0");
+  await row(full).hover();
+  await expect(check).toHaveCSS("opacity", "1");
+  await check.getByRole("checkbox").check();
+  await page.mouse.move(0, 0);
+  await expect(row(bare).locator(".row-check")).toHaveCSS("opacity", "1");
+  await expect(page.getByRole("region", { name: "Bulk edit" })).toContainText("1 selected");
+  await axe(page, "issue rows with a selection");
+  await page.getByRole("button", { name: "Clear selection" }).click();
+
+  // A status the workflow can't reach from its first status: created there and said so.
+  const strict = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `strict-rows-${run}`, key: `S${run.toUpperCase()}`, name: `Strict rows ${run}`, visibility: "private" }, {}, 201)).id;
+  const status = (id: string, category: string) => ({ id, name: id, category, color: "#456789" });
+  const flow = await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/workflows`, { name: `Strict rows ${run}`, definition: {
+    initialStatus: "idea", statuses: [status("idea", "backlog"), status("ready", "todo"), status("shipped", "done")],
+    transitions: [{ id: crypto.randomUUID(), name: "Ship", from: "ready", to: "shipped" }],
+  } }, once(), 201);
+  const flowPath = `/workspaces/${workspace}/workflows/${flow.id}`;
+  const { previewToken } = await call<{ previewToken: string }>(page, "POST", `${flowPath}/preview`, { mappings: [] }, { "If-Match": "\"1\"" });
+  await call(page, "POST", `${flowPath}/publish`, { mappings: [], previewToken }, { "If-Match": "\"1\"", ...once() });
+  const etag = (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${strict}`)).headers().etag ?? "";
+  await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 }, { "If-Match": etag });
+  await page.goto(`/?workspace=${workspace}&project=${strict}&tab=issues`);
+  await page.getByRole("button", { name: "New issue in ready", exact: true }).click();
+  await page.getByRole("textbox", { name: "New issue in ready" }).fill(`Unreachable ${run}`);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#announcer")).toHaveText(/ in idea: ready can’t be reached from there through the workflow\./u);
+  await expect(page.getByRole("region", { name: "idea", exact: true }).getByRole("listitem", { name: new RegExp(`Unreachable ${run}, idea$`, "u") })).toBeVisible();
+
+  // Under a coarse pointer the checkbox and "…" are always shown, with 44px targets; 375px stays axe-clean.
+  const touch = await (await browser.newContext({ baseURL: base, viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, storageState: await page.context().storageState() })).newPage();
+  await touch.goto(list);
+  const touchRow = touch.locator(".issue-row").filter({ has: touch.locator("code", { hasText: full.key }) });
+  await expect(touchRow.locator(".row-check")).toHaveCSS("opacity", "1");
+  expect((await touchRow.locator(".row-check").boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  await expect(touchRow.getByRole("button", { name: `Actions for ${full.key}` })).toHaveCSS("opacity", "1");
+  await axe(touch, "issue rows at 375px, coarse pointer");
+  await touch.context().close();
+});
