@@ -72,6 +72,7 @@ final class V08UITests: XCTestCase {
 
         let app = try await launch()
         open("project-\(source.key)", in: app)
+        showProjectTab("Issues", in: app)
         let row = app.descendants(matching: .any)["issue-\(key)"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15), "issue row not shown")
         XCTAssertTrue(row.label.contains("Checklist 1 of 2 done"), row.label)

@@ -44,6 +44,7 @@ final class WorkspacePostureTourUITests: XCTestCase {
         let projectRow = app.buttons["project-START"]
         XCTAssertTrue(projectRow.waitForExistence(timeout: 20), "workspace did not open")
         projectRow.tap()
+        showProjectTab("Issues", in: app)
         let row = app.descendants(matching: .any)["issue-\(key)"]
         reveal(row, in: app)
         row.tap()

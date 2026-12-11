@@ -27,10 +27,14 @@ struct BoardView: View {
     let store: ShellStore
     let view: SavedView
     @Binding var selection: String?
+    /// The Epic filter of a project's default board (ADR 0083): only this epic's issues, in the view's order.
+    var epic: String?
     @State private var board: BoardColumns?
     @State private var cards: [String: [Issue]] = [:]
     @State private var unmapped: [Issue] = []
     @State private var error: String?
+    /// A refused move; kept across the reload that follows it.
+    @State private var moveError: String?
     @State private var busy = false
     @State private var pending: CardMove?
     @State private var choosing: Issue?
@@ -55,15 +59,16 @@ struct BoardView: View {
                 }
             } else { ProgressView("Loading board…") }
         }
-        .navigationTitle(view.name)
+        // A project's default board is named after the project; its tab says Board.
+        .navigationTitle(view.projectDefault ? view.scopeId.flatMap { store.project($0)?.name } ?? view.name : view.name)
         .navigationBarTitleDisplayMode(.inline) // Columns need the height more than a large title.
         .safeAreaInset(edge: .bottom) {
-            if let error, board != nil {
+            if let error = moveError ?? (board == nil ? nil : error) {
                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.readableRed).padding().background(.bar)
                     .accessibilityIdentifier("boardError")
             }
         }
-        .task(id: store.revision) { await load() }
+        .task(id: "\(store.revision)-\(epic ?? "")") { await load() }
         .onGeometryChange(for: CGFloat.self) { max($0.size.width, $0.size.height) } action: { side = $0 }
         .task(id: "\(view.display.backgroundImage ?? "")-\(Int(side * displayScale))") {
             let image = await store.backgroundImage(view, maxPixels: side * displayScale)
@@ -71,7 +76,7 @@ struct BoardView: View {
         }
         .refreshable { await load() }
         .sheet(item: $choosing) { issue in
-            if let board { MoveSheet(issue: issue, board: board, cards: cards, from: column(of: issue)) { move($0) } }
+            if let board { MoveSheet(issue: issue, board: board, manual: manual(board), cards: cards, from: column(of: issue)) { move($0) } }
         }
         .confirmationDialog("Choose a transition", isPresented: Binding(
             get: { !(pending?.choices.isEmpty ?? true) }, set: { if !$0 { pending = nil } }
@@ -109,6 +114,9 @@ struct BoardView: View {
         .disabled(busy)
     }
 
+    /// Cards keep their board order only when nothing is filtered out, so reordering is off meanwhile (as on the web).
+    private func manual(_ board: BoardColumns) -> Bool { board.manualRank && epic == nil }
+
     /// The status a column's header shows: the one category and colour all its mapped statuses share, if they do.
     private func status(of column: Components.Schemas.BoardColumn) -> Components.Schemas.WorkflowStatus? {
         let statuses = column.mappings.map { store.cachedTypes($0.projectId).status(type: $0._type, id: $0.status) }
@@ -128,7 +136,8 @@ struct BoardView: View {
                         .foregroundStyle(background == nil ? .readableSecondary : .boardScrimText)
                         .accessibilityLabel(name)
                 }
-                Text("\(items.count)").font(.caption).foregroundStyle(background == nil ? .readableSecondary : .boardScrimText)
+                // Semibold: a lone thin "0" measured below 4.5:1 in the contrast audit.
+                Text("\(items.count)").font(.caption.weight(.semibold)).foregroundStyle(background == nil ? .readableSecondary : .boardScrimText)
             }
             .boardScrim(background != nil)
             .accessibilityElement(children: .combine)
@@ -161,6 +170,7 @@ struct BoardView: View {
         // Unmapped cards have no column to move from, as on the web.
         let others = column == nil ? [] : board.columns.filter { $0.id != column }
         let siblings = column.flatMap { cards[$0] } ?? []
+        let manual = manual(board)
         // The move button sits beside the open button, never on top of it, so a tap
         // reaches exactly one control and moving needs no drag or long press.
         return HStack(alignment: .top, spacing: 0) {
@@ -175,7 +185,7 @@ struct BoardView: View {
             .draggable(issue.id)
             .contextMenu {
                 ForEach(others, id: \.id) { target in
-                    Button("Move to \(target.name)") { move(.init(issue: issue, column: target.id, previous: cards[target.id]?.last?.id)) }
+                    Button("Move to \(target.name)") { move(.init(issue: issue, column: target.id, previous: manual ? cards[target.id]?.last?.id : nil)) }
                 }
                 if column != nil { Button("Move…") { choosing = issue } }
             }
@@ -183,12 +193,12 @@ struct BoardView: View {
             .accessibilityHint("Actions move this card between columns.")
             .accessibilityActions {
                 ForEach(others, id: \.id) { target in
-                    Button("Move to \(target.name)") { move(.init(issue: issue, column: target.id, previous: cards[target.id]?.last?.id)) }
+                    Button("Move to \(target.name)") { move(.init(issue: issue, column: target.id, previous: manual ? cards[target.id]?.last?.id : nil)) }
                 }
-                if board.manualRank, let column, index > 0 {
+                if manual, let column, index > 0 {
                     Button("Move up") { let a = anchors(placing: issue, at: index - 1, in: siblings); move(.init(issue: issue, column: column, previous: a.previous, next: a.next)) }
                 }
-                if board.manualRank, let column, index < siblings.count - 1 {
+                if manual, let column, index < siblings.count - 1 {
                     Button("Move down") { let a = anchors(placing: issue, at: index + 1, in: siblings); move(.init(issue: issue, column: column, previous: a.previous, next: a.next)) }
                 }
                 if column != nil { Button("Move…") { choosing = issue } }
@@ -220,7 +230,8 @@ struct BoardView: View {
               let issue = (cards.values.flatMap { $0 } + unmapped).first(where: { $0.id == id }) else { return }
         let target = cards[column] ?? []
         let index = before.flatMap { b in target.filter { $0.id != issue.id }.firstIndex { $0.id == b } }
-        let place: (previous: String?, next: String?) = board.manualRank ? anchors(placing: issue, at: index, in: target) : (nil, nil)
+        if column == self.column(of: issue) && !manual(board) { return }
+        let place: (previous: String?, next: String?) = manual(board) ? anchors(placing: issue, at: index, in: target) : (nil, nil)
         move(.init(issue: issue, column: column, previous: place.previous, next: place.next))
     }
 
@@ -228,11 +239,23 @@ struct BoardView: View {
         do {
             let loaded = try await store.api.columns(view.id)
             var loadedCards: [String: [Issue]] = [:]
-            try await withThrowingTaskGroup(of: (String, [Issue]).self) { group in
-                for column in loaded.columns { group.addTask { [api = store.api] in (column.id, try await api.cards(view.id, column: column.id)) } }
-                for try await (id, items) in group { loadedCards[id] = items }
+            var loose: [Issue] = []
+            if let epic {
+                // One query with the view's filter and the epic, placed in columns by the board's mappings.
+                guard let query = view.query else {
+                    error = "This board refers to things you can’t see, so it can’t be filtered."
+                    return
+                }
+                let epicFilter = Components.Schemas.IssueFilter(kind: .epic, id: epic)
+                let filter = query.filter.map { Components.Schemas.IssueFilter(kind: .and, children: [$0, epicFilter]) } ?? epicFilter
+                (loadedCards, loose) = boardBuckets(try await store.api.allIssues(.init(filter: filter, sort: query.sort)), columns: loaded.columns)
+            } else {
+                try await withThrowingTaskGroup(of: (String, [Issue]).self) { group in
+                    for column in loaded.columns { group.addTask { [api = store.api] in (column.id, try await api.cards(view.id, column: column.id)) } }
+                    for try await (id, items) in group { loadedCards[id] = items }
+                }
+                loose = loaded.unmappedCount > 0 ? try await store.api.cards(view.id, column: nil) : []
             }
-            let loose = loaded.unmappedCount > 0 ? try await store.api.cards(view.id, column: nil) : []
             for project in Set((loadedCards.values.flatMap { $0 } + loose).map(\.projectId)) { _ = try? await store.types(project) }
             (board, cards, unmapped, error) = (loaded, loadedCards, loose, nil)
         } catch {
@@ -255,7 +278,7 @@ struct BoardView: View {
                                              transition: request.transition, acknowledgeBlocked: request.acknowledgeBlocked)
                 }
                 pending = nil
-                error = nil
+                moveError = nil
                 AccessibilityNotification.Announcement("Moved \(request.issue.key) to \(name).").post()
             } catch let problem as APIProblem where problem.code == "transition_choice_required" {
                 var next = request
@@ -267,10 +290,10 @@ struct BoardView: View {
                 pending = next
             } catch let problem as APIProblem where ["stale_board", "stale_version", "invalid_page"].contains(problem.code ?? "") {
                 pending = nil
-                error = "The board changed while you were moving the card. It has been refreshed; try again."
+                moveError = "The board changed while you were moving the card. It has been refreshed; try again."
             } catch {
                 pending = nil
-                self.error = describe(error)
+                moveError = describe(error)
             }
         }
     }
@@ -283,6 +306,21 @@ extension ShapeStyle where Self == Color {
     static var boardScrim: Color {
         Color(UIColor { ($0.userInterfaceStyle == .dark ? UIColor(hex: 0x0D1117) : .white).withAlphaComponent(0.85) })
     }
+}
+
+/// Issues placed in columns by the board's (project, type, status) mappings, as the server places cards;
+/// those no column maps are returned apart.
+func boardBuckets(_ issues: [Issue], columns: [Components.Schemas.BoardColumn]) -> (cards: [String: [Issue]], unmapped: [Issue]) {
+    var columnOf: [String: String] = [:]
+    for column in columns {
+        for m in column.mappings where columnOf["\(m.projectId):\(m._type):\(m.status)"] == nil { columnOf["\(m.projectId):\(m._type):\(m.status)"] = column.id }
+    }
+    var cards: [String: [Issue]] = [:]
+    var unmapped: [Issue] = []
+    for issue in issues {
+        if let id = columnOf["\(issue.projectId):\(issue._type):\(issue.status)"] { cards[id, default: []].append(issue) } else { unmapped.append(issue) }
+    }
+    return (cards, unmapped)
 }
 
 private extension UIColor {
@@ -302,6 +340,7 @@ private extension View {
 private struct MoveSheet: View {
     let issue: Issue
     let board: BoardColumns
+    let manual: Bool
     let cards: [String: [Issue]]
     let from: String?
     let onMove: (CardMove) -> Void
@@ -318,7 +357,7 @@ private struct MoveSheet: View {
                 }
                 .onChange(of: column) { position = -1 }
                 .accessibilityIdentifier("moveColumn")
-                if board.manualRank {
+                if manual {
                     Picker("Position", selection: $position) {
                         ForEach(Array(others.enumerated()), id: \.element.id) { index, item in Text("Before \(item.key)").tag(index) }
                         Text("At the end").tag(-1)
@@ -331,7 +370,7 @@ private struct MoveSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Move card") {
-                        let place = anchors(placing: issue, at: position < 0 ? nil : position, in: cards[column] ?? [])
+                        let place = manual ? anchors(placing: issue, at: position < 0 ? nil : position, in: cards[column] ?? []) : (previous: nil, next: nil)
                         dismiss()
                         onMove(.init(issue: issue, column: column, previous: place.previous, next: place.next))
                     }

@@ -80,6 +80,61 @@ struct IssueAPI: Sendable {
         }
     }
 
+    /// Every issue a query matches, page by page; `childCounts` adds each issue's done and total children (ADR 0083).
+    func allIssues(_ query: Components.Schemas.IssueQuery, childCounts: Bool = false) async throws -> [Issue] {
+        var items: [Issue] = []
+        var cursor: String?
+        repeat {
+            switch try await session.run({
+                try await $0.queryIssues(path: .init(workspace: workspace), query: .init(cursor: cursor, limit: 100, childCounts: childCounts ? true : nil),
+                                         body: .json(query))
+            }) {
+            case .ok(let r): let page = try r.body.json; items += page.items; cursor = page.nextCursor
+            case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+            }
+        } while cursor != nil
+        return items
+    }
+
+    /// A project's epics with their child counts.
+    func epics(project: String) async throws -> [Issue] {
+        try await allIssues(.init(filter: .init(kind: .and, children: [.init(kind: .project, id: project), .init(kind: ._type, value: "epic")])),
+                            childCounts: true)
+    }
+
+    /// The project's backlog in rank order (ADR 0083), narrowed to one epic's issues when `epic` is set.
+    func backlog(project: String, epic: String?, cursor: String?) async throws -> IssuePage {
+        switch try await session.run({
+            try await $0.listBacklog(path: .init(workspace: workspace, project: project), query: .init(epic: epic, cursor: cursor, limit: 100))
+        }) {
+        case .ok(let r): let page = try r.body.json; return .init(items: page.items, total: page.total, next: page.nextCursor)
+        case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+        }
+    }
+
+    func reorderBacklog(project: String, _ issue: Issue, after previous: String?, before next: String?) async throws {
+        let body = Components.Schemas.BoardReorder(issueId: issue.id, previousId: previous, nextId: next)
+        switch try await session.run({
+            try await $0.reorderBacklog(path: .init(workspace: workspace, project: project),
+                                        headers: .init(ifMatch: Self.tag(issue.version), idempotencyKey: Self.key()), body: .json(body))
+        }) {
+        case .ok: return
+        case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+        }
+    }
+
+    /// Moves a backlog issue onto the project's default board through a transition into its first To do column.
+    func moveToBoard(project: String, _ issue: Issue, transition: String?, acknowledgeBlocked: Bool) async throws {
+        let body = Components.Schemas.BacklogMove(issueId: issue.id, transitionId: transition, acknowledgedWarnings: acknowledgeBlocked ? ["blocked"] : nil)
+        switch try await session.run({
+            try await $0.moveBacklogToBoard(path: .init(workspace: workspace, project: project),
+                                            headers: .init(ifMatch: Self.tag(issue.version), idempotencyKey: Self.key()), body: .json(body))
+        }) {
+        case .ok: return
+        case .default(let s, let r): throw APIProblem(s, try? r.body.applicationProblemJson)
+        }
+    }
+
     func issue(_ reference: String) async throws -> Issue {
         if UUID(uuidString: reference) != nil {
             switch try await session.run({ try await $0.getIssue(path: .init(workspace: workspace, issue: reference)) }) {

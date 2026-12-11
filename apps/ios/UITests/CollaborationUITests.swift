@@ -81,6 +81,7 @@ final class CollaborationUITests: XCTestCase {
         XCTAssertTrue(projectRow.waitForExistence(timeout: 60),
                       "workspace did not open; screen shows: \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
         projectRow.tap()
+        showProjectTab("Issues", in: app)
         let row = app.descendants(matching: .any)["issue-\(key)"]
         reveal(row, in: app)
         XCTAssertTrue(row.waitForExistence(timeout: 10))

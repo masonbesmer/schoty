@@ -41,6 +41,7 @@ final class V02UITests: XCTestCase {
         let projectRow = app.buttons["project-START"]
         XCTAssertTrue(projectRow.waitForExistence(timeout: 20), "workspace did not open")
         projectRow.tap()
+        showProjectTab("Issues", in: app)
         let new = app.buttons["newIssue"]
         XCTAssertTrue(new.waitForExistence(timeout: 10))
         new.tap()
@@ -73,6 +74,7 @@ final class V02UITests: XCTestCase {
         let projectRow = app.buttons["project-START"]
         XCTAssertTrue(projectRow.waitForExistence(timeout: 20), "workspace did not open")
         projectRow.tap()
+        showProjectTab("Issues", in: app)
         let select = app.buttons["selectIssues"]
         XCTAssertTrue(select.waitForExistence(timeout: 10))
         select.tap()

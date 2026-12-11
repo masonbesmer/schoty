@@ -40,7 +40,12 @@ final class AppStoreScreenshotUITests: XCTestCase {
         open("board-Mobile sprint", waitFor: "card-")
         try shoot("2-board")
 
-        open("project-MOB", waitFor: "issue-")
+        // A project opens on its board (ADR 0083); the screenshot shows its issue list.
+        backToRoot(app)
+        app.buttons["project-MOB"].tap()
+        showProjectTab("Issues", in: app)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'issue-'")).firstMatch
+            .waitForExistence(timeout: 20), "project-MOB shows no issue- rows")
         let row = app.descendants(matching: .any)["issue-\(issueKey)"]
         reveal(row, in: app)
         row.tap()
