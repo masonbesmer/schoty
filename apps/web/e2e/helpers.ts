@@ -55,6 +55,20 @@ export async function quickAdd(page: Page, title: string, group = "Backlog") {
   await expect(field).toHaveCount(0);
 }
 
+/**
+ * Starts the Backlog groups of these projects' Issues pages expanded in this browser context (ADR 0084 collapses them in
+ * All mode), unless the person already toggled them; for journeys that look at backlog rows.
+ */
+export async function openBacklogGroups(page: Page, projects: string[]) {
+  await page.context().addInitScript((ids) => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("schoty:issue-groups") ?? "{}") as Record<string, boolean>;
+      for (const id of ids) stored[`status:${id}:backlog`] ??= false;
+      localStorage.setItem("schoty:issue-groups", JSON.stringify(stored));
+    } catch { /* about:blank has no storage */ }
+  }, projects);
+}
+
 export async function post(page: Page, path: string, body: object, status = 201) {
   const response = await page.request.post("/api/v2" + path, { headers: { Origin: base }, data: body });
   expect(response.status(), path).toBe(status);

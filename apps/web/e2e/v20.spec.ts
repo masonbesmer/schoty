@@ -138,7 +138,7 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
   // Board is the first tab and the page a project opens on.
   await page.goto(`/?workspace=${workspace}&project=${project}`);
   const tabs = page.getByRole("navigation", { name: "Project pages" }).getByRole("link");
-  await expect(tabs).toHaveText(["Board", "Backlog", "Epics", "Issues", "Milestones"]);
+  await expect(tabs).toHaveText(["Board", "Issues", "Epics", "Milestones"]);
   await expect(tabs.first()).toHaveAttribute("aria-current", "page");
   // ADR 0084: the tab names the board's region; no heading repeats it.
   await expect(page.getByRole("region", { name: "Board", exact: true })).toBeVisible();
@@ -148,9 +148,10 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
   await expect(page.getByRole("region", { name: /^Done/u })).toContainText(done.key);
   await axe(page, "board");
 
-  // The backlog: drag Charlie to the top, then Alt+ArrowUp moves Bravo above Alpha.
-  await tabs.filter({ hasText: "Backlog" }).click();
-  const rows = page.getByRole("list", { name: "Backlog issues" }).getByRole("listitem");
+  // The backlog (Issues in Backlog mode, ADR 0084): drag Charlie to the top, then Alt+ArrowUp moves Bravo above Alpha.
+  await tabs.filter({ hasText: "Issues" }).click();
+  await page.getByRole("radio", { name: "Backlog" }).check();
+  const rows = page.getByRole("region", { name: "Backlog", exact: true }).getByRole("listitem");
   const row = (item: Issue) => rows.filter({ hasText: item.key });
   await expect(rows.first()).toContainText(a.key);
   await row(c).dragTo(row(a));
@@ -172,8 +173,15 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
   await tabs.filter({ hasText: "Board" }).click();
   await expect(toDo).toContainText(a.key);
 
-  // The Epic filter keeps the epic's issues on the board.
-  await page.getByLabel("Epic").selectOption(epic.id);
+  // The Epic chip keeps the epic's issues on the board.
+  await page.getByRole("button", { name: "+ Filter" }).click();
+  await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Epic", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Filter by Epic" });
+  await picker.getByRole("combobox", { name: "Epic" }).fill(epic.key);
+  await picker.getByRole("option", { name: `${epic.key} Launch ${run}` }).click();
+  expect(new URL(page.url()).searchParams.get("epic")).toBe(epic.id);
+  await page.keyboard.press("Escape");
+  if (await picker.isVisible()) await page.keyboard.press("Escape");
   await expect(page.getByRole("region", { name: /^Done/u })).toContainText(done.key);
   await expect(toDo).not.toContainText(a.key);
 
@@ -186,6 +194,7 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
   await entry.getByRole("link", { name: new RegExp(epic.key, "u") }).click();
   const page2 = page.getByRole("region", { name: new RegExp(epic.key, "u") });
   await expect(page2).toContainText("1 of 2 done");
+  await page2.getByRole("button", { name: "Done 1" }).click();
   await expect(page2.getByRole("region", { name: /^Done/u })).toContainText(done.key);
   await expect(page2.getByRole("region", { name: /^Backlog/u })).toContainText(open.key);
   await expect(page2.locator("li[data-issue]")).toHaveCount(2);

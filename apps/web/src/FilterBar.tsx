@@ -3,7 +3,7 @@ import { Popover } from "./Popover.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { MAX_VALUES, ME, UNASSIGNED, chipsFromParam, combine, filterProjects, fits, paramFromChips, toFilter, withFilter, type Chip, type ChipField, type IssueFilter, type Operator } from "./filters.ts";
-import { priorities, priorityLabel, useLabelsOf, useMilestonesOf, usePeople, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
+import { priorities, priorityLabel, useEpics, useLabelsOf, useMilestonesOf, usePeople, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { Picker } from "./Picker.tsx";
 import { navigate, useRoute } from "./route.ts";
@@ -19,9 +19,11 @@ const numberWords: Record<string, string> = { lt: "<", lte: "≤", eq: "=", gte:
 /**
  * Filterable fields for the given readable projects. Every option comes from an endpoint that
  * returns only what the reader may see: their projects' workflows, labels, milestones and assignable people.
+ * With `epics`, that project's epics are offered as the Epic chip (ADR 0084).
  */
-function useSpecs(projects: string[]): Spec[] {
+function useSpecs(projects: string[], epics: string | undefined): Spec[] {
   const { user } = useScope();
+  const epicList = useEpics(epics).data;
   const types = useTypesOf(projects).flatMap((query) => query.data ?? []).filter((type) => type.active);
   const labels = useLabelsOf(projects);
   const milestones = useMilestonesOf(projects);
@@ -40,6 +42,7 @@ function useSpecs(projects: string[]): Spec[] {
     { field: "assignee", label: "Assignee", input: "values", operators: [], options: [{ id: ME, label: "Me" }, { id: UNASSIGNED, label: "Unassigned" }, ...peopleOptions] },
     { field: "label", label: "Label", input: "values", operators: [], options: unique(labels.flatMap((q) => q.data ?? []).map((l) => ({ id: l.id, label: l.name }))) },
     { field: "milestone", label: "Milestone", input: "values", operators: [], options: unique(milestones.flatMap((q) => q.data ?? []).map((m) => ({ id: m.id, label: m.name }))) },
+    ...(epics ? [{ field: "epic" as const, label: "Epic", input: "values" as const, operators: [], options: (epicList ?? []).map((e) => ({ id: e.id, label: `${e.key} ${e.title}` })) }] : []),
     { field: "start-date", label: "Start date", input: "date", operators: ordered },
     { field: "due-date", label: "Due date", input: "date", operators: ordered },
   ];
@@ -115,7 +118,8 @@ function ChipEditor({ spec, chip, onChange }: { spec: Spec; chip: Chip; onChange
   if (spec.input !== "values") return <ValueForm key={`${chip.operator ?? ""}:${chip.values.join()}`} spec={spec} chip={chip} onApply={onChange} />;
   return <>
     <Picker label={spec.label} options={spec.options ?? []} selected={chip.values} nameOf={() => "Unknown"}
-      onChange={(values) => { onChange({ ...chip, operator: spec.operators[0], values: values.slice(0, MAX_VALUES) }); }} />
+      // An epic chip names one epic: the newest choice replaces the last.
+      onChange={(values) => { onChange({ ...chip, operator: spec.operators[0], values: spec.field === "epic" ? values.slice(-1) : values.slice(0, MAX_VALUES) }); }} />
     {chip.values.length >= MAX_VALUES && <p className="hint">A filter takes at most {MAX_VALUES} values.</p>}
   </>;
 }
@@ -141,12 +145,14 @@ function ChipItem({ spec, chip, open, onChange, onRemove, onClosed }: {
 
 /**
  * Filter chips over a board, list or project list (docs/26, V12-2): values in one chip match
- * with OR, chips combine with AND. `projects` are the readable projects whose options are offered.
+ * with OR, chips combine with AND. `projects` are the readable projects whose options are offered; `epics` adds that
+ * project's Epic chip.
  */
-export function FilterBar({ chips, onChange, base, projects, unavailable, children }: {
-  chips: Chip[]; onChange: (chips: Chip[]) => void; base: IssueFilter | undefined; projects: string[]; unavailable?: string | undefined; children?: ReactNode;
+export function FilterBar({ chips, onChange, base, projects, epics, unavailable, children }: {
+  chips: Chip[]; onChange: (chips: Chip[]) => void; base: IssueFilter | undefined; projects: string[]; epics?: string | undefined;
+  unavailable?: string | undefined; children?: ReactNode;
 }) {
-  const specs = useSpecs(projects);
+  const specs = useSpecs(projects, epics);
   const id = useId();
   const add = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState<Chip>();
@@ -177,14 +183,15 @@ export function FilterBar({ chips, onChange, base, projects, unavailable, childr
         onChange={(next) => {
           if (next.values.length === 0 || !change([...chips, next])) return;
           setDraft(undefined);
-          setOpening(chips.length);
+          // The URL lists the epic chip first.
+          setOpening(next.field === "epic" ? 0 : chips.length);
         }}
         onRemove={() => { setDraft(undefined); add.current?.focus(); }} />}
     </ul>
     <button ref={add} type="button" className="secondary" popoverTarget={`${id}-fields`} disabled={full || chips.length >= MAX_VALUES}>+ Filter</button>
     <Popover id={`${id}-fields`} anchor={add} label="Add a filter">
       <div ref={menu} className="filter-fields">
-        {specs.map((spec) => <button key={`${spec.field}:${spec.id ?? ""}`} type="button" className="quiet"
+        {specs.filter((spec) => spec.field !== "epic" || !chips.some((chip) => chip.field === "epic")).map((spec) => <button key={`${spec.field}:${spec.id ?? ""}`} type="button" className="quiet"
           onClick={() => { menu.current?.closest<HTMLElement>("[popover]")?.hidePopover(); setDraft({ field: spec.field, id: spec.id, operator: spec.operators[0], values: [] }); }}>
           {spec.label}
         </button>)}
@@ -205,11 +212,17 @@ export function useViewProjects(view: SavedView): string[] {
   return named.length > 0 ? inScope : readable;
 }
 
-/** The chips in the URL and a setter that replaces them without a history entry. */
-export function useURLFilter() {
+/**
+ * The chips in the URL and a setter that replaces them without a history entry. With `epic`, the `epic=` parameter is
+ * the first chip (ADR 0084).
+ */
+export function useURLFilter(epic = false) {
   const route = useRoute();
-  const chips = chipsFromParam(route.filter);
-  return { chips, filter: toFilter(chips), setChips: (next: Chip[]) => { navigate({ ...route, filter: paramFromChips(next) }, true); } };
+  const chips: Chip[] = [...(epic && route.epic ? [{ field: "epic" as const, values: [route.epic] }] : []), ...chipsFromParam(route.filter)];
+  return { chips, filter: toFilter(chips), setChips: (next: Chip[]) => {
+    navigate({ ...route, filter: paramFromChips(next.filter((chip) => chip.field !== "epic")),
+      ...(epic && { epic: next.find((chip) => chip.field === "epic")?.values[0] }) }, true);
+  } };
 }
 
 /** Adds the URL chips to the view's own filter; shown only to people who may edit the view. */

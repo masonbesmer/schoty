@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, post, viewAction, quickAdd, viewOptions } from "./helpers.ts";
+import { base, login, post, viewAction, quickAdd, viewOptions, openBacklogGroups } from "./helpers.ts";
 
 // v0.2 journeys (docs/14-v0.2.md). Runs after the visual baselines so its data does not change them.
 test.describe.configure({ mode: "serial" });
@@ -192,6 +192,7 @@ test("export an archive, import it as a new workspace, and download an issue as 
   await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
 
   // Markdown export of one issue in the original workspace.
+  await openBacklogGroups(page, [project]);
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await page.getByRole("listitem", { name: /Bulk one/u }).getByRole("link").click();
   const md = page.waitForEvent("download");

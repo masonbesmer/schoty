@@ -119,8 +119,6 @@ textarea { resize: vertical; }
 .tabs a { min-height: var(--target); display: inline-flex; align-items: center; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; }
 .tabs a:hover { color: var(--ink); text-decoration: none; }
 .tabs a[aria-current] { color: var(--accent); border-bottom-color: var(--accent); }
-.quick-create { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin-block: 1rem; }
-.quick-create .field { flex: 1 1 16rem; }
 .list-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: 1rem; }
 .issues { width: 100%; border-collapse: collapse; }
 .issues th, .issues td { text-align: start; padding: .4rem .5rem; border-bottom: 1px solid var(--divider); vertical-align: middle; }
@@ -547,12 +545,7 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .shortcut-list :is(th, td) { padding: .4rem .5rem; border-block-end: 1px solid var(--divider); text-align: start; }
 .create-people { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; }
 
-/* 2.0 (V20-4): the Backlog, Epics and epic pages (ADR 0083). */
-.backlog { list-style: none; padding: 0; margin-block: .5rem 1rem; }
-.backlog li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .75rem; min-height: var(--target); padding-block: .35rem; border-block-end: 1px solid var(--divider); }
-.backlog li[draggable="true"] { cursor: grab; }
-.backlog li[data-dragging] { opacity: .5; }
-.backlog li > a { flex: 1 1 16rem; }
+/* 2.0 (V20-4): the Epics and epic pages (ADR 0083). */
 .epics li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
 .epics li > a { flex: 1 1 16rem; }
 .progress { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .85rem; white-space: nowrap; }
@@ -588,13 +581,22 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .row-meta { flex: none; display: flex; align-items: center; gap: .75rem; margin-inline-start: auto; color: var(--muted); font-size: .857rem; white-space: nowrap; }
 .row-meta:empty { display: none; }
 .row-start:has(+ .row-due)::after { content: " →" / ""; }
-.issue-row .menu-button { min-height: 24px; }
+.issue-row .menu-button, .row-move { min-height: 24px; }
+.row-move { flex: none; padding-inline: .5rem; font-size: .857rem; }
+.issue-row[draggable="true"] { cursor: grab; }
 @media (pointer: coarse) {
   .row-check { min-width: var(--target); min-height: var(--target); }
-  .issue-row .menu-button { min-height: var(--target); }
+  .issue-row .menu-button, .row-move { min-height: var(--target); }
 }
 /* The checkbox and "…" show on hover, focus within the row, or once anything is selected; always under a coarse pointer. */
 @media (hover: hover) and (pointer: fine) {
   .issue-list:not([data-selecting]) :is(.issue-row, .group-head):not(:hover, :focus-within) .row-check:not(:has(:checked)),
-  .issue-row:not(:hover, :focus-within) .menu-button:not([aria-expanded="true"]) { opacity: 0; }
+  .issue-row:not(:hover, :focus-within) :is(.menu-button:not([aria-expanded="true"]), .row-move) { opacity: 0; }
 }
+/* V21-5: All · Active · Backlog on the Issues toolbar; native radios keep arrow-key selection. */
+.mode-switch { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--sunken); }
+.mode-switch label { position: relative; display: inline-flex; align-items: center; min-height: calc(var(--target) - 4px); padding-inline: .75rem;
+  border-radius: var(--radius); color: var(--muted); font-weight: 500; cursor: pointer; }
+.mode-switch input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.mode-switch label:has(:checked) { background: var(--panel); color: var(--ink); box-shadow: var(--raised); }
+.mode-switch label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }

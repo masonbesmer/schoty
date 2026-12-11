@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { flushSync } from "react-dom";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, Checklist, useAction, val } from "./forms.tsx";
@@ -263,11 +263,11 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
 }
 
 /**
- * A board. `extra` narrows its cards like a filter chip (the Epic filter, ADR 0083); `tools` sit next to its filters.
- * On a project's Board page the tab names it (`labelledBy`) and its "…" menu offers New project board (`newBoard`, ADR 0084).
+ * A board. On a project's Board page the tab names it (`labelledBy`), its "…" menu offers New project board (`newBoard`)
+ * and its filter bar the project's Epic chip (`epics`, ADR 0084).
  */
-export function Board({ view, extra, tools, labelledBy, newBoard }: {
-  view: SavedView; extra?: IssueFilter | undefined; tools?: ReactNode; labelledBy?: string | undefined; newBoard?: string | undefined;
+export function Board({ view, labelledBy, newBoard, epics }: {
+  view: SavedView; labelledBy?: string | undefined; newBoard?: string | undefined; epics?: string | undefined;
 }) {
   const { workspace } = useScope();
   const key = useKey();
@@ -288,8 +288,7 @@ export function Board({ view, extra, tools, labelledBy, newBoard }: {
   const action = useAction();
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
-  const { chips, filter: chipFilter, setChips } = useURLFilter();
-  const filter = combine(chipFilter, extra);
+  const { chips, filter, setChips } = useURLFilter(Boolean(epics));
   const route = useRoute();
   const sortKey = parseSort(route.sort);
   const sort = sortKey && sorts[sortKey];
@@ -361,11 +360,10 @@ export function Board({ view, extra, tools, labelledBy, newBoard }: {
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
     <div className="view-toolbar">
-      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects}
+      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects} epics={epics}
         unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
         <SaveToView view={view} chips={chips} />
       </FilterBar>
-      {tools}
       <ViewOptions>
         <label className="field"><span>Sort</span>
           <select value={view.query ? sortKey ?? "" : ""} disabled={!view.query} onChange={(event) => { navigate({ ...route, sort: event.target.value || undefined }, true); }}>

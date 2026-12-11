@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, login, openBacklogGroups } from "./helpers.ts";
 
 // Visual regression baselines for login, board, list rows and issue panel (docs/06), in both themes; cards and
 // rows with every field on and off (V12-4). The clock is fixed so short dates keep their year-less form.
@@ -108,6 +108,8 @@ test("board and issue panel", async ({ page }) => {
 
   // Issue rows grouped by status (ADR 0084) with every property and the blocker mark, then with only key and title.
   const list = `/?workspace=${workspace}&project=${project}&tab=issues`;
+  // Backlog starts collapsed in All mode (V21-5); the baselines show its rows.
+  await openBacklogGroups(page, [project]);
   for (const [name, query] of [["on", "&columns=key,title,type,status,priority,assignees,labels,start-date,due-date"], ["off", "&columns=key,title&blocked=hide"]] as const) {
     for (const theme of themes) {
       await page.emulateMedia({ colorScheme: theme });

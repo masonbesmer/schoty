@@ -14,13 +14,15 @@ export type Route = {
   blocked?: "hide" | undefined;
   /** A project's page; without it the project shows its Board (ADR 0083). With `epics`, `item` opens one epic. */
   tab?: ProjectTab | undefined;
-  /** The Epic filter of a project's Board and Backlog: an epic's id (ADR 0083). */
+  /** The Epic chip of a project's Board and Issues page: an epic's id (ADR 0083, ADR 0084). */
   epic?: string | undefined;
+  /** The Issues page's mode (ADR 0084); without it, All. */
+  mode?: "active" | "backlog" | undefined;
   /** `table` shows a saved list view as the table instead of rows (ADR 0084). */
   display?: "table" | undefined;
 };
 
-export const projectTabs = ["board", "backlog", "epics", "issues", "milestones"] as const;
+export const projectTabs = ["board", "issues", "epics", "milestones"] as const;
 export type ProjectTab = typeof projectTabs[number];
 
 const pages = ["home", "inbox", "approvals", "agents", "dashboards"] as const;
@@ -29,13 +31,15 @@ const pageOf = (value: string | undefined) => pages.find((page) => page === valu
 function read(): Route {
   const params = new URLSearchParams(location.search);
   const value = (key: string) => params.get(key) ?? undefined;
+  const tab = value("tab");
   // Links from Schoty 1 (bookmarks, sent emails) say org.
   return { workspace: value("workspace") ?? value("org"), project: value("project"), view: value("view"), issue: value("issue"), q: value("q"), trash: params.get("trash") === "1", csv: params.get("csv") === "1",
     settings: value("settings"), item: value("item"), page: pageOf(value("page")), filter: value("filter"),
     group: value("group"), columns: value("columns"), sort: value("sort"), blocked: value("blocked") === "hide" ? "hide" : undefined,
     as: (["calendar", "timeline"] as const).find((mode) => mode === value("as")),
-    // Schoty 1 links say tab=boards for the page that is now the Board.
-    tab: value("tab") === "boards" ? "board" : projectTabs.find((tab) => tab === value("tab")), epic: value("epic"),
+    // Schoty 1 links say tab=boards for the page that is now the Board; 2.0 links say tab=backlog for Issues in Backlog mode.
+    tab: tab === "boards" ? "board" : tab === "backlog" ? "issues" : projectTabs.find((item) => item === tab), epic: value("epic"),
+    mode: tab === "backlog" ? "backlog" : (["active", "backlog"] as const).find((mode) => mode === value("mode")),
     display: value("display") === "table" ? "table" : undefined };
 }
 

@@ -21,6 +21,13 @@ describe("filter chips", () => {
     ] });
   });
 
+  it("turns the Epic chip into an epic leaf, which stays out of the filter= chips", () => {
+    expect(toFilter([{ field: "epic", values: ["e1"] }, { field: "priority", values: ["high"] }])).toEqual({ kind: "and", children: [
+      { kind: "epic", id: "e1" }, { kind: "priority", value: "high" },
+    ] });
+    expect(fromFilter({ kind: "epic", id: "e1" })).toBeUndefined();
+  });
+
   it("reads back what it writes", () => {
     const chips: Chip[] = [
       { field: "type", values: ["bug"] }, { field: "label", values: ["l1", "l2"] }, { field: "milestone", values: ["m1"] },

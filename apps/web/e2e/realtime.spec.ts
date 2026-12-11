@@ -41,7 +41,7 @@ test("two browsers converge, see presence, keep drafts, and stop after revocatio
     await other.goto("/login");
     await login(other, memberEmail, memberPassword);
     await expect(other.getByRole("button", { name: "Account: Plain Member" })).toBeVisible();
-    await other.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
+    await other.goto(`/?workspace=${workspace}&project=${project}&tab=issues&mode=backlog`);
     await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
     await expect(other.getByText("Live", { exact: true })).toBeVisible();
     await expect(page.getByText("Live", { exact: true })).toBeVisible();

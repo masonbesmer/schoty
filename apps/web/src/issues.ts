@@ -48,6 +48,20 @@ export function useProjectTypes(project: string | undefined) {
   return useQuery({ ...typesQuery(workspace, key, project ?? ""), enabled: Boolean(project) });
 }
 
+/** A project's epics with their child counts (ADR 0083); off without a project. */
+export function useEpics(project: string | undefined) {
+  const { workspace } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("epics", project),
+    enabled: Boolean(project),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.POST("/workspaces/{workspace}/issues/query", {
+      params: { path: { workspace }, query: { childCounts: true, limit: 100, ...(cursor && { cursor }) } },
+      body: { filter: { kind: "and", children: [{ kind: "project", id: project ?? "" }, { kind: "type", value: "epic" }] } }, signal,
+    }))),
+  });
+}
+
 /** The issue types of several projects, sharing useProjectTypes' cache. */
 export function useTypesOf(projects: string[]) {
   const { workspace } = useScope();

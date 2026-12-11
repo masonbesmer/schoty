@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { createHash } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, login, viewAction, viewOptions } from "./helpers.ts";
+import { base, login, viewAction, viewOptions, openBacklogGroups } from "./helpers.ts";
 
 // v1.2 journeys (docs/26-v1.2.md). V12-2: the filter bar on the project list, saved list views and
 // boards. Names carry a per-run suffix so the file can run again on one stack.
@@ -92,6 +92,8 @@ test.beforeAll(async ({ browser }) => {
   issues.low = await createIssue(core, `Low ${run}`, { priority: "low" });
   issues.ops = await createIssue(ops, `Ops secret ${run}`, { priority: "high", labelIds: [opsLabel] });
   viewer = await invite(browser);
+  await openBacklogGroups(owner, [core, ops]);
+  await openBacklogGroups(viewer, [core]);
 });
 
 /** A member who can read CORE only, as a project viewer, signed in in their own context. */
@@ -663,6 +665,7 @@ const localDay = (offset = 0) => {
 
 test("issue view: opening replaces the list; Escape, × and back close it with scroll, filters and focus kept; a deep link opens it", async () => {
   const proj = await project(`Issue view ${run}`, `H${run.toUpperCase()}`);
+  await openBacklogGroups(owner, [proj]);
   const made: Issue[] = [];
   for (let i = 0; i < 40; i++) made.push(await createIssue(proj, `View row ${String(i).padStart(2, "0")} ${run}`, { priority: i % 2 ? "high" : "low" }));
   const target = made[31];

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { flushSync } from "react-dom";
 import type { Me } from "./Auth.tsx";
 import { Board, NewBoard } from "./Board.tsx";
-import { Backlog, EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
+import { EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
 import { IssueView } from "./IssueDetail.tsx";
 import { Announcer } from "./announce.tsx";
 import { ProjectIssues, ProjectTabs } from "./IssueList.tsx";
@@ -115,7 +115,7 @@ function ProjectMenu({ project }: { project: Project }) {
 }
 
 /**
- * A project in the sidebar, with a disclosure for its pages: Board, Backlog, Epics, Issues and Milestones (V12-10, ADR 0083). It opens
+ * A project in the sidebar, with a disclosure for its pages: Board, Issues, Epics and Milestones (V12-10, ADR 0084). It opens
  * by itself when the user enters the project and otherwise stays as the user left it.
  */
 function ProjectLink({ project }: { project: Project }) {
@@ -131,9 +131,8 @@ function ProjectLink({ project }: { project: Project }) {
   const base = { workspace, project: project.id };
   const pages = [
     { label: "Board", icon: "boards", to: base, current: here && (!route.tab || route.tab === "board") && !route.trash && !route.csv },
-    { label: "Backlog", icon: "backlog", to: { ...base, tab: "backlog" }, current: here && route.tab === "backlog" },
-    { label: "Epics", icon: "epics", to: { ...base, tab: "epics" }, current: here && route.tab === "epics" },
     { label: "Issues", icon: "issues", to: { ...base, tab: "issues" }, current: here && (route.tab === "issues" || Boolean(route.trash) || Boolean(route.csv)) },
+    { label: "Epics", icon: "epics", to: { ...base, tab: "epics" }, current: here && route.tab === "epics" },
     { label: "Milestones", icon: "milestones", to: { ...base, tab: "milestones" }, current: here && route.tab === "milestones" },
   ] as const;
   return <div className="project-entry">
@@ -280,7 +279,6 @@ function Main({ workspace }: { workspace: Workspace }) {
   else if (route.q) content = <SearchResults q={route.q} />;
   else if (route.view) content = <ViewPage id={route.view} />;
   else if (project && (route.tab === "issues" || route.trash || route.csv)) content = <ProjectIssues key={project.id} project={project} trash={Boolean(route.trash)} csv={Boolean(route.csv)} />;
-  else if (project && route.tab === "backlog") content = <Backlog key={project.id} project={project} />;
   else if (project && route.tab === "epics" && route.item) content = <EpicPage key={route.item} project={project} id={route.item} />;
   else if (project && route.tab === "epics") content = <Epics key={project.id} project={project} />;
   else if (project && route.tab === "milestones") content = <ProjectMilestones key={project.id} project={project} />;

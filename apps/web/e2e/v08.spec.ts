@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, login, viewAction } from "./helpers.ts";
+import { base, login, viewAction, openBacklogGroups } from "./helpers.ts";
 
 // v0.8 journeys (docs/21-v0.8.md, V8-4): checklist progress, reference chips and "Referenced by",
 // board background images. Names carry a per-run suffix so the file can run again on one stack.
@@ -65,6 +65,7 @@ test.beforeAll(async ({ browser }) => {
   const workspaces = await api<{ items: { id: string; slug: string }[] }>(owner, "GET", "/workspaces");
   workspace = workspaces.items.find((item) => item.slug === "workspace")?.id ?? workspaces.items[0]?.id ?? "";
   core = await project(`Core ${run}`, `C${run.toUpperCase()}`);
+  await openBacklogGroups(owner, [core]);
   ops = await project(`Ops ${run}`, `O${run.toUpperCase()}`);
   viewer = await invite(browser);
 });

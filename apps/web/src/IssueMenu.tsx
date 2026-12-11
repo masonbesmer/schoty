@@ -13,7 +13,7 @@ import { href, navigate, useRoute } from "./route.ts";
 import { Transitions } from "./Transitions.tsx";
 
 type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "due" | "parent" | "move" | "trash";
-type Item = { label: string; kind?: Kind; run?: () => void; href?: string };
+export type Item = { label: string; kind?: Kind; run?: () => void; href?: string };
 type Opened = { x: number; y: number; origin: HTMLElement | null };
 /** A dialog keeps the issue as it was when opened, so If-Match names the version the user saw. */
 type Open = { kind: Kind; origin: HTMLElement | null; issue: Issue };
@@ -34,9 +34,10 @@ const stale = (key: string) => new Error(`${key} changed since you opened this. 
 /**
  * The actions menu of an issue (docs/26, V12-5; ADR 0073): the "…" button, plus `contextProps` that open the
  * same menu on right-click, the context-menu key or Shift+F10 over a card, row or header. Arrow keys move through
- * the menu; Escape closes it and focus goes back where it was. `choose` opens one action's dialog directly.
+ * the menu; Escape closes it and focus goes back where it was. `choose` opens one action's dialog directly. `extra`
+ * actions follow the field actions (Move to board in the backlog, ADR 0084).
  */
-export function useIssueMenu(issue: Issue | undefined) {
+export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
   const [opened, setOpened] = useState<Opened>();
   const [dialog, setDialog] = useState<Open>();
   const button = useRef<HTMLButtonElement>(null);
@@ -74,7 +75,7 @@ export function useIssueMenu(issue: Issue | undefined) {
       if (opened) close(false); else open(rect.left, rect.bottom, event.currentTarget);
     }}>…</button>;
   const element = issue && <>
-    {opened && <IssueActions issue={issue} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }} />}
+    {opened && <IssueActions issue={issue} extra={extra} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }} />}
     {dialog && createPortal(<ActionDialog issue={dialog.issue} kind={dialog.kind} onClose={() => {
       // Outside an open modal dialog everything is inert, so the dialog must be gone before focus goes back.
       flushSync(() => { setDialog(undefined); });
@@ -102,8 +103,8 @@ export function useMenuButton() {
   return { button, at, close, toggle, props: { ref: button, type: "button", "aria-haspopup": "menu", "aria-expanded": Boolean(at), onClick: toggle } as const };
 }
 
-function IssueActions({ issue, at, trigger, onClose, onChoose }: {
-  issue: Issue; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void;
+function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
+  issue: Issue; extra: Item[]; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void;
 }) {
   const { workspace, projects } = useScope();
   const route = useRoute();
@@ -117,6 +118,7 @@ function IssueActions({ issue, at, trigger, onClose, onChoose }: {
       { label: "Change status…", kind: "status" }, { label: "Priority…", kind: "priority" }, { label: "Assignees…", kind: "assignees" },
       { label: "Labels…", kind: "labels" }, { label: "Milestone…", kind: "milestone" }, { label: "Due date…", kind: "due" },
     ] satisfies Item[]) : []),
+    ...extra,
     { label: "Copy key", run: () => { copy(issue.key, `Copied ${issue.key}.`); } },
     { label: "Copy link", run: () => { copy(link, `Copied the link to ${issue.key}.`); } },
     ...(editable ? ([

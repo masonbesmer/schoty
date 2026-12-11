@@ -39,9 +39,9 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   const issue = await call<{ id: string; key: string; version: number }>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Trashed ${run}` }, once(), 201);
   await call(page, "POST", `/workspaces/${workspace}/issues/bulk`, { items: [{ id: issue.id, version: issue.version }], atomic: true, changes: { trash: true } }, once());
 
-  // Board: five tabs, one toolbar row, no edit buttons and no list of other boards under the columns.
+  // Board: four tabs (V21-5), one toolbar row, no edit buttons and no list of other boards under the columns.
   await page.goto(`/?workspace=${workspace}&project=${project}`);
-  await expect(page.getByRole("navigation", { name: "Project pages" }).getByRole("link")).toHaveText(["Board", "Backlog", "Epics", "Issues", "Milestones"]);
+  await expect(page.getByRole("navigation", { name: "Project pages" }).getByRole("link")).toHaveText(["Board", "Issues", "Epics", "Milestones"]);
   const board = page.getByRole("region", { name: "Board", exact: true });
   await expect(board.getByRole("region", { name: /^To do/u })).toBeVisible();
   for (const gone of ["Edit columns", "View settings", "Duplicate", "New project board"]) await expect(page.getByRole("button", { name: gone })).toHaveCount(0);
@@ -49,7 +49,7 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   await expect(page.getByRole("link", { name: "Link to this board" })).toHaveCount(0);
   await expect(board.getByRole("button", { name: "View options" })).toBeVisible();
   await expect(board.getByRole("button", { name: "+ Filter" })).toBeVisible();
-  await expect(board.getByRole("combobox", { name: "Epic" })).toBeVisible();
+  await expect(board.getByRole("combobox", { name: "Epic" })).toHaveCount(0);
   await axe(page, "board toolbar");
 
   // View options holds the board's sort; its popover passes axe.
@@ -158,14 +158,16 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   const headings = page.locator(".view-group h3");
   const row = (item: { key: string }) => page.locator(".issue-row").filter({ has: page.locator("code", { hasText: item.key }) });
 
-  // Grouped by status without group=; Done and Canceled start collapsed; no header row and no quick-add form at rest.
+  // Grouped by status without group=; Backlog (V21-5), Done and Canceled start collapsed; no header row and no quick-add form at rest.
   await page.goto(list);
   await expect(headings).toHaveText(["Backlog 2", "To do 0", "In progress 0", "Done 1", "Canceled 0"]);
   await expect(page.getByRole("columnheader")).toHaveCount(0);
-  await expect(page.locator("#main-content input:not([type=checkbox])")).toHaveCount(0);
+  await expect(page.locator("#main-content input:not([type=checkbox], [type=radio])")).toHaveCount(0);
   const doneGroup = page.getByRole("button", { name: "Done 1" });
   await expect(doneGroup).toHaveAttribute("aria-expanded", "false");
   await expect(row(done)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Backlog 2" })).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Backlog 2" }).click();
 
   // A row reads key, title and status; inside a status group the status is an icon, ungrouped it is the lozenge.
   await expect(page.getByRole("listitem", { name: `${full.key} Full ${run}, Backlog` })).toBeVisible();
@@ -264,6 +266,7 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   await page.getByRole("textbox", { name: "New issue in ready" }).fill(`Unreachable ${run}`);
   await page.keyboard.press("Enter");
   await expect(page.locator("#announcer")).toHaveText(/ in idea: ready can’t be reached from there through the workflow\./u);
+  await page.getByRole("button", { name: "idea 1", exact: true }).click();
   await expect(page.getByRole("region", { name: "idea", exact: true }).getByRole("listitem", { name: new RegExp(`Unreachable ${run}, idea$`, "u") })).toBeVisible();
 
   // Under a coarse pointer the checkbox and "…" are always shown, with 44px targets; 375px stays axe-clean.
@@ -275,4 +278,119 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   await expect(touchRow.getByRole("button", { name: `Actions for ${full.key}` })).toHaveCSS("opacity", "1");
   await axe(touch, "issue rows at 375px, coarse pointer");
   await touch.context().close();
+});
+
+test("V21-5: Backlog as an Issues mode, tab=backlog links, counts, reorder off while filtered, Epic chip, Move to board from the menu", async ({ page }) => {
+  const workspace = await setup(page);
+  const name = `Modes ${run}`;
+  const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `modes-${run}`, key: `M${run.toUpperCase()}`, name, visibility: "private" }, {}, 201)).id;
+  type Issue = { id: string; key: string; version: number; status: string };
+  const issue = (title: string, extra: object = {}) => call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title, ...extra }, once(), 201);
+  const [first, second] = [await issue(`First ${run}`, { priority: "high" }), await issue(`Second ${run}`)];
+  const epic = await issue(`Epic ${run}`, { type: "epic" });
+  const child = await issue(`Child ${run}`, { parentId: epic.id });
+  let planned = await issue(`Planned ${run}`);
+  planned = await call<Issue>(page, "POST", `/workspaces/${workspace}/issues/${planned.id}/transition`, { transitionId: "00000000-0000-4000-8000-000000000001" },
+    { "If-Match": `"${String(planned.version)}"`, ...once() });
+  const backlogTotal = async () => (await call<{ total: number }>(page, "GET", `/workspaces/${workspace}/projects/${project}/backlog`)).total;
+  expect(await backlogTotal()).toBe(4);
+  const backlog = page.getByRole("region", { name: "Backlog", exact: true });
+  const row = (item: { key: string }) => page.locator(".issue-row").filter({ has: page.locator("code", { hasText: item.key }) });
+
+  // A 2.0 tab=backlog link lands on Issues in Backlog mode; four tabs here and in the sidebar.
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=backlog`);
+  await expect(page.getByRole("radio", { name: "Backlog" })).toBeChecked();
+  const tabs = page.getByRole("navigation", { name: "Project pages" }).getByRole("link");
+  await expect(tabs).toHaveText(["Board", "Issues", "Epics", "Milestones"]);
+  await expect(tabs.filter({ hasText: "Issues" })).toHaveAttribute("aria-current", "page");
+  const nav = page.getByRole("complementary", { name: "Workspace navigation" });
+  for (const label of ["Board", "Issues", "Epics", "Milestones"]) await expect(nav.getByRole("link", { name: `${label} of ${name}`, exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: `Backlog of ${name}` })).toHaveCount(0);
+  await expect(backlog.getByRole("button", { name: "Backlog 4" })).toHaveAttribute("aria-expanded", "true");
+  await expect(backlog.getByRole("listitem")).toHaveCount(4);
+  await expect(row(first)).toHaveAttribute("draggable", "true");
+  await expect(row(first).getByRole("link")).toHaveAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
+  await expect(row(planned)).toHaveCount(0);
+  await axe(page, "backlog mode");
+
+  // All: the Backlog group starts collapsed and counts the same issues as Backlog mode.
+  await page.getByRole("radio", { name: "All" }).check();
+  await expect(page).not.toHaveURL(/mode=/u);
+  await expect(page.getByRole("button", { name: "Backlog 4" })).toHaveAttribute("aria-expanded", "false");
+  await expect(row(first)).toHaveCount(0);
+  await expect(row(planned)).toBeVisible();
+  // The arrow keys move between modes: Active shows the To do and In progress categories only.
+  await page.getByRole("radio", { name: "All" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "Active" })).toBeChecked();
+  await expect(page).toHaveURL(/mode=active/u);
+  await expect(page.locator(".view-group h3")).toHaveText(["To do 1", "In progress 0"]);
+  await expect(row(planned)).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(/mode=backlog/u);
+  await expect(backlog.getByRole("listitem")).toHaveCount(4);
+
+  // Reorder is off while a filter chip or a sort is set, and the page says why.
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&mode=backlog&filter=${encodeURIComponent(JSON.stringify({ kind: "priority", value: "high" }))}`);
+  await expect(backlog.getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByText("Filtered: clear the filters to reorder the backlog.")).toBeVisible();
+  await expect(row(first)).not.toHaveAttribute("draggable", "true");
+  await expect(row(first).getByRole("link")).not.toHaveAttribute("aria-keyshortcuts", /Alt/u);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&mode=backlog&sort=title`);
+  await expect(page.getByText("Sorted: choose Backlog order to reorder the backlog.")).toBeVisible();
+  await expect(backlog.getByRole("listitem")).toHaveCount(4);
+  await expect(page.locator(".issue-row[draggable=true]")).toHaveCount(0);
+
+  // The Epic chip narrows the Issues page and the board to the epic's issues (epic= unchanged).
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&mode=backlog`);
+  await page.getByRole("button", { name: "+ Filter" }).click();
+  await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Epic", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Filter by Epic" });
+  await picker.getByRole("combobox", { name: "Epic" }).fill(epic.key);
+  await picker.getByRole("option", { name: `${epic.key} Epic ${run}` }).click();
+  await page.keyboard.press("Escape");
+  if (await picker.isVisible()) await page.keyboard.press("Escape");
+  expect(new URL(page.url()).searchParams.get("epic")).toBe(epic.id);
+  // The backlog's epic filter lists the epic's descendants.
+  await expect(backlog.getByRole("listitem")).toHaveCount(1);
+  await expect(row(child)).toBeVisible();
+  await expect(page.getByText("Filtered: clear the filters to reorder the backlog.")).toBeVisible();
+  await axe(page, "backlog mode with the Epic chip");
+  await page.goto(`/?workspace=${workspace}&project=${project}&epic=${epic.id}`);
+  await expect(page.getByRole("button", { name: `Epic: ${epic.key} Epic ${run}`, exact: true })).toBeVisible();
+  const toDo = page.getByRole("region", { name: /^To do/u });
+  await expect(toDo.getByRole("link")).toHaveCount(0);
+  await page.getByRole("button", { name: `Remove filter Epic: ${epic.key} Epic ${run}` }).click();
+  expect(new URL(page.url()).searchParams.get("epic")).toBeNull();
+  await expect(toDo).toContainText(planned.key);
+
+  // Move to board from the row's "…" menu, then the row's own action; both leave the backlog.
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&mode=backlog`);
+  await row(second).getByRole("button", { name: `Actions for ${second.key}` }).click();
+  await page.getByRole("menu", { name: `Actions for ${second.key}` }).getByRole("menuitem", { name: "Move to board" }).click();
+  await expect(page.locator("#announcer")).toHaveText(`Moved ${second.key} to the board.`);
+  await expect(row(second)).toHaveCount(0);
+  expect((await call<Issue>(page, "GET", `/workspaces/${workspace}/issues/${second.id}`)).status).toBe("todo");
+  await row(first).getByRole("button", { name: `Move to board ${first.key}` }).click();
+  await expect(row(first)).toHaveCount(0);
+  await expect(backlog.getByRole("button", { name: "Backlog 2" })).toBeVisible();
+  expect(await backlogTotal()).toBe(2);
+
+  // An empty backlog is one line with its "+", which adds an issue to the backlog.
+  const empty = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `empty-${run}`, key: `E${run.toUpperCase()}`, name: `Empty ${run}`, visibility: "private" }, {}, 201)).id;
+  await page.goto(`/?workspace=${workspace}&project=${empty}&tab=issues&mode=backlog`);
+  await expect(backlog.getByRole("button", { name: "Backlog 0" })).toBeVisible();
+  await expect(backlog.getByRole("listitem")).toHaveCount(0);
+  await backlog.getByRole("button", { name: "New issue in Backlog", exact: true }).click();
+  await page.getByRole("textbox", { name: "New issue in Backlog" }).fill(`Fresh ${run}`);
+  await page.keyboard.press("Enter");
+  await expect(backlog.getByRole("listitem", { name: new RegExp(`Fresh ${run}, Backlog$`, "u") })).toBeVisible();
+
+  // 375px stays axe-clean in Backlog mode.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&mode=backlog`);
+  await expect(backlog.getByRole("listitem")).toHaveCount(2);
+  await axe(page, "backlog mode at 375px");
 });
