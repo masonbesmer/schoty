@@ -9,6 +9,7 @@ Reruns and environment notes, honestly:
 - Neither known iOS flake failed: `AccessibilityUITests/testBoardImageAndReferences` and `V04UITests.testLiveActivityStartsAndEnds` passed on the first and only run.
 - `task test-rollback` with its default source picked the newest tag, `nightly-cc354a3`, not a release. It was rerun with `SCHOTY_ROLLBACK_FROM=v1.2.0`; both pass. The test adds its own failing migrations on top of the source, so it checks the rollback procedure onto a 1.x image, not the 2.0 migrations (which the upgrade matrix covers).
 - Every command ran on `3f1ec2d` with one uncommitted docs-only change, the INSTALL "From 1.x to 2.0" paragraph committed with this report; that is why `task image-oci` reports `nightly-cc354a3-4-g3f1ec2d-dirty`. The published image takes `2.0.0` from the tag.
+- An independent reviewer (a separate agent, read-only) checked COMPATIBILITY, INSTALL and these release notes against the code. It found that the OIDC redirect URI moves to `/api/v2/auth/oidc/callback` (the old one answers 410), which no document said; that the team conversion writes grants only where access came through a team; and a wrong page name in the upgrade steps. All three are corrected in the commit after `3f1ec2d` (docs only).
 - `task verify`, the upgrade matrix and the shorter Docker commands ran partly in parallel (separate Compose projects and ports); the iOS product suite ran alone.
 
 ## Scope delivered
@@ -118,16 +119,18 @@ These need the operator's approval and were not done:
 - **Plugins are disabled.** The upgrade disables installed plugins with manifest `apiVersion` 1 and their service identities; enabling one answers 409 `plugin_outdated`. Uninstall each one and install its `apiVersion` 2 manifest (`{workspace}` links, `workspaceId` in payloads), which issues a new token and secret.
 - **API clients, scripts and agent adapters** must move to `/api/v2` and the new names. Update `schoty-agent` with the server and rename `orgId` to `workspaceId` in its config.
 - **Teams are removed.** Team access becomes direct project grants (below).
+- **OIDC sign-in:** the redirect URI moves to `<SCHOTY_BASE_URL>/api/v2/auth/oidc/callback`. Change it in your identity provider, or single sign-on fails after the upgrade.
 
 **Upgrade steps**
 
 1. Take a backup, copy it off the host and verify it (INSTALL, "Upgrades"). Rolling back means restoring that backup onto a clean 1.x install: the 2.0 migrations only move forward.
 2. With the 2.0 image, run `docker compose run --rm --no-deps backup admin upgrade check`.
 3. Plan a maintenance window: migrations `00060`–`00063` rename most of the schema, recreate every row-level security policy, rewrite audit action names and project grants, and drop the team tables. The app is down while `migrate` runs.
-4. Upgrade as usual (`docker compose pull && docker compose up -d --no-build --wait` with `SCHOTY_IMAGE` set to 2.0.0).
-5. Update the iOS app to 2.0.
-6. Reinstall plugins from their `apiVersion` 2 manifests, and update API clients and agent adapters.
-7. Check Settings → Projects: every converted grant is in the audit log as `project.grant_created` with `"reason": "adr-0083"`.
+4. With OIDC sign-in, change the identity provider's redirect URI to `<SCHOTY_BASE_URL>/api/v2/auth/oidc/callback`.
+5. Upgrade as usual (`docker compose pull && docker compose up -d --no-build --wait` with `SCHOTY_IMAGE` set to 2.0.0).
+6. Update the iOS app to 2.0.
+7. Reinstall plugins from their `apiVersion` 2 manifests, and update API clients and agent adapters.
+8. Check project grants under Settings → Projects. Each grant the upgrade converted is in Settings → Audit log as `project.grant_created` with `"reason": "adr-0083"`.
 
 Every release from v0.1.0 through v1.2.0 upgrades directly to 2.0.0 (14 sources in the upgrade matrix), and a backup from any of them restores into 2.0.
 
@@ -135,7 +138,7 @@ Every release from v0.1.0 through v1.2.0 upgrades directly to 2.0.0 (14 sources 
 
 - **Workspaces.** Organizations are now workspaces everywhere: the web and iOS apps, emails, the API, events, the database and the docs. Old `?org=` links still open.
 - **Upgrade notice.** Instance administrators, workspace owners and admins, and former team leads see a "Schoty 2.0" banner in the web and iOS apps with what changed and a link to these notes, until they dismiss it or 30 days pass.
-- **No more teams.** Project access comes from the workspace role, a direct grant on the project, or "Everyone in the workspace" visibility. The upgrade gives every member who is not a guest a direct grant with exactly the role they had before, so nobody gains or loses access; guests are unchanged. Team saved views become personal views of their owner. Workspace owners and admins create projects with just a name, key and visibility, and the creator manages the project. A new workspace can create its first project with no other setup.
+- **No more teams.** Project access comes from the workspace role, a direct grant on the project, or "Everyone in the workspace" visibility. Where someone's access came through a team, the upgrade gives them a direct grant with exactly the role they had before (or raises their existing grant to it), so nobody gains or loses access; guests are unchanged. Team saved views become personal views of their owner. Workspace owners and admins create projects with just a name, key and visibility, and the creator manages the project. A new workspace can create its first project with no other setup.
 - **Project views, web and iOS.** Every project opens on **Board · Backlog · Epics · Issues · Milestones**.
   - **Board:** every project has a default kanban board with one column per To do, In progress and Done status of its workflow, created with the project and added to existing projects by the upgrade (an existing project board becomes the default). It cannot be deleted while it is the project's only board.
   - **Backlog:** the project's backlog issues in rank order. Drag to reorder (also Alt+Arrow keys on the web, Move up/Move down actions on iOS) and "Move to board" through a valid workflow transition, with the usual choice and warnings.
