@@ -6,7 +6,16 @@ import type { Theme } from "./prefs.ts";
 import { navigate } from "./route.ts";
 import { Keys, shortcutOf, shortcuts, type ShortcutAction } from "./shortcuts.tsx";
 
-type Command = { id: string; group: string; label: string; run: () => void; keys?: string[] | undefined };
+export type Command = { id: string; group: string; label: string; run: () => void; keys?: string[] | undefined };
+
+let pageCommands: Command[] = [];
+/**
+ * Commands of the page on screen, listed first while it is shown: the board or view "…" menu registers its items, so
+ * each one is also reachable from ⌘K (docs/28). One page registers at a time; its commands go when it unmounts.
+ */
+export function usePageCommands(commands: Command[]) {
+  useEffect(() => { pageCommands = commands; return () => { pageCommands = []; }; });
+}
 
 /** Opens on Ctrl+K or Cmd+K anywhere in the workspace. */
 export function usePaletteShortcut(open: () => void) {
@@ -22,7 +31,9 @@ export function usePaletteShortcut(open: () => void) {
   }, [open]);
 }
 
-export function CommandPalette({ onClose, setTheme, run: act }: { onClose: () => void; setTheme: (theme: Theme) => void; run: (action: ShortcutAction) => void }) {
+export function CommandPalette({ onClose, setTheme, signOut, run: act }: {
+  onClose: () => void; setTheme: (theme: Theme) => void; signOut: () => void; run: (action: ShortcutAction) => void;
+}) {
   const { workspace, role, projects } = useScope();
   const views = useViews();
   const [text, setText] = useState("");
@@ -31,9 +42,12 @@ export function CommandPalette({ onClose, setTheme, run: act }: { onClose: () =>
   const go = (route: Parameters<typeof navigate>[0]) => () => { navigate(route); };
   const query = text.trim();
   const commands: Command[] = [
+    ...pageCommands,
     ...projects.map((p) => ({ id: `project:${p.id}`, group: "Projects", label: `${p.key} ${p.name}`, run: go({ workspace, project: p.id }) })),
     ...(views.data ?? []).map((v) => ({ id: `view:${v.id}`, group: "Boards and views", label: v.name, run: go({ workspace, view: v.id }) })),
     ...projects.map((p) => ({ id: `trash:${p.id}`, group: "Projects", label: `Trash in ${p.name}`, run: go({ workspace, project: p.id, trash: true }) })),
+    ...projects.filter((p) => p.capabilities.mutateIssues)
+      .map((p) => ({ id: `csv:${p.id}`, group: "Projects", label: `Import CSV into ${p.name}`, run: go({ workspace, project: p.id, csv: true }) })),
     { id: "settings:projects", group: "Settings", label: "Settings: Projects", run: go({ workspace, settings: "projects" }), keys: shortcutOf("settings") },
     ...(isWorkspaceAdmin(role) ? [
       { id: "settings:members", group: "Settings", label: "Settings: Members", run: go({ workspace, settings: "members" }) },
@@ -44,6 +58,7 @@ export function CommandPalette({ onClose, setTheme, run: act }: { onClose: () =>
     { id: "theme:dark", group: "Appearance", label: "Theme: Dark", run: () => { setTheme("dark"); } },
     { id: "theme:system", group: "Appearance", label: "Theme: Match system", run: () => { setTheme("system"); } },
     { id: "account", group: "Account", label: "Account and security", run: () => { location.assign("/account"); } },
+    { id: "sign-out", group: "Account", label: "Sign out", run: signOut },
     ...shortcuts.filter((item) => item.action !== "settings" && (item.action !== "new-issue" || projects.some((p) => p.capabilities.mutateIssues)))
       .map((item) => ({ id: `shortcut:${item.action}`, group: "Shortcuts", label: item.label, keys: item.keys, run: () => { act(item.action); } })),
   ];

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, login, projectAction, quickAdd } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -17,16 +17,15 @@ const column = (page: Page, name: string) => page.getByRole("region", { name: ne
 test("create, move, edit, search, trash and restore an issue", async ({ page }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspace = await starterWorkspace(page);
   await page.goto(`/?workspace=${workspace}`);
 
   // Quick create in the project list.
   await page.getByRole("link", { name: "START Starter" }).click();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
-  await page.getByLabel("Quick add to START").fill("Journey card");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  const row = page.getByRole("row", { name: /Journey card/u });
+  await quickAdd(page, "Journey card");
+  const row = page.getByRole("listitem", { name: /Journey card/u });
   await expect(row).toContainText("Backlog");
   const key = (await row.locator("code").innerText()).trim();
 
@@ -73,6 +72,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toBeAttached();
 
   // Comments are written against the issue version (If-Match).
+  await detail.getByRole("button", { name: "Comment", exact: true }).click();
   await detail.getByLabel("Add a comment").fill("Web comment");
   await detail.getByRole("button", { name: "Comment", exact: true }).click();
   await expect(detail.getByRole("listitem").filter({ hasText: "Web comment" })).toBeVisible();
@@ -95,12 +95,16 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toHaveCount(0);
   await page.getByRole("link", { name: "START Starter" }).click();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
-  await expect(page.getByRole("row", { name: /Journey card edited/u })).toHaveCount(0);
-  await page.getByRole("link", { name: "Trash" }).click();
+  await expect(page.getByRole("listitem", { name: /Journey card edited/u })).toHaveCount(0);
+  await projectAction(page, "Trash");
   await page.getByRole("button", { name: `Restore ${key}` }).click();
   await expect(page.getByText("Trash is empty.")).toBeVisible();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
-  await expect(page.getByRole("row", { name: /Journey card edited/u })).toContainText("Done");
+  // Done starts collapsed (ADR 0084); its row reads the status in its label.
+  const done = page.getByRole("button", { name: /^Done \d+$/u });
+  await expect(done).toHaveAttribute("aria-expanded", "false");
+  await done.click();
+  await expect(page.getByRole("listitem", { name: /Journey card edited, Done$/u })).toBeVisible();
 
   // The board stays usable on a phone-width viewport with the keyboard alternative.
   await page.setViewportSize({ width: 390, height: 844 });

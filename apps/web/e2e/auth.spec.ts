@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, ownerEmail, ownerPassword, post, requiredEnv } from "./helpers.ts";
+import { base, login, ownerEmail, ownerPassword, post, requiredEnv, signOut } from "./helpers.ts";
 
 const secondary = "second browser fixture only";
 let workspace: string;
@@ -34,7 +34,7 @@ test("guarded setup, workspace switch, and password sign-in", async ({ page }) =
   await expect(page.getByRole("heading", { name: "East", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "EAST East project" }).first()).toBeVisible();
   await expect(page.getByText("Starter", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await login(page, ownerEmail, "an incorrect password");
   await expect(page.getByRole("alert")).toContainText("Incorrect email or password");
@@ -52,14 +52,14 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
   } });
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   await page.goto("/account");
   await page.getByLabel("Passkey name").fill("Test passkey");
   await page.getByLabel("Password to add a passkey").fill(ownerPassword);
   await page.getByRole("button", { name: "Add passkey" }).click();
   await expect(page.getByRole("status")).toContainText("Passkey added");
   await page.getByRole("link", { name: "Workspace" }).click();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.getByRole("button", { name: "Use a passkey" }).click();
   await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
   // The passkey session may remove the factor (ADR 0066); the owner is left without one, so totp.spec enrolls the first.
@@ -95,7 +95,7 @@ test("redeems a workspace invitation and resets a password without URL secrets",
     await guest.getByRole("button", { name: "Reset password" }).click();
     await expect(guest).toHaveURL(/\/login\?reset=1$/);
     await login(guest, email, secondary + " changed");
-    await expect(guest.getByRole("link", { name: "Invited Account" })).toBeVisible();
+    await expect(guest.getByRole("button", { name: "Account: Invited Account" })).toBeVisible();
     expect(await guest.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   } finally { await guest.close(); }
 });

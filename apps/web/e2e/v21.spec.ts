@@ -1,0 +1,700 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { base, login, projectAction, viewOptions } from "./helpers.ts";
+
+// v2.1 journeys (docs/28-v2.1.md, ADR 0084). V21-3: the project toolbar and the moved actions (X01, X02).
+test.describe.configure({ mode: "serial", timeout: 120_000 });
+
+const wcag = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const run = Date.now().toString(36).slice(-6);
+
+async function call<T>(page: Page, method: "GET" | "POST" | "PUT", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
+  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
+  return await response.json() as T;
+}
+const once = () => ({ "Idempotency-Key": crypto.randomUUID() });
+async function axe(page: Page, what: string) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const result = await new AxeBuilder({ page }).withTags(wcag).analyze();
+    expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`), `${what}, ${colorScheme}`).toEqual([]);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}
+async function setup(page: Page) {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
+  const workspaces = (await call<{ items: { id: string; slug: string }[] }>(page, "GET", "/workspaces")).items;
+  return workspaces.find((item) => item.slug === "workspace")?.id ?? workspaces[0]?.id ?? "";
+}
+
+test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyboard and ⌘K", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const workspace = await setup(page);
+  const name = `Toolbar ${run}`;
+  const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `toolbar-${run}`, key: `T${run.toUpperCase()}`, name, visibility: "private" }, {}, 201)).id;
+  const issue = await call<{ id: string; key: string; version: number }>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Trashed ${run}` }, once(), 201);
+  await call(page, "POST", `/workspaces/${workspace}/issues/bulk`, { items: [{ id: issue.id, version: issue.version }], atomic: true, changes: { trash: true } }, once());
+
+  // Board: four tabs (V21-5), one toolbar row, no edit buttons and no list of other boards under the columns.
+  await page.goto(`/?workspace=${workspace}&project=${project}`);
+  await expect(page.getByRole("navigation", { name: "Project pages" }).getByRole("link")).toHaveText(["Board", "Issues", "Epics", "Milestones"]);
+  const board = page.getByRole("region", { name: "Board", exact: true });
+  await expect(board.getByRole("region", { name: /^To do/u })).toBeVisible();
+  for (const gone of ["Edit columns", "View settings", "Duplicate", "New project board"]) await expect(page.getByRole("button", { name: gone })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Other boards and views" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Link to this board" })).toHaveCount(0);
+  await expect(board.getByRole("button", { name: "View options" })).toBeVisible();
+  await expect(board.getByRole("button", { name: "+ Filter" })).toBeVisible();
+  await expect(board.getByRole("combobox", { name: "Epic" })).toHaveCount(0);
+  await axe(page, "board toolbar");
+
+  // View options holds the board's sort; its popover passes axe.
+  const options = await viewOptions(page);
+  await expect(options.getByRole("combobox", { name: "Sort", exact: true })).toHaveValue("");
+  await axe(page, "board view options");
+  await page.keyboard.press("Escape");
+  await expect(options).toBeHidden();
+
+  // The board's "…" menu: Edit columns, View settings, Duplicate, Copy link and New project board, by keyboard.
+  const boardMenu = page.getByRole("button", { name: "Board actions" });
+  await boardMenu.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: "Board actions" });
+  await expect(menu.getByRole("menuitem")).toHaveText(["Edit columns", "View settings", "Duplicate", "Copy link to this board", "New project board"]);
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await axe(page, "board menu");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Board columns" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(boardMenu).toBeFocused();
+  await boardMenu.click();
+  await menu.getByRole("menuitem", { name: "View settings" }).click();
+  await expect(page.getByRole("dialog", { name: "View settings" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await boardMenu.click();
+  await menu.getByRole("menuitem", { name: "Copy link to this board" }).click();
+  await expect(page.locator("#announcer")).toHaveText(/^Copied the link to /u);
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(new URL(link).searchParams.get("view")).toBeTruthy();
+  await boardMenu.click();
+  await menu.getByRole("menuitem", { name: "New project board" }).click();
+  const create = page.getByRole("dialog", { name: "New board" });
+  await expect(create.getByRole("combobox", { name: "Project", exact: true })).toHaveValue(project);
+  await create.getByLabel("Board name").fill(`Second ${run}`);
+  await create.getByRole("button", { name: "Create board" }).click();
+  await expect(page.getByRole("heading", { name: `Second ${run}` })).toBeVisible();
+  // Other boards are in the sidebar.
+  await expect(page.getByRole("complementary", { name: "Workspace navigation" }).getByRole("link", { name: `Second ${run}` })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "Board actions" }).click();
+  await page.getByRole("menu", { name: "Board actions" }).getByRole("menuitem", { name: "Duplicate" }).click();
+  await expect(page.getByRole("heading", { name: `Second ${run} (copy)` })).toBeVisible();
+
+  // The project's "…" menu next to its title: Trash, then Import CSV by keyboard; axe with it open.
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
+  await projectAction(page, "Trash");
+  await expect(page).toHaveURL(/trash=1/u);
+  await expect(page.getByRole("heading", { name: "Trash", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Restore ${issue.key}` })).toBeVisible();
+  const projectMenu = page.locator(".page-title").getByRole("button", { name: `Actions for project ${name}` });
+  await projectMenu.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menu", { name: `Actions for project ${name}` }).getByRole("menuitem")).toHaveText(["Trash", "Import CSV"]);
+  await axe(page, "project menu");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/csv=1/u);
+  await expect(page.getByRole("heading", { name: "Import CSV" })).toBeVisible();
+  await expect(projectMenu).toBeFocused();
+
+  // The same menu on the project's sidebar row.
+  const nav = page.getByRole("complementary", { name: "Workspace navigation" });
+  await page.goto(`/?workspace=${workspace}&project=${project}`);
+  await nav.getByRole("button", { name: `Actions for project ${name}` }).click();
+  await page.getByRole("menu", { name: `Actions for project ${name}` }).getByRole("menuitem", { name: "Trash" }).click();
+  await expect(page.getByRole("heading", { name: "Trash", exact: true })).toBeVisible();
+
+  // 2.0 links still open the moved pages.
+  await page.goto(`/?workspace=${workspace}&project=${project}&trash=1`);
+  await expect(page.getByRole("button", { name: `Restore ${issue.key}` })).toBeVisible();
+  await page.goto(`/?workspace=${workspace}&project=${project}&csv=1`);
+  await expect(page.getByRole("heading", { name: "Import CSV" })).toBeVisible();
+
+  // ⌘K: Trash and Import CSV for the project.
+  await page.goto(`/?workspace=${workspace}&project=${project}`);
+  await expect(board).toBeVisible();
+  for (const [command, url, heading] of [[`Trash in ${name}`, /trash=1/u, "Trash"], [`Import CSV into ${name}`, /csv=1/u, "Import CSV"]] as const) {
+    await page.keyboard.press("ControlOrMeta+K");
+    await page.getByRole("combobox", { name: "Type a command or search" }).fill(command);
+    await expect(page.getByRole("option", { name: `Projects ${command}` })).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(url);
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+  }
+
+  // 375px: the toolbar wraps and the board page stays axe-clean.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/?workspace=${workspace}&project=${project}`);
+  await expect(board.getByRole("button", { name: "View options" })).toBeVisible();
+  await axe(page, "board toolbar at 375px");
+});
+
+test("V21-4: grouped issue rows, collapse and group quick add survive reload, empty values draw nothing, 2.0 links", async ({ page, browser }) => {
+  const workspace = await setup(page);
+  const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `rows-${run}`, key: `R${run.toUpperCase()}`, name: `Rows ${run}`, visibility: "private" }, {}, 201)).id;
+  type Issue = { id: string; key: string; version: number; status: string };
+  const issue = (title: string, extra: object = {}) => call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title, ...extra }, once(), 201);
+  const full = await issue(`Full ${run}`, { priority: "high", dueDate: "2026-12-24" });
+  const bare = await issue(`Bare ${run}`);
+  let done = await issue(`Finished ${run}`);
+  for (const transitionId of ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"]) {
+    done = await call<Issue>(page, "POST", `/workspaces/${workspace}/issues/${done.id}/transition`, { transitionId }, { "If-Match": `"${String(done.version)}"`, ...once() });
+  }
+  const list = `/?workspace=${workspace}&project=${project}&tab=issues`;
+  const headings = page.locator(".view-group h3");
+  const row = (item: { key: string }) => page.locator(".issue-row").filter({ has: page.locator("code", { hasText: item.key }) });
+
+  // Grouped by status without group=; Backlog (V21-5), Done and Canceled start collapsed; no header row and no quick-add form at rest.
+  await page.goto(list);
+  await expect(headings).toHaveText(["Backlog 2", "To do 0", "In progress 0", "Done 1", "Canceled 0"]);
+  await expect(page.getByRole("columnheader")).toHaveCount(0);
+  await expect(page.locator("#main-content input:not([type=checkbox], [type=radio])")).toHaveCount(0);
+  const doneGroup = page.getByRole("button", { name: "Done 1" });
+  await expect(doneGroup).toHaveAttribute("aria-expanded", "false");
+  await expect(row(done)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Backlog 2" })).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Backlog 2" }).click();
+
+  // A row reads key, title and status; inside a status group the status is an icon, ungrouped it is the lozenge.
+  await expect(page.getByRole("listitem", { name: `${full.key} Full ${run}, Backlog` })).toBeVisible();
+  await expect(row(full).locator(".lozenge")).toHaveCount(0);
+  await expect(row(full).locator(".row-status")).toHaveAttribute("title", "Backlog");
+  // Empty values draw nothing: no priority, due date, assignee or type text on the bare row.
+  await expect(row(full).locator(".row-priority svg")).toHaveCount(1);
+  await expect(row(full).locator("time")).toHaveAttribute("datetime", "2026-12-24");
+  await expect(row(bare).locator(".row-priority > *")).toHaveCount(0);
+  await expect(row(bare).locator(".row-meta")).toBeHidden();
+  for (const text of ["No priority", "—", "Task", "No assignee"]) await expect(row(bare)).not.toContainText(text);
+
+  // Collapse and expand are remembered on this device.
+  await doneGroup.click();
+  await expect(row(done)).toBeVisible();
+  await page.getByRole("button", { name: "Backlog 2" }).click();
+  await expect(row(full)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Done 1" })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: "Backlog 2" })).toHaveAttribute("aria-expanded", "false");
+  await expect(row(done)).toBeVisible();
+  await page.getByRole("button", { name: "Backlog 2" }).click();
+
+  // Quick add in To do and In progress: created, then moved there through the workflow's transitions; Escape closes.
+  const add = page.getByRole("button", { name: "New issue in To do", exact: true });
+  await add.click();
+  const field = page.getByRole("textbox", { name: "New issue in To do" });
+  await expect(field).toBeFocused();
+  await axe(page, "group quick add");
+  await page.keyboard.press("Escape");
+  await expect(field).toHaveCount(0);
+  await expect(add).toBeFocused();
+  for (const [group, status] of [["To do", "todo"], ["In progress", "active"]] as const) {
+    await page.getByRole("button", { name: `New issue in ${group}`, exact: true }).click();
+    await page.getByRole("textbox", { name: `New issue in ${group}` }).fill(`Added ${status} ${run}`);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#announcer")).toHaveText(new RegExp(`^Created \\S+ in ${group}\\.$`, "u"));
+    await expect(page.getByRole("region", { name: group, exact: true }).getByRole("listitem", { name: new RegExp(`Added ${status} ${run}, ${group}$`, "u") })).toBeVisible();
+    const found = await call<{ items: (Issue & { title: string })[] }>(page, "POST", `/workspaces/${workspace}/issues/query`, { filter: { kind: "project", id: project } });
+    expect(found.items.find((item) => item.title === `Added ${status} ${run}`)?.status).toBe(status);
+  }
+  await page.reload();
+  await expect(headings).toHaveText(["Backlog 2", "To do 1", "In progress 1", "Done 1", "Canceled 0"]);
+
+  // Display properties: priority off survives a reload through columns=.
+  await (await viewOptions(page)).getByRole("group", { name: "Display properties" }).getByRole("checkbox", { name: "Priority", exact: true }).uncheck();
+  await page.keyboard.press("Escape");
+  await expect(row(full).locator(".row-priority svg")).toHaveCount(0);
+  await page.reload();
+  expect(new URL(page.url()).searchParams.get("columns")).toBe("key,title,type,status,labels,due-date,assignees");
+  await expect(row(full).locator(".row-priority svg")).toHaveCount(0);
+  await expect(row(full).locator("time")).toBeVisible();
+
+  // 2.0 links: group= and columns= render the same issues as the API; group=none is ungrouped with the lozenge.
+  const keys = async () => (await page.locator(".issue-row code").allTextContents()).sort();
+  const all = (await call<{ items: Issue[] }>(page, "POST", `/workspaces/${workspace}/issues/query`, { filter: { kind: "project", id: project } })).items;
+  await page.goto(`${list}&group=priority&columns=key,title,priority`);
+  await expect(headings).toHaveText(["High 1", "No priority 4"]);
+  expect(await keys()).toEqual(all.map((item) => item.key).sort());
+  await page.goto(`${list}&group=none`);
+  await expect(page.locator(".issue-row")).toHaveCount(all.length);
+  await expect(headings).toHaveCount(0);
+  expect(await keys()).toEqual(all.map((item) => item.key).sort());
+  await expect(row(full).locator(".lozenge")).toHaveText("Backlog");
+  await axe(page, "ungrouped issue rows");
+
+  // The checkbox shows on hover or focus, and stays once anything is selected.
+  await page.goto(list);
+  const check = row(full).locator(".row-check");
+  await page.mouse.move(0, 0);
+  await expect(check).toHaveCSS("opacity", "0");
+  await row(full).hover();
+  await expect(check).toHaveCSS("opacity", "1");
+  await check.getByRole("checkbox").check();
+  await page.mouse.move(0, 0);
+  await expect(row(bare).locator(".row-check")).toHaveCSS("opacity", "1");
+  await expect(page.getByRole("region", { name: "Bulk edit" })).toContainText("1 selected");
+  await axe(page, "issue rows with a selection");
+  await page.getByRole("button", { name: "Clear selection" }).click();
+
+  // A status the workflow can't reach from its first status: created there and said so.
+  const strict = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `strict-rows-${run}`, key: `S${run.toUpperCase()}`, name: `Strict rows ${run}`, visibility: "private" }, {}, 201)).id;
+  const status = (id: string, category: string) => ({ id, name: id, category, color: "#456789" });
+  const flow = await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/workflows`, { name: `Strict rows ${run}`, definition: {
+    initialStatus: "idea", statuses: [status("idea", "backlog"), status("ready", "todo"), status("shipped", "done")],
+    transitions: [{ id: crypto.randomUUID(), name: "Ship", from: "ready", to: "shipped" }],
+  } }, once(), 201);
+  const flowPath = `/workspaces/${workspace}/workflows/${flow.id}`;
+  const { previewToken } = await call<{ previewToken: string }>(page, "POST", `${flowPath}/preview`, { mappings: [] }, { "If-Match": "\"1\"" });
+  await call(page, "POST", `${flowPath}/publish`, { mappings: [], previewToken }, { "If-Match": "\"1\"", ...once() });
+  const etag = (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${strict}`)).headers().etag ?? "";
+  await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 }, { "If-Match": etag });
+  await page.goto(`/?workspace=${workspace}&project=${strict}&tab=issues`);
+  await page.getByRole("button", { name: "New issue in ready", exact: true }).click();
+  await page.getByRole("textbox", { name: "New issue in ready" }).fill(`Unreachable ${run}`);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#announcer")).toHaveText(/ in idea: ready can’t be reached from there through the workflow\./u);
+  await page.getByRole("button", { name: "idea 1", exact: true }).click();
+  await expect(page.getByRole("region", { name: "idea", exact: true }).getByRole("listitem", { name: new RegExp(`Unreachable ${run}, idea$`, "u") })).toBeVisible();
+
+  // Under a coarse pointer the checkbox and "…" are always shown, with 44px targets; 375px stays axe-clean.
+  const touch = await (await browser.newContext({ baseURL: base, viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, storageState: await page.context().storageState() })).newPage();
+  await touch.goto(list);
+  const touchRow = touch.locator(".issue-row").filter({ has: touch.locator("code", { hasText: full.key }) });
+  await expect(touchRow.locator(".row-check")).toHaveCSS("opacity", "1");
+  expect((await touchRow.locator(".row-check").boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  await expect(touchRow.getByRole("button", { name: `Actions for ${full.key}` })).toHaveCSS("opacity", "1");
+  await axe(touch, "issue rows at 375px, coarse pointer");
+  await touch.context().close();
+});
+
+test("V21-5: Backlog as an Issues mode, tab=backlog links, counts, reorder off while filtered, Epic chip, Move to board from the menu", async ({ page }) => {
+  const workspace = await setup(page);
+  const name = `Modes ${run}`;
+  const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `modes-${run}`, key: `M${run.toUpperCase()}`, name, visibility: "private" }, {}, 201)).id;
+  type Issue = { id: string; key: string; version: number; status: string };
+  const issue = (title: string, extra: object = {}) => call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title, ...extra }, once(), 201);
+  const [first, second] = [await issue(`First ${run}`, { priority: "high" }), await issue(`Second ${run}`)];
+  const epic = await issue(`Epic ${run}`, { type: "epic" });
+  const child = await issue(`Child ${run}`, { parentId: epic.id });
+  let planned = await issue(`Planned ${run}`);
+  planned = await call<Issue>(page, "POST", `/workspaces/${workspace}/issues/${planned.id}/transition`, { transitionId: "00000000-0000-4000-8000-000000000001" },
+    { "If-Match": `"${String(planned.version)}"`, ...once() });
+  const backlogTotal = async () => (await call<{ total: number }>(page, "GET", `/workspaces/${workspace}/projects/${project}/backlog`)).total;
+  expect(await backlogTotal()).toBe(4);
+  const backlog = page.getByRole("region", { name: "Backlog", exact: true });
+  const row = (item: { key: string }) => page.locator(".issue-row").filter({ has: page.locator("code", { hasText: item.key }) });
+
+  // A 2.0 tab=backlog link lands on Issues in Backlog mode; four tabs here and in the sidebar.
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=backlog`);
+  await expect(page.getByRole("radio", { name: "Backlog" })).toBeChecked();
+  const tabs = page.getByRole("navigation", { name: "Project pages" }).getByRole("link");
+  await expect(tabs).toHaveText(["Board", "Issues", "Epics", "Milestones"]);
+  await expect(tabs.filter({ hasText: "Issues" })).toHaveAttribute("aria-current", "page");
+  const nav = page.getByRole("complementary", { name: "Workspace navigation" });
+  for (const label of ["Board", "Issues", "Epics", "Milestones"]) await expect(nav.getByRole("link", { name: `${label} of ${name}`, exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: `Backlog of ${name}` })).toHaveCount(0);
+  await expect(backlog.getByRole("button", { name: "Backlog 4" })).toHaveAttribute("aria-expanded", "true");
+  await expect(backlog.getByRole("listitem")).toHaveCount(4);
+  await expect(row(first)).toHaveAttribute("draggable", "true");
+  await expect(row(first).getByRole("link")).toHaveAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
+  await expect(row(planned)).toHaveCount(0);
+  await axe(page, "backlog mode");
+
+  // All: the Backlog group starts collapsed and counts the same issues as Backlog mode.
+  await page.getByRole("radio", { name: "All" }).check();
+  await expect(page).not.toHaveURL(/mode=/u);
+  await expect(page.getByRole("button", { name: "Backlog 4" })).toHaveAttribute("aria-expanded", "false");
+  await expect(row(first)).toHaveCount(0);
+  await expect(row(planned)).toBeVisible();
+  // The arrow keys move between modes: Active shows the To do and In progress categories only.
+  await page.getByRole("radio", { name: "All" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "Active" })).toBeChecked();
+  await expect(page).toHaveURL(/mode=active/u);
+  await expect(page.locator(".view-group h3")).toHaveText(["To do 1", "In progress 0"]);
+  await expect(row(planned)).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(/mode=backlog/u);
+  await expect(backlog.getByRole("listitem")).toHaveCount(4);
+
+  // Reorder is off while a filter chip or a sort is set, and the page says why.
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&mode=backlog&filter=${encodeURIComponent(JSON.stringify({ kind: "priority", value: "high" }))}`);
+  await expect(backlog.getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByText("Filtered: clear the filters to reorder the backlog.")).toBeVisible();
+  await expect(row(first)).not.toHaveAttribute("draggable", "true");
+  await expect(row(first).getByRole("link")).not.toHaveAttribute("aria-keyshortcuts", /Alt/u);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&mode=backlog&sort=title`);
+  await expect(page.getByText("Sorted: choose Backlog order to reorder the backlog.")).toBeVisible();
+  await expect(backlog.getByRole("listitem")).toHaveCount(4);
+  await expect(page.locator(".issue-row[draggable=true]")).toHaveCount(0);
+
+  // The Epic chip narrows the Issues page and the board to the epic's issues (epic= unchanged).
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&mode=backlog`);
+  await page.getByRole("button", { name: "+ Filter" }).click();
+  await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Epic", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Filter by Epic" });
+  await picker.getByRole("combobox", { name: "Epic" }).fill(epic.key);
+  await picker.getByRole("option", { name: `${epic.key} Epic ${run}` }).click();
+  await page.keyboard.press("Escape");
+  if (await picker.isVisible()) await page.keyboard.press("Escape");
+  expect(new URL(page.url()).searchParams.get("epic")).toBe(epic.id);
+  // The backlog's epic filter lists the epic's descendants.
+  await expect(backlog.getByRole("listitem")).toHaveCount(1);
+  await expect(row(child)).toBeVisible();
+  await expect(page.getByText("Filtered: clear the filters to reorder the backlog.")).toBeVisible();
+  await axe(page, "backlog mode with the Epic chip");
+  await page.goto(`/?workspace=${workspace}&project=${project}&epic=${epic.id}`);
+  await expect(page.getByRole("button", { name: `Epic: ${epic.key} Epic ${run}`, exact: true })).toBeVisible();
+  const toDo = page.getByRole("region", { name: /^To do/u });
+  await expect(toDo.getByRole("link")).toHaveCount(0);
+  await page.getByRole("button", { name: `Remove filter Epic: ${epic.key} Epic ${run}` }).click();
+  expect(new URL(page.url()).searchParams.get("epic")).toBeNull();
+  await expect(toDo).toContainText(planned.key);
+
+  // Move to board from the row's "…" menu, then the row's own action; both leave the backlog.
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&mode=backlog`);
+  await row(second).getByRole("button", { name: `Actions for ${second.key}` }).click();
+  await page.getByRole("menu", { name: `Actions for ${second.key}` }).getByRole("menuitem", { name: "Move to board" }).click();
+  await expect(page.locator("#announcer")).toHaveText(`Moved ${second.key} to the board.`);
+  await expect(row(second)).toHaveCount(0);
+  expect((await call<Issue>(page, "GET", `/workspaces/${workspace}/issues/${second.id}`)).status).toBe("todo");
+  await row(first).getByRole("button", { name: `Move to board ${first.key}` }).click();
+  await expect(row(first)).toHaveCount(0);
+  await expect(backlog.getByRole("button", { name: "Backlog 2" })).toBeVisible();
+  expect(await backlogTotal()).toBe(2);
+
+  // An empty backlog is one line with its "+", which adds an issue to the backlog.
+  const empty = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `empty-${run}`, key: `E${run.toUpperCase()}`, name: `Empty ${run}`, visibility: "private" }, {}, 201)).id;
+  await page.goto(`/?workspace=${workspace}&project=${empty}&tab=issues&mode=backlog`);
+  await expect(backlog.getByRole("button", { name: "Backlog 0" })).toBeVisible();
+  await expect(backlog.getByRole("listitem")).toHaveCount(0);
+  await backlog.getByRole("button", { name: "New issue in Backlog", exact: true }).click();
+  await page.getByRole("textbox", { name: "New issue in Backlog" }).fill(`Fresh ${run}`);
+  await page.keyboard.press("Enter");
+  await expect(backlog.getByRole("listitem", { name: new RegExp(`Fresh ${run}, Backlog$`, "u") })).toBeVisible();
+
+  // 375px stays axe-clean in Backlog mode.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&mode=backlog`);
+  await expect(backlog.getByRole("listitem")).toHaveCount(2);
+  await axe(page, "backlog mode at 375px");
+});
+
+test("V21-6: cards show status once, key and parent on top, set properties as chips, card fields on and off", async ({ page }) => {
+  const workspace = await setup(page);
+  const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `cards-${run}`, key: `C${run.toUpperCase()}`, name: `Cards ${run}`, visibility: "private" }, {}, 201)).id;
+  type Issue = { id: string; key: string; version: number };
+  const me = await call<{ id: string }>(page, "GET", "/me");
+  const plan = async (issue: Issue) => call<Issue>(page, "POST", `/workspaces/${workspace}/issues/${issue.id}/transition`,
+    { transitionId: "00000000-0000-4000-8000-000000000001" }, { "If-Match": `"${String(issue.version)}"`, ...once() });
+  const issue = (title: string, extra: object = {}) => call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title, ...extra }, once(), 201);
+  const parent = await plan(await issue(`Parent ${run}`));
+  const child = await plan(await issue(`Child ${run}`, { parentId: parent.id, priority: "high", dueDate: "2026-12-24", assigneeIds: [me.id] }));
+  const views = (await call<{ items: { id: string; projectDefault: boolean; scopeId?: string }[] }>(page, "GET", `/workspaces/${workspace}/views?limit=100`)).items;
+  const view = views.find((item) => item.projectDefault && item.scopeId === project)?.id ?? "";
+  const toDo = page.getByRole("region", { name: /^To do/u });
+  const card = (item: Issue) => page.locator(".board .card").filter({ has: page.locator(".card-key", { hasText: new RegExp(`^${item.key}$`, "u") }) });
+
+  // The card reads key, title and status; the To do column names the status, so the card draws none.
+  await page.goto(`/?workspace=${workspace}&project=${project}`);
+  await expect(toDo.getByRole("listitem", { name: `${child.key} Child ${run}, To do`, exact: true })).toBeVisible();
+  await expect(card(child).locator(".lozenge, .row-status")).toHaveCount(0);
+  // Key and parent key on top, then the title; priority, due date and assignee as chips; Move and "…" in the foot.
+  await expect(card(child).locator(".card-parent")).toHaveText(`Parent: ${parent.key}`);
+  const top = await card(child).locator(".card-key").boundingBox();
+  const parentBox = await card(child).locator(".card-parent").boundingBox();
+  const title = await card(child).locator(".card-title").boundingBox();
+  expect(Math.abs((top?.y ?? 0) - (parentBox?.y ?? 99))).toBeLessThan(4);
+  expect(title?.y ?? 0).toBeGreaterThan((top?.y ?? 0) + (top?.height ?? 0) - 1);
+  await expect(card(child).locator(".card-priority")).toHaveAttribute("title", "Priority: High");
+  await expect(card(child).locator("time")).toHaveAttribute("datetime", "2026-12-24");
+  await expect(card(child).locator(".avatar")).toHaveCount(1);
+  const move = await card(child).getByRole("button", { name: `Move ${child.key}` }).boundingBox();
+  expect(move?.y ?? 0).toBeGreaterThanOrEqual((title?.y ?? 0) + (title?.height ?? 0));
+  await expect(card(parent).locator(".card-meta")).toBeHidden();
+  await axe(page, "board cards");
+
+  // Where the column's name is not the status, the card shows the status icon, named.
+  const columnsPath = `/workspaces/${workspace}/views/${view}/columns`;
+  const board = await call<{ viewVersion: number; columns: { id: string; name: string; mappings: object[] }[] }>(page, "GET", columnsPath);
+  await call(page, "PUT", columnsPath, { columns: board.columns.map((column) => ({ ...column, name: column.name === "To do" ? "Next" : column.name })) },
+    { "If-Match": `"${String(board.viewVersion)}"` });
+  await page.reload();
+  const next = page.getByRole("region", { name: /^Next/u });
+  await expect(next.getByRole("listitem", { name: `${child.key} Child ${run}, To do`, exact: true })).toBeVisible();
+  await expect(card(child).locator(".row-status")).toHaveAttribute("title", "To do");
+  await expect(card(child).locator(".row-status")).toContainText("To do");
+
+  // Card fields (ADR 0074): all off, then priority back on.
+  const setFields = async (cardFields: string[]) => {
+    const path = `/workspaces/${workspace}/views/${view}`;
+    const stored = await page.request.get(`/api/v2${path}`);
+    const current = await stored.json() as { name: string; scope: string; scopeId: string; query: object; display: object };
+    await call(page, "PUT", path, { name: current.name, scope: current.scope, scopeId: current.scopeId, query: current.query, display: { ...current.display, cardFields } },
+      { "If-Match": stored.headers().etag ?? "" });
+    await page.reload();
+  };
+  await setFields([]);
+  await expect(card(child).locator(".card-title")).toBeVisible();
+  for (const part of [".row-status", ".card-priority", "time", ".avatar"]) await expect(card(child).locator(part), part).toHaveCount(0);
+  await expect(card(child).locator(".card-parent")).toBeVisible();
+  await expect(next.getByRole("listitem", { name: `${child.key} Child ${run}, To do`, exact: true })).toBeVisible();
+  await setFields(["priority"]);
+  await expect(card(child).locator(".card-priority")).toBeVisible();
+  await expect(card(child).locator("time, .avatar, .row-status")).toHaveCount(0);
+  await axe(page, "board cards with one field");
+});
+
+test("V21-7: the issue view reads first; each form opens on demand, saves, cancels with Escape and returns focus; keyboard reaches every action", async ({ page }) => {
+  const workspace = await setup(page);
+  const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `read-${run}`, key: `D${run.toUpperCase()}`, name: `Read first ${run}`, visibility: "private" }, {}, 201)).id;
+  type Issue = { id: string; key: string; version: number };
+  const issue = await call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Reader ${run}` }, once(), 201);
+  const other = await call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Other ${run}` }, once(), 201);
+  const saved = () => call<{ assigneeIds: string[]; description: unknown }>(page, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issue.key}`);
+  const view = page.getByRole("region", { name: `${issue.key} Reader ${run}` });
+  const button = (name: string) => view.getByRole("button", { name, exact: true });
+
+  // At rest: no input, select, text area or editor (the title is a heading-styled field, as in 2.0); empty
+  // properties show faint placeholders; empty child, relation and attachment sections draw nothing.
+  await expect(button("Add a description…")).toBeVisible();
+  await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input)")).toHaveCount(0);
+  for (const name of ["Assignees Add assignee", "Labels Add label", "Start date Add date", "Due date Add date"]) await expect(button(name)).toBeVisible();
+  for (const region of ["Child issues", "Relations", "Attachments"]) await expect(view.getByRole("region", { name: region })).toHaveCount(0);
+  await expect(view.locator(".issue-state").getByRole("button", { name: "Watch issue" })).toBeVisible();
+  await axe(page, "issue view at rest");
+
+  // Keyboard only: Tab from the view reaches every action, in the header, the document and the properties.
+  await view.focus();
+  const reached = new Set<string>();
+  for (let step = 0; step < 60; step++) {
+    await page.keyboard.press("Tab");
+    reached.add(await page.evaluate(() => {
+      const element = document.activeElement;
+      const labelled = element?.getAttribute("aria-labelledby")?.split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+      return (element?.getAttribute("aria-label") ?? labelled ?? element?.textContent ?? "").trim();
+    }));
+  }
+  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Plan", "Approve", "Watch issue", "Add a description…", "Add child issue", "Add relation",
+    "Attach files", "Comment", "Priority Set priority", "Assignees Add assignee", "Labels Add label", "Due date Add date", "Download as Markdown", "Move to trash…"]) {
+    expect([...reached], name).toContain(name);
+  }
+
+  // Description: Enter opens the editor; saved, it reads as text with focus on "Edit description".
+  await button("Add a description…").focus();
+  await page.keyboard.press("Enter");
+  const editor = view.getByRole("textbox", { name: "Description" });
+  await expect(editor).toBeFocused();
+  await page.keyboard.type(`Read me ${run}`);
+  await axe(page, "issue view with the description editor");
+  await button("Save description").click();
+  await expect(editor).toHaveCount(0);
+  await expect(view.locator(".description-read")).toHaveText(new RegExp(`^Read me ${run}`, "u"));
+  await expect(button("Edit description")).toBeFocused();
+  await expect.poll(async () => JSON.stringify((await saved()).description)).toContain(`Read me ${run}`);
+
+  // Add relation: Escape cancels; Enter in the form saves and closes it.
+  await button("Add relation").press("Enter");
+  const relation = view.locator("form.relation-form");
+  await expect(relation.getByLabel("Relation")).toBeFocused();
+  await expect(button("Add relation").first()).toHaveAttribute("aria-expanded", "true");
+  await axe(page, "issue view with the relation form");
+  await page.keyboard.press("Escape");
+  await expect(relation).toHaveCount(0);
+  await expect(button("Add relation")).toBeFocused();
+  await expect(view).toBeVisible();
+  await page.keyboard.press("Enter");
+  await relation.getByLabel("Issue key").fill(other.key);
+  await relation.getByLabel("Issue key").press("Enter");
+  await expect(relation).toHaveCount(0);
+  await expect(button("Add relation")).toBeFocused();
+  await expect(view.getByRole("region", { name: "Relations" }).getByRole("listitem")).toHaveText(new RegExp(`^Relates to ${other.key} Other ${run}`, "u"));
+
+  // Attach files: Escape cancels; a chosen file uploads and the form closes.
+  await button("Attach files").press("Enter");
+  const attach = view.locator(".attach-form");
+  await expect(attach.getByLabel("Choose files")).toBeFocused();
+  await axe(page, "issue view with the attach form");
+  await page.keyboard.press("Escape");
+  await expect(attach).toHaveCount(0);
+  await expect(button("Attach files")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await attach.getByLabel("Choose files").setInputFiles({ name: "read.txt", mimeType: "text/plain", buffer: Buffer.from(`Read ${run}`) });
+  await expect(view.getByRole("region", { name: "Attachments" }).getByRole("link", { name: "read.txt" })).toBeVisible();
+  await expect(attach).toHaveCount(0);
+  await expect(button("Attach files")).toBeFocused();
+
+  // Add child issue: the New issue dialog; Escape closes it and focus returns; Create adds the child.
+  await button("Add child issue").press("Enter");
+  const create = page.getByRole("dialog", { name: `New child issue of ${issue.key}` });
+  await expect(create).toBeVisible();
+  await axe(page, "new child issue dialog");
+  await page.keyboard.press("Escape");
+  await expect(create).toHaveCount(0);
+  await expect(button("Add child issue")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await create.getByLabel("Title").fill(`Kid ${run}`);
+  await create.getByRole("button", { name: "Create issue" }).click();
+  await expect(view.getByRole("region", { name: "Child issues" }).getByRole("listitem")).toHaveText(new RegExp(`Kid ${run}$`, "u"));
+
+  // Comment: Escape cancels; posting closes the form and focus returns to "Comment".
+  await button("Comment").press("Enter");
+  const comment = view.getByLabel("Add a comment");
+  await expect(comment).toBeFocused();
+  await axe(page, "issue view with the comment form");
+  await page.keyboard.press("Escape");
+  await expect(comment).toHaveCount(0);
+  await expect(button("Comment")).toBeFocused();
+  await expect(view).toBeVisible();
+  await page.keyboard.press("Enter");
+  await comment.fill(`Noted ${run}`);
+  await button("Comment").click();
+  await expect(view.locator(".comment").filter({ hasText: `Noted ${run}` })).toBeVisible();
+  await expect(comment).toHaveCount(0);
+  await expect(button("Comment")).toBeFocused();
+
+  // Properties: the value opens the picker in a popover; Escape closes the list, then the popover.
+  await button("Assignees Add assignee").press("Enter");
+  const assignees = view.getByRole("combobox", { name: "Assignees" });
+  await expect(assignees).toBeFocused();
+  await page.keyboard.type("Workspace Owner");
+  await page.keyboard.press("Enter");
+  await axe(page, "issue view with the assignee picker");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(button("Assignees Workspace Owner")).toBeFocused();
+  await expect.poll(async () => (await saved()).assigneeIds).toHaveLength(1);
+
+  // 375px: the read view stacks and stays clean.
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(view.locator(".description-read")).toBeVisible();
+  await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input)")).toHaveCount(0);
+  await axe(page, "issue view at 375px");
+  await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape, unsaved fields, Canceled quick add, full group counts, empty priority", async ({ page }) => {
+  const workspace = await setup(page);
+  const created = async (slug: string, key: string) => (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `${slug}-${run}`, key: `${key}${run.toUpperCase()}`, name: `${slug} ${run}`, visibility: "private" }, {}, 201)).id;
+  const project = await created("fixes", "F");
+  type Issue = { id: string; key: string; version: number };
+  const issue = (title: string, extra: object = {}, into = project) => call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: into, title, ...extra }, once(), 201);
+  const epic = await issue(`Epic ${run}`, { type: "epic" });
+
+  // F1: an Epic-only filter offers no Save to view (the chip is the epic= link); another chip still does.
+  await page.goto(`/?workspace=${workspace}&project=${project}&epic=${epic.id}`);
+  await expect(page.getByRole("button", { name: `Epic: ${epic.key} Epic ${run}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save to view" })).toHaveCount(0);
+  await page.goto(`/?workspace=${workspace}&project=${project}&epic=${epic.id}&filter=${encodeURIComponent(JSON.stringify({ kind: "priority", value: "high" }))}`);
+  await expect(page.getByRole("button", { name: "Save to view" })).toBeVisible();
+
+  // F2: the board "…" menu's items are ⌘K commands while the board is shown, and each opens its dialog.
+  await page.goto(`/?workspace=${workspace}&project=${project}`);
+  await expect(page.getByRole("region", { name: /^To do/u })).toBeVisible();
+  const palette = async (command: string) => {
+    await page.keyboard.press("ControlOrMeta+K");
+    await page.getByRole("combobox", { name: "Type a command or search" }).fill(command);
+    await expect(page.getByRole("option", { name: `This board ${command}` })).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+  };
+  for (const [command, dialog] of [["Edit columns", "Board columns"], ["View settings", "View settings"], ["New project board", "New board"]] as const) {
+    await palette(command);
+    await expect(page.getByRole("dialog", { name: dialog })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: dialog })).toHaveCount(0);
+  }
+  const views = (await call<{ items: { name: string; projectDefault: boolean; scopeId?: string }[] }>(page, "GET", `/workspaces/${workspace}/views?limit=100`)).items;
+  const boardName = views.find((item) => item.projectDefault && item.scopeId === project)?.name ?? "";
+  await palette("Duplicate");
+  await expect(page.getByRole("heading", { name: `${boardName} (copy)` })).toBeVisible();
+
+  // F3: Escape keeps a comment with text (and the issue view); on an empty box it closes and focus returns.
+  const item = await issue(`Fixes ${run}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${item.key}`);
+  const view = page.getByRole("region", { name: `${item.key} Fixes ${run}` });
+  const button = (name: string) => view.getByRole("button", { name, exact: true });
+  await button("Comment").click();
+  const comment = view.getByLabel("Add a comment");
+  await comment.fill(`Draft ${run}`);
+  await page.keyboard.press("Escape");
+  await expect(comment).toHaveValue(`Draft ${run}`);
+  await expect(view).toBeVisible();
+  await comment.fill("");
+  await page.keyboard.press("Escape");
+  await expect(comment).toHaveCount(0);
+  await expect(button("Comment")).toBeFocused();
+
+  // F8: priority "none" draws no "No priority"; the editable value shows the "Set priority" placeholder.
+  const aside = view.getByRole("complementary", { name: "Properties" });
+  // The closed priority popover holds the "No priority" choice; nothing on screen says it.
+  await expect(aside.getByText("No priority")).toBeHidden();
+  await expect(button("Priority Set priority")).toBeVisible();
+
+  // F4: a typed field value survives a click outside the popover, marked "Not saved", and saves after reopening.
+  const fieldName = `Note ${run}`;
+  const field = await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/fields`, { name: fieldName, kind: "short-text", active: true }, {}, 201);
+  const etag = async (id: string) => (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${id}`)).headers().etag ?? "";
+  await call(page, "PUT", `/workspaces/${workspace}/projects/${project}/issue-types/task`, { active: true, fields: [{ fieldId: field.id, required: false }] }, { "If-Match": await etag(project) });
+  await page.reload();
+  await button(`${fieldName} Add value`).click();
+  const fields = page.getByRole("dialog", { name: "Fields" });
+  await fields.getByLabel(fieldName).fill(`Typed ${run}`);
+  await view.getByText("Updated", { exact: true }).click();
+  await expect(fields).toBeHidden();
+  await expect(button(`${fieldName} Typed ${run} Not saved`)).toBeVisible();
+  await axe(page, "issue view with an unsaved field");
+  await button(`${fieldName} Typed ${run} Not saved`).click();
+  await expect(fields.getByLabel(fieldName)).toHaveValue(`Typed ${run}`);
+  await fields.getByRole("button", { name: "Save fields" }).click();
+  await expect(fields).toBeHidden();
+  await expect(button(`${fieldName} Typed ${run}`)).toBeVisible();
+  await expect.poll(async () => JSON.stringify((await call<{ customFields?: unknown }>(page, "GET", `/workspaces/${workspace}/issues/${item.id}`)).customFields)).toContain(`Typed ${run}`);
+
+  // F5: quick add never passes through Done to reach Canceled; a Done target may step through To do.
+  const strict = await created("cancel", "X");
+  const status = (id: string, category: string) => ({ id, name: id, category, color: "#456789" });
+  const flow = await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/workflows`, { name: `Cancel rows ${run}`, definition: {
+    initialStatus: "idea", statuses: [status("idea", "backlog"), status("ready", "todo"), status("shipped", "done"), status("dropped", "canceled")],
+    transitions: [{ id: crypto.randomUUID(), name: "Plan", from: "idea", to: "ready" }, { id: crypto.randomUUID(), name: "Ship", from: "ready", to: "shipped" },
+      { id: crypto.randomUUID(), name: "Drop", from: "shipped", to: "dropped" }],
+  } }, once(), 201);
+  const flowPath = `/workspaces/${workspace}/workflows/${flow.id}`;
+  const { previewToken } = await call<{ previewToken: string }>(page, "POST", `${flowPath}/preview`, { mappings: [] }, { "If-Match": "\"1\"" });
+  await call(page, "POST", `${flowPath}/publish`, { mappings: [], previewToken }, { "If-Match": "\"1\"", ...once() });
+  await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 }, { "If-Match": await etag(strict) });
+  await page.goto(`/?workspace=${workspace}&project=${strict}&tab=issues`);
+  for (const [target, said] of [["dropped", / in idea: dropped can’t be reached from there through the workflow\./u], ["shipped", /^Created \S+ in shipped\.$/u]] as const) {
+    await page.getByRole("button", { name: `New issue in ${target}`, exact: true }).click();
+    await page.getByRole("textbox", { name: `New issue in ${target}` }).fill(`To ${target} ${run}`);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#announcer")).toHaveText(said);
+  }
+
+  // F6: with more issues than one page, All's collapsed Backlog count equals Backlog mode's.
+  const large = await created("counts", "N");
+  for (let batch = 0; batch < 5; batch++) await Promise.all(Array.from({ length: 11 }, (_, at) => issue(`Count ${String(batch * 11 + at)} ${run}`, {}, large)));
+  await page.goto(`/?workspace=${workspace}&project=${large}&tab=issues`);
+  await expect(page.getByText("Showing 50 of 55 issues")).toBeVisible();
+  await expect(page.locator(".view-group h3")).toHaveText(["Backlog 55", "To do 0", "In progress 0", "Done 0", "Canceled 0"]);
+  await page.getByRole("radio", { name: "Backlog" }).check();
+  await expect(page.getByRole("region", { name: "Backlog", exact: true }).getByRole("button", { name: "Backlog 55" })).toBeVisible();
+});

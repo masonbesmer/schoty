@@ -1,15 +1,19 @@
 import type { components } from "@schoty/sdk";
+import { flushSync } from "react-dom";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, Checklist, useAction, val } from "./forms.tsx";
 import { blockedMessage } from "./rules.ts";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
-import { QuickCreate } from "./IssueList.tsx";
-import { DuplicateView } from "./ViewList.tsx";
-import { useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
-import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, PriorityLabel, StatusLozenge, TypeLabel } from "./Badges.tsx";
+import { CreateIssue } from "./CreateIssue.tsx";
+import { ViewMenu } from "./ViewList.tsx";
+import { ViewOptions } from "./Popover.tsx";
+import { priorityLabel, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { Avatars, BlockedBadge, DateText, LabelChips, StatusLozenge, TypeLabel } from "./Badges.tsx";
+import { PriorityIcon } from "@schoty/design-tokens";
+import { StatusMark } from "./IssueRows.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
@@ -45,8 +49,13 @@ function useCards(view: string, column: string) {
 /** Keeps the loaded card order of every column so keyboard moves can name neighbors. */
 type Order = Record<string, Issue[]>;
 
-function Card({ issue, column, columns, order, manual, fields, onMove }: {
-  issue: Issue; column: string; columns: Column[]; order: Order; manual: boolean; fields: CardField[]; onMove: (move: Move) => void;
+/**
+ * A card (ADR 0084): key and parent key on top, the title, then only the set properties as small chips, and counts and
+ * actions in the foot. Its column names the status, so the status shows as an icon only when it differs from the
+ * column's name; the card's label still reads key, title and status.
+ */
+function Card({ issue, column, name, columns, order, manual, fields, onMove }: {
+  issue: Issue; column: string; name: string; columns: Column[]; order: Order; manual: boolean; fields: CardField[]; onMove: (move: Move) => void;
 }) {
   const { workspace, user } = useScope();
   const route = useRoute();
@@ -59,6 +68,11 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
   const siblings = order[column] ?? [];
   const index = siblings.findIndex((item) => item.id === issue.id);
   const columnIndex = columns.findIndex((item) => item.id === column);
+  const status = workflowStatus(types, issue);
+  const statusName = status?.name ?? issue.status;
+  const parent = issue.parentId && Object.values(order).flat().find((item) => item.id === issue.parentId)?.key;
+  const priority = priorityLabel[issue.priority] ?? issue.priority;
+  const children = issue.childCounts;
 
   function keyboard(event: KeyboardEvent) {
     if (!event.altKey || column === UNMAPPED) return;
@@ -78,22 +92,27 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
     if (!event.currentTarget.contains(event.target as Node)) return;
     event.dataTransfer.setData("text/plain", issue.id);
     event.dataTransfer.effectAllowed = "move";
-  }} data-issue={issue.id} {...menu.contextProps}>
+  }} data-issue={issue.id} aria-label={`${issue.key} ${issue.title}, ${statusName}`} {...menu.contextProps}>
     <a href={href({ workspace, issue: issue.key })} onKeyDown={keyboard} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
       aria-describedby="board-help" onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
       <span className="card-key">{issue.key}</span>
       <span className="card-title">{issue.title}</span>
+      {parent && <span className="card-parent" title="Parent issue"><span className="visually-hidden">Parent: </span>{parent}</span>}
     </a>
     <span className="card-meta">
-      {show("type") && <TypeLabel types={types} type={issue.type} iconOnly />}
-      {show("status") && <IssueStatus types={types} issue={issue} />}
-      {show("priority") && issue.priority !== "none" && <PriorityLabel priority={issue.priority} />}
-      {show("dates") && issue.startDate && <DateText prefix="Start " value={issue.startDate} />}
-      {show("dates") && issue.dueDate && <DateText prefix="Due " value={issue.dueDate} />}
+      {show("status") && status && status.name !== name && <StatusMark status={status} />}
+      {show("type") && issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}
+      {show("priority") && issue.priority !== "none" && <span className={`card-priority priority-${issue.priority}`} title={`Priority: ${priority}`}>
+        <PriorityIcon priority={issue.priority} /><span className="visually-hidden">Priority: {priority}</span></span>}
       {show("blocked") && issue.blocked && <BlockedBadge />}
-      <Checklist checklist={issue.checklist} />
       {show("labels") && <LabelChips limit={3} names={issue.labelIds.map((id) => labels?.find((item) => item.id === id)?.name ?? "Label")} />}
+      {show("dates") && issue.startDate && <span className="card-date"><DateText prefix="Start " value={issue.startDate} /></span>}
+      {show("dates") && issue.dueDate && <span className="card-date"><DateText prefix="Due " value={issue.dueDate} /></span>}
       {show("assignees") && <Avatars names={issue.assigneeIds.map((id) => people.get(id) ?? (id === user ? "You" : `Person ${id.slice(-4)}`))} />}
+    </span>
+    <span className="card-foot">
+      <Checklist checklist={issue.checklist} />
+      {children && children.total > 0 && <span title="Child issues done">{children.done}/{children.total}<span className="visually-hidden"> child issues done</span></span>}
     </span>
     <span className="card-actions">
       {column !== UNMAPPED && <button type="button" className="quiet card-move" aria-label={`Move ${issue.key}`} onClick={() => { setChoosing(true); }}>Move…</button>}
@@ -189,7 +208,7 @@ function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, o
     <h3 id={`col-${column}`}>{status ? <StatusLozenge status={status}>{name}</StatusLozenge> : name} <span className="count" aria-label={`${String(total ?? 0)} cards`}>{total ?? "…"}</span></h3>
     {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
     {cards.error ? <Alert>{message(cards.error)}</Alert> : null}
-    <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
+    <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} name={name} columns={columns} order={order}
       manual={manual} fields={fields} onMove={onMove} />)}</ol>
     {cards.more && <button className="secondary" onClick={cards.more}>Load more</button>}
   </section>;
@@ -260,8 +279,13 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
   </Dialog>;
 }
 
-/** A board. `extra` narrows its cards like a filter chip (the Epic filter, ADR 0083); `tools` sit next to its filters. */
-export function Board({ view, extra, tools }: { view: SavedView; extra?: IssueFilter | undefined; tools?: ReactNode }) {
+/**
+ * A board. On a project's Board page the tab names it (`labelledBy`), its "…" menu offers New project board (`newBoard`)
+ * and its filter bar the project's Epic chip (`epics`, ADR 0084).
+ */
+export function Board({ view, labelledBy, newBoard, epics }: {
+  view: SavedView; labelledBy?: string | undefined; newBoard?: string | undefined; epics?: string | undefined;
+}) {
   const { workspace } = useScope();
   const key = useKey();
   const refresh = useRefresh();
@@ -273,12 +297,15 @@ export function Board({ view, extra, tools }: { view: SavedView; extra?: IssueFi
   const client = useQueryClient();
   const [pending, setPending] = useState<Pending>();
   const [announcement, setAnnouncement] = useState("");
-  const [editing, setEditing] = useState<"columns" | "view">();
+  const [editing, setEditing] = useState<"columns" | "view" | "board" | "issue">();
+  // A dialog opened from the "…" menu or New issue gives focus back to that button when it closes.
+  const opener = useRef<HTMLElement | null>(null);
+  const edit = (what: typeof editing) => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setEditing(what); };
+  const closeEdit = () => { flushSync(() => { setEditing(undefined); }); if (opener.current?.isConnected) opener.current.focus(); };
   const action = useAction();
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
-  const { chips, filter: chipFilter, setChips } = useURLFilter();
-  const filter = combine(chipFilter, extra);
+  const { chips, filter, setChips } = useURLFilter(Boolean(epics));
   const route = useRoute();
   const sortKey = parseSort(route.sort);
   const sort = sortKey && sorts[sortKey];
@@ -342,36 +369,32 @@ export function Board({ view, extra, tools }: { view: SavedView; extra?: IssueFi
   const board = columns.data;
   const firstProject = view.scope === "project" ? view.scopeId : undefined;
   const projectForAdd = useScope().projects.find((item) => item.id === firstProject);
-  return <section aria-labelledby="board-title" className="board-wrap">
-    <div className="section-head">
-      <h2 id="board-title">{view.name}</h2>
-      {board && !board.manualRank && <span className="muted">Sorted view: manual ordering is off.</span>}
-      {board?.manualRank && queried && <span className="muted">{filter && sort ? "Filtered and sorted: clear the filters and choose Board order to reorder cards." : filter ? "Filtered: clear the filters to reorder cards." : "Sorted: choose Board order to reorder cards."}</span>}
-      <span className="actions">
-        {board?.canEdit && <>
-          <button className="secondary" onClick={() => { setEditing("columns"); }}>Edit columns</button>
-          <button className="secondary" onClick={() => { setEditing("view"); }}>View settings</button>
-        </>}
-        <DuplicateView view={view} />
-      </span>
-    </div>
+  const note = board && !board.manualRank ? "Sorted view: manual ordering is off." : board?.manualRank && queried
+    ? filter && sort ? "Filtered and sorted: clear the filters and choose Board order to reorder cards." : filter ? "Filtered: clear the filters to reorder cards." : "Sorted: choose Board order to reorder cards."
+    : undefined;
+  return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap">
+    {!labelledBy && <h2 id="board-title">{view.name}</h2>}
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
-    <div className="board-tools">
-      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects}
+    <div className="view-toolbar">
+      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects} epics={epics}
         unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
-        <SaveToView view={view} chips={chips} />
+        {/* The Epic chip is the `epic=` link, not part of the view's filter, so it is never saved into the view. */}
+        <SaveToView view={view} chips={chips.filter((chip) => chip.field !== "epic")} />
       </FilterBar>
-      <label className="switcher"><span>Sort</span>
-        <select value={view.query ? sortKey ?? "" : ""} disabled={!view.query} onChange={(event) => { navigate({ ...route, sort: event.target.value || undefined }, true); }}>
-          <option value="">Board order</option>
-          {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-        </select>
-      </label>
-      {tools}
+      <ViewOptions>
+        <label className="field"><span>Sort</span>
+          <select value={view.query ? sortKey ?? "" : ""} disabled={!view.query} onChange={(event) => { navigate({ ...route, sort: event.target.value || undefined }, true); }}>
+            <option value="">Board order</option>
+            {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+        </label>
+      </ViewOptions>
+      <ViewMenu view={view} editColumns={board?.canEdit} onEdit={edit} onNewBoard={newBoard ? () => { edit("board"); } : undefined} />
+      {/* New issues start in the backlog, which a project's default board leaves out. */}
+      {projectForAdd && !view.projectDefault && <button type="button" onClick={() => { edit("issue"); }}>New issue</button>}
     </div>
-    {/* New issues start in the backlog, which a project's default board leaves out. */}
-    {projectForAdd && !view.projectDefault && <QuickCreate project={projectForAdd} />}
+    {note && <p className="muted view-note">{note}</p>}
     <Alert>{action.error}</Alert>
     {columns.error && <Alert>{message(columns.error)}</Alert>}
     {columns.isPending && <p role="status">Loading board…</p>}
@@ -394,9 +417,10 @@ export function Board({ view, extra, tools }: { view: SavedView; extra?: IssueFi
     </p>}
     {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} onClose={() => { setPending(undefined); }}
       onChoose={(next) => { if (pending.warning) acknowledged.current = true; move(next); }} />}
-    {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={() => { setEditing(undefined); }} />}
-    {editing === "view" && <ViewSharing view={view} onClose={() => { setEditing(undefined); }} />}
-    <a className="muted" href={href({ workspace, view: view.id })}>Link to this board</a>
+    {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={closeEdit} />}
+    {editing === "view" && <ViewSharing view={view} onClose={closeEdit} />}
+    {editing === "board" && <NewBoard project={newBoard} onClose={closeEdit} />}
+    {editing === "issue" && projectForAdd && <CreateIssue project={projectForAdd} onClose={closeEdit} />}
   </section>;
 }
 
@@ -439,7 +463,7 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
   </form>;
 }
 
-export function NewBoard({ project: chosen, onClose }: { project?: string; onClose: () => void }) {
+export function NewBoard({ project: chosen, onClose }: { project?: string | undefined; onClose: () => void }) {
   const { workspace, projects } = useScope();
   const refresh = useRefresh();
   const action = useAction();

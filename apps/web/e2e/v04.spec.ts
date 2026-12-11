@@ -10,7 +10,7 @@ const wcag = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 async function signIn(page: Page) {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
   const workspace = workspaces.items[0]?.id;
   if (!workspace) throw new Error("no workspace");

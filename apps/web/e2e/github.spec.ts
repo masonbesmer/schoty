@@ -13,7 +13,7 @@ test("admin connects GitHub and an issue shows and refreshes a linked pull reque
   const token = (await readFile(tokenFile, "utf8")).trim();
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("link", { name: "Git", exact: true }).click();
 

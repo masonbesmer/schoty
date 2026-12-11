@@ -1,28 +1,34 @@
 import { useMilestones } from "./Milestones.tsx";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
-import { combine } from "./filters.ts";
+import { ViewOptions } from "./Popover.tsx";
+import { combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ask } from "./confirm.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { CsvImport } from "./CsvImport.tsx";
-import { blockedText } from "./rules.ts";
-import { api, data, message, requestKey, versionTag } from "./api.ts";
+import { blockedMessage, blockedText } from "./rules.ts";
+import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
+import { announce } from "./announce.tsx";
+import { TransitionChoice } from "./Board.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue, type Project } from "./issues.ts";
 import { href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
-import { ColumnChoices, GroupBy, IssueTable } from "./IssueTable.tsx";
+import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
+import { IssueRows, type BacklogRows } from "./IssueRows.tsx";
 import { groupableFields } from "./grouping.ts";
-import { columnsParam, groupParam, parseColumns, parseGroup, parseSort, sortLabel, sorts } from "./display.ts";
+import { columnsParam, groupParam, parseColumns, parseGroup, parseSort, rowColumns, sortLabel, sorts } from "./display.ts";
 
 type IssuePage = components["schemas"]["IssueQueryPage"];
+type Transition = components["schemas"]["AvailableTransition"];
+type Pending = { issue: Issue; transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined };
 
 type BulkChanges = components["schemas"]["IssueBulkChanges"];
 type BulkResult = components["schemas"]["IssueBulkResult"];
 
 /** Applies one change to the selected issues and reports each issue's result. */
-function BulkBar({ project, issues, onDone }: { project: Project; issues: Issue[]; onDone: (result?: BulkResult) => void }) {
+function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues: Issue[]; onAll?: (() => void) | undefined; onDone: (result?: BulkResult) => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
@@ -41,7 +47,7 @@ function BulkBar({ project, issues, onDone }: { project: Project; issues: Issue[
     });
   }
   return <section className="bulk-bar" aria-label="Bulk edit">
-    <p><strong>{issues.length} selected</strong></p>
+    <p><strong>{issues.length} selected</strong>{onAll && <> <button type="button" className="link" onClick={onAll}>Select all loaded issues</button></>}</p>
     <fieldset disabled={action.busy || issues.length === 0} className="row">
       <label className="field"><span>Set priority</span><select value="" onChange={(e) => { apply({ priority: e.target.value as Issue["priority"] }); }}>
         <option value="" disabled>Choose…</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}
@@ -81,35 +87,6 @@ function BulkSummary({ result, keys }: { result: BulkResult; keys: Map<string, s
   </div>;
 }
 
-export function QuickCreate({ project }: { project: Project }) {
-  const { workspace } = useScope();
-  const refresh = useRefresh();
-  const action = useAction();
-  const [title, setTitle] = useState("");
-  const [full, setFull] = useState(false);
-  return <>
-    <form className="quick-create" onSubmit={(event) => {
-      event.preventDefault();
-      void action.run(async () => {
-        data(await api.POST("/workspaces/{workspace}/issues", {
-          params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
-          body: { projectId: project.id, title: title.trim() },
-        }));
-        setTitle("");
-        await refresh();
-      });
-    }}>
-      <label className="field"><span>Quick add to {project.key}</span>
-        <input value={title} onChange={(event) => { setTitle(event.target.value); }} required maxLength={500} placeholder="Issue title" disabled={action.busy} />
-      </label>
-      <button type="submit" disabled={action.busy}>Add</button>
-      <button type="button" className="secondary" onClick={() => { setFull(true); }}>New issue…</button>
-    </form>
-    <Alert>{action.error}</Alert>
-    {full && <CreateIssue project={project} onClose={() => { setFull(false); }} />}
-  </>;
-}
-
 function Trash({ project }: { project: Project }) {
   const { workspace } = useScope();
   const key = useKey();
@@ -138,37 +115,138 @@ function Trash({ project }: { project: Project }) {
   </>;
 }
 
-/** The pages of a project (V12-10, ADR 0083): Board first, then Backlog, Epics, Issues, Milestones, trash and CSV import. */
+/**
+ * The pages of a project (V12-10, ADR 0083, ADR 0084): Board, Issues (with its Backlog mode), Epics and Milestones. Trash and
+ * Import CSV are in the project's "…" menu. Each page's region is labelled by its tab (`tab-<id>`), so no heading repeats it.
+ */
 export function ProjectTabs({ project, current }: { project: Project; current: ProjectTab | "trash" | "csv" }) {
   const { workspace } = useScope();
   const base = { workspace, project: project.id };
-  const tabs: { id: typeof current; label: string; to: Route }[] = [
+  const tabs: { id: ProjectTab; label: string; to: Route }[] = [
     { id: "board", label: "Board", to: base },
-    { id: "backlog", label: "Backlog", to: { ...base, tab: "backlog" } },
-    { id: "epics", label: "Epics", to: { ...base, tab: "epics" } },
     { id: "issues", label: "Issues", to: { ...base, tab: "issues" } },
+    { id: "epics", label: "Epics", to: { ...base, tab: "epics" } },
     { id: "milestones", label: "Milestones", to: { ...base, tab: "milestones" } },
-    { id: "trash", label: "Trash", to: { ...base, trash: true } },
-    ...(project.capabilities.mutateIssues ? [{ id: "csv" as const, label: "Import CSV", to: { ...base, csv: true } }] : []),
   ];
-  return <div className="section-head">
-    <nav className="tabs" aria-label="Project pages">{tabs.map((tab) => <a key={tab.id} href={href(tab.to)} aria-current={tab.id === current ? "page" : undefined}
-      onClick={(event) => { event.preventDefault(); navigate(tab.to); }}>{tab.label}</a>)}</nav>
-  </div>;
+  return <nav className="tabs" aria-label="Project pages">{tabs.map((tab) => <a key={tab.id} id={`tab-${tab.id}`} href={href(tab.to)}
+    aria-current={tab.id === current ? "page" : undefined} onClick={(event) => { event.preventDefault(); navigate(tab.to); }}>{tab.label}</a>)}</nav>;
 }
 
+type Mode = "all" | "active" | "backlog";
+const modes: { id: Mode; label: string }[] = [{ id: "all", label: "All" }, { id: "active", label: "Active" }, { id: "backlog", label: "Backlog" }];
+const modeFilter: Record<Mode, IssueFilter | undefined> = {
+  all: undefined,
+  active: { kind: "or", children: [{ kind: "status-category", value: "todo" }, { kind: "status-category", value: "active" }] },
+  backlog: { kind: "status-category", value: "backlog" },
+};
+
+/** All · Active · Backlog (ADR 0084): native radio buttons, so the arrow keys move between the modes. */
+function ModeSwitch({ mode }: { mode: Mode }) {
+  const route = useRoute();
+  return <fieldset className="mode-switch">
+    <legend className="visually-hidden">Show</legend>
+    {modes.map((item) => <label key={item.id}><input type="radio" name="issues-mode" checked={item.id === mode}
+      onChange={() => { navigate({ ...route, mode: item.id === "all" ? undefined : item.id }); }} />{item.label}</label>)}
+  </fieldset>;
+}
+
+/** Backlog rank and Move to board (ADR 0083): `reorder` puts an issue at a position of the loaded backlog. */
+function useBacklogActions(project: Project, items: Issue[]) {
+  const { workspace } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  const [pending, setPending] = useState<Pending>();
+  const [acknowledged, setAcknowledged] = useState(false);
+
+  function reorder(id: string, to: number) {
+    const issue = items.find((item) => item.id === id);
+    if (!issue || to < 0 || to >= items.length) return;
+    const rest = items.filter((item) => item.id !== id);
+    const previous = rest[to - 1];
+    const next = rest[to];
+    void action.run(async () => {
+      try {
+        data(await api.POST("/workspaces/{workspace}/projects/{project}/backlog/reorder", {
+          params: { path: { workspace, project: project.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+          body: { issueId: id, ...(previous && { previousId: previous.id }), ...(next && { nextId: next.id }) },
+        }));
+        announce(`Moved ${issue.key} to position ${String(to + 1)} of ${String(items.length)}.`);
+      } catch (error) {
+        const code = problemCode(error);
+        if (code === "stale_board" || code === "stale_version") {
+          throw new Error("The backlog changed while you were moving the issue. It has been refreshed; try again.", { cause: error });
+        }
+        throw error;
+      } finally {
+        await refresh();
+      }
+    });
+  }
+
+  function move(next: Pending, warned = acknowledged) {
+    void action.run(async () => {
+      try {
+        data(await api.POST("/workspaces/{workspace}/projects/{project}/backlog/move-to-board", {
+          params: { path: { workspace, project: project.id }, header: { "If-Match": versionTag(next.issue.version), "Idempotency-Key": requestKey() } },
+          body: { issueId: next.issue.id, ...(next.transitionId && { transitionId: next.transitionId }), ...(warned && { acknowledgedWarnings: ["blocked"] }) },
+        }));
+        setPending(undefined);
+        setAcknowledged(false);
+        announce(`Moved ${next.issue.key} to the board.`);
+      } catch (error) {
+        const code = problemCode(error);
+        if (code === "transition_choice_required" && error instanceof APIError) {
+          setPending({ ...next, transitions: error.problem?.transitions ?? [] });
+          return;
+        }
+        if (code === "transition_warning") { setPending({ ...next, warning: true }); return; }
+        setPending(undefined);
+        setAcknowledged(false);
+        const blocked = blockedMessage(error);
+        if (blocked) throw new Error(blocked, { cause: error });
+        if (code === "transition_unavailable") {
+          throw new Error(`${next.issue.key} can’t move to the board: its workflow has no transition from its status to the board’s first To do column.`, { cause: error });
+        }
+        if (code === "board_column_missing") {
+          throw new Error(`${next.issue.key} can’t move to the board: no board column takes a To do status of its type. Edit the board’s columns first.`, { cause: error });
+        }
+        throw error;
+      } finally {
+        await refresh();
+      }
+    });
+  }
+
+  const choice = pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} target="the board" onClose={() => { setPending(undefined); }}
+    onChoose={(next) => { const warned = acknowledged || Boolean(pending.warning); setAcknowledged(warned); move(next, warned); }} />;
+  return { reorder, move: (issue: Issue) => { move({ issue }, false); }, choice, error: action.error, busy: action.busy };
+}
+
+/**
+ * The Issues page (ADR 0084) in three modes: All, grouped by status with Backlog, Done and Canceled collapsed at first;
+ * Active, the To do and In progress categories; and Backlog, one group in backlog rank that can be reordered while no
+ * other filter or sort is set, with Move to board in each row's actions.
+ */
 export function ProjectIssues({ project, trash, csv }: { project: Project; trash: boolean; csv: boolean }) {
   const { workspace } = useScope();
   const key = useKey();
-  // Sort, grouping and columns live in the URL next to the filter chips, so a reload or a shared link keeps them (docs/06).
+  // Sort, grouping and display properties live in the URL next to the filter chips, so a reload or a shared link keeps them (docs/06).
+  // Without `group=` the list is grouped by status (ADR 0084); `group=none` turns grouping off.
   const route = useRoute();
-  const sort = parseSort(route.sort) ?? "created";
-  const { grouping, fieldId = "" } = parseGroup(route.group);
-  const columns = parseColumns(route.columns);
+  const mode: Mode = route.mode ?? "all";
+  const backlogMode = mode === "backlog";
+  // Without `sort=` the backlog is in backlog rank and the other modes newest first.
+  const sortKey = parseSort(route.sort);
+  const sort = sortKey ?? "created";
+  const { grouping, fieldId = "" } = route.group === undefined ? { grouping: "status" as const } : parseGroup(route.group);
+  const properties = parseColumns(route.columns, rowColumns);
   const show = (next: Partial<Route>) => { navigate({ ...route, ...next }, true); };
-  const { chips, filter, setChips } = useURLFilter();
+  const { chips, filter, setChips } = useURLFilter(true);
+  // The ranked backlog comes from the backlog endpoint, which narrows only by epic; other chips and sorts go through the issue query.
+  const ranked = backlogMode && !sortKey && chips.every((chip) => chip.field === "epic");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulk, setBulk] = useState<BulkResult>();
+  const [creating, setCreating] = useState(false);
   const select = (ids: string[], on: boolean) => {
     setSelected((current) => {
       const next = new Set(current);
@@ -177,62 +255,92 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     });
   };
   const issues = useInfiniteQuery({
-    queryKey: key("issues", project.id, sort, filter),
+    queryKey: ranked ? key("backlog", project.id, route.epic ?? "") : key("issues", project.id, mode, sort, filter),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
-    queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/workspaces/{workspace}/issues/query", {
-      params: { path: { workspace }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
-      body: {
-        filter: combine({ kind: "project", id: project.id }, filter),
-        sort: sorts[sort],
-      },
-    })),
+    queryFn: async ({ pageParam, signal }): Promise<IssuePage> => ranked
+      ? data(await api.GET("/workspaces/{workspace}/projects/{project}/backlog", {
+        params: { path: { workspace, project: project.id }, query: { limit: 100, ...(route.epic && { epic: route.epic }), ...(pageParam && { cursor: pageParam }) } }, signal,
+      }))
+      : data(await api.POST("/workspaces/{workspace}/issues/query", {
+        params: { path: { workspace }, query: { limit: 50, childCounts: true, ...(pageParam && { cursor: pageParam }) } }, signal,
+        body: { filter: combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), sort: sorts[sort] },
+      })),
   });
   const items = issues.data?.pages.flatMap((page) => page.items) ?? [];
   const total = issues.data?.pages[0]?.total ?? 0;
   const types = useProjectTypes(project.id).data;
   const fields = groupableFields([types]);
-  // The tab names the page; the project name is the page heading (V12-10).
-  return <section aria-label={trash ? "Trash" : csv ? "Import" : "Issues"}>
+  const editable = project.capabilities.mutateIssues;
+  const taskStatuses = types?.find((type) => type.active && type.type.key === "task")?.statuses;
+  // Empty status groups of the default type's workflow keep a "+" for every status of the mode while nothing is filtered out.
+  const statuses = editable && !filter ? taskStatuses?.filter((status) => mode === "all" || status.category === "todo" || status.category === "active") : undefined;
+  // Loaded pages undercount a large project's groups (pages of 50), so while the list is partial each status group's
+  // header shows its full count: `issues/query` with limit 1 and the same filter plus the status. The Backlog mode's
+  // one group shows the backlog's total.
+  const partial = !backlogMode && grouping === "status" && items.length < total;
+  const counted = partial ? [...new Set([...items.map((issue) => issue.status), ...(statuses ?? []).map((status) => status.id)])] : [];
+  const statusTotals = useQueries({ queries: counted.map((status) => ({
+    queryKey: key("issues", project.id, "count", mode, filter, status),
+    queryFn: async ({ signal }) => data(await api.POST("/workspaces/{workspace}/issues/query", {
+      params: { path: { workspace }, query: { limit: 1 } }, signal,
+      body: { filter: combine(combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), { kind: "status", value: status }) },
+    })).total,
+  })) });
+  const counts = backlogMode ? { [`backlog:${project.id}`]: total }
+    : Object.fromEntries(counted.flatMap((status, at) => { const count = statusTotals[at]?.data; return count === undefined ? [] : [[`${project.id}:${status}`, count]]; }));
+  const actions = useBacklogActions(project, items);
+  const backlog: BacklogRows = {
+    status: taskStatuses?.find((status) => status.category === "backlog"),
+    reorder: editable && ranked && !route.epic ? actions.reorder : undefined,
+    move: editable ? actions.move : undefined,
+    busy: actions.busy,
+  };
+  const reorderOff = editable && backlogMode && !backlog.reorder && (filter && sortKey ? "Filtered and sorted: clear the filters and choose Backlog order to reorder."
+    : filter ? "Filtered: clear the filters to reorder the backlog." : "Sorted: choose Backlog order to reorder the backlog.");
+  // The tab names the page; the project name is the page heading (V12-10). Trash and Import CSV have their own heading.
+  return <section aria-labelledby={trash ? "trash-title" : csv ? "import-title" : "tab-issues"}>
     <ProjectTabs project={project} current={trash ? "trash" : csv ? "csv" : "issues"} />
-    {csv ? <CsvImport project={project} /> : trash ? <Trash project={project} /> : <>
-      <QuickCreate project={project} />
-      <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} />
-      <div className="list-controls">
-        <label className="switcher"><span>Sort</span>
-          <select value={sort} onChange={(event) => { show({ sort: event.target.value === "created" ? undefined : event.target.value }); }}>
-            {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-          </select>
-        </label>
-        <GroupBy className="switcher" grouping={grouping} fieldId={fieldId} fields={fields}
-          hiddenField={types && grouping === "field" && fieldId && !fields.some((field) => field.id === fieldId) ? fieldId : undefined}
-          onChange={(next, field) => { show({ group: groupParam(next, field) }); }} />
-        {/* Escape or moving focus out closes the menu, so it never covers the focused row (WCAG 2.4.11). */}
-        <details className="column-menu" onKeyDown={(event) => {
-          if (event.key !== "Escape" || !event.currentTarget.open) return;
-          event.currentTarget.open = false;
-          event.currentTarget.querySelector("summary")?.focus();
-          event.stopPropagation();
-        }} onBlur={(event) => {
-          if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-        }}>
-          <summary>Columns</summary>
-          <ColumnChoices columns={columns} onChange={(next) => { show({ columns: columnsParam(next) }); }}
-            blocked={route.blocked !== "hide"} onBlocked={(on) => { show({ blocked: on ? undefined : "hide" }); }} />
-        </details>
+    {csv ? <CsvImport project={project} /> : trash ? <><h2 id="trash-title">Trash</h2><Trash project={project} /></> : <>
+      <div className="view-toolbar">
+        <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} epics={project.id} />
         {issues.data && <span className="muted">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
+        <ViewOptions>
+          <label className="field"><span>Sort</span>
+            {backlogMode ? <select value={sortKey ?? ""} onChange={(event) => { show({ sort: event.target.value || undefined }); }}>
+              <option value="">Backlog order</option>
+              {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select> : <select value={sort} onChange={(event) => { show({ sort: event.target.value === "created" ? undefined : event.target.value }); }}>
+              {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select>}
+          </label>
+          {!backlogMode && <GroupBy grouping={grouping} fieldId={fieldId} fields={fields}
+            hiddenField={types && grouping === "field" && fieldId && !fields.some((field) => field.id === fieldId) ? fieldId : undefined}
+            onChange={(next, field) => { show({ group: next === "status" ? undefined : next === "none" ? "none" : groupParam(next, field) }); }} />}
+          <ColumnChoices legend="Display properties" fixed={["key", "title"]} columns={properties} onChange={(next) => { show({ columns: columnsParam(next, rowColumns) }); }}
+            blocked={route.blocked !== "hide"} onBlocked={(on) => { show({ blocked: on ? undefined : "hide" }); }} />
+        </ViewOptions>
+        {editable && <button type="button" onClick={() => { setCreating(true); }}>New issue</button>}
+        <ModeSwitch mode={mode} />
       </div>
+      {reorderOff && <p className="muted view-note">{reorderOff}</p>}
       {issues.error && <Alert>{message(issues.error)}</Alert>}
+      <Alert>{actions.error}</Alert>
       {issues.isPending && <p role="status">Loading issues…</p>}
       {bulk && <BulkSummary result={bulk} keys={new Map(items.map((issue) => [issue.id, issue.key]))} />}
       {selected.size > 0 && <BulkBar project={project} issues={items.filter((issue) => selected.has(issue.id))}
+        onAll={selected.size < items.length ? () => { select(items.map((issue) => issue.id), true); } : undefined}
         onDone={(result) => {
           setBulk(result);
           setSelected(new Set(result?.results.filter((r) => r.outcome === "failed").map((r) => r.id)));
         }} />}
-      {issues.data && (items.length === 0 ? <p>{filter ? "No issues match these filters." : "No issues yet. Add one above."}</p> : <IssueTable issues={items} columns={columns} grouping={grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }}
-        blocked={route.blocked !== "hide"} />)}
+      {issues.data && !backlogMode && items.length === 0 && (filter || !statuses || grouping !== "status") && <p>{filter ? "No issues match these filters." : "No issues yet."}</p>}
+      {issues.data && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={items} properties={properties}
+        grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }} blocked={route.blocked !== "hide"}
+        project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts} />}
       {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
+      {creating && <CreateIssue project={project} onClose={() => { setCreating(false); }} />}
+      {actions.choice}
     </>}
   </section>;
 }

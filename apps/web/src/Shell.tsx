@@ -5,10 +5,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { flushSync } from "react-dom";
 import type { Me } from "./Auth.tsx";
 import { Board, NewBoard } from "./Board.tsx";
-import { Backlog, EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
+import { EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
 import { IssueView } from "./IssueDetail.tsx";
 import { Announcer } from "./announce.tsx";
 import { ProjectIssues, ProjectTabs } from "./IssueList.tsx";
+import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Milestones } from "./Milestones.tsx";
 import { NavIcon } from "@schoty/design-tokens";
 import { Approvals } from "./AgentRuns.tsx";
@@ -48,7 +49,73 @@ function Link({ to, current, icon, lead, label, children }: {
 const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
 
 /**
- * A project in the sidebar, with a disclosure for its pages: Board, Backlog, Epics, Issues and Milestones (V12-10, ADR 0083). It opens
+ * The workspace switcher at the top of the sidebar (ADR 0084): a select, or in the collapsed sidebar a button with the
+ * workspace's initials that opens the same choices as a menu.
+ */
+function WorkspaceSwitcher({ workspaces, current }: { workspaces: Workspace[]; current: Workspace | undefined }) {
+  const menu = useMenuButton();
+  return <div className="workspace-switcher">
+    <label className="switcher"><span>Workspace</span>
+      <select value={current?.id ?? ""} onChange={(event) => { navigate({ workspace: event.target.value }); }}>
+        {!current && <option value="" disabled>Choose a workspace</option>}
+        {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+    </label>
+    {current && <button {...menu.props} className="quiet workspace-button" title={current.name}>
+      <span className="visually-hidden">Workspace: {current.name}</span><span className="nav-initials" aria-hidden="true">{initials(current.name)}</span></button>}
+    {menu.at && <Menu label="Workspaces" at={menu.at} trigger={menu.button} onClose={menu.close}>
+      {workspaces.map((item) => <button key={item.id} type="button" role="menuitemradio" tabIndex={-1} aria-checked={item.id === current?.id}
+        onClick={() => { menu.close(true); navigate({ workspace: item.id }); }}>{item.name}</button>)}
+    </Menu>}
+  </div>;
+}
+
+const themes = [["system", "Match system"], ["light", "Light"], ["dark", "Dark"]] as const;
+
+/** The account menu on the person's initials and name (ADR 0084): Account page, Theme, Commands and Sign out. */
+function AccountMenu({ user, theme, setTheme, openPalette, signOut, busy }: {
+  user: Me; theme: string; setTheme: (theme: Theme) => void; openPalette: (() => void) | undefined; signOut: () => void; busy: boolean;
+}) {
+  const menu = useMenuButton();
+  return <>
+    <button {...menu.props} className="quiet account-button" title={user.email}>
+      <span className="visually-hidden">Account: </span><span className="avatar" aria-hidden="true">{initials(user.displayName)}</span><span className="account-name">{user.displayName}</span>
+    </button>
+    {menu.at && <Menu label={`Account: ${user.displayName}`} at={menu.at} trigger={menu.button} onClose={menu.close}>
+      <a role="menuitem" tabIndex={-1} href="/account">Account and security</a>
+      <div role="group" aria-label="Theme">
+        <div className="menu-heading" aria-hidden="true">Theme</div>
+        {themes.map(([value, label]) => <button key={value} type="button" role="menuitemradio" tabIndex={-1} aria-checked={theme === value}
+          onClick={() => { setTheme(value); menu.close(true); }}>{label}</button>)}
+      </div>
+      {openPalette && <button type="button" role="menuitem" tabIndex={-1} aria-keyshortcuts="Control+K Meta+K" onClick={() => { menu.close(true); openPalette(); }}>
+        Commands <kbd>{/Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd></button>}
+      <button type="button" role="menuitem" tabIndex={-1} disabled={busy} onClick={() => { menu.close(false); signOut(); }}>Sign out</button>
+    </Menu>}
+  </>;
+}
+
+/** A project's "…" menu (ADR 0084), next to its title and on its sidebar row: Trash, and Import CSV for those who may create issues. */
+function ProjectMenu({ project }: { project: Project }) {
+  const { workspace } = useScope();
+  const menu = useMenuButton();
+  const base = { workspace, project: project.id };
+  const name = `Actions for project ${project.name}`;
+  const items: { label: string; to: Route }[] = [
+    { label: "Trash", to: { ...base, trash: true } },
+    ...(project.capabilities.mutateIssues ? [{ label: "Import CSV", to: { ...base, csv: true } }] : []),
+  ];
+  return <>
+    <button {...menu.props} className="quiet menu-button project-menu" aria-label={name}>…</button>
+    {menu.at && <Menu label={name} at={menu.at} trigger={menu.button} onClose={menu.close}>
+      {items.map((item) => <a key={item.label} role="menuitem" tabIndex={-1} href={href(item.to)}
+        onClick={(event) => { event.preventDefault(); menu.close(true); navigate(item.to); }}>{item.label}</a>)}
+    </Menu>}
+  </>;
+}
+
+/**
+ * A project in the sidebar, with a disclosure for its pages: Board, Issues, Epics and Milestones (V12-10, ADR 0084). It opens
  * by itself when the user enters the project and otherwise stays as the user left it.
  */
 function ProjectLink({ project }: { project: Project }) {
@@ -64,9 +131,8 @@ function ProjectLink({ project }: { project: Project }) {
   const base = { workspace, project: project.id };
   const pages = [
     { label: "Board", icon: "boards", to: base, current: here && (!route.tab || route.tab === "board") && !route.trash && !route.csv },
-    { label: "Backlog", icon: "backlog", to: { ...base, tab: "backlog" }, current: here && route.tab === "backlog" },
-    { label: "Epics", icon: "epics", to: { ...base, tab: "epics" }, current: here && route.tab === "epics" },
     { label: "Issues", icon: "issues", to: { ...base, tab: "issues" }, current: here && (route.tab === "issues" || Boolean(route.trash) || Boolean(route.csv)) },
+    { label: "Epics", icon: "epics", to: { ...base, tab: "epics" }, current: here && route.tab === "epics" },
     { label: "Milestones", icon: "milestones", to: { ...base, tab: "milestones" }, current: here && route.tab === "milestones" },
   ] as const;
   return <div className="project-entry">
@@ -75,6 +141,7 @@ function ProjectLink({ project }: { project: Project }) {
       <button type="button" className="quiet project-expand" aria-expanded={open} aria-controls={`pages-${project.id}`} onClick={() => { setOpen(!open); }}>
         <NavIcon name="expand" /><span className="visually-hidden">Pages of {project.name}</span>
       </button>
+      <ProjectMenu project={project} />
     </div>
     {open && <ul className="project-pages" id={`pages-${project.id}`}>{pages.map((page) => <li key={page.label}>
       <Link to={page.to} current={page.current} icon={page.icon} label={page.label}><span className="visually-hidden"> of {project.name}</span></Link>
@@ -82,7 +149,7 @@ function ProjectLink({ project }: { project: Project }) {
   </div>;
 }
 
-function Sidebar({ open, collapsed, onNewIssue }: { open: boolean; collapsed: boolean; onNewIssue: () => void }) {
+function Sidebar({ open, collapsed, switcher, onNewIssue }: { open: boolean; collapsed: boolean; switcher: ReactNode; onNewIssue: () => void }) {
   const { workspace, projects } = useScope();
   const route = useRoute();
   const [creating, setCreating] = useState(false);
@@ -90,6 +157,7 @@ function Sidebar({ open, collapsed, onNewIssue }: { open: boolean; collapsed: bo
   const unread = useUnread().data ?? 0;
   const pending = usePendingApprovals().data?.length ?? 0;
   return <aside className="project-index" id="workspace-nav" aria-label="Workspace navigation" data-open={open} data-collapsed={collapsed}>
+    {switcher}
     {projects.some((item) => item.capabilities.mutateIssues) && <button type="button" className="new-issue" aria-keyshortcuts={ariaKeys("new-issue")}
       title="New issue" onClick={onNewIssue}><NavIcon name="plus" /><span className="nav-label">New issue</span> <Keys keys={shortcutOf("new-issue") ?? []} /></button>}
     <nav aria-label="Personal">
@@ -211,7 +279,6 @@ function Main({ workspace }: { workspace: Workspace }) {
   else if (route.q) content = <SearchResults q={route.q} />;
   else if (route.view) content = <ViewPage id={route.view} />;
   else if (project && (route.tab === "issues" || route.trash || route.csv)) content = <ProjectIssues key={project.id} project={project} trash={Boolean(route.trash)} csv={Boolean(route.csv)} />;
-  else if (project && route.tab === "backlog") content = <Backlog key={project.id} project={project} />;
   else if (project && route.tab === "epics" && route.item) content = <EpicPage key={route.item} project={project} id={route.item} />;
   else if (project && route.tab === "epics") content = <Epics key={project.id} project={project} />;
   else if (project && route.tab === "milestones") content = <ProjectMilestones key={project.id} project={project} />;
@@ -231,7 +298,8 @@ function Main({ workspace }: { workspace: Workspace }) {
         <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ workspace: workspace.id, project: titled.id })}
           onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
       </ol></nav>}
-      <h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? workspace.name}</h1>
+      <div className="page-title"><h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? workspace.name}</h1>
+        {project && !route.settings && !route.page && !route.q && !route.view && <ProjectMenu project={project} />}</div>
       {content}
       </Behind>
       {route.issue && <IssueView key={route.issue} reference={route.issue} />}
@@ -242,7 +310,7 @@ function Main({ workspace }: { workspace: Workspace }) {
 
 type Layout = {
   navOpen: boolean; collapsed: boolean; palette: boolean; closePalette: () => void; setTheme: (theme: Theme) => void;
-  sidebar: number; setSidebar: (width: number) => void;
+  sidebar: number; setSidebar: (width: number) => void; switcher: ReactNode; signOut: () => void;
 };
 
 function ShellContents({ user, workspace, layout }: { user: Me; workspace: Workspace; layout: Layout }) {
@@ -271,7 +339,7 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
   }
   const scope: Scope = { user: user.id, workspace: workspace.id, role: workspace.role, projects: projects.data, instanceAdmin: user.isInstanceAdmin };
   return <ScopeContext value={scope}>
-    <Shortcuts workspace={workspace.id} navOpen={layout.navOpen} collapsed={layout.collapsed} palette={layout.palette} closePalette={layout.closePalette} setTheme={layout.setTheme} />
+    <Shortcuts workspace={workspace.id} layout={layout} />
     {!layout.collapsed && <Resizer label="Resize navigation" value={layout.sidebar} min={176} max={480} edge="start" onChange={layout.setSidebar} />}
     <Main workspace={workspace} />
   </ScopeContext>;
@@ -282,9 +350,7 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
  * the shortcut list, and the command palette,
  * which lists the same actions with their keys. Closing a dialog returns focus to what opened it.
  */
-function Shortcuts({ workspace, navOpen, collapsed, palette, closePalette, setTheme }: {
-  workspace: string; navOpen: boolean; collapsed: boolean; palette: boolean; closePalette: () => void; setTheme: (theme: Theme) => void;
-}) {
+function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout }) {
   const { projects } = useScope();
   const [open, setOpen] = useState<"new-issue" | "help">();
   const opener = useRef<HTMLElement | null>(null);
@@ -306,10 +372,10 @@ function Shortcuts({ workspace, navOpen, collapsed, palette, closePalette, setTh
     if (opener.current?.isConnected) opener.current.focus();
   };
   return <>
-    <Sidebar open={navOpen} collapsed={collapsed} onNewIssue={() => { run("new-issue"); }} />
+    <Sidebar open={layout.navOpen} collapsed={layout.collapsed} switcher={layout.switcher} onNewIssue={() => { run("new-issue"); }} />
     {open === "new-issue" && <CreateIssue onClose={close} />}
     {open === "help" && <ShortcutList onClose={close} />}
-    {palette && <CommandPalette onClose={closePalette} setTheme={setTheme} run={run} />}
+    {layout.palette && <CommandPalette onClose={layout.closePalette} setTheme={layout.setTheme} signOut={layout.signOut} run={run} />}
   </>;
 }
 
@@ -366,9 +432,24 @@ export function Shell({ user }: { user: Me }) {
   const [navOpenAt, setNavOpenAt] = useState<string>();
   const navOpen = navOpenAt === here;
   const [palette, setPalette] = useState(false);
-  const openPalette = useCallback(() => { setPalette(true); }, []);
+  // Closing the palette gives focus back to what opened it (the account menu button, or the page for ⌘K).
+  const paletteOpener = useRef<HTMLElement | null>(null);
+  const openPalette = useCallback(() => {
+    paletteOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPalette(true);
+  }, []);
+  const closePalette = () => {
+    flushSync(() => { setPalette(false); });
+    if (paletteOpener.current?.isConnected) paletteOpener.current.focus();
+  };
   usePaletteShortcut(openPalette);
   useEffect(() => { applyTheme(theme); }, [theme]);
+  const signOut = () => void action.run(async () => {
+    check(await api.POST("/auth/logout"));
+    client.clear();
+    location.replace("/login");
+  });
+  const switcher = workspaces && workspaces.length > 0 && <WorkspaceSwitcher workspaces={workspaces} current={workspace} />;
 
   const shell = <div className="shell">
     <header className="toolbar">
@@ -377,34 +458,19 @@ export function Shell({ user }: { user: Me }) {
       {workspace && !refused && <button className="quiet nav-collapse" aria-controls="workspace-nav" aria-expanded={!collapsed} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         onClick={() => { setCollapsed(String(!collapsed)); }}><NavIcon name="sidebar" /><span className="visually-hidden">Sidebar</span></button>}
       <a className="brand" href="/"><span className="mark" aria-hidden="true">S</span>Schoty</a>
-      {workspaces && workspaces.length > 0 && <label className="switcher"><span>Workspace</span>
-        <select value={workspace?.id ?? ""} onChange={(event) => { navigate({ workspace: event.target.value }); }}>
-          {!workspace && <option value="" disabled>Choose a workspace</option>}
-          {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-      </label>}
+      {/* Without a sidebar (no workspace open, or two-step verification refused) the switcher stays in the top bar. */}
+      {(!workspace || refused) && switcher}
       {workspace && !refused && <ScopeContext value={{ user: user.id, workspace: workspace.id, role: workspace.role, projects: [] }}><SearchBox key={workspace.id} /></ScopeContext>}
       <nav aria-label="Account" className="toolbar-actions">
         {workspace && !refused && <StreamIndicator />}
-        {workspace && !refused && <button className="quiet" aria-keyshortcuts="Control+K Meta+K" onClick={openPalette}>Commands <kbd>{/Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd></button>}
-        <label className="switcher theme"><span className="visually-hidden">Theme</span>
-          <select aria-label="Theme" value={theme} onChange={(event) => { setTheme(event.target.value); }}>
-            <option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option>
-          </select>
-        </label>
-        <a href="/account" title={user.email}>{user.displayName}</a>
-        <button className="quiet" disabled={action.busy} onClick={() => void action.run(async () => {
-          check(await api.POST("/auth/logout"));
-          client.clear();
-          location.replace("/login");
-        })}>Sign out</button>
+        <AccountMenu user={user} theme={theme} setTheme={setTheme} openPalette={workspace && !refused ? openPalette : undefined} signOut={signOut} busy={action.busy} />
       </nav>
     </header>
     <Alert>{action.error}</Alert>
     <UpgradeNotice user={user.id} workspace={workspace?.id} />
     <div className="workspace-layout" style={{ "--sidebar": collapsed ? "var(--rail-collapsed)" : `${sidebar}px` } as CSSProperties}>
       {workspace && refused ? <TwoFactorRequired user={user.id} workspace={workspace} recheck={() => workspaceList.refetch()} /> : workspace ? <ShellContents key={`${user.id}:${workspace.id}`} user={user} workspace={workspace}
-        layout={{ navOpen, collapsed, palette, closePalette: () => { setPalette(false); }, setTheme, sidebar: Number(sidebar), setSidebar: (next) => { setSidebar(String(next)); } }} /> :
+        layout={{ navOpen, collapsed, palette, closePalette, setTheme, sidebar: Number(sidebar), setSidebar: (next) => { setSidebar(String(next)); }, switcher, signOut }} /> :
         <article className="workspace-main" id="main-content">
           <h1>Workspace</h1>
           <Alert>{error}</Alert>

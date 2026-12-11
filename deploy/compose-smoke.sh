@@ -18,7 +18,7 @@ base="http://127.0.0.1:$SCHOTY_PORT"
 
 rm -rf "$SCHOTY_SECRETS_DIR"; ./deploy/init-secrets.sh "$SCHOTY_SECRETS_DIR" >/dev/null
 step "build and start"; dc up -d --build --wait --wait-timeout 180
-step "health";   curl -fsS "$base/api/v2/health" | tee /dev/stderr | grep "\"version\":\"${SCHOTY_VERSION:-2.0.0}\"" >/dev/null
+step "health";   curl -fsS "$base/api/v2/health" | tee /dev/stderr | grep "\"version\":\"${SCHOTY_VERSION:-2.1.0}\"" >/dev/null
 step "ready";    curl -fsS "$base/api/v2/ready"; echo
 step "metrics requires token"
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/metrics")" = 401

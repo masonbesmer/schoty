@@ -2,7 +2,13 @@
 
 What Schoty keeps working across versions, and what it does not. Written for v0.8 (docs/21-v0.8.md); ADR 0062 (upgrade paths) holds the details; ADR 0063 holds client tolerance of newer server values (iOS, V8-5). The current release is **v2.0.0** (server, image, web app and iOS app 2.0.0, iOS build 200). v2.0 breaks compatibility on purpose, once: see "Schoty 2.0" below and ADR 0083. Earlier releases were `0.x` and `1.x`, and the rules below applied to them too unless a release report said otherwise. Minor releases (2.x) follow the additive rules below again; a breaking API change needs a new major version or the deprecation period below.
 
-## Schoty 2.0
+## Schoty 2.1 (not yet released)
+
+- **Web only.** v2.1 changes the web client's layout (ADR 0084): a grey page with one content panel, an account menu for Theme, Commands and Sign out, the workspace switcher in the sidebar, grouped issue rows, and the Backlog as a mode of the Issues page (All · Active · Backlog). Project tabs are Board · Issues · Epics · Milestones.
+- **No API, schema or migration change** since 2.0.0. API clients, plugins and `schoty-agent` 2.0 work unchanged.
+- **iOS app.** No iOS 2.1 build: the iOS app is frozen (AGENTS.md). iOS 2.0.0 (200) works against a 2.1 server and keeps the 2.0 layout.
+- **Links.** 2.0 web links keep working: `tab=backlog` opens Issues in Backlog mode, and `filter=`, `sort=`, `columns=`, `epic=`, `issue=`, `trash=1` and `csv=1` keep their meaning. An Issues link without `group=` now opens grouped by status; `group=none` is the 2.0 flat list.
+
 
 v2.0 renames organizations to workspaces in every layer, removes teams and moves the API to `/api/v2` (ADR 0083, docs/27-v2.0.md). There was no deprecation period: the policy below is broken on purpose for this one release.
 

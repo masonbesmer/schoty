@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, requiredEnv } from "./helpers.ts";
+import { base, login, requiredEnv, viewAction, quickAdd } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -18,7 +18,7 @@ requiredEnv("SCHOTY_E2E_URL");
 test("admin configuration changes the board and is denied to members", async ({ page, browser }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspace = await starterWorkspace(page);
   await page.goto(`/?workspace=${workspace}`);
 
@@ -57,16 +57,15 @@ test("admin configuration changes the board and is denied to members", async ({ 
 
   // The board maps the new status into an existing column.
   await page.getByRole("link", { name: "Journey board" }).click();
-  await page.getByRole("button", { name: "Edit columns" }).click();
+  await viewAction(page, "Edit columns");
   await page.getByLabel("Column for Starter Task Review").selectOption({ label: "In progress" });
   await page.getByRole("button", { name: "Save columns" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await page.getByRole("link", { name: "START Starter" }).click();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
-  await page.getByLabel("Quick add to START").fill("Config card");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  const key = (await page.getByRole("row", { name: /Config card/u }).locator("code").innerText()).trim();
+  await quickAdd(page, "Config card");
+  const key = (await page.getByRole("listitem", { name: /Config card/u }).locator("code").innerText()).trim();
   await page.getByRole("link", { name: "Journey board" }).click();
   await page.getByRole("button", { name: `Move ${key}` }).click();
   await page.getByLabel("Column").selectOption({ label: "To do" });
@@ -90,13 +89,16 @@ test("admin configuration changes the board and is denied to members", async ({ 
   // The bound field is editable on the issue.
   await card.click();
   const detail = page.getByRole("region", { name: new RegExp(key, "u") });
-  await detail.getByLabel("Estimate").fill("5");
+  await detail.getByRole("button", { name: /^Estimate/u }).click();
+  const fields = page.getByRole("dialog", { name: "Fields" });
+  await fields.getByLabel("Estimate").fill("5");
   const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && /\/issues\/[^/]+$/u.test(new URL(r.url()).pathname));
-  await detail.getByRole("button", { name: "Save fields" }).click();
+  await fields.getByRole("button", { name: "Save fields" }).click();
   expect((await saved).status()).toBe(200);
-  await expect(detail.getByRole("button", { name: "Save fields" })).toHaveCount(0);
+  await expect(fields).toBeHidden();
+  await expect(detail.getByRole("button", { name: "Estimate 5" })).toBeFocused();
   await page.reload();
-  await expect(detail.getByLabel("Estimate")).toHaveValue("5");
+  await expect(detail.getByRole("button", { name: "Estimate 5" })).toBeVisible();
 
   // A member sees no admin sections and the server rejects admin calls.
   await page.getByRole("link", { name: "Settings" }).click();
@@ -113,7 +115,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
     await member.getByLabel("Display name").fill("Plain Member");
     await member.getByLabel("Password", { exact: true }).fill("member fixture password only");
     await member.getByRole("button", { name: "Accept invitation" }).click();
-    await expect(member.getByRole("link", { name: "Plain Member" })).toBeVisible();
+    await expect(member.getByRole("button", { name: "Account: Plain Member" })).toBeVisible();
     await member.goto(`/?workspace=${workspace}&settings=projects`);
     await expect(member.getByText("You don’t manage any projects.")).toBeVisible();
     await expect(member.getByRole("link", { name: "Workflows" })).toHaveCount(0);

@@ -16,6 +16,59 @@ export async function login(page: Page, email = ownerEmail, password = ownerPass
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
+/** Opens the account menu on the person's initials and name in the top bar (ADR 0084). */
+export async function accountMenu(page: Page) {
+  await page.getByRole("button", { name: /^Account: /u }).click();
+  return page.getByRole("menu", { name: /^Account: /u });
+}
+
+export async function signOut(page: Page) {
+  await (await accountMenu(page)).getByRole("menuitem", { name: "Sign out" }).click();
+}
+
+/** Opens a board's or list view's "…" menu (ADR 0084) and picks an item. */
+export async function viewAction(page: Page, item: string) {
+  await page.getByRole("button", { name: /^(Board|View) actions$/u }).click();
+  await page.getByRole("menu", { name: /^(Board|View) actions$/u }).getByRole("menuitem", { name: item, exact: true }).click();
+}
+
+/** Opens the "…" menu next to the project's title (ADR 0084) and picks an item. */
+export async function projectAction(page: Page, item: string) {
+  await page.locator(".page-title").getByRole("button", { name: /^Actions for project /u }).click();
+  await page.getByRole("menu", { name: /^Actions for project /u }).getByRole("menuitem", { name: item, exact: true }).click();
+}
+
+/** The "View options" popover of a view's toolbar (ADR 0084), opened if it is closed. */
+export async function viewOptions(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "View options" });
+  if (!await dialog.isVisible()) await page.getByRole("button", { name: "View options" }).click();
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Adds an issue through the "+" on a status group of a project's Issues page (ADR 0084); Enter creates it and closes the field. */
+export async function quickAdd(page: Page, title: string, group = "Backlog") {
+  await page.getByRole("button", { name: `New issue in ${group}`, exact: true }).click();
+  const field = page.getByRole("textbox", { name: `New issue in ${group}`, exact: true });
+  await field.fill(title);
+  await field.press("Enter");
+  await expect(field).toHaveCount(0);
+}
+
+/**
+ * Starts the Backlog groups of these projects' Issues pages expanded in this browser context (ADR 0084 collapses them in
+ * All mode), unless the person already toggled them; for journeys that look at backlog rows.
+ */
+export async function openBacklogGroups(page: Page, projects: string[]) {
+  await page.context().addInitScript((ids) => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("schoty:issue-groups") ?? "{}") as Record<string, boolean>;
+      for (const id of ids) stored[`status:${id}:backlog`] ??= false;
+      localStorage.setItem("schoty:issue-groups", JSON.stringify(stored));
+    } catch { /* about:blank has no storage */ }
+  }, projects);
+}
+
 export async function post(page: Page, path: string, body: object, status = 201) {
   const response = await page.request.post("/api/v2" + path, { headers: { Origin: base }, data: body });
   expect(response.status(), path).toBe(status);

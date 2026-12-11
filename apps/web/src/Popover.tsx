@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
 /** Places a popover under its anchor; popovers sit in the top layer, fixed to the viewport. */
 function place(popover: HTMLElement, anchor: HTMLElement | null, clamp: boolean) {
@@ -42,4 +42,14 @@ export function Popover({ id, anchor, label, open, onClosed, children }: {
   }, [anchor]);
   useEffect(() => { if (open && !ref.current?.matches(":popover-open")) ref.current?.showPopover(); }, [open]);
   return <div ref={ref} id={id} popover="auto" className="popover" role="dialog" aria-label={label}>{children}</div>;
+}
+
+/** The "View options" button of a view's toolbar (ADR 0084): sort, grouping and display properties in one popover. */
+export function ViewOptions({ children }: { children: ReactNode }) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  return <>
+    <button ref={button} type="button" className="secondary" popoverTarget={`${id}-options`}>View options</button>
+    <Popover id={`${id}-options`} anchor={button} label="View options"><div className="view-options">{children}</div></Popover>
+  </>;
 }

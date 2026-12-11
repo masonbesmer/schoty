@@ -29,7 +29,7 @@ async function createIssue(page: Page, workspace: string, project: string, title
 async function signIn(page: Page) {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   return starter(page);
 }
 

@@ -13,7 +13,7 @@ import { href, navigate, useRoute } from "./route.ts";
 import { Transitions } from "./Transitions.tsx";
 
 type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "due" | "parent" | "move" | "trash";
-type Item = { label: string; kind?: Kind; run?: () => void; href?: string };
+export type Item = { label: string; kind?: Kind; run?: () => void; href?: string };
 type Opened = { x: number; y: number; origin: HTMLElement | null };
 /** A dialog keeps the issue as it was when opened, so If-Match names the version the user saw. */
 type Open = { kind: Kind; origin: HTMLElement | null; issue: Issue };
@@ -34,9 +34,10 @@ const stale = (key: string) => new Error(`${key} changed since you opened this. 
 /**
  * The actions menu of an issue (docs/26, V12-5; ADR 0073): the "…" button, plus `contextProps` that open the
  * same menu on right-click, the context-menu key or Shift+F10 over a card, row or header. Arrow keys move through
- * the menu; Escape closes it and focus goes back where it was. `choose` opens one action's dialog directly.
+ * the menu; Escape closes it and focus goes back where it was. `choose` opens one action's dialog directly. `extra`
+ * actions follow the field actions (Move to board in the backlog, ADR 0084).
  */
-export function useIssueMenu(issue: Issue | undefined) {
+export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
   const [opened, setOpened] = useState<Opened>();
   const [dialog, setDialog] = useState<Open>();
   const button = useRef<HTMLButtonElement>(null);
@@ -74,7 +75,7 @@ export function useIssueMenu(issue: Issue | undefined) {
       if (opened) close(false); else open(rect.left, rect.bottom, event.currentTarget);
     }}>…</button>;
   const element = issue && <>
-    {opened && <Menu issue={issue} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }} />}
+    {opened && <IssueActions issue={issue} extra={extra} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }} />}
     {dialog && createPortal(<ActionDialog issue={dialog.issue} kind={dialog.kind} onClose={() => {
       // Outside an open modal dialog everything is inert, so the dialog must be gone before focus goes back.
       flushSync(() => { setDialog(undefined); });
@@ -84,21 +85,32 @@ export function useIssueMenu(issue: Issue | undefined) {
   return { trigger, element, contextProps, choose };
 }
 
-function Menu({ issue, at, trigger, onClose, onChoose }: {
-  issue: Issue; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void;
+/** Copies text and announces `done`; the clipboard API exists only on secure origins (https or localhost). */
+export function copy(text: string, done: string) {
+  if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${text}`); return; }
+  navigator.clipboard.writeText(text).then(() => { announce(done); }, () => { announce(`Could not copy. ${text}`); });
+}
+
+/** A button that opens a Menu under itself; closing with focus returns it to the button (account, workspace, project and board menus). */
+export function useMenuButton() {
+  const button = useRef<HTMLButtonElement>(null);
+  const [at, setAt] = useState<{ x: number; y: number }>();
+  const close = (focus: boolean) => { setAt(undefined); if (focus) button.current?.focus(); };
+  const toggle = () => {
+    const rect = button.current?.getBoundingClientRect();
+    setAt(at || !rect ? undefined : { x: rect.left, y: rect.bottom + 4 });
+  };
+  return { button, at, close, toggle, props: { ref: button, type: "button", "aria-haspopup": "menu", "aria-expanded": Boolean(at), onClick: toggle } as const };
+}
+
+function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
+  issue: Issue; extra: Item[]; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void;
 }) {
   const { workspace, projects } = useScope();
   const route = useRoute();
-  const ref = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState({ left: at.x, top: at.y });
   const project = projects.find((item) => item.id === issue.projectId);
   const editable = project?.capabilities.mutateIssues ?? false;
   const link = new URL(href({ workspace, issue: issue.key }), location.origin).href;
-  const copy = (text: string, done: string) => {
-    // The clipboard API exists only on secure origins (https or localhost).
-    if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${text}`); return; }
-    navigator.clipboard.writeText(text).then(() => { announce(done); }, () => { announce(`Could not copy. ${text}`); });
-  };
   const items: Item[] = [
     { label: "Open", run: () => { navigate({ ...route, issue: issue.key }); } },
     { label: "Open in new tab", href: link },
@@ -106,6 +118,7 @@ function Menu({ issue, at, trigger, onClose, onChoose }: {
       { label: "Change status…", kind: "status" }, { label: "Priority…", kind: "priority" }, { label: "Assignees…", kind: "assignees" },
       { label: "Labels…", kind: "labels" }, { label: "Milestone…", kind: "milestone" }, { label: "Due date…", kind: "due" },
     ] satisfies Item[]) : []),
+    ...extra,
     { label: "Copy key", run: () => { copy(issue.key, `Copied ${issue.key}.`); } },
     { label: "Copy link", run: () => { copy(link, `Copied the link to ${issue.key}.`); } },
     ...(editable ? ([
@@ -114,13 +127,36 @@ function Menu({ issue, at, trigger, onClose, onChoose }: {
     ] satisfies Item[]) : []),
   ];
 
+  return <Menu label={`Actions for ${issue.key}`} at={at} trigger={trigger} onClose={onClose}>
+    {items.map((item) => item.href
+      ? <a key={item.label} role="menuitem" tabIndex={-1} href={item.href} target="_blank" rel="noopener noreferrer" draggable={false}
+        onClick={() => { onClose(true); }}>{item.label}</a>
+      : <button key={item.label} type="button" role="menuitem" tabIndex={-1} onClick={() => {
+        if (item.kind) { onChoose(item.kind); return; }
+        onClose(true);
+        item.run?.();
+      }}>{item.label}</button>)}
+  </Menu>;
+}
+
+/**
+ * A menu at a point (V12-5): kept on screen with its first item focused. Arrow keys, Home and End move through its
+ * menuitem, menuitemradio and menuitemcheckbox children, Space picks one; Escape and Tab close it with `onClose(true)`
+ * (the caller gives focus back) and a press outside it or a resize with `onClose(false)`. A press on `trigger` is left to the trigger.
+ */
+export function Menu({ label, at, trigger, onClose, children }: {
+  label: string; at: { x: number; y: number }; trigger: RefObject<HTMLElement | null>; onClose: (focus: boolean) => void; children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState({ left: at.x, top: at.y });
+
   useLayoutEffect(() => {
     const menu = ref.current;
     if (!menu) return;
     // Keep the menu on screen (it scrolls when taller than the window), then focus its first item.
     const rect = menu.getBoundingClientRect();
     setPlace({ left: Math.max(4, Math.min(at.x, innerWidth - rect.width - 4)), top: Math.max(4, Math.min(at.y, innerHeight - rect.height - 4)) });
-    menu.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    menu.querySelector<HTMLElement>("[role^=menuitem]")?.focus();
     // A press on the "…" button is left to its own toggle.
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
@@ -138,7 +174,7 @@ function Menu({ issue, at, trigger, onClose, onChoose }: {
   }, [at]);
 
   function keys(event: KeyboardEvent<HTMLDivElement>) {
-    const all = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    const all = [...event.currentTarget.querySelectorAll<HTMLElement>("[role^=menuitem]")];
     const current = all.indexOf(document.activeElement as HTMLElement);
     const go = (index: number) => { all[(index + all.length) % all.length]?.focus(); };
     switch (event.key) {
@@ -156,17 +192,8 @@ function Menu({ issue, at, trigger, onClose, onChoose }: {
     event.stopPropagation();
   }
 
-  return createPortal(<div ref={ref} role="menu" aria-label={`Actions for ${issue.key}`} className="menu" style={place} onKeyDown={keys}
-    onContextMenu={(event) => { event.preventDefault(); }}>
-    {items.map((item) => item.href
-      ? <a key={item.label} role="menuitem" tabIndex={-1} href={item.href} target="_blank" rel="noopener noreferrer" draggable={false}
-        onClick={() => { onClose(true); }}>{item.label}</a>
-      : <button key={item.label} type="button" role="menuitem" tabIndex={-1} onClick={() => {
-        if (item.kind) { onChoose(item.kind); return; }
-        onClose(true);
-        item.run?.();
-      }}>{item.label}</button>)}
-  </div>, document.body);
+  return createPortal(<div ref={ref} role="menu" aria-label={label} className="menu" style={place} onKeyDown={keys}
+    onContextMenu={(event) => { event.preventDefault(); }}>{children}</div>, document.body);
 }
 
 const titles: Record<Kind, string> = {

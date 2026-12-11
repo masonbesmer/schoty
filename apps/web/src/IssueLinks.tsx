@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { flushSync } from "react-dom";
 import { announce } from "./announce.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
@@ -21,11 +21,6 @@ export function fileSize(bytes: number) {
 
 const hex = (buffer: ArrayBuffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
-/**
- * The issue's attachments (V12-8): upload in three steps (reserve with the file's size and SHA-256, send the bytes,
- * complete), download, and delete for the uploader or a project manager. A file over the instance's limit
- * (ADR 0075) is refused before it is read; the server refuses it again on reserve.
- */
 /** A 412 on the issue: reload it, so the next try sends the current version. */
 async function stale(result: { response: Response }, refresh: () => Promise<void>) {
   if (result.response.status !== 412) return;
@@ -33,21 +28,56 @@ async function stale(result: { response: Response }, refresh: () => Promise<void
   throw new Error("This issue changed since it was loaded. It has been reloaded; try again.");
 }
 
+/** The button of the issue view's action row that opens a form (ADR 0084), where focus goes when its list empties. */
+const opener = (form: string) => document.querySelector<HTMLElement>(`.issue-actions [data-open="${form}"]`);
+
+/**
+ * The issue's attachments (V12-8): download, and delete for the uploader or a project manager. Nothing is drawn
+ * while there are none; uploading is the action row's "Attach files" (`AttachForm`).
+ */
 export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boolean; administer: boolean } }) {
   const { workspace, user } = useScope();
   const key = useKey();
-  const refresh = useRefresh();
-  const client = useQueryClient();
   const id = useId();
-  const input = useRef<HTMLInputElement>(null);
-  const action = useAction();
-  const [progress, setProgress] = useState("");
   const [removing, setRemoving] = useState<Attachment>();
-  const limit = useQuery({ queryKey: key("instance"), staleTime: Infinity, queryFn: async ({ signal }) => data(await api.GET("/instance", { signal })).attachmentMaxBytes });
   const files = useQuery({
     queryKey: key("issue", issue.id, "attachments"),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/attachments", { params: { path: { workspace, issue: issue.id }, query: { limit: 100 } }, signal })).items,
   });
+  const close = (deleted: boolean) => {
+    const trigger = removing && document.querySelector<HTMLElement>(`[data-attachment="${removing.id}"] button`);
+    flushSync(() => { setRemoving(undefined); });
+    (deleted || !trigger?.isConnected ? opener("files") : trigger)?.focus();
+  };
+  const items = files.data ?? [];
+  if (items.length === 0) return files.error ? <Alert>{message(files.error)}</Alert> : null;
+  return <section aria-labelledby={`${id}-title`} className="attachments">
+    <h3 id={`${id}-title`}>Attachments</h3>
+    {files.error && <Alert>{message(files.error)}</Alert>}
+    <ul className="records">{items.map((item) => <li key={item.id} data-attachment={item.id}>
+      <a href={`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/${item.id}/content`} download={item.name}>{item.name}</a>
+      <span className="muted"> · {fileSize(item.byteSize)} · <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleDateString()}</time></span>
+      {can.mutate && (item.uploaderId === user || can.administer) && <button type="button" className="quiet" onClick={() => { setRemoving(item); }}>
+        Delete<span className="visually-hidden"> {item.name}</span></button>}
+    </li>)}</ul>
+    {removing && <DeleteAttachment issue={issue} attachment={removing} onClose={close} />}
+  </section>;
+}
+
+/**
+ * Uploads in three steps (reserve with the file's size and SHA-256, send the bytes, complete). A file over the
+ * instance's limit (ADR 0075) is refused before it is read; the server refuses it again on reserve. Closes once
+ * every chosen file is attached.
+ */
+export function AttachForm({ issue, onDone }: { issue: Issue; onDone: () => void }) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const refresh = useRefresh();
+  const client = useQueryClient();
+  const id = useId();
+  const action = useAction();
+  const [progress, setProgress] = useState("");
+  const limit = useQuery({ queryKey: key("instance"), staleTime: Infinity, queryFn: async ({ signal }) => data(await api.GET("/instance", { signal })).attachmentMaxBytes });
   const path = (attachment: string) => ({ workspace, issue: issue.id, attachment });
   const upload = async (file: File) => {
     if (limit.data !== undefined && file.size > limit.data) throw new Error(`${file.name} is ${fileSize(file.size)}; files can be at most ${fileSize(limit.data)}.`);
@@ -75,25 +105,9 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
       throw error;
     }
   };
-  const close = (deleted: boolean) => {
-    const trigger = removing && document.querySelector<HTMLElement>(`[data-attachment="${removing.id}"] button`);
-    flushSync(() => { setRemoving(undefined); });
-    (deleted || !trigger?.isConnected ? input.current : trigger)?.focus();
-  };
-  const items = files.data ?? [];
-  if (!can.mutate && items.length === 0) return files.error ? <Alert>{message(files.error)}</Alert> : null;
-  return <section aria-labelledby={`${id}-title`} className="attachments">
-    <h3 id={`${id}-title`}>Attachments</h3>
-    {files.error && <Alert>{message(files.error)}</Alert>}
-    {items.length > 0 && <ul className="records">{items.map((item) => <li key={item.id} data-attachment={item.id}>
-      <a href={`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/${item.id}/content`} download={item.name}>{item.name}</a>
-      <span className="muted"> · {fileSize(item.byteSize)} · <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleDateString()}</time></span>
-      {can.mutate && (item.uploaderId === user || can.administer) && <button type="button" className="quiet" onClick={() => { setRemoving(item); }}>
-        Delete<span className="visually-hidden"> {item.name}</span></button>}
-    </li>)}</ul>}
-    {can.mutate && <div>
-      <label className="field"><span>Attach files</span>
-      <input ref={input} type="file" multiple disabled={action.busy} aria-describedby={`${id}-limit`} onChange={(event) => {
+  return <div className="attach-form">
+    <label className="field"><span>Choose files</span>
+      <input type="file" multiple disabled={action.busy} autoFocus aria-describedby={`${id}-limit`} onChange={(event) => {
         const chosen = [...(event.currentTarget.files ?? [])];
         event.currentTarget.value = "";
         void action.run(async () => {
@@ -106,14 +120,14 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
           await client.invalidateQueries({ queryKey: key("issue", issue.id) });
           if (done) announce(done === 1 ? "Attached 1 file." : `Attached ${String(done)} files.`);
           if (failed.length) throw new Error(failed.join(" "));
+          onDone();
         });
       }} /></label>
-      <span id={`${id}-limit`} className="hint">{limit.data === undefined ? "The server checks the file size." : `Up to ${fileSize(limit.data)} per file.`}</span>
-    </div>}
+    <span id={`${id}-limit`} className="hint">{limit.data === undefined ? "The server checks the file size." : `Up to ${fileSize(limit.data)} per file.`}</span>
     {progress && <p role="status" className="muted">{progress}</p>}
     <Alert>{action.error}</Alert>
-    {removing && <DeleteAttachment issue={issue} attachment={removing} onClose={close} />}
-  </section>;
+    <div className="actions"><button type="button" className="secondary" onClick={onDone}>Cancel</button></div>
+  </div>;
 }
 
 function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attachment: Attachment; onClose: (deleted: boolean) => void }) {
@@ -150,7 +164,8 @@ const kindLabel = (kind: RelationKind) => kinds.find((item) => item.id === kind)
 
 /**
  * Relations from this issue's side (V12-8). Adding or removing one needs both issues writable, so Remove shows only
- * when the other issue's project lets the caller change issues.
+ * when the other issue's project lets the caller change issues. Nothing is drawn while there are none; adding is the
+ * action row's "Add relation" (`RelationForm`).
  * Changing a `blocks` relation can change `Issue.blocked` (ADR 0074), so the issue is refetched.
  */
 export function Relations({ issue, editable }: { issue: Issue; editable: boolean }) {
@@ -160,60 +175,72 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
   const refresh = useRefresh();
   const id = useId();
   const writable = (project: string) => projects.find((item) => item.id === project)?.capabilities.mutateIssues ?? false;
-  const field = useRef<HTMLInputElement>(null);
   const action = useAction();
-  const [kind, setKind] = useState<RelationKind>("relates");
-  const [target, setTarget] = useState("");
   const relations = useQuery({
     queryKey: key("issue", issue.id, "relations"),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/relations", { params: { path: { workspace, issue: issue.id }, query: { limit: 100 } }, signal })).items,
   });
   const items = relations.data ?? [];
-  const write = () => ({ "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() });
   const remove = (relation: Relation) => void action.run(async () => {
+    // Focus then moves to the next relation's Remove, else the previous one's, else "Add relation". The neighbour is
+    // found first: a live update may redraw the list before the request returns. Remove is only aria-disabled while
+    // busy, so it can take that focus; `run` ignores clicks meanwhile.
+    const at = items.indexOf(relation);
+    const neighbour = (items[at + 1] ?? items[at - 1])?.id;
     const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}/relations/{relation}", {
-      params: { path: { workspace, issue: issue.id, relation: relation.id }, header: write() },
+      params: { path: { workspace, issue: issue.id, relation: relation.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
     });
     await stale(result, refresh);
     if (!result.response.ok) data(result);
     await refresh();
     announce(`Removed “${kindLabel(relation.kind)} ${relation.issue.key}”.`);
-    field.current?.focus();
+    (document.querySelector<HTMLElement>(`[data-relation="${neighbour ?? ""}"] button`) ?? opener("relation"))?.focus();
   });
-  if (!editable && items.length === 0) return relations.error ? <Alert>{message(relations.error)}</Alert> : null;
+  if (items.length === 0) return relations.error ? <Alert>{message(relations.error)}</Alert> : null;
   return <section aria-labelledby={`${id}-title`} className="relations">
     <h3 id={`${id}-title`}>Relations</h3>
     {relations.error && <Alert>{message(relations.error)}</Alert>}
-    {items.length > 0 && <ul className="records">{items.map((relation) => <li key={relation.id} data-kind={relation.kind}>
+    <ul className="records">{items.map((relation) => <li key={relation.id} data-kind={relation.kind} data-relation={relation.id}>
       <span className="muted">{kindLabel(relation.kind)} </span>
       <a href={href({ ...route, issue: relation.issue.key })} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: relation.issue.key }); }}>
         <code>{relation.issue.key}</code> {relation.issue.title}</a>
-      {editable && writable(relation.issue.projectId) && <button type="button" className="quiet" disabled={action.busy} onClick={() => { remove(relation); }}>
+      {editable && writable(relation.issue.projectId) && <button type="button" className="quiet" aria-disabled={action.busy} onClick={() => { remove(relation); }}>
         Remove<span className="visually-hidden"> {kindLabel(relation.kind).toLowerCase()} {relation.issue.key}</span></button>}
-    </li>)}</ul>}
-    {editable && <form className="row relation-form" onSubmit={(event) => {
-      event.preventDefault();
-      void action.run(async () => {
-        const wanted = target.trim().toUpperCase();
-        const other = await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: wanted } } });
-        if (other.response.status === 404) throw new Error(`No issue ${wanted} that you can read.`);
-        const found = data(other);
-        const created = await api.POST("/workspaces/{workspace}/issues/{issue}/relations", {
-          params: { path: { workspace, issue: issue.id }, header: write() }, body: { kind, issueId: found.id },
-        });
-        await stale(created, refresh);
-        data(created);
-        setTarget("");
-        await refresh();
-        announce(`Added “${kindLabel(kind)} ${found.key}”.`);
-      });
-    }}>
-      <label className="field"><span>Relation</span><select value={kind} onChange={(event) => { setKind(event.target.value as RelationKind); }}>
-        {kinds.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-      </select></label>
-      <label className="field"><span>Issue key</span><input ref={field} value={target} required placeholder="For example ENG-12" onChange={(event) => { setTarget(event.target.value); }} /></label>
-      <button type="submit" disabled={action.busy}>Add relation</button>
-    </form>}
+    </li>)}</ul>
     <Alert>{action.error}</Alert>
   </section>;
+}
+
+/** Adds a relation by the other issue's key; closes once it is added. */
+export function RelationForm({ issue, onDone }: { issue: Issue; onDone: () => void }) {
+  const { workspace } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
+  const [kind, setKind] = useState<RelationKind>("relates");
+  const [target, setTarget] = useState("");
+  return <form className="row relation-form" onSubmit={(event) => {
+    event.preventDefault();
+    void action.run(async () => {
+      const wanted = target.trim().toUpperCase();
+      const other = await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: wanted } } });
+      if (other.response.status === 404) throw new Error(`No issue ${wanted} that you can read.`);
+      const found = data(other);
+      const created = await api.POST("/workspaces/{workspace}/issues/{issue}/relations", {
+        params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } }, body: { kind, issueId: found.id },
+      });
+      await stale(created, refresh);
+      data(created);
+      await refresh();
+      announce(`Added “${kindLabel(kind)} ${found.key}”.`);
+      onDone();
+    });
+  }}>
+    <label className="field"><span>Relation</span><select value={kind} autoFocus onChange={(event) => { setKind(event.target.value as RelationKind); }}>
+      {kinds.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+    </select></label>
+    <label className="field"><span>Issue key</span><input value={target} required placeholder="For example ENG-12" onChange={(event) => { setTarget(event.target.value); }} /></label>
+    <button type="submit" disabled={action.busy}>Add relation</button>
+    <button type="button" className="secondary" onClick={onDone}>Cancel</button>
+    <Alert>{action.error}</Alert>
+  </form>;
 }

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { createHash } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, login, viewAction, viewOptions, openBacklogGroups } from "./helpers.ts";
 
 // v1.2 journeys (docs/26-v1.2.md). V12-2: the filter bar on the project list, saved list views and
 // boards. Names carry a per-run suffix so the file can run again on one stack.
@@ -54,7 +54,7 @@ const createIssue = (projectId: string, title: string, extra: object = {}) =>
 async function queryKeys(page: Page, filter: Filter) {
   return (await api<{ items: Issue[] }>(page, "POST", `/workspaces/${workspace}/issues/query?limit=100`, { filter })).items.map((i) => i.key).sort();
 }
-const rowKeys = async (page: Page) => (await page.locator("table.issues tbody tr code").allTextContents()).sort();
+const rowKeys = async (page: Page) => (await page.locator(".issue-row code").allTextContents()).sort();
 const cardKeys = async (page: Page) => (await page.locator(".board .card .card-key").allTextContents()).sort();
 const urlFilter = (page: Page) => JSON.parse(new URL(page.url()).searchParams.get("filter") ?? "null") as Filter | null;
 
@@ -77,7 +77,7 @@ test.beforeAll(async ({ browser }) => {
   owner.on("console", (message) => { if (message.text().includes("Maximum update depth")) loops.push(message.text()); });
   await owner.goto("/login");
   await login(owner);
-  await expect(owner.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(owner.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspaces = await api<{ items: { id: string; slug: string }[] }>(owner, "GET", "/workspaces");
   workspace = workspaces.items.find((item) => item.slug === "workspace")?.id ?? workspaces.items[0]?.id ?? "";
   core = await project(`Filter core ${run}`, `F${run.toUpperCase()}`);
@@ -92,6 +92,8 @@ test.beforeAll(async ({ browser }) => {
   issues.low = await createIssue(core, `Low ${run}`, { priority: "low" });
   issues.ops = await createIssue(ops, `Ops secret ${run}`, { priority: "high", labelIds: [opsLabel] });
   viewer = await invite(browser);
+  await openBacklogGroups(owner, [core, ops]);
+  await openBacklogGroups(viewer, [core]);
 });
 
 /** A member who can read CORE only, as a project viewer, signed in in their own context. */
@@ -133,11 +135,11 @@ async function board(name: string) {
 
 test("project list: chips filter like issues/query, live in the URL and survive a reload", async () => {
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(4);
+  await expect(owner.locator(".issue-row")).toHaveCount(4);
   await addChip(owner, "Priority", "High");
   const priority: Filter = { kind: "priority", value: "high" };
   expect(urlFilter(owner)).toEqual(priority);
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(2);
+  await expect(owner.locator(".issue-row")).toHaveCount(2);
   expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, priority] }));
 
   // A second value in the same chip matches with OR; a second chip combines with AND.
@@ -152,24 +154,24 @@ test("project list: chips filter like issues/query, live in the URL and survive 
     { kind: "or", children: [priority, { kind: "priority", value: "urgent" }] }, { kind: "label", id: coreLabel },
   ] };
   expect(urlFilter(owner)).toEqual(both);
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(2);
+  await expect(owner.locator(".issue-row")).toHaveCount(2);
   expect(await rowKeys(owner)).toEqual([issues.urgent?.key, issues.highLabelled?.key].sort());
   expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, ...both.children ?? []] }));
 
   await owner.reload();
   await expect(owner.getByRole("button", { name: "Priority: High, Urgent", exact: true })).toBeVisible();
   await expect(owner.getByRole("button", { name: `Label: frontend-${run}`, exact: true })).toBeVisible();
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(2);
+  await expect(owner.locator(".issue-row")).toHaveCount(2);
 
   // Assignee "me" and "unassigned", and a due-date condition.
   await owner.getByRole("button", { name: "Clear filters" }).click();
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(4);
+  await expect(owner.locator(".issue-row")).toHaveCount(4);
   await addChip(owner, "Assignee", "Me");
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(1);
+  await expect(owner.locator(".issue-row")).toHaveCount(1);
   expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, { kind: "assigned-to-me" }] }));
   await owner.getByRole("button", { name: "Remove filter Assignee: Me" }).click();
   await addChip(owner, "Assignee", "Unassigned");
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(3);
+  await expect(owner.locator(".issue-row")).toHaveCount(3);
   expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, { kind: "unassigned" }] }));
   await owner.getByRole("button", { name: "Clear filters" }).click();
   await owner.getByRole("button", { name: "+ Filter" }).click();
@@ -179,7 +181,7 @@ test("project list: chips filter like issues/query, live in the URL and survive 
   await due.getByLabel("Due date").fill("2027-01-01");
   await due.getByRole("button", { name: "Apply" }).click();
   await expect(owner.getByRole("button", { name: "Due date before 2027-01-01", exact: true })).toBeVisible();
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(1);
+  await expect(owner.locator(".issue-row")).toHaveCount(1);
   expect(await rowKeys(owner)).toEqual([issues.urgent?.key]);
   await noViolations(owner, "project list with filters");
   await owner.getByRole("button", { name: "Due date before 2027-01-01", exact: true }).click();
@@ -208,7 +210,9 @@ test("board: a filtered board shows the issues/query results, and Save to view n
   await expect(viewer.getByRole("button", { name: "Priority: High", exact: true })).toBeVisible();
   await expect(viewer.locator(".board .card")).toHaveCount(2);
   await expect(viewer.getByRole("button", { name: "Save to view" })).toHaveCount(0);
-  await expect(viewer.getByRole("button", { name: "View settings" })).toHaveCount(0);
+  await viewer.getByRole("button", { name: "Board actions" }).click();
+  await expect(viewer.getByRole("menu", { name: "Board actions" }).getByRole("menuitem", { name: "View settings" })).toHaveCount(0);
+  await viewer.keyboard.press("Escape");
 
   await owner.getByRole("button", { name: "Save to view" }).click();
   await expect.poll(() => urlFilter(owner)).toBeNull();
@@ -224,8 +228,8 @@ test("view settings: the filter editor edits the view's chips and keeps its proj
     display: { layout: "list", grouping: "none", columns: [] },
   }, key(), 201);
   await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(1);
-  await owner.getByRole("button", { name: "View settings" }).click();
+  await expect(owner.locator(".issue-row")).toHaveCount(1);
+  await viewAction(owner, "View settings");
   const dialog = owner.getByRole("dialog", { name: "View settings" });
   await expect(dialog.getByRole("button", { name: "Priority: Low", exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Remove filter Priority: Low" }).click();
@@ -235,16 +239,16 @@ test("view settings: the filter editor edits the view's chips and keeps its proj
   await expect(dialog).toBeHidden();
   const saved = await api<{ query: { filter: Filter } }>(owner, "GET", `/workspaces/${workspace}/views/${view.id}`);
   expect(saved.query.filter).toEqual({ kind: "and", children: [{ kind: "project", id: core }, { kind: "priority", value: "urgent" }] });
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(1);
+  await expect(owner.locator(".issue-row")).toHaveCount(1);
   expect(await rowKeys(owner)).toEqual([issues.urgent?.key]);
 
   // A list view with URL chips equals issues/query with the view's filter and the chips.
-  await owner.getByRole("button", { name: "View settings" }).click();
+  await viewAction(owner, "View settings");
   await owner.getByRole("dialog", { name: "View settings" }).getByRole("button", { name: "Remove filter Priority: Urgent" }).click();
   await owner.getByRole("dialog", { name: "View settings" }).getByRole("button", { name: "Save view" }).click();
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(4);
+  await expect(owner.locator(".issue-row")).toHaveCount(4);
   await addChip(owner, "Label", `frontend-${run}`);
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(2);
+  await expect(owner.locator(".issue-row")).toHaveCount(2);
   expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, { kind: "label", id: coreLabel }] }));
 });
 
@@ -269,13 +273,13 @@ test("options and results never include an unreadable project", async () => {
   // A hand-made URL naming OPS's label shows no OPS issue.
   await viewer.goto(`/?workspace=${workspace}&view=${view.id}&filter=${encodeURIComponent(JSON.stringify({ kind: "label", id: opsLabel }))}`);
   await expect(viewer.getByRole("button", { name: "Label: Unknown", exact: true })).toBeVisible();
-  await expect(viewer.locator("table.issues")).toHaveCount(0);
+  await expect(viewer.locator(".issue-list")).toHaveCount(0);
   await expect(viewer.getByText(issues.ops?.key ?? "missing")).toHaveCount(0);
 
   // On CORE's own list the viewer sees CORE's label and filters by it.
   await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await addChip(viewer, "Label", `frontend-${run}`);
-  await expect(viewer.locator("table.issues tbody tr")).toHaveCount(2);
+  await expect(viewer.locator(".issue-row")).toHaveCount(2);
   expect(await rowKeys(viewer)).toEqual(await queryKeys(viewer, { kind: "and", children: [{ kind: "project", id: core }, { kind: "label", id: coreLabel }] }));
   expect(await rowKeys(viewer)).not.toContain(issues.ops?.key);
 });
@@ -283,70 +287,77 @@ test("options and results never include an unreadable project", async () => {
 // V12-3: grouping, columns and sort on the project list, sort on the board.
 const param = (page: Page, name: string) => new URL(page.url()).searchParams.get(name);
 const headings = (page: Page) => page.locator(".view-group h3");
-const headers = (page: Page) => page.locator("table.issues").first().locator("thead th").allTextContents();
+/** Texts of keys and right-hand row dates that take more than one line (taller than two em; hidden labels don't count). */
+const wrapped = (page: Page) => page.locator(".issue-row .row-key, .issue-row .row-meta > :not(.avatars)").evaluateAll((cells) => cells.flatMap((cell) =>
+  cell.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(cell).fontSize) ? [cell.textContent] : []));
+const properties = "key,title,status,priority,labels,due-date,assignees,start-date,updated-at";
 
-/** Texts of headers and date cells that take more than one line box. */
-const wrapped = (page: Page) => page.locator("table.issues th, table.issues td.date").evaluateAll((cells) => cells.flatMap((cell) => {
-  const range = document.createRange();
-  range.selectNodeContents(cell);
-  const tops = new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)));
-  return tops.size > 1 ? [cell.textContent] : [];
-}));
-
-test("project list: grouping, columns and sort live in the URL, survive a reload and never wrap at 1280px", async () => {
+test("project list: grouping, display properties and sort live in the URL, survive a reload and never wrap at 1280px", async () => {
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(4);
-  expect(await headers(owner)).toEqual(["", "Key", "Title", "Type", "Status", "Priority", "Due"]);
+  await expect(owner.locator(".issue-row")).toHaveCount(4);
+  // Grouped by status without group= (ADR 0084), with the workflow's empty statuses; no header row.
+  await expect(headings(owner)).toHaveText(["Backlog 4", "To do 0", "In progress 0", "Done 0", "Canceled 0"]);
+  await expect(owner.getByRole("columnheader")).toHaveCount(0);
 
-  await owner.getByRole("combobox", { name: "Group by", exact: true }).selectOption({ label: "Priority" });
+  const menu = await viewOptions(owner);
+  await menu.getByRole("combobox", { name: "Group by", exact: true }).selectOption({ label: "Priority" });
   expect(param(owner, "group")).toBe("priority");
   await expect(headings(owner)).toHaveText(["Urgent 1", "High 2", "Low 1"]);
 
-  await owner.locator(".column-menu summary").click();
-  const menu = owner.locator(".column-menu");
-  await menu.getByRole("checkbox", { name: "Type", exact: true }).uncheck();
-  for (const column of ["Assignees", "Labels", "Start", "Updated"]) await menu.getByRole("checkbox", { name: column, exact: true }).check();
-  expect(param(owner, "columns")).toBe("key,title,status,priority,due-date,assignees,labels,start-date,updated-at");
-  await noViolations(owner, "project list column menu");
-  await owner.keyboard.press("Escape");
-  await expect(menu.getByRole("group", { name: "Columns" })).toBeHidden();
-  await expect(owner.locator(".column-menu summary")).toBeFocused();
-  await owner.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Due date" });
+  const shown = menu.getByRole("group", { name: "Display properties" });
+  await expect(shown.getByRole("checkbox", { name: "Key", exact: true })).toHaveCount(0);
+  await shown.getByRole("checkbox", { name: "Type", exact: true }).uncheck();
+  for (const column of ["Assignees", "Labels", "Start", "Updated"]) await shown.getByRole("checkbox", { name: column, exact: true }).check();
+  expect(param(owner, "columns")).toBe(properties);
+  await menu.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Due date" });
   expect(param(owner, "sort")).toBe("due");
+  await noViolations(owner, "project list view options");
+  await owner.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(owner.getByRole("button", { name: "View options" })).toBeFocused();
 
-  const columns = ["", "Key", "Title", "Status", "Priority", "Due", "Assignees", "Labels", "Start", "Updated"];
   await owner.reload();
   await expect(headings(owner)).toHaveText(["Urgent 1", "High 2", "Low 1"]);
-  expect(await headers(owner)).toEqual(columns);
-  await expect(owner.getByRole("combobox", { name: "Group by", exact: true })).toHaveValue("priority");
-  await expect(owner.getByRole("combobox", { name: "Sort", exact: true })).toHaveValue("due");
+  await expect((await viewOptions(owner)).getByRole("combobox", { name: "Group by", exact: true })).toHaveValue("priority");
+  await expect(menu.getByRole("combobox", { name: "Sort", exact: true })).toHaveValue("due");
+  await expect(menu.getByRole("checkbox", { name: "Updated", exact: true })).toBeChecked();
+  await owner.keyboard.press("Escape");
   // Within a group the server's order holds: due 2027-02-01 before no due date.
-  expect(await owner.locator(".view-group").nth(1).locator("tbody code").allTextContents()).toEqual([issues.high?.key, issues.highLabelled?.key]);
+  expect(await owner.locator(".view-group").nth(1).locator(".issue-row code").allTextContents()).toEqual([issues.high?.key, issues.highLabelled?.key]);
   expect(await wrapped(owner)).toEqual([]);
-  // Opening an issue keeps the list's grouping, columns and sort beside it.
+  // Opening an issue keeps the list's grouping, properties and sort beside it.
   await owner.getByRole("link", { name: `Urgent mine ${run}` }).click();
   await expect.poll(() => param(owner, "issue")).toBe(issues.urgent?.key);
-  expect([param(owner, "group"), param(owner, "sort"), param(owner, "columns")]).toEqual(["priority", "due", "key,title,status,priority,due-date,assignees,labels,start-date,updated-at"]);
+  expect([param(owner, "group"), param(owner, "sort"), param(owner, "columns")]).toEqual(["priority", "due", properties]);
   await expect(headings(owner)).toHaveText(["Urgent 1", "High 2", "Low 1"]);
   await owner.goBack();
   await expect.poll(() => param(owner, "issue")).toBeNull();
 
   // A label grouping lists issues without a label last, and the chips still apply.
-  await owner.getByRole("combobox", { name: "Group by", exact: true }).selectOption({ label: "Label" });
+  await (await viewOptions(owner)).getByRole("combobox", { name: "Group by", exact: true }).selectOption({ label: "Label" });
+  await owner.keyboard.press("Escape");
   await expect(headings(owner)).toHaveText([`frontend-${run} 2`, "No label 2"]);
   await addChip(owner, "Priority", "High");
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(2);
+  await expect(owner.locator(".issue-row")).toHaveCount(2);
   await expect(headings(owner)).toHaveText([`frontend-${run} 1`, "No label 1"]);
   expect(param(owner, "group")).toBe("label");
   expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, { kind: "priority", value: "high" }] }));
   await owner.getByRole("checkbox", { name: `Select all in frontend-${run}` }).check();
   await expect(owner.getByText("1 selected")).toBeVisible();
   await noViolations(owner, "grouped project list");
+
+  // No grouping is group=none.
+  await (await viewOptions(owner)).getByRole("combobox", { name: "Group by", exact: true }).selectOption({ label: "No grouping" });
+  await owner.keyboard.press("Escape");
+  expect(param(owner, "group")).toBe("none");
+  await expect(headings(owner)).toHaveCount(0);
+  await expect(owner.locator(".issue-row")).toHaveCount(2);
 });
 
 test("board: a URL sort orders the cards like issues/query and survives a reload", async () => {
   await board(`Sort board ${run}`);
-  await owner.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Priority" });
+  await (await viewOptions(owner)).getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Priority" });
+  await owner.keyboard.press("Escape");
   expect(param(owner, "sort")).toBe("priority");
   await expect(owner.locator(".board .card")).toHaveCount(4);
   await expect(owner.getByText("Sorted: choose Board order to reorder cards.")).toBeVisible();
@@ -361,9 +372,10 @@ test("board: a URL sort orders the cards like issues/query and survives a reload
   await check();
   await owner.reload();
   await expect(owner.locator(".board .card")).toHaveCount(4);
-  await expect(owner.getByRole("combobox", { name: "Sort", exact: true })).toHaveValue("priority");
   await check();
-  await owner.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Board order" });
+  const options = await viewOptions(owner);
+  await expect(options.getByRole("combobox", { name: "Sort", exact: true })).toHaveValue("priority");
+  await options.getByRole("combobox", { name: "Sort", exact: true }).selectOption({ label: "Board order" });
   expect(param(owner, "sort")).toBeNull();
   await expect(owner.getByText("Sorted: choose Board order to reorder cards.")).toHaveCount(0);
   await expect(owner.locator(".board .card")).toHaveCount(4);
@@ -400,9 +412,10 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   const view = await board(`Card board ${run}`);
   const card = (issue: Issue | undefined) => owner.locator(".board .card").filter({ has: owner.locator(".card-key", { hasText: new RegExp(`^${issue?.key ?? ""}$`, "u") }) });
   const urgent = card(issues.urgent);
-  await expect(urgent.locator(".type")).toHaveAttribute("title", "Task");
-  await expect(urgent.locator(".lozenge")).toBeVisible();
-  await expect(urgent.getByText("Urgent", { exact: true })).toBeVisible();
+  // V21-6: Task is the default type and the column names the status, so neither draws; the card's label reads the status.
+  await expect(urgent.locator(".type, .lozenge, .row-status")).toHaveCount(0);
+  await expect(urgent).toHaveAccessibleName(`${issues.urgent?.key ?? ""} Urgent mine ${run}, Backlog`);
+  await expect(urgent.locator(".card-priority")).toHaveAttribute("title", "Priority: Urgent");
   await expect(urgent.locator(".avatar")).toHaveText(["WO"]);
   await expect(urgent.locator(".avatar")).toHaveAttribute("title", "Workspace Owner");
   await expect(urgent.locator(".label-chip")).toHaveText([`frontend-${run}`]);
@@ -427,7 +440,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await touch.context().close();
 
   // View settings turn every card field off; the view stores it and a reload keeps it.
-  await owner.getByRole("button", { name: "View settings" }).click();
+  await viewAction(owner, "View settings");
   const settings = owner.getByRole("dialog", { name: "View settings" });
   const fields = settings.getByRole("group", { name: "Card fields" });
   for (const field of ["Type", "Status", "Priority", "Assignees", "Labels", "Dates", "Blocked"]) await fields.getByRole("checkbox", { name: field, exact: true }).uncheck();
@@ -437,11 +450,11 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   expect((await api<{ display: { cardFields?: string[] } }>(owner, "GET", `/workspaces/${workspace}/views/${view}`)).display.cardFields).toEqual([]);
   await owner.reload();
   await expect(urgent.locator(".card-title")).toBeVisible();
-  for (const part of [".type", ".lozenge", ".priority", ".avatar", ".label-chip", ".blocked", "time"]) await expect(urgent.locator(part), part).toHaveCount(0);
+  for (const part of [".type", ".lozenge", ".row-status", ".card-priority", ".avatar", ".label-chip", ".blocked", "time"]) await expect(urgent.locator(part), part).toHaveCount(0);
   await expect(urgent.locator(".card-key")).toHaveText(issues.urgent?.key ?? "");
 
   // Only labels and the blocker back on.
-  await owner.getByRole("button", { name: "View settings" }).click();
+  await viewAction(owner, "View settings");
   for (const field of ["Labels", "Blocked"]) await fields.getByRole("checkbox", { name: field, exact: true }).check();
   await settings.getByRole("button", { name: "Save view" }).click();
   await expect(settings).toBeHidden();
@@ -451,15 +464,14 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
 
   // Project list rows: avatars with names, label chips, short dates with the full date, the blocker mark beside the title.
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues&columns=key,title,type,assignees,labels,due-date`);
-  const row = owner.locator("table.issues tbody tr").filter({ hasText: `Urgent mine ${run}` });
+  const row = owner.locator(".issue-row").filter({ hasText: `Urgent mine ${run}` });
   await expect(row.locator(".avatars")).toContainText("You");
   await expect(row.locator(".label-chip")).toHaveText([`frontend-${run}`]);
-  await expect(row.locator("td.date time")).toHaveAttribute("title", "Thursday, December 10, 2026");
+  await expect(row.locator(".row-meta time")).toHaveAttribute("title", "Thursday, December 10, 2026");
   await expect(row.locator(".blocked")).toBeVisible();
   expect(await wrapped(owner)).toEqual([]);
   await noViolations(owner, "project list rows");
-  await owner.locator(".column-menu summary").click();
-  await owner.locator(".column-menu").getByRole("checkbox", { name: "Mark blocked issues" }).uncheck();
+  await (await viewOptions(owner)).getByRole("checkbox", { name: "Mark blocked issues" }).uncheck();
   expect(param(owner, "blocked")).toBe("hide");
   await expect(row.locator(".blocked")).toHaveCount(0);
   await owner.reload();
@@ -481,7 +493,8 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await owner.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
   const parent = await createIssue(core, `Menu parent ${run}`);
   const issue = await createIssue(core, `Menu keys ${run}`);
-  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
+  // Ungrouped, so the row stays in place when its status changes (grouped by status it moves to another group).
+  await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues&group=none`);
   const title = owner.getByRole("link", { name: `Menu keys ${run}`, exact: true });
   await title.focus();
   await owner.keyboard.press("Shift+F10");
@@ -653,6 +666,7 @@ const localDay = (offset = 0) => {
 
 test("issue view: opening replaces the list; Escape, × and back close it with scroll, filters and focus kept; a deep link opens it", async () => {
   const proj = await project(`Issue view ${run}`, `H${run.toUpperCase()}`);
+  await openBacklogGroups(owner, [proj]);
   const made: Issue[] = [];
   for (let i = 0; i < 40; i++) made.push(await createIssue(proj, `View row ${String(i).padStart(2, "0")} ${run}`, { priority: i % 2 ? "high" : "low" }));
   const target = made[31];
@@ -662,14 +676,14 @@ test("issue view: opening replaces the list; Escape, × and back close it with s
   const list = `/?workspace=${workspace}&project=${proj}&tab=issues&filter=${filter}&sort=title&columns=key,title,priority`;
   await owner.goto(list);
   const link = owner.getByRole("link", { name: target.title, exact: true });
-  await expect(owner.locator("table.issues tbody tr")).toHaveCount(20);
+  await expect(owner.locator(".issue-row")).toHaveCount(20);
   await link.scrollIntoViewIfNeeded();
   const scrolled = await owner.evaluate(() => scrollY);
   expect(scrolled).toBeGreaterThan(100);
   const view = owner.getByRole("region", { name: `${target.key} ${target.title}` });
   const opened = async () => {
     await expect(view).toBeVisible();
-    await expect(owner.locator("table.issues")).toBeHidden();
+    await expect(owner.locator(".issue-list")).toBeHidden();
     expect(new URL(owner.url()).searchParams.get("issue")).toBe(target.key);
   };
   const closed = async () => {
@@ -679,7 +693,7 @@ test("issue view: opening replaces the list; Escape, × and back close it with s
     const url = new URL(owner.url());
     expect([url.searchParams.get("issue"), url.searchParams.get("filter"), url.searchParams.get("sort"), url.searchParams.get("columns")])
       .toEqual([null, JSON.stringify({ kind: "priority", value: "high" }), "title", "key,title,priority"]);
-    await expect(owner.locator("table.issues tbody tr")).toHaveCount(20);
+    await expect(owner.locator(".issue-row")).toHaveCount(20);
   };
 
   // Keyboard: Enter opens, focus moves into the view, Escape closes.
@@ -776,7 +790,7 @@ test("issue view: properties save on change with app popovers, and a stale versi
   const saved = () => api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
 
   // Priority with the keyboard: the popover opens on the current value; arrows and Enter pick.
-  const priority = view.getByRole("button", { name: "Priority No priority" });
+  const priority = view.getByRole("button", { name: "Priority Set priority" });
   await priority.focus();
   await owner.keyboard.press("Enter");
   const choices = owner.getByRole("dialog", { name: "Priority" });
@@ -793,7 +807,7 @@ test("issue view: properties save on change with app popovers, and a stale versi
   await expect.poll(async () => (await saved()).priority).toBe("urgent");
 
   // Due date: Today, then the day after with the arrow keys.
-  await view.getByRole("button", { name: "Due date None" }).click();
+  await view.getByRole("button", { name: "Due date Add date" }).click();
   const calendar = owner.getByRole("dialog", { name: "Due date" });
   await expect(calendar.getByRole("grid")).toBeVisible();
   await noViolations(owner, "date popover");
@@ -850,8 +864,18 @@ test("issue view: two sessions edit the same title, and description text survive
   await second.context().close();
 
   // The description keeps unsaved text when the network fails, and again when the server refuses.
+  // The empty description is one faint button (ADR 0084); it opens the editor, and Escape without edits closes it.
   const editor = mine.getByRole("textbox", { name: "Description" });
-  await editor.click();
+  const add = mine.getByRole("button", { name: "Add a description…" });
+  await expect(editor).toHaveCount(0);
+  await add.click();
+  await expect(editor).toBeFocused();
+  await owner.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await expect(mine).toBeVisible();
+  await owner.keyboard.press("Enter");
+  await expect(editor).toBeFocused();
   await owner.keyboard.type(`Unsaved words ${run}`);
   await owner.route("**/api/v2/workspaces/*/issues/*", (route) => route.request().method() === "PATCH" ? route.abort("internetdisconnected") : route.continue());
   await mine.getByRole("button", { name: "Save description" }).click();
@@ -873,6 +897,12 @@ test("issue view: two sessions edit the same title, and description text survive
   await mine.getByRole("button", { name: "Save description" }).click();
   await expect(failed).toHaveCount(0);
   await expect.poll(async () => JSON.stringify((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).description)).toContain(`Unsaved words ${run}`);
+  // Saved, it reads as text again, and focus is on "Edit description"; a click into the text edits it again.
+  await expect(editor).toHaveCount(0);
+  await expect(mine.locator(".description-read")).toContainText(`Unsaved words ${run}`);
+  await expect(mine.getByRole("button", { name: "Edit description" })).toBeFocused();
+  await mine.locator(".description-read p").click();
+  await expect(editor).toBeFocused();
   await expect(editor).toContainText(`Unsaved words ${run}`);
 });
 
@@ -947,6 +977,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   const read = await open(viewer);
   await expect(read.getByRole("button", { name: /^(Reply|Edit|Delete)/u })).toHaveCount(0);
   await expect(read.getByLabel("Add a comment")).toHaveCount(0);
+  await expect(read.getByRole("button", { name: "Comment", exact: true })).toHaveCount(0);
 
   // The owner deletes Cole's comment; focus returns to the filter.
   await owner.reload();
@@ -1000,53 +1031,66 @@ test("attachments, relations and children: each works for permitted users only, 
   const state = (page: Page) => view(page, issue).locator(".issue-state");
 
   // Relations: "Blocked by" marks the issue blocked until the relation goes; the other side sees "Blocks".
+  // Each form opens in place from the action row under the description (ADR 0084) and closes once saved.
+  const addRelation = async (page: Page, kind: string | undefined, other: string) => {
+    await view(page, issue).getByRole("button", { name: "Add relation" }).click();
+    const form = view(page, issue).locator("form.relation-form");
+    await expect(form.getByLabel("Relation")).toBeFocused();
+    if (kind) await form.getByLabel("Relation").selectOption({ label: kind });
+    await form.getByLabel("Issue key").fill(other);
+    await form.getByRole("button", { name: "Add relation" }).click();
+    return form;
+  };
   await open(owner, issue);
   const relations = view(owner, issue).getByRole("region", { name: "Relations" });
-  await relations.getByLabel("Relation").selectOption({ label: "Blocked by" });
-  await relations.getByLabel("Issue key").fill(blocker.key.toLowerCase());
-  await relations.getByRole("button", { name: "Add relation" }).click();
+  await expect(relations).toHaveCount(0);
+  const relationForm = await addRelation(owner, "Blocked by", blocker.key.toLowerCase());
+  await expect(relationForm).toHaveCount(0);
+  await expect(view(owner, issue).getByRole("button", { name: "Add relation" })).toBeFocused();
   await expect(relations.getByRole("listitem")).toHaveText(new RegExp(`^Blocked by ${blocker.key} Blocker ${run}`, "u"));
   await expect(state(owner).getByText("Blocked")).toBeVisible();
   expect((await api<{ blocked?: boolean }>(owner, "GET", path(issue))).blocked).toBe(true);
   expect((await api<{ items: { kind: string; issue: { id: string } }[] }>(owner, "GET", `${path(blocker)}/relations`)).items)
     .toEqual([expect.objectContaining({ kind: "blocks", issue: expect.objectContaining({ id: issue.id }) })]);
-  await relations.getByLabel("Relation").selectOption({ label: "Duplicates" });
-  await relations.getByLabel("Issue key").fill(issues.low?.key ?? "");
-  await relations.getByRole("button", { name: "Add relation" }).click();
+  await addRelation(owner, "Duplicates", issues.low?.key ?? "");
   await expect(relations.getByRole("listitem")).toHaveCount(2);
   await relations.getByRole("button", { name: `Remove blocked by ${blocker.key}` }).click();
   await expect(relations.getByRole("listitem")).toHaveCount(1);
   await expect(relations.getByRole("listitem")).toContainText(`Duplicates ${issues.low?.key ?? ""}`);
-  await expect(relations.getByLabel("Issue key")).toBeFocused();
+  await expect(relations.getByRole("button", { name: `Remove duplicates ${issues.low?.key ?? ""}` })).toBeFocused();
   await expect(state(owner).getByText("Blocked")).toHaveCount(0);
   expect((await api<{ blocked?: boolean }>(owner, "GET", path(issue))).blocked).toBeUndefined();
-  await relations.getByLabel("Relation").selectOption({ label: "Relates to" });
-  await relations.getByLabel("Issue key").fill(blocker.key);
-  await relations.getByRole("button", { name: "Add relation" }).click();
+  await addRelation(owner, "Relates to", blocker.key);
   await expect(relations.getByRole("listitem")).toHaveCount(2);
 
   // Children: a new child from the view, then the menu's parent action sets and clears another parent.
   const children = view(owner, issue).getByRole("region", { name: "Child issues" });
-  await children.getByRole("button", { name: "New child issue…" }).click();
+  await expect(children).toHaveCount(0);
+  await view(owner, issue).getByRole("button", { name: "Add child issue" }).click();
   const create = owner.getByRole("dialog", { name: `New child issue of ${issue.key}` });
   await create.getByLabel("Title").fill(`Child ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
   await expect(children.getByRole("listitem")).toHaveText(new RegExp(`Child ${run}$`, "u"));
   await expect(view(owner, issue)).toBeVisible();
+  // The parent is set from the issue's "…" menu.
+  const parentItem = async (name: string) => {
+    await view(owner, blocker).getByRole("button", { name: `Actions for ${blocker.key}` }).click();
+    await owner.getByRole("menu", { name: `Actions for ${blocker.key}` }).getByRole("menuitem", { name }).click();
+  };
   await open(owner, blocker);
-  await view(owner, blocker).getByRole("button", { name: "Set parent…" }).click();
+  await parentItem("Set parent…");
   await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByLabel("Parent issue key").fill(issue.key);
   await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("button", { name: "Save" }).click();
-  await expect(view(owner, blocker).getByRole("button", { name: "Change or clear parent…" })).toBeVisible();
+  await expect(view(owner, blocker).locator(".parent-chip")).toHaveText(issue.key);
   expect((await api<{ parentId?: string }>(owner, "GET", path(blocker))).parentId).toBe(issue.id);
   await open(owner, issue);
   await expect(children.getByRole("listitem")).toHaveCount(2);
   await open(owner, blocker);
-  await view(owner, blocker).getByRole("button", { name: "Change or clear parent…" }).click();
+  await parentItem("Change or clear parent…");
   await expect(owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByLabel("Parent issue key")).toHaveValue(issue.key);
   await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByLabel("Parent issue key").fill("");
   await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("button", { name: "Clear parent" }).click();
-  await expect(view(owner, blocker).getByRole("button", { name: "Set parent…" })).toBeVisible();
+  await expect(view(owner, blocker).locator(".parent-chip")).toHaveCount(0);
   expect((await api<{ parentId?: string }>(owner, "GET", path(blocker))).parentId).toBeUndefined();
 
   // Attachments: the limit shows, and a larger file is refused before any request; the server refuses it too.
@@ -1054,11 +1098,22 @@ test("attachments, relations and children: each works for permitted users only, 
   expect(limit).toBeGreaterThan(0);
   await open(dana, issue);
   const files = view(dana, issue).getByRole("region", { name: "Attachments" });
-  await expect(files).toContainText(`Up to ${String(limit / (1 << 20))} MB per file.`);
+  await expect(files).toHaveCount(0);
+  const attachFiles = view(dana, issue).getByRole("button", { name: "Attach files" });
+  const attachForm = view(dana, issue).locator(".attach-form");
+  // Escape closes the form and focus returns to its button.
+  await attachFiles.click();
+  await expect(attachForm.getByLabel("Choose files")).toBeFocused();
+  await dana.keyboard.press("Escape");
+  await expect(attachForm).toHaveCount(0);
+  await expect(attachFiles).toBeFocused();
+  await expect(view(dana, issue)).toBeVisible();
+  await attachFiles.click();
+  await expect(attachForm).toContainText(`Up to ${String(limit / (1 << 20))} MB per file.`);
   const reserved: string[] = [];
   dana.on("request", (request) => { if (request.url().includes("/attachments/initiate")) reserved.push(request.url()); });
-  await files.getByLabel("Attach files").setInputFiles({ name: "big.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(limit + 1) });
-  await expect(files.getByRole("alert")).toContainText(`big.bin is 1.0 MB; files can be at most ${String(limit / (1 << 20))} MB.`);
+  await attachForm.getByLabel("Choose files").setInputFiles({ name: "big.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(limit + 1) });
+  await expect(attachForm.getByRole("alert")).toContainText(`big.bin is 1.0 MB; files can be at most ${String(limit / (1 << 20))} MB.`);
   expect(reserved).toEqual([]);
   const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
   const big = Buffer.alloc(limit + 1);
@@ -1070,9 +1125,10 @@ test("attachments, relations and children: each works for permitted users only, 
 
   // Dana uploads in the UI; the owner uploads by API, here and in OPS, which Dana and Vera cannot read.
   const mine = Buffer.from(`Dana's notes ${run}`);
-  await files.getByLabel("Attach files").setInputFiles({ name: "dana.txt", mimeType: "text/plain", buffer: mine });
+  await attachForm.getByLabel("Choose files").setInputFiles({ name: "dana.txt", mimeType: "text/plain", buffer: mine });
   await expect(files.getByRole("link", { name: "dana.txt" })).toBeVisible();
-  await expect(files.getByRole("alert")).toHaveCount(0);
+  await expect(attachForm).toHaveCount(0);
+  await expect(attachFiles).toBeFocused();
   expect(reserved).toHaveLength(1);
   const attach = async (target: Issue, name: string) => {
     const bytes = Buffer.from(`${name} ${run}`);
@@ -1119,15 +1175,13 @@ test("attachments, relations and children: each works for permitted users only, 
   await expect(read.getByRole("link", { name: "owner.txt" })).toBeVisible();
   await expect(read.getByRole("region", { name: "Relations" }).getByRole("listitem")).toHaveCount(2);
   await expect(read.getByRole("region", { name: "Child issues" }).getByRole("listitem")).toHaveCount(1);
-  await expect(read.getByRole("button", { name: /^(Delete|Remove|New child issue|Set parent)/u })).toHaveCount(0);
-  await expect(read.getByLabel("Attach files")).toHaveCount(0);
-  await expect(read.getByRole("button", { name: "Add relation" })).toHaveCount(0);
+  await expect(read.getByRole("button", { name: /^(Delete|Remove|Add child issue|Set parent|Attach files|Add relation|Edit description|Add a description)/u })).toHaveCount(0);
 
   // Dana cannot relate an issue she cannot read; the owner, as manager, may delete Dana's file.
-  const danaRelations = view(dana, issue).getByRole("region", { name: "Relations" });
-  await danaRelations.getByLabel("Issue key").fill(issues.ops?.key ?? "");
-  await danaRelations.getByRole("button", { name: "Add relation" }).click();
+  const danaRelations = await addRelation(dana, undefined, issues.ops?.key ?? "");
   await expect(danaRelations.getByRole("alert")).toContainText(`No issue ${issues.ops?.key ?? ""} that you can read.`);
+  await danaRelations.getByRole("button", { name: "Cancel" }).click();
+  await expect(view(dana, issue).getByRole("button", { name: "Add relation" })).toBeFocused();
   await open(owner, issue);
   const ownerFiles = view(owner, issue).getByRole("region", { name: "Attachments" });
   await expect(ownerFiles.getByRole("button", { name: /^Delete/u })).toHaveCount(2);
@@ -1138,14 +1192,14 @@ test("attachments, relations and children: each works for permitted users only, 
   await noViolations(owner, "delete attachment dialog");
   await confirm.getByRole("button", { name: "Delete attachment" }).click();
   await expect(ownerFiles.getByRole("link")).toHaveCount(1);
-  await expect(ownerFiles.getByLabel("Attach files")).toBeFocused();
+  await expect(view(owner, issue).getByRole("button", { name: "Attach files" })).toBeFocused();
   await dana.context().close();
 });
 
 test("shortcuts and New issue: keys work outside fields only, the draft survives closing, and the dialog has every field", async () => {
   const me = await api<{ id: string }>(owner, "GET", "/me");
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
-  await expect(owner.locator("table.issues")).toBeVisible();
+  await expect(owner.locator(".issue-list")).toBeVisible();
   const heading = (name: string) => owner.getByRole("heading", { level: 1, name, exact: true });
 
   // Typed into a field, the keys stay text.
@@ -1180,7 +1234,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await expect(owner.getByRole("navigation", { name: "Boards and views" }).getByRole("link").first()).toBeFocused();
   // M alone, or G and M too far apart, goes nowhere.
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
-  await expect(owner.locator("table.issues")).toBeVisible();
+  await expect(owner.locator(".issue-list")).toBeVisible();
   await owner.keyboard.press("m");
   await owner.keyboard.press("g");
   await owner.waitForTimeout(1600);
@@ -1206,7 +1260,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await create.getByRole("button", { name: "Close" }).click();
   await expect(create).toHaveCount(0);
   await owner.reload();
-  await expect(owner.locator("table.issues")).toBeVisible();
+  await expect(owner.locator(".issue-list")).toBeVisible();
   // The sidebar button opens it too, and closing returns focus to the button.
   const button = owner.getByRole("complementary", { name: "Workspace navigation" }).getByRole("button", { name: /^New issue/u });
   await button.click();
@@ -1256,7 +1310,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await api(owner, "POST", `/workspaces/${workspace}/projects/${pick}/grants`, { userId: viewerId, role: "contributor" },
     { "If-Match": await etag(owner, `/workspaces/${workspace}/projects/${pick}`) }, 201);
   await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
-  await expect(viewer.locator("table.issues")).toBeVisible();
+  await expect(viewer.locator(".issue-list")).toBeVisible();
   const allowed = (await api<{ items: { id: string; name: string; key: string; capabilities: { mutateIssues: boolean } }[] }>(viewer, "GET", `/workspaces/${workspace}/projects?limit=100`)).items;
   expect(allowed.find((item) => item.id === core)?.capabilities.mutateIssues).toBe(false);
   const hersAllowed = allowed.filter((item) => item.capabilities.mutateIssues).map((item) => `${item.key} ${item.name}`);
@@ -1276,7 +1330,7 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
     name: `Shell board ${run}`, scope: "project", scopeId: core, query: { filter: { kind: "project", id: core } }, display: { layout: "board", grouping: "none", columns: [] },
   }, key(), 201);
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
-  await expect(owner.locator("table.issues")).toBeVisible();
+  await expect(owner.locator(".issue-list")).toBeVisible();
 
   // The project name is the only page heading; "Issues" is the current tab, not a second heading.
   await expect(owner.getByRole("heading", { name: "Issues", exact: true })).toHaveCount(0);
@@ -1293,8 +1347,9 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await expect(owner.getByRole("region", { name: "Milestones" })).toContainText(`Hidden milestone ${run}`);
   await expect(owner.getByRole("navigation", { name: "Project pages" }).getByRole("link", { name: "Milestones" })).toHaveAttribute("aria-current", "page");
   await projects.getByRole("link", { name: `Board of Filter core ${run}` }).click();
-  const boards = owner.getByRole("region", { name: "Boards" });
-  await expect(boards.getByRole("link", { name: `Shell board ${run}` })).toBeVisible();
+  // The project's other boards are listed in the sidebar, not under its Board page (ADR 0084).
+  await expect(owner.getByRole("region", { name: "Board", exact: true })).toBeVisible();
+  await expect(nav.getByRole("navigation", { name: "Boards and views" }).getByRole("link", { name: `Shell board ${run}` })).toBeVisible();
   await noViolations(owner, "sidebar expanded, project boards");
 
   // Collapsed, the sidebar keeps its icons and names; the choice outlives a reload on this device.

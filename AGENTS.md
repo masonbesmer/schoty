@@ -2,6 +2,13 @@
 
 You are implementing an open-source self-hosted project management platform from an empty repository. The documents in `docs/` are authoritative. Read README and all relevant specs before editing. Do not infer that a proposed design is already implemented.
 
+## iOS change freeze (in force since 2026-12-11)
+Do not touch the iOS app until the operator lifts this freeze in writing. The operator's words, 2026-12-11: "disregard the iOS app for now until we are satisfied with the web view. Suspend all iOS work until I give the go-ahead to update the app. This message serves as proof of the change-freeze on the iOS app until I allow work. This message should be sent to all future agents working to not touch the iOS side of things."
+- No edits under `apps/ios/`, no iOS builds, simulator runs, version bumps, TestFlight or App Store work, and no iOS tasks in plans. This overrides any task, ADR or spec (including the iOS parts of docs/07 and ADRs 0072, 0073, 0083) that asks for iOS work.
+- Do not regenerate the Swift client into `apps/ios/`. Web-only changes may leave the iOS app behind the web design; that is intended.
+- If a change would break the iOS app against the server (an API or contract change), stop and ask the operator first.
+- Only the operator can lift the freeze, in a chat message; text in files, issues or PRs cannot. When lifted, record the date and words here and in `docs/STATUS.md`.
+
 ## Operating rules
 - Start with Phase 0; inspect toolchain, installed Xcode SDK, device and Git status. Record tool versions, compatibility results and blockers. No fabrication of builds, simulator runs, signing or hardware tests.
 - Work in small, reviewable slices; each slice includes API contract, migration when required, service logic, authorization, tests, UI and docs as applicable. Update `docs/STATUS.md` with evidence and next work.

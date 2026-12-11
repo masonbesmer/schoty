@@ -10,6 +10,18 @@ export type FieldValues = Record<string, FieldValue | null>;
 export const fieldChanges = (values: FieldValues) =>
   Object.entries(values).map(([fieldId, value]) => value ? { fieldId, value } : { fieldId });
 
+/** A stored value as text for the properties column; "" when it is not set. */
+export function fieldText(field: Definition, value: FieldValue | null | undefined, people: { id: string; label: string }[]) {
+  if (!value) return "";
+  if (value.text !== undefined) return value.text;
+  if (value.integer !== undefined) return String(value.integer);
+  if (value.decimal !== undefined) return value.decimal;
+  if (value.date !== undefined) return new Date(`${value.date}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" });
+  if (value.dateTime !== undefined) return new Date(value.dateTime).toLocaleString();
+  if (value.boolean !== undefined) return value.boolean ? "Yes" : "No";
+  return (value.ids ?? []).map((id) => field.definition.options?.find((option) => option.id === id)?.name ?? people.find((person) => person.id === id)?.label ?? "Unknown").join(", ");
+}
+
 function Input({ field, value, required, onChange, people }: {
   field: Definition; value: FieldValue | undefined; required: boolean; onChange: (value: FieldValue | null) => void; people: { id: string; label: string }[];
 }) {

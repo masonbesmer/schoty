@@ -40,7 +40,7 @@ const UNAVAILABLE = "Unavailable reference";
  * Renders a stored comment without an editor: text with its marks, mentions as "@Name", and issue
  * references as chips with the title and status the server added for readers who may see them.
  */
-function RichText({ doc }: { doc: RichTextDoc }) {
+export function RichText({ doc }: { doc: RichTextDoc }) {
   const { workspace } = useScope();
   const route = useRoute();
   const render = (node: Node, at: number, code = false): ReactNode => {
@@ -151,14 +151,20 @@ function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Com
   </Dialog>;
 }
 
-/** A plain-text comment box; `parent` makes it a reply. */
+/** A plain-text comment box; `parent` makes it a reply. With `onDone`, Cancel and posting close it, and so does Escape while it is empty. */
 function CommentForm({ issue, parent, label, onDone }: { issue: Issue; parent?: string; label: string; onDone?: () => void }) {
   const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
   const [text, setText] = useState("");
-  return <form className="comment-form" onSubmit={(event) => {
+  return <form className="comment-form" onKeyDown={(event) => {
+    // Escape closes only an empty box; with text it does nothing (nor closes the issue view), so typed text is never lost.
+    // An IME composition keeps its Escape.
+    if (event.key !== "Escape" || !onDone || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (text.trim() === "") onDone();
+  }} onSubmit={(event) => {
     event.preventDefault();
     void action.run(async () => {
       data(await api.POST("/workspaces/{workspace}/issues/{issue}/comments", {
@@ -171,7 +177,7 @@ function CommentForm({ issue, parent, label, onDone }: { issue: Issue; parent?: 
     });
   }}>
     <fieldset disabled={action.busy}>
-      <label className="field"><span>{label}</span><textarea rows={parent ? 2 : 3} required value={text} autoFocus={parent !== undefined}
+      <label className="field"><span>{label}</span><textarea rows={parent ? 2 : 3} required value={text} autoFocus={onDone !== undefined}
         onChange={(event) => { setText(event.target.value); }} /></label>
       <Alert>{action.error}</Alert>
       <div className="actions">
@@ -226,6 +232,8 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const id = useId();
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<Open>();
+  const [writing, setWriting] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
   const people = usePeople([issue.projectId]);
   const comments = useQuery({
     queryKey: key("issue", issue.id, "comments"),
@@ -287,7 +295,9 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
         onClick={() => void history.fetchNextPage()}>Load more history</button>}
       {filter === "history" && entries.length === 0 && !history.isPending && <p className="muted">No history yet.</p>}
       {filter === "comments" && comments.data?.length === 0 && <p className="muted">No comments yet.</p>}
-      {filter !== "history" && can.comment && <CommentForm issue={issue} label="Add a comment" />}
+      {filter !== "history" && can.comment && (writing
+        ? <CommentForm issue={issue} label="Add a comment" onDone={() => { flushSync(() => { setWriting(false); }); opener.current?.focus(); }} />
+        : <button ref={opener} type="button" className="secondary comment-open" onClick={() => { setWriting(true); }}>Comment</button>)}
     </div>
     {open?.kind === "edit" && <EditComment issue={issue} comment={open.comment} onClose={close} />}
     {open?.kind === "delete" && <DeleteComment issue={issue} comment={open.comment} onClose={close} />}

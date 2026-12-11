@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, login, quickAdd } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -25,7 +25,7 @@ async function etag(page: Page, path: string) {
 test("two browsers converge, see presence, keep drafts, and stop after revocation", async ({ page, browser }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
   const members = await (await page.request.get(`/api/v2/workspaces/${workspace}/members`)).json() as { items: { userId: string; email: string }[] };
   const member = members.items.find((item) => item.email === memberEmail);
@@ -40,22 +40,21 @@ test("two browsers converge, see presence, keep drafts, and stop after revocatio
   try {
     await other.goto("/login");
     await login(other, memberEmail, memberPassword);
-    await expect(other.getByRole("link", { name: "Plain Member" })).toBeVisible();
-    await other.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
+    await expect(other.getByRole("button", { name: "Account: Plain Member" })).toBeVisible();
+    await other.goto(`/?workspace=${workspace}&project=${project}&tab=issues&mode=backlog`);
     await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
     await expect(other.getByText("Live", { exact: true })).toBeVisible();
     await expect(page.getByText("Live", { exact: true })).toBeVisible();
 
     // A change in one browser appears in the other without a reload.
-    await page.getByLabel("Quick add to START").fill("Realtime card");
-    await page.getByRole("button", { name: "Add", exact: true }).click();
-    const row = other.getByRole("row", { name: /Realtime card/u });
+    await quickAdd(page, "Realtime card");
+    const row = other.getByRole("listitem", { name: /Realtime card/u });
     await expect(row).toBeVisible();
     const key = (await row.locator("code").innerText()).trim();
 
     // Both open the issue and see each other.
     await row.getByRole("link").click();
-    await page.getByRole("row", { name: /Realtime card/u }).getByRole("link").click();
+    await page.getByRole("listitem", { name: /Realtime card/u }).getByRole("link").click();
     await expect(page.getByText("Also viewing: Plain Member")).toBeVisible();
     await expect(other.getByText("Also viewing: Workspace Owner")).toBeVisible();
 

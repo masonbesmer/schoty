@@ -1,13 +1,16 @@
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
 import { useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useId, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { RichText } from "./Activity.tsx";
 import { api, data, message, versionTag } from "./api.ts";
 import { TypeLabel } from "./Badges.tsx";
-import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
-import { Choice, DateChoice } from "./DatePicker.tsx";
+import { FieldInputs, fieldChanges, fieldText, type FieldValues } from "./CustomFields.tsx";
+import { Choice, DateChoice, Value } from "./DatePicker.tsx";
 import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
-import { Picker } from "./Picker.tsx";
+import { Picker, type Option } from "./Picker.tsx";
+import { Popover } from "./Popover.tsx";
 
 const DescriptionEditor = lazy(() => import("./Editor.tsx"));
 
@@ -146,23 +149,29 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
 /** Unsaved descriptions by issue, with the version each started from, so closing the view loses no text. */
 const drafts = new Map<string, { doc: RichTextDoc; base: Issue }>();
 
+const blank = (doc: RichTextDoc) => (doc.content as { type?: string; content?: unknown[] }[]).every((node) => node.type === "paragraph" && !node.content?.length);
+
 /**
- * The description keeps unsaved text through a failed save, a conflict or closing the view, until the user
- * saves or discards it.
+ * The description reads as text until clicked or "Edit description" is pressed (ADR 0084), then becomes the
+ * editor. It keeps unsaved text through a failed save, a conflict or closing the view, until the user saves or
+ * discards it; without edits, Escape or leaving the editor goes back to the text.
  */
 export function DescriptionField({ issue, save, editable }: { issue: Issue; save: Save; editable: boolean }) {
   const [base, setBase] = useState(() => drafts.get(issue.id)?.base ?? issue);
   const [draft, setDraft] = useState(() => drafts.get(issue.id)?.doc);
   const [problem, setProblem] = useState<Problem>();
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [editorKey, setEditorKey] = useState(0);
+  const opener = useRef<HTMLButtonElement>(null);
   const same = (a: Issue, b: Issue) => JSON.stringify(a.description) === JSON.stringify(b.description);
   if (issue.version > base.version && (draft === undefined || same(issue, base))) {
     setBase(issue);
     if (draft === undefined && !same(issue, base)) setEditorKey(editorKey + 1);
   }
   const stale = issue.version > base.version;
-  const reset = (next: Issue) => { drafts.delete(issue.id); setProblem(undefined); setDraft(undefined); setBase(next); setEditorKey((key) => key + 1); };
+  const leave = () => { flushSync(() => { setEditing(false); }); opener.current?.focus(); };
+  const reset = (next: Issue) => { drafts.delete(issue.id); setProblem(undefined); setDraft(undefined); setBase(next); setEditorKey((key) => key + 1); leave(); };
   const commit = (version = base.version) => {
     if (!draft) return;
     setBusy(true);
@@ -172,9 +181,30 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
       else reset(outcome.saved);
     }, (error: unknown) => { setProblem({ error: message(error) }); }).finally(() => { setBusy(false); });
   };
-  return <div className="field description-field"><span id="description-label">Description</span>
+  const edit = () => { setEditing(true); };
+  if (!editing && draft === undefined) {
+    if (blank(base.description)) return editable ? <div className="description-field">
+      <button ref={opener} type="button" className="quiet description-add" onClick={edit}>Add a description…</button>
+    </div> : null;
+    return <div className="description-field description-read" onClick={(event) => {
+      // A link or a text selection is not a request to edit.
+      if (editable && !(event.target as Element).closest("a, button") && getSelection()?.isCollapsed !== false) edit();
+    }}>
+      <RichText doc={base.description} />
+      {editable && <button ref={opener} type="button" className="quiet description-edit" onClick={edit}>Edit description</button>}
+    </div>;
+  }
+  return <div className="field description-field"
+    onKeyDown={(event) => { if (event.key === "Escape" && !draft) { event.preventDefault(); leave(); } }}
+    onBlur={(event) => { if (!draft && !event.currentTarget.contains(event.relatedTarget)) setEditing(false); }}>
     <Suspense fallback={<p role="status">Loading editor…</p>}>
-      <DescriptionEditor key={editorKey} doc={draft ?? base.description} editable={editable} onChange={(description) => {
+      <DescriptionEditor key={editorKey} doc={draft ?? base.description} editable={editable} autoFocus={editing} onChange={(description) => {
+        // The editor fills an empty document with an empty paragraph; that, or getting back to the saved text, is no edit.
+        if (JSON.stringify(description) === JSON.stringify(base.description) || (blank(description) && blank(base.description))) {
+          drafts.delete(issue.id);
+          setDraft(undefined);
+          return;
+        }
         drafts.set(issue.id, { doc: description, base });
         setDraft(description);
       }} />
@@ -194,9 +224,16 @@ function Row({ children }: { children: ReactNode }) {
   return <div className="prop-row">{children}</div>;
 }
 
-/** Custom fields save together: text and number fields are typed, so a save per keystroke would be noise. */
+/**
+ * Custom fields read as label/value rows; any value opens one popover with every field, which save together
+ * (text and number fields are typed, so a save per keystroke would be noise). Closing it keeps the edits: each
+ * edited row shows its new value and "Not saved" until Save fields or Discard.
+ */
 function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable: boolean }) {
   const config = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type);
+  const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
+  const id = useId();
+  const anchor = useRef<HTMLButtonElement>(null);
   const [edits, setEdits] = useState<FieldValues>({});
   const [problem, setProblem] = useState<Problem>();
   const [busy, setBusy] = useState(false);
@@ -208,20 +245,63 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
     setProblem(undefined);
     save({ customFields: fieldChanges(edits) }, version).then((outcome) => {
       if ("conflict" in outcome) setProblem({ conflict: outcome.conflict });
-      else setEdits({});
+      else { setEdits({}); document.getElementById(`${id}-pop`)?.hidePopover(); }
     }, (error: unknown) => { setProblem({ error: message(error) }); }).finally(() => { setBusy(false); });
   };
   if (!config || config.fields.length === 0) return null;
-  return <form className="prop-fields" onSubmit={(event) => { event.preventDefault(); commit(); }}>
-    <fieldset disabled={!editable} aria-busy={busy}>
-      <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={setEdits} />
-      {problem && <Trouble problem={problem} field="fields" onRetry={commit} onDiscard={() => { setProblem(undefined); setEdits({}); }} />}
-      {changed && !problem && <button type="submit">Save fields</button>}
-    </fieldset>
-  </form>;
+  return <>
+    {config.fields.map((binding) => {
+      const field = config.definitions.find((item) => item.id === binding.fieldId);
+      if (!field) return null;
+      const edited = field.id in edits;
+      const text = fieldText(field, edited ? edits[field.id] : current[field.id], people);
+      return <div key={field.id} className="prop">
+        <span className="prop-label" id={`${id}-${field.id}`}>{field.definition.name}</span>
+        <button type="button" className="prop-value" disabled={!editable} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-${field.id} ${id}-${field.id}-value${edited ? ` ${id}-${field.id}-unsaved` : ""}`}
+          onClick={(event) => { anchor.current = event.currentTarget; }}>
+          <Value id={`${id}-${field.id}-value`} text={text} placeholder={editable ? "Add value" : ""} />
+          {/* The space keeps the visible text inside the accessible name (WCAG 2.5.3). */}
+          {edited && <> <span id={`${id}-${field.id}-unsaved`} className="prop-unsaved">Not saved</span></>}
+        </button>
+      </div>;
+    })}
+    <Popover id={`${id}-pop`} anchor={anchor} label="Fields">
+      <form className="prop-fields" onSubmit={(event) => { event.preventDefault(); commit(); }}>
+        <fieldset aria-busy={busy}>
+          <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={setEdits} />
+          {problem && <Trouble problem={problem} field="fields" onRetry={commit} onDiscard={() => { setProblem(undefined); setEdits({}); }} />}
+          {changed && !problem && <div className="actions">
+            <button type="submit">Save fields</button>
+            <button type="button" className="secondary" onClick={() => { setEdits({}); document.getElementById(`${id}-pop`)?.hidePopover(); }}>Discard</button>
+          </div>}
+        </fieldset>
+      </form>
+    </Popover>
+  </>;
 }
 
-/** The properties column: each picker saves on change with If-Match (docs/26, V12-6). */
+/** People or labels: the value is a button that opens the ADR 0073 picker in a popover; each pick saves. */
+function PickerProperty({ label, placeholder, options, selected, onChange, nameOf }: {
+  label: string; placeholder: string; options: Option[]; selected: string[]; onChange: (ids: string[]) => void; nameOf?: (id: string) => string;
+}) {
+  const id = useId();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const names = selected.map((value) => options.find((option) => option.id === value)?.label ?? nameOf?.(value) ?? "Unknown").join(", ");
+  return <div className="prop">
+    <span className="prop-label" id={`${id}-label`}>{label}</span>
+    <button ref={anchor} type="button" className="prop-value" popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`}>
+      <Value id={`${id}-value`} text={names} placeholder={placeholder} />
+    </button>
+    <Popover id={`${id}-pop`} anchor={anchor} label={label}>
+      <Picker label={label} options={options} selected={selected} onChange={onChange} {...(nameOf && { nameOf })} />
+    </Popover>
+  </div>;
+}
+
+/**
+ * The properties column: label/value rows whose values are buttons that open the ADR 0073 pickers, no inputs at
+ * rest (ADR 0084); each pick saves on change with If-Match (docs/26, V12-6).
+ */
 export function PropertiesAside({ issue, save, editable, projectName }: { issue: Issue; save: Save; editable: boolean; projectName: string }) {
   const types = useProjectTypes(issue.projectId).data;
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
@@ -233,22 +313,24 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const milestone = useProperty<string>(save, (value) => ({ milestoneId: { value: value || null } }));
   const start = useProperty<string>(save, (value) => ({ startDate: { value: value || null } }));
   const due = useProperty<string>(save, (value) => ({ dueDate: { value: value || null } }));
-  const names = (ids: string[], options: { id: string; label: string }[], fallback: string) => ids.map((id) => options.find((o) => o.id === id)?.label ?? fallback).join(", ") || "None";
+  const names = (ids: string[], options: { id: string; label: string }[], fallback: string) => ids.map((id) => options.find((o) => o.id === id)?.label ?? fallback).join(", ");
   return <aside id="issue-aside" className="issue-aside" aria-label="Properties">
     <Row><span className="prop-label">Type</span><span className="prop-static"><TypeLabel types={types} type={issue.type} /></span></Row>
     <Row>
-      <Choice label="Priority" value={priority.pending?.value ?? issue.priority} disabled={!editable}
-        options={priorities.map((item) => ({ id: item, label: priorityLabel[item] ?? item }))} onChange={(value) => { priority.send(value as Issue["priority"]); }} />
+      {/* "none" is the empty value (X03): its option id is "", so the button shows "Set priority" (nothing read-only); saving sends "none". */}
+      <Choice label="Priority" value={(priority.pending?.value ?? issue.priority) === "none" ? "" : priority.pending?.value ?? issue.priority} disabled={!editable} placeholder="Set priority"
+        options={priorities.map((item) => ({ id: item === "none" ? "" : item, label: priorityLabel[item] ?? item }))}
+        onChange={(value) => { priority.send((value || "none") as Issue["priority"]); }} />
       {priority.trouble("priority")}
     </Row>
     {editable ? <>
       <Row>
-        <Picker label="Assignees" options={people} selected={assignees.pending?.value ?? issue.assigneeIds} nameOf={() => "Person without access"}
+        <PickerProperty label="Assignees" placeholder="Add assignee" options={people} selected={assignees.pending?.value ?? issue.assigneeIds} nameOf={() => "Person without access"}
           onChange={(next) => { if (!sameIds(assignees.pending?.value ?? issue.assigneeIds, next)) assignees.send(next); }} />
         {assignees.trouble("assignees")}
       </Row>
       <Row>
-        <Picker label="Labels" options={labels} selected={labelIds.pending?.value ?? issue.labelIds}
+        <PickerProperty label="Labels" placeholder="Add label" options={labels} selected={labelIds.pending?.value ?? issue.labelIds}
           onChange={(next) => { if (!sameIds(labelIds.pending?.value ?? issue.labelIds, next)) labelIds.send(next); }} />
         {labelIds.trouble("labels")}
       </Row>
@@ -257,17 +339,17 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
       <Row><span className="prop-label">Labels</span><span className="prop-static">{names(issue.labelIds, labels, "Label")}</span></Row>
     </>}
     {(milestones.length > 0 || issue.milestoneId) && <Row>
-      <Choice label="Milestone" value={milestone.pending?.value ?? issue.milestoneId ?? ""} disabled={!editable}
+      <Choice label="Milestone" value={milestone.pending?.value ?? issue.milestoneId ?? ""} disabled={!editable} placeholder="Add milestone"
         options={[{ id: "", label: "None" }, ...milestones.map((m) => ({ id: m.id, label: m.state === "closed" ? `${m.name} (closed)` : m.name }))]}
         onChange={(value) => { milestone.send(value); }} />
       {milestone.trouble("milestone")}
     </Row>}
     <Row>
-      <DateChoice label="Start date" value={start.pending?.value ?? issue.startDate ?? ""} disabled={!editable} onChange={(value) => { start.send(value); }} />
+      <DateChoice label="Start date" value={start.pending?.value ?? issue.startDate ?? ""} disabled={!editable} placeholder="Add date" onChange={(value) => { start.send(value); }} />
       {start.trouble("start date")}
     </Row>
     <Row>
-      <DateChoice label="Due date" value={due.pending?.value ?? issue.dueDate ?? ""} disabled={!editable} onChange={(value) => { due.send(value); }} />
+      <DateChoice label="Due date" value={due.pending?.value ?? issue.dueDate ?? ""} disabled={!editable} placeholder="Add date" onChange={(value) => { due.send(value); }} />
       {due.trouble("due date")}
     </Row>
     <Row><span className="prop-label">Project</span><span className="prop-static">{projectName}</span></Row>
