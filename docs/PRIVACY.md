@@ -2,7 +2,7 @@
 
 Effective 2026-12-05. Applies to the Schoty iOS app and its widgets.
 
-Schoty is self-hosted. The app is a client for a Schoty server that you, your employer or another organization runs (the "operator"). The developer of the app runs no service the app talks to and receives no data from it.
+Schoty is self-hosted. The app is a client for a Schoty server that you, your employer or another group runs (the "operator"). The developer of the app runs no service the app talks to and receives no data from it.
 
 ## What the app sends, and where
 
