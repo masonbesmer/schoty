@@ -77,7 +77,7 @@ test.beforeAll(async ({ browser }) => {
   owner.on("console", (message) => { if (message.text().includes("Maximum update depth")) loops.push(message.text()); });
   await owner.goto("/login");
   await login(owner);
-  await expect(owner.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(owner.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspaces = await api<{ items: { id: string; slug: string }[] }>(owner, "GET", "/workspaces");
   workspace = workspaces.items.find((item) => item.slug === "workspace")?.id ?? workspaces.items[0]?.id ?? "";
   core = await project(`Filter core ${run}`, `F${run.toUpperCase()}`);

@@ -19,7 +19,7 @@ function day(offset: number) {
 async function signIn(page: Page) {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
   for (const workspace of workspaces.items) {
     const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };

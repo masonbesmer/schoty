@@ -65,7 +65,7 @@ test.beforeAll(async ({ browser }) => {
   page = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspaces = await api<{ items: { id: string; slug: string }[] }>(page, "GET", "/workspaces");
   workspace = workspaces.items.find((item) => item.slug === "workspace")?.id ?? workspaces.items[0]?.id ?? "";
   workspaceName = (await api<{ name: string }>(page, "GET", `/workspaces/${workspace}`)).name;

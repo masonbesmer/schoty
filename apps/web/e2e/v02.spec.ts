@@ -18,7 +18,7 @@ async function starter(page: Page) {
 test("create an issue from a template (A01)", async ({ page }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   const panel = page.getByRole("region", { name: "Issue templates" });
@@ -48,7 +48,7 @@ test("create an issue from a template (A01)", async ({ page }) => {
 test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   const panel = page.getByRole("region", { name: "Recurring issues" });
@@ -73,7 +73,7 @@ test("schedule, pause and resume a recurring issue (A02)", async ({ page }) => {
 test("bulk edit selected issues (A03)", async ({ page }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
@@ -100,7 +100,7 @@ test("bulk edit selected issues (A03)", async ({ page }) => {
 test("inbox updates live, opens the issue and marks it read; My work lists it (A04, A06)", async ({ page, browser }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
   const email = "inbox@example.test";
   const invite = await (await post(page, `/workspaces/${workspace}/invites`, { email, role: "member" })).json() as { token: string };
@@ -143,7 +143,7 @@ test("inbox updates live, opens the issue and marks it read; My work lists it (A
 test("show a saved view as a grouped list and change its columns (A07)", async ({ page }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
   const created = await page.request.post(`/api/v2/workspaces/${workspace}/views`, {
     headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
@@ -169,7 +169,7 @@ test("show a saved view as a grouped list and change its columns (A07)", async (
 test("export an archive, import it as a new workspace, and download an issue as Markdown (A08)", async ({ page }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const { workspace, project } = await starter(page);
   await page.goto(`/?workspace=${workspace}&settings=data`);
   const download = page.waitForEvent("download");

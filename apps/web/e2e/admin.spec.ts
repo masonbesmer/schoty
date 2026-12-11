@@ -18,7 +18,7 @@ requiredEnv("SCHOTY_E2E_URL");
 test("admin configuration changes the board and is denied to members", async ({ page, browser }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspace = await starterWorkspace(page);
   await page.goto(`/?workspace=${workspace}`);
 
@@ -113,7 +113,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
     await member.getByLabel("Display name").fill("Plain Member");
     await member.getByLabel("Password", { exact: true }).fill("member fixture password only");
     await member.getByRole("button", { name: "Accept invitation" }).click();
-    await expect(member.getByRole("link", { name: "Plain Member" })).toBeVisible();
+    await expect(member.getByRole("button", { name: "Account: Plain Member" })).toBeVisible();
     await member.goto(`/?workspace=${workspace}&settings=projects`);
     await expect(member.getByText("You don’t manage any projects.")).toBeVisible();
     await expect(member.getByRole("link", { name: "Workflows" })).toHaveCount(0);

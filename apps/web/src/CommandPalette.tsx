@@ -22,7 +22,9 @@ export function usePaletteShortcut(open: () => void) {
   }, [open]);
 }
 
-export function CommandPalette({ onClose, setTheme, run: act }: { onClose: () => void; setTheme: (theme: Theme) => void; run: (action: ShortcutAction) => void }) {
+export function CommandPalette({ onClose, setTheme, signOut, run: act }: {
+  onClose: () => void; setTheme: (theme: Theme) => void; signOut: () => void; run: (action: ShortcutAction) => void;
+}) {
   const { workspace, role, projects } = useScope();
   const views = useViews();
   const [text, setText] = useState("");
@@ -44,6 +46,7 @@ export function CommandPalette({ onClose, setTheme, run: act }: { onClose: () =>
     { id: "theme:dark", group: "Appearance", label: "Theme: Dark", run: () => { setTheme("dark"); } },
     { id: "theme:system", group: "Appearance", label: "Theme: Match system", run: () => { setTheme("system"); } },
     { id: "account", group: "Account", label: "Account and security", run: () => { location.assign("/account"); } },
+    { id: "sign-out", group: "Account", label: "Sign out", run: signOut },
     ...shortcuts.filter((item) => item.action !== "settings" && (item.action !== "new-issue" || projects.some((p) => p.capabilities.mutateIssues)))
       .map((item) => ({ id: `shortcut:${item.action}`, group: "Shortcuts", label: item.label, keys: item.keys, run: () => { act(item.action); } })),
   ];

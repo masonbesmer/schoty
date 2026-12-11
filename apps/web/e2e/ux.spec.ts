@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { login } from "./helpers.ts";
+import { accountMenu, login } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -34,12 +34,12 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
   await page.goto("/login");
   await audit(page, "login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspace = await starterWorkspace(page);
 
   for (const theme of ["light", "dark"] as const) {
     await page.goto(`/?workspace=${workspace}`);
-    await page.getByLabel("Theme").selectOption(theme);
+    await (await accountMenu(page)).getByRole("menuitemradio", { name: theme === "light" ? "Light" : "Dark" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await page.getByRole("link", { name: "START Starter" }).click();
     await page.getByRole("link", { name: "Issues", exact: true }).click();
@@ -67,7 +67,7 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
   // The choice persists across reloads; "Match system" removes the override.
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByLabel("Theme").selectOption("system");
+  await (await accountMenu(page)).getByRole("menuitemradio", { name: "Match system" }).click();
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./u);
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -83,11 +83,102 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
   await audit(page, "phone board");
 });
 
+test("account menu and workspace switcher by mouse and keyboard (V21-2)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/login");
+  await login(page);
+  const account = page.getByRole("button", { name: "Account: Workspace Owner" });
+  const menu = page.getByRole("menu", { name: "Account: Workspace Owner" });
+  await expect(account).toBeVisible();
+  const workspace = await starterWorkspace(page);
+  await page.goto(`/?workspace=${workspace}`);
+
+  // Mouse: the menu holds the account link, the three themes, Commands and Sign out; axe is clean with it open.
+  for (const [theme, name] of [["dark", "Dark"], ["light", "Light"]] as const) {
+    await account.click();
+    await expect(menu.getByRole("menuitem")).toHaveText(["Account and security", /^Commands/u, "Sign out"]);
+    await expect(menu.getByRole("group", { name: "Theme" }).getByRole("menuitemradio")).toHaveText(["Match system", "Light", "Dark"]);
+    await menu.getByRole("menuitemradio", { name }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await account.click();
+    await expect(menu.getByRole("menuitemradio", { name })).toHaveAttribute("aria-checked", "true");
+    await audit(page, `${theme} account menu`);
+    await account.click();
+    await expect(menu).toBeHidden();
+  }
+
+  // Keyboard: Enter opens it on its first item, arrows move, Enter picks, Escape closes; focus returns to the button.
+  await account.focus();
+  await page.keyboard.press("Enter");
+  await expect(menu.getByRole("menuitem", { name: "Account and security" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitemradio", { name: "Match system" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./u);
+  await expect(account).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(account).toBeFocused();
+  await page.keyboard.press("Enter");
+  await menu.getByRole("menuitem", { name: /^Commands/u }).press("Enter");
+  await expect(page.getByRole("dialog", { name: "Commands" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(account).toBeFocused();
+
+  // ⌘K offers the three themes and Sign out.
+  await page.keyboard.press("ControlOrMeta+K");
+  await page.getByRole("combobox", { name: "Type a command or search" }).fill("Theme: Dark");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.keyboard.press("ControlOrMeta+K");
+  await page.getByRole("combobox", { name: "Type a command or search" }).fill("Theme: Match system");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./u);
+  await page.keyboard.press("ControlOrMeta+K");
+  await page.getByRole("combobox", { name: "Type a command or search" }).fill("Sign out");
+  await expect(page.getByRole("option", { name: "Account Sign out" })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+
+  // The workspace switcher is at the top of the sidebar: a select by mouse, and collapsed, a menu button by keyboard.
+  const nav = page.getByRole("complementary", { name: "Workspace navigation" });
+  const select = nav.getByRole("combobox", { name: "Workspace", exact: true });
+  const other = (await select.locator("option").evaluateAll((options, current) => options.map((o) => ({ value: (o as HTMLOptionElement).value, name: o.textContent }))
+    .filter((o) => o.value !== current), workspace))[0];
+  if (!other) throw new Error("a second workspace is needed");
+  await select.selectOption(other.value);
+  await expect(page.getByRole("heading", { level: 1, name: other.name, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sidebar", exact: true }).click();
+  const switcher = nav.getByRole("button", { name: `Workspace: ${other.name}` });
+  await expect(switcher).toBeVisible();
+  await expect(select).toBeHidden();
+  await switcher.focus();
+  await page.keyboard.press("Enter");
+  const workspaces = page.getByRole("menu", { name: "Workspaces" });
+  await expect(workspaces.getByRole("menuitemradio", { name: other.name })).toHaveAttribute("aria-checked", "true");
+  const names = await workspaces.getByRole("menuitemradio").allTextContents();
+  const target = (await (await page.request.get(`/api/v2/workspaces/${workspace}`)).json() as { name: string }).name;
+  for (let i = 0; i < names.indexOf(target); i++) await page.keyboard.press("ArrowDown");
+  await expect(workspaces.getByRole("menuitemradio", { name: target, exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: target, exact: true })).toBeVisible();
+  await audit(page, "collapsed sidebar with the workspace button");
+  await page.getByRole("button", { name: "Sidebar", exact: true }).click();
+
+  // Sign out by keyboard: End goes to the last item.
+  await account.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("End");
+  await expect(menu.getByRole("menuitem", { name: "Sign out" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
 test("keyboard-only navigation, moves, and resizing", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspace = await starterWorkspace(page);
   await page.goto(`/?workspace=${workspace}`);
   await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
@@ -132,7 +223,7 @@ test("text scaled to 200% stays usable", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspace = await starterWorkspace(page);
   // Equivalent to a 200% browser text size: every size is in rem or em.
   await page.addInitScript(() => { document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; }); });

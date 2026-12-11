@@ -14,7 +14,7 @@ const run = Date.now().toString(36).slice(-6);
 test("V20-2: the upgrade notice shows, passes axe in both themes, and stays dismissed", async ({ page, browser }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspaces = (await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] }).items;
   const workspace = workspaces[0]?.id ?? "";
   const invite = await page.request.post(`/api/v2/workspaces/${workspace}/invites`, { headers: { Origin: base }, data: { email: `nora-${run}@example.test`, role: "admin" } });
@@ -55,7 +55,7 @@ test("V20-2: the upgrade notice shows, passes axe in both themes, and stays dism
 test("V20-3: a new workspace creates a project with no other setup, and its creator manages it", async ({ page, browser }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspaces = (await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] }).items;
   const invite = await page.request.post(`/api/v2/workspaces/${workspaces[0]?.id ?? ""}/invites`, { headers: { Origin: base }, data: { email: `wren-${run}@example.test`, role: "member" } });
   expect(invite.status()).toBe(201);
@@ -118,7 +118,7 @@ async function axe(page: Page, what: string) {
 test("V20-4: Board first, backlog reorder and Move to board, epics with progress, axe on the new pages", async ({ page }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspaces = (await call<{ items: { id: string; slug: string }[] }>(page, "GET", "/workspaces")).items;
   const workspace = workspaces.find((item) => item.slug === "workspace")?.id ?? workspaces[0]?.id ?? "";
   type Issue = { id: string; key: string; version: number };

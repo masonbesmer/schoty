@@ -99,7 +99,7 @@ test.beforeAll(async ({ browser }) => {
   owner = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
   await owner.goto("/login");
   await login(owner);
-  await expect(owner.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(owner.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspaces = await api<{ items: { id: string; slug: string }[] }>(owner, "GET", "/workspaces");
   workspace = workspaces.items.find((item) => item.slug === "workspace")?.id ?? workspaces.items[0]?.id ?? "";
   projectKey = `V${run.toUpperCase()}`;
@@ -457,7 +457,11 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
     await expect(page.getByRole("heading", { name: "Two-step verification required" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Revoke Laptop script" })).toBeVisible();
     await noViolations(page, "two-step verification required");
-    await expect(page.getByRole("button", { name: /^Commands/u })).toHaveCount(0);
+    // The command palette is not offered while refused; the account menu keeps Sign out.
+    await page.getByRole("button", { name: /^Account: /u }).click();
+    await expect(page.getByRole("menuitem", { name: /^Commands/u })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "I’ve set it up" }).click();
     await expect(page.getByRole("status").filter({ hasText: "still has no authenticator" })).toBeVisible();
     await page.getByRole("button", { name: "Revoke Laptop script" }).click();

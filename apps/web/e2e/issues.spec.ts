@@ -17,7 +17,7 @@ const column = (page: Page, name: string) => page.getByRole("region", { name: ne
 test("create, move, edit, search, trash and restore an issue", async ({ page }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspace = await starterWorkspace(page);
   await page.goto(`/?workspace=${workspace}`);
 

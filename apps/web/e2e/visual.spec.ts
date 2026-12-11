@@ -24,7 +24,7 @@ test("board and issue panel", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-07T12:00:00"));
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspace = (await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string; slug: string }[] })
     .items.find((o) => o.slug === "workspace")?.id ?? "";
   const created = await page.request.post(`/api/v2/workspaces/${workspace}/projects`, {

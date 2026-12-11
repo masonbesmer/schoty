@@ -74,7 +74,7 @@ export function useIssueMenu(issue: Issue | undefined) {
       if (opened) close(false); else open(rect.left, rect.bottom, event.currentTarget);
     }}>…</button>;
   const element = issue && <>
-    {opened && <Menu issue={issue} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }} />}
+    {opened && <IssueActions issue={issue} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }} />}
     {dialog && createPortal(<ActionDialog issue={dialog.issue} kind={dialog.kind} onClose={() => {
       // Outside an open modal dialog everything is inert, so the dialog must be gone before focus goes back.
       flushSync(() => { setDialog(undefined); });
@@ -84,13 +84,11 @@ export function useIssueMenu(issue: Issue | undefined) {
   return { trigger, element, contextProps, choose };
 }
 
-function Menu({ issue, at, trigger, onClose, onChoose }: {
+function IssueActions({ issue, at, trigger, onClose, onChoose }: {
   issue: Issue; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void;
 }) {
   const { workspace, projects } = useScope();
   const route = useRoute();
-  const ref = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState({ left: at.x, top: at.y });
   const project = projects.find((item) => item.id === issue.projectId);
   const editable = project?.capabilities.mutateIssues ?? false;
   const link = new URL(href({ workspace, issue: issue.key }), location.origin).href;
@@ -114,13 +112,36 @@ function Menu({ issue, at, trigger, onClose, onChoose }: {
     ] satisfies Item[]) : []),
   ];
 
+  return <Menu label={`Actions for ${issue.key}`} at={at} trigger={trigger} onClose={onClose}>
+    {items.map((item) => item.href
+      ? <a key={item.label} role="menuitem" tabIndex={-1} href={item.href} target="_blank" rel="noopener noreferrer" draggable={false}
+        onClick={() => { onClose(true); }}>{item.label}</a>
+      : <button key={item.label} type="button" role="menuitem" tabIndex={-1} onClick={() => {
+        if (item.kind) { onChoose(item.kind); return; }
+        onClose(true);
+        item.run?.();
+      }}>{item.label}</button>)}
+  </Menu>;
+}
+
+/**
+ * A menu at a point (V12-5): kept on screen with its first item focused. Arrow keys, Home and End move through its
+ * menuitem, menuitemradio and menuitemcheckbox children, Space picks one; Escape and Tab close it with `onClose(true)`
+ * (the caller gives focus back) and a press outside it or a resize with `onClose(false)`. A press on `trigger` is left to the trigger.
+ */
+export function Menu({ label, at, trigger, onClose, children }: {
+  label: string; at: { x: number; y: number }; trigger: RefObject<HTMLElement | null>; onClose: (focus: boolean) => void; children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState({ left: at.x, top: at.y });
+
   useLayoutEffect(() => {
     const menu = ref.current;
     if (!menu) return;
     // Keep the menu on screen (it scrolls when taller than the window), then focus its first item.
     const rect = menu.getBoundingClientRect();
     setPlace({ left: Math.max(4, Math.min(at.x, innerWidth - rect.width - 4)), top: Math.max(4, Math.min(at.y, innerHeight - rect.height - 4)) });
-    menu.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    menu.querySelector<HTMLElement>("[role^=menuitem]")?.focus();
     // A press on the "…" button is left to its own toggle.
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
@@ -138,7 +159,7 @@ function Menu({ issue, at, trigger, onClose, onChoose }: {
   }, [at]);
 
   function keys(event: KeyboardEvent<HTMLDivElement>) {
-    const all = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    const all = [...event.currentTarget.querySelectorAll<HTMLElement>("[role^=menuitem]")];
     const current = all.indexOf(document.activeElement as HTMLElement);
     const go = (index: number) => { all[(index + all.length) % all.length]?.focus(); };
     switch (event.key) {
@@ -156,17 +177,8 @@ function Menu({ issue, at, trigger, onClose, onChoose }: {
     event.stopPropagation();
   }
 
-  return createPortal(<div ref={ref} role="menu" aria-label={`Actions for ${issue.key}`} className="menu" style={place} onKeyDown={keys}
-    onContextMenu={(event) => { event.preventDefault(); }}>
-    {items.map((item) => item.href
-      ? <a key={item.label} role="menuitem" tabIndex={-1} href={item.href} target="_blank" rel="noopener noreferrer" draggable={false}
-        onClick={() => { onClose(true); }}>{item.label}</a>
-      : <button key={item.label} type="button" role="menuitem" tabIndex={-1} onClick={() => {
-        if (item.kind) { onChoose(item.kind); return; }
-        onClose(true);
-        item.run?.();
-      }}>{item.label}</button>)}
-  </div>, document.body);
+  return createPortal(<div ref={ref} role="menu" aria-label={label} className="menu" style={place} onKeyDown={keys}
+    onContextMenu={(event) => { event.preventDefault(); }}>{children}</div>, document.body);
 }
 
 const titles: Record<Kind, string> = {
