@@ -99,8 +99,10 @@ function Row({ issue, index, names, properties, blocked, grouped, parents, selec
 }
 
 /**
- * Creates an issue in the project and walks it to `target` through the workflow transitions the server offers, each
- * step moving forward by status category. Returns the issue and whether it reached the target.
+ * Creates an issue in the project and walks it to `target` through the workflow transitions the server offers. A step
+ * in between moves forward to a To do or In progress status below the target's category; a Done or Canceled status is
+ * only entered by the transition to the target itself, and a Canceled target takes no steps in between. Returns the
+ * issue and whether it reached the target.
  */
 async function createIn(workspace: string, project: Project, title: string, target: WorkflowStatus) {
   let issue = data(await api.POST("/workspaces/{workspace}/issues", {
@@ -109,10 +111,11 @@ async function createIn(workspace: string, project: Project, title: string, targ
   try {
     for (let step = 0; step < 8 && issue.status !== target.id; step++) {
       const offered = data(await api.GET("/workspaces/{workspace}/issues/{issue}/transitions", { params: { path: { workspace, issue: issue.id } } }));
-      const level = (status: string) => rank[offered.statuses.find((item) => item.id === status)?.category ?? "backlog"];
-      const next = offered.items.find((item) => item.to === target.id) ?? offered.items
-        .filter((item) => level(item.to) > level(issue.status) && level(item.to) <= rank[target.category])
-        .sort((a, b) => level(b.to) - level(a.to))[0];
+      const category = (status: string) => offered.statuses.find((item) => item.id === status)?.category ?? "backlog";
+      const level = (status: string) => rank[category(status)];
+      const next = offered.items.find((item) => item.to === target.id) ?? (target.category === "canceled" ? undefined : offered.items
+        .filter((item) => ["todo", "active"].includes(category(item.to)) && level(item.to) > level(issue.status) && level(item.to) < rank[target.category])
+        .sort((a, b) => level(b.to) - level(a.to))[0]);
       if (!next) break;
       issue = data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
         params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
@@ -149,8 +152,8 @@ function QuickAdd({ project, group, names, onClose }: { project: Project; group:
   </form>;
 }
 
-function Group({ group, names, collapsed, onToggle, project, children, selection }: {
-  group: RowGroup; names: Names; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
+function Group({ group, count, names, collapsed, onToggle, project, children, selection }: {
+  group: RowGroup; count: number; names: Names; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
 }) {
   const id = useId();
   const add = useRef<HTMLButtonElement>(null);
@@ -164,7 +167,7 @@ function Group({ group, names, collapsed, onToggle, project, children, selection
         onChange={(event) => { selection.onSelect(group.issues.map((issue) => issue.id), event.target.checked); }} /></label>}
       <h3><button type="button" className="quiet group-toggle" aria-expanded={!collapsed} aria-controls={id} onClick={onToggle}>
         <NavIcon name="expand" />{category && <span className={`row-status status-${category}`}><StatusIcon category={category} /></span>}
-        <span>{group.label}</span> <span className="count">{group.issues.length}</span>
+        <span>{group.label}</span> <span className="count">{count}</span>
       </button></h3>
       {project && status && <button ref={add} type="button" className="quiet group-add" title={`New issue in ${group.label}`} aria-expanded={adding}
         onClick={() => { if (!adding && collapsed) onToggle(); setAdding(!adding); }}><NavIcon name="plus" /><span className="visually-hidden">New issue in {group.label}</span></button>}
@@ -181,12 +184,13 @@ function Group({ group, names, collapsed, onToggle, project, children, selection
  * collapsible headers (collapsed state per device; the `closed` categories, Done and Canceled by default, collapsed at
  * first). `categories` groups a status grouping by status category. With `project`, each status group has a "+" that
  * adds an issue in its status, and `statuses` adds empty groups for them. `backlog` shows the Backlog mode's one group.
+ * A header counts the group's loaded issues unless `counts` (by group key) has its full count.
  */
 export function IssueRows({ issues, properties = rowColumns, grouping = "none", groupFieldId, label, selection, blocked = true, project, statuses,
-  closed = ["done", "canceled"], categories = false, backlog }: {
+  closed = ["done", "canceled"], categories = false, backlog, counts }: {
   issues: Issue[]; properties?: Column[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined; label?: string | undefined;
   selection?: Selection | undefined; blocked?: boolean | undefined; project?: Project | undefined; statuses?: WorkflowStatus[] | undefined;
-  closed?: Category[] | undefined; categories?: boolean | undefined; backlog?: BacklogRows | undefined;
+  closed?: Category[] | undefined; categories?: boolean | undefined; backlog?: BacklogRows | undefined; counts?: Record<string, number> | undefined;
 }) {
   const names = useNames(issues);
   const [stored, setStored] = usePreference("issue-groups", "{}");
@@ -220,7 +224,7 @@ export function IssueRows({ issues, properties = rowColumns, grouping = "none", 
     {groups.map((group) => {
       const key = backlog ? group.key : `${grouping}:${group.key}`;
       const collapsed = toggled[key] ?? (!backlog && group.category !== undefined && closed.includes(group.category));
-      return <Group key={group.key} group={group} names={names} collapsed={collapsed} project={project} selection={selection}
+      return <Group key={group.key} group={group} count={counts?.[group.key] ?? group.issues.length} names={names} collapsed={collapsed} project={project} selection={selection}
         onToggle={() => { setStored(JSON.stringify({ ...toggled, [key]: !collapsed })); }}>{group.issues.map(row)}</Group>;
     })}
   </div>;

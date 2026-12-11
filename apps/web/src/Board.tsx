@@ -379,7 +379,8 @@ export function Board({ view, labelledBy, newBoard, epics }: {
     <div className="view-toolbar">
       <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects} epics={epics}
         unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
-        <SaveToView view={view} chips={chips} />
+        {/* The Epic chip is the `epic=` link, not part of the view's filter, so it is never saved into the view. */}
+        <SaveToView view={view} chips={chips.filter((chip) => chip.field !== "epic")} />
       </FilterBar>
       <ViewOptions>
         <label className="field"><span>Sort</span>

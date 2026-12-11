@@ -6,7 +6,16 @@ import type { Theme } from "./prefs.ts";
 import { navigate } from "./route.ts";
 import { Keys, shortcutOf, shortcuts, type ShortcutAction } from "./shortcuts.tsx";
 
-type Command = { id: string; group: string; label: string; run: () => void; keys?: string[] | undefined };
+export type Command = { id: string; group: string; label: string; run: () => void; keys?: string[] | undefined };
+
+let pageCommands: Command[] = [];
+/**
+ * Commands of the page on screen, listed first while it is shown: the board or view "…" menu registers its items, so
+ * each one is also reachable from ⌘K (docs/28). One page registers at a time; its commands go when it unmounts.
+ */
+export function usePageCommands(commands: Command[]) {
+  useEffect(() => { pageCommands = commands; return () => { pageCommands = []; }; });
+}
 
 /** Opens on Ctrl+K or Cmd+K anywhere in the workspace. */
 export function usePaletteShortcut(open: () => void) {
@@ -33,6 +42,7 @@ export function CommandPalette({ onClose, setTheme, signOut, run: act }: {
   const go = (route: Parameters<typeof navigate>[0]) => () => { navigate(route); };
   const query = text.trim();
   const commands: Command[] = [
+    ...pageCommands,
     ...projects.map((p) => ({ id: `project:${p.id}`, group: "Projects", label: `${p.key} ${p.name}`, run: go({ workspace, project: p.id }) })),
     ...(views.data ?? []).map((v) => ({ id: `view:${v.id}`, group: "Boards and views", label: v.name, run: go({ workspace, view: v.id }) })),
     ...projects.map((p) => ({ id: `trash:${p.id}`, group: "Projects", label: `Trash in ${p.name}`, run: go({ workspace, project: p.id, trash: true }) })),

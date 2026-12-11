@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ViewSharing } from "./BoardSettings.tsx";
 import { api, data, message, requestKey } from "./api.ts";
+import { usePageCommands } from "./CommandPalette.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type SavedView } from "./issues.ts";
 import { href, navigate, useRoute } from "./route.ts";
@@ -42,6 +43,7 @@ export function ViewMenu({ view, editColumns = false, onEdit, onNewBoard }: {
       run: () => { copy(new URL(href({ workspace, view: view.id }), location.origin).href, `Copied the link to ${view.name}.`); } },
     ...(onNewBoard ? [{ label: "New project board", run: onNewBoard }] : []),
   ];
+  usePageCommands(items.filter((item) => !item.unavailable).map((item) => ({ id: `page:${item.label}`, group: board ? "This board" : "This view", label: item.label, run: item.run })));
   return <>
     <button {...menu.props} className="quiet menu-button" aria-label={name} disabled={action.busy}>…</button>
     {menu.at && <Menu label={name} at={menu.at} trigger={menu.button} onClose={menu.close}>

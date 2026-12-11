@@ -494,7 +494,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
     }));
   }
   for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Plan", "Approve", "Watch issue", "Add a description…", "Add child issue", "Add relation",
-    "Attach files", "Comment", "Priority No priority", "Assignees Add assignee", "Labels Add label", "Due date Add date", "Download as Markdown", "Move to trash…"]) {
+    "Attach files", "Comment", "Priority Set priority", "Assignees Add assignee", "Labels Add label", "Due date Add date", "Download as Markdown", "Move to trash…"]) {
     expect([...reached], name).toContain(name);
   }
 
@@ -589,4 +589,112 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input)")).toHaveCount(0);
   await axe(page, "issue view at 375px");
   await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape, unsaved fields, Canceled quick add, full group counts, empty priority", async ({ page }) => {
+  const workspace = await setup(page);
+  const created = async (slug: string, key: string) => (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `${slug}-${run}`, key: `${key}${run.toUpperCase()}`, name: `${slug} ${run}`, visibility: "private" }, {}, 201)).id;
+  const project = await created("fixes", "F");
+  type Issue = { id: string; key: string; version: number };
+  const issue = (title: string, extra: object = {}, into = project) => call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: into, title, ...extra }, once(), 201);
+  const epic = await issue(`Epic ${run}`, { type: "epic" });
+
+  // F1: an Epic-only filter offers no Save to view (the chip is the epic= link); another chip still does.
+  await page.goto(`/?workspace=${workspace}&project=${project}&epic=${epic.id}`);
+  await expect(page.getByRole("button", { name: `Epic: ${epic.key} Epic ${run}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save to view" })).toHaveCount(0);
+  await page.goto(`/?workspace=${workspace}&project=${project}&epic=${epic.id}&filter=${encodeURIComponent(JSON.stringify({ kind: "priority", value: "high" }))}`);
+  await expect(page.getByRole("button", { name: "Save to view" })).toBeVisible();
+
+  // F2: the board "…" menu's items are ⌘K commands while the board is shown, and each opens its dialog.
+  await page.goto(`/?workspace=${workspace}&project=${project}`);
+  await expect(page.getByRole("region", { name: /^To do/u })).toBeVisible();
+  const palette = async (command: string) => {
+    await page.keyboard.press("ControlOrMeta+K");
+    await page.getByRole("combobox", { name: "Type a command or search" }).fill(command);
+    await expect(page.getByRole("option", { name: `This board ${command}` })).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+  };
+  for (const [command, dialog] of [["Edit columns", "Board columns"], ["View settings", "View settings"], ["New project board", "New board"]] as const) {
+    await palette(command);
+    await expect(page.getByRole("dialog", { name: dialog })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: dialog })).toHaveCount(0);
+  }
+  const views = (await call<{ items: { name: string; projectDefault: boolean; scopeId?: string }[] }>(page, "GET", `/workspaces/${workspace}/views?limit=100`)).items;
+  const boardName = views.find((item) => item.projectDefault && item.scopeId === project)?.name ?? "";
+  await palette("Duplicate");
+  await expect(page.getByRole("heading", { name: `${boardName} (copy)` })).toBeVisible();
+
+  // F3: Escape keeps a comment with text (and the issue view); on an empty box it closes and focus returns.
+  const item = await issue(`Fixes ${run}`);
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${item.key}`);
+  const view = page.getByRole("region", { name: `${item.key} Fixes ${run}` });
+  const button = (name: string) => view.getByRole("button", { name, exact: true });
+  await button("Comment").click();
+  const comment = view.getByLabel("Add a comment");
+  await comment.fill(`Draft ${run}`);
+  await page.keyboard.press("Escape");
+  await expect(comment).toHaveValue(`Draft ${run}`);
+  await expect(view).toBeVisible();
+  await comment.fill("");
+  await page.keyboard.press("Escape");
+  await expect(comment).toHaveCount(0);
+  await expect(button("Comment")).toBeFocused();
+
+  // F8: priority "none" draws no "No priority"; the editable value shows the "Set priority" placeholder.
+  const aside = view.getByRole("complementary", { name: "Properties" });
+  // The closed priority popover holds the "No priority" choice; nothing on screen says it.
+  await expect(aside.getByText("No priority")).toBeHidden();
+  await expect(button("Priority Set priority")).toBeVisible();
+
+  // F4: a typed field value survives a click outside the popover, marked "Not saved", and saves after reopening.
+  const fieldName = `Note ${run}`;
+  const field = await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/fields`, { name: fieldName, kind: "short-text", active: true }, {}, 201);
+  const etag = async (id: string) => (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${id}`)).headers().etag ?? "";
+  await call(page, "PUT", `/workspaces/${workspace}/projects/${project}/issue-types/task`, { active: true, fields: [{ fieldId: field.id, required: false }] }, { "If-Match": await etag(project) });
+  await page.reload();
+  await button(`${fieldName} Add value`).click();
+  const fields = page.getByRole("dialog", { name: "Fields" });
+  await fields.getByLabel(fieldName).fill(`Typed ${run}`);
+  await view.getByText("Updated", { exact: true }).click();
+  await expect(fields).toBeHidden();
+  await expect(button(`${fieldName} Typed ${run} Not saved`)).toBeVisible();
+  await axe(page, "issue view with an unsaved field");
+  await button(`${fieldName} Typed ${run} Not saved`).click();
+  await expect(fields.getByLabel(fieldName)).toHaveValue(`Typed ${run}`);
+  await fields.getByRole("button", { name: "Save fields" }).click();
+  await expect(fields).toBeHidden();
+  await expect(button(`${fieldName} Typed ${run}`)).toBeVisible();
+  await expect.poll(async () => JSON.stringify((await call<{ customFields?: unknown }>(page, "GET", `/workspaces/${workspace}/issues/${item.id}`)).customFields)).toContain(`Typed ${run}`);
+
+  // F5: quick add never passes through Done to reach Canceled; a Done target may step through To do.
+  const strict = await created("cancel", "X");
+  const status = (id: string, category: string) => ({ id, name: id, category, color: "#456789" });
+  const flow = await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/workflows`, { name: `Cancel rows ${run}`, definition: {
+    initialStatus: "idea", statuses: [status("idea", "backlog"), status("ready", "todo"), status("shipped", "done"), status("dropped", "canceled")],
+    transitions: [{ id: crypto.randomUUID(), name: "Plan", from: "idea", to: "ready" }, { id: crypto.randomUUID(), name: "Ship", from: "ready", to: "shipped" },
+      { id: crypto.randomUUID(), name: "Drop", from: "shipped", to: "dropped" }],
+  } }, once(), 201);
+  const flowPath = `/workspaces/${workspace}/workflows/${flow.id}`;
+  const { previewToken } = await call<{ previewToken: string }>(page, "POST", `${flowPath}/preview`, { mappings: [] }, { "If-Match": "\"1\"" });
+  await call(page, "POST", `${flowPath}/publish`, { mappings: [], previewToken }, { "If-Match": "\"1\"", ...once() });
+  await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 }, { "If-Match": await etag(strict) });
+  await page.goto(`/?workspace=${workspace}&project=${strict}&tab=issues`);
+  for (const [target, said] of [["dropped", / in idea: dropped can’t be reached from there through the workflow\./u], ["shipped", /^Created \S+ in shipped\.$/u]] as const) {
+    await page.getByRole("button", { name: `New issue in ${target}`, exact: true }).click();
+    await page.getByRole("textbox", { name: `New issue in ${target}` }).fill(`To ${target} ${run}`);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#announcer")).toHaveText(said);
+  }
+
+  // F6: with more issues than one page, All's collapsed Backlog count equals Backlog mode's.
+  const large = await created("counts", "N");
+  for (let batch = 0; batch < 5; batch++) await Promise.all(Array.from({ length: 11 }, (_, at) => issue(`Count ${String(batch * 11 + at)} ${run}`, {}, large)));
+  await page.goto(`/?workspace=${workspace}&project=${large}&tab=issues`);
+  await expect(page.getByText("Showing 50 of 55 issues")).toBeVisible();
+  await expect(page.locator(".view-group h3")).toHaveText(["Backlog 55", "To do 0", "In progress 0", "Done 0", "Canceled 0"]);
+  await page.getByRole("radio", { name: "Backlog" }).check();
+  await expect(page.getByRole("region", { name: "Backlog", exact: true }).getByRole("button", { name: "Backlog 55" })).toBeVisible();
 });

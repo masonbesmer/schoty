@@ -790,7 +790,7 @@ test("issue view: properties save on change with app popovers, and a stale versi
   const saved = () => api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
 
   // Priority with the keyboard: the popover opens on the current value; arrows and Enter pick.
-  const priority = view.getByRole("button", { name: "Priority No priority" });
+  const priority = view.getByRole("button", { name: "Priority Set priority" });
   await priority.focus();
   await owner.keyboard.press("Enter");
   const choices = owner.getByRole("dialog", { name: "Priority" });

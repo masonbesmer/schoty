@@ -226,8 +226,8 @@ function Row({ children }: { children: ReactNode }) {
 
 /**
  * Custom fields read as label/value rows; any value opens one popover with every field, which save together
- * (text and number fields are typed, so a save per keystroke would be noise). Closing it drops edits unless a
- * save failed or conflicted.
+ * (text and number fields are typed, so a save per keystroke would be noise). Closing it keeps the edits: each
+ * edited row shows its new value and "Not saved" until Save fields or Discard.
  */
 function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable: boolean }) {
   const config = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type);
@@ -253,21 +253,27 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
     {config.fields.map((binding) => {
       const field = config.definitions.find((item) => item.id === binding.fieldId);
       if (!field) return null;
-      const text = fieldText(field, current[field.id], people);
+      const edited = field.id in edits;
+      const text = fieldText(field, edited ? edits[field.id] : current[field.id], people);
       return <div key={field.id} className="prop">
         <span className="prop-label" id={`${id}-${field.id}`}>{field.definition.name}</span>
-        <button type="button" className="prop-value" disabled={!editable} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-${field.id} ${id}-${field.id}-value`}
+        <button type="button" className="prop-value" disabled={!editable} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-${field.id} ${id}-${field.id}-value${edited ? ` ${id}-${field.id}-unsaved` : ""}`}
           onClick={(event) => { anchor.current = event.currentTarget; }}>
           <Value id={`${id}-${field.id}-value`} text={text} placeholder={editable ? "Add value" : ""} />
+          {/* The space keeps the visible text inside the accessible name (WCAG 2.5.3). */}
+          {edited && <> <span id={`${id}-${field.id}-unsaved`} className="prop-unsaved">Not saved</span></>}
         </button>
       </div>;
     })}
-    <Popover id={`${id}-pop`} anchor={anchor} label="Fields" onClosed={() => { if (!problem) setEdits({}); }}>
+    <Popover id={`${id}-pop`} anchor={anchor} label="Fields">
       <form className="prop-fields" onSubmit={(event) => { event.preventDefault(); commit(); }}>
         <fieldset aria-busy={busy}>
           <FieldInputs project={issue.projectId} config={config} current={current} edits={edits} onChange={setEdits} />
           {problem && <Trouble problem={problem} field="fields" onRetry={commit} onDiscard={() => { setProblem(undefined); setEdits({}); }} />}
-          {changed && !problem && <button type="submit">Save fields</button>}
+          {changed && !problem && <div className="actions">
+            <button type="submit">Save fields</button>
+            <button type="button" className="secondary" onClick={() => { setEdits({}); document.getElementById(`${id}-pop`)?.hidePopover(); }}>Discard</button>
+          </div>}
         </fieldset>
       </form>
     </Popover>
@@ -311,8 +317,10 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   return <aside id="issue-aside" className="issue-aside" aria-label="Properties">
     <Row><span className="prop-label">Type</span><span className="prop-static"><TypeLabel types={types} type={issue.type} /></span></Row>
     <Row>
-      <Choice label="Priority" value={priority.pending?.value ?? issue.priority} disabled={!editable}
-        options={priorities.map((item) => ({ id: item, label: priorityLabel[item] ?? item }))} onChange={(value) => { priority.send(value as Issue["priority"]); }} />
+      {/* "none" is the empty value (X03): its option id is "", so the button shows "Set priority" (nothing read-only); saving sends "none". */}
+      <Choice label="Priority" value={(priority.pending?.value ?? issue.priority) === "none" ? "" : priority.pending?.value ?? issue.priority} disabled={!editable} placeholder="Set priority"
+        options={priorities.map((item) => ({ id: item === "none" ? "" : item, label: priorityLabel[item] ?? item }))}
+        onChange={(value) => { priority.send((value || "none") as Issue["priority"]); }} />
       {priority.trouble("priority")}
     </Row>
     {editable ? <>

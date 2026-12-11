@@ -3,7 +3,7 @@ import { FilterBar, useURLFilter } from "./FilterBar.tsx";
 import { ViewOptions } from "./Popover.tsx";
 import { combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ask } from "./confirm.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
@@ -275,6 +275,20 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const taskStatuses = types?.find((type) => type.active && type.type.key === "task")?.statuses;
   // Empty status groups of the default type's workflow keep a "+" for every status of the mode while nothing is filtered out.
   const statuses = editable && !filter ? taskStatuses?.filter((status) => mode === "all" || status.category === "todo" || status.category === "active") : undefined;
+  // Loaded pages undercount a large project's groups (pages of 50), so while the list is partial each status group's
+  // header shows its full count: `issues/query` with limit 1 and the same filter plus the status. The Backlog mode's
+  // one group shows the backlog's total.
+  const partial = !backlogMode && grouping === "status" && items.length < total;
+  const counted = partial ? [...new Set([...items.map((issue) => issue.status), ...(statuses ?? []).map((status) => status.id)])] : [];
+  const statusTotals = useQueries({ queries: counted.map((status) => ({
+    queryKey: key("issues", project.id, "count", mode, filter, status),
+    queryFn: async ({ signal }) => data(await api.POST("/workspaces/{workspace}/issues/query", {
+      params: { path: { workspace }, query: { limit: 1 } }, signal,
+      body: { filter: combine(combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), { kind: "status", value: status }) },
+    })).total,
+  })) });
+  const counts = backlogMode ? { [`backlog:${project.id}`]: total }
+    : Object.fromEntries(counted.flatMap((status, at) => { const count = statusTotals[at]?.data; return count === undefined ? [] : [[`${project.id}:${status}`, count]]; }));
   const actions = useBacklogActions(project, items);
   const backlog: BacklogRows = {
     status: taskStatuses?.find((status) => status.category === "backlog"),
@@ -323,7 +337,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       {issues.data && !backlogMode && items.length === 0 && (filter || !statuses || grouping !== "status") && <p>{filter ? "No issues match these filters." : "No issues yet."}</p>}
       {issues.data && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={items} properties={properties}
         grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }} blocked={route.blocked !== "hide"}
-        project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} />}
+        project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts} />}
       {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
       {creating && <CreateIssue project={project} onClose={() => { setCreating(false); }} />}
       {actions.choice}

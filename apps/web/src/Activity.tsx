@@ -151,14 +151,20 @@ function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Com
   </Dialog>;
 }
 
-/** A plain-text comment box; `parent` makes it a reply. With `onDone`, Cancel and Escape close it, and so does posting. */
+/** A plain-text comment box; `parent` makes it a reply. With `onDone`, Cancel and posting close it, and so does Escape while it is empty. */
 function CommentForm({ issue, parent, label, onDone }: { issue: Issue; parent?: string; label: string; onDone?: () => void }) {
   const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
   const [text, setText] = useState("");
-  return <form className="comment-form" onKeyDown={(event) => { if (event.key === "Escape" && onDone) { event.preventDefault(); onDone(); } }} onSubmit={(event) => {
+  return <form className="comment-form" onKeyDown={(event) => {
+    // Escape closes only an empty box; with text it does nothing (nor closes the issue view), so typed text is never lost.
+    // An IME composition keeps its Escape.
+    if (event.key !== "Escape" || !onDone || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (text.trim() === "") onDone();
+  }} onSubmit={(event) => {
     event.preventDefault();
     void action.run(async () => {
       data(await api.POST("/workspaces/{workspace}/issues/{issue}/comments", {
