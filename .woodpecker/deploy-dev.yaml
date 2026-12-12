@@ -1,0 +1,25 @@
+# Deploy a pull request to the operator's dev instance (ADR 0087). Manual only:
+# in Woodpecker, Run pipeline on branch `develop` with the variable PR=<number> (or BRANCH=<name>).
+# The pipeline file and script always come from `develop`, never from the branch being deployed.
+# It resolves the PR's head commit on GitHub and asks Komodo to build that commit and redeploy
+# the dev stack; it has no Docker socket and needs no trusted-repo settings.
+# Repo secrets (Woodpecker, available to the `manual` event only):
+#   komodo_url, komodo_api_key, komodo_api_secret
+when:
+  - event: manual
+    branch: develop
+
+steps:
+  deploy-dev:
+    image: alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+    environment:
+      KOMODO_URL:
+        from_secret: komodo_url
+      KOMODO_API_KEY:
+        from_secret: komodo_api_key
+      KOMODO_API_SECRET:
+        from_secret: komodo_api_secret
+      KOMODO_ACTION: schoty-dev-deploy
+    commands:
+      - apk add --no-cache curl jq >/dev/null
+      - sh .woodpecker/deploy-dev.sh
