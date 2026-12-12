@@ -1231,8 +1231,12 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   // Options follow the sidebar's project order, which is the API's.
   const writable = (await api<{ items: { name: string; key: string; capabilities: { mutateIssues: boolean } }[] }>(owner, "GET", `/workspaces/${workspace}/projects?limit=100`))
     .items.filter((item) => item.capabilities.mutateIssues).map((item) => `${item.key} ${item.name}`);
-  await expect(create.getByLabel("Project").locator("option")).toHaveText(writable, { useInnerText: true });
-  await expect(create.getByLabel("Project")).toHaveValue(core);
+  // The project chip (ADR 0088) opens the list; the chip names the chosen project.
+  const coreProject = await api<{ key: string; name: string }>(owner, "GET", `/workspaces/${workspace}/projects/${core}`);
+  await expect(create.getByRole("button", { name: `Project ${coreProject.key} ${coreProject.name}` })).toBeVisible();
+  await create.getByRole("button", { name: /^Project /u }).click();
+  await expect(create.getByRole("listbox", { name: "Project" }).getByRole("option")).toHaveText(writable, { useInnerText: true });
+  await owner.keyboard.press("Escape");
   await expect(create.getByLabel("Title")).toBeFocused();
   await create.getByLabel("Title").fill(`Drafted ${run}`);
   const editor = create.getByRole("textbox", { name: "Description" });
@@ -1254,11 +1258,18 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await button.click();
   await expect(create.getByLabel("Title")).toHaveValue(`Drafted ${run}`);
   await expect(editor).toContainText("Plain then bold");
+  // Assignees and Labels are chips whose popovers hold the pickers (ADR 0088).
+  await create.getByRole("button", { name: /^Assignees/u }).click();
   await create.getByRole("combobox", { name: "Assignees" }).fill("Workspace Owner");
   await create.getByRole("option", { name: "Workspace Owner" }).click();
+  await expect(create.getByRole("option", { name: "Workspace Owner" })).toHaveAttribute("aria-selected", "true");
+  await owner.keyboard.press("Escape");
+  await expect(create.getByRole("button", { name: "Assignees Workspace Owner" })).toBeVisible();
+  await create.getByRole("button", { name: /^Labels/u }).click();
   await create.getByRole("combobox", { name: "Labels" }).fill(`frontend-${run}`);
   await create.getByRole("option", { name: `frontend-${run}` }).click();
-  await expect(create.getByRole("list", { name: "Chosen labels" })).toContainText(`frontend-${run}`);
+  await owner.keyboard.press("Escape");
+  await expect(create.getByRole("button", { name: `Labels frontend-${run}` })).toBeVisible();
   await noViolations(owner, "New issue dialog");
   await create.getByRole("button", { name: "Create issue" }).click();
   const made = owner.getByRole("region", { name: new RegExp(`Drafted ${run}$`, "u") });
@@ -1302,7 +1313,9 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await viewer.keyboard.press("c");
   const hers = viewer.getByRole("dialog", { name: "New issue" });
   await expect(hers).toBeVisible();
-  await expect(hers.getByLabel("Project").locator("option")).toHaveText(hersAllowed, { useInnerText: true });
+  await hers.getByRole("button", { name: /^Project /u }).click();
+  await expect(hers.getByRole("listbox", { name: "Project" }).getByRole("option")).toHaveText(hersAllowed, { useInnerText: true });
+  await viewer.keyboard.press("Escape");
   await viewer.keyboard.press("Escape");
 });
 
