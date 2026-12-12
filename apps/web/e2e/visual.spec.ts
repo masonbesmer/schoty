@@ -111,11 +111,11 @@ test("board and issue panel", async ({ page }) => {
     }
   }
 
-  // The sidebar's icons expanded and collapsed, the project's pages under it, and the project tabs (V12-10).
-  // Only this fixture's parts are captured: other suites add projects and boards to the sidebar.
+  // The navigator's rail with the panel shown and collapsed, the project's pages under it, and the project tabs (ADR 0086).
+  // Only this fixture's parts are captured: other suites add projects and boards to the navigator.
   const nav = page.getByRole("complementary", { name: "Workspace navigation" });
-  const personal = nav.getByRole("navigation", { name: "Personal" });
-  const entry = nav.locator(".project-entry").filter({ has: page.getByRole("link", { name: "VIS Visual fixtures" }) });
+  const personal = nav.getByRole("navigation", { name: "Areas" });
+  const entry = nav.locator(".nav-project").filter({ has: page.getByRole("button", { name: "Pages of Visual fixtures", exact: true }) });
   const toggle = page.getByRole("button", { name: "Sidebar", exact: true });
   for (const theme of themes) {
     await page.emulateMedia({ colorScheme: theme });
@@ -124,7 +124,7 @@ test("board and issue panel", async ({ page }) => {
     await expect(personal).toHaveScreenshot(`nav-personal-${theme}.png`, { mask: [nav.locator(".badge")] });
     await expect(entry).toHaveScreenshot(`nav-project-${theme}.png`);
     await expect(page.getByRole("navigation", { name: "Project pages" })).toHaveScreenshot(`project-tabs-${theme}.png`);
-    // The whole shell (ADR 0084): grey page, top bar, sidebar and the one white content panel. The project and board
+    // The whole shell (ADR 0084, ADR 0086): grey page, top bar, navigator and the one white content panel. The project and board
     // lists are masked, since other suites add to them.
     await expect(page).toHaveScreenshot(`shell-${theme}.png`, {
       mask: [nav.locator(".badge, [aria-labelledby='nav-projects'], [aria-labelledby='nav-views']")],

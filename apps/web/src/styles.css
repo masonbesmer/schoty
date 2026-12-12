@@ -1,7 +1,6 @@
 :root {
   /* Colour, spacing, radius and elevation tokens come from @schoty/design-tokens (ADR 0073). */
-  --sidebar: 15rem;
-  --rail-collapsed: 3.5rem;
+  --rail-width: 4.25rem;
   /* .875rem follows the reader's browser text size; layout uses rem and em. */
   font: .875rem/1.43 var(--body);
 }
@@ -69,14 +68,10 @@ form button { justify-self: start; }
 .toolbar-actions > a:hover { background: var(--hover); text-decoration: none; }
 .switcher { display: flex; gap: .5rem; align-items: center; color: var(--muted); }
 .switcher select { width: auto; max-width: 100%; border-color: transparent; background-color: var(--hover); font-weight: 500; }
-.workspace-layout { display: grid; grid-template-columns: var(--sidebar) auto minmax(0, 1fr); min-height: calc(100svh - 3.5rem); }
-.project-index { padding: 0 .5rem 1rem; }
-.project-index > nav > h2 { margin: 0 0 .25rem; padding-inline: .5rem; color: var(--muted); font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.workspace-layout { display: grid; grid-template-columns: calc(var(--rail-width) + var(--panel, 0px)) auto minmax(0, 1fr); min-height: calc(100svh - 3.5rem); }
 .project-link { display: flex; align-items: center; text-align: start; gap: .6rem; margin-block: .3rem; width: 100%; color: var(--ink); background: transparent; }
 .project-link[aria-current] { background: var(--notice); color: var(--accent); }
-.project-key, code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-.project-key { font-size: .857em; color: var(--accent); }
-.project-index .project-key { display: inline-grid; place-items: center; flex: none; min-width: 1.5rem; height: 1.5rem; padding-inline: .25rem; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font: 700 .65rem var(--body); letter-spacing: .02em; }
+code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .workspace-main { padding: 1.5rem 2.5rem; min-width: 0; }
 .content { grid-column: 3; min-width: 0; margin: 0 .5rem .5rem 0; }
 .workspace-layout > .workspace-main { grid-column: 1 / -1; margin: 0 .5rem .5rem; }
@@ -102,11 +97,6 @@ textarea { resize: vertical; }
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem; }
 .link { color: var(--accent); text-align: start; font-weight: 500; }
 .danger { color: var(--danger); }
-.nav-link { display: flex; gap: .5rem; align-items: center; min-height: var(--target); padding: .25rem .5rem; border-radius: var(--radius); color: var(--ink); font-weight: 500; text-decoration: none; }
-.nav-link:hover { background: var(--hover); text-decoration: none; }
-.nav-link[aria-current] { background: var(--notice); color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
-.project-index nav + nav { margin-top: 1.25rem; }
-.project-index .secondary { margin-top: .5rem; width: 100%; }
 .search { position: relative; flex: 1 1 16rem; max-width: 28rem; }
 .suggestions { position: absolute; z-index: 4; inset: calc(100% + 4px) 0 auto; list-style: none; margin: 0; padding: .25rem 0; background: var(--panel); border-radius: var(--radius); box-shadow: var(--overlay); }
 .suggestions button { width: 100%; text-align: start; color: var(--ink); font-weight: 400; background: transparent; border-radius: 0; }
@@ -174,12 +164,9 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .menu [role="menuitemradio"][aria-checked="true"]::before { content: "\2713"; }
 .menu-heading { padding: .5rem .75rem 0; color: var(--muted); font-size: .75rem; font-weight: 600; }
 .menu kbd { margin-inline-start: auto; }
-/* ADR 0084: the account menu button (initials and name) and the workspace switcher at the top of the sidebar. */
+/* ADR 0084: the account menu button (initials and name). */
 .account-button { display: inline-flex; align-items: center; gap: .5rem; color: var(--ink); }
 .account-button .avatar { box-shadow: none; }
-.project-index .switcher { margin-block-end: .75rem; padding-inline-start: .5rem; }
-.project-index .switcher select { flex: 1; min-width: 0; }
-.workspace-button { display: none; }
 .card-meta .avatars { margin-inline-start: auto; }
 .avatars { display: inline-flex; align-items: center; gap: .35rem; }
 .avatars .avatar + .avatar { margin-inline-start: -.6rem; }
@@ -271,11 +258,9 @@ input.title-input:focus { border-color: var(--focus); }
   .workspace-layout { display: block; }
   .workspace-layout > .resizer { display: none; }
   .toolbar .menu-toggle { display: inline-flex; }
-  .project-index[data-open="false"] { display: none; }
   .account-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .board { grid-auto-flow: row; grid-auto-columns: auto; }
   .auth-card { padding: 1.5rem 1.25rem; }
-  .project-index { padding: .75rem .5rem; }
   .content { margin-inline-start: .5rem; }
   .workspace-main { padding: 1rem; }
   .toolbar-actions { margin-inline-start: 0; }
@@ -553,38 +538,8 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 /* Button values line up with the static ones (Type, Project); the padding stays for the hover edge. */
 .prop > .prop-value { margin-inline-start: -.5rem; }
 
-/* v1.2 (V12-9): the New issue button, key hints and the shortcut list. */
-.project-index .new-issue { display: flex; justify-content: space-between; align-items: center; inline-size: 100%; margin-block-end: .75rem; }
-/* Sidebar icons, project pages and the collapsed rail (V12-10). */
-.project-index .new-issue { justify-content: flex-start; gap: .5rem; }
-.project-index .new-issue .keys { margin-inline-start: auto; }
-.project-index .icon { flex: none; }
-.nav-link .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-row { display: flex; align-items: center; gap: .125rem; }
-.project-row .nav-link { flex: 1; min-width: 0; }
-.project-expand { flex: none; display: inline-grid; place-items: center; inline-size: var(--target); padding: 0; color: var(--muted); }
-.project-expand[aria-expanded="true"] .icon { rotate: 90deg; }
-/* The sidebar's project "…" shows on hover or focus where a pointer can hover, and always on touch. */
-@media (hover: hover) and (pointer: fine) {
-  .project-row .project-menu:not([aria-expanded="true"]) { opacity: 0; }
-  .project-row:is(:hover, :focus-within) .project-menu { opacity: 1; }
-}
-.project-pages { list-style: none; margin: 0 0 .25rem; padding: 0 0 0 1.25rem; }
-.project-pages .nav-link { font-weight: 400; }
-.nav-initials { display: none; }
-.nav-collapse { display: inline-grid; place-items: center; padding-inline: .5rem; }
-@media (min-width: 651px) {
-  .project-index[data-collapsed="true"] { padding-inline: .375rem; }
-  .project-index[data-collapsed="true"] :is(.nav-label, nav > h2) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .project-index[data-collapsed="true"] :is(.project-expand, .project-menu, .project-pages, .keys, [aria-labelledby="nav-views"] .icon, .switcher) { display: none; }
-  .project-index[data-collapsed="true"] .workspace-button { display: flex; justify-content: center; inline-size: 100%; margin-block-end: .75rem; padding-inline: 0; }
-  .project-index[data-collapsed="true"] .nav-initials { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; border-radius: var(--radius); background: var(--hover); font: 700 .65rem var(--body); }
-  .project-index[data-collapsed="true"] :is(.nav-link, .new-issue) { position: relative; justify-content: center; padding-inline: 0; }
-  .project-index[data-collapsed="true"] .badge { position: absolute; inset: 0 0 auto auto; min-width: 1rem; padding: 0 .2rem; font-size: .625rem; }
-}
-@media (max-width: 650px) { .nav-collapse { display: none; } }
+/* v1.2 (V12-9): key hints and the shortcut list. */
 .keys kbd, .shortcut-list kbd { display: inline-block; min-inline-size: 1.4em; padding: 0 .3em; border: 1px solid var(--line); border-radius: 4px; font: .8em ui-monospace, SFMono-Regular, Consolas, monospace; text-align: center; color: var(--ink); background: var(--panel); }
-.new-issue .keys kbd { color: inherit; background: transparent; border-color: currentColor; }
 .shortcut-list { border-collapse: collapse; inline-size: 100%; }
 .shortcut-list :is(th, td) { padding: .4rem .5rem; border-block-end: 1px solid var(--divider); text-align: start; }
 .create-people { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; }

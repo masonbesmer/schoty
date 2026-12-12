@@ -140,29 +140,27 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   await expect(page.getByRole("option", { name: "Account Sign out" })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape");
 
-  // The workspace switcher is at the top of the sidebar: a select by mouse, and collapsed, a menu button by keyboard.
+  // The workspace switcher is the badge at the top of the rail (ADR 0086): a menu by mouse, and by keyboard with the panel collapsed.
   const nav = page.getByRole("complementary", { name: "Workspace navigation" });
-  const select = nav.getByRole("combobox", { name: "Workspace", exact: true });
-  const other = (await select.locator("option").evaluateAll((options, current) => options.map((o) => ({ value: (o as HTMLOptionElement).value, name: o.textContent }))
-    .filter((o) => o.value !== current), workspace))[0];
+  const workspaces = page.getByRole("menu", { name: "Workspaces" });
+  const target = (await (await page.request.get(`/api/v2/workspaces/${workspace}`)).json() as { name: string }).name;
+  await nav.getByRole("button", { name: `Workspace: ${target}` }).click();
+  const other = (await workspaces.getByRole("menuitemradio").allTextContents()).find((name) => name !== target);
   if (!other) throw new Error("a second workspace is needed");
-  await select.selectOption(other.value);
-  await expect(page.getByRole("heading", { level: 1, name: other.name, exact: true })).toBeVisible();
+  await workspaces.getByRole("menuitemradio", { name: other, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: other, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sidebar", exact: true }).click();
-  const switcher = nav.getByRole("button", { name: `Workspace: ${other.name}` });
+  const switcher = nav.getByRole("button", { name: `Workspace: ${other}` });
   await expect(switcher).toBeVisible();
-  await expect(select).toBeHidden();
   await switcher.focus();
   await page.keyboard.press("Enter");
-  const workspaces = page.getByRole("menu", { name: "Workspaces" });
-  await expect(workspaces.getByRole("menuitemradio", { name: other.name })).toHaveAttribute("aria-checked", "true");
+  await expect(workspaces.getByRole("menuitemradio", { name: other, exact: true })).toHaveAttribute("aria-checked", "true");
   const names = await workspaces.getByRole("menuitemradio").allTextContents();
-  const target = (await (await page.request.get(`/api/v2/workspaces/${workspace}`)).json() as { name: string }).name;
   for (let i = 0; i < names.indexOf(target); i++) await page.keyboard.press("ArrowDown");
   await expect(workspaces.getByRole("menuitemradio", { name: target, exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: target, exact: true })).toBeVisible();
-  await audit(page, "collapsed sidebar with the workspace button");
+  await audit(page, "collapsed navigator with the workspace badge");
   await page.getByRole("button", { name: "Sidebar", exact: true }).click();
 
   // Sign out by keyboard: End goes to the last item.
@@ -181,7 +179,7 @@ test("keyboard-only navigation, moves, and resizing", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspace = await starterWorkspace(page);
   await page.goto(`/?workspace=${workspace}`);
-  await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pages of Starter", exact: true })).toBeVisible();
 
   // Command palette: open, filter, choose with the arrow keys, run with Enter.
   await page.keyboard.press("ControlOrMeta+k");
@@ -228,7 +226,7 @@ test("text scaled to 200% stays usable", async ({ page }) => {
   // Equivalent to a 200% browser text size: every size is in rem or em.
   await page.addInitScript(() => { document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; }); });
   await page.goto(`/?workspace=${workspace}`);
-  await page.getByRole("link", { name: "START Starter" }).click();
+  await page.getByRole("button", { name: "START Starter" }).click();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
   await expect(page.getByRole("button", { name: "New issue in Backlog" })).toBeVisible();
   await expect(page.locator(".view-toolbar").getByRole("button", { name: "New issue", exact: true })).toBeInViewport();

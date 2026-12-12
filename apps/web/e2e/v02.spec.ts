@@ -132,7 +132,7 @@ test("inbox updates live, opens the issue and marks it read; My work lists it (A
     await member.getByRole("button", { name: "Close issue" }).click();
     await expect(member.getByText("You’re all caught up.")).toBeVisible();
 
-    await member.getByRole("link", { name: "My work" }).click();
+    await member.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "My work" }).click();
     await expect(member.getByRole("region", { name: /Later or no due date/u })).toContainText("Inbox ping");
   } finally {
     await context.close();

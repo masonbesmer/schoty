@@ -1206,7 +1206,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.press("Escape");
   await expect(list).toHaveCount(0);
 
-  // G then M, I, S go to My work, Inbox and Settings; G then B moves to the projects in the sidebar (V21-9).
+  // G then M, I, S go to My work, Inbox and Settings; G then B moves to the first project in the navigator (V21-9, ADR 0086).
   for (const [second, name] of [["m", "My work"], ["i", "Inbox"], ["s", "Settings"]] as const) {
     await owner.keyboard.press("g");
     await owner.keyboard.press(second);
@@ -1214,7 +1214,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   }
   await owner.keyboard.press("g");
   await owner.keyboard.press("b");
-  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("link").first()).toBeFocused();
+  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^Pages of /u }).first()).toBeFocused();
   // M alone, or G and M too far apart, goes nowhere.
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator(".issue-list")).toBeVisible();
@@ -1244,7 +1244,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await expect(create).toHaveCount(0);
   await owner.reload();
   await expect(owner.locator(".issue-list")).toBeVisible();
-  // The sidebar button opens it too, and closing returns focus to the button.
+  // The navigator's button opens it too, and closing returns focus to the button.
   const button = owner.getByRole("complementary", { name: "Workspace navigation" }).getByRole("button", { name: /^New issue/u });
   await button.click();
   await expect(create.getByLabel("Title")).toHaveValue(`Drafted ${run}`);
@@ -1286,7 +1286,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.type("go to projects");
   await expect(owner.getByRole("option", { name: /Go to Projects.*G then B$/u })).toBeVisible();
   await owner.keyboard.press("Enter");
-  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("link").first()).toBeFocused();
+  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^Pages of /u }).first()).toBeFocused();
 
   // Vera only reads CORE, so her picker leaves it out and offers only projects she may create in.
   const pick = await project(`Vera writes ${run}`, `V${run.toUpperCase()}`);
@@ -1335,13 +1335,14 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await expect(projects.getByRole("link", { name: `Shell board ${run} in Filter core ${run}` })).toBeVisible();
   await noViolations(owner, "sidebar expanded, project boards");
 
-  // Collapsed, the sidebar keeps its icons and names; the choice outlives a reload on this device.
+  // Collapsed, only the rail stays, with its named icons; the choice outlives a reload on this device.
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect.poll(async () => (await nav.boundingBox())?.width ?? 0).toBeLessThan(80);
   await expect(nav.getByRole("link", { name: "My work" })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "New issue" })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
+  await expect(projects).toBeHidden();
   await noViolations(owner, "sidebar collapsed");
   await owner.reload();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");

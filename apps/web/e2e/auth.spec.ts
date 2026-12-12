@@ -30,7 +30,8 @@ test("guarded setup, workspace switch, and password sign-in", async ({ page }) =
   workspace = secondWorkspace.id;
   await post(page, `/workspaces/${workspace}/projects`, { slug: "east-project", key: "EAST", name: "East project" });
   await page.reload();
-  await page.getByRole("combobox", { name: "Workspace", exact: true }).selectOption(workspace);
+  await page.getByRole("button", { name: /^Workspace: /u }).click();
+  await page.getByRole("menu", { name: "Workspaces" }).getByRole("menuitemradio", { name: "East", exact: true }).click();
   await expect(page.getByRole("heading", { name: "East", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "EAST East project" }).first()).toBeVisible();
   await expect(page.getByText("Starter", { exact: true })).toHaveCount(0);
