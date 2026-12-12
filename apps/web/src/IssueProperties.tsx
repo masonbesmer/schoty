@@ -14,7 +14,6 @@ import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, use
 import { useMilestones } from "./Milestones.tsx";
 import { Picker, type Option } from "./Picker.tsx";
 import { Popover } from "./Popover.tsx";
-import { Alert } from "./forms.tsx";
 import { CalendarIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
 import { useApprovals } from "./IssueMenu.tsx";
 import { StatusProperty } from "./Transitions.tsx";
