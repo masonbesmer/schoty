@@ -235,8 +235,8 @@ export function IssueView({ reference }: { reference: string }) {
     {issue.isPending && <p role="status">Loading issue…</p>}
     {current && <div className="issue-body">
       <div className="issue-top">
-        <TitleField key={current.id} issue={current} save={save} editable={editable} />
-        <DescriptionField key={current.id} issue={current} save={save} editable={editable} />
+        <TitleField key={`title:${current.id}`} issue={current} save={save} editable={editable} />
+        <DescriptionField key={`description:${current.id}`} issue={current} save={save} editable={editable} />
         {editable && project && <IssueActions issue={current} project={project} />}
       </div>
       {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project?.name ?? "—"} />}

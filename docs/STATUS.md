@@ -2230,3 +2230,8 @@ Fixes from the independent v2.1 review (operator approved all decisions). Web on
 - `ci.yml`: the macOS `apple` job (Swift SDK regeneration check and `swift test`) is skipped with `if: false`; `backend-web` no longer checks that `apps/ios/Resources/Editor` matches the editor build, so web editor changes can leave the iOS bundle behind.
 - `nightly.yml`: the `ipa` job is skipped; `release` depends only on `image` and creates the nightly prerelease without an IPA.
 - Each change carries a comment with what to restore when the freeze is lifted. No `apps/ios/` change.
+
+### Fix — duplicate React keys in the issue view (2026-12-12, Claude Code)
+
+- Opening an issue logged "Encountered two children with the same key" 3–4 times, keyed by the issue's id (found after #32 on a fresh stack with one issue, START-1). Cause: in `IssueDetail.tsx` the sibling `TitleField` and `DescriptionField` both used `key={current.id}` (the key only resets their drafts when the view switches issues). They now use `title:<id>` and `description:<id>`; behaviour is otherwise unchanged. No API, contract, schema or iOS change.
+- Commands (exit codes): `pnpm -C apps/web typecheck` 0, `lint` 0, `test` (72) 0. Checked against the Vite dev server (React strips key warnings from the production bundle that `task test-e2e` serves, so a browser journey cannot catch this) on a disposable stack: opening START-1 over the project home and the Issues tab logged 3 duplicate-key warnings each before the fix and none after.
