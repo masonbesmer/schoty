@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-12 — ADR 0086: navigator, issue view and activity laid out like Huly
+
+- **Web now:** a 68px icon rail plus a 280px navigator panel with collapsible project groups; the issue view has an icon-only header bar, no transition buttons (Status is the first property, with a picker of allowed transitions), Approve and Watch in the "…" menu, a borderless properties panel, an icon insert row (attach, table, mention, emoji, more), a Huly-style sub-issue list, and an activity feed with a filter menu, an always-open composer on top and newest-first entries.
+- **iOS today:** keeps its own layout (tab bar, issue screen with transition buttons, properties list, comments at the bottom). No data or API changed, so nothing breaks.
+- **iOS needs:** decide whether the native issue screen follows the same model (status as a picker row, approvals/watch in the actions menu, composer on top, newest-first activity, sub-issue rows); add an emoji/insert row to the native editor toolbar if the web one stays.
+
 ## 2026-12-12 — ADR 0085: Huly-style description editor
 
 - **Web/server now:** the description is an always-on editor that autosaves, with a selection format menu and a Table/Mention insert row. The shared schema gained `highlight`, `textStyle.color` (`#rrggbb`), `subscript`, `superscript`, `textAlign` on paragraphs and headings, and `inlineMath`/`blockMath` (`latex`, KaTeX). The server accepts them; the per-node mark limit is 12.
