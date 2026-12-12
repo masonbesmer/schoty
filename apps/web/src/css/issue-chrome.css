@@ -1,0 +1,37 @@
+/* Issue header bar, status property and properties panel (ADR 0086). Sizes follow Huly's; colours are Schoty's tokens. */
+
+/* Header: a 56px bar with close, a divider, the breadcrumb and 32px icon buttons on the right. */
+.issue-head { display: flex; align-items: center; gap: .5rem; min-height: 3.5rem; box-shadow: inset 0 -1px var(--divider); }
+.issue-head .crumbs { display: flex; align-items: center; gap: .75rem; min-width: 0; flex: 1; font-size: .875rem; }
+.issue-head .crumbs::before { content: ""; flex: none; inline-size: 1px; block-size: 2rem; margin-inline-start: .25rem; background: var(--divider); }
+.issue-head .crumbs ol { margin: 0; align-items: center; }
+.issue-head .crumbs li:first-child a { color: var(--ink); }
+.issue-head .crumbs li:nth-child(2)::before { content: "›"; }
+.issue-tools { display: flex; gap: .5rem; margin-inline-start: auto; }
+.issue-head :is(.icon-button, .menu-button) { display: inline-grid; place-items: center; inline-size: var(--target); min-width: var(--target); padding: 0; border-radius: var(--radius-lg); }
+.issue-tools [aria-pressed="true"] { background: var(--pressed); color: var(--ink); }
+
+/* The "…" menu's Watch issue checkbox. */
+.menu [role="menuitemcheckbox"]::before { content: ""; flex: none; inline-size: 1.25em; }
+.menu [role="menuitemcheckbox"][aria-checked="true"]::before { content: "\2713"; }
+
+/* Properties: no card; 36px rows of a 128px label and a 192px value button; faint full-width dividers between groups. */
+.issue-aside { grid-area: aside; display: grid; align-content: start; }
+.prop-row { display: grid; }
+.prop { display: grid; grid-template-columns: 8rem minmax(0, 12rem); align-items: center; column-gap: 1rem; min-height: 2.25rem; }
+.prop-label { color: var(--muted); font-size: .875rem; }
+.prop-value, .prop-static { display: flex; align-items: center; gap: .5rem; min-height: 2rem; padding: 0 .75rem; font-size: .8125rem; }
+.prop-value { justify-content: start; text-align: start; font-weight: 400; color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: var(--radius-lg); }
+@media (hover: hover) { .prop-value:not(:disabled):hover { background: var(--hover); } }
+.prop-value:disabled { opacity: 1; cursor: default; }
+.prop-value .icon, .prop-static .icon { flex: none; }
+.prop-value .placeholder { color: var(--muted); }
+.prop-value:has(.placeholder) .icon { color: var(--muted); }
+.prop-divider { margin: .75rem 0; border: 0; border-block-start: 1px solid var(--divider); }
+.prop-row > .blocked { margin-inline-start: 9.75rem; font-size: .8125rem; }
+.prop-row .picker > label { color: var(--muted); font-size: .857em; font-weight: 600; }
+/* An edited custom field that is not saved yet (F4): said in words, not by color. */
+.prop-unsaved { margin-inline-start: .25rem; font-size: .85em; color: var(--muted); }
+.prop-list { display: flex; flex-wrap: wrap; gap: 0 .5rem; margin: 0; padding: 0; list-style: none; }
+.status-icon { display: inline-grid; place-items: center; color: var(--status-fg); }
+.choices button:has(.status-icon) { display: flex; align-items: center; gap: .5rem; }

@@ -170,34 +170,44 @@ test("workflow editor: a transition is blocked until two others approve", async 
   let issue = await createIssue(owner, "Ship the release notes");
   issue = await transition(owner, issue, "Plan");
 
-  // Avery cannot start it: the message names the rule.
+  // Avery cannot start it: the status picker in the properties (ADR 0086) names the rule.
   const avery = people.avery.page;
   await avery.goto(issueURL(issue.key));
   const detail = avery.getByRole("region", { name: new RegExp(issue.key, "u") });
-  await expect(detail.getByText("No one has approved this status yet.")).toBeVisible();
+  const picker = avery.getByRole("dialog", { name: "Status" });
+  const tryStart = async () => {
+    if (!await picker.isVisible()) await detail.getByRole("button", { name: /^Status /u }).click();
+    await picker.getByRole("button", { name: "In progress", exact: true }).click();
+  };
+  await expect(detail.getByRole("button", { name: /^Status /u })).toBeVisible();
+  await expect(detail.getByRole("list", { name: "Approved by" })).toHaveCount(0);
   await expect(avery.getByText("Live", { exact: true })).toBeVisible();
-  await detail.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(detail.getByRole("alert")).toHaveText("This transition is blocked: it needs more approvals from other people.");
+  await tryStart();
+  await expect(picker.getByRole("alert")).toHaveText("This transition is blocked: it needs more approvals from other people.");
 
-  // The owner approves in the browser; Avery sees it live.
+  // The owner approves from the "…" menu; Avery sees it live.
   await owner.goto(issueURL(issue.key));
   const ownerDetail = owner.getByRole("region", { name: new RegExp(issue.key, "u") });
-  await ownerDetail.getByRole("button", { name: "Approve" }).click();
+  const actions = ownerDetail.getByRole("button", { name: `Actions for ${issue.key}` });
+  await actions.click();
+  await owner.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitem", { name: "Approve" }).click();
   await expect(ownerDetail.getByRole("list", { name: "Approved by" })).toContainText("You");
-  await expect(ownerDetail.getByRole("button", { name: "Withdraw my approval" })).toBeVisible();
+  await actions.click();
+  await expect(owner.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitem", { name: "Withdraw approval" })).toBeVisible();
   await noViolations(owner, "issue with approvals");
+  await owner.keyboard.press("Escape");
   await expect(detail.getByRole("list", { name: "Approved by" })).toContainText("Workspace Owner");
 
   // One approval is not enough; Blake's makes two.
-  await detail.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(detail.getByRole("alert")).toContainText("needs more approvals");
+  await tryStart();
+  await expect(picker.getByRole("alert")).toContainText("needs more approvals");
   const current = await api<Issue>(avery, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
   await api(people.blake.page, "POST", `/workspaces/${workspace}/issues/${issue.id}/approvals`, undefined, { "If-Match": `"${String(current.version)}"` });
   await expect(detail.getByRole("list", { name: "Approved by" })).toContainText(`Blake ${run}`);
-  await detail.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(detail.locator(".issue-state").getByText("In progress", { exact: true })).toBeVisible();
+  await tryStart();
+  await expect(detail.getByRole("button", { name: "Status In progress" })).toBeVisible();
   // The status change cleared the approvals.
-  await expect(detail.getByText("No one has approved this status yet.")).toBeVisible();
+  await expect(detail.getByRole("list", { name: "Approved by" })).toHaveCount(0);
   expect((await api<{ items: unknown[] }>(avery, "GET", `/workspaces/${workspace}/issues/${issue.id}/approvals`)).items).toEqual([]);
 });
 
@@ -292,10 +302,16 @@ test("watching: a comment on a watched issue reaches the watcher's inbox", async
   const avery = people.avery.page;
   await avery.goto(issueURL(issue.key));
   const detail = avery.getByRole("region", { name: new RegExp(issue.key, "u") });
-  const watch = detail.getByRole("button", { name: "Watch issue" });
-  await expect(watch).toHaveAttribute("aria-pressed", "false");
+  // Watch issue is a checkbox in the "…" menu (ADR 0086).
+  const actions = detail.getByRole("button", { name: `Actions for ${issue.key}` });
+  const watch = avery.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitemcheckbox", { name: "Watch issue" });
+  await actions.click();
+  await expect(watch).toHaveAttribute("aria-checked", "false");
   await watch.click();
-  await expect(watch).toHaveAttribute("aria-pressed", "true");
+  await expect(avery.locator("#announcer")).toHaveText(`Watching ${issue.key}.`);
+  await actions.click();
+  await expect(watch).toHaveAttribute("aria-checked", "true");
+  await avery.keyboard.press("Escape");
   expect((await api<{ watching: boolean }>(avery, "GET", `/workspaces/${workspace}/issues/${issue.id}/watch`)).watching).toBe(true);
   await api(owner, "POST", `/workspaces/${workspace}/issues/${issue.id}/comments`, { body: doc("Rollout starts Monday") },
     { "If-Match": `"${String(issue.version)}"`, "Idempotency-Key": crypto.randomUUID() }, 201);

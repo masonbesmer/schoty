@@ -1,8 +1,9 @@
+import { NavIcon, PriorityIcon } from "@schoty/design-tokens";
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api, data, message, versionTag } from "./api.ts";
-import { TypeLabel } from "./Badges.tsx";
+import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { FieldInputs, fieldChanges, fieldText, type FieldValues } from "./CustomFields.tsx";
 import { Choice, DateChoice, Value } from "./DatePicker.tsx";
 import type { AttachedLink } from "./Editor.tsx";
@@ -13,6 +14,10 @@ import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, use
 import { useMilestones } from "./Milestones.tsx";
 import { Picker, type Option } from "./Picker.tsx";
 import { Popover } from "./Popover.tsx";
+import { Alert } from "./forms.tsx";
+import { CalendarIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
+import { useApprovals } from "./IssueMenu.tsx";
+import { StatusProperty } from "./Transitions.tsx";
 
 const DescriptionEditor = lazy(() => import("./Editor.tsx"));
 
@@ -307,8 +312,8 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
 }
 
 /** People or labels: the value is a button that opens the ADR 0073 picker in a popover; each pick saves. */
-function PickerProperty({ label, placeholder, options, selected, onChange, nameOf }: {
-  label: string; placeholder: string; options: Option[]; selected: string[]; onChange: (ids: string[]) => void; nameOf?: (id: string) => string;
+function PickerProperty({ label, placeholder, icon, options, selected, onChange, nameOf }: {
+  label: string; placeholder: string; icon: ReactNode; options: Option[]; selected: string[]; onChange: (ids: string[]) => void; nameOf?: (id: string) => string;
 }) {
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
@@ -316,7 +321,7 @@ function PickerProperty({ label, placeholder, options, selected, onChange, nameO
   return <div className="prop">
     <span className="prop-label" id={`${id}-label`}>{label}</span>
     <button ref={anchor} type="button" className="prop-value" popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`}>
-      <Value id={`${id}-value`} text={names} placeholder={placeholder} />
+      {icon}<Value id={`${id}-value`} text={names} placeholder={placeholder} />
     </button>
     <Popover id={`${id}-pop`} anchor={anchor} label={label}>
       <Picker label={label} options={options} selected={selected} onChange={onChange} {...(nameOf && { nameOf })} />
@@ -324,11 +329,28 @@ function PickerProperty({ label, placeholder, options, selected, onChange, nameO
   </div>;
 }
 
+/** A read-only property: label and value. */
+function Static({ label, children }: { label: string; children: ReactNode }) {
+  return <Row><div className="prop"><span className="prop-label">{label}</span><div className="prop-static">{children}</div></div></Row>;
+}
+
+/** Who approved the current status (ADR 0055); shown once someone has. */
+function ApprovalsRow({ issue }: { issue: Issue }) {
+  const { user } = useScope();
+  const list = useApprovals(issue);
+  if (list.error) return <Alert>{message(list.error)}</Alert>;
+  if (!list.data?.length) return null;
+  return <Static label="Approvals"><ul className="prop-list" aria-label="Approved by">{list.data.map((item) =>
+    <li key={item.userId} title={new Date(item.approvedAt).toLocaleString()}>{item.userId === user ? "You" : item.displayName}</li>)}</ul></Static>;
+}
+
 /**
- * The properties column: label/value rows whose values are buttons that open the ADR 0073 pickers, no inputs at
- * rest (ADR 0084); each pick saves on change with If-Match (docs/26, V12-6).
+ * The properties column (ADR 0086): label/value rows whose values are buttons that open the ADR 0073 pickers, no
+ * inputs at rest (ADR 0084); each pick saves on change with If-Match (docs/26, V12-6). Status comes first and
+ * changes through the workflow's transitions. Faint dividers split the groups.
  */
 export function PropertiesAside({ issue, save, editable, projectName }: { issue: Issue; save: Save; editable: boolean; projectName: string }) {
+  const refresh = useRefresh();
   const types = useProjectTypes(issue.projectId).data;
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
   const labels = (useProjectLabels(issue.projectId).data ?? []).map((item) => ({ id: item.id, label: item.name }));
@@ -340,46 +362,61 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const start = useProperty<string>(save, (value) => ({ startDate: { value: value || null } }));
   const due = useProperty<string>(save, (value) => ({ dueDate: { value: value || null } }));
   const names = (ids: string[], options: { id: string; label: string }[], fallback: string) => ids.map((id) => options.find((o) => o.id === id)?.label ?? fallback).join(", ");
+  const shownPriority = priority.pending?.value ?? issue.priority;
   return <aside id="issue-aside" className="issue-aside" aria-label="Properties">
-    <Row><span className="prop-label">Type</span><span className="prop-static"><TypeLabel types={types} type={issue.type} /></span></Row>
+    <Row>
+      <StatusProperty issue={issue} editable={editable} onChanged={refresh} />
+      {issue.blocked && <BlockedBadge />}
+    </Row>
+    <ApprovalsRow issue={issue} />
     <Row>
       {/* "none" is the empty value (X03): its option id is "", so the button shows "Set priority" (nothing read-only); saving sends "none". */}
-      <Choice label="Priority" value={(priority.pending?.value ?? issue.priority) === "none" ? "" : priority.pending?.value ?? issue.priority} disabled={!editable} placeholder="Set priority"
+      <Choice label="Priority" value={shownPriority === "none" ? "" : shownPriority} disabled={!editable} placeholder="Set priority"
+        icon={shownPriority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={shownPriority} />}
         options={priorities.map((item) => ({ id: item === "none" ? "" : item, label: priorityLabel[item] ?? item }))}
         onChange={(value) => { priority.send((value || "none") as Issue["priority"]); }} />
       {priority.trouble("priority")}
     </Row>
     {editable ? <>
       <Row>
-        <PickerProperty label="Assignees" placeholder="Add assignee" options={people} selected={assignees.pending?.value ?? issue.assigneeIds} nameOf={() => "Person without access"}
+        <PickerProperty label="Assignees" placeholder="Add assignee" icon={<PersonIcon />} options={people} selected={assignees.pending?.value ?? issue.assigneeIds}
+          nameOf={() => "Person without access"}
           onChange={(next) => { if (!sameIds(assignees.pending?.value ?? issue.assigneeIds, next)) assignees.send(next); }} />
         {assignees.trouble("assignees")}
       </Row>
       <Row>
-        <PickerProperty label="Labels" placeholder="Add label" options={labels} selected={labelIds.pending?.value ?? issue.labelIds}
+        <PickerProperty label="Labels" placeholder="Add label" icon={<TagIcon />} options={labels} selected={labelIds.pending?.value ?? issue.labelIds}
           onChange={(next) => { if (!sameIds(labelIds.pending?.value ?? issue.labelIds, next)) labelIds.send(next); }} />
         {labelIds.trouble("labels")}
       </Row>
     </> : <>
-      <Row><span className="prop-label">Assignees</span><span className="prop-static">{names(issue.assigneeIds, people, "Person without access")}</span></Row>
-      <Row><span className="prop-label">Labels</span><span className="prop-static">{names(issue.labelIds, labels, "Label")}</span></Row>
+      <Static label="Assignees"><PersonIcon />{names(issue.assigneeIds, people, "Person without access")}</Static>
+      <Static label="Labels"><TagIcon />{names(issue.labelIds, labels, "Label")}</Static>
     </>}
-    {(milestones.length > 0 || issue.milestoneId) && <Row>
-      <Choice label="Milestone" value={milestone.pending?.value ?? issue.milestoneId ?? ""} disabled={!editable} placeholder="Add milestone"
-        options={[{ id: "", label: "None" }, ...milestones.map((m) => ({ id: m.id, label: m.state === "closed" ? `${m.name} (closed)` : m.name }))]}
-        onChange={(value) => { milestone.send(value); }} />
-      {milestone.trouble("milestone")}
-    </Row>}
+    {(milestones.length > 0 || issue.milestoneId) && <>
+      <hr className="prop-divider" />
+      <Row>
+        <Choice label="Milestone" value={milestone.pending?.value ?? issue.milestoneId ?? ""} disabled={!editable} placeholder="Add milestone" icon={<NavIcon name="milestones" />}
+          options={[{ id: "", label: "None" }, ...milestones.map((m) => ({ id: m.id, label: m.state === "closed" ? `${m.name} (closed)` : m.name }))]}
+          onChange={(value) => { milestone.send(value); }} />
+        {milestone.trouble("milestone")}
+      </Row>
+    </>}
+    <hr className="prop-divider" />
+    <Static label="Type"><TypeLabel types={types} type={issue.type} /></Static>
     <Row>
-      <DateChoice label="Start date" value={start.pending?.value ?? issue.startDate ?? ""} disabled={!editable} placeholder="Add date" onChange={(value) => { start.send(value); }} />
+      <DateChoice label="Start date" value={start.pending?.value ?? issue.startDate ?? ""} disabled={!editable} placeholder="Add date" icon={<CalendarIcon />}
+        onChange={(value) => { start.send(value); }} />
       {start.trouble("start date")}
     </Row>
     <Row>
-      <DateChoice label="Due date" value={due.pending?.value ?? issue.dueDate ?? ""} disabled={!editable} placeholder="Add date" onChange={(value) => { due.send(value); }} />
+      <DateChoice label="Due date" value={due.pending?.value ?? issue.dueDate ?? ""} disabled={!editable} placeholder="Add date" icon={<CalendarIcon />}
+        onChange={(value) => { due.send(value); }} />
       {due.trouble("due date")}
     </Row>
-    <Row><span className="prop-label">Project</span><span className="prop-static">{projectName}</span></Row>
-    <Row><span className="prop-label">Updated</span><span className="prop-static"><time dateTime={issue.updatedAt}>{new Date(issue.updatedAt).toLocaleString()}</time></span></Row>
     <Fields issue={issue} save={save} editable={editable} />
+    <hr className="prop-divider" />
+    <Static label="Project">{projectName}</Static>
+    <Static label="Updated"><time dateTime={issue.updatedAt}>{new Date(issue.updatedAt).toLocaleString()}</time></Static>
   </aside>;
 }
