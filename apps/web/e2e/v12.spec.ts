@@ -1083,7 +1083,7 @@ test("attachments, relations and children: each works for permitted users only, 
   await open(dana, issue);
   const files = view(dana, issue).getByRole("region", { name: "Attachments" });
   await expect(files).toHaveCount(0);
-  const attachFiles = view(dana, issue).getByRole("button", { name: "Attach files" });
+  const attachFiles = view(dana, issue).locator(".issue-actions").getByRole("button", { name: "Attach files" });
   const attachForm = view(dana, issue).locator(".attach-form");
   // Escape closes the form and focus returns to its button.
   await attachFiles.click();
@@ -1176,7 +1176,7 @@ test("attachments, relations and children: each works for permitted users only, 
   await noViolations(owner, "delete attachment dialog");
   await confirm.getByRole("button", { name: "Delete attachment" }).click();
   await expect(ownerFiles.getByRole("link")).toHaveCount(1);
-  await expect(view(owner, issue).getByRole("button", { name: "Attach files" })).toBeFocused();
+  await expect(view(owner, issue).locator(".issue-actions").getByRole("button", { name: "Attach files" })).toBeFocused();
   await dana.context().close();
 });
 
