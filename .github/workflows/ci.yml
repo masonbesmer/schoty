@@ -23,8 +23,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: mkdir -p .build
       - run: task generate-go generate-sqlc generate-ts generate-editor
-      - run: git diff --exit-code -- apps/server/internal/api apps/server/internal/db/sqlcdb packages/sdk-typescript/src apps/ios/Resources/Editor
-      - run: test -z "$(git status --porcelain -- apps/ios/Resources/Editor)"
+      # iOS change freeze (AGENTS.md, since 2026-12-11): the iOS editor bundle in
+      # apps/ios/Resources/Editor is allowed to fall behind, so it is not checked. When the
+      # freeze is lifted, add apps/ios/Resources/Editor back to the diff and restore:
+      #   - run: test -z "$(git status --porcelain -- apps/ios/Resources/Editor)"
+      - run: git diff --exit-code -- apps/server/internal/api apps/server/internal/db/sqlcdb packages/sdk-typescript/src
       - run: task lint test-unit build
       - run: task check-licenses
       - run: cd apps/server && go test ./internal/api/...
@@ -36,6 +39,9 @@ jobs:
       - run: task scan
 
   apple:
+    # Skipped during the iOS change freeze (AGENTS.md, since 2026-12-11). Delete this
+    # `if` when the operator lifts it.
+    if: false
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
