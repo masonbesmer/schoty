@@ -472,19 +472,26 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   const view = page.getByRole("region", { name: `${issue.key} Reader ${run}` });
   const button = (name: string) => view.getByRole("button", { name, exact: true });
 
-  // At rest: no input, select, text area or editor (the title is a heading-styled field, as in 2.0); empty
-  // properties show faint placeholders; empty child, relation and attachment sections draw nothing.
-  await expect(button("Add a description…")).toBeVisible();
-  await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input)")).toHaveCount(0);
+  // At rest: no input, select or text area besides the heading-styled title and the borderless description editor
+  // (ADR 0085), which shows its placeholder; empty properties show faint placeholders; empty child, relation and
+  // attachment sections draw nothing.
+  const editor = view.getByRole("textbox", { name: "Description" });
+  await expect(editor.locator("p[data-placeholder='Add a description…']")).toBeVisible();
+  await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input, .ProseMirror)")).toHaveCount(0);
   for (const name of ["Assignees Add assignee", "Labels Add label", "Start date Add date", "Due date Add date"]) await expect(button(name)).toBeVisible();
   for (const region of ["Child issues", "Relations", "Attachments"]) await expect(view.getByRole("region", { name: region })).toHaveCount(0);
-  await expect(view.locator(".issue-state").getByRole("button", { name: "Watch issue" })).toBeVisible();
+  // Status is the first property (ADR 0086); Approve and Watch issue live in the "…" menu.
+  await expect(view.getByRole("complementary", { name: "Properties" }).getByRole("button").first()).toHaveAccessibleName("Status Backlog");
+  await button(`Actions for ${issue.key}`).click();
+  await expect(page.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitem", { name: "Approve" })).toBeVisible();
+  await expect(page.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitemcheckbox", { name: "Watch issue" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await axe(page, "issue view at rest");
 
   // Keyboard only: Tab from the view reaches every action, in the header, the document and the properties.
   await view.focus();
   const reached = new Set<string>();
-  for (let step = 0; step < 60; step++) {
+  for (let step = 0; step < 100; step++) {
     await page.keyboard.press("Tab");
     reached.add(await page.evaluate(() => {
       const element = document.activeElement;
@@ -492,23 +499,58 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
       return (element?.getAttribute("aria-label") ?? labelled ?? element?.textContent ?? "").trim();
     }));
   }
-  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Plan", "Approve", "Watch issue", "Add a description…", "Add child issue", "Add relation",
-    "Attach files", "Comment", "Priority Set priority", "Assignees Add assignee", "Labels Add label", "Due date Add date", "Download as Markdown", "Move to trash…"]) {
+  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Status Backlog", "Description", "Attach files", "Table", "Mention", "Emoji", "More inserts", "Add child issue", "Add relation",
+    "Attach files", "Add a comment", "Priority Set priority", "Assignees Add assignee", "Labels Add label", "Due date Add date", "Download as Markdown", "Move to trash…"]) {
     expect([...reached], name).toContain(name);
   }
 
-  // Description: Enter opens the editor; saved, it reads as text with focus on "Edit description".
-  await button("Add a description…").focus();
-  await page.keyboard.press("Enter");
-  const editor = view.getByRole("textbox", { name: "Description" });
-  await expect(editor).toBeFocused();
+  // Description: typing saves itself; selecting text shows the Formatting menu (ADR 0085).
+  await editor.click();
+  // Three lines first: the (two-row) menu opens above the selection on the fourth line, over neither the title nor the insert row.
+  for (const line of ["First line", "Second line", "Third line"]) {
+    await page.keyboard.type(line);
+    await page.keyboard.press("Enter");
+  }
   await page.keyboard.type(`Read me ${run}`);
-  await axe(page, "issue view with the description editor");
-  await button("Save description").click();
-  await expect(editor).toHaveCount(0);
-  await expect(view.locator(".description-read")).toHaveText(new RegExp(`^Read me ${run}`, "u"));
-  await expect(button("Edit description")).toBeFocused();
+  await expect(view.getByRole("status").filter({ hasText: /^Saved$/u })).toBeVisible();
   await expect.poll(async () => JSON.stringify((await saved()).description)).toContain(`Read me ${run}`);
+  // Select the last word only (Shift+Home selects to the document start on macOS).
+  for (let i = 0; i < run.length; i++) await page.keyboard.press("Shift+ArrowLeft");
+  const menu = page.getByRole("toolbar", { name: "Formatting" });
+  await expect(menu).toBeVisible();
+  await axe(page, "issue view with the format menu");
+  await menu.getByRole("button", { name: "Bold" }).click();
+  await expect(menu.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => JSON.stringify((await saved()).description)).toContain('"bold"');
+  // ArrowRight collapses the selection (End scrolls on macOS); with no selection the menu goes.
+  await page.keyboard.press("ArrowRight");
+  await expect(menu).toBeHidden();
+
+  // Insert row (ADR 0086): Emoji searches and inserts at the cursor; More inserts a divider; Attach uploads the file
+  // to the issue and links it in the text.
+  const insert = view.locator(".description-field").getByRole("toolbar", { name: "Insert" });
+  await insert.getByRole("button", { name: "Emoji" }).click();
+  const emoji = page.getByRole("dialog", { name: "Emoji" });
+  await emoji.getByRole("searchbox", { name: "Search emoji" }).fill("rocket");
+  await axe(page, "issue view with the emoji picker");
+  await page.keyboard.press("ArrowDown");
+  await expect(emoji.getByRole("button", { name: "rocket", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(emoji).toBeHidden();
+  await expect(editor).toContainText("🚀");
+  await insert.getByRole("button", { name: "More inserts" }).click();
+  await page.getByRole("menu", { name: "More inserts" }).getByRole("menuitem", { name: "Divider" }).click();
+  await expect(editor.locator("hr")).toHaveCount(1);
+  // The link goes in a sentence, as people write it (axe exempts inline links only within text). The editor takes focus
+  // back a frame after the menu closes.
+  await expect(editor).toBeFocused();
+  await page.keyboard.type("See ");
+  const chooser = page.waitForEvent("filechooser");
+  await insert.getByRole("button", { name: "Attach files" }).click();
+  await (await chooser).setFiles({ name: "inline.txt", mimeType: "text/plain", buffer: Buffer.from(`Inline ${run}`) });
+  await expect(editor.getByRole("link", { name: "inline.txt" })).toBeVisible();
+  await expect(view.getByRole("region", { name: "Attachments" }).getByRole("link", { name: "inline.txt" })).toBeVisible();
+  await expect.poll(async () => JSON.stringify((await saved()).description)).toContain("inline.txt");
 
   // Add relation: Escape cancels; Enter in the form saves and closes it.
   await button("Add relation").press("Enter");
@@ -527,19 +569,20 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(button("Add relation")).toBeFocused();
   await expect(view.getByRole("region", { name: "Relations" }).getByRole("listitem")).toHaveText(new RegExp(`^Relates to ${other.key} Other ${run}`, "u"));
 
-  // Attach files: Escape cancels; a chosen file uploads and the form closes.
-  await button("Attach files").press("Enter");
+  // Attach files (the action row's): Escape cancels; a chosen file uploads and the form closes.
+  const attachFiles = view.locator(".issue-actions").getByRole("button", { name: "Attach files" });
+  await attachFiles.press("Enter");
   const attach = view.locator(".attach-form");
   await expect(attach.getByLabel("Choose files")).toBeFocused();
   await axe(page, "issue view with the attach form");
   await page.keyboard.press("Escape");
   await expect(attach).toHaveCount(0);
-  await expect(button("Attach files")).toBeFocused();
+  await expect(attachFiles).toBeFocused();
   await page.keyboard.press("Enter");
   await attach.getByLabel("Choose files").setInputFiles({ name: "read.txt", mimeType: "text/plain", buffer: Buffer.from(`Read ${run}`) });
   await expect(view.getByRole("region", { name: "Attachments" }).getByRole("link", { name: "read.txt" })).toBeVisible();
   await expect(attach).toHaveCount(0);
-  await expect(button("Attach files")).toBeFocused();
+  await expect(attachFiles).toBeFocused();
 
   // Add child issue: the New issue dialog; Escape closes it and focus returns; Create adds the child.
   await button("Add child issue").press("Enter");
@@ -552,23 +595,31 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await page.keyboard.press("Enter");
   await create.getByLabel("Title").fill(`Kid ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
-  await expect(view.getByRole("region", { name: "Child issues" }).getByRole("listitem")).toHaveText(new RegExp(`Kid ${run}$`, "u"));
-
-  // Comment: Escape cancels; posting closes the form and focus returns to "Comment".
-  await button("Comment").press("Enter");
-  const comment = view.getByLabel("Add a comment");
-  await expect(comment).toBeFocused();
-  await axe(page, "issue view with the comment form");
+  const kids = view.getByRole("region", { name: "Child issues" });
+  await expect(kids.getByRole("listitem")).toHaveCount(1);
+  await expect(kids.getByRole("link", { name: `Kid ${run}` })).toBeVisible();
+  // Sub-issues (ADR 0086): the header collapses the rows (remembered per device); "+" opens the same New issue dialog.
+  const toggle = kids.getByRole("button", { name: "Sub-issues (1)" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(kids.getByRole("listitem")).toHaveCount(0);
+  await toggle.click();
+  await kids.getByRole("button", { name: "Add sub-issue" }).click();
+  await expect(create).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(comment).toHaveCount(0);
-  await expect(button("Comment")).toBeFocused();
-  await expect(view).toBeVisible();
-  await page.keyboard.press("Enter");
+  await expect(kids.getByRole("button", { name: "Add sub-issue" })).toBeFocused();
+  await axe(page, "issue with sub-issues");
+
+  // Comment (ADR 0086): the box is always there; Send stays off while it is empty; Enter sends, and the box empties and keeps focus.
+  const comment = view.getByLabel("Add a comment");
+  await expect(button("Send comment")).toBeDisabled();
+  await comment.click();
+  await axe(page, "issue view with the comment form");
   await comment.fill(`Noted ${run}`);
-  await button("Comment").click();
+  await comment.press("Enter");
   await expect(view.locator(".comment").filter({ hasText: `Noted ${run}` })).toBeVisible();
-  await expect(comment).toHaveCount(0);
-  await expect(button("Comment")).toBeFocused();
+  await expect(comment).toHaveText("");
+  await expect(comment).toBeFocused();
 
   // Properties: the value opens the picker in a popover; Escape closes the list, then the popover.
   await button("Assignees Add assignee").press("Enter");
@@ -584,8 +635,8 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
 
   // 375px: the read view stacks and stays clean.
   await page.setViewportSize({ width: 375, height: 800 });
-  await expect(view.locator(".description-read")).toBeVisible();
-  await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input)")).toHaveCount(0);
+  await expect(editor).toBeVisible();
+  await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input, .ProseMirror)")).toHaveCount(0);
   await axe(page, "issue view at 375px");
   await page.setViewportSize({ width: 1280, height: 720 });
 });
@@ -626,21 +677,16 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   await palette("Duplicate");
   await expect(page.getByRole("heading", { name: `${boardName} (copy)` })).toBeVisible();
 
-  // F3: Escape keeps a comment with text (and the issue view); on an empty box it closes and focus returns.
+  // F3: Escape keeps a comment with text (and the issue view).
   const item = await issue(`Fixes ${run}`);
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${item.key}`);
   const view = page.getByRole("region", { name: `${item.key} Fixes ${run}` });
   const button = (name: string) => view.getByRole("button", { name, exact: true });
-  await button("Comment").click();
   const comment = view.getByLabel("Add a comment");
   await comment.fill(`Draft ${run}`);
   await page.keyboard.press("Escape");
-  await expect(comment).toHaveValue(`Draft ${run}`);
+  await expect(comment).toHaveText(`Draft ${run}`);
   await expect(view).toBeVisible();
-  await comment.fill("");
-  await page.keyboard.press("Escape");
-  await expect(comment).toHaveCount(0);
-  await expect(button("Comment")).toBeFocused();
 
   // F8: priority "none" draws no "No priority"; the editable value shows the "Set priority" placeholder.
   const aside = view.getByRole("complementary", { name: "Properties" });

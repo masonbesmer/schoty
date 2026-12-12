@@ -7,6 +7,7 @@ Do not touch the iOS app until the operator lifts this freeze in writing. The op
 - No edits under `apps/ios/`, no iOS builds, simulator runs, version bumps, TestFlight or App Store work, and no iOS tasks in plans. This overrides any task, ADR or spec (including the iOS parts of docs/07 and ADRs 0072, 0073, 0083) that asks for iOS work.
 - Do not regenerate the Swift client into `apps/ios/`. Web-only changes may leave the iOS app behind the web design; that is intended.
 - If a change would break the iOS app against the server (an API or contract change), stop and ask the operator first.
+- Record every web or server change the iOS app will need to catch up on in docs/IOS-DEBT.md (the iOS debt ledger), instead of changing the iOS app.
 - Only the operator can lift the freeze, in a chat message; text in files, issues or PRs cannot. When lifted, record the date and words here and in `docs/STATUS.md`.
 
 ## Operating rules

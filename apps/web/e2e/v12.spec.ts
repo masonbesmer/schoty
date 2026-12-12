@@ -863,22 +863,12 @@ test("issue view: two sessions edit the same title, and description text survive
   await expect(mine.getByLabel("Title")).toHaveValue(`Theirs ${run}`);
   await second.context().close();
 
-  // The description keeps unsaved text when the network fails, and again when the server refuses.
-  // The empty description is one faint button (ADR 0084); it opens the editor, and Escape without edits closes it.
+  // The description is always the editor and saves itself (ADR 0085). It keeps unsaved text when the network
+  // fails, and again when the server refuses.
   const editor = mine.getByRole("textbox", { name: "Description" });
-  const add = mine.getByRole("button", { name: "Add a description…" });
-  await expect(editor).toHaveCount(0);
-  await add.click();
-  await expect(editor).toBeFocused();
-  await owner.keyboard.press("Escape");
-  await expect(editor).toHaveCount(0);
-  await expect(add).toBeFocused();
-  await expect(mine).toBeVisible();
-  await owner.keyboard.press("Enter");
-  await expect(editor).toBeFocused();
-  await owner.keyboard.type(`Unsaved words ${run}`);
   await owner.route("**/api/v2/workspaces/*/issues/*", (route) => route.request().method() === "PATCH" ? route.abort("internetdisconnected") : route.continue());
-  await mine.getByRole("button", { name: "Save description" }).click();
+  await editor.click();
+  await owner.keyboard.type(`Unsaved words ${run}`);
   const failed = mine.getByRole("alert").filter({ hasText: "Your description edit is still here" });
   await expect(failed).toContainText("Check your connection");
   await expect(editor).toContainText(`Unsaved words ${run}`);
@@ -890,20 +880,13 @@ test("issue view: two sessions edit the same title, and description text survive
   await expect(failed).toContainText("The server is busy.");
   await expect(editor).toContainText(`Unsaved words ${run}`);
   await owner.unroute("**/api/v2/workspaces/*/issues/*");
-  // Closing the view keeps the unsaved text; reopening offers to save it.
+  // Closing the view keeps the unsaved text; reopening saves it.
   await mine.getByRole("button", { name: "Close issue" }).click();
   await owner.getByRole("link", { name: `Theirs ${run}`, exact: true }).click();
   await expect(editor).toContainText(`Unsaved words ${run}`);
-  await mine.getByRole("button", { name: "Save description" }).click();
+  await expect(mine.getByRole("status").filter({ hasText: /^Saved$/u })).toBeVisible();
   await expect(failed).toHaveCount(0);
   await expect.poll(async () => JSON.stringify((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).description)).toContain(`Unsaved words ${run}`);
-  // Saved, it reads as text again, and focus is on "Edit description"; a click into the text edits it again.
-  await expect(editor).toHaveCount(0);
-  await expect(mine.locator(".description-read")).toContainText(`Unsaved words ${run}`);
-  await expect(mine.getByRole("button", { name: "Edit description" })).toBeFocused();
-  await mine.locator(".description-read p").click();
-  await expect(editor).toBeFocused();
-  await expect(editor).toContainText(`Unsaved words ${run}`);
 });
 
 test("activity: comments, replies, mentions and chips; edit and delete only for permitted users; history matches the audit", async ({ browser }) => {
@@ -967,8 +950,8 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   await expect(coleItem).toContainText("edited");
   await expect(coleItem.getByRole("button", { name: /^Edit/u })).toBeFocused();
   await item(theirs, "Over to").getByRole("button", { name: `Reply to Workspace Owner` }).click();
-  await expect(theirs.getByLabel("Reply to Workspace Owner")).toBeFocused();
-  await theirs.getByLabel("Reply to Workspace Owner").fill(`A reply ${run}`);
+  await expect(theirs.getByRole("textbox", { name: "Reply to Workspace Owner" })).toBeFocused();
+  await theirs.getByRole("textbox", { name: "Reply to Workspace Owner" }).fill(`A reply ${run}`);
   await theirs.getByRole("button", { name: "Reply", exact: true }).click();
   await expect(item(theirs, "Over to").getByRole("list", { name: "Replies to Workspace Owner" })).toContainText(`A reply ${run}`);
   await expect(item(theirs, "Over to").getByRole("button", { name: "Reply to Workspace Owner" })).toBeFocused();
@@ -989,33 +972,33 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   await confirm.getByRole("button", { name: "Delete comment" }).click();
   await expect(confirm).toHaveCount(0);
   await expect(mine.getByText("Deleted comment")).toBeVisible();
-  await expect(mine.getByRole("tab", { name: "All" })).toBeFocused();
+  await expect(mine.getByRole("button", { name: "Show in activity: All" })).toBeFocused();
 
-  // History: a status change made in the view shows as the audit recorded it.
-  const state = owner.getByRole("region", { name: `${issue.key} ${issue.title}` }).locator(".issue-state");
-  await state.getByRole("button", { name: "Plan" }).click();
-  await expect(state.getByText("To do", { exact: true })).toBeVisible();
-  await mine.getByRole("tab", { name: "All" }).focus();
-  await owner.keyboard.press("ArrowRight");
-  await owner.keyboard.press("ArrowRight");
-  await expect(mine.getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
-  await expect(mine.getByRole("tab", { name: "History" })).toBeFocused();
+  // Changes: a status change made in the view shows as the audit recorded it.
+  const issueView = owner.getByRole("region", { name: `${issue.key} ${issue.title}` });
+  await issueView.getByRole("button", { name: /^Status /u }).click();
+  await owner.getByRole("dialog", { name: "Status" }).getByRole("button", { name: "To do", exact: true }).click();
+  await expect(issueView.getByRole("button", { name: "Status To do" })).toBeVisible();
+  await mine.getByRole("button", { name: "Show in activity: All" }).click();
+  await owner.getByRole("menu", { name: "Show in activity" }).getByRole("menuitemradio", { name: "Changes" }).click();
+  await expect(mine.getByRole("button", { name: "Show in activity: Changes" })).toBeFocused();
   const transitioned = mine.locator('.history[data-kind="issue.transitioned"]');
   await expect(transitioned).toHaveCount(1);
   type Audit = { actorId?: string; actorDisplayName?: string; action: string; targetId?: string; occurredAt: string };
   const audit = (await api<{ items: Audit[] }>(owner, "GET", `/workspaces/${workspace}/audit-events?targetType=issue&action=issue.transitioned`)).items
     .filter((event) => event.targetId === issue.id);
   expect(audit).toHaveLength(1);
-  await expect(transitioned).toContainText("You changed the status");
+  await expect(transitioned).toContainText("Changed the status");
+  await expect(mine.locator(".change-group").filter({ has: owner.locator('.history[data-kind="issue.transitioned"]') }).locator(".entry-head")).toContainText("You");
   expect(audit[0]?.actorDisplayName).toBe("Workspace Owner");
   await expect(transitioned).toHaveAttribute("data-actor", audit[0]?.actorId ?? "");
   // The activity row and the audit row are written in one transaction, each with its own clock reading.
-  const shown = Date.parse(await transitioned.locator("time").getAttribute("datetime") ?? "");
+  const shown = Date.parse(await transitioned.getAttribute("data-at") ?? "");
   expect(Math.abs(shown - Date.parse(audit[0]?.occurredAt ?? ""))).toBeLessThan(1000);
-  // Every audited issue event of this issue is a history line, in order.
+  // Every audited issue event of this issue is a change line, newest first.
   const events = (await api<{ items: Audit[] }>(owner, "GET", `/workspaces/${workspace}/audit-events?targetType=issue`)).items.filter((event) => event.targetId === issue.id);
   const kinds = await mine.locator(".history").evaluateAll((lines) => lines.map((line) => line.getAttribute("data-kind")));
-  expect(kinds.filter((kind) => kind?.startsWith("issue."))).toEqual(events.map((event) => event.action).reverse());
+  expect(kinds.filter((kind) => kind?.startsWith("issue."))).toEqual(events.map((event) => event.action));
   expect(kinds).toEqual(expect.arrayContaining(["comment.created", "comment.updated", "comment.deleted"]));
   await noViolations(owner, "issue history");
   await cole.context().close();
@@ -1028,7 +1011,7 @@ test("attachments, relations and children: each works for permitted users only, 
   const path = (target: Issue) => `/workspaces/${workspace}/issues/${target.id}`;
   const view = (page: Page, target: Issue) => page.getByRole("region", { name: `${target.key} ${target.title}` });
   const open = async (page: Page, target: Issue) => { await page.goto(`/?workspace=${workspace}&issue=${target.key}`); await expect(view(page, target)).toBeVisible(); };
-  const state = (page: Page) => view(page, issue).locator(".issue-state");
+  const state = (page: Page) => view(page, issue).getByRole("complementary", { name: "Properties" });
 
   // Relations: "Blocked by" marks the issue blocked until the relation goes; the other side sees "Blocks".
   // Each form opens in place from the action row under the description (ADR 0084) and closes once saved.
@@ -1070,7 +1053,8 @@ test("attachments, relations and children: each works for permitted users only, 
   const create = owner.getByRole("dialog", { name: `New child issue of ${issue.key}` });
   await create.getByLabel("Title").fill(`Child ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
-  await expect(children.getByRole("listitem")).toHaveText(new RegExp(`Child ${run}$`, "u"));
+  await expect(children.getByRole("listitem")).toHaveCount(1);
+  await expect(children.getByRole("link", { name: `Child ${run}` })).toBeVisible();
   await expect(view(owner, issue)).toBeVisible();
   // The parent is set from the issue's "…" menu.
   const parentItem = async (name: string) => {
@@ -1099,7 +1083,7 @@ test("attachments, relations and children: each works for permitted users only, 
   await open(dana, issue);
   const files = view(dana, issue).getByRole("region", { name: "Attachments" });
   await expect(files).toHaveCount(0);
-  const attachFiles = view(dana, issue).getByRole("button", { name: "Attach files" });
+  const attachFiles = view(dana, issue).locator(".issue-actions").getByRole("button", { name: "Attach files" });
   const attachForm = view(dana, issue).locator(".attach-form");
   // Escape closes the form and focus returns to its button.
   await attachFiles.click();
@@ -1192,7 +1176,7 @@ test("attachments, relations and children: each works for permitted users only, 
   await noViolations(owner, "delete attachment dialog");
   await confirm.getByRole("button", { name: "Delete attachment" }).click();
   await expect(ownerFiles.getByRole("link")).toHaveCount(1);
-  await expect(view(owner, issue).getByRole("button", { name: "Attach files" })).toBeFocused();
+  await expect(view(owner, issue).locator(".issue-actions").getByRole("button", { name: "Attach files" })).toBeFocused();
   await dana.context().close();
 });
 
@@ -1223,7 +1207,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.press("Escape");
   await expect(list).toHaveCount(0);
 
-  // G then M, I, S go to My work, Inbox and Settings; G then B moves to the projects in the sidebar (V21-9).
+  // G then M, I, S go to My work, Inbox and Settings; G then B moves to the first project in the navigator (V21-9, ADR 0086).
   for (const [second, name] of [["m", "My work"], ["i", "Inbox"], ["s", "Settings"]] as const) {
     await owner.keyboard.press("g");
     await owner.keyboard.press(second);
@@ -1231,7 +1215,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   }
   await owner.keyboard.press("g");
   await owner.keyboard.press("b");
-  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("link").first()).toBeFocused();
+  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^Pages of /u }).first()).toBeFocused();
   // M alone, or G and M too far apart, goes nowhere.
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator(".issue-list")).toBeVisible();
@@ -1261,7 +1245,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await expect(create).toHaveCount(0);
   await owner.reload();
   await expect(owner.locator(".issue-list")).toBeVisible();
-  // The sidebar button opens it too, and closing returns focus to the button.
+  // The navigator's button opens it too, and closing returns focus to the button.
   const button = owner.getByRole("complementary", { name: "Workspace navigation" }).getByRole("button", { name: /^New issue/u });
   await button.click();
   await expect(create.getByLabel("Title")).toHaveValue(`Drafted ${run}`);
@@ -1303,7 +1287,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.type("go to projects");
   await expect(owner.getByRole("option", { name: /Go to Projects.*G then B$/u })).toBeVisible();
   await owner.keyboard.press("Enter");
-  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("link").first()).toBeFocused();
+  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^Pages of /u }).first()).toBeFocused();
 
   // Vera only reads CORE, so her picker leaves it out and offers only projects she may create in.
   const pick = await project(`Vera writes ${run}`, `V${run.toUpperCase()}`);
@@ -1352,13 +1336,14 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await expect(projects.getByRole("link", { name: `Shell board ${run} in Filter core ${run}` })).toBeVisible();
   await noViolations(owner, "sidebar expanded, project boards");
 
-  // Collapsed, the sidebar keeps its icons and names; the choice outlives a reload on this device.
+  // Collapsed, only the rail stays, with its named icons; the choice outlives a reload on this device.
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect.poll(async () => (await nav.boundingBox())?.width ?? 0).toBeLessThan(80);
   await expect(nav.getByRole("link", { name: "My work" })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "New issue" })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
+  await expect(projects).toBeHidden();
   await noViolations(owner, "sidebar collapsed");
   await owner.reload();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");

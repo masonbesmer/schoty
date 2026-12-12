@@ -1,7 +1,6 @@
 :root {
   /* Colour, spacing, radius and elevation tokens come from @schoty/design-tokens (ADR 0073). */
-  --sidebar: 15rem;
-  --rail-collapsed: 3.5rem;
+  --rail-width: 4.25rem;
   /* .875rem follows the reader's browser text size; layout uses rem and em. */
   font: .875rem/1.43 var(--body);
 }
@@ -69,14 +68,10 @@ form button { justify-self: start; }
 .toolbar-actions > a:hover { background: var(--hover); text-decoration: none; }
 .switcher { display: flex; gap: .5rem; align-items: center; color: var(--muted); }
 .switcher select { width: auto; max-width: 100%; border-color: transparent; background-color: var(--hover); font-weight: 500; }
-.workspace-layout { display: grid; grid-template-columns: var(--sidebar) auto minmax(0, 1fr); min-height: calc(100svh - 3.5rem); }
-.project-index { padding: 0 .5rem 1rem; }
-.project-index > nav > h2 { margin: 0 0 .25rem; padding-inline: .5rem; color: var(--muted); font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.workspace-layout { display: grid; grid-template-columns: calc(var(--rail-width) + var(--navigator-width, 0px)) auto minmax(0, 1fr); min-height: calc(100svh - 3.5rem); }
 .project-link { display: flex; align-items: center; text-align: start; gap: .6rem; margin-block: .3rem; width: 100%; color: var(--ink); background: transparent; }
 .project-link[aria-current] { background: var(--notice); color: var(--accent); }
-.project-key, code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-.project-key { font-size: .857em; color: var(--accent); }
-.project-index .project-key { display: inline-grid; place-items: center; flex: none; min-width: 1.5rem; height: 1.5rem; padding-inline: .25rem; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font: 700 .65rem var(--body); letter-spacing: .02em; }
+code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .workspace-main { padding: 1.5rem 2.5rem; min-width: 0; }
 .content { grid-column: 3; min-width: 0; margin: 0 .5rem .5rem 0; }
 .workspace-layout > .workspace-main { grid-column: 1 / -1; margin: 0 .5rem .5rem; }
@@ -102,11 +97,6 @@ textarea { resize: vertical; }
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem; }
 .link { color: var(--accent); text-align: start; font-weight: 500; }
 .danger { color: var(--danger); }
-.nav-link { display: flex; gap: .5rem; align-items: center; min-height: var(--target); padding: .25rem .5rem; border-radius: var(--radius); color: var(--ink); font-weight: 500; text-decoration: none; }
-.nav-link:hover { background: var(--hover); text-decoration: none; }
-.nav-link[aria-current] { background: var(--notice); color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
-.project-index nav + nav { margin-top: 1.25rem; }
-.project-index .secondary { margin-top: .5rem; width: 100%; }
 .search { position: relative; flex: 1 1 16rem; max-width: 28rem; }
 .suggestions { position: absolute; z-index: 4; inset: calc(100% + 4px) 0 auto; list-style: none; margin: 0; padding: .25rem 0; background: var(--panel); border-radius: var(--radius); box-shadow: var(--overlay); }
 .suggestions button { width: 100%; text-align: start; color: var(--ink); font-weight: 400; background: transparent; border-radius: 0; }
@@ -171,15 +161,12 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .menu [role^="menuitem"]:is(:hover, :focus-visible) { background: var(--hover); }
 .menu [role^="menuitem"]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .menu [role="menuitemradio"]::before { content: ""; flex: none; inline-size: 1.25em; }
-.menu [role="menuitemradio"][aria-checked="true"]::before { content: "\2713"; }
+.menu [role="menuitemradio"][aria-checked="true"]::before { content: "\2713" / ""; }
 .menu-heading { padding: .5rem .75rem 0; color: var(--muted); font-size: .75rem; font-weight: 600; }
 .menu kbd { margin-inline-start: auto; }
-/* ADR 0084: the account menu button (initials and name) and the workspace switcher at the top of the sidebar. */
+/* ADR 0084: the account menu button (initials and name). */
 .account-button { display: inline-flex; align-items: center; gap: .5rem; color: var(--ink); }
 .account-button .avatar { box-shadow: none; }
-.project-index .switcher { margin-block-end: .75rem; padding-inline-start: .5rem; }
-.project-index .switcher select { flex: 1; min-width: 0; }
-.workspace-button { display: none; }
 .card-meta .avatars { margin-inline-start: auto; }
 .avatars { display: inline-flex; align-items: center; gap: .35rem; }
 .avatars .avatar + .avatar { margin-inline-start: -.6rem; }
@@ -209,15 +196,11 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 /* Full-page issue view (V12-6, ADR 0073): header, then the main column and a properties aside that stacks under 650px. */
 .issue-view { display: grid; gap: 1rem; container-type: inline-size; }
 .issue-view:focus { outline: none; }
-.issue-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding-block-end: .75rem; box-shadow: inset 0 -1px var(--divider); }
-.issue-head .crumbs ol { margin: 0; align-items: center; }
 .parent-chip { padding: 0 .5rem; border: 1px solid var(--line); border-radius: 999px; }
 .siblings { display: inline-flex; align-items: center; gap: .125rem; }
 .crumbs .siblings::before { content: none; }
-.issue-head .crumbs li:nth-child(2)::before { content: "›"; }
 .siblings button { min-width: var(--target); padding-inline: .25rem; }
-.issue-tools { display: flex; flex-wrap: wrap; gap: .25rem; }
-.issue-body { display: grid; grid-template-columns: minmax(0, 1fr) 18rem; grid-template-areas: "top aside" "rest aside"; gap: 1.25rem 2rem; align-items: start; }
+.issue-body { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; grid-template-areas: "top aside" "rest aside"; gap: 1.25rem 2rem; align-items: start; }
 .issue-view[data-aside="hidden"] .issue-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "rest"; }
 /* The aside stacks below the description when the view is narrow: under 650px, or beside a wide sidebar. */
 @container (max-width: 720px) { .issue-body, .issue-view[data-aside="hidden"] .issue-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "aside" "rest"; } }
@@ -229,25 +212,6 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 input.title-input { font-size: 1.5rem; font-weight: 500; padding: .25rem .5rem; margin-inline: -.5rem; border-color: transparent; background: transparent; }
 input.title-input:hover { border-color: var(--input-line); }
 input.title-input:focus { border-color: var(--focus); }
-.issue-tools [aria-pressed="true"] { background: var(--pressed); color: var(--ink); }
-.issue-state { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
-.issue-state .transitions, .issue-state .transitions .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0; }
-.issue-state section { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
-.issue-state section h3 { margin: 0; }
-.issue-state .records { display: flex; gap: .5rem; margin: 0; }
-.issue-state .records li { border: 0; padding: 0; }
-.issue-state .actions { margin: 0; }
-.issue-state p { margin: 0; }
-.issue-aside { grid-area: aside; display: grid; gap: .25rem; padding: 1rem; border: 1px solid var(--divider); border-radius: var(--radius-lg); background: var(--panel); }
-.prop-row { display: grid; gap: .25rem; }
-.prop { display: grid; grid-template-columns: 7rem minmax(0, 1fr); align-items: center; gap: .5rem; }
-.prop-row > .prop-label { display: none; }
-.prop-row:has(> .prop-static) { grid-template-columns: 7rem minmax(0, 1fr); align-items: center; gap: .5rem; }
-.prop-row:has(> .prop-static) > .prop-label { display: block; }
-.prop-label { color: var(--muted); font-size: .857em; font-weight: 600; }
-.prop-value { justify-content: start; text-align: start; color: var(--ink); background: transparent; border: 1px solid transparent; padding-inline: .5rem; }
-.prop-value:hover { border-color: var(--input-line); }
-.prop-row .picker > label { color: var(--muted); font-size: .857em; font-weight: 600; }
 .prop-fields fieldset { display: grid; gap: .5rem; }
 .choices { display: grid; }
 .choices button, .date-grid button { justify-content: start; color: var(--ink); background: transparent; }
@@ -271,11 +235,9 @@ input.title-input:focus { border-color: var(--focus); }
   .workspace-layout { display: block; }
   .workspace-layout > .resizer { display: none; }
   .toolbar .menu-toggle { display: inline-flex; }
-  .project-index[data-open="false"] { display: none; }
   .account-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .board { grid-auto-flow: row; grid-auto-columns: auto; }
   .auth-card { padding: 1.5rem 1.25rem; }
-  .project-index { padding: .75rem .5rem; }
   .content { margin-inline-start: .5rem; }
   .workspace-main { padding: 1rem; }
   .toolbar-actions { margin-inline-start: 0; }
@@ -495,32 +457,39 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .filter-editor legend { font-weight: 600; font-size: .857em; color: var(--muted); padding: 0; }
 .filter-editor .filter-bar { margin-block: .25rem 0; }
 
-/* v1.2 (V12-7): the issue's Activity: filter tabs, comments with replies, history lines. */
-.activity-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
-.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.segmented [role="tab"] { border: 0; border-radius: 0; background: transparent; color: var(--ink); padding: .25rem .75rem; }
-.segmented [role="tab"][aria-selected="true"] { background: var(--pressed); font-weight: 600; }
-.activity-list .history { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; padding-block: .4rem; font-size: .9rem; }
-.activity-list .comment-head { margin-block-end: .2rem; }
-.activity-list .comment-actions { gap: .25rem; margin-block: .2rem 0; }
-.activity-list .replies { list-style: none; margin: .4rem 0 0; padding-inline-start: 1rem; border-inline-start: 2px solid var(--line); }
-.activity-list .replies li:last-child { border-block-end: 0; }
+/* The issue's Activity is in css/activity.css (ADR 0086); comment text as read: */
 .rich-text > :first-child { margin-block-start: 0; }
 .rich-text .task-list { list-style: none; padding-inline-start: .5rem; }
 .rich-text blockquote { margin-inline: 0; padding-inline-start: .75rem; border-inline-start: 3px solid var(--line); color: var(--muted); }
 .mention { color: var(--accent); font-weight: 600; }
-.comment-form, .comment-open { margin-block-start: .75rem; }
 .activity-list .history time { display: inline-block; min-width: 12rem; text-align: end; }
 /* V21-7 (ADR 0084): the issue view reads first. The description is text until asked to edit; under it one quiet
    row of actions whose forms open in place; property values are buttons with a faint placeholder when unset. */
-.description-read { position: relative; margin-inline: -.5rem; padding: .25rem .5rem; border-radius: var(--radius); cursor: text; }
-.description-read > .rich-text > :last-child { margin-block-end: 0; }
-@media (hover: hover) { .description-read:hover { background: var(--hover); } }
-@media (pointer: fine) {
-  .description-edit { position: absolute; inset-block-start: .25rem; inset-inline-end: .25rem; background: var(--panel); }
-  .description-read:not(:hover, :focus-within) .description-edit { opacity: 0; }
-}
-.description-add { justify-self: start; margin-inline: -.5rem; }
+/* ADR 0085: the description is always the editor, borderless like the text around it; selecting text shows
+   the format menu, and a row of insert buttons sits under it. */
+.description-field .editor .ProseMirror { min-height: 1.5rem; margin-inline: -.5rem; padding: .25rem .5rem; border: 0; background: none; }
+.description-field .editor .ProseMirror:focus-visible { outline: 0; }
+.editor .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: inline-start; height: 0; color: var(--muted); pointer-events: none; }
+.editor .ProseMirror mark { background: light-dark(#fff3b0, #5c4a00); color: inherit; }
+.editor .ProseMirror [data-type="inline-math"], .editor .ProseMirror [data-type="block-math"] { cursor: pointer; }
+.editor .ProseMirror [data-type="block-math"] { margin-block: .5rem; text-align: center; }
+.editor .ProseMirror table { border-collapse: collapse; margin-block: .5rem; }
+.editor .ProseMirror :is(td, th) { min-width: 4rem; padding: .25rem .5rem; border: 1px solid var(--line); vertical-align: top; }
+.rich-editor .editor { position: relative; }
+.format-menu { display: flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 1px; padding: 2px; border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--overlay); z-index: 20; }
+.format-button { justify-content: center; min-width: 1.75rem; height: 1.75rem; padding: 0 .25rem; border: 0; background: none; color: var(--muted); font: 600 .8125rem/1 var(--body); }
+.format-button:hover { background: var(--hover); color: var(--ink); }
+.format-button[aria-pressed="true"] { background: var(--pressed); color: var(--ink); }
+.glyph::before { content: attr(data-glyph); }
+.format-divider { align-self: stretch; width: 1px; margin: .25rem .125rem; background: var(--divider); }
+.format-link { display: flex; gap: .25rem; }
+.format-link input { width: 16rem; }
+.swatch { width: .875rem; height: .875rem; border-radius: 50%; }
+.text-color { border-block-end: 2px solid currentColor; line-height: 1; }
+.align-glyph { display: inline-block; width: .875rem; height: .625rem; background: linear-gradient(currentColor 0 0) 0 0 / 100% 2px no-repeat, linear-gradient(currentColor 0 0) var(--x, 0) 50% / 60% 2px no-repeat, linear-gradient(currentColor 0 0) 0 100% / 100% 2px no-repeat; }
+.align-center { --x: 50%; }
+.align-right { --x: 100%; }
+.save-state { margin: 0; font-size: .75rem; }
 .issue-actions { display: flex; flex-wrap: wrap; gap: .25rem; margin-inline: -.5rem; }
 .issue-actions [aria-expanded="true"] { background: var(--pressed); color: var(--ink); }
 .issue-actions-area { display: grid; gap: .75rem; }
@@ -529,44 +498,9 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .relation-form .notice { flex-basis: 100%; }
 .attach-form { display: grid; gap: .25rem; }
 .attach-form input[type="file"] { inline-size: auto; max-inline-size: 100%; }
-.prop-value .placeholder { color: var(--muted); }
-/* An edited custom field that is not saved yet (F4): said in words, not by color. */
-.prop-unsaved { margin-inline-start: .25rem; font-size: .85em; color: var(--muted); }
-/* Button values line up with the static ones (Type, Project); the padding stays for the hover edge. */
-.prop > .prop-value { margin-inline-start: -.5rem; }
 
-/* v1.2 (V12-9): the New issue button, key hints and the shortcut list. */
-.project-index .new-issue { display: flex; justify-content: space-between; align-items: center; inline-size: 100%; margin-block-end: .75rem; }
-/* Sidebar icons, project pages and the collapsed rail (V12-10). */
-.project-index .new-issue { justify-content: flex-start; gap: .5rem; }
-.project-index .new-issue .keys { margin-inline-start: auto; }
-.project-index .icon { flex: none; }
-.nav-link .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-row { display: flex; align-items: center; gap: .125rem; }
-.project-row .nav-link { flex: 1; min-width: 0; }
-.project-expand { flex: none; display: inline-grid; place-items: center; inline-size: var(--target); padding: 0; color: var(--muted); }
-.project-expand[aria-expanded="true"] .icon { rotate: 90deg; }
-/* The sidebar's project "…" shows on hover or focus where a pointer can hover, and always on touch. */
-@media (hover: hover) and (pointer: fine) {
-  .project-row .project-menu:not([aria-expanded="true"]) { opacity: 0; }
-  .project-row:is(:hover, :focus-within) .project-menu { opacity: 1; }
-}
-.project-pages { list-style: none; margin: 0 0 .25rem; padding: 0 0 0 1.25rem; }
-.project-pages .nav-link { font-weight: 400; }
-.nav-initials { display: none; }
-.nav-collapse { display: inline-grid; place-items: center; padding-inline: .5rem; }
-@media (min-width: 651px) {
-  .project-index[data-collapsed="true"] { padding-inline: .375rem; }
-  .project-index[data-collapsed="true"] :is(.nav-label, nav > h2) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .project-index[data-collapsed="true"] :is(.project-expand, .project-menu, .project-pages, .keys, [aria-labelledby="nav-views"] .icon, .switcher) { display: none; }
-  .project-index[data-collapsed="true"] .workspace-button { display: flex; justify-content: center; inline-size: 100%; margin-block-end: .75rem; padding-inline: 0; }
-  .project-index[data-collapsed="true"] .nav-initials { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; border-radius: var(--radius); background: var(--hover); font: 700 .65rem var(--body); }
-  .project-index[data-collapsed="true"] :is(.nav-link, .new-issue) { position: relative; justify-content: center; padding-inline: 0; }
-  .project-index[data-collapsed="true"] .badge { position: absolute; inset: 0 0 auto auto; min-width: 1rem; padding: 0 .2rem; font-size: .625rem; }
-}
-@media (max-width: 650px) { .nav-collapse { display: none; } }
+/* v1.2 (V12-9): key hints and the shortcut list. */
 .keys kbd, .shortcut-list kbd { display: inline-block; min-inline-size: 1.4em; padding: 0 .3em; border: 1px solid var(--line); border-radius: 4px; font: .8em ui-monospace, SFMono-Regular, Consolas, monospace; text-align: center; color: var(--ink); background: var(--panel); }
-.new-issue .keys kbd { color: inherit; background: transparent; border-color: currentColor; }
 .shortcut-list { border-collapse: collapse; inline-size: 100%; }
 .shortcut-list :is(th, td) { padding: .4rem .5rem; border-block-end: 1px solid var(--divider); text-align: start; }
 .create-people { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; }

@@ -1,5 +1,5 @@
 import type { IssuePatch } from "@schoty/sdk";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { announce } from "./announce.tsx";
@@ -13,7 +13,8 @@ import { href, navigate, useRoute } from "./route.ts";
 import { Transitions } from "./Transitions.tsx";
 
 type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "due" | "parent" | "move" | "trash";
-export type Item = { label: string; kind?: Kind; run?: () => void; href?: string };
+/** `checked` makes the item a menuitemcheckbox (Watch issue). */
+export type Item = { label: string; kind?: Kind; run?: () => void; href?: string; checked?: boolean };
 type Opened = { x: number; y: number; origin: HTMLElement | null };
 /** A dialog keeps the issue as it was when opened, so If-Match names the version the user saw. */
 type Open = { kind: Kind; origin: HTMLElement | null; issue: Issue };
@@ -69,7 +70,7 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
       open(rect.left, rect.bottom, event.target as Element);
     },
   };
-  const trigger = issue && <button ref={button} type="button" className="quiet menu-button" aria-label={`Actions for ${issue.key}`} aria-haspopup="menu"
+  const trigger = issue && <button ref={button} type="button" className="quiet menu-button" aria-label={`Actions for ${issue.key}`} title="Actions" aria-haspopup="menu"
     aria-expanded={Boolean(opened)} data-issue-menu={issue.id} onClick={(event) => {
       const rect = event.currentTarget.getBoundingClientRect();
       if (opened) close(false); else open(rect.left, rect.bottom, event.currentTarget);
@@ -91,14 +92,67 @@ export function copy(text: string, done: string) {
   navigator.clipboard.writeText(text).then(() => { announce(done); }, () => { announce(`Could not copy. ${text}`); });
 }
 
+/** Who approved the issue's current status (ADR 0055). */
+export function useApprovals(issue: Issue | undefined) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const id = issue?.id ?? "";
+  return useQuery({
+    queryKey: key("issue", id, "approvals"), enabled: Boolean(issue),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/approvals", { params: { path: { workspace, issue: id } }, signal })).items,
+  });
+}
+
+/**
+ * The issue view's own "…" items (ADR 0086): Approve or Withdraw approval of the current status (ADR 0055), and
+ * Watch issue as a checkbox (ADR 0056). The outcome is announced.
+ */
+export function useFollowItems(issue: Issue | undefined, canApprove: boolean): Item[] {
+  const { workspace, user } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const refresh = useRefresh();
+  const approvals = useApprovals(issue);
+  const id = issue?.id ?? "";
+  const watch = useQuery({
+    queryKey: key("issue", id, "watch"), enabled: Boolean(issue),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/watch", { params: { path: { workspace, issue: id } }, signal })).watching,
+  });
+  if (!issue) return [];
+  const fail = (error: unknown) => { announce(message(error)); };
+  const approve = async (yes: boolean) => {
+    const params = { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } };
+    const result = yes ? await api.POST("/workspaces/{workspace}/issues/{issue}/approvals", { params }) : await api.DELETE("/workspaces/{workspace}/issues/{issue}/approvals/mine", { params });
+    if (result.response.status === 412) {
+      await refresh();
+      throw new Error("The issue changed since you opened it. Review it, then try again.");
+    }
+    client.setQueryData(key("issue", issue.id, "approvals"), data(result).items);
+    announce(yes ? `Approved ${issue.key}.` : `Withdrew your approval of ${issue.key}.`);
+  };
+  const toggleWatch = async (watching: boolean) => {
+    const params = { params: { path: { workspace, issue: issue.id } } };
+    const next = data(watching ? await api.DELETE("/workspaces/{workspace}/issues/{issue}/watch", params) : await api.PUT("/workspaces/{workspace}/issues/{issue}/watch", params));
+    client.setQueryData(key("issue", issue.id, "watch"), next.watching);
+    announce(next.watching ? `Watching ${issue.key}.` : `Stopped watching ${issue.key}.`);
+  };
+  const mine = approvals.data?.some((item) => item.userId === user) ?? false;
+  const watching = watch.data;
+  return [
+    ...(approvals.data && (mine || canApprove) ? [{ label: mine ? "Withdraw approval" : "Approve", run: () => { void approve(!mine).catch(fail); } }] : []),
+    ...(watching === undefined ? [] : [{ label: "Watch issue", checked: watching, run: () => { void toggleWatch(watching).catch(fail); } }]),
+  ];
+}
+
 /** A button that opens a Menu under itself; closing with focus returns it to the button (account, workspace, project and board menus). */
-export function useMenuButton() {
+/** `beside` opens the menu to the right of the button, bottom-aligned (the rail's account menu, ADR 0086), instead of below it. */
+export function useMenuButton(beside = false) {
   const button = useRef<HTMLButtonElement>(null);
   const [at, setAt] = useState<{ x: number; y: number }>();
   const close = (focus: boolean) => { setAt(undefined); if (focus) button.current?.focus(); };
   const toggle = () => {
     const rect = button.current?.getBoundingClientRect();
-    setAt(at || !rect ? undefined : { x: rect.left, y: rect.bottom + 4 });
+    setAt(at || !rect ? undefined : beside ? { x: rect.right + 8, y: rect.bottom } : { x: rect.left, y: rect.bottom + 4 });
   };
   return { button, at, close, toggle, props: { ref: button, type: "button", "aria-haspopup": "menu", "aria-expanded": Boolean(at), onClick: toggle } as const };
 }
@@ -131,7 +185,7 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
     {items.map((item) => item.href
       ? <a key={item.label} role="menuitem" tabIndex={-1} href={item.href} target="_blank" rel="noopener noreferrer" draggable={false}
         onClick={() => { onClose(true); }}>{item.label}</a>
-      : <button key={item.label} type="button" role="menuitem" tabIndex={-1} onClick={() => {
+      : <button key={item.label} type="button" role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={item.checked} tabIndex={-1} onClick={() => {
         if (item.kind) { onChoose(item.kind); return; }
         onClose(true);
         item.run?.();

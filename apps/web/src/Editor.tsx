@@ -1,24 +1,227 @@
-import { createSchotyEditor, type RichTextDoc as EditorDoc } from "@schoty/editor";
+import "katex/dist/katex.min.css";
+import { createSchotyEditor, TEXT_COLORS, type RichTextDoc as EditorDoc } from "@schoty/editor";
 import type { RichTextDoc } from "@schoty/sdk";
-import { useEffect, useRef } from "react";
+import type { Editor as Tiptap } from "@tiptap/core";
+import { BubbleMenu } from "@tiptap/extension-bubble-menu";
+import { Placeholder } from "@tiptap/extensions";
+import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import "./css/insert-row.css";
+import { EmojiPicker } from "./EmojiPicker.tsx";
+import { AttachIcon, EmojiIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
+import { Menu, useMenuButton } from "./IssueMenu.tsx";
+import { Picker, type Option } from "./Picker.tsx";
+import { Popover } from "./Popover.tsx";
 
-/** Mounts the shared Tiptap schema. Content is built from JSON nodes; no HTML is rendered. */
-export default function DescriptionEditor({ doc, onChange, editable = true, label = "Description", autoFocus = false }: {
-  doc: RichTextDoc; onChange: (doc: RichTextDoc) => void; editable?: boolean; label?: string; autoFocus?: boolean;
+/**
+ * Mounts the shared Tiptap schema (ADR 0085). Content is built from JSON nodes; no HTML is rendered.
+ * Selecting text shows a format menu; `insert` adds the row of insert buttons under the text, with Attach when `onAttach`
+ * is given (see InsertRow).
+ */
+export default function DescriptionEditor({ doc, onChange, onBlur, editable = true, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach }: {
+  doc: RichTextDoc; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; label?: string; autoFocus?: boolean;
+  placeholder?: string | undefined; insert?: boolean; people?: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined;
 }) {
   const element = useRef<HTMLDivElement>(null);
+  // Tiptap places the menu next to the text while a selection is shown and detaches it otherwise.
+  const [menuElement] = useState(() => Object.assign(document.createElement("div"), { className: "format-menu" }));
   const change = useRef(onChange);
-  useEffect(() => { change.current = onChange; }, [onChange]);
+  const blur = useRef(onBlur);
+  useEffect(() => { change.current = onChange; blur.current = onBlur; }, [onChange, onBlur]);
+  const [editor, setEditor] = useState<Tiptap>();
+  const [, render] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     if (!element.current) return;
-    const editor = createSchotyEditor({ element: element.current, doc: doc as unknown as EditorDoc, editable, onChange: (next) => { change.current(next as unknown as RichTextDoc); } });
-    if (!editable) editor.view.dom.setAttribute("aria-readonly", "true");
-    editor.view.dom.setAttribute("aria-label", label);
-    editor.view.dom.setAttribute("role", "textbox");
-    editor.view.dom.setAttribute("aria-multiline", "true");
-    if (autoFocus) editor.commands.focus("end");
-    return () => { editor.destroy(); };
+    menuElement.setAttribute("role", "toolbar");
+    menuElement.setAttribute("aria-label", "Formatting");
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); e.commands.focus(); } };
+    menuElement.addEventListener("keydown", escape);
+    const e = createSchotyEditor({
+      element: element.current, doc: doc as unknown as EditorDoc, editable,
+      onChange: (next) => { change.current(next as unknown as RichTextDoc); },
+      extensions: [
+        BubbleMenu.configure({
+          element: menuElement, shouldShow: ({ editor: ed, view, from, to }) => ed.isEditable && from !== to && !ed.isActive("codeBlock") && (view.hasFocus() || menuElement.contains(document.activeElement)),
+          // Inside the text's own width, so it never covers the sidebar or the properties column.
+          // Kept inside the editor and its insert row: with no room above the first line it opens below, never over the title.
+          options: { placement: "top-start", shift: { padding: 0, boundary: element.current },
+            flip: { boundary: element.current.parentElement ?? element.current, fallbackPlacements: ["bottom-start"] } },
+        }),
+        ...(placeholder ? [Placeholder.configure({ placeholder })] : []),
+      ],
+    });
+    if (!editable) e.view.dom.setAttribute("aria-readonly", "true");
+    e.view.dom.setAttribute("aria-label", label);
+    e.view.dom.setAttribute("role", "textbox");
+    e.view.dom.setAttribute("aria-multiline", "true");
+    e.on("transaction", render);
+    e.on("blur", ({ event }) => {
+      if (menuElement.contains(event.relatedTarget as Node | null)) return;
+      // Tiptap skips the hide on the first blur after a click in the menu; leaving the text always hides it.
+      e.view.dispatch(e.state.tr.setMeta("bubbleMenu", "hide"));
+      blur.current?.();
+    });
+    // A click on a formula edits its LaTeX.
+    const edit = (event: MouseEvent) => {
+      const math = (event.target as Element).closest<HTMLElement>('[data-type="inline-math"], [data-type="block-math"]');
+      if (!math || !e.isEditable) return;
+      const latex = prompt("LaTeX", math.dataset.latex ?? "");
+      if (latex === null) return;
+      const pos = e.view.posAtDOM(math, 0);
+      if (math.dataset.type === "inline-math") e.chain().focus().updateInlineMath({ latex, pos }).run();
+      else e.chain().focus().updateBlockMath({ latex, pos }).run();
+    };
+    e.view.dom.addEventListener("click", edit);
+    setEditor(e);
+    if (autoFocus) e.commands.focus("end");
+    return () => { e.view.dom.removeEventListener("click", edit); menuElement.removeEventListener("keydown", escape); e.destroy(); menuElement.remove(); };
     // The editor owns its state after mount; a new document remounts it through the parent's key.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return <div ref={element} className="editor" />;
+  return <div className="rich-editor">
+    <div ref={element} className="editor" />
+    {editor && createPortal(<FormatMenu editor={editor} />, menuElement)}
+    {insert && editable && editor && <InsertRow editor={editor} people={people} onAttach={onAttach} />}
+  </div>;
+}
+
+type Mode = "format" | "link" | "color";
+
+/** A format button; mousedown is cancelled so the text selection survives the click. */
+function Button({ name, active, onPress, children }: { name: string; active?: boolean; onPress: () => void; children: ReactNode }) {
+  // A glyph that is not part of its name ("H1" for Heading 1) is drawn by CSS, so it is not read as the label.
+  if (typeof children === "string") children = <span className="glyph" data-glyph={children} />;
+  return <button type="button" className="format-button" aria-label={name} title={name} {...(active !== undefined && { "aria-pressed": active })}
+    onMouseDown={(event) => { event.preventDefault(); }} onClick={onPress}>{children}</button>;
+}
+
+/** Huly's order (ADR 0085): headings, marks, link, lists, alignment, quote, code and math. */
+function FormatMenu({ editor }: { editor: Tiptap }) {
+  const [mode, setMode] = useState<Mode>("format");
+  const [href, setHref] = useState("");
+  const run = (command: (c: ReturnType<Tiptap["chain"]>) => ReturnType<Tiptap["chain"]>) => { command(editor.chain().focus()).run(); };
+  const math = (block: boolean) => {
+    const { from, to } = editor.state.selection;
+    const latex = editor.state.doc.textBetween(from, to, " ");
+    run((c) => block ? c.deleteSelection().insertBlockMath({ latex }) : c.deleteSelection().insertInlineMath({ latex }));
+  };
+  if (mode === "link") return <form className="format-link" onSubmit={(event) => {
+    event.preventDefault();
+    run((c) => href.trim() ? c.extendMarkRange("link").setLink({ href: href.trim() }) : c.extendMarkRange("link").unsetLink());
+    setMode("format");
+  }}>
+    <input aria-label="Link address" placeholder="https://" value={href} autoFocus onChange={(event) => { setHref(event.target.value); }} />
+    <button type="submit">Apply</button>
+    <button type="button" className="secondary" onClick={() => { setMode("format"); editor.commands.focus(); }}>Cancel</button>
+  </form>;
+  if (mode === "color") return <>
+    {TEXT_COLORS.map((color) => <Button key={color} name={`Text color ${color}`} active={editor.isActive("textStyle", { color })}
+      onPress={() => { run((c) => c.setColor(color)); setMode("format"); }}><span className="swatch" style={{ background: color }} /></Button>)}
+    <Button name="Default color" onPress={() => { run((c) => c.unsetColor()); setMode("format"); }}>⨯</Button>
+  </>;
+  const sep = <span className="format-divider" aria-hidden="true" />;
+  return <>
+    {([1, 2, 3] as const).map((level) => <Button key={level} name={`Heading ${String(level)}`} active={editor.isActive("heading", { level })}
+      onPress={() => { run((c) => c.toggleHeading({ level })); }}>{`H${"₁₂₃"[level - 1] ?? ""}`}</Button>)}
+    {sep}
+    <Button name="Bold" active={editor.isActive("bold")} onPress={() => { run((c) => c.toggleBold()); }}><b>B</b></Button>
+    <Button name="Italic" active={editor.isActive("italic")} onPress={() => { run((c) => c.toggleItalic()); }}><i>I</i></Button>
+    <Button name="Strikethrough" active={editor.isActive("strike")} onPress={() => { run((c) => c.toggleStrike()); }}><s>S</s></Button>
+    <Button name="Underline" active={editor.isActive("underline")} onPress={() => { run((c) => c.toggleUnderline()); }}><u>U</u></Button>
+    <Button name="Highlight" active={editor.isActive("highlight")} onPress={() => { run((c) => c.toggleHighlight()); }}><mark>H</mark></Button>
+    <Button name="Text color" active={editor.isActive("textStyle")} onPress={() => { setMode("color"); }}><span className="text-color">A</span></Button>
+    <Button name="Subscript" active={editor.isActive("subscript")} onPress={() => { run((c) => c.toggleSubscript()); }}>x₂</Button>
+    <Button name="Superscript" active={editor.isActive("superscript")} onPress={() => { run((c) => c.toggleSuperscript()); }}>x²</Button>
+    {sep}
+    <Button name="Link" active={editor.isActive("link")} onPress={() => { setHref(String(editor.getAttributes("link")["href"] ?? "")); setMode("link"); }}>🔗</Button>
+    {sep}
+    <Button name="Numbered list" active={editor.isActive("orderedList")} onPress={() => { run((c) => c.toggleOrderedList()); }}>1.</Button>
+    <Button name="Bulleted list" active={editor.isActive("bulletList")} onPress={() => { run((c) => c.toggleBulletList()); }}>•</Button>
+    <Button name="Checklist" active={editor.isActive("taskList")} onPress={() => { run((c) => c.toggleTaskList()); }}>☑</Button>
+    {sep}
+    {(["left", "center", "right"] as const).map((side) => <Button key={side} name={`Align ${side}`} active={editor.isActive({ textAlign: side })}
+      onPress={() => { run((c) => c.setTextAlign(side)); }}><span className={`align-glyph align-${side}`} /></Button>)}
+    {sep}
+    <Button name="Quote" active={editor.isActive("blockquote")} onPress={() => { run((c) => c.toggleBlockquote()); }}>❝</Button>
+    {sep}
+    <Button name="Code" active={editor.isActive("code")} onPress={() => { run((c) => c.toggleCode()); }}><code>{"<>"}</code></Button>
+    <Button name="Code block" active={editor.isActive("codeBlock")} onPress={() => { run((c) => c.toggleCodeBlock()); }}><code>{"{}"}</code></Button>
+    <Button name="Math" onPress={() => { math(false); }}>∑</Button>
+    <Button name="Math block" onPress={() => { math(true); }}>∑∑</Button>
+  </>;
+}
+
+/** A link to an uploaded file, inserted where the cursor is. */
+export type AttachedLink = { name: string; href: string };
+
+/** An insert-row icon button; mousedown is cancelled so the cursor stays in the text. */
+const insertButton = (name: string) => ({ type: "button", className: "quiet insert-button", "aria-label": name, title: name,
+  onMouseDown: (event: { preventDefault: () => void }) => { event.preventDefault(); } }) as const;
+
+/**
+ * The icon row under the text, in Huly's order (ADR 0086): Attach | Table | Mention, Emoji | More. Attach shows only when
+ * `onAttach` is given; it resolves to links for the files that uploaded (the caller reports the rest) and those are
+ * inserted at the cursor.
+ */
+function InsertRow({ editor, people, onAttach }: { editor: Tiptap; people: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined }) {
+  const id = useId();
+  const mention = useRef<HTMLButtonElement>(null);
+  const emoji = useRef<HTMLButtonElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const more = useMenuButton();
+  const sep = <span className="insert-divider" aria-hidden="true" />;
+  const attach = (files: File[]) => {
+    if (!onAttach || !files.length) return;
+    setUploading(true);
+    onAttach(files).then((links) => {
+      if (!links.length) return;
+      editor.chain().focus().insertContent(links.flatMap((link) => [{ type: "text", text: link.name, marks: [{ type: "link", attrs: { href: link.href } }] }, { type: "text", text: " " }])).run();
+    }, () => undefined).finally(() => { setUploading(false); });
+  };
+  const inserts: { label: string; run: () => void }[] = [
+    { label: "Code block", run: () => { editor.chain().focus().toggleCodeBlock().run(); } },
+    { label: "Math block", run: () => {
+      const { from, to } = editor.state.selection;
+      const latex = prompt("LaTeX", editor.state.doc.textBetween(from, to, " "));
+      if (latex?.trim()) editor.chain().focus().deleteSelection().insertBlockMath({ latex }).run();
+      else editor.commands.focus();
+    } },
+    { label: "Divider", run: () => { editor.chain().focus().setHorizontalRule().run(); } },
+    { label: "Checklist", run: () => { editor.chain().focus().toggleTaskList().run(); } },
+  ];
+  return <div className="insert-row" role="toolbar" aria-label="Insert">
+    {onAttach && <>
+      <button {...insertButton("Attach files")} disabled={uploading} aria-busy={uploading} onClick={() => { file.current?.click(); }}><AttachIcon /></button>
+      <input ref={file} type="file" multiple hidden onChange={(event) => {
+        const chosen = [...(event.currentTarget.files ?? [])];
+        event.currentTarget.value = "";
+        attach(chosen);
+      }} />
+      {sep}
+    </>}
+    <button {...insertButton("Table")} onClick={() => { editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}><TableIcon /></button>
+    {sep}
+    <button ref={mention} {...insertButton("Mention")} popoverTarget={`${id}-mention`} disabled={!people.length}><MentionIcon /></button>
+    <Popover id={`${id}-mention`} anchor={mention} label="Mention">
+      <Picker label="Mention" single options={people} selected={[]} onChange={([person]) => {
+        const label = people.find((option) => option.id === person)?.label;
+        if (!person || !label) return;
+        document.getElementById(`${id}-mention`)?.hidePopover();
+        editor.chain().focus().insertContent([{ type: "mention", attrs: { id: person, label } }, { type: "text", text: " " }]).run();
+      }} />
+    </Popover>
+    <button ref={emoji} {...insertButton("Emoji")} popoverTarget={`${id}-emoji`}><EmojiIcon /></button>
+    <Popover id={`${id}-emoji`} anchor={emoji} label="Emoji">
+      <EmojiPicker onPick={(char) => {
+        document.getElementById(`${id}-emoji`)?.hidePopover();
+        editor.chain().focus().insertContent(char).run();
+      }} />
+    </Popover>
+    {sep}
+    <button {...insertButton("More inserts")} {...more.props}><MoreIcon /></button>
+    {more.at && <Menu label="More inserts" at={more.at} trigger={more.button} onClose={more.close}>
+      {inserts.map((item) => <button key={item.label} type="button" role="menuitem" tabIndex={-1}
+        onClick={() => { more.close(false); item.run(); }}>{item.label}</button>)}
+    </Menu>}
+  </div>;
 }

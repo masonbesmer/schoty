@@ -1,0 +1,9 @@
+/* ADR 0086: the insert row under the description, as Huly's: 32px icon-only ghost buttons, 6px apart, with faint
+   1x24 dividers between groups. */
+.insert-row { display: flex; align-items: center; gap: 6px; min-block-size: 44px; margin-inline: -.5rem; margin-block-start: 12px; }
+.insert-button { display: inline-grid; place-items: center; inline-size: var(--target); block-size: var(--target); padding: 0; border-radius: 6px;
+  color: color-mix(in srgb, var(--ink) 80%, transparent); }
+.insert-divider { inline-size: 1px; block-size: 24px; margin: 0 3px; background: var(--divider); }
+.emoji-picker { display: grid; gap: .5rem; }
+.emoji-grid { display: grid; grid-template-columns: repeat(8, 2rem); gap: 2px; max-block-size: 16rem; overflow-y: auto; }
+.emoji-grid button { inline-size: 2rem; padding: 0; border-radius: 6px; font-size: 1.25rem; line-height: 1; }

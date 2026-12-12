@@ -50,7 +50,7 @@ tasks:
       - task: generate-sqlc
       - task: generate-ts
       - task: generate-swift
-      - task: generate-editor
+      # generate-editor is left out during the iOS change freeze (AGENTS.md, docs/IOS-DEBT.md): it rewrites the iOS bundle.
 
   generate-go:
     desc: Go server API from the OpenAPI contract
@@ -83,7 +83,7 @@ tasks:
     desc: Fails if regenerating changes any committed generated file
     cmds:
       - task: generate
-      - git diff --exit-code -- {{.SERVER}}/internal/api {{.SERVER}}/internal/db/sqlcdb packages/sdk-typescript/src {{.SWIFT_SDK}}/Sources {{.IOS}}/Resources/Editor
+      - git diff --exit-code -- {{.SERVER}}/internal/api {{.SERVER}}/internal/db/sqlcdb packages/sdk-typescript/src {{.SWIFT_SDK}}/Sources
 
   lint:
     desc: gofmt, go vet, TypeScript typecheck and lint
