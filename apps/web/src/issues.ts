@@ -2,6 +2,7 @@ import type { components, Issue, RichTextDoc } from "@schoty/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 import { api, data, pages } from "./api.ts";
+import { filterProjects } from "./filters.ts";
 
 export type Project = components["schemas"]["Project"];
 export type SavedView = components["schemas"]["SavedView"];
@@ -104,9 +105,11 @@ export function docText(doc: RichTextDoc): string {
 }
 
 /** The project a board or view belongs to: the project it is shared with, or the project it shows. */
+/** The one project a view belongs to: its project scope, else the only project its filter names (V21-9). */
 export function projectOfView(view: SavedView) {
-  const filter = view.query?.filter;
-  return view.scope === "project" ? view.scopeId : filter?.kind === "project" ? filter.id : undefined;
+  if (view.scope === "project") return view.scopeId;
+  const named = filterProjects(view.query?.filter);
+  return named.length === 1 ? named[0] : undefined;
 }
 
 /** Saved views the caller can read, shared by the sidebar and the command palette. */

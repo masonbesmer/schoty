@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, openBacklogGroups } from "./helpers.ts";
+import { base, emptyBoard, login, openBacklogGroups } from "./helpers.ts";
 
 // Visual regression baselines for login, board, list rows and issue panel (docs/06), in both themes; cards and
 // rows with every field on and off (V12-4). The clock is fixed so short dates keep their year-less form.
@@ -58,15 +58,7 @@ test("board and issue panel", async ({ page }) => {
   });
   expect(blocks.status(), await blocks.text()).toBe(201);
 
-  await page.goto(`/?workspace=${workspace}`);
-  await page.getByRole("link", { name: "VIS Visual fixtures" }).click();
-  await page.getByRole("button", { name: "New board" }).click();
-  const dialog = page.getByRole("dialog", { name: "New board" });
-  await dialog.getByLabel("Board name").fill("Release board");
-  await dialog.getByRole("combobox", { name: "Project", exact: true }).selectOption({ label: "Visual fixtures" });
-  await dialog.getByRole("combobox", { name: "Visible to" }).selectOption("project");
-  await dialog.getByRole("button", { name: "Create board" }).click();
-  await expect(page.getByRole("heading", { name: "Release board" })).toBeVisible();
+  await emptyBoard(page, workspace, project, "Release board", true);
   await page.getByRole("button", { name: "Add status columns" }).click();
   // Spread the cards: VIS-2 to To do, VIS-3 to In progress.
   for (const [key, target] of [["VIS-2", "To do"], ["VIS-3", "To do"], ["VIS-3", "In progress"]] as const) {
@@ -135,7 +127,7 @@ test("board and issue panel", async ({ page }) => {
     // The whole shell (ADR 0084): grey page, top bar, sidebar and the one white content panel. The project and board
     // lists are masked, since other suites add to them.
     await expect(page).toHaveScreenshot(`shell-${theme}.png`, {
-      mask: [nav.locator(".badge, [aria-labelledby='nav-projects'], [aria-labelledby='nav-boards']")],
+      mask: [nav.locator(".badge, [aria-labelledby='nav-projects'], [aria-labelledby='nav-views']")],
     });
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");

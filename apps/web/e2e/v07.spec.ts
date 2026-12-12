@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { base, login, ownerPassword, viewAction, projectAction } from "./helpers.ts";
+import { base, emptyBoard, login, ownerPassword, viewAction, projectAction } from "./helpers.ts";
 
 // v0.7 journeys (docs/20-v0.7.md, V7-6): workflow rules and approvals, notification levels and
 // watching, the two-factor policy, CSV import and export, grouping by a custom field, pickers,
@@ -204,14 +204,8 @@ test("workflow editor: a transition is blocked until two others approve", async 
 test("board: dragging a card into a column whose transition needs approvals names the rule", async () => {
   let issue = await createIssue(owner, "Board needs approvals");
   issue = await transition(owner, issue, "Plan");
-  await owner.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
+  await emptyBoard(owner, workspace, project, `Approvals board ${run}`);
   await settled(owner);
-  await owner.getByRole("button", { name: "New board" }).click();
-  const create = owner.getByRole("dialog", { name: "New board" });
-  await create.getByLabel("Board name").fill(`Approvals board ${run}`);
-  await create.getByRole("combobox", { name: "Project" }).selectOption(project);
-  await create.getByRole("button", { name: "Create board" }).click();
-  await expect(owner.getByRole("heading", { name: `Approvals board ${run}` })).toBeVisible();
   // A personal board's columns come from the project chosen here; the task type follows the Approval flow.
   const empty = owner.locator("form", { has: owner.getByRole("heading", { name: "Add columns" }) });
   await empty.getByRole("combobox", { name: "Project" }).selectOption(project);

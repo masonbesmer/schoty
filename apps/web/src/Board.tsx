@@ -4,12 +4,13 @@ import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
-import { Alert, Checklist, useAction, val } from "./forms.tsx";
+import { Alert, Checklist, useAction } from "./forms.tsx";
 import { blockedMessage } from "./rules.ts";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ViewMenu } from "./ViewList.tsx";
 import { ViewOptions } from "./Popover.tsx";
+import { SaveAsView } from "./SaveView.tsx";
 import { priorityLabel, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
 import { Avatars, BlockedBadge, DateText, LabelChips, StatusLozenge, TypeLabel } from "./Badges.tsx";
 import { PriorityIcon } from "@schoty/design-tokens";
@@ -280,12 +281,10 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
 }
 
 /**
- * A board. On a project's Board page the tab names it (`labelledBy`), its "…" menu offers New project board (`newBoard`)
- * and its filter bar the project's Epic chip (`epics`, ADR 0084).
+ * A board. On a project's Board page the tab names it (`labelledBy`), its filter bar offers the project's Epic chip and
+ * its View options "Save as view…" (`project`, ADR 0084).
  */
-export function Board({ view, labelledBy, newBoard, epics }: {
-  view: SavedView; labelledBy?: string | undefined; newBoard?: string | undefined; epics?: string | undefined;
-}) {
+export function Board({ view, labelledBy, project }: { view: SavedView; labelledBy?: string | undefined; project?: string | undefined }) {
   const { workspace } = useScope();
   const key = useKey();
   const refresh = useRefresh();
@@ -297,7 +296,7 @@ export function Board({ view, labelledBy, newBoard, epics }: {
   const client = useQueryClient();
   const [pending, setPending] = useState<Pending>();
   const [announcement, setAnnouncement] = useState("");
-  const [editing, setEditing] = useState<"columns" | "view" | "board" | "issue">();
+  const [editing, setEditing] = useState<"columns" | "view" | "issue">();
   // A dialog opened from the "…" menu or New issue gives focus back to that button when it closes.
   const opener = useRef<HTMLElement | null>(null);
   const edit = (what: typeof editing) => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setEditing(what); };
@@ -305,7 +304,7 @@ export function Board({ view, labelledBy, newBoard, epics }: {
   const action = useAction();
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
-  const { chips, filter, setChips } = useURLFilter(Boolean(epics));
+  const { chips, filter, setChips } = useURLFilter(Boolean(project));
   const route = useRoute();
   const sortKey = parseSort(route.sort);
   const sort = sortKey && sorts[sortKey];
@@ -377,7 +376,7 @@ export function Board({ view, labelledBy, newBoard, epics }: {
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
     <div className="view-toolbar">
-      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects} epics={epics}
+      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects} epics={project}
         unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
         {/* The Epic chip is the `epic=` link, not part of the view's filter, so it is never saved into the view. */}
         <SaveToView view={view} chips={chips.filter((chip) => chip.field !== "epic")} />
@@ -389,8 +388,19 @@ export function Board({ view, labelledBy, newBoard, epics }: {
             {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
+        {/* A copy of this board (columns included) with the filter, Epic chip and sort shown now (V21-9). */}
+        {project && view.query && <SaveAsView project={project} save={async (target) => {
+          const copy = data(await api.POST("/workspaces/{workspace}/views/{view}/duplicate", {
+            params: { path: { workspace, view: view.id }, header: { "Idempotency-Key": requestKey() } },
+          }));
+          const query = view.query ?? {};
+          return data(await api.PUT("/workspaces/{workspace}/views/{view}", {
+            params: { path: { workspace, view: copy.id }, header: { "If-Match": versionTag(copy.version) } },
+            body: { ...target, display: copy.display, query: { ...withFilter(query, combine(query.filter, filter)), ...(sort && { sort }) } },
+          }));
+        }} />}
       </ViewOptions>
-      <ViewMenu view={view} editColumns={board?.canEdit} onEdit={edit} onNewBoard={newBoard ? () => { edit("board"); } : undefined} />
+      <ViewMenu view={view} editColumns={board?.canEdit} onEdit={edit} />
       {/* New issues start in the backlog, which a project's default board leaves out. */}
       {projectForAdd && !view.projectDefault && <button type="button" onClick={() => { edit("issue"); }}>New issue</button>}
     </div>
@@ -419,7 +429,6 @@ export function Board({ view, labelledBy, newBoard, epics }: {
       onChoose={(next) => { if (pending.warning) acknowledged.current = true; move(next); }} />}
     {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={closeEdit} />}
     {editing === "view" && <ViewSharing view={view} onClose={closeEdit} />}
-    {editing === "board" && <NewBoard project={newBoard} onClose={closeEdit} />}
     {editing === "issue" && projectForAdd && <CreateIssue project={projectForAdd} onClose={closeEdit} />}
   </section>;
 }
@@ -461,40 +470,4 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
       <button type="submit">Add status columns</button>
     </fieldset>
   </form>;
-}
-
-export function NewBoard({ project: chosen, onClose }: { project?: string | undefined; onClose: () => void }) {
-  const { workspace, projects } = useScope();
-  const refresh = useRefresh();
-  const action = useAction();
-  return <Dialog title="New board" onClose={onClose}>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
-      void action.run(async () => {
-        const project = val(fields, "project");
-        const shared = fields.get("visibility") === "project";
-        const view = data(await api.POST("/workspaces/{workspace}/views", {
-          params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
-          body: { name: val(fields, "name").trim(), scope: shared ? "project" : "personal", ...(shared && { scopeId: project }),
-            query: { filter: { kind: "project", id: project } } },
-        }));
-        await refresh();
-        onClose();
-        navigate({ workspace, view: view.id });
-      });
-    }}>
-      <fieldset disabled={action.busy}>
-        <label className="field"><span>Board name</span><input name="name" required maxLength={200} data-autofocus /></label>
-        <label className="field"><span>Project</span><select name="project" defaultValue={chosen}>
-          {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select></label>
-        <label className="field"><span>Visible to</span><select name="visibility" defaultValue="personal">
-          <option value="personal">Only me</option><option value="project">Everyone in the project</option>
-        </select></label>
-        <Alert>{action.error}</Alert>
-        <button type="submit">Create board</button>
-      </fieldset>
-    </form>
-  </Dialog>;
 }

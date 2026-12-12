@@ -20,10 +20,10 @@ type Page = components["schemas"]["IssueQueryPage"];
 
 /**
  * A board's or list view's "…" menu (ADR 0084): Edit columns and View settings for its editors, Duplicate (into a
- * personal view, then opened), Copy link and, on a project's Board page, New project board.
+ * personal view, then opened) and Copy link. New views come from View options → Save as view… (V21-9).
  */
-export function ViewMenu({ view, editColumns = false, onEdit, onNewBoard }: {
-  view: SavedView; editColumns?: boolean | undefined; onEdit: (what: "columns" | "view") => void; onNewBoard?: (() => void) | undefined;
+export function ViewMenu({ view, editColumns = false, onEdit }: {
+  view: SavedView; editColumns?: boolean | undefined; onEdit: (what: "columns" | "view") => void;
 }) {
   const { workspace } = useScope();
   const menu = useMenuButton();
@@ -41,7 +41,6 @@ export function ViewMenu({ view, editColumns = false, onEdit, onNewBoard }: {
     }) },
     { label: board ? "Copy link to this board" : "Copy link to this view",
       run: () => { copy(new URL(href({ workspace, view: view.id }), location.origin).href, `Copied the link to ${view.name}.`); } },
-    ...(onNewBoard ? [{ label: "New project board", run: onNewBoard }] : []),
   ];
   usePageCommands(items.filter((item) => !item.unavailable).map((item) => ({ id: `page:${item.label}`, group: board ? "This board" : "This view", label: item.label, run: item.run })));
   return <>

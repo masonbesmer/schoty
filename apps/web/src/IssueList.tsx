@@ -1,6 +1,7 @@
 import { useMilestones } from "./Milestones.tsx";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
 import { ViewOptions } from "./Popover.tsx";
+import { SaveAsView } from "./SaveView.tsx";
 import { combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
@@ -319,6 +320,14 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
             onChange={(next, field) => { show({ group: next === "status" ? undefined : next === "none" ? "none" : groupParam(next, field) }); }} />}
           <ColumnChoices legend="Display properties" fixed={["key", "title"]} columns={properties} onChange={(next) => { show({ columns: columnsParam(next, rowColumns) }); }}
             blocked={route.blocked !== "hide"} onBlocked={(on) => { show({ blocked: on ? undefined : "hide" }); }} />
+          {/* A list view of what the page shows now: mode, filter, Epic chip, sort, grouping and properties (V21-9). */}
+          <SaveAsView project={project.id} save={async (target) => data(await api.POST("/workspaces/{workspace}/views", {
+            params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
+            body: { ...target,
+              query: { filter: combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), ...(!(backlogMode && !sortKey) && { sort: sorts[sort] }) },
+              display: { layout: "list", grouping: backlogMode ? "status" : grouping, ...(grouping === "field" && !backlogMode && { groupFieldId: fieldId }),
+                columns: columnsParam(properties, rowColumns) ? properties : [] } },
+          }))} />
         </ViewOptions>
         {editable && <button type="button" onClick={() => { setCreating(true); }}>New issue</button>}
         <ModeSwitch mode={mode} />

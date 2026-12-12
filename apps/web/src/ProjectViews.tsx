@@ -18,7 +18,7 @@ function Progress({ issue }: { issue: Issue }) {
   </span>;
 }
 
-/** The Board tab: the project's default board with the Epic chip; its other boards are in the sidebar (ADR 0084). */
+/** The Board tab: the project's default board with the Epic chip; its saved views are under the project in the sidebar (ADR 0084). */
 export function ProjectBoard({ project }: { project: Project }) {
   const views = useViews();
   const main = views.data?.find((view) => projectOfView(view) === project.id && view.projectDefault);
@@ -26,7 +26,7 @@ export function ProjectBoard({ project }: { project: Project }) {
     <ProjectTabs project={project} current="board" />
     {views.error && <Alert>{message(views.error)}</Alert>}
     {!views.data ? !views.error && <p role="status">Loading board…</p> :
-      main ? <Board key={main.id} view={main} labelledBy="tab-board" newBoard={project.id} epics={project.id} />
+      main ? <Board key={main.id} view={main} labelledBy="tab-board" project={project.id} />
         : <p className="muted">This project has no board.</p>}
   </>;
 }

@@ -8,7 +8,7 @@ export const shortcuts: { action: ShortcutAction; keys: string[]; label: string 
   { action: "new-issue", keys: ["C"], label: "New issue" },
   { action: "home", keys: ["G", "M"], label: "Go to My work" },
   { action: "inbox", keys: ["G", "I"], label: "Go to Inbox" },
-  { action: "boards", keys: ["G", "B"], label: "Go to Boards and views (in the sidebar)" },
+  { action: "boards", keys: ["G", "B"], label: "Go to Projects (in the sidebar)" },
   { action: "settings", keys: ["G", "S"], label: "Go to Settings" },
   { action: "help", keys: ["?"], label: "Show keyboard shortcuts" },
 ];
