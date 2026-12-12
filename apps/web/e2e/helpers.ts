@@ -74,3 +74,26 @@ export async function post(page: Page, path: string, body: object, status = 201)
   expect(response.status(), path).toBe(status);
   return response;
 }
+
+/**
+ * Creates a saved board over one project with no columns yet (shared with the project for `shared`) and opens it, for
+ * journeys that add status columns themselves. The web client makes views with View options → Save as view (V21-9).
+ */
+export async function emptyBoard(page: Page, workspace: string, project: string, name: string, shared = false) {
+  const response = await page.request.post(`/api/v2/workspaces/${workspace}/views`, {
+    headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
+    data: { name, scope: shared ? "project" : "personal", ...(shared && { scopeId: project }), query: { filter: { kind: "project", id: project } } },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  const view = await response.json() as { id: string };
+  await page.goto(`/?workspace=${workspace}&view=${view.id}`);
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+  return view.id;
+}
+
+/** Opens a project's saved view from the sidebar, where it is listed under the project's pages (V21-9). */
+export async function sidebarView(page: Page, project: string, name: string) {
+  const pages = page.getByRole("button", { name: `Pages of ${project}`, exact: true });
+  if (await pages.getAttribute("aria-expanded") === "false") await pages.click();
+  await page.getByRole("link", { name: `${name} in ${project}`, exact: true }).click();
+}

@@ -1223,7 +1223,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.press("Escape");
   await expect(list).toHaveCount(0);
 
-  // G then M, I, S go to My work, Inbox and Settings; G then B moves to the boards in the sidebar.
+  // G then M, I, S go to My work, Inbox and Settings; G then B moves to the projects in the sidebar (V21-9).
   for (const [second, name] of [["m", "My work"], ["i", "Inbox"], ["s", "Settings"]] as const) {
     await owner.keyboard.press("g");
     await owner.keyboard.press(second);
@@ -1231,7 +1231,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   }
   await owner.keyboard.press("g");
   await owner.keyboard.press("b");
-  await expect(owner.getByRole("navigation", { name: "Boards and views" }).getByRole("link").first()).toBeFocused();
+  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("link").first()).toBeFocused();
   // M alone, or G and M too far apart, goes nowhere.
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator(".issue-list")).toBeVisible();
@@ -1300,10 +1300,10 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.press("Escape");
   await expect(create).toHaveCount(0);
   await owner.keyboard.press("ControlOrMeta+k");
-  await owner.keyboard.type("boards and views");
-  await expect(owner.getByRole("option", { name: /Go to Boards and views.*G then B$/u })).toBeVisible();
+  await owner.keyboard.type("go to projects");
+  await expect(owner.getByRole("option", { name: /Go to Projects.*G then B$/u })).toBeVisible();
   await owner.keyboard.press("Enter");
-  await expect(owner.getByRole("navigation", { name: "Boards and views" }).getByRole("link").first()).toBeFocused();
+  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("link").first()).toBeFocused();
 
   // Vera only reads CORE, so her picker leaves it out and offers only projects she may create in.
   const pick = await project(`Vera writes ${run}`, `V${run.toUpperCase()}`);
@@ -1347,9 +1347,9 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await expect(owner.getByRole("region", { name: "Milestones" })).toContainText(`Hidden milestone ${run}`);
   await expect(owner.getByRole("navigation", { name: "Project pages" }).getByRole("link", { name: "Milestones" })).toHaveAttribute("aria-current", "page");
   await projects.getByRole("link", { name: `Board of Filter core ${run}` }).click();
-  // The project's other boards are listed in the sidebar, not under its Board page (ADR 0084).
+  // The project's saved views are listed under it in the sidebar, not under its Board page (ADR 0084, V21-9).
   await expect(owner.getByRole("region", { name: "Board", exact: true })).toBeVisible();
-  await expect(nav.getByRole("navigation", { name: "Boards and views" }).getByRole("link", { name: `Shell board ${run}` })).toBeVisible();
+  await expect(projects.getByRole("link", { name: `Shell board ${run} in Filter core ${run}` })).toBeVisible();
   await noViolations(owner, "sidebar expanded, project boards");
 
   // Collapsed, the sidebar keeps its icons and names; the choice outlives a reload on this device.

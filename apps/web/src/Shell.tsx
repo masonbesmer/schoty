@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tan
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Me } from "./Auth.tsx";
-import { Board, NewBoard } from "./Board.tsx";
+import { Board } from "./Board.tsx";
 import { EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
 import { IssueView } from "./IssueDetail.tsx";
 import { Announcer } from "./announce.tsx";
@@ -31,7 +31,7 @@ import { applyTheme, usePreference, type Theme } from "./prefs.ts";
 import { APIError, api, check, data, message, pages } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
-import { ScopeContext, projectOfView, useKey, useScope, useViews, type Issue, type Project, type Scope } from "./issues.ts";
+import { ScopeContext, projectOfView, useKey, useScope, useViews, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
 import { href, navigate, useRoute, type Route } from "./route.ts";
 
 type Workspace = components["schemas"]["Workspace"];
@@ -115,18 +115,20 @@ function ProjectMenu({ project }: { project: Project }) {
 }
 
 /**
- * A project in the sidebar, with a disclosure for its pages: Board, Issues, Epics and Milestones (V12-10, ADR 0084). It opens
- * by itself when the user enters the project and otherwise stays as the user left it.
+ * A project in the sidebar, with a disclosure for its pages: Board, Issues, Epics and Milestones (V12-10, ADR 0084), then its
+ * saved views (V21-9). It opens by itself when the user enters the project or one of its views and otherwise stays as the
+ * user left it.
  */
-function ProjectLink({ project }: { project: Project }) {
+function ProjectLink({ project, views }: { project: Project; views: SavedView[] }) {
   const { workspace } = useScope();
   const route = useRoute();
   const here = route.project === project.id && !route.view && !route.q && !route.page && !route.settings;
-  const [open, setOpen] = useState(here);
-  const [wasHere, setWasHere] = useState(here);
-  if (here !== wasHere) {
-    setWasHere(here);
-    if (here) setOpen(true);
+  const inView = views.some((view) => view.id === route.view);
+  const [open, setOpen] = useState(here || inView);
+  const [wasHere, setWasHere] = useState(here || inView);
+  if ((here || inView) !== wasHere) {
+    setWasHere(here || inView);
+    if (here || inView) setOpen(true);
   }
   const base = { workspace, project: project.id };
   const pages = [
@@ -145,6 +147,10 @@ function ProjectLink({ project }: { project: Project }) {
     </div>
     {open && <ul className="project-pages" id={`pages-${project.id}`}>{pages.map((page) => <li key={page.label}>
       <Link to={page.to} current={page.current} icon={page.icon} label={page.label}><span className="visually-hidden"> of {project.name}</span></Link>
+    </li>)}
+    {views.map((view) => <li key={view.id}>
+      <Link to={{ workspace, view: view.id }} current={route.view === view.id} icon={view.display.layout === "list" ? "issues" : "boards"} label={view.name}>
+        <span className="visually-hidden"> in {project.name}</span></Link>
     </li>)}</ul>}
   </div>;
 }
@@ -152,8 +158,12 @@ function ProjectLink({ project }: { project: Project }) {
 function Sidebar({ open, collapsed, switcher, onNewIssue }: { open: boolean; collapsed: boolean; switcher: ReactNode; onNewIssue: () => void }) {
   const { workspace, projects } = useScope();
   const route = useRoute();
-  const [creating, setCreating] = useState(false);
   const views = useViews();
+  // A project's default board is its Board page; other views tied to one project are listed under it, the rest under Views.
+  const saved = views.data?.filter((item) => !item.projectDefault) ?? [];
+  const readable = new Set(projects.map((item) => item.id));
+  const owner = (view: SavedView) => { const id = projectOfView(view); return id && readable.has(id) ? id : undefined; };
+  const loose = saved.filter((view) => !owner(view));
   const unread = useUnread().data ?? 0;
   const pending = usePendingApprovals().data?.length ?? 0;
   return <aside className="project-index" id="workspace-nav" aria-label="Workspace navigation" data-open={open} data-collapsed={collapsed}>
@@ -174,23 +184,19 @@ function Sidebar({ open, collapsed, switcher, onNewIssue }: { open: boolean; col
     <nav aria-labelledby="nav-projects">
       <h2 id="nav-projects">Projects</h2>
       {projects.length === 0 && <p className="muted nav-label">No projects are available to this account.</p>}
-      {projects.map((item) => <ProjectLink key={item.id} project={item} />)}
+      {projects.map((item) => <ProjectLink key={item.id} project={item} views={saved.filter((view) => owner(view) === item.id)} />)}
     </nav>
-    <nav aria-labelledby="nav-boards">
-      <h2 id="nav-boards">Boards and views</h2>
-      {views.error && <Alert>{message(views.error)}</Alert>}
+    {views.error && <Alert>{message(views.error)}</Alert>}
+    {loose.length > 0 && <nav aria-labelledby="nav-views">
+      <h2 id="nav-views">Views</h2>
       {/* Collapsed, a view shows its initials instead of the shared board icon, so views stay apart without labels. */}
-      {/* A project's default board is its Board page, not a separate entry. */}
-      {views.data?.filter((item) => !item.projectDefault).map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon="boards" label={item.name}>
+      {loose.map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon="boards" label={item.name}>
         <span className="nav-initials" aria-hidden="true">{initials(item.name)}</span>
       </Link>)}
-      {projects.length > 0 && <button className="secondary new-board" title="New board" onClick={() => { setCreating(true); }}>
-        <NavIcon name="plus" /><span className="nav-label">New board</span></button>}
-    </nav>
+    </nav>}
     <nav aria-label="Administration">
       <Link to={{ workspace, settings: "projects" }} current={Boolean(route.settings)} icon="settings" label="Settings" />
     </nav>
-    {creating && <NewBoard onClose={() => { setCreating(false); }} />}
   </aside>;
 }
 
@@ -363,7 +369,7 @@ function Shortcuts({ workspace, layout }: { workspace: string; layout: Layout })
     else if (action === "home" || action === "inbox") navigate({ workspace, page: action });
     else if (action === "settings") navigate({ workspace, settings: "projects" });
     // On narrow screens the sidebar is closed, so this moves nothing there.
-    else if (action === "boards") document.querySelector<HTMLElement>("#nav-boards ~ :is(a, button)")?.focus();
+    else if (action === "boards") document.querySelector<HTMLElement>("#nav-projects ~ .project-entry a")?.focus();
   }, [workspace, creatable]);
   useShortcuts(run);
   // The dialog leaves the page before focus goes back to what opened it (the button, or the page for a key).

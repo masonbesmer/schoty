@@ -59,12 +59,12 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   await page.keyboard.press("Escape");
   await expect(options).toBeHidden();
 
-  // The board's "…" menu: Edit columns, View settings, Duplicate, Copy link and New project board, by keyboard.
+  // The board's "…" menu: Edit columns, View settings, Duplicate and Copy link, by keyboard.
   const boardMenu = page.getByRole("button", { name: "Board actions" });
   await boardMenu.focus();
   await page.keyboard.press("Enter");
   const menu = page.getByRole("menu", { name: "Board actions" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Edit columns", "View settings", "Duplicate", "Copy link to this board", "New project board"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Edit columns", "View settings", "Duplicate", "Copy link to this board"]);
   await expect(menu.getByRole("menuitem").first()).toBeFocused();
   await axe(page, "board menu");
   await page.keyboard.press("Enter");
@@ -80,15 +80,14 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   await expect(page.locator("#announcer")).toHaveText(/^Copied the link to /u);
   const link = await page.evaluate(() => navigator.clipboard.readText());
   expect(new URL(link).searchParams.get("view")).toBeTruthy();
-  await boardMenu.click();
-  await menu.getByRole("menuitem", { name: "New project board" }).click();
-  const create = page.getByRole("dialog", { name: "New board" });
-  await expect(create.getByRole("combobox", { name: "Project", exact: true })).toHaveValue(project);
-  await create.getByLabel("Board name").fill(`Second ${run}`);
-  await create.getByRole("button", { name: "Create board" }).click();
+  // V21-9: a second board is a saved view, made from View options and listed under its project.
+  await (await viewOptions(page)).getByRole("button", { name: "Save as view…" }).click();
+  const create = page.getByRole("dialog", { name: "Save as view" });
+  await create.getByLabel("Name").fill(`Second ${run}`);
+  await create.getByRole("button", { name: "Save view" }).click();
   await expect(page.getByRole("heading", { name: `Second ${run}` })).toBeVisible();
-  // Other boards are in the sidebar.
-  await expect(page.getByRole("complementary", { name: "Workspace navigation" }).getByRole("link", { name: `Second ${run}` })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("region", { name: /^To do/u })).toBeVisible();
+  await expect(page.locator(".project-pages").getByRole("link", { name: `Second ${run} in ${name}` })).toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: "Board actions" }).click();
   await page.getByRole("menu", { name: "Board actions" }).getByRole("menuitem", { name: "Duplicate" }).click();
   await expect(page.getByRole("heading", { name: `Second ${run} (copy)` })).toBeVisible();
@@ -616,7 +615,7 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
     await expect(page.getByRole("option", { name: `This board ${command}` })).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
   };
-  for (const [command, dialog] of [["Edit columns", "Board columns"], ["View settings", "View settings"], ["New project board", "New board"]] as const) {
+  for (const [command, dialog] of [["Edit columns", "Board columns"], ["View settings", "View settings"]] as const) {
     await palette(command);
     await expect(page.getByRole("dialog", { name: dialog })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -697,4 +696,42 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   await expect(page.locator(".view-group h3")).toHaveText(["Backlog 55", "To do 0", "In progress 0", "Done 0", "Canceled 0"]);
   await page.getByRole("radio", { name: "Backlog" }).check();
   await expect(page.getByRole("region", { name: "Backlog", exact: true }).getByRole("button", { name: "Backlog 55" })).toBeVisible();
+});
+
+test("V21-9: Save as view from Issues makes a list view listed under its project", async ({ page }) => {
+  const workspace = await setup(page);
+  const name = `Saved ${run}`;
+  const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `saved-${run}`, key: `V${run.toUpperCase()}`, name, visibility: "private" }, {}, 201)).id;
+  for (const [title, priority] of [[`Urgent ${run}`, "high"], [`Later ${run}`, "low"]] as const) {
+    await call(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title, priority }, once(), 201);
+  }
+  const high = encodeURIComponent(JSON.stringify({ kind: "priority", value: "high" }));
+  await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&group=none&filter=${high}`);
+  await expect(page.getByRole("link", { name: new RegExp(`Urgent ${run}`, "u") })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New board" })).toHaveCount(0);
+
+  // Escape closes the dialog and returns focus to View options.
+  await (await viewOptions(page)).getByRole("button", { name: "Save as view…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Save as view" });
+  await expect(dialog.getByLabel("Name")).toBeFocused();
+  await axe(page, "save as view dialog");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "View options" })).toBeFocused();
+
+  await (await viewOptions(page)).getByRole("button", { name: "Save as view…" }).click();
+  await dialog.getByLabel("Name").fill(`Hot ${run}`);
+  await dialog.getByRole("combobox", { name: "Visible to" }).selectOption("project");
+  await dialog.getByRole("button", { name: "Save view" }).click();
+  await expect(page.getByRole("heading", { name: `Hot ${run}` })).toBeVisible();
+  await expect(page).not.toHaveURL(/filter=/u);
+  await expect(page.getByRole("link", { name: new RegExp(`Urgent ${run}`, "u") })).toBeVisible();
+  await expect(page.getByRole("link", { name: new RegExp(`Later ${run}`, "u") })).toHaveCount(0);
+  const link = page.locator(".project-pages").getByRole("link", { name: `Hot ${run} in ${name}` });
+  await expect(link).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "Views" })).toHaveCount(0);
+
+  const views = (await call<{ items: { name: string; scope: string; scopeId?: string; display: { layout: string; grouping: string } }[] }>(page, "GET", `/workspaces/${workspace}/views?limit=100`)).items;
+  expect(views.find((view) => view.name === `Hot ${run}`)).toMatchObject({ scope: "project", scopeId: project, display: { layout: "list", grouping: "none" } });
 });

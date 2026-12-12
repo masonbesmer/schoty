@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, requiredEnv, viewAction, quickAdd } from "./helpers.ts";
+import { base, login, requiredEnv, sidebarView, viewAction, quickAdd } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -56,7 +56,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await expect(page.getByLabel("Workflow for Task")).toHaveValue(/:1$/u);
 
   // The board maps the new status into an existing column.
-  await page.getByRole("link", { name: "Journey board" }).click();
+  await sidebarView(page, "Starter", "Journey board");
   await viewAction(page, "Edit columns");
   await page.getByLabel("Column for Starter Task Review").selectOption({ label: "In progress" });
   await page.getByRole("button", { name: "Save columns" }).click();
@@ -66,7 +66,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await page.getByRole("link", { name: "Issues", exact: true }).click();
   await quickAdd(page, "Config card");
   const key = (await page.getByRole("listitem", { name: /Config card/u }).locator("code").innerText()).trim();
-  await page.getByRole("link", { name: "Journey board" }).click();
+  await sidebarView(page, "Starter", "Journey board");
   await page.getByRole("button", { name: `Move ${key}` }).click();
   await page.getByLabel("Column").selectOption({ label: "To do" });
   await page.getByRole("button", { name: "Move card" }).click();

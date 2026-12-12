@@ -37,6 +37,12 @@ Schoty's web client follows six principles, drawn as Schoty's own design. No Hul
 - The backlog's data rules from ADR 0083 are kept: backlog-category issues, ranked with the default board, "Move to board" through a valid transition into the first `todo` column.
 - `tab=backlog` links open Issues in Backlog mode. The sidebar's per-project pages become Board, Issues, Epics, Milestones.
 
+**Saved views (V21-9).** On 2026-12-11 the operator asked why a project can have a second board ("Why can I make another board under the same project? What purpose does that serve?") and chose to treat them as saved views, as Huly does. A board other than the project's default board is a named filter, sort and display over the project's issues. The web client shows it that way:
+- A view tied to one project (`scope=project`, or a filter of kind `project`) is listed under that project in the sidebar, after Board · Issues · Epics · Milestones. Opening it keeps the project expanded and marks the view current. Views that are not tied to one project stay in a sidebar section named **Views**, shown only when there is one. **G then B** now focuses the first project link.
+- A view is created from **View options → Save as view…** on the project's Board and Issues pages. The dialog asks for a name and "Visible to" (Only me / Everyone in the project). On the Board page it copies the default board (columns included) and saves the current filter, Epic chip and sort into the copy. On the Issues page it saves a list view with the current mode, filter, Epic chip, sort, grouping and display properties.
+- The standalone **New board** button, the **New project board** item of the board's "…" menu and the "New board" dialog are removed. Duplicate, View settings and Edit columns stay in the view's "…" menu.
+- No API change: saving uses the existing duplicate, create and update calls on saved views. Existing boards keep working and appear under their project.
+
 **Type.** Huly's bundled IBM Plex Sans is not adopted: both apps use 14px text and the same density, so the font is not what makes Huly look cleaner, and docs/06 requires the system font stack.
 
 **iOS.** Not in scope. The iOS app is frozen until the operator lifts the freeze; the web client may move ahead of it. When the freeze lifts, a separate decision says which of these principles the iOS app takes.

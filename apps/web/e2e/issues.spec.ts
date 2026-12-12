@@ -1,13 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, projectAction, quickAdd } from "./helpers.ts";
+import { base, emptyBoard, login, projectAction, quickAdd, sidebarView } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
 async function starterWorkspace(page: Page) {
   const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
   for (const workspace of workspaces.items) {
-    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { key: string }[] };
-    if (projects.items.some((project) => project.key === "START")) return workspace.id;
+    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace.id}/projects`)).json() as { items: { id: string; key: string }[] };
+    const starter = projects.items.find((project) => project.key === "START");
+    if (starter) return { workspace: workspace.id, project: starter.id };
   }
   throw new Error("starter workspace not found");
 }
@@ -18,7 +19,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await page.goto("/login");
   await login(page);
   await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
-  const workspace = await starterWorkspace(page);
+  const { workspace, project } = await starterWorkspace(page);
   await page.goto(`/?workspace=${workspace}`);
 
   // Quick create in the project list.
@@ -30,10 +31,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   const key = (await row.locator("code").innerText()).trim();
 
   // Board with one column per workflow status.
-  await page.getByRole("button", { name: "New board" }).click();
-  await page.getByLabel("Board name").fill("Journey board");
-  await page.getByRole("button", { name: "Create board" }).click();
-  await expect(page.getByRole("heading", { name: "Journey board" })).toBeVisible();
+  await emptyBoard(page, workspace, project, "Journey board");
   await page.getByRole("button", { name: "Add status columns" }).click();
   const card = page.getByRole("link", { name: new RegExp(`${key} Journey card`, "u") });
   await expect(column(page, "Backlog").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
@@ -109,7 +107,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   // The board stays usable on a phone-width viewport with the keyboard alternative.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("link", { name: "Journey board" }).click();
+  await sidebarView(page, "Starter", "Journey board");
   await expect(column(page, "Done").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
   await expect(page.getByRole("button", { name: `Move ${key}` })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
