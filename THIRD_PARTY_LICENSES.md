@@ -144,7 +144,7 @@ Not listed: the runtime base image `gcr.io/distroless/static-debian13` (Debian p
 | d3-timer | 3.0.2 | ISC | https://www.npmjs.com/package/d3-timer/v/3.0.2 |
 | d3-transition | 3.0.2 | ISC | https://www.npmjs.com/package/d3-transition/v/3.0.2 |
 | d3-zoom | 3.0.1 | ISC | https://www.npmjs.com/package/d3-zoom/v/3.0.1 |
-| katex | 0.16.47 | MIT | https://www.npmjs.com/package/katex/v/0.16.47 |
+| katex | 0.18.2 | MIT | https://www.npmjs.com/package/katex/v/0.18.2 |
 | linkifyjs | 4.4.0 | MIT | https://www.npmjs.com/package/linkifyjs/v/4.4.0 |
 | openapi-fetch | 0.17.0 | MIT | https://www.npmjs.com/package/openapi-fetch/v/0.17.0 |
 | openapi-typescript-helpers | 0.1.0 | MIT | https://www.npmjs.com/package/openapi-typescript-helpers/v/0.1.0 |
@@ -213,7 +213,7 @@ Not listed: the runtime base image `gcr.io/distroless/static-debian13` (Debian p
 | @tiptap/starter-kit | 3.35.1 | MIT | https://www.npmjs.com/package/@tiptap/starter-kit/v/3.35.1 |
 | @tiptap/suggestion | 3.35.1 | MIT | https://www.npmjs.com/package/@tiptap/suggestion/v/3.35.1 |
 | commander | 8.3.0 | MIT | https://www.npmjs.com/package/commander/v/8.3.0 |
-| katex | 0.16.47 | MIT | https://www.npmjs.com/package/katex/v/0.16.47 |
+| katex | 0.18.2 | MIT | https://www.npmjs.com/package/katex/v/0.18.2 |
 | linkifyjs | 4.4.0 | MIT | https://www.npmjs.com/package/linkifyjs/v/4.4.0 |
 | orderedmap | 2.1.1 | MIT | https://www.npmjs.com/package/orderedmap/v/2.1.1 |
 | prosemirror-changeset | 2.4.6 | MIT | https://www.npmjs.com/package/prosemirror-changeset/v/2.4.6 |
