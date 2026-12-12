@@ -189,7 +189,7 @@ test("export an archive, import it as a new workspace, and download an issue as 
   const status = panel.getByRole("status");
   await expect(status).toContainText("Imported Imported workspace");
   await status.getByRole("link", { name: "Imported workspace" }).click();
-  await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pages of Starter", exact: true })).toBeVisible();
 
   // Markdown export of one issue in the original workspace.
   await openBacklogGroups(page, [project]);

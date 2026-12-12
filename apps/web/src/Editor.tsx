@@ -43,7 +43,9 @@ export default function DescriptionEditor({ doc, onChange, onBlur, editable = tr
         BubbleMenu.configure({
           element: menuElement, shouldShow: ({ editor: ed, view, from, to }) => ed.isEditable && from !== to && !ed.isActive("codeBlock") && (view.hasFocus() || menuElement.contains(document.activeElement)),
           // Inside the text's own width, so it never covers the sidebar or the properties column.
-          options: { placement: "top-start", shift: { padding: 0, boundary: element.current } },
+          // Kept inside the editor and its insert row: with no room above the first line it opens below, never over the title.
+          options: { placement: "top-start", shift: { padding: 0, boundary: element.current },
+            flip: { boundary: element.current.parentElement ?? element.current, fallbackPlacements: ["bottom-start"] } },
         }),
         ...(placeholder ? [Placeholder.configure({ placeholder })] : []),
       ],

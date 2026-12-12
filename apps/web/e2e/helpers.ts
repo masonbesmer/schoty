@@ -97,3 +97,10 @@ export async function sidebarView(page: Page, project: string, name: string) {
   if (await pages.getAttribute("aria-expanded") === "false") await pages.click();
   await page.getByRole("link", { name: `${name} in ${project}`, exact: true }).click();
 }
+
+/** Opens a project page from the navigator (ADR 0086: the project row expands its pages, it is not a link). */
+export async function openProject(page: Page, project: string, tab: "Board" | "Issues" | "Epics" | "Milestones" = "Board") {
+  const pages = page.getByRole("button", { name: `Pages of ${project}`, exact: true });
+  if (await pages.getAttribute("aria-expanded") === "false") await pages.click();
+  await page.getByRole("link", { name: `${tab} of ${project}`, exact: true }).click();
+}

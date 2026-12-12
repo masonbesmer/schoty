@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { accountMenu, login, sidebarView } from "./helpers.ts";
+import { accountMenu, login, sidebarView, openProject } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -41,8 +41,7 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
     await page.goto(`/?workspace=${workspace}`);
     await (await accountMenu(page)).getByRole("menuitemradio", { name: theme === "light" ? "Light" : "Dark" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    await page.getByRole("link", { name: "START Starter" }).click();
-    await page.getByRole("link", { name: "Issues", exact: true }).click();
+    await openProject(page, "Starter", "Issues");
     await expect(page.locator(".issue-row").first()).toBeVisible();
     await audit(page, `${theme} project list`);
     await sidebarView(page, "Starter", "Journey board");

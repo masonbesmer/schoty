@@ -527,7 +527,7 @@ export function Shell({ user }: { user: Me }) {
     </header>
     <Alert>{action.error}</Alert>
     <UpgradeNotice user={user.id} workspace={workspace?.id} />
-    <div className="workspace-layout" style={{ "--panel": collapsed ? "0px" : `${sidebar}px` } as CSSProperties}>
+    <div className="workspace-layout" style={{ "--navigator-width": collapsed ? "0px" : `${sidebar}px` } as CSSProperties}>
       {workspace && refused ? <TwoFactorRequired user={user.id} workspace={workspace} recheck={() => workspaceList.refetch()} /> : workspace ? <ShellContents key={`${user.id}:${workspace.id}`} user={user} workspace={workspace}
         layout={{ navOpen, collapsed, toggleCollapsed: () => { setCollapsed(String(!collapsed)); }, palette, closePalette, setTheme, sidebar: Number(sidebar),
           setSidebar: (next) => { setSidebar(String(next)); }, badge: <WorkspaceBadge workspaces={workspaces ?? []} current={workspace} />, account, signOut }} /> :
