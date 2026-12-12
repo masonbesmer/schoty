@@ -70,7 +70,6 @@
 /* Collapsed, only the rail stays (desktop). Narrow screens show both columns from the Menu button and hide the toggle. */
 @media (min-width: 651px) {
   .navigator[data-collapsed="true"] .nav-panel { display: none; }
-  .shell:has(.navigator) .toolbar-account { display: none; }
 }
 @media (max-width: 650px) {
   .navigator { position: static; block-size: auto; min-block-size: 24rem; }

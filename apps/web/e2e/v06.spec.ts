@@ -18,7 +18,7 @@ async function noViolations(page: Page, name: string, include?: string) {
 
 /** Waits until the page has a heading and nothing reports that it is loading. */
 async function settled(page: Page) {
-  await expect(page.locator("h1").first()).toBeVisible();
+  await expect(page.locator("h1:visible").first()).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: /Loading|Connecting/u })).toHaveCount(0);
 }
 

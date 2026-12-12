@@ -989,7 +989,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
     .filter((event) => event.targetId === issue.id);
   expect(audit).toHaveLength(1);
   await expect(transitioned).toContainText("Changed the status");
-  await expect(mine.locator(".change-group").filter({ has: transitioned }).locator(".entry-head")).toContainText("You");
+  await expect(mine.locator(".change-group").filter({ has: owner.locator('.history[data-kind="issue.transitioned"]') }).locator(".entry-head")).toContainText("You");
   expect(audit[0]?.actorDisplayName).toBe("Workspace Owner");
   await expect(transitioned).toHaveAttribute("data-actor", audit[0]?.actorId ?? "");
   // The activity row and the audit row are written in one transaction, each with its own clock reading.

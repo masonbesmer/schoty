@@ -161,7 +161,7 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .menu [role^="menuitem"]:is(:hover, :focus-visible) { background: var(--hover); }
 .menu [role^="menuitem"]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .menu [role="menuitemradio"]::before { content: ""; flex: none; inline-size: 1.25em; }
-.menu [role="menuitemradio"][aria-checked="true"]::before { content: "\2713"; }
+.menu [role="menuitemradio"][aria-checked="true"]::before { content: "\2713" / ""; }
 .menu-heading { padding: .5rem .75rem 0; color: var(--muted); font-size: .75rem; font-weight: 600; }
 .menu kbd { margin-inline-start: auto; }
 /* ADR 0084: the account menu button (initials and name). */

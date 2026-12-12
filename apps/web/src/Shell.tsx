@@ -1,7 +1,7 @@
 import { Workspaces } from "./Workspaces.tsx";
 import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Me } from "./Auth.tsx";
 import { Board } from "./Board.tsx";
@@ -87,10 +87,10 @@ const themes = [["system", "Match system"], ["light", "Light"], ["dark", "Dark"]
  * The account menu on the person's initials (ADR 0084): Account page, Theme, Commands and Sign out. It sits at the bottom of the
  * rail (ADR 0086), and in the top bar on narrow screens and where there is no navigator.
  */
-function AccountMenu({ user, theme, setTheme, openPalette, signOut, busy }: {
-  user: Me; theme: string; setTheme: (theme: Theme) => void; openPalette: (() => void) | undefined; signOut: () => void; busy: boolean;
+function AccountMenu({ user, theme, setTheme, openPalette, signOut, busy, beside }: {
+  user: Me; theme: string; setTheme: (theme: Theme) => void; openPalette: (() => void) | undefined; signOut: () => void; busy: boolean; beside: boolean;
 }) {
-  const menu = useMenuButton();
+  const menu = useMenuButton(beside);
   return <>
     <button {...menu.props} className="quiet account-button" title={user.email}>
       <span className="visually-hidden">Account: </span><span className="avatar" aria-hidden="true">{initials(user.displayName)}</span><span className="account-name">{user.displayName}</span>
@@ -510,7 +510,8 @@ export function Shell({ user }: { user: Me }) {
     client.clear();
     location.replace("/login");
   });
-  const account = <AccountMenu user={user} theme={theme} setTheme={setTheme} openPalette={workspace && !refused ? openPalette : undefined} signOut={signOut} busy={action.busy} />;
+  const narrow = useNarrow();
+  const account = <AccountMenu user={user} theme={theme} setTheme={setTheme} openPalette={workspace && !refused ? openPalette : undefined} signOut={signOut} busy={action.busy} beside={Boolean(workspace) && !refused && !narrow} />;
 
   const shell = <div className="shell">
     <header className="toolbar">
@@ -522,7 +523,8 @@ export function Shell({ user }: { user: Me }) {
       {workspace && !refused && <ScopeContext value={{ user: user.id, workspace: workspace.id, role: workspace.role, projects: [] }}><SearchBox key={workspace.id} /></ScopeContext>}
       <nav aria-label="Account" className="toolbar-actions">
         {workspace && !refused && <StreamIndicator />}
-        <div className="toolbar-account">{account}</div>
+        {/* One account button at a time: the rail's when the navigator shows on a wide screen, this one otherwise. */}
+        {(!workspace || refused || narrow) && <div className="toolbar-account">{account}</div>}
       </nav>
     </header>
     <Alert>{action.error}</Alert>
@@ -544,4 +546,14 @@ export function Shell({ user }: { user: Me }) {
   return <QueryClientProvider client={client}>
     {workspace && !refused ? <RealtimeProvider key={`${user.id}:${workspace.id}`} user={user.id} workspace={workspace.id}>{shell}</RealtimeProvider> : shell}
   </QueryClientProvider>;
+}
+
+/** Whether the screen is narrow enough (650px, as in navigator.css) that the rail hides and the top bar keeps the account button. */
+function useNarrow() {
+  const query = "(max-width: 650px)";
+  return useSyncExternalStore((change) => {
+    const list = matchMedia(query);
+    list.addEventListener("change", change);
+    return () => { list.removeEventListener("change", change); };
+  }, () => matchMedia(query).matches);
 }

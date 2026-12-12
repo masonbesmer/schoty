@@ -506,10 +506,16 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
 
   // Description: typing saves itself; selecting text shows the Formatting menu (ADR 0085).
   await editor.click();
+  // Three lines first: the (two-row) menu opens above the selection on the fourth line, over neither the title nor the insert row.
+  for (const line of ["First line", "Second line", "Third line"]) {
+    await page.keyboard.type(line);
+    await page.keyboard.press("Enter");
+  }
   await page.keyboard.type(`Read me ${run}`);
   await expect(view.getByRole("status").filter({ hasText: /^Saved$/u })).toBeVisible();
   await expect.poll(async () => JSON.stringify((await saved()).description)).toContain(`Read me ${run}`);
-  await page.keyboard.press("Shift+Home");
+  // Select the last word only (Shift+Home selects to the document start on macOS).
+  for (let i = 0; i < run.length; i++) await page.keyboard.press("Shift+ArrowLeft");
   const menu = page.getByRole("toolbar", { name: "Formatting" });
   await expect(menu).toBeVisible();
   await axe(page, "issue view with the format menu");
@@ -522,7 +528,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
 
   // Insert row (ADR 0086): Emoji searches and inserts at the cursor; More inserts a divider; Attach uploads the file
   // to the issue and links it in the text.
-  const insert = view.getByRole("toolbar", { name: "Insert" });
+  const insert = view.locator(".description-field").getByRole("toolbar", { name: "Insert" });
   await insert.getByRole("button", { name: "Emoji" }).click();
   const emoji = page.getByRole("dialog", { name: "Emoji" });
   await emoji.getByRole("searchbox", { name: "Search emoji" }).fill("rocket");
@@ -535,6 +541,10 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await insert.getByRole("button", { name: "More inserts" }).click();
   await page.getByRole("menu", { name: "More inserts" }).getByRole("menuitem", { name: "Divider" }).click();
   await expect(editor.locator("hr")).toHaveCount(1);
+  // The link goes in a sentence, as people write it (axe exempts inline links only within text). The editor takes focus
+  // back a frame after the menu closes.
+  await expect(editor).toBeFocused();
+  await page.keyboard.type("See ");
   const chooser = page.waitForEvent("filechooser");
   await insert.getByRole("button", { name: "Attach files" }).click();
   await (await chooser).setFiles({ name: "inline.txt", mimeType: "text/plain", buffer: Buffer.from(`Inline ${run}`) });

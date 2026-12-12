@@ -145,13 +145,14 @@ export function useFollowItems(issue: Issue | undefined, canApprove: boolean): I
 }
 
 /** A button that opens a Menu under itself; closing with focus returns it to the button (account, workspace, project and board menus). */
-export function useMenuButton() {
+/** `beside` opens the menu to the right of the button, bottom-aligned (the rail's account menu, ADR 0086), instead of below it. */
+export function useMenuButton(beside = false) {
   const button = useRef<HTMLButtonElement>(null);
   const [at, setAt] = useState<{ x: number; y: number }>();
   const close = (focus: boolean) => { setAt(undefined); if (focus) button.current?.focus(); };
   const toggle = () => {
     const rect = button.current?.getBoundingClientRect();
-    setAt(at || !rect ? undefined : { x: rect.left, y: rect.bottom + 4 });
+    setAt(at || !rect ? undefined : beside ? { x: rect.right + 8, y: rect.bottom } : { x: rect.left, y: rect.bottom + 4 });
   };
   return { button, at, close, toggle, props: { ref: button, type: "button", "aria-haspopup": "menu", "aria-expanded": Boolean(at), onClick: toggle } as const };
 }

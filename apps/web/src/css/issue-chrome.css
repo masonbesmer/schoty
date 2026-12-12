@@ -13,7 +13,7 @@
 
 /* The "…" menu's Watch issue checkbox. */
 .menu [role="menuitemcheckbox"]::before { content: ""; flex: none; inline-size: 1.25em; }
-.menu [role="menuitemcheckbox"][aria-checked="true"]::before { content: "\2713"; }
+.menu [role="menuitemcheckbox"][aria-checked="true"]::before { content: "\2713" / ""; }
 
 /* Properties: no card; 36px rows of a 128px label and a 192px value button; faint full-width dividers between groups. */
 .issue-aside { grid-area: aside; display: grid; align-content: start; }
