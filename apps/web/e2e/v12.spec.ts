@@ -975,9 +975,10 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   await expect(mine.getByRole("tab", { name: "All" })).toBeFocused();
 
   // History: a status change made in the view shows as the audit recorded it.
-  const state = owner.getByRole("region", { name: `${issue.key} ${issue.title}` }).locator(".issue-state");
-  await state.getByRole("button", { name: "Plan" }).click();
-  await expect(state.getByText("To do", { exact: true })).toBeVisible();
+  const issueView = owner.getByRole("region", { name: `${issue.key} ${issue.title}` });
+  await issueView.getByRole("button", { name: /^Status /u }).click();
+  await owner.getByRole("dialog", { name: "Status" }).getByRole("button", { name: "To do", exact: true }).click();
+  await expect(issueView.getByRole("button", { name: "Status To do" })).toBeVisible();
   await mine.getByRole("tab", { name: "All" }).focus();
   await owner.keyboard.press("ArrowRight");
   await owner.keyboard.press("ArrowRight");
@@ -1011,7 +1012,7 @@ test("attachments, relations and children: each works for permitted users only, 
   const path = (target: Issue) => `/workspaces/${workspace}/issues/${target.id}`;
   const view = (page: Page, target: Issue) => page.getByRole("region", { name: `${target.key} ${target.title}` });
   const open = async (page: Page, target: Issue) => { await page.goto(`/?workspace=${workspace}&issue=${target.key}`); await expect(view(page, target)).toBeVisible(); };
-  const state = (page: Page) => view(page, issue).locator(".issue-state");
+  const state = (page: Page) => view(page, issue).getByRole("complementary", { name: "Properties" });
 
   // Relations: "Blocked by" marks the issue blocked until the relation goes; the other side sees "Blocks".
   // Each form opens in place from the action row under the description (ADR 0084) and closes once saved.

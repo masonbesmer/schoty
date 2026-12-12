@@ -209,15 +209,11 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 /* Full-page issue view (V12-6, ADR 0073): header, then the main column and a properties aside that stacks under 650px. */
 .issue-view { display: grid; gap: 1rem; container-type: inline-size; }
 .issue-view:focus { outline: none; }
-.issue-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding-block-end: .75rem; box-shadow: inset 0 -1px var(--divider); }
-.issue-head .crumbs ol { margin: 0; align-items: center; }
 .parent-chip { padding: 0 .5rem; border: 1px solid var(--line); border-radius: 999px; }
 .siblings { display: inline-flex; align-items: center; gap: .125rem; }
 .crumbs .siblings::before { content: none; }
-.issue-head .crumbs li:nth-child(2)::before { content: "›"; }
 .siblings button { min-width: var(--target); padding-inline: .25rem; }
-.issue-tools { display: flex; flex-wrap: wrap; gap: .25rem; }
-.issue-body { display: grid; grid-template-columns: minmax(0, 1fr) 18rem; grid-template-areas: "top aside" "rest aside"; gap: 1.25rem 2rem; align-items: start; }
+.issue-body { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; grid-template-areas: "top aside" "rest aside"; gap: 1.25rem 2rem; align-items: start; }
 .issue-view[data-aside="hidden"] .issue-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "rest"; }
 /* The aside stacks below the description when the view is narrow: under 650px, or beside a wide sidebar. */
 @container (max-width: 720px) { .issue-body, .issue-view[data-aside="hidden"] .issue-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "aside" "rest"; } }
@@ -229,25 +225,6 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 input.title-input { font-size: 1.5rem; font-weight: 500; padding: .25rem .5rem; margin-inline: -.5rem; border-color: transparent; background: transparent; }
 input.title-input:hover { border-color: var(--input-line); }
 input.title-input:focus { border-color: var(--focus); }
-.issue-tools [aria-pressed="true"] { background: var(--pressed); color: var(--ink); }
-.issue-state { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
-.issue-state .transitions, .issue-state .transitions .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0; }
-.issue-state section { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
-.issue-state section h3 { margin: 0; }
-.issue-state .records { display: flex; gap: .5rem; margin: 0; }
-.issue-state .records li { border: 0; padding: 0; }
-.issue-state .actions { margin: 0; }
-.issue-state p { margin: 0; }
-.issue-aside { grid-area: aside; display: grid; gap: .25rem; padding: 1rem; border: 1px solid var(--divider); border-radius: var(--radius-lg); background: var(--panel); }
-.prop-row { display: grid; gap: .25rem; }
-.prop { display: grid; grid-template-columns: 7rem minmax(0, 1fr); align-items: center; gap: .5rem; }
-.prop-row > .prop-label { display: none; }
-.prop-row:has(> .prop-static) { grid-template-columns: 7rem minmax(0, 1fr); align-items: center; gap: .5rem; }
-.prop-row:has(> .prop-static) > .prop-label { display: block; }
-.prop-label { color: var(--muted); font-size: .857em; font-weight: 600; }
-.prop-value { justify-content: start; text-align: start; color: var(--ink); background: transparent; border: 1px solid transparent; padding-inline: .5rem; }
-.prop-value:hover { border-color: var(--input-line); }
-.prop-row .picker > label { color: var(--muted); font-size: .857em; font-weight: 600; }
 .prop-fields fieldset { display: grid; gap: .5rem; }
 .choices { display: grid; }
 .choices button, .date-grid button { justify-content: start; color: var(--ink); background: transparent; }
@@ -547,11 +524,6 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .relation-form .notice { flex-basis: 100%; }
 .attach-form { display: grid; gap: .25rem; }
 .attach-form input[type="file"] { inline-size: auto; max-inline-size: 100%; }
-.prop-value .placeholder { color: var(--muted); }
-/* An edited custom field that is not saved yet (F4): said in words, not by color. */
-.prop-unsaved { margin-inline-start: .25rem; font-size: .85em; color: var(--muted); }
-/* Button values line up with the static ones (Type, Project); the padding stays for the hover edge. */
-.prop > .prop-value { margin-inline-start: -.5rem; }
 
 /* v1.2 (V12-9): the New issue button, key hints and the shortcut list. */
 .project-index .new-issue { display: flex; justify-content: space-between; align-items: center; inline-size: 100%; margin-block-end: .75rem; }

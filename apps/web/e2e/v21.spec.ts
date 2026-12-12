@@ -480,7 +480,12 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input, .ProseMirror)")).toHaveCount(0);
   for (const name of ["Assignees Add assignee", "Labels Add label", "Start date Add date", "Due date Add date"]) await expect(button(name)).toBeVisible();
   for (const region of ["Child issues", "Relations", "Attachments"]) await expect(view.getByRole("region", { name: region })).toHaveCount(0);
-  await expect(view.locator(".issue-state").getByRole("button", { name: "Watch issue" })).toBeVisible();
+  // Status is the first property (ADR 0086); Approve and Watch issue live in the "…" menu.
+  await expect(view.getByRole("complementary", { name: "Properties" }).getByRole("button").first()).toHaveAccessibleName("Status Backlog");
+  await button(`Actions for ${issue.key}`).click();
+  await expect(page.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitem", { name: "Approve" })).toBeVisible();
+  await expect(page.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitemcheckbox", { name: "Watch issue" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await axe(page, "issue view at rest");
 
   // Keyboard only: Tab from the view reaches every action, in the header, the document and the properties.
@@ -494,7 +499,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
       return (element?.getAttribute("aria-label") ?? labelled ?? element?.textContent ?? "").trim();
     }));
   }
-  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Plan", "Approve", "Watch issue", "Description", "Table", "Mention", "Add child issue", "Add relation",
+  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Status Backlog", "Description", "Table", "Mention", "Add child issue", "Add relation",
     "Attach files", "Comment", "Priority Set priority", "Assignees Add assignee", "Labels Add label", "Due date Add date", "Download as Markdown", "Move to trash…"]) {
     expect([...reached], name).toContain(name);
   }

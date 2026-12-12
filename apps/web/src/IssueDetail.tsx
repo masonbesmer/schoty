@@ -3,81 +3,23 @@ import { IssueAgentRuns } from "./AgentRuns.tsx";
 import { Assist } from "./Assist.tsx";
 import { GitLinks } from "./GitLinks.tsx";
 import type { components } from "@schoty/sdk";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { announce } from "./announce.tsx";
-import { api, data, message, problemCode, versionTag } from "./api.ts";
-import { Transitions } from "./Transitions.tsx";
+import { api, data, message, problemCode } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { BlockedBadge, IssueStatus } from "./Badges.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { AttachForm, Attachments, RelationForm, Relations } from "./IssueLinks.tsx";
-import { isUUID, useKey, type Project, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
+import { isUUID, useKey, type Project, useScope, type Issue } from "./issues.ts";
 import { DescriptionField, PropertiesAside, TitleField, useSave } from "./IssueProperties.tsx";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, samePlace, useRoute, type Route } from "./route.ts";
 import { usePresence } from "./realtime.tsx";
-import { useIssueMenu } from "./IssueMenu.tsx";
+import { copy, useFollowItems, useIssueMenu } from "./IssueMenu.tsx";
+import { AsideIcon, CloseIcon, LinkIcon } from "./icons/issue-chrome.tsx";
+import "./css/issue-chrome.css";
 
 type IssueBacklinkPage = components["schemas"]["IssueBacklinkPage"];
-
-/** Approvals of the issue's current status (ADR 0055): who approved, approve, withdraw. */
-function Approvals({ issue, canApprove, onStale }: { issue: Issue; canApprove: boolean; onStale: () => Promise<void> }) {
-  const { workspace, user } = useScope();
-  const key = useKey();
-  const client = useQueryClient();
-  const action = useAction();
-  const list = useQuery({
-    queryKey: key("issue", issue.id, "approvals"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/approvals", { params: { path: { workspace, issue: issue.id } }, signal })).items,
-  });
-  const mine = list.data?.some((item) => item.userId === user) ?? false;
-  const change = (approve: boolean) => void action.run(async () => {
-    const params = { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } };
-    const result = approve ? await api.POST("/workspaces/{workspace}/issues/{issue}/approvals", { params }) : await api.DELETE("/workspaces/{workspace}/issues/{issue}/approvals/mine", { params });
-    if (result.response.status === 412) {
-      await onStale();
-      throw new Error("The issue changed since you opened it. Review it, then try again.");
-    }
-    client.setQueryData(key("issue", issue.id, "approvals"), data(result).items);
-  });
-  return <section aria-labelledby="approvals-title">
-    <h3 id="approvals-title">Approvals</h3>
-    {list.error && <Alert>{message(list.error)}</Alert>}
-    {list.data && (list.data.length === 0 ? <p className="muted">No one has approved this status yet.</p> :
-      <ul className="records" aria-label="Approved by">{list.data.map((item) => <li key={item.userId}>
-        <strong>{item.userId === user ? "You" : item.displayName}</strong> <time className="muted" dateTime={item.approvedAt}>{new Date(item.approvedAt).toLocaleString()}</time>
-      </li>)}</ul>)}
-    {list.data && <div className="actions">
-      {mine ? <button className="secondary" disabled={action.busy} onClick={() => { change(false); }}>Withdraw my approval</button>
-        : canApprove && <button className="secondary" disabled={action.busy} onClick={() => { change(true); }}>Approve</button>}
-    </div>}
-    <Alert>{action.error}</Alert>
-  </section>;
-}
-
-/** Watching sends comment, status and approval notifications about the issue (ADR 0056). */
-function WatchToggle({ issue }: { issue: Issue }) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const client = useQueryClient();
-  const action = useAction();
-  const watch = useQuery({
-    queryKey: key("issue", issue.id, "watch"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/watch", { params: { path: { workspace, issue: issue.id } }, signal })).watching,
-  });
-  if (watch.data === undefined) return watch.error ? <Alert>{message(watch.error)}</Alert> : null;
-  const watching = watch.data;
-  return <>
-    <button className="secondary" aria-pressed={watching} disabled={action.busy} onClick={() => void action.run(async () => {
-      const params = { params: { path: { workspace, issue: issue.id } } };
-      const next = data(watching ? await api.DELETE("/workspaces/{workspace}/issues/{issue}/watch", params) : await api.PUT("/workspaces/{workspace}/issues/{issue}/watch", params));
-      client.setQueryData(key("issue", issue.id, "watch"), next.watching);
-    })}>Watch issue</button>
-    <Alert>{action.error}</Alert>
-  </>;
-}
 
 /** Links of installed plugins (ADR 0053), built by the server from ids only; opened in a new tab without referrer. */
 function PluginLinks({ issue }: { issue: Issue }) {
@@ -235,14 +177,13 @@ function Lineage({ issue }: { issue: Issue }) {
 }
 
 /**
- * The issue as a full view over the content area (docs/26, V12-6; ADR 0073). The header holds the
- * breadcrumb, actions, copy link, the properties toggle and close, then status, transitions, approvals and
- * watch; the title and description edit in place; properties sit in an aside that stacks under 650px.
+ * The issue as a full view over the content area (docs/26, V12-6; ADR 0073, ADR 0086). The header bar holds close,
+ * the breadcrumb and icon buttons for actions, copy link and the properties toggle; the title and description edit
+ * in place; properties, status first, sit in an aside that stacks under 650px.
  */
 export function IssueView({ reference }: { reference: string }) {
   const { workspace, projects, user } = useScope();
   const key = useKey();
-  const refresh = useRefresh();
   const route = useRoute();
   const action = useAction();
   const issue = useQuery({
@@ -252,12 +193,11 @@ export function IssueView({ reference }: { reference: string }) {
       : data(await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: reference } }, signal })),
   });
   const current = issue.data;
-  const types = useProjectTypes(current?.projectId).data;
   const viewers = usePresence(current?.id, user);
   const project = projects.find((item) => item.id === current?.projectId);
   const editable = project?.capabilities.mutateIssues ?? false;
   const [aside, setAside] = usePreference("issue-aside", "shown");
-  const menu = useIssueMenu(current);
+  const menu = useIssueMenu(current, useFollowItems(current, editable));
   const ref = useRef<HTMLElement>(null);
   const save = useSave(current, reference);
   // Focus moves into the view once, so the next Tab starts here and screen readers announce the issue.
@@ -291,6 +231,7 @@ export function IssueView({ reference }: { reference: string }) {
 
   return <section ref={ref} className="issue-view" tabIndex={-1} aria-labelledby="issue-heading" data-aside={aside}>
     <header className="issue-head" {...menu.contextProps}>
+      <button type="button" className="quiet icon-button" onClick={close} aria-label="Close issue" title="Close (Escape)" aria-keyshortcuts="Escape"><CloseIcon /></button>
       <nav className="crumbs" aria-label="Issue path"><ol>
         {project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, project: project.id }); }}>{project.name}</a></li>}
         {current && <Lineage issue={current} />}
@@ -298,13 +239,10 @@ export function IssueView({ reference }: { reference: string }) {
       </ol></nav>
       <span className="issue-tools">
         {menu.trigger}
-        <button type="button" className="quiet" disabled={!current} onClick={() => {
-          if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${link}`); return; }
-          navigator.clipboard.writeText(link).then(() => { announce(`Copied the link to ${current?.key ?? ""}.`); }, () => { announce(`Could not copy. ${link}`); });
-        }}>Copy link</button>
-        <button type="button" className="quiet" aria-pressed={aside === "shown"} aria-controls={aside === "shown" ? "issue-aside" : undefined}
-          onClick={() => { setAside(aside === "shown" ? "hidden" : "shown"); }}>Properties</button>
-        <button type="button" className="quiet" onClick={close} aria-label="Close issue" aria-keyshortcuts="Escape">×</button>
+        <button type="button" className="quiet icon-button" disabled={!current} aria-label="Copy link" title="Copy link"
+          onClick={() => { copy(link, `Copied the link to ${current?.key ?? ""}.`); }}><LinkIcon /></button>
+        <button type="button" className="quiet icon-button" aria-label="Properties" title="Properties" aria-pressed={aside === "shown"}
+          aria-controls={aside === "shown" ? "issue-aside" : undefined} onClick={() => { setAside(aside === "shown" ? "hidden" : "shown"); }}><AsideIcon /></button>
       </span>
       {menu.element}
     </header>
@@ -315,13 +253,6 @@ export function IssueView({ reference }: { reference: string }) {
     {current && <div className="issue-body">
       <div className="issue-top">
         <TitleField key={current.id} issue={current} save={save} editable={editable} />
-        <div className="issue-state">
-          <IssueStatus types={types} issue={current} />
-          {current.blocked && <BlockedBadge />}
-          <Transitions issue={current} onChanged={refresh} />
-          <Approvals issue={current} canApprove={editable} onStale={refresh} />
-          <WatchToggle issue={current} />
-        </div>
         <DescriptionField key={current.id} issue={current} save={save} editable={editable} />
         {editable && project && <IssueActions issue={current} project={project} />}
       </div>
