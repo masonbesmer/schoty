@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, emptyBoard, login, projectAction, quickAdd, sidebarView } from "./helpers.ts";
+import { base, emptyBoard, login, projectAction, quickAdd, sidebarView, openProject } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -23,8 +23,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await page.goto(`/?workspace=${workspace}`);
 
   // Quick create in the project list.
-  await page.getByRole("link", { name: "START Starter" }).click();
-  await page.getByRole("link", { name: "Issues", exact: true }).click();
+  await openProject(page, "Starter", "Issues");
   await quickAdd(page, "Journey card");
   const row = page.getByRole("listitem", { name: /Journey card/u });
   await expect(row).toContainText("Backlog");
@@ -70,9 +69,8 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toBeAttached();
 
   // Comments are written against the issue version (If-Match).
-  await detail.getByRole("button", { name: "Comment", exact: true }).click();
   await detail.getByLabel("Add a comment").fill("Web comment");
-  await detail.getByRole("button", { name: "Comment", exact: true }).click();
+  await detail.getByRole("button", { name: "Send comment" }).click();
   await expect(detail.getByRole("listitem").filter({ hasText: "Web comment" })).toBeVisible();
   await expect(detail.getByRole("button", { name: /^Due date Jan 15, 2027/u })).toBeVisible();
   await expect(detail.getByRole("button", { name: "Priority High" })).toBeVisible();
@@ -91,8 +89,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await page.getByRole("button", { name: "Move to trash…" }).click();
   await page.getByRole("dialog", { name: `Move to trash: ${key}` }).getByRole("button", { name: "Move to trash" }).click();
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toHaveCount(0);
-  await page.getByRole("link", { name: "START Starter" }).click();
-  await page.getByRole("link", { name: "Issues", exact: true }).click();
+  await openProject(page, "Starter", "Issues");
   await expect(page.getByRole("listitem", { name: /Journey card edited/u })).toHaveCount(0);
   await projectAction(page, "Trash");
   await page.getByRole("button", { name: `Restore ${key}` }).click();

@@ -16,7 +16,7 @@ export async function login(page: Page, email = ownerEmail, password = ownerPass
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
-/** Opens the account menu on the person's initials and name in the top bar (ADR 0084). */
+/** Opens the account menu on the person's initials, at the bottom of the rail or in the top bar on narrow screens (ADR 0086). */
 export async function accountMenu(page: Page) {
   await page.getByRole("button", { name: /^Account: /u }).click();
   return page.getByRole("menu", { name: /^Account: /u });
@@ -96,4 +96,11 @@ export async function sidebarView(page: Page, project: string, name: string) {
   const pages = page.getByRole("button", { name: `Pages of ${project}`, exact: true });
   if (await pages.getAttribute("aria-expanded") === "false") await pages.click();
   await page.getByRole("link", { name: `${name} in ${project}`, exact: true }).click();
+}
+
+/** Opens a project page from the navigator (ADR 0086: the project row expands its pages, it is not a link). */
+export async function openProject(page: Page, project: string, tab: "Board" | "Issues" | "Epics" | "Milestones" = "Board") {
+  const pages = page.getByRole("button", { name: `Pages of ${project}`, exact: true });
+  if (await pages.getAttribute("aria-expanded") === "false") await pages.click();
+  await page.getByRole("link", { name: `${tab} of ${project}`, exact: true }).click();
 }

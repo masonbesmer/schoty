@@ -10,6 +10,7 @@ export interface RichTextDoc {
 
 export const MAX_DOC_BYTES = 1_000_000;
 const MAX_DEPTH = 64;
+const HEX = /^#[0-9a-f]{6}$/i;
 
 const schema = getSchema(schotyExtensions());
 const textblocks = new Set(Object.values(schema.nodes).filter((n) => n.isTextblock).map((n) => n.name));
@@ -25,6 +26,8 @@ export function toEditorContent(doc: RichTextDoc): JSONContent {
   if (doc?.type !== "doc" || !Array.isArray(doc.content)) throw new DocumentError("not a document");
   if (doc.schemaVersion > SCHEMA_VERSION) throw new DocumentError("document is from a newer schema version");
   if (JSON.stringify(doc).length > MAX_DOC_BYTES) throw new DocumentError("document too large");
+  // An empty document still needs one paragraph to type in (and to show a placeholder on).
+  if (!doc.content.length) return { type: "doc", content: [{ type: "paragraph" }] };
   return { type: "doc", content: doc.content.map((n) => wrap(n, false, 1)) };
 }
 
@@ -71,8 +74,10 @@ function unwrap(node: JSONContent): JSONContent {
     out.marks = node.marks.map((m) => {
       if (m.type === "schotyUnknownMark") return m.attrs?.["raw"] as { type: string };
       const a = canonicalAttrs(m.attrs, schema.marks[m.type]?.spec.attrs);
-      return a ? { type: m.type, attrs: a } : { type: m.type };
-    });
+      // Pasted HTML can carry rgb() or named colors; the server takes only #rrggbb (ADR 0085).
+      if (m.type === "textStyle" && a && !HEX.test(String(a["color"]))) delete a["color"];
+      return a && Object.keys(a).length ? { type: m.type, attrs: a } : { type: m.type };
+    }).filter((m) => m.type !== "textStyle" || "attrs" in m);
   }
   if (node.text !== undefined) out.text = node.text;
   if (node.content) out.content = node.content.map(unwrap);

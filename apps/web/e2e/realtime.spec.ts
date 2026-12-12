@@ -81,7 +81,7 @@ test("two browsers converge, see presence, keep drafts, and stop after revocatio
     });
     expect(revoke.status()).toBe(204);
     await expect(other.getByText("Realtime card from member")).toHaveCount(0);
-    await expect(other.getByRole("link", { name: "START Starter" })).toHaveCount(0);
+    await expect(other.getByRole("button", { name: "Pages of Starter", exact: true })).toHaveCount(0);
 
     // Removal from the workspace ends the stream and clears the workspace.
     const workspaceTag = await etag(page, `/workspaces/${workspace}`);

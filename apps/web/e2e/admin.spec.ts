@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, requiredEnv, sidebarView, viewAction, quickAdd } from "./helpers.ts";
+import { base, login, requiredEnv, sidebarView, viewAction, quickAdd, openProject } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -62,8 +62,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await page.getByRole("button", { name: "Save columns" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  await page.getByRole("link", { name: "START Starter" }).click();
-  await page.getByRole("link", { name: "Issues", exact: true }).click();
+  await openProject(page, "Starter", "Issues");
   await quickAdd(page, "Config card");
   const key = (await page.getByRole("listitem", { name: /Config card/u }).locator("code").innerText()).trim();
   await sidebarView(page, "Starter", "Journey board");

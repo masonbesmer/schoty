@@ -91,11 +91,9 @@ test("checklist: ticking a task item changes the progress on the board card and 
 
   await card.getByRole("link").click();
   const detail = owner.getByRole("region", { name: new RegExp(issue.key, "u") });
-  // The description reads as text until asked to edit (ADR 0084).
-  await detail.getByRole("button", { name: "Edit description" }).click();
+  // The description is always the editor and saves itself (ADR 0085).
   await detail.getByRole("checkbox", { name: "Task item checkbox for Review" }).check();
-  await detail.getByRole("button", { name: "Save description" }).click();
-  await expect(detail.getByRole("button", { name: "Save description" })).toHaveCount(0);
+  await expect(detail.getByRole("status").filter({ hasText: /^Saved$/u })).toBeVisible();
   // The issue view covers the board; closing it shows the card's new progress.
   await detail.getByRole("button", { name: "Close issue" }).click();
   await expect(card.getByRole("progressbar", { name: "Checklist: 2 of 3 done" })).toBeVisible();

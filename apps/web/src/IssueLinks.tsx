@@ -65,24 +65,19 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
 }
 
 /**
- * Uploads in three steps (reserve with the file's size and SHA-256, send the bytes, complete). A file over the
- * instance's limit (ADR 0075) is refused before it is read; the server refuses it again on reserve. Closes once
- * every chosen file is attached.
+ * Uploads one file in three steps (reserve with the file's size and SHA-256, send the bytes, complete) and resolves to
+ * the attachment. A file over the instance's limit (ADR 0075) is refused before it is read; the server refuses it again
+ * on reserve. Used by `AttachForm` and the description's Attach button.
  */
-export function AttachForm({ issue, onDone }: { issue: Issue; onDone: () => void }) {
+export function useUpload(issue: Issue) {
   const { workspace } = useScope();
   const key = useKey();
   const refresh = useRefresh();
-  const client = useQueryClient();
-  const id = useId();
-  const action = useAction();
-  const [progress, setProgress] = useState("");
   const limit = useQuery({ queryKey: key("instance"), staleTime: Infinity, queryFn: async ({ signal }) => data(await api.GET("/instance", { signal })).attachmentMaxBytes });
   const path = (attachment: string) => ({ workspace, issue: issue.id, attachment });
   const upload = async (file: File) => {
     if (limit.data !== undefined && file.size > limit.data) throw new Error(`${file.name} is ${fileSize(file.size)}; files can be at most ${fileSize(limit.data)}.`);
     if (file.size === 0) throw new Error(`${file.name} is empty.`);
-    setProgress(`Uploading ${file.name}…`);
     const sha256 = hex(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
     const initiated = await api.POST("/workspaces/{workspace}/issues/{issue}/attachments/initiate", {
       params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
@@ -104,7 +99,20 @@ export function AttachForm({ issue, onDone }: { issue: Issue; onDone: () => void
       await api.DELETE("/workspaces/{workspace}/issues/{issue}/attachments/{attachment}", { params: { path: path(reserved.id), header: { "If-Match": versionTag(version) } } }).catch(() => undefined);
       throw error;
     }
+    return reserved;
   };
+  return { upload, limit };
+}
+
+/** The action row's "Attach files" form; closes once every chosen file is attached. */
+export function AttachForm({ issue, onDone }: { issue: Issue; onDone: () => void }) {
+  const key = useKey();
+  const client = useQueryClient();
+  const id = useId();
+  const action = useAction();
+  const [progress, setProgress] = useState("");
+  const { upload: send, limit } = useUpload(issue);
+  const upload = (file: File) => { setProgress(`Uploading ${file.name}…`); return send(file); };
   return <div className="attach-form">
     <label className="field"><span>Choose files</span>
       <input type="file" multiple disabled={action.busy} autoFocus aria-describedby={`${id}-limit`} onChange={(event) => {

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { addDays, addMonths, calendarRange, dateAfter, dayList } from "./dates.ts";
 import { Popover } from "./Popover.tsx";
@@ -16,8 +16,8 @@ export function Value({ id, text, placeholder }: { id: string; text: string; pla
   return <span id={id} className={text ? undefined : "placeholder"}>{text || placeholder}</span>;
 }
 
-export function DateChoice({ label, value, onChange, disabled = false, placeholder = "None" }: {
-  label: string; value: string; onChange: (value: string) => void; disabled?: boolean; placeholder?: string;
+export function DateChoice({ label, value, onChange, disabled = false, placeholder = "None", icon }: {
+  label: string; value: string; onChange: (value: string) => void; disabled?: boolean; placeholder?: string; icon?: ReactNode;
 }) {
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
@@ -52,7 +52,7 @@ export function DateChoice({ label, value, onChange, disabled = false, placehold
     <span className="prop-label" id={`${id}-label`}>{label}</span>
     <button ref={anchor} type="button" className="prop-value" disabled={disabled} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`}
       onClick={() => { setFocus(value || today); }}>
-      <Value id={`${id}-value`} text={value ? new Date(`${value}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" }) : ""}
+      {icon}<Value id={`${id}-value`} text={value ? new Date(`${value}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" }) : ""}
         placeholder={disabled ? "" : placeholder} />
     </button>
     <Popover id={`${id}-pop`} anchor={anchor} label={label}>
@@ -78,8 +78,8 @@ export function DateChoice({ label, value, onChange, disabled = false, placehold
 }
 
 /** An app-styled single choice (priority, milestone): a button with a popover of options. */
-export function Choice({ label, value, options, onChange, disabled = false, placeholder = "None" }: {
-  label: string; value: string; options: { id: string; label: string }[]; onChange: (value: string) => void; disabled?: boolean; placeholder?: string;
+export function Choice({ label, value, options, onChange, disabled = false, placeholder = "None", icon }: {
+  label: string; value: string; options: { id: string; label: string }[]; onChange: (value: string) => void; disabled?: boolean; placeholder?: string; icon?: ReactNode;
 }) {
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
@@ -94,7 +94,7 @@ export function Choice({ label, value, options, onChange, disabled = false, plac
   return <div className="prop">
     <span className="prop-label" id={`${id}-label`}>{label}</span>
     <button ref={anchor} type="button" className="prop-value" disabled={disabled} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`}>
-      <Value id={`${id}-value`} text={value ? options.find((option) => option.id === value)?.label ?? "None" : ""} placeholder={disabled ? "" : placeholder} />
+      {icon}<Value id={`${id}-value`} text={value ? options.find((option) => option.id === value)?.label ?? "None" : ""} placeholder={disabled ? "" : placeholder} />
     </button>
     <Popover id={`${id}-pop`} anchor={anchor} label={label}>
       <div className="choices" onKeyDown={keys}>{options.map((option) => <button key={option.id} type="button" aria-pressed={option.id === value}

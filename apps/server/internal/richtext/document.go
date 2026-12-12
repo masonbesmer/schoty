@@ -2,6 +2,7 @@
 package richtext
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"schoty/internal/api"
 
@@ -43,10 +45,10 @@ func Validate(doc api.RichTextDoc) error {
 }
 
 func isBlock(kind string) bool {
-	return slices.Contains([]string{"paragraph", "heading", "blockquote", "codeBlock", "horizontalRule", "bulletList", "orderedList", "taskList", "table", "image"}, kind)
+	return slices.Contains([]string{"paragraph", "heading", "blockquote", "codeBlock", "horizontalRule", "bulletList", "orderedList", "taskList", "table", "image", "blockMath"}, kind)
 }
 func isInline(kind string) bool {
-	return slices.Contains([]string{"text", "hardBreak", "mention", "issueRef"}, kind)
+	return slices.Contains([]string{"text", "hardBreak", "mention", "issueRef", "inlineMath"}, kind)
 }
 
 func validNode(node api.RichTextNode, depth int, budget *int) bool {
@@ -66,12 +68,12 @@ func validNode(node api.RichTextNode, depth int, budget *int) bool {
 		return false
 	}
 	if node.Marks != nil {
-		if !isInline(node.Type) || len(*node.Marks) > 8 {
+		if !isInline(node.Type) || len(*node.Marks) > 12 {
 			return false
 		}
 		seen := map[string]bool{}
 		for _, mark := range *node.Marks {
-			if !slices.Contains([]string{"link", "bold", "italic", "strike", "underline", "code"}, mark.Type) || seen[mark.Type] || !validAttrs(mark.Type, mark.Attrs) {
+			if !slices.Contains([]string{"link", "bold", "italic", "strike", "underline", "code", "highlight", "textStyle", "subscript", "superscript"}, mark.Type) || seen[mark.Type] || !validAttrs(mark.Type, mark.Attrs) {
 				return false
 			}
 			seen[mark.Type] = true
@@ -124,8 +126,15 @@ func validAttrs(kind string, raw *map[string]any) bool {
 		}
 		valid := false
 		switch kind {
+		case "paragraph":
+			valid = key == "textAlign" && enum(value, "left", "center", "right")
 		case "heading":
-			valid = key == "level" && integer(value, 1, 6)
+			valid = key == "level" && integer(value, 1, 6) || key == "textAlign" && enum(value, "left", "center", "right")
+		case "textStyle":
+			valid = key == "color" && hexColor(value)
+		case "inlineMath", "blockMath":
+			latex, ok := value.(string)
+			valid = key == "latex" && ok && utf8.RuneCountInString(latex) <= 10000 && !strings.ContainsRune(latex, 0)
 		case "orderedList":
 			valid = key == "start" && integer(value, 1, 1_000_000) || key == "type" && enum(value, "1", "A", "a", "I", "i")
 		case "codeBlock":
@@ -198,6 +207,16 @@ func validAttrs(kind string, raw *map[string]any) bool {
 func droppedText(value any) bool {
 	text, ok := value.(string)
 	return ok && !strings.ContainsRune(text, 0)
+}
+
+// hexColor accepts #rrggbb only, so a color cannot carry CSS or a URL.
+func hexColor(value any) bool {
+	color, ok := value.(string)
+	if !ok || len(color) != 7 || color[0] != '#' {
+		return false
+	}
+	_, err := hex.DecodeString(color[1:])
+	return err == nil
 }
 
 func integer(value any, min, max float64) bool {

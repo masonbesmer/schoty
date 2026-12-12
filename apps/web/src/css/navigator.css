@@ -1,0 +1,78 @@
+/* ADR 0086: the navigator, two columns as in Huly. A 68px rail of areas and a resizable panel (280px by default). */
+.navigator { display: flex; position: sticky; top: 0; align-self: start; block-size: calc(100svh - 3.5rem); min-width: 0; }
+
+/* The rail: workspace badge, panel toggle, areas, then Settings and the account at the bottom. */
+.navigator .rail { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; inline-size: var(--rail-width); padding: 12px 0 16px; overflow-y: auto; scrollbar-width: none; }
+.navigator .workspace-badge { display: grid; place-items: center; inline-size: 32px; block-size: 32px; min-height: 0; padding: 0; margin-block-end: 4px; border: 0;
+  border-radius: 4px; background: var(--accent); color: var(--on-accent); font: 500 1rem/1 var(--body); }
+.navigator .rail-button { position: relative; display: grid; place-items: center; flex: none; inline-size: max(36px, var(--target)); block-size: max(36px, var(--target));
+  min-height: 0; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted); text-decoration: none; }
+.navigator .rail-button .icon { inline-size: 20px; block-size: 20px; }
+.navigator .nav-collapse { inline-size: max(32px, var(--target)); block-size: max(32px, var(--target)); margin-block-end: 8px; }
+.navigator .rail .rail-button:hover { background: var(--hover); color: var(--ink); filter: none; text-decoration: none; }
+.navigator .rail .rail-button[aria-current] { background: var(--pressed); border-color: var(--divider); color: var(--ink); }
+/* Inbox and Approvals carry a dot; the count stays in the link's name. */
+.navigator .rail .badge { position: absolute; inset: 6px 6px auto auto; inline-size: 7px; block-size: 7px; min-width: 0; padding: 0; margin: 0; overflow: hidden;
+  border-radius: 50%; background: var(--danger); }
+.navigator .rail-end { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-block-start: auto; padding-block-start: 8px; }
+.navigator .rail-end::before { content: ""; inline-size: 36px; block-size: 1px; margin-block-end: 8px; background: var(--line); }
+.navigator .rail .account-button { display: grid; place-items: center; inline-size: max(32px, var(--target)); block-size: max(32px, var(--target)); min-height: 0; margin-block-start: 4px; padding: 0; }
+.navigator .rail .account-button .avatar { inline-size: 32px; block-size: 32px; border-radius: 20%; font-size: .857rem; }
+.navigator .rail .account-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The panel: title, split New issue button, then rows that scroll. */
+.navigator .nav-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; border-inline-start: 1px solid var(--divider); }
+.navigator .nav-title { padding: 12px 12px 24px 20px; color: var(--ink); font: 700 1.43rem/1.6 var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navigator .new-issue-split { display: flex; align-items: stretch; margin: 0 12px; }
+.navigator .new-issue { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: max(32px, var(--target)); padding: 0 12px; border: 0;
+  border-radius: 4px; background: var(--accent); color: var(--on-accent); font-size: .929rem; font-weight: 400; }
+.navigator .new-issue:has(+ .new-issue-more) { border-radius: 4px 0 0 4px; }
+.navigator .new-issue-more { position: relative; display: grid; place-items: center; flex: none; inline-size: 28px; min-height: max(32px, var(--target)); padding: 0; border: 0;
+  border-radius: 0 4px 4px 0; background: var(--accent); color: var(--on-accent); }
+.navigator .new-issue-more::before { content: ""; position: absolute; inset: 50% auto auto 0; inline-size: 1px; block-size: 20px; translate: 0 -50%; background: currentColor; opacity: .8; }
+.navigator .new-issue-more .icon { rotate: 90deg; }
+.navigator .nav-scroll { flex: 1; min-height: 0; padding-block: 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.navigator .nav-scroll::-webkit-scrollbar { inline-size: 4px; }
+.navigator .nav-scroll::-webkit-scrollbar-thumb { border-radius: 2px; background: var(--line); }
+.navigator .nav-row { display: flex; align-items: center; gap: 8px; min-height: max(32px, var(--target)); margin: 0 12px; padding: 0 4px 0 10px;
+  border-radius: 6px; color: var(--ink); font-size: 1rem; font-weight: 400; text-decoration: none; }
+.navigator .nav-row:hover { background: var(--hover); text-decoration: none; }
+.navigator .nav-row[aria-current] { background: var(--notice); color: var(--accent); }
+.navigator .nav-row .icon { flex: none; }
+.navigator .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navigator .nav-divider { margin: 12px 0; border: 0; border-block-start: 1px solid var(--line); }
+.navigator .nav-empty { margin: 0; padding: 4px 20px; }
+
+/* Groups: Your projects, each project, and Views; 40px headers with a 12px uppercase label. */
+.navigator :is(.nav-group-head, .nav-project-row) { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 18px 8px 16px; }
+.navigator :is(.nav-group-toggle, .nav-project-head) { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; min-height: 24px; padding: 0; border: 0;
+  background: transparent; color: var(--muted); font-size: .857rem; font-weight: 500; text-align: start; text-transform: uppercase; letter-spacing: .02em; }
+.navigator :is(.nav-group-toggle, .nav-project-head):hover { color: var(--ink); filter: none; }
+.navigator .nav-group-toggle .icon { inline-size: 20px; block-size: 20px; flex: none; }
+.navigator .nav-group-toggle[aria-expanded="true"] .icon { rotate: 90deg; }
+.navigator .nav-group-label { margin: 0; min-height: 40px; padding: 12px 18px 8px 16px; color: var(--muted); font-size: .857rem; font-weight: 500; text-transform: uppercase; letter-spacing: .02em; }
+.navigator .project-tile { display: grid; place-items: center; flex: none; inline-size: 24px; block-size: 24px; border-radius: 4px;
+  background: var(--accent); color: var(--on-accent); font: 600 .857rem/1 var(--body); text-transform: uppercase; }
+.navigator .nav-project-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navigator :is(.nav-tool, .project-menu) { display: grid; place-items: center; flex: none; inline-size: 24px; block-size: 24px; min-width: 0; min-height: 0; padding: 0;
+  border-radius: 4px; color: var(--muted); }
+.navigator .nav-tool:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
+.navigator .project-pages { list-style: none; margin: 0; padding: 0; }
+.navigator .project-pages .nav-row { padding-inline-start: 32px; }
+@media (pointer: coarse) {
+  .navigator :is(.nav-tool, .project-menu) { inline-size: var(--target); block-size: var(--target); }
+}
+/* A project's "…" shows on hover or focus, and on the current project, where a pointer can hover; always on touch. */
+@media (hover: hover) and (pointer: fine) {
+  .navigator .nav-project:not([data-current="true"]) .nav-project-row:not(:hover, :focus-within) .project-menu:not([aria-expanded="true"]) { opacity: 0; }
+}
+
+/* Collapsed, only the rail stays (desktop). Narrow screens show both columns from the Menu button and hide the toggle. */
+@media (min-width: 651px) {
+  .navigator[data-collapsed="true"] .nav-panel { display: none; }
+}
+@media (max-width: 650px) {
+  .navigator { position: static; block-size: auto; min-block-size: 24rem; }
+  .navigator[data-open="false"] { display: none; }
+  .navigator .rail :is(.nav-collapse, .account-button) { display: none; }
+}

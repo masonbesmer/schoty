@@ -132,7 +132,7 @@ test("inbox updates live, opens the issue and marks it read; My work lists it (A
     await member.getByRole("button", { name: "Close issue" }).click();
     await expect(member.getByText("You’re all caught up.")).toBeVisible();
 
-    await member.getByRole("link", { name: "My work" }).click();
+    await member.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "My work" }).click();
     await expect(member.getByRole("region", { name: /Later or no due date/u })).toContainText("Inbox ping");
   } finally {
     await context.close();
@@ -189,7 +189,7 @@ test("export an archive, import it as a new workspace, and download an issue as 
   const status = panel.getByRole("status");
   await expect(status).toContainText("Imported Imported workspace");
   await status.getByRole("link", { name: "Imported workspace" }).click();
-  await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pages of Starter", exact: true })).toBeVisible();
 
   // Markdown export of one issue in the original workspace.
   await openBacklogGroups(page, [project]);
