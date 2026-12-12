@@ -388,16 +388,23 @@ export function Board({ view, labelledBy, project }: { view: SavedView; labelled
             {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
-        {/* A copy of this board (columns included) with the filter, Epic chip and sort shown now (V21-9). */}
+        {/* A new board with this board's display and columns and the filter, Epic chip and sort shown now (V21-9). */}
         {project && view.query && <SaveAsView project={project} save={async (target) => {
-          const copy = data(await api.POST("/workspaces/{workspace}/views/{view}/duplicate", {
-            params: { path: { workspace, view: view.id }, header: { "Idempotency-Key": requestKey() } },
-          }));
           const query = view.query ?? {};
-          return data(await api.PUT("/workspaces/{workspace}/views/{view}", {
-            params: { path: { workspace, view: copy.id }, header: { "If-Match": versionTag(copy.version) } },
-            body: { ...target, display: copy.display, query: { ...withFilter(query, combine(query.filter, filter)), ...(sort && { sort }) } },
+          // The background image belongs to this view; another view may not name it.
+          const display = { ...view.display };
+          delete display.backgroundImage;
+          const made = data(await api.POST("/workspaces/{workspace}/views", {
+            params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
+            body: { ...target, display, query: { ...withFilter(query, combine(query.filter, filter)), ...(sort && { sort }) } },
           }));
+          if (board && board.columns.length > 0) {
+            data(await api.PUT("/workspaces/{workspace}/views/{view}/columns", {
+              params: { path: { workspace, view: made.id }, header: { "If-Match": versionTag(made.version) } },
+              body: { columns: board.columns.map(({ name, mappings }) => ({ name, mappings })) },
+            }));
+          }
+          return made;
         }} />}
       </ViewOptions>
       <ViewMenu view={view} editColumns={board?.canEdit} onEdit={edit} />

@@ -90,3 +90,10 @@ export async function emptyBoard(page: Page, workspace: string, project: string,
   await expect(page.getByRole("heading", { name })).toBeVisible();
   return view.id;
 }
+
+/** Opens a project's saved view from the sidebar, where it is listed under the project's pages (V21-9). */
+export async function sidebarView(page: Page, project: string, name: string) {
+  const pages = page.getByRole("button", { name: `Pages of ${project}`, exact: true });
+  if (await pages.getAttribute("aria-expanded") === "false") await pages.click();
+  await page.getByRole("link", { name: `${name} in ${project}`, exact: true }).click();
+}

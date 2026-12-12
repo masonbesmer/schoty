@@ -702,7 +702,7 @@ test("V21-9: Save as view from Issues makes a list view listed under its project
   const workspace = await setup(page);
   const name = `Saved ${run}`;
   const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
-    { slug: `saved-${run}`, key: `S${run.toUpperCase()}`, name, visibility: "private" }, {}, 201)).id;
+    { slug: `saved-${run}`, key: `V${run.toUpperCase()}`, name, visibility: "private" }, {}, 201)).id;
   for (const [title, priority] of [[`Urgent ${run}`, "high"], [`Later ${run}`, "low"]] as const) {
     await call(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title, priority }, once(), 201);
   }

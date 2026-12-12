@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction, val } from "./forms.tsx";
 import { useRefresh, useScope, type SavedView } from "./issues.ts";
@@ -17,7 +17,8 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
   const refresh = useRefresh();
   const action = useAction();
   const [open, setOpen] = useState(false);
-  // The dialog replaces the View options popover, so closing it returns focus to the View options button.
+  // The dialog replaces the View options popover, so closing it returns focus to the View options button. It renders in
+  // the body: inside the hidden popover it would not be drawn.
   const opener = useRef<HTMLElement | null>(null);
   const close = () => { flushSync(() => { setOpen(false); }); opener.current?.focus(); };
   return <>
@@ -27,7 +28,7 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
       popover?.hidePopover();
       setOpen(true);
     }}>Save as view…</button>
-    {open && <Dialog title="Save as view" onClose={close}>
+    {open && createPortal(<Dialog title="Save as view" onClose={close}>
       <form onSubmit={(event) => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
@@ -47,6 +48,6 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
           <button type="submit">Save view</button>
         </fieldset>
       </form>
-    </Dialog>}
+    </Dialog>, document.body)}
   </>;
 }

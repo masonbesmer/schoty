@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { accountMenu, login } from "./helpers.ts";
+import { accountMenu, login, sidebarView } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -45,7 +45,7 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
     await page.getByRole("link", { name: "Issues", exact: true }).click();
     await expect(page.locator(".issue-row").first()).toBeVisible();
     await audit(page, `${theme} project list`);
-    await page.getByRole("link", { name: "Journey board" }).click();
+    await sidebarView(page, "Starter", "Journey board");
     await expect(page.getByRole("region", { name: /^Done \d+ cards$/u })).toBeVisible();
     await audit(page, `${theme} board`);
     await page.getByRole("region", { name: /^Done \d+ cards$/u }).getByRole("link").first().click();
@@ -76,7 +76,7 @@ test("screens meet WCAG AA in both themes and on a phone", async ({ page }) => {
   await expect(page.getByRole("complementary", { name: "Workspace navigation" })).toBeHidden();
   await menu.click();
   await expect(menu).toHaveAttribute("aria-expanded", "true");
-  await page.getByRole("link", { name: "Journey board" }).click();
+  await sidebarView(page, "Starter", "Journey board");
   await expect(page.getByRole("complementary", { name: "Workspace navigation" })).toBeHidden();
   await expect(page.getByRole("region", { name: /^Done \d+ cards$/u })).toBeVisible();
   expect(await noHorizontalScroll(page)).toBe(true);

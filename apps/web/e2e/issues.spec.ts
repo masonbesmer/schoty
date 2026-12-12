@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, emptyBoard, login, projectAction, quickAdd } from "./helpers.ts";
+import { base, emptyBoard, login, projectAction, quickAdd, sidebarView } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -107,7 +107,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   // The board stays usable on a phone-width viewport with the keyboard alternative.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("link", { name: "Journey board" }).click();
+  await sidebarView(page, "Starter", "Journey board");
   await expect(column(page, "Done").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
   await expect(page.getByRole("button", { name: `Move ${key}` })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
