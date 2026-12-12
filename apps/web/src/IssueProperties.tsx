@@ -5,6 +5,10 @@ import { api, data, message, versionTag } from "./api.ts";
 import { TypeLabel } from "./Badges.tsx";
 import { FieldInputs, fieldChanges, fieldText, type FieldValues } from "./CustomFields.tsx";
 import { Choice, DateChoice, Value } from "./DatePicker.tsx";
+import type { AttachedLink } from "./Editor.tsx";
+import { Alert } from "./forms.tsx";
+import { announce } from "./announce.tsx";
+import { useUpload } from "./IssueLinks.tsx";
 import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { Picker, type Option } from "./Picker.tsx";
@@ -157,6 +161,27 @@ const blank = (doc: RichTextDoc) => (doc.content as { type?: string; content?: u
  */
 export function DescriptionField({ issue, save, editable }: { issue: Issue; save: Save; editable: boolean }) {
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
+  const { workspace } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const { upload } = useUpload(issue);
+  const [attachError, setAttachError] = useState("");
+  // The insert row's Attach (ADR 0086): files join the issue's attachments and each that uploaded is linked in the text.
+  const attach = async (files: File[]) => {
+    setAttachError("");
+    const links: AttachedLink[] = [];
+    const failed: string[] = [];
+    for (const file of files) {
+      try {
+        const { id } = await upload(file);
+        links.push({ name: file.name, href: new URL(`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/${id}/content`, location.origin).href });
+      } catch (error) { failed.push(message(error)); }
+    }
+    await client.invalidateQueries({ queryKey: key("issue", issue.id) });
+    if (links.length) announce(links.length === 1 ? "Attached 1 file." : `Attached ${String(links.length)} files.`);
+    setAttachError(failed.join(" "));
+    return links;
+  };
   const [base, setBase] = useState(() => drafts.get(issue.id)?.base ?? issue);
   const [draft, setDraft] = useState(() => drafts.get(issue.id)?.doc);
   const [problem, setProblem] = useState<Problem>();
@@ -195,7 +220,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
   }, []);
   return <div className="description-field">
     <Suspense fallback={<p role="status">Loading editor…</p>}>
-      <DescriptionEditor key={editorKey} doc={draft ?? base.description} editable={editable} insert people={people}
+      <DescriptionEditor key={editorKey} doc={draft ?? base.description} editable={editable} insert people={people} onAttach={attach}
         placeholder={editable ? "Add a description…" : undefined}
         onBlur={() => { if (now.current.draft && !now.current.problem) commit(); }}
         onChange={(description) => {
@@ -213,6 +238,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
           if (!now.current.problem) timer.current = setTimeout(() => { flush.current(); }, 1000);
         }} />
     </Suspense>
+    <Alert>{attachError}</Alert>
     {editable && saving && !problem && <p className="save-state muted" role="status">{saving === "saving" ? "Saving…" : "Saved"}</p>}
     {problem && <Trouble problem={problem} field="description" onRetry={commit} onDiscard={() => {
       drafts.delete(issue.id); setProblem(undefined); setDraft(undefined); setBase(issue); setEditorKey((key) => key + 1);

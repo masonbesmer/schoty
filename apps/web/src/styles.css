@@ -537,7 +537,6 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .align-glyph { display: inline-block; width: .875rem; height: .625rem; background: linear-gradient(currentColor 0 0) 0 0 / 100% 2px no-repeat, linear-gradient(currentColor 0 0) var(--x, 0) 50% / 60% 2px no-repeat, linear-gradient(currentColor 0 0) 0 100% / 100% 2px no-repeat; }
 .align-center { --x: 50%; }
 .align-right { --x: 100%; }
-.insert-row { display: flex; gap: .25rem; margin-inline: -.5rem; }
 .save-state { margin: 0; font-size: .75rem; }
 .issue-actions { display: flex; flex-wrap: wrap; gap: .25rem; margin-inline: -.5rem; }
 .issue-actions [aria-expanded="true"] { background: var(--pressed); color: var(--ink); }

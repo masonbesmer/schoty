@@ -6,16 +6,21 @@ import { BubbleMenu } from "@tiptap/extension-bubble-menu";
 import { Placeholder } from "@tiptap/extensions";
 import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import "./css/insert-row.css";
+import { EmojiPicker } from "./EmojiPicker.tsx";
+import { AttachIcon, EmojiIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
+import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Picker, type Option } from "./Picker.tsx";
 import { Popover } from "./Popover.tsx";
 
 /**
  * Mounts the shared Tiptap schema (ADR 0085). Content is built from JSON nodes; no HTML is rendered.
- * Selecting text shows a format menu; `insert` adds the row of insert buttons under the text.
+ * Selecting text shows a format menu; `insert` adds the row of insert buttons under the text, with Attach when `onAttach`
+ * is given (see InsertRow).
  */
-export default function DescriptionEditor({ doc, onChange, onBlur, editable = true, label = "Description", autoFocus = false, placeholder, insert = false, people = [] }: {
+export default function DescriptionEditor({ doc, onChange, onBlur, editable = true, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach }: {
   doc: RichTextDoc; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; label?: string; autoFocus?: boolean;
-  placeholder?: string | undefined; insert?: boolean; people?: Option[];
+  placeholder?: string | undefined; insert?: boolean; people?: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined;
 }) {
   const element = useRef<HTMLDivElement>(null);
   // Tiptap places the menu next to the text while a selection is shown and detaches it otherwise.
@@ -73,7 +78,7 @@ export default function DescriptionEditor({ doc, onChange, onBlur, editable = tr
   return <div className="rich-editor">
     <div ref={element} className="editor" />
     {editor && createPortal(<FormatMenu editor={editor} />, menuElement)}
-    {insert && editable && editor && <InsertRow editor={editor} people={people} />}
+    {insert && editable && editor && <InsertRow editor={editor} people={people} onAttach={onAttach} />}
   </div>;
 }
 
@@ -143,20 +148,78 @@ function FormatMenu({ editor }: { editor: Tiptap }) {
   </>;
 }
 
-/** The row under the text: insert a table or mention someone (attachments stay in the issue's action row). */
-function InsertRow({ editor, people }: { editor: Tiptap; people: Option[] }) {
+/** A link to an uploaded file, inserted where the cursor is. */
+export type AttachedLink = { name: string; href: string };
+
+/** An insert-row icon button; mousedown is cancelled so the cursor stays in the text. */
+const insertButton = (name: string) => ({ type: "button", className: "quiet insert-button", "aria-label": name, title: name,
+  onMouseDown: (event: { preventDefault: () => void }) => { event.preventDefault(); } }) as const;
+
+/**
+ * The icon row under the text, in Huly's order (ADR 0086): Attach | Table | Mention, Emoji | More. Attach shows only when
+ * `onAttach` is given; it resolves to links for the files that uploaded (the caller reports the rest) and those are
+ * inserted at the cursor.
+ */
+function InsertRow({ editor, people, onAttach }: { editor: Tiptap; people: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined }) {
   const id = useId();
-  const anchor = useRef<HTMLButtonElement>(null);
+  const mention = useRef<HTMLButtonElement>(null);
+  const emoji = useRef<HTMLButtonElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const more = useMenuButton();
+  const sep = <span className="insert-divider" aria-hidden="true" />;
+  const attach = (files: File[]) => {
+    if (!onAttach || !files.length) return;
+    setUploading(true);
+    onAttach(files).then((links) => {
+      if (!links.length) return;
+      editor.chain().focus().insertContent(links.flatMap((link) => [{ type: "text", text: link.name, marks: [{ type: "link", attrs: { href: link.href } }] }, { type: "text", text: " " }])).run();
+    }, () => undefined).finally(() => { setUploading(false); });
+  };
+  const inserts: { label: string; run: () => void }[] = [
+    { label: "Code block", run: () => { editor.chain().focus().toggleCodeBlock().run(); } },
+    { label: "Math block", run: () => {
+      const { from, to } = editor.state.selection;
+      const latex = prompt("LaTeX", editor.state.doc.textBetween(from, to, " "));
+      if (latex?.trim()) editor.chain().focus().deleteSelection().insertBlockMath({ latex }).run();
+      else editor.commands.focus();
+    } },
+    { label: "Divider", run: () => { editor.chain().focus().setHorizontalRule().run(); } },
+    { label: "Checklist", run: () => { editor.chain().focus().toggleTaskList().run(); } },
+  ];
   return <div className="insert-row" role="toolbar" aria-label="Insert">
-    <button type="button" className="quiet" onClick={() => { editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}>Table</button>
-    <button ref={anchor} type="button" className="quiet" popoverTarget={`${id}-pop`} disabled={!people.length}>Mention</button>
-    <Popover id={`${id}-pop`} anchor={anchor} label="Mention">
+    {onAttach && <>
+      <button {...insertButton("Attach files")} disabled={uploading} aria-busy={uploading} onClick={() => { file.current?.click(); }}><AttachIcon /></button>
+      <input ref={file} type="file" multiple hidden onChange={(event) => {
+        const chosen = [...(event.currentTarget.files ?? [])];
+        event.currentTarget.value = "";
+        attach(chosen);
+      }} />
+      {sep}
+    </>}
+    <button {...insertButton("Table")} onClick={() => { editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}><TableIcon /></button>
+    {sep}
+    <button ref={mention} {...insertButton("Mention")} popoverTarget={`${id}-mention`} disabled={!people.length}><MentionIcon /></button>
+    <Popover id={`${id}-mention`} anchor={mention} label="Mention">
       <Picker label="Mention" single options={people} selected={[]} onChange={([person]) => {
         const label = people.find((option) => option.id === person)?.label;
         if (!person || !label) return;
-        document.getElementById(`${id}-pop`)?.hidePopover();
+        document.getElementById(`${id}-mention`)?.hidePopover();
         editor.chain().focus().insertContent([{ type: "mention", attrs: { id: person, label } }, { type: "text", text: " " }]).run();
       }} />
     </Popover>
+    <button ref={emoji} {...insertButton("Emoji")} popoverTarget={`${id}-emoji`}><EmojiIcon /></button>
+    <Popover id={`${id}-emoji`} anchor={emoji} label="Emoji">
+      <EmojiPicker onPick={(char) => {
+        document.getElementById(`${id}-emoji`)?.hidePopover();
+        editor.chain().focus().insertContent(char).run();
+      }} />
+    </Popover>
+    {sep}
+    <button {...insertButton("More inserts")} {...more.props}><MoreIcon /></button>
+    {more.at && <Menu label="More inserts" at={more.at} trigger={more.button} onClose={more.close}>
+      {inserts.map((item) => <button key={item.label} type="button" role="menuitem" tabIndex={-1}
+        onClick={() => { more.close(false); item.run(); }}>{item.label}</button>)}
+    </Menu>}
   </div>;
 }

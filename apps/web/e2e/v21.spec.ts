@@ -486,7 +486,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   // Keyboard only: Tab from the view reaches every action, in the header, the document and the properties.
   await view.focus();
   const reached = new Set<string>();
-  for (let step = 0; step < 60; step++) {
+  for (let step = 0; step < 70; step++) {
     await page.keyboard.press("Tab");
     reached.add(await page.evaluate(() => {
       const element = document.activeElement;
@@ -494,7 +494,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
       return (element?.getAttribute("aria-label") ?? labelled ?? element?.textContent ?? "").trim();
     }));
   }
-  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Plan", "Approve", "Watch issue", "Description", "Table", "Mention", "Add child issue", "Add relation",
+  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Plan", "Approve", "Watch issue", "Description", "Attach files", "Table", "Mention", "Emoji", "More inserts", "Add child issue", "Add relation",
     "Attach files", "Comment", "Priority Set priority", "Assignees Add assignee", "Labels Add label", "Due date Add date", "Download as Markdown", "Move to trash…"]) {
     expect([...reached], name).toContain(name);
   }
@@ -515,6 +515,28 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await page.keyboard.press("ArrowRight");
   await expect(menu).toBeHidden();
 
+  // Insert row (ADR 0086): Emoji searches and inserts at the cursor; More inserts a divider; Attach uploads the file
+  // to the issue and links it in the text.
+  const insert = view.getByRole("toolbar", { name: "Insert" });
+  await insert.getByRole("button", { name: "Emoji" }).click();
+  const emoji = page.getByRole("dialog", { name: "Emoji" });
+  await emoji.getByRole("searchbox", { name: "Search emoji" }).fill("rocket");
+  await axe(page, "issue view with the emoji picker");
+  await page.keyboard.press("ArrowDown");
+  await expect(emoji.getByRole("button", { name: "rocket", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(emoji).toBeHidden();
+  await expect(editor).toContainText("🚀");
+  await insert.getByRole("button", { name: "More inserts" }).click();
+  await page.getByRole("menu", { name: "More inserts" }).getByRole("menuitem", { name: "Divider" }).click();
+  await expect(editor.locator("hr")).toHaveCount(1);
+  const chooser = page.waitForEvent("filechooser");
+  await insert.getByRole("button", { name: "Attach files" }).click();
+  await (await chooser).setFiles({ name: "inline.txt", mimeType: "text/plain", buffer: Buffer.from(`Inline ${run}`) });
+  await expect(editor.getByRole("link", { name: "inline.txt" })).toBeVisible();
+  await expect(view.getByRole("region", { name: "Attachments" }).getByRole("link", { name: "inline.txt" })).toBeVisible();
+  await expect.poll(async () => JSON.stringify((await saved()).description)).toContain("inline.txt");
+
   // Add relation: Escape cancels; Enter in the form saves and closes it.
   await button("Add relation").press("Enter");
   const relation = view.locator("form.relation-form");
@@ -532,19 +554,20 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(button("Add relation")).toBeFocused();
   await expect(view.getByRole("region", { name: "Relations" }).getByRole("listitem")).toHaveText(new RegExp(`^Relates to ${other.key} Other ${run}`, "u"));
 
-  // Attach files: Escape cancels; a chosen file uploads and the form closes.
-  await button("Attach files").press("Enter");
+  // Attach files (the action row's): Escape cancels; a chosen file uploads and the form closes.
+  const attachFiles = view.locator(".issue-actions").getByRole("button", { name: "Attach files" });
+  await attachFiles.press("Enter");
   const attach = view.locator(".attach-form");
   await expect(attach.getByLabel("Choose files")).toBeFocused();
   await axe(page, "issue view with the attach form");
   await page.keyboard.press("Escape");
   await expect(attach).toHaveCount(0);
-  await expect(button("Attach files")).toBeFocused();
+  await expect(attachFiles).toBeFocused();
   await page.keyboard.press("Enter");
   await attach.getByLabel("Choose files").setInputFiles({ name: "read.txt", mimeType: "text/plain", buffer: Buffer.from(`Read ${run}`) });
   await expect(view.getByRole("region", { name: "Attachments" }).getByRole("link", { name: "read.txt" })).toBeVisible();
   await expect(attach).toHaveCount(0);
-  await expect(button("Attach files")).toBeFocused();
+  await expect(attachFiles).toBeFocused();
 
   // Add child issue: the New issue dialog; Escape closes it and focus returns; Create adds the child.
   await button("Add child issue").press("Enter");
