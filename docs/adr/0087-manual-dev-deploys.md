@@ -19,6 +19,6 @@ The operator's Woodpecker agent can reach the Docker socket of the host that run
 
 ## Consequences
 
-- One dev instance: the last deploy wins. Its data is disposable; deploying a branch with older migrations after a newer one needs a database reset (the server refuses a newer schema, docs/INSTALL.md "Upgrades").
+- One dev instance: the last deploy wins. Every deploy starts from an empty database: the dev stack removes its volumes before deploying and then creates a dev administrator through `/setup`, with `SCHOTY_SEED_STARTER=true`. Migrations therefore always run from zero, and a branch with older migrations can follow a newer one (the server would otherwise refuse a newer schema, docs/INSTALL.md "Upgrades").
 - Branches created before this ADR can still be deployed, because the pipeline runs from `develop`.
 - Releases, signed images and the GitHub Actions gates are unchanged.

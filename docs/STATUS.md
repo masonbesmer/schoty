@@ -2205,5 +2205,5 @@ Fixes from the independent v2.1 review (operator approved all decisions). Web on
 ### OPS-1 — manual PR deploys to the dev instance (2026-12-12, Claude Code)
 
 - Operator asked for Woodpecker-triggered deploys of a selected pull request to a dev environment, manual trigger, local accounts. ADR 0087.
-- Added `.woodpecker/deploy-dev.yaml` (manual event on `develop` only, variable `PR` or `BRANCH`) and `.woodpecker/deploy-dev.sh` (resolves the head commit through the GitHub API, refuses closed or fork pull requests and odd branch names, runs a Komodo Action and waits for its result). No server, web, API, contract, schema or iOS change.
+- Added `.woodpecker/deploy-dev.yaml` (manual event on `develop` only, variable `PR` or `BRANCH`) and `.woodpecker/deploy-dev.sh` (resolves the head commit through the GitHub API, refuses closed or fork pull requests and odd branch names, runs a Komodo Action and waits for its result). The dev stack wipes its data on every deploy and recreates a dev administrator. No server, web, API, contract, schema or iOS change.
 - Commands (exit codes): `sh -n .woodpecker/deploy-dev.sh`: 0. The end-to-end run on the operator's Woodpecker needs the repository activated and its secrets set there.
