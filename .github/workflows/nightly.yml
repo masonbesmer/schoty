@@ -2,7 +2,7 @@ name: nightly
 # One nightly build per pull request merged into develop: the closed event fires once per
 # PR, however many commits it brought, so a multi-commit merge builds once. Each PR gets
 # its own tag and prerelease nightly-<short sha of its merge commit> carrying an unsigned
-# IPA, and the image is pushed to ghcr.io/masonbesmer/schoty as :nightly-<short sha> and,
+# IPA (paused during the iOS change freeze), and the image is pushed to ghcr.io/masonbesmer/schoty as :nightly-<short sha> and,
 # when it is still the head of develop, the moving :nightly. The tags do not match v* or vX.Y.Z, so image.yml and
 # publish-image.yml do not run for them. Nightly images are not cosign-signed.
 # Run it by hand (Actions › nightly › Run workflow) for a commit that reached develop
@@ -73,7 +73,9 @@ jobs:
             "${args[@]}" --push .
 
   ipa:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    # Skipped during the iOS change freeze (AGENTS.md, since 2026-12-11). When the operator
+    # lifts it, drop `false &&` here and restore `ipa` in release.needs and its IPA steps.
+    if: false && (github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true)
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -105,7 +107,11 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [image, ipa]
+    # iOS freeze: no IPA, so the release carries only the image reference. When it is lifted,
+    # restore `needs: [image, ipa]`, the download-artifact step (name: ipa, path: out), and
+    # the IPA upload (`gh release upload "$tag" out/* --clobber` on re-runs, `out/*` and the
+    # "The IPA is unsigned; re-sign it to install." note on create).
+    needs: [image]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -114,17 +120,13 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
-        with: { name: ipa, path: out }
-      # One tag and release per commit. A re-run replaces the assets instead of failing.
+      # One tag and release per commit. A re-run leaves an existing release alone.
       - name: Release
         run: |
           tag="nightly-${SHA::7}"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" out/* --clobber
-          else
-            gh release create "$tag" out/* --target "$SHA" --prerelease --title "Nightly ${SHA::7}" \
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$SHA" --prerelease --title "Nightly ${SHA::7}" \
               --notes "develop at $SHA.
           Image: ghcr.io/masonbesmer/schoty:$tag
-          The IPA is unsigned; re-sign it to install."
+          No IPA: iOS builds are paused by the iOS change freeze."
           fi
