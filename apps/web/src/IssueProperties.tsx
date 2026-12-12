@@ -1,8 +1,6 @@
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
 import { useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useId, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
-import { RichText } from "./Activity.tsx";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api, data, message, versionTag } from "./api.ts";
 import { TypeLabel } from "./Badges.tsx";
 import { FieldInputs, fieldChanges, fieldText, type FieldValues } from "./CustomFields.tsx";
@@ -152,71 +150,73 @@ const drafts = new Map<string, { doc: RichTextDoc; base: Issue }>();
 const blank = (doc: RichTextDoc) => (doc.content as { type?: string; content?: unknown[] }[]).every((node) => node.type === "paragraph" && !node.content?.length);
 
 /**
- * The description reads as text until clicked or "Edit description" is pressed (ADR 0084), then becomes the
- * editor. It keeps unsaved text through a failed save, a conflict or closing the view, until the user saves or
- * discards it; without edits, Escape or leaving the editor goes back to the text.
+ * The description is always the editor, like Huly's (ADR 0085): it saves itself a second after typing stops,
+ * when focus leaves it and when the view closes. The edit keeps the version it started from, so a newer
+ * version from someone else is a conflict with the usual choice. Unsaved text survives a failed save, a
+ * conflict or closing the view. With no edit pending, a newer version from someone else replaces the text.
  */
 export function DescriptionField({ issue, save, editable }: { issue: Issue; save: Save; editable: boolean }) {
+  const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
   const [base, setBase] = useState(() => drafts.get(issue.id)?.base ?? issue);
   const [draft, setDraft] = useState(() => drafts.get(issue.id)?.doc);
   const [problem, setProblem] = useState<Problem>();
-  const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState<"saving" | "saved">();
   const [editorKey, setEditorKey] = useState(0);
-  const opener = useRef<HTMLButtonElement>(null);
-  const same = (a: Issue, b: Issue) => JSON.stringify(a.description) === JSON.stringify(b.description);
-  if (issue.version > base.version && (draft === undefined || same(issue, base))) {
+  const same = (a: RichTextDoc, b: RichTextDoc) => JSON.stringify(a) === JSON.stringify(b);
+  if (issue.version > base.version && draft === undefined) {
     setBase(issue);
-    if (draft === undefined && !same(issue, base)) setEditorKey(editorKey + 1);
+    if (!same(issue.description, base.description)) setEditorKey(editorKey + 1);
   }
-  const stale = issue.version > base.version;
-  const leave = () => { flushSync(() => { setEditing(false); }); opener.current?.focus(); };
-  const reset = (next: Issue) => { drafts.delete(issue.id); setProblem(undefined); setDraft(undefined); setBase(next); setEditorKey((key) => key + 1); leave(); };
-  const commit = (version = base.version) => {
-    if (!draft) return;
-    setBusy(true);
+  // Timers and the unmount flush read the latest state, not the render they were made in.
+  const now = useRef({ draft, base, problem });
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const commit = (version?: number) => {
+    clearTimeout(timer.current);
+    const { draft: doc, base: from } = now.current;
+    if (!doc) return;
+    setSaving("saving");
     setProblem(undefined);
-    save({ description: draft }, version).then((outcome) => {
-      if ("conflict" in outcome) setProblem({ conflict: outcome.conflict });
-      else reset(outcome.saved);
-    }, (error: unknown) => { setProblem({ error: message(error) }); }).finally(() => { setBusy(false); });
+    save({ description: doc }, version ?? from.version).then((outcome) => {
+      if ("conflict" in outcome) { setProblem({ conflict: outcome.conflict }); setSaving(undefined); return; }
+      setBase(outcome.saved);
+      setSaving("saved");
+      // Typing while the save ran is still a draft, now against the saved version.
+      const latest = now.current.draft;
+      if (!latest || same(latest, outcome.saved.description)) { drafts.delete(issue.id); setDraft(undefined); }
+      else drafts.set(issue.id, { doc: latest, base: outcome.saved });
+    }, (error: unknown) => { setProblem({ error: message(error) }); setSaving(undefined); });
   };
-  const edit = () => { setEditing(true); };
-  if (!editing && draft === undefined) {
-    if (blank(base.description)) return editable ? <div className="description-field">
-      <button ref={opener} type="button" className="quiet description-add" onClick={edit}>Add a description…</button>
-    </div> : null;
-    return <div className="description-field description-read" onClick={(event) => {
-      // A link or a text selection is not a request to edit.
-      if (editable && !(event.target as Element).closest("a, button") && getSelection()?.isCollapsed !== false) edit();
-    }}>
-      <RichText doc={base.description} />
-      {editable && <button ref={opener} type="button" className="quiet description-edit" onClick={edit}>Edit description</button>}
-    </div>;
-  }
-  return <div className="field description-field"
-    onKeyDown={(event) => { if (event.key === "Escape" && !draft) { event.preventDefault(); leave(); } }}
-    onBlur={(event) => { if (!draft && !event.currentTarget.contains(event.relatedTarget)) setEditing(false); }}>
+  const flush = useRef(commit);
+  useEffect(() => { now.current = { draft, base, problem }; flush.current = commit; });
+  useEffect(() => {
+    // A draft kept from an earlier visit saves again; closing the view saves what is pending.
+    if (now.current.draft) timer.current = setTimeout(() => { flush.current(); }, 1000);
+    return () => { if (now.current.draft && !now.current.problem) flush.current(); };
+  }, []);
+  return <div className="description-field">
     <Suspense fallback={<p role="status">Loading editor…</p>}>
-      <DescriptionEditor key={editorKey} doc={draft ?? base.description} editable={editable} autoFocus={editing} onChange={(description) => {
-        // The editor fills an empty document with an empty paragraph; that, or getting back to the saved text, is no edit.
-        if (JSON.stringify(description) === JSON.stringify(base.description) || (blank(description) && blank(base.description))) {
-          drafts.delete(issue.id);
-          setDraft(undefined);
-          return;
-        }
-        drafts.set(issue.id, { doc: description, base });
-        setDraft(description);
-      }} />
+      <DescriptionEditor key={editorKey} doc={draft ?? base.description} editable={editable} insert people={people}
+        placeholder={editable ? "Add a description…" : undefined}
+        onBlur={() => { if (now.current.draft && !now.current.problem) commit(); }}
+        onChange={(description) => {
+          // The editor fills an empty document with an empty paragraph; that, or getting back to the saved text, is no edit.
+          if (same(description, base.description) || (blank(description) && blank(base.description))) {
+            drafts.delete(issue.id);
+            setDraft(undefined);
+            clearTimeout(timer.current);
+            return;
+          }
+          drafts.set(issue.id, { doc: description, base });
+          setDraft(description);
+          setSaving(undefined);
+          clearTimeout(timer.current);
+          if (!now.current.problem) timer.current = setTimeout(() => { flush.current(); }, 1000);
+        }} />
     </Suspense>
-    {stale && draft && !problem && <div className="notice" role="status">
-      <p>Someone else updated this description while you were editing. Your edits are kept; saving will ask you to review the change.</p>
-    </div>}
-    {problem && <Trouble problem={problem} field="description" onRetry={commit} onDiscard={() => { reset(issue); }} />}
-    {draft && !problem && <div className="actions">
-      <button type="button" disabled={busy} onClick={() => { commit(); }}>Save description</button>
-      <button type="button" className="secondary" disabled={busy} onClick={() => { reset(base); }}>Cancel</button>
-    </div>}
+    {editable && saving && !problem && <p className="save-state muted" role="status">{saving === "saving" ? "Saving…" : "Saved"}</p>}
+    {problem && <Trouble problem={problem} field="description" onRetry={commit} onDiscard={() => {
+      drafts.delete(issue.id); setProblem(undefined); setDraft(undefined); setBase(issue); setEditorKey((key) => key + 1);
+    }} />}
   </div>;
 }
 

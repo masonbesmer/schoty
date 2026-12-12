@@ -1,8 +1,14 @@
 import { Mark, Node, type Extensions, type JSONContent } from "@tiptap/core";
+import Highlight from "@tiptap/extension-highlight";
 import Image from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Mention from "@tiptap/extension-mention";
+import { Mathematics } from "@tiptap/extension-mathematics";
+import Subscript from "@tiptap/extension-subscript";
+import Superscript from "@tiptap/extension-superscript";
 import { TableKit } from "@tiptap/extension-table";
+import TextAlign from "@tiptap/extension-text-align";
+import { Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 
 /** Canonical rich-text schema version stored with every document (RichTextDoc.schemaVersion). */
@@ -59,6 +65,9 @@ const IssueRef = Node.create({
   },
 });
 
+/** Text colors the toolbar offers; the server accepts any #rrggbb (ADR 0085). */
+export const TEXT_COLORS = ["#e5484d", "#f76b15", "#ffc53d", "#46a758", "#0090ff", "#8e4ec6", "#8b8d98"] as const;
+
 /** Read-only placeholders that carry unknown content verbatim so it is never silently removed. */
 const rawAttr = { raw: { default: null, rendered: false } };
 const UnknownBlock = Node.create({
@@ -101,6 +110,14 @@ export function schotyExtensions(): Extensions {
     TableKit.configure({ table: { resizable: false } }),
     Image.configure({ allowBase64: false, inline: false }),
     Mention.configure({ HTMLAttributes: { class: "mention" } }),
+    // ADR 0085: the formats Huly's editor offers beyond StarterKit.
+    Highlight,
+    TextStyle,
+    Color,
+    Subscript,
+    Superscript,
+    TextAlign.configure({ types: ["heading", "paragraph"], alignments: ["left", "center", "right"] }),
+    Mathematics.configure({ katexOptions: { throwOnError: false } }),
     IssueRef,
     UnknownBlock,
     UnknownInline,

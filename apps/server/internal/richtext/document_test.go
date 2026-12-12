@@ -172,3 +172,62 @@ func TestRestoreInBlocksAndMarks(t *testing.T) {
 		t.Fatalf("typed phrase\n got %s\nwant %s", got, want)
 	}
 }
+
+func TestHulyFormats(t *testing.T) {
+	check := func(content string) error {
+		t.Helper()
+		var doc api.RichTextDoc
+		if err := json.Unmarshal([]byte(`{"type":"doc","schemaVersion":1,"content":`+content+`}`), &doc); err != nil {
+			t.Fatal(err)
+		}
+		return Validate(doc)
+	}
+	text := func(marks string) string {
+		return `[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[` + marks + `]}]}]`
+	}
+	twelve := `{"type":"link","attrs":{"href":"https://example.test"}},{"type":"bold"},{"type":"italic"},{"type":"strike"},{"type":"underline"},{"type":"code"},` +
+		`{"type":"highlight"},{"type":"textStyle","attrs":{"color":"#A1b2C3"}},{"type":"subscript"},{"type":"superscript"}`
+	for _, ok := range []string{
+		text(`{"type":"highlight"},{"type":"subscript"},{"type":"superscript"},{"type":"textStyle","attrs":{"color":"#e5484d"}}`),
+		text(`{"type":"textStyle","attrs":{"color":"#FFC53D"}}`),
+		text(`{"type":"textStyle","attrs":{"color":null}}`),
+		text(twelve),
+		`[{"type":"paragraph","attrs":{"textAlign":"center"},"content":[{"type":"text","text":"x"}]}]`,
+		`[{"type":"paragraph","attrs":{"textAlign":null}}]`,
+		`[{"type":"heading","attrs":{"level":2,"textAlign":"right"},"content":[{"type":"text","text":"x"}]}]`,
+		`[{"type":"paragraph","content":[{"type":"inlineMath","attrs":{"latex":"\\frac{a}{b}"}},{"type":"inlineMath","attrs":{"latex":""}}]}]`,
+		`[{"type":"blockMath","attrs":{"latex":"` + strings.Repeat("ж", 10000) + `"}},{"type":"blockMath","content":[]}]`,
+	} {
+		if err := check(ok); err != nil {
+			t.Errorf("refused %.200s: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{
+		text(`{"type":"textStyle","attrs":{"color":"red"}}`),
+		text(`{"type":"textStyle","attrs":{"color":"#fff"}}`),
+		text(`{"type":"textStyle","attrs":{"color":"javascript:alert(1)"}}`),
+		text(`{"type":"textStyle","attrs":{"color":"#ggg000"}}`),
+		text(`{"type":"textStyle","attrs":{"color":"#e5484d","fontFamily":"x"}}`),
+		text(`{"type":"highlight","attrs":{"color":"#e5484d"}}`),
+		text(`{"type":"highlight"},{"type":"highlight"}`),
+		text(twelve + `,{"type":"bold"}`),
+		`[{"type":"paragraph","attrs":{"textAlign":"justify"}}]`,
+		`[{"type":"heading","attrs":{"textAlign":7}}]`,
+		`[{"type":"codeBlock","attrs":{"textAlign":"left"}}]`,
+		`[{"type":"blockMath","content":[{"type":"text","text":"x"}]}]`,
+		`[{"type":"blockMath","text":"x"}]`,
+		`[{"type":"blockMath","attrs":{"latex":"a\u0000b"}}]`,
+		`[{"type":"blockMath","attrs":{"latex":"` + strings.Repeat("x", 10001) + `"}}]`,
+		`[{"type":"blockMath","attrs":{"latex":7}}]`,
+		`[{"type":"blockMath","attrs":{"tex":"x"}}]`,
+		`[{"type":"blockMath","marks":[{"type":"bold"}]}]`,
+		`[{"type":"inlineMath","attrs":{"latex":"x"}}]`,
+		`[{"type":"paragraph","content":[{"type":"inlineMath","content":[{"type":"text","text":"x"}]}]}]`,
+		`[{"type":"paragraph","content":[{"type":"inlineMath","attrs":{"latex":"a\u0000"}}]}]`,
+		`[{"type":"paragraph","content":[{"type":"blockMath"}]}]`,
+	} {
+		if check(bad) == nil {
+			t.Errorf("accepted %.200s", bad)
+		}
+	}
+}

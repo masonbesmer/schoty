@@ -40,6 +40,12 @@ const UNAVAILABLE = "Unavailable reference";
  * Renders a stored comment without an editor: text with its marks, mentions as "@Name", and issue
  * references as chips with the title and status the server added for readers who may see them.
  */
+/** ADR 0085 alignment; anything but center or right is the default. */
+const align = (node: Node) => {
+  const side = node.attrs?.textAlign;
+  return side === "center" || side === "right" ? { textAlign: side } as const : undefined;
+};
+
 export function RichText({ doc }: { doc: RichTextDoc }) {
   const { workspace } = useScope();
   const route = useRoute();
@@ -52,11 +58,19 @@ export function RichText({ doc }: { doc: RichTextDoc }) {
         if (mark.type === "italic") return <em>{inner}</em>;
         if (mark.type === "strike") return <s>{inner}</s>;
         if (mark.type === "code") return <code>{inner}</code>;
+        if (mark.type === "underline") return <u>{inner}</u>;
+        if (mark.type === "highlight") return <mark>{inner}</mark>;
+        if (mark.type === "subscript") return <sub>{inner}</sub>;
+        if (mark.type === "superscript") return <sup>{inner}</sup>;
+        const color = mark.type === "textStyle" ? text(mark.attrs?.color) : undefined;
+        if (color && /^#[0-9a-f]{6}$/iu.test(color)) return <span style={{ color }}>{inner}</span>;
         const link = mark.type === "link" ? safeHref(mark.attrs?.href) : undefined;
         return link ? <a href={link} target="_blank" rel="noopener noreferrer nofollow">{inner}</a> : inner;
       }, node.text ?? "")}</Fragment>;
-      case "paragraph": return <p key={at}>{children}</p>;
-      case "heading": return <p key={at}><strong>{children}</strong></p>;
+      case "paragraph": return <p key={at} style={align(node)}>{children}</p>;
+      case "heading": return <p key={at} style={align(node)}><strong>{children}</strong></p>;
+      case "inlineMath": return <code key={at}>{text(node.attrs?.latex) ?? ""}</code>;
+      case "blockMath": return <pre key={at}><code>{text(node.attrs?.latex) ?? ""}</code></pre>;
       case "bulletList": return <ul key={at}>{children}</ul>;
       case "orderedList": return <ol key={at}>{children}</ol>;
       case "taskList": return <ul key={at} className="task-list">{children}</ul>;

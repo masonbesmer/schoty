@@ -472,10 +472,12 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   const view = page.getByRole("region", { name: `${issue.key} Reader ${run}` });
   const button = (name: string) => view.getByRole("button", { name, exact: true });
 
-  // At rest: no input, select, text area or editor (the title is a heading-styled field, as in 2.0); empty
-  // properties show faint placeholders; empty child, relation and attachment sections draw nothing.
-  await expect(button("Add a description…")).toBeVisible();
-  await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input)")).toHaveCount(0);
+  // At rest: no input, select or text area besides the heading-styled title and the borderless description editor
+  // (ADR 0085), which shows its placeholder; empty properties show faint placeholders; empty child, relation and
+  // attachment sections draw nothing.
+  const editor = view.getByRole("textbox", { name: "Description" });
+  await expect(editor.locator("p[data-placeholder='Add a description…']")).toBeVisible();
+  await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input, .ProseMirror)")).toHaveCount(0);
   for (const name of ["Assignees Add assignee", "Labels Add label", "Start date Add date", "Due date Add date"]) await expect(button(name)).toBeVisible();
   for (const region of ["Child issues", "Relations", "Attachments"]) await expect(view.getByRole("region", { name: region })).toHaveCount(0);
   await expect(view.locator(".issue-state").getByRole("button", { name: "Watch issue" })).toBeVisible();
@@ -492,23 +494,26 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
       return (element?.getAttribute("aria-label") ?? labelled ?? element?.textContent ?? "").trim();
     }));
   }
-  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Plan", "Approve", "Watch issue", "Add a description…", "Add child issue", "Add relation",
+  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Plan", "Approve", "Watch issue", "Description", "Table", "Mention", "Add child issue", "Add relation",
     "Attach files", "Comment", "Priority Set priority", "Assignees Add assignee", "Labels Add label", "Due date Add date", "Download as Markdown", "Move to trash…"]) {
     expect([...reached], name).toContain(name);
   }
 
-  // Description: Enter opens the editor; saved, it reads as text with focus on "Edit description".
-  await button("Add a description…").focus();
-  await page.keyboard.press("Enter");
-  const editor = view.getByRole("textbox", { name: "Description" });
-  await expect(editor).toBeFocused();
+  // Description: typing saves itself; selecting text shows the Formatting menu (ADR 0085).
+  await editor.click();
   await page.keyboard.type(`Read me ${run}`);
-  await axe(page, "issue view with the description editor");
-  await button("Save description").click();
-  await expect(editor).toHaveCount(0);
-  await expect(view.locator(".description-read")).toHaveText(new RegExp(`^Read me ${run}`, "u"));
-  await expect(button("Edit description")).toBeFocused();
+  await expect(view.getByRole("status").filter({ hasText: /^Saved$/u })).toBeVisible();
   await expect.poll(async () => JSON.stringify((await saved()).description)).toContain(`Read me ${run}`);
+  await page.keyboard.press("Shift+Home");
+  const menu = page.getByRole("toolbar", { name: "Formatting" });
+  await expect(menu).toBeVisible();
+  await axe(page, "issue view with the format menu");
+  await menu.getByRole("button", { name: "Bold" }).click();
+  await expect(menu.getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => JSON.stringify((await saved()).description)).toContain('"bold"');
+  // ArrowRight collapses the selection (End scrolls on macOS); with no selection the menu goes.
+  await page.keyboard.press("ArrowRight");
+  await expect(menu).toBeHidden();
 
   // Add relation: Escape cancels; Enter in the form saves and closes it.
   await button("Add relation").press("Enter");
@@ -584,8 +589,8 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
 
   // 375px: the read view stacks and stays clean.
   await page.setViewportSize({ width: 375, height: 800 });
-  await expect(view.locator(".description-read")).toBeVisible();
-  await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input)")).toHaveCount(0);
+  await expect(editor).toBeVisible();
+  await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input, .ProseMirror)")).toHaveCount(0);
   await axe(page, "issue view at 375px");
   await page.setViewportSize({ width: 1280, height: 720 });
 });

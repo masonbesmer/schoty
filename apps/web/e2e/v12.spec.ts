@@ -863,22 +863,12 @@ test("issue view: two sessions edit the same title, and description text survive
   await expect(mine.getByLabel("Title")).toHaveValue(`Theirs ${run}`);
   await second.context().close();
 
-  // The description keeps unsaved text when the network fails, and again when the server refuses.
-  // The empty description is one faint button (ADR 0084); it opens the editor, and Escape without edits closes it.
+  // The description is always the editor and saves itself (ADR 0085). It keeps unsaved text when the network
+  // fails, and again when the server refuses.
   const editor = mine.getByRole("textbox", { name: "Description" });
-  const add = mine.getByRole("button", { name: "Add a description…" });
-  await expect(editor).toHaveCount(0);
-  await add.click();
-  await expect(editor).toBeFocused();
-  await owner.keyboard.press("Escape");
-  await expect(editor).toHaveCount(0);
-  await expect(add).toBeFocused();
-  await expect(mine).toBeVisible();
-  await owner.keyboard.press("Enter");
-  await expect(editor).toBeFocused();
-  await owner.keyboard.type(`Unsaved words ${run}`);
   await owner.route("**/api/v2/workspaces/*/issues/*", (route) => route.request().method() === "PATCH" ? route.abort("internetdisconnected") : route.continue());
-  await mine.getByRole("button", { name: "Save description" }).click();
+  await editor.click();
+  await owner.keyboard.type(`Unsaved words ${run}`);
   const failed = mine.getByRole("alert").filter({ hasText: "Your description edit is still here" });
   await expect(failed).toContainText("Check your connection");
   await expect(editor).toContainText(`Unsaved words ${run}`);
@@ -890,20 +880,13 @@ test("issue view: two sessions edit the same title, and description text survive
   await expect(failed).toContainText("The server is busy.");
   await expect(editor).toContainText(`Unsaved words ${run}`);
   await owner.unroute("**/api/v2/workspaces/*/issues/*");
-  // Closing the view keeps the unsaved text; reopening offers to save it.
+  // Closing the view keeps the unsaved text; reopening saves it.
   await mine.getByRole("button", { name: "Close issue" }).click();
   await owner.getByRole("link", { name: `Theirs ${run}`, exact: true }).click();
   await expect(editor).toContainText(`Unsaved words ${run}`);
-  await mine.getByRole("button", { name: "Save description" }).click();
+  await expect(mine.getByRole("status").filter({ hasText: /^Saved$/u })).toBeVisible();
   await expect(failed).toHaveCount(0);
   await expect.poll(async () => JSON.stringify((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).description)).toContain(`Unsaved words ${run}`);
-  // Saved, it reads as text again, and focus is on "Edit description"; a click into the text edits it again.
-  await expect(editor).toHaveCount(0);
-  await expect(mine.locator(".description-read")).toContainText(`Unsaved words ${run}`);
-  await expect(mine.getByRole("button", { name: "Edit description" })).toBeFocused();
-  await mine.locator(".description-read p").click();
-  await expect(editor).toBeFocused();
-  await expect(editor).toContainText(`Unsaved words ${run}`);
 });
 
 test("activity: comments, replies, mentions and chips; edit and delete only for permitted users; history matches the audit", async ({ browser }) => {

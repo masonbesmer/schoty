@@ -513,14 +513,32 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .activity-list .history time { display: inline-block; min-width: 12rem; text-align: end; }
 /* V21-7 (ADR 0084): the issue view reads first. The description is text until asked to edit; under it one quiet
    row of actions whose forms open in place; property values are buttons with a faint placeholder when unset. */
-.description-read { position: relative; margin-inline: -.5rem; padding: .25rem .5rem; border-radius: var(--radius); cursor: text; }
-.description-read > .rich-text > :last-child { margin-block-end: 0; }
-@media (hover: hover) { .description-read:hover { background: var(--hover); } }
-@media (pointer: fine) {
-  .description-edit { position: absolute; inset-block-start: .25rem; inset-inline-end: .25rem; background: var(--panel); }
-  .description-read:not(:hover, :focus-within) .description-edit { opacity: 0; }
-}
-.description-add { justify-self: start; margin-inline: -.5rem; }
+/* ADR 0085: the description is always the editor, borderless like the text around it; selecting text shows
+   the format menu, and a row of insert buttons sits under it. */
+.description-field .editor .ProseMirror { min-height: 1.5rem; margin-inline: -.5rem; padding: .25rem .5rem; border: 0; background: none; }
+.description-field .editor .ProseMirror:focus-visible { outline: 0; }
+.editor .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: inline-start; height: 0; color: var(--muted); pointer-events: none; }
+.editor .ProseMirror mark { background: light-dark(#fff3b0, #5c4a00); color: inherit; }
+.editor .ProseMirror [data-type="inline-math"], .editor .ProseMirror [data-type="block-math"] { cursor: pointer; }
+.editor .ProseMirror [data-type="block-math"] { margin-block: .5rem; text-align: center; }
+.editor .ProseMirror table { border-collapse: collapse; margin-block: .5rem; }
+.editor .ProseMirror :is(td, th) { min-width: 4rem; padding: .25rem .5rem; border: 1px solid var(--line); vertical-align: top; }
+.rich-editor .editor { position: relative; }
+.format-menu { display: flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 1px; padding: 2px; border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--overlay); z-index: 20; }
+.format-button { justify-content: center; min-width: 1.75rem; height: 1.75rem; padding: 0 .25rem; border: 0; background: none; color: var(--muted); font: 600 .8125rem/1 var(--body); }
+.format-button:hover { background: var(--hover); color: var(--ink); }
+.format-button[aria-pressed="true"] { background: var(--pressed); color: var(--ink); }
+.glyph::before { content: attr(data-glyph); }
+.format-divider { align-self: stretch; width: 1px; margin: .25rem .125rem; background: var(--divider); }
+.format-link { display: flex; gap: .25rem; }
+.format-link input { width: 16rem; }
+.swatch { width: .875rem; height: .875rem; border-radius: 50%; }
+.text-color { border-block-end: 2px solid currentColor; line-height: 1; }
+.align-glyph { display: inline-block; width: .875rem; height: .625rem; background: linear-gradient(currentColor 0 0) 0 0 / 100% 2px no-repeat, linear-gradient(currentColor 0 0) var(--x, 0) 50% / 60% 2px no-repeat, linear-gradient(currentColor 0 0) 0 100% / 100% 2px no-repeat; }
+.align-center { --x: 50%; }
+.align-right { --x: 100%; }
+.insert-row { display: flex; gap: .25rem; margin-inline: -.5rem; }
+.save-state { margin: 0; font-size: .75rem; }
 .issue-actions { display: flex; flex-wrap: wrap; gap: .25rem; margin-inline: -.5rem; }
 .issue-actions [aria-expanded="true"] { background: var(--pressed); color: var(--ink); }
 .issue-actions-area { display: grid; gap: .75rem; }

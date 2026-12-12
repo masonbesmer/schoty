@@ -8,9 +8,12 @@ import (
 )
 
 // Markdown renders a document as CommonMark with GitHub task lists and tables (V2-8). It is
-// lossy by design: text colors, image sizes, cell spans and unknown nodes (rendered as
-// their text) do not survive. Mentions become @label and issue references their key.
-// Text is escaped so content cannot turn into markup.
+// lossy by design: text colors, highlight, sub- and superscript, alignment, image sizes,
+// cell spans and unknown nodes (rendered as their text) do not survive. Mentions become @label and issue references their key.
+// Text is escaped so content cannot turn into markup. Math keeps its LaTeX verbatim inside
+// code: inline as $`latex`$ and block as a ```math fence (the GitHub and GitLab math
+// syntaxes), because plain $…$ and $$…$$ leave the LaTeX as live Markdown in renderers
+// without math support, and escaping it would change the LaTeX.
 func Markdown(doc api.RichTextDoc) string {
 	var b strings.Builder
 	blocks(&b, doc.Content, "")
@@ -77,6 +80,17 @@ func block(b *strings.Builder, n api.RichTextNode, prefix string) {
 		}, attrString(n, "language"))
 		b.WriteString(prefix + fence + lang + "\n")
 		for _, line := range strings.Split(text.String(), "\n") {
+			b.WriteString(prefix + line + "\n")
+		}
+		b.WriteString(prefix + fence + "\n")
+	case "blockMath":
+		latex := attrString(n, "latex")
+		fence := "```"
+		for strings.Contains(latex, fence) {
+			fence += "`"
+		}
+		b.WriteString(prefix + fence + "math\n")
+		for _, line := range strings.Split(latex, "\n") {
 			b.WriteString(prefix + line + "\n")
 		}
 		b.WriteString(prefix + fence + "\n")
@@ -160,6 +174,21 @@ func inline(nodes []api.RichTextNode) string {
 			b.WriteString("@" + escaper.Replace(label))
 		case "issueRef":
 			b.WriteString(escaper.Replace(attrString(n, "key")))
+		case "inlineMath":
+			// A line break could end the paragraph or start a block, so it becomes a space
+			// (the same thing to LaTeX).
+			latex := strings.NewReplacer("\r", " ", "\n", " ").Replace(attrString(n, "latex"))
+			if latex == "" {
+				continue
+			}
+			fence := "`"
+			for strings.Contains(latex, fence) {
+				fence += "`"
+			}
+			if strings.HasPrefix(latex, "`") || strings.HasSuffix(latex, "`") {
+				latex = " " + latex + " "
+			}
+			b.WriteString("$" + fence + latex + fence + "$")
 		case "image":
 			src := attrString(n, "src")
 			if strings.HasPrefix(src, attachmentPrefix) || !urlAllowed(src, true) {

@@ -150,3 +150,30 @@ describe("native inserts", () => {
     expect(JSON.stringify(doc)).toContain(`"alt":"Preview"`);
   });
 });
+
+describe("Huly formats (ADR 0085)", () => {
+  const huly: RichTextDoc = { type: "doc", schemaVersion: 1, content: [
+    { type: "heading", attrs: { level: 2, textAlign: "center" }, content: [{ type: "text", text: "Title" }] },
+    { type: "paragraph", attrs: { textAlign: "right" }, content: [
+      { type: "text", marks: [{ type: "highlight" }], text: "hi" },
+      { type: "text", marks: [{ type: "textStyle", attrs: { color: "#e5484d" } }], text: "red" },
+      { type: "text", marks: [{ type: "subscript" }], text: "2" },
+      { type: "text", marks: [{ type: "superscript" }], text: "3" },
+      { type: "text", marks: [{ type: "underline" }], text: "u" },
+      { type: "inlineMath", attrs: { latex: "x^2" } },
+    ] },
+    { type: "blockMath", attrs: { latex: "\\sum_i i" } },
+  ] };
+
+  it("round-trips highlight, color, sub/superscript, alignment and math", () => {
+    editor = createSchotyEditor({ doc: huly });
+    expect(fromEditorContent(editor.getJSON())).toEqual(huly);
+  });
+
+  it("drops a pasted color the server would refuse", () => {
+    editor = createSchotyEditor({ doc: { type: "doc", schemaVersion: 1, content: [
+      { type: "paragraph", content: [{ type: "text", marks: [{ type: "bold" }, { type: "textStyle", attrs: { color: "rgb(1, 2, 3)" } }], text: "x" }] },
+    ] } });
+    expect(fromEditorContent(editor.getJSON()).content[0]?.content?.[0]?.marks).toEqual([{ type: "bold" }]);
+  });
+});

@@ -33,3 +33,25 @@ func TestMarkdown(t *testing.T) {
 		t.Fatalf("got\n%q\nwant\n%q", got, want)
 	}
 }
+
+func TestMarkdownHulyFormats(t *testing.T) {
+	var doc api.RichTextDoc
+	raw := `{"type":"doc","schemaVersion":1,"content":[
+	 {"type":"paragraph","attrs":{"textAlign":"center"},"content":[{"type":"text","text":"H","marks":[{"type":"highlight"}]},
+	   {"type":"text","text":"2","marks":[{"type":"subscript"}]},{"type":"text","text":"O*","marks":[{"type":"textStyle","attrs":{"color":"#e5484d"}},{"type":"superscript"}]},
+	   {"type":"text","text":" is "},{"type":"inlineMath","attrs":{"latex":"a_1 * <b>\n# c"}},{"type":"inlineMath","attrs":{"latex":"` + "`x`" + `"}},
+	   {"type":"inlineMath","attrs":{"latex":""}}]},
+	 {"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"item"}]},
+	   {"type":"blockMath","attrs":{"latex":"\\frac{a}{b}\n` + "```" + `\n<script>"}}]}]}
+	]}`
+	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(doc); err != nil {
+		t.Fatal(err)
+	}
+	want := "H2O\\* is $`a_1 * <b> # c`$$`` `x` ``$\n\n- item\n  ````math\n  \\frac{a}{b}\n  ```\n  <script>\n  ````\n"
+	if got := Markdown(doc); got != want {
+		t.Fatalf("got\n%q\nwant\n%q", got, want)
+	}
+}
