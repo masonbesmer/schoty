@@ -2223,3 +2223,10 @@ Fixes from the independent v2.1 review (operator approved all decisions). Web on
 - Operator asked for Woodpecker-triggered deploys of a selected pull request to a dev environment, manual trigger, local accounts. ADR 0087.
 - Added `.woodpecker/deploy-dev.yaml` (manual event on `develop` only, variable `PR` or `BRANCH`) and `.woodpecker/deploy-dev.sh` (resolves the head commit through the GitHub API, refuses closed or fork pull requests and odd branch names, runs a Komodo Action and waits for its result). The dev stack wipes its data on every deploy and recreates a dev administrator. No server, web, API, contract, schema or iOS change.
 - Commands (exit codes): `sh -n .woodpecker/deploy-dev.sh`: 0. The end-to-end run on the operator's Woodpecker needs the repository activated and its secrets set there.
+
+### CI — skip Apple/iOS checks during the iOS freeze (2026-12-12, Claude Code)
+
+- Operator: "while ios dev is frozen on schoty skip apple/ios related CI checks". Branch `ci/ios-freeze-skip` off `develop` (`af30677`).
+- `ci.yml`: the macOS `apple` job (Swift SDK regeneration check and `swift test`) is skipped with `if: false`; `backend-web` no longer checks that `apps/ios/Resources/Editor` matches the editor build, so web editor changes can leave the iOS bundle behind.
+- `nightly.yml`: the `ipa` job is skipped; `release` depends only on `image` and creates the nightly prerelease without an IPA.
+- Each change carries a comment with what to restore when the freeze is lifted. No `apps/ios/` change.
