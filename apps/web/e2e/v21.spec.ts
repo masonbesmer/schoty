@@ -495,7 +495,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
     }));
   }
   for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Plan", "Approve", "Watch issue", "Description", "Table", "Mention", "Add child issue", "Add relation",
-    "Attach files", "Comment", "Priority Set priority", "Assignees Add assignee", "Labels Add label", "Due date Add date", "Download as Markdown", "Move to trash…"]) {
+    "Attach files", "Add a comment", "Priority Set priority", "Assignees Add assignee", "Labels Add label", "Due date Add date", "Download as Markdown", "Move to trash…"]) {
     expect([...reached], name).toContain(name);
   }
 
@@ -559,21 +559,16 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await create.getByRole("button", { name: "Create issue" }).click();
   await expect(view.getByRole("region", { name: "Child issues" }).getByRole("listitem")).toHaveText(new RegExp(`Kid ${run}$`, "u"));
 
-  // Comment: Escape cancels; posting closes the form and focus returns to "Comment".
-  await button("Comment").press("Enter");
+  // Comment (ADR 0086): the box is always there; Send stays off while it is empty; Enter sends, and the box empties and keeps focus.
   const comment = view.getByLabel("Add a comment");
-  await expect(comment).toBeFocused();
+  await expect(button("Send comment")).toBeDisabled();
+  await comment.click();
   await axe(page, "issue view with the comment form");
-  await page.keyboard.press("Escape");
-  await expect(comment).toHaveCount(0);
-  await expect(button("Comment")).toBeFocused();
-  await expect(view).toBeVisible();
-  await page.keyboard.press("Enter");
   await comment.fill(`Noted ${run}`);
-  await button("Comment").click();
+  await comment.press("Enter");
   await expect(view.locator(".comment").filter({ hasText: `Noted ${run}` })).toBeVisible();
-  await expect(comment).toHaveCount(0);
-  await expect(button("Comment")).toBeFocused();
+  await expect(comment).toHaveText("");
+  await expect(comment).toBeFocused();
 
   // Properties: the value opens the picker in a popover; Escape closes the list, then the popover.
   await button("Assignees Add assignee").press("Enter");
@@ -631,21 +626,16 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   await palette("Duplicate");
   await expect(page.getByRole("heading", { name: `${boardName} (copy)` })).toBeVisible();
 
-  // F3: Escape keeps a comment with text (and the issue view); on an empty box it closes and focus returns.
+  // F3: Escape keeps a comment with text (and the issue view).
   const item = await issue(`Fixes ${run}`);
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${item.key}`);
   const view = page.getByRole("region", { name: `${item.key} Fixes ${run}` });
   const button = (name: string) => view.getByRole("button", { name, exact: true });
-  await button("Comment").click();
   const comment = view.getByLabel("Add a comment");
   await comment.fill(`Draft ${run}`);
   await page.keyboard.press("Escape");
-  await expect(comment).toHaveValue(`Draft ${run}`);
+  await expect(comment).toHaveText(`Draft ${run}`);
   await expect(view).toBeVisible();
-  await comment.fill("");
-  await page.keyboard.press("Escape");
-  await expect(comment).toHaveCount(0);
-  await expect(button("Comment")).toBeFocused();
 
   // F8: priority "none" draws no "No priority"; the editable value shows the "Set priority" placeholder.
   const aside = view.getByRole("complementary", { name: "Properties" });

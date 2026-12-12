@@ -1,0 +1,49 @@
+/* ADR 0086: the issue's Activity laid out like Huly's: header with the filter, the comment box on top,
+   then entries newest first, each an avatar tile, a name line and its content indented under the name. */
+.activity-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 40px; margin-block-end: 12px;
+  border-block-end: 1px solid var(--divider); }
+.activity-head h3 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; font-weight: 400; }
+.activity-filter { padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--hover); font-weight: 400; }
+
+.composer { margin-block-end: 24px; }
+.composer fieldset { display: grid; gap: .5rem; }
+.composer-box { position: relative; min-height: 88px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.composer-box:focus-within { border-color: var(--input-line); }
+.composer-box .editor .ProseMirror { min-height: 2.5rem; padding: 12px 16px; border: 0; background: none; }
+.composer-box .editor .ProseMirror:focus-visible { outline: 0; }
+.composer-box > [role="status"] { margin: 0; padding: 12px 16px; }
+/* The insert row sits at the bottom of the box; the send button ends that row. */
+.composer-box .insert-row { margin: 0; padding: 4px 48px 8px 12px; }
+.composer-send { position: absolute; inset-block-end: 8px; inset-inline-end: 8px; }
+
+.icon-button { display: inline-grid; place-items: center; min-width: max(32px, var(--target)); min-height: max(32px, var(--target)); padding: 0; }
+.icon-button:not(:disabled):is(:hover, :focus-visible) { color: var(--ink); }
+.composer-send:not(:disabled) { color: var(--accent); }
+
+.activity-list, .activity-list .replies, .activity-list .changes { list-style: none; margin: 0; padding: 0; }
+.activity-list .entry { position: relative; display: flex; gap: 16px; padding: 8px 16px; border-radius: 4px; }
+@media (hover: hover) { .activity-list .entry:hover:not(:has(.entry:hover)) { background: var(--hover); } }
+.entry-avatar { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 20%; font: 500 16px/1 var(--body);
+  background: var(--status-active-bg); color: var(--status-active-fg); }
+.entry-avatar[data-tone="1"] { background: var(--status-done-bg); color: var(--status-done-fg); }
+.entry-avatar[data-tone="2"] { background: var(--status-todo-bg); color: var(--status-todo-fg); }
+.entry-avatar[data-tone="3"] { background: var(--notice); color: var(--accent); }
+.entry-main { flex: 1; min-width: 0; }
+.entry-head { margin: 0 0 4px; font-size: 12px; }
+.entry-head strong { margin-inline-end: 4px; font-size: 14px; font-weight: 500; }
+.activity-list .changes li { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.activity-list .changes .icon { flex: none; color: var(--muted); }
+.activity-list .replies { margin-block-start: 8px; margin-inline-start: -16px; }
+
+/* The toolbar appears on hover or focus, above the entry's top right corner; without hover it stays in place. */
+.entry-tools { position: absolute; inset-block-start: -11px; inset-inline-end: 16px; z-index: 1; display: flex; gap: 2px; padding: 2px;
+  border: 1px solid var(--divider); border-radius: 6px; background: var(--panel); box-shadow: var(--raised); opacity: 0; }
+.entry:focus-within > .entry-tools, .entry:hover:not(:has(.entry:hover)) > .entry-tools { opacity: 1; }
+@media (hover: none) { .entry-tools { position: static; align-self: start; opacity: 1; box-shadow: none; } }
+
+.clamp { position: relative; }
+.clamp-body:not([data-open]) { max-height: 12em; overflow: hidden; }
+.clamp[data-faded] .clamp-body { mask-image: linear-gradient(#000 50%, transparent); }
+.clamp-toggle { display: block; margin: -1.5rem auto 0; position: relative; padding: 4px 16px; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--panel); color: var(--ink); font-weight: 400; }
+.clamp:not([data-faded]) .clamp-toggle { margin-block-start: 4px; }
