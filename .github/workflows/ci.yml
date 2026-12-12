@@ -22,9 +22,10 @@ jobs:
       - run: go install github.com/go-task/task/v3/cmd/task@v3.55.0 # go-task, ADR 0076
       - run: pnpm install --frozen-lockfile
       - run: mkdir -p .build
-      - run: task generate-go generate-sqlc generate-ts generate-editor
-      - run: git diff --exit-code -- apps/server/internal/api apps/server/internal/db/sqlcdb packages/sdk-typescript/src apps/ios/Resources/Editor
-      - run: test -z "$(git status --porcelain -- apps/ios/Resources/Editor)"
+      # iOS change freeze (AGENTS.md): the committed iOS editor bundle is knowingly older than packages/editor
+      # (ADR 0085, docs/IOS-DEBT.md), so generate-editor and its diff check are off until the freeze is lifted.
+      - run: task generate-go generate-sqlc generate-ts
+      - run: git diff --exit-code -- apps/server/internal/api apps/server/internal/db/sqlcdb packages/sdk-typescript/src
       - run: task lint test-unit build
       - run: task check-licenses
       - run: cd apps/server && go test ./internal/api/...
