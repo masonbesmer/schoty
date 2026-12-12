@@ -950,8 +950,8 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   await expect(coleItem).toContainText("edited");
   await expect(coleItem.getByRole("button", { name: /^Edit/u })).toBeFocused();
   await item(theirs, "Over to").getByRole("button", { name: `Reply to Workspace Owner` }).click();
-  await expect(theirs.getByLabel("Reply to Workspace Owner")).toBeFocused();
-  await theirs.getByLabel("Reply to Workspace Owner").fill(`A reply ${run}`);
+  await expect(theirs.getByRole("textbox", { name: "Reply to Workspace Owner" })).toBeFocused();
+  await theirs.getByRole("textbox", { name: "Reply to Workspace Owner" }).fill(`A reply ${run}`);
   await theirs.getByRole("button", { name: "Reply", exact: true }).click();
   await expect(item(theirs, "Over to").getByRole("list", { name: "Replies to Workspace Owner" })).toContainText(`A reply ${run}`);
   await expect(item(theirs, "Over to").getByRole("button", { name: "Reply to Workspace Owner" })).toBeFocused();
@@ -972,33 +972,32 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   await confirm.getByRole("button", { name: "Delete comment" }).click();
   await expect(confirm).toHaveCount(0);
   await expect(mine.getByText("Deleted comment")).toBeVisible();
-  await expect(mine.getByRole("tab", { name: "All" })).toBeFocused();
+  await expect(mine.getByRole("button", { name: "Show in activity: All" })).toBeFocused();
 
-  // History: a status change made in the view shows as the audit recorded it.
+  // Changes: a status change made in the view shows as the audit recorded it.
   const state = owner.getByRole("region", { name: `${issue.key} ${issue.title}` }).locator(".issue-state");
   await state.getByRole("button", { name: "Plan" }).click();
   await expect(state.getByText("To do", { exact: true })).toBeVisible();
-  await mine.getByRole("tab", { name: "All" }).focus();
-  await owner.keyboard.press("ArrowRight");
-  await owner.keyboard.press("ArrowRight");
-  await expect(mine.getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
-  await expect(mine.getByRole("tab", { name: "History" })).toBeFocused();
+  await mine.getByRole("button", { name: "Show in activity: All" }).click();
+  await owner.getByRole("menu", { name: "Show in activity" }).getByRole("menuitemradio", { name: "Changes" }).click();
+  await expect(mine.getByRole("button", { name: "Show in activity: Changes" })).toBeFocused();
   const transitioned = mine.locator('.history[data-kind="issue.transitioned"]');
   await expect(transitioned).toHaveCount(1);
   type Audit = { actorId?: string; actorDisplayName?: string; action: string; targetId?: string; occurredAt: string };
   const audit = (await api<{ items: Audit[] }>(owner, "GET", `/workspaces/${workspace}/audit-events?targetType=issue&action=issue.transitioned`)).items
     .filter((event) => event.targetId === issue.id);
   expect(audit).toHaveLength(1);
-  await expect(transitioned).toContainText("You changed the status");
+  await expect(transitioned).toContainText("Changed the status");
+  await expect(mine.locator(".change-group").filter({ has: transitioned }).locator(".entry-head")).toContainText("You");
   expect(audit[0]?.actorDisplayName).toBe("Workspace Owner");
   await expect(transitioned).toHaveAttribute("data-actor", audit[0]?.actorId ?? "");
   // The activity row and the audit row are written in one transaction, each with its own clock reading.
-  const shown = Date.parse(await transitioned.locator("time").getAttribute("datetime") ?? "");
+  const shown = Date.parse(await transitioned.getAttribute("data-at") ?? "");
   expect(Math.abs(shown - Date.parse(audit[0]?.occurredAt ?? ""))).toBeLessThan(1000);
-  // Every audited issue event of this issue is a history line, in order.
+  // Every audited issue event of this issue is a change line, newest first.
   const events = (await api<{ items: Audit[] }>(owner, "GET", `/workspaces/${workspace}/audit-events?targetType=issue`)).items.filter((event) => event.targetId === issue.id);
   const kinds = await mine.locator(".history").evaluateAll((lines) => lines.map((line) => line.getAttribute("data-kind")));
-  expect(kinds.filter((kind) => kind?.startsWith("issue."))).toEqual(events.map((event) => event.action).reverse());
+  expect(kinds.filter((kind) => kind?.startsWith("issue."))).toEqual(events.map((event) => event.action));
   expect(kinds).toEqual(expect.arrayContaining(["comment.created", "comment.updated", "comment.deleted"]));
   await noViolations(owner, "issue history");
   await cole.context().close();

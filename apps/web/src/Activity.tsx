@@ -1,11 +1,15 @@
 import type { components, RichTextDoc } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
-import { Fragment, lazy, Suspense, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import "./css/activity.css";
+import { ActivityIcon, type ActivityIconName } from "./icons/activity.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
+import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { textDoc, useKey, usePeople, useScope, type Issue } from "./issues.ts";
+import type { Option } from "./Picker.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 
 const CommentEditor = lazy(() => import("./Editor.tsx"));
@@ -13,7 +17,7 @@ type Comment = components["schemas"]["IssueComment"];
 type Entry = components["schemas"]["IssueActivity"];
 type ActivityPage = components["schemas"]["IssueActivityPage"];
 type Capabilities = { comment: boolean; administer: boolean };
-type Filter = "all" | "comments" | "history";
+type Filter = "all" | "comments" | "changes";
 
 /** What each audited issue event did, as a phrase after the actor's name. Unknown kinds show as they are. */
 const phrases: Record<string, string> = {
@@ -25,7 +29,6 @@ const phrases: Record<string, string> = {
   "attachment.initiated": "started an upload", "attachment.staged": "uploaded a file", "attachment.created": "added an attachment",
   "attachment.canceled": "canceled an upload", "attachment.deleted": "deleted an attachment",
 };
-const when = (at: string) => <time dateTime={at}>{new Date(at).toLocaleString()}</time>;
 
 type Node = { type?: string; text?: string; attrs?: Record<string, unknown>; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: Node[] };
 const text = (value: unknown) => typeof value === "string" ? value : undefined;
@@ -165,80 +168,148 @@ function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Com
   </Dialog>;
 }
 
-/** A plain-text comment box; `parent` makes it a reply. With `onDone`, Cancel and posting close it, and so does Escape while it is empty. */
-function CommentForm({ issue, parent, label, onDone }: { issue: Issue; parent?: string; label: string; onDone?: () => void }) {
+/** Only whitespace in plain paragraphs: nothing to send. */
+const blank = (node: Node): boolean => node.type === "text" ? !node.text?.trim() : (node.type === "doc" || node.type === "paragraph") && (node.content ?? []).every(blank);
+
+/**
+ * The comment box (ADR 0086): the description editor with its insert row and a send button in one bordered box.
+ * Enter sends and Shift+Enter breaks the line; in a list, code block or table Enter stays the editor's. `parent`
+ * makes it a reply; with `onDone`, Cancel and posting close it, and so does Escape while it is empty.
+ * A failed post keeps the text.
+ */
+function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; parent?: string; label: string; people: Option[]; onDone?: () => void }) {
   const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
-  const [text, setText] = useState("");
-  return <form className="comment-form" onKeyDown={(event) => {
-    // Escape closes only an empty box; with text it does nothing (nor closes the issue view), so typed text is never lost.
-    // An IME composition keeps its Escape.
-    if (event.key !== "Escape" || !onDone || event.nativeEvent.isComposing) return;
+  const [body, setBody] = useState<RichTextDoc>();
+  // A new round mounts an empty editor after a post.
+  const [round, setRound] = useState(0);
+  const empty = !body || blank(body);
+  return <form className="composer" onKeyDownCapture={(event) => {
+    if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+    if (!(event.target as HTMLElement).classList.contains("ProseMirror")) return;
+    const at = getSelection()?.anchorNode;
+    if ((at instanceof Element ? at : at?.parentElement)?.closest("li, pre, td, th")) return;
     event.preventDefault();
-    if (text.trim() === "") onDone();
+    event.stopPropagation();
+    event.currentTarget.requestSubmit();
+  }} onKeyDown={(event) => {
+    // Escape closes an empty reply box; with text it does nothing, so typed text is never lost. An IME composition keeps its Escape.
+    if (event.key !== "Escape" || !onDone || !empty || event.nativeEvent.isComposing || document.querySelector(":popover-open")) return;
+    event.preventDefault();
+    onDone();
   }} onSubmit={(event) => {
     event.preventDefault();
+    if (empty) return;
     void action.run(async () => {
       data(await api.POST("/workspaces/{workspace}/issues/{issue}/comments", {
         params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
-        body: { body: textDoc(text), ...(parent && { parentId: parent }) },
+        body: { body, ...(parent && { parentId: parent }) },
       }));
-      setText("");
+      setBody(undefined);
+      setRound(round + 1);
       await client.invalidateQueries({ queryKey: key("issue", issue.id) });
       onDone?.();
     });
   }}>
     <fieldset disabled={action.busy}>
-      <label className="field"><span>{label}</span><textarea rows={parent ? 2 : 3} required value={text} autoFocus={onDone !== undefined}
-        onChange={(event) => { setText(event.target.value); }} /></label>
-      <Alert>{action.error}</Alert>
-      <div className="actions">
-        <button type="submit">{parent ? "Reply" : "Comment"}</button>
-        {onDone && <button type="button" className="secondary" onClick={onDone}>Cancel</button>}
+      <div className="composer-box">
+        <Suspense fallback={<p role="status" className="muted">Loading editor…</p>}>
+          <CommentEditor key={round} doc={textDoc("")} label={label} placeholder="Start typing…" insert people={people}
+            autoFocus={onDone !== undefined || round > 0} onChange={setBody} />
+        </Suspense>
+        <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} title={parent ? "Reply" : "Send comment"}
+          disabled={empty}><ActivityIcon name="send" /></button>
       </div>
+      <Alert>{action.error}</Alert>
+      {onDone && <div className="actions"><button type="button" className="secondary" onClick={onDone}>Cancel</button></div>}
     </fieldset>
   </form>;
 }
 
+const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("") || "?";
+/** Initials on a tile whose colour follows the name (one of four themed tones). */
+function Avatar({ name }: { name: string }) {
+  let tone = 0;
+  for (let at = 0; at < name.length; at++) tone += name.charCodeAt(at);
+  return <span className="entry-avatar" data-tone={tone % 4} aria-hidden="true">{initials(name)}</span>;
+}
+const stamp = (at: string) => <time dateTime={at} title={new Date(at).toLocaleString()}>
+  {new Date(at).toLocaleString(undefined, { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</time>;
+
+/** Long text stops at about eight lines under a fade, with "Show more" to read the rest. */
+function Clamp({ children }: { children: ReactNode }) {
+  const body = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const element = body.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => { if (!element.hasAttribute("data-open")) setLong(element.scrollHeight > element.clientHeight + 1); });
+    observer.observe(element);
+    return () => { observer.disconnect(); };
+  }, []);
+  return <div className="clamp" data-faded={long && !open ? "" : undefined}>
+    <div ref={body} className="clamp-body" data-open={open ? "" : undefined}>{children}</div>
+    {long && <button type="button" className="clamp-toggle" aria-expanded={open} onClick={() => { setOpen(!open); }}>{open ? "Show less" : "Show more"}</button>}
+  </div>;
+}
+
 type Open = { kind: "edit" | "delete"; comment: Comment } | undefined;
 
-function CommentItem({ issue, comment, can, onOpen, replies = true }: {
-  issue: Issue; comment: Comment; can: Capabilities; onOpen: (open: Open) => void; replies?: boolean;
+function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
+  issue: Issue; comment: Comment; can: Capabilities; people: Option[]; onOpen: (open: Open) => void; replies?: boolean;
 }) {
   const { workspace, user } = useScope();
   const key = useKey();
   const [replying, setReplying] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const allowed = rights(comment, user, can);
+  const reply = replies && can.comment && !comment.deletedAt;
   const thread = useQuery({
     queryKey: key("issue", issue.id, "comments", comment.id), enabled: replies,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/comments", {
       params: { path: { workspace, issue: issue.id }, query: { parentId: comment.id, limit: 100 } }, signal,
     })).items,
   });
-  const author = comment.authorId === user ? "You" : comment.authorName ?? "Someone";
-  return <li className="comment" data-comment={comment.id}>
-    <p className="comment-head"><strong>{author}</strong> <span className="muted">{when(comment.createdAt)}{comment.version > 1 && !comment.deletedAt && " · edited"}</span></p>
-    {comment.deletedAt ? <p><em>Deleted comment</em></p> : comment.body && <RichText doc={comment.body} />}
-    {(allowed.edit || allowed.remove || (replies && can.comment && !comment.deletedAt)) && <div className="actions comment-actions">
-      {replies && can.comment && !comment.deletedAt && <button ref={toggle} type="button" className="quiet" aria-expanded={replying}
-        onClick={() => { setReplying(!replying); }}>Reply<span className="visually-hidden"> to {author}</span></button>}
-      {allowed.edit && <button type="button" className="quiet" data-edit onClick={() => { onOpen({ kind: "edit", comment }); }}>Edit<span className="visually-hidden"> comment by {author}</span></button>}
-      {allowed.remove && <button type="button" className="quiet" data-delete onClick={() => { onOpen({ kind: "delete", comment }); }}>Delete<span className="visually-hidden"> comment by {author}</span></button>}
+  const name = comment.authorName ?? "Someone";
+  const author = comment.authorId === user ? "You" : name;
+  return <li className="entry comment" data-comment={comment.id}>
+    <Avatar name={name} />
+    <div className="entry-main">
+      <p className="entry-head"><strong>{author}</strong> <span className="muted">left a comment at {stamp(comment.createdAt)}{comment.version > 1 && !comment.deletedAt && " · edited"}</span></p>
+      {comment.deletedAt ? <p><em>Deleted comment</em></p> : comment.body && <Clamp><RichText doc={comment.body} /></Clamp>}
+      {thread.error && <Alert>{message(thread.error)}</Alert>}
+      {replies && (thread.data?.length ?? 0) > 0 && <ol className="replies" aria-label={`Replies to ${author}`}>
+        {thread.data?.map((item) => <CommentItem key={item.id} issue={issue} comment={item} can={can} people={people} onOpen={onOpen} replies={false} />)}
+      </ol>}
+      {replying && <CommentForm issue={issue} parent={comment.id} label={`Reply to ${author}`} people={people}
+        onDone={() => { flushSync(() => { setReplying(false); }); toggle.current?.focus(); }} />}
+    </div>
+    {(allowed.edit || allowed.remove || reply) && <div className="entry-tools comment-actions">
+      {reply && <button ref={toggle} type="button" className="quiet icon-button" aria-expanded={replying} aria-label={`Reply to ${author}`} title="Reply"
+        onClick={() => { setReplying(!replying); }}><ActivityIcon name="reply" /></button>}
+      {allowed.edit && <button type="button" className="quiet icon-button" data-edit aria-label={`Edit comment by ${author}`} title="Edit"
+        onClick={() => { onOpen({ kind: "edit", comment }); }}><ActivityIcon name="edit" /></button>}
+      {allowed.remove && <button type="button" className="quiet icon-button" data-delete aria-label={`Delete comment by ${author}`} title="Delete"
+        onClick={() => { onOpen({ kind: "delete", comment }); }}><ActivityIcon name="trash" /></button>}
     </div>}
-    {thread.error && <Alert>{message(thread.error)}</Alert>}
-    {replies && (thread.data?.length ?? 0) > 0 && <ol className="replies" aria-label={`Replies to ${author}`}>
-      {thread.data?.map((reply) => <CommentItem key={reply.id} issue={issue} comment={reply} can={can} onOpen={onOpen} replies={false} />)}
-    </ol>}
-    {replying && <CommentForm issue={issue} parent={comment.id} label={`Reply to ${author}`} onDone={() => { flushSync(() => { setReplying(false); }); toggle.current?.focus(); }} />}
   </li>;
 }
 
+const changeIcon = (kind: string): ActivityIconName => kind === "issue.created" ? "plus" : kind.startsWith("comment.") ? "comment"
+  : kind.startsWith("attachment.") ? "attachment" : kind.startsWith("issue.git_") ? "git" : kind === "issue.trashed" ? "trash"
+  : /transitioned|approv/u.test(kind) ? "status" : "edit";
+const sentence = (kind: string) => { const phrase = phrases[kind] ?? kind; return phrase.charAt(0).toUpperCase() + phrase.slice(1); };
+type Group = { id: string; at: string; actorId: string; entries: Entry[] };
+type Row = { comment: Comment; at: string; id: string } | { group: Group; at: string; id: string };
+const FIVE_MINUTES = 5 * 60_000;
+
 /**
- * The issue's Activity (docs/26, V12-7): its comments, with replies, and its history from `/activity`, under
- * an "All / Comments / History" filter. History lists the audited issue events, so it matches the audit log.
+ * The issue's Activity (ADR 0086 after docs/26, V12-7): the comment box on top, then its comments, with replies, and
+ * its changes from `/activity`, newest first, under an All / Comments / Changes filter. Changes list the audited
+ * issue events, so they match the audit log; one person's changes within five minutes share one header.
  */
 export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const { workspace, user } = useScope();
@@ -246,9 +317,9 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const id = useId();
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<Open>();
-  const [writing, setWriting] = useState(false);
-  const opener = useRef<HTMLButtonElement>(null);
+  const menu = useMenuButton();
   const people = usePeople([issue.projectId]);
+  const options = [...people].map(([person, label]) => ({ id: person, label }));
   const comments = useQuery({
     queryKey: key("issue", issue.id, "comments"),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/comments", { params: { path: { workspace, issue: issue.id }, query: { limit: 100 } }, signal })).items,
@@ -263,56 +334,62 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   });
   const entries = history.data?.pages.flatMap((page) => page.items) ?? [];
   const authors = new Map((comments.data ?? []).filter((c) => c.authorId && c.authorName).map((c) => [c.authorId ?? "", c.authorName ?? ""]));
-  const actor = (entry: Entry) => entry.actorId === user ? "You" : people.get(entry.actorId) ?? authors.get(entry.actorId) ?? "Someone";
-  const line = (entry: Entry) => <li key={entry.id} className="history" data-kind={entry.kind} data-version={entry.version} data-actor={entry.actorId}>
-    <span><strong>{actor(entry)}</strong> {phrases[entry.kind] ?? entry.kind}</span> <span className="muted">{when(entry.occurredAt)}</span>
-  </li>;
-  const comment = (item: Comment) => <CommentItem key={item.id} issue={issue} comment={item} can={can} onOpen={setOpen} />;
-  // All: comments and the history that is not about comments, oldest first.
-  const merged = [
-    ...(comments.data ?? []).map((item) => ({ at: item.createdAt, id: item.id, node: comment(item) })),
-    ...entries.filter((entry) => !entry.kind.startsWith("comment.")).map((entry) => ({ at: entry.occurredAt, id: entry.id, node: line(entry) })),
-  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
-  const filters: { id: Filter; label: string }[] = [{ id: "all", label: "All" }, { id: "comments", label: "Comments" }, { id: "history", label: "History" }];
-  const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    const at = filters.findIndex((item) => item.id === filter);
-    const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: filters.length - 1 }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    const target = filters[(next + filters.length) % filters.length];
-    if (!target) return;
-    setFilter(target.id);
-    document.getElementById(`${id}-${target.id}`)?.focus();
-  };
+  const fullName = (actor: string) => people.get(actor) ?? authors.get(actor) ?? "Someone";
+  // Oldest first as the server lists them (All also orders comments and changes by time), then turned newest first.
+  const changes = filter === "all" ? entries.filter((entry) => !entry.kind.startsWith("comment.")) : filter === "changes" ? entries : [];
+  const rows = [
+    ...(filter === "changes" ? [] : (comments.data ?? []).map((comment) => ({ comment, at: comment.createdAt, id: comment.id }))),
+    ...changes.map((entry) => ({ entry, at: entry.occurredAt, id: entry.id })),
+  ];
+  if (filter === "all") rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
+  const shown = rows.reverse().reduce<Row[]>((list, row) => {
+    if ("comment" in row) return [...list, row];
+    const last = list.at(-1);
+    if (last && "group" in last && last.group.actorId === row.entry.actorId && Date.parse(last.at) - Date.parse(row.at) <= FIVE_MINUTES) {
+      last.group.entries.push(row.entry);
+      return list;
+    }
+    return [...list, { group: { id: row.id, at: row.at, actorId: row.entry.actorId, entries: [row.entry] }, at: row.at, id: row.id }];
+  }, []);
+  const filters: { id: Filter; label: string }[] = [{ id: "all", label: "All" }, { id: "comments", label: "Comments" }, { id: "changes", label: "Changes" }];
+  const label = filters.find((item) => item.id === filter)?.label ?? "All";
   const error = comments.error ?? history.error;
   // Focus goes back to the button that opened the dialog, or to the filter when that button is gone (a deleted comment).
   const close = () => {
     const trigger = open && document.querySelector<HTMLElement>(`[data-comment="${open.comment.id}"] > .comment-actions [data-${open.kind}]`);
     flushSync(() => { setOpen(undefined); });
-    (trigger?.isConnected ? trigger : document.getElementById(`${id}-${filter}`))?.focus();
+    (trigger?.isConnected ? trigger : menu.button.current)?.focus();
   };
   return <section className="activity" aria-labelledby={`${id}-title`}>
     <div className="activity-head">
-      <h3 id={`${id}-title`}>Activity</h3>
-      <div role="tablist" aria-label="Show in activity" className="segmented" onKeyDown={keys}>
-        {filters.map((item) => <button key={item.id} id={`${id}-${item.id}`} type="button" role="tab" aria-selected={filter === item.id}
-          aria-controls={`${id}-panel`} tabIndex={filter === item.id ? 0 : -1} onClick={() => { setFilter(item.id); }}>{item.label}</button>)}
-      </div>
+      <h3 id={`${id}-title`}><ActivityIcon name="activity" />Activity</h3>
+      <button {...menu.props} className="secondary activity-filter"><span className="visually-hidden">Show in activity: </span>{label}</button>
+      {menu.at && <Menu label="Show in activity" at={menu.at} trigger={menu.button} onClose={menu.close}>
+        {filters.map((item) => <button key={item.id} type="button" role="menuitemradio" tabIndex={-1} aria-checked={filter === item.id}
+          onClick={() => { setFilter(item.id); menu.close(true); }}>{item.label}</button>)}
+      </Menu>}
     </div>
-    <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${filter}`}>
-      {error && <Alert>{message(error)}</Alert>}
-      {(comments.isPending || history.isPending) && <p role="status" className="muted">Loading activity…</p>}
-      <ol className="records activity-list" aria-label={filters.find((item) => item.id === filter)?.label}>
-        {filter === "all" ? merged.map((item) => item.node) : filter === "comments" ? (comments.data ?? []).map(comment) : entries.map(line)}
-      </ol>
-      {filter !== "comments" && history.hasNextPage && <button type="button" className="secondary" disabled={history.isFetchingNextPage}
-        onClick={() => void history.fetchNextPage()}>Load more history</button>}
-      {filter === "history" && entries.length === 0 && !history.isPending && <p className="muted">No history yet.</p>}
-      {filter === "comments" && comments.data?.length === 0 && <p className="muted">No comments yet.</p>}
-      {filter !== "history" && can.comment && (writing
-        ? <CommentForm issue={issue} label="Add a comment" onDone={() => { flushSync(() => { setWriting(false); }); opener.current?.focus(); }} />
-        : <button ref={opener} type="button" className="secondary comment-open" onClick={() => { setWriting(true); }}>Comment</button>)}
-    </div>
+    {can.comment && <CommentForm issue={issue} label="Add a comment" people={options} />}
+    {error && <Alert>{message(error)}</Alert>}
+    {(comments.isPending || history.isPending) && <p role="status" className="muted">Loading activity…</p>}
+    <ol className="activity-list" aria-label={label}>
+      {shown.map((row) => "comment" in row
+        ? <CommentItem key={row.id} issue={issue} comment={row.comment} can={can} people={options} onOpen={setOpen} />
+        : <li key={row.id} className="entry change-group">
+          <Avatar name={fullName(row.group.actorId)} />
+          <div className="entry-main">
+            <p className="entry-head"><strong>{row.group.actorId === user ? "You" : fullName(row.group.actorId)}</strong> <span className="muted">at {stamp(row.at)}</span></p>
+            <ul className="changes">
+              {row.group.entries.map((entry) => <li key={entry.id} className="history" data-kind={entry.kind} data-version={entry.version} data-actor={entry.actorId}
+                data-at={entry.occurredAt}><ActivityIcon name={changeIcon(entry.kind)} />{sentence(entry.kind)}</li>)}
+            </ul>
+          </div>
+        </li>)}
+    </ol>
+    {filter !== "comments" && history.hasNextPage && <button type="button" className="secondary" disabled={history.isFetchingNextPage}
+      onClick={() => void history.fetchNextPage()}>Load more history</button>}
+    {filter === "changes" && entries.length === 0 && !history.isPending && <p className="muted">No changes yet.</p>}
+    {filter === "comments" && comments.data?.length === 0 && <p className="muted">No comments yet.</p>}
     {open?.kind === "edit" && <EditComment issue={issue} comment={open.comment} onClose={close} />}
     {open?.kind === "delete" && <DeleteComment issue={issue} comment={open.comment} onClose={close} />}
   </section>;

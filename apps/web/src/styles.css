@@ -495,21 +495,11 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .filter-editor legend { font-weight: 600; font-size: .857em; color: var(--muted); padding: 0; }
 .filter-editor .filter-bar { margin-block: .25rem 0; }
 
-/* v1.2 (V12-7): the issue's Activity: filter tabs, comments with replies, history lines. */
-.activity-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
-.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.segmented [role="tab"] { border: 0; border-radius: 0; background: transparent; color: var(--ink); padding: .25rem .75rem; }
-.segmented [role="tab"][aria-selected="true"] { background: var(--pressed); font-weight: 600; }
-.activity-list .history { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; padding-block: .4rem; font-size: .9rem; }
-.activity-list .comment-head { margin-block-end: .2rem; }
-.activity-list .comment-actions { gap: .25rem; margin-block: .2rem 0; }
-.activity-list .replies { list-style: none; margin: .4rem 0 0; padding-inline-start: 1rem; border-inline-start: 2px solid var(--line); }
-.activity-list .replies li:last-child { border-block-end: 0; }
+/* The issue's Activity is in css/activity.css (ADR 0086); comment text as read: */
 .rich-text > :first-child { margin-block-start: 0; }
 .rich-text .task-list { list-style: none; padding-inline-start: .5rem; }
 .rich-text blockquote { margin-inline: 0; padding-inline-start: .75rem; border-inline-start: 3px solid var(--line); color: var(--muted); }
 .mention { color: var(--accent); font-weight: 600; }
-.comment-form, .comment-open { margin-block-start: .75rem; }
 .activity-list .history time { display: inline-block; min-width: 12rem; text-align: end; }
 /* V21-7 (ADR 0084): the issue view reads first. The description is text until asked to edit; under it one quiet
    row of actions whose forms open in place; property values are buttons with a faint placeholder when unset. */
