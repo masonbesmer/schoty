@@ -2217,3 +2217,9 @@ Fixes from the independent v2.1 review (operator approved all decisions). Web on
 - Left out for lack of data: All issues row, Created by, Watchers list, pending-approval count, state history, comment reactions/links, sub-issue progress pill, label colours, "Open as list" for sub-issues, video recording.
 - Found after the merge: the navigator kept its width in `--panel`, which overrode the colour token for the whole workspace (fixed: `--navigator-width`); the account button rendered twice (CSS-hidden copy) and its rail menu covered it (fixed: one button, menu beside); menu check marks were part of accessible names (CSS alt text).
 - Commands (exit codes): `pnpm -C apps/web typecheck` 0, `lint` 0, `test` (72) 0. `PLAYWRIGHT_ARGS="--no-deps --update-snapshots=changed" task test-e2e`: 201 ×7 while fixing (specs for the new structure, the bugs above), then 0 (83 passed); visual baselines regenerated and checked by eye. Checked by hand on the `schoty-preview` stack against Huly at 1440×900.
+
+### OPS-1 — manual PR deploys to the dev instance (2026-12-12, Claude Code)
+
+- Operator asked for Woodpecker-triggered deploys of a selected pull request to a dev environment, manual trigger, local accounts. ADR 0087.
+- Added `.woodpecker/deploy-dev.yaml` (manual event on `develop` only, variable `PR` or `BRANCH`) and `.woodpecker/deploy-dev.sh` (resolves the head commit through the GitHub API, refuses closed or fork pull requests and odd branch names, runs a Komodo Action and waits for its result). The dev stack wipes its data on every deploy and recreates a dev administrator. No server, web, API, contract, schema or iOS change.
+- Commands (exit codes): `sh -n .woodpecker/deploy-dev.sh`: 0. The end-to-end run on the operator's Woodpecker needs the repository activated and its secrets set there.
