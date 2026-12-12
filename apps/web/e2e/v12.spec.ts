@@ -1053,7 +1053,8 @@ test("attachments, relations and children: each works for permitted users only, 
   const create = owner.getByRole("dialog", { name: `New child issue of ${issue.key}` });
   await create.getByLabel("Title").fill(`Child ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
-  await expect(children.getByRole("listitem")).toHaveText(new RegExp(`Child ${run}$`, "u"));
+  await expect(children.getByRole("listitem")).toHaveCount(1);
+  await expect(children.getByRole("link", { name: `Child ${run}` })).toBeVisible();
   await expect(view(owner, issue)).toBeVisible();
   // The parent is set from the issue's "…" menu.
   const parentItem = async (name: string) => {

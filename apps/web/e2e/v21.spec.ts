@@ -557,7 +557,20 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await page.keyboard.press("Enter");
   await create.getByLabel("Title").fill(`Kid ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
-  await expect(view.getByRole("region", { name: "Child issues" }).getByRole("listitem")).toHaveText(new RegExp(`Kid ${run}$`, "u"));
+  const kids = view.getByRole("region", { name: "Child issues" });
+  await expect(kids.getByRole("listitem")).toHaveCount(1);
+  await expect(kids.getByRole("link", { name: `Kid ${run}` })).toBeVisible();
+  // Sub-issues (ADR 0086): the header collapses the rows (remembered per device); "+" opens the same New issue dialog.
+  const toggle = kids.getByRole("button", { name: "Sub-issues (1)" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(kids.getByRole("listitem")).toHaveCount(0);
+  await toggle.click();
+  await kids.getByRole("button", { name: "Add sub-issue" }).click();
+  await expect(create).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(kids.getByRole("button", { name: "Add sub-issue" })).toBeFocused();
+  await axe(page, "issue with sub-issues");
 
   // Comment: Escape cancels; posting closes the form and focus returns to "Comment".
   await button("Comment").press("Enter");

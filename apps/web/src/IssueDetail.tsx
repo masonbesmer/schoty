@@ -2,6 +2,7 @@ import { Activity } from "./Activity.tsx";
 import { IssueAgentRuns } from "./AgentRuns.tsx";
 import { Assist } from "./Assist.tsx";
 import { GitLinks } from "./GitLinks.tsx";
+import { SubIssues } from "./SubIssues.tsx";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -95,24 +96,6 @@ function PluginLinks({ issue }: { issue: Issue }) {
     <ul className="records">{safe.map((link) => <li key={`${link.installId}:${link.url}`}>
       <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
       <span className="muted"> · {link.pluginName}</span>
-    </li>)}</ul>
-  </section>;
-}
-
-/** Direct children; nothing is drawn while there are none. */
-function Children({ issue }: { issue: Issue }) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const route = useRoute();
-  const children = useQuery({
-    queryKey: key("issue", issue.id, "children"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/children", { params: { path: { workspace, issue: issue.id } }, signal })).items,
-  });
-  if (!children.data?.length) return children.error ? <Alert>{message(children.error)}</Alert> : null;
-  return <section aria-labelledby="children-title">
-    <h3 id="children-title">Child issues</h3>
-    <ul className="records">{children.data.map((child) => <li key={child.id}>
-      <button className="quiet link" onClick={() => { navigate({ ...route, issue: child.key }); }}><code>{child.key}</code> {child.title}</button>
     </li>)}</ul>
   </section>;
 }
@@ -327,7 +310,7 @@ export function IssueView({ reference }: { reference: string }) {
       </div>
       {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project?.name ?? "—"} />}
       <div className="issue-rest">
-        <Children issue={current} />
+        <SubIssues issue={current} project={editable ? project : undefined} />
         <Relations issue={current} editable={editable} />
         <Attachments issue={current} can={{ mutate: editable, administer: project?.capabilities.administer ?? false }} />
         <ReferencedBy issue={current} />
