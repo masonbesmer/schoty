@@ -95,7 +95,7 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   const detail = page.getByRole("region", { name: /Milestone \*journey\*/u });
   // The milestone saves when it is picked.
   await detail.getByRole("button", { name: /^Milestone / }).click();
-  await page.getByRole("dialog", { name: "Milestone" }).getByRole("button", { name: "Release 1" }).click();
+  await page.getByRole("dialog", { name: "Milestone" }).getByRole("option", { name: "Release 1" }).click();
   await expect(detail.getByRole("button", { name: "Milestone Release 1" })).toBeVisible();
   await expect.poll(async () => (await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/${issue.id}`)).json() as { milestoneId?: string }).milestoneId)
     .toBeTruthy();

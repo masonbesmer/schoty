@@ -19,3 +19,7 @@ Measured 2026-12-13 from the self-hosted Huly tracker (0.7.426), light theme, 25
 ## Aside
 - 12px space, then `.popupPanel-body__aside-grid` padding 16px 32px (x 2134 → 2470 = 336px): label 128px (14px, muted), value 192px buttons 32px tall (13px, 6px radius), rows 36px apart.
 - Rows: Status · Blocked by (tag: issue icon + key, × at the row end) · Related (same) · Priority · Created by · Assignee · Labels | divider across 400px | Component · Milestone | divider | Task type · Estimation · Spent time · Remaining time | divider | Collaborators (avatars, "2 members") | divider | "State History:" then status rows with durations.
+
+## Aside popups (measured the same day)
+- All are Huly's `selectPopup` (as in ADR 0088's chips), placed under the button: Status 180×211 (no search; all statuses, the current checked), Priority 212×226 ("Set priority…"), Assignee 212×288 ("Assignee"), Labels 245×317 ("Search..."), Milestone 212×96 ("Select Milestone"). Dates open the 584px two-month card.
+- Labels with none set: a "tag-button" 99×32, 14px, radius 16px, padding 0 10px 0 8px, transparent.

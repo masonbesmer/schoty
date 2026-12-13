@@ -177,7 +177,7 @@ test("workflow editor: a transition is blocked until two others approve", async 
   const picker = avery.getByRole("dialog", { name: "Status" });
   const tryStart = async () => {
     if (!await picker.isVisible()) await detail.getByRole("button", { name: /^Status /u }).click();
-    await picker.getByRole("button", { name: "In progress", exact: true }).click();
+    await picker.getByRole("option", { name: "In progress", exact: true }).click();
   };
   await expect(detail.getByRole("button", { name: /^Status /u })).toBeVisible();
   await expect(detail.getByRole("list", { name: "Approved by" })).toHaveCount(0);
@@ -233,19 +233,20 @@ test("pickers: assignee and labels chosen with the keyboard", async () => {
   const issue = await createIssue(owner, "Pick people and labels");
   await owner.goto(issueURL(issue.key));
   const detail = owner.getByRole("region", { name: new RegExp(issue.key, "u") });
-  // Each value is a button that opens its picker in a popover (ADR 0084); the combobox takes focus.
+  // Each value is a button that opens Huly's select popup (ADR 0089); its search field takes focus.
   const assignees = detail.getByRole("combobox", { name: "Assignees" });
   const labels = detail.getByRole("combobox", { name: "Labels" });
-  await expect(assignees).toHaveCount(0);
+  const picked = (list: string) => detail.getByRole("listbox", { name: list }).locator('[role="option"][aria-selected="true"]');
+  await expect(assignees).toBeHidden();
   await detail.getByRole("button", { name: "Assignees Add assignee" }).focus();
   await owner.keyboard.press("Enter");
   await expect(assignees).toBeFocused();
   await owner.keyboard.type(`Avery ${run}`);
   await expect(detail.getByRole("option", { name: `Avery ${run}` })).toBeVisible();
+  // Enter toggles the active match; the list stays open (several people can be assigned) with a check on it.
   await owner.keyboard.press("Enter");
-  await expect(detail.getByRole("list", { name: "Chosen assignees" })).toContainText(`Avery ${run}`);
-  // Escape closes the list, a second Escape the popover; focus is back on the value, now the chosen name.
-  await owner.keyboard.press("Escape");
+  await expect(picked("Assignees")).toHaveText([`Avery ${run}`]);
+  // Escape closes the popup; focus is back on the value, now the chosen name.
   await owner.keyboard.press("Escape");
   await expect(assignees).toBeHidden();
   await expect(detail.getByRole("button", { name: `Assignees Avery ${run}` })).toBeFocused();
@@ -257,38 +258,31 @@ test("pickers: assignee and labels chosen with the keyboard", async () => {
   // The labels load alongside the rest of the panel; Enter picks only a listed option.
   await expect(detail.getByRole("option", { name: `frontend-${run}` })).toBeVisible();
   await owner.keyboard.press("Enter");
-  await owner.keyboard.press("ArrowDown");
-  await owner.keyboard.press("ArrowDown");
   await expect(labels).toHaveAttribute("aria-activedescendant", /.+/u);
   await noViolations(owner, "issue with an open label picker");
-  await owner.keyboard.type("back");
+  await labels.fill("back");
   await owner.keyboard.press("Enter");
+  await labels.fill("");
+  await expect(picked("Labels")).toHaveCount(2);
   await owner.keyboard.press("Escape");
-  await expect(labels).toHaveAttribute("aria-expanded", "false");
-  await expect(detail.getByRole("list", { name: "Chosen labels" })).toContainText(`frontend-${run}`);
-  await expect(detail.getByRole("list", { name: "Chosen labels" })).toContainText(`backend-${run}`);
+  await expect(labels).toBeHidden();
   // Each pick saves on its own (V12-6), so wait for the saved issue rather than read it once.
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).assigneeIds).toEqual([people.avery.id]);
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).labelIds.length).toBe(2);
-  // Removing a chosen label is one button per label; focus moves on to the next chip or the input.
-  await detail.getByRole("button", { name: `Remove frontend-${run}` }).click();
-  await expect(detail.getByRole("button", { name: `Remove backend-${run}` })).toBeFocused();
-  await owner.keyboard.press("Enter");
-  await expect(labels).toBeFocused();
+  // Picking a chosen label again removes it.
+  await detail.getByRole("button", { name: /^Labels / }).click();
+  await detail.getByRole("option", { name: `frontend-${run}` }).click();
+  await detail.getByRole("option", { name: `backend-${run}` }).click();
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).labelIds).toEqual([]);
-  await expect(labels).toHaveAttribute("aria-expanded", "true");
-  await owner.keyboard.press("Escape");
   await owner.keyboard.press("Escape");
   await expect(detail.getByRole("button", { name: "Labels Add label" })).toBeFocused();
-  // Enter after Escape in a closed picker neither picks nor saves.
+  // Escape with a typed search closes the popup without picking or saving.
   await detail.getByRole("button", { name: `Assignees Avery ${run}` }).click();
   await expect(assignees).toBeFocused();
   await owner.keyboard.type(`Blake ${run}`);
   await owner.keyboard.press("Escape");
-  await owner.keyboard.press("Enter");
-  await expect(detail.getByRole("list", { name: "Chosen assignees" })).not.toContainText(`Blake ${run}`);
+  await expect(assignees).toBeHidden();
   expect((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).assigneeIds).toEqual([people.avery.id]);
-  await owner.keyboard.press("Escape");
   // Keep one label, picked with the mouse.
   await detail.getByRole("button", { name: "Labels Add label" }).click();
   await detail.getByRole("option", { name: `frontend-${run}` }).click();

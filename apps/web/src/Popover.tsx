@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
-/** How a popover sits by its anchor: `gap` pixels under it, or (`over`) on the top edge of the anchor's dialog, centred on it. */
+/** How a popover sits by its anchor: `gap` pixels under it, or (`over`) on the top edge of the anchor's dialog or issue view, centred on it. */
 export type Placement = { gap?: number; over?: boolean };
 
 /** Places a popover under its anchor; popovers sit in the top layer, fixed to the viewport. */
 function place(popover: HTMLElement, anchor: HTMLElement | null, clamp: boolean, { gap = 4, over = false }: Placement = {}) {
   if (!anchor) return;
-  const rect = (over ? anchor.closest("dialog") ?? anchor : anchor).getBoundingClientRect();
+  const rect = (over ? anchor.closest("dialog, .issue-view") ?? anchor : anchor).getBoundingClientRect();
   const top = over ? rect.top : rect.bottom + gap;
   const left = over ? rect.left + (rect.width - popover.offsetWidth) / 2 : rect.left;
   popover.style.inset = "auto";

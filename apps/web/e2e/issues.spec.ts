@@ -53,7 +53,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   const detail = page.getByRole("region", { name: new RegExp(key, "u") });
   await expect(detail.getByText("Done", { exact: true })).toBeVisible();
   await detail.getByRole("button", { name: /^Priority / }).click();
-  await page.getByRole("dialog", { name: "Priority" }).getByRole("button", { name: "High" }).click();
+  await page.getByRole("dialog", { name: "Priority" }).getByRole("option", { name: "High" }).click();
   await expect(detail.getByRole("button", { name: "Priority High" })).toBeVisible();
   await expect.poll(async () => (await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/by-key/${key}`)).json() as { priority: string }).priority).toBe("high");
   const current = await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/by-key/${key}`)).json() as { id: string; version: number };

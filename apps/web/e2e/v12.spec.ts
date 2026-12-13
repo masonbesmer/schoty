@@ -792,32 +792,40 @@ test("issue view: properties save on change with app popovers, and a stale versi
   const view = owner.getByRole("region", { name: `${issue.key} ${issue.title}` });
   const saved = () => api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
 
-  // Priority with the keyboard: the popover opens on the current value; arrows and Enter pick.
+  // Priority with the keyboard: Huly's select popup (ADR 0089) opens with its search focused and the current value
+  // active and checked; arrows (wrapping), Home and End move, Enter picks.
   const priority = view.getByRole("button", { name: "Priority Set priority" });
   await priority.focus();
   await owner.keyboard.press("Enter");
   const choices = owner.getByRole("dialog", { name: "Priority" });
-  await expect(choices.getByRole("button", { name: "No priority" })).toBeFocused();
+  const option = (name: string) => choices.getByRole("option", { name, exact: true });
+  await expect(choices.getByRole("combobox", { name: "Priority" })).toBeFocused();
+  await expect(option("No priority")).toHaveAttribute("aria-selected", "true");
+  await expect(option("No priority")).toHaveClass(/active/u);
   await noViolations(owner, "priority popover");
   await owner.keyboard.press("ArrowUp");
-  await expect(choices.getByRole("button", { name: "Low" })).toBeFocused();
+  await expect(option("Urgent")).toHaveClass(/active/u);
   await owner.keyboard.press("Home");
   await owner.keyboard.press("ArrowDown");
-  await expect(choices.getByRole("button", { name: "Urgent" })).toBeFocused();
+  await expect(option("Low")).toHaveClass(/active/u);
+  await owner.keyboard.press("End");
+  await expect(option("Urgent")).toHaveClass(/active/u);
   await owner.keyboard.press("Enter");
   await expect(choices).toBeHidden();
   await expect(view.getByRole("button", { name: "Priority Urgent" })).toBeFocused();
   await expect.poll(async () => (await saved()).priority).toBe("urgent");
 
-  // Due date: Today, then the day after with the arrow keys.
+  // Due date: Huly's two-month card (ADR 0089); today's cell, then the day after with the arrow keys.
   await view.getByRole("button", { name: "Due date Add date" }).click();
   const calendar = owner.getByRole("dialog", { name: "Due date" });
-  await expect(calendar.getByRole("grid")).toBeVisible();
+  await expect(calendar.getByRole("grid")).toHaveCount(2);
   await noViolations(owner, "date popover");
-  await calendar.getByRole("button", { name: "Today" }).click();
+  const day = (offset = 0) => calendar.locator(`[data-day="${localDay(offset)}"]:not(.other-month)`);
+  await day().click();
   await expect.poll(async () => (await saved()).dueDate).toBe(localDay());
   await view.getByRole("button", { name: /^Due date / }).click();
-  await expect(calendar.locator(`[data-day="${localDay()}"]`)).toBeFocused();
+  await expect(day()).toHaveAttribute("aria-pressed", "true");
+  await day().focus();
   await owner.keyboard.press("ArrowRight");
   await owner.keyboard.press("Enter");
   await expect.poll(async () => (await saved()).dueDate).toBe(localDay(1));
@@ -831,7 +839,7 @@ test("issue view: properties save on change with app popovers, and a stale versi
     } else await route.continue();
   });
   await view.getByRole("button", { name: "Priority Urgent" }).click();
-  await choices.getByRole("button", { name: "Low" }).click();
+  await option("Low").click();
   const conflict = view.getByRole("alert").filter({ hasText: "Your priority edit is still here" });
   await expect(conflict).toContainText("Someone else changed this issue.");
   await expect(view.getByRole("button", { name: "Priority Low" })).toBeVisible();
@@ -980,7 +988,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   // Changes: a status change made in the view shows as the audit recorded it.
   const issueView = owner.getByRole("region", { name: `${issue.key} ${issue.title}` });
   await issueView.getByRole("button", { name: /^Status /u }).click();
-  await owner.getByRole("dialog", { name: "Status" }).getByRole("button", { name: "To do", exact: true }).click();
+  await owner.getByRole("dialog", { name: "Status" }).getByRole("option", { name: "To do", exact: true }).click();
   await expect(issueView.getByRole("button", { name: "Status To do" })).toBeVisible();
   await mine.getByRole("button", { name: "Show in activity: All" }).click();
   await owner.getByRole("menu", { name: "Show in activity" }).getByRole("menuitemradio", { name: "Changes" }).click();

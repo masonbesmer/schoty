@@ -6,6 +6,7 @@ import { addDays, addMonths, dateAfter } from "./dates.ts";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { SelectPopup } from "./SelectPopup.tsx";
+import "./css/select-popup.css";
 
 const monthName = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", month: "long", year: "numeric" });
 const longDate = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "full" });
@@ -24,7 +25,9 @@ function weeksOf(month: string) {
  * month arrows) and Save. A click or Enter on a day picks it and closes; arrows move by day and week, Page Up/Down by
  * month; Save takes the typed date.
  */
-export function DuePopup({ value, onPick, close }: { value: string; onPick: (day: string) => void; close: () => void }) {
+export function DuePopup({ value, onPick, close, title = "Due date", caption = "Needs to be completed by this date" }: {
+  value: string; onPick: (day: string) => void; close: () => void; title?: string; caption?: string;
+}) {
   const today = dateAfter(0);
   const [focus, setFocus] = useState(value || today);
   const [shownMonth, setShownMonth] = useState(firstOf(value || today));
@@ -50,11 +53,11 @@ export function DuePopup({ value, onPick, close }: { value: string; onPick: (day
   };
   return <div className="due-popup">
     <div className="due-head">
-      <strong>Due date</strong>
+      <strong>{title}</strong>
       <button type="button" className="due-close" aria-label="Close" title="Close" onClick={close}><CloseIcon /></button>
     </div>
     <div className="due-body">
-      <label className="due-label"><span>Needs to be completed by this date</span>
+      <label className="due-label"><span>{caption}</span>
         <input type="date" className="due-input" value={typed} onChange={(event) => { setTyped(event.target.value); if (event.target.value) setShownMonth(firstOf(event.target.value)); }}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); pick(typed); } }} />
       </label>
@@ -74,7 +77,7 @@ export function DuePopup({ value, onPick, close }: { value: string; onPick: (day
               return <td key={day}><button type="button" data-day={day} className={outside ? "other-month" : undefined}
                 tabIndex={!outside && day === focus ? 0 : -1} data-autofocus={!outside && day === focus ? true : undefined}
                 aria-label={longDate(day)} aria-pressed={day === value} aria-current={day === today ? "date" : undefined}
-                onClick={() => { pick(day); }}>{Number(day.slice(8))}</button></td>;
+                onFocus={() => { if (day !== focus) setFocus(day); }} onClick={() => { pick(day); }}>{Number(day.slice(8))}</button></td>;
             })}</tr>)}</tbody>
           </table>
         </div>)}
