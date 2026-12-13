@@ -69,18 +69,20 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
  * the attachment. A file over the instance's limit (ADR 0075) is refused before it is read; the server refuses it again
  * on reserve. Used by `AttachForm` and the description's Attach button.
  */
-export function useUpload(issue: Issue) {
+export function useUpload(issue?: Pick<Issue, "id" | "version">) {
   const { workspace } = useScope();
   const key = useKey();
   const refresh = useRefresh();
   const limit = useQuery({ queryKey: key("instance"), staleTime: Infinity, queryFn: async ({ signal }) => data(await api.GET("/instance", { signal })).attachmentMaxBytes });
-  const path = (attachment: string) => ({ workspace, issue: issue.id, attachment });
-  const upload = async (file: File) => {
+  // An issue created just now (the New issue dialog's staged files) is passed per call.
+  const upload = async (file: File, target: Pick<Issue, "id" | "version"> | undefined = issue) => {
+    if (!target) throw new Error("There is no issue to attach the file to.");
+    const path = (attachment: string) => ({ workspace, issue: target.id, attachment });
     if (limit.data !== undefined && file.size > limit.data) throw new Error(`${file.name} is ${fileSize(file.size)}; files can be at most ${fileSize(limit.data)}.`);
     if (file.size === 0) throw new Error(`${file.name} is empty.`);
     const sha256 = hex(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
     const initiated = await api.POST("/workspaces/{workspace}/issues/{issue}/attachments/initiate", {
-      params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+      params: { path: { workspace, issue: target.id }, header: { "If-Match": versionTag(target.version), "Idempotency-Key": requestKey() } },
       body: { name: file.name, byteSize: file.size, sha256 },
     });
     await stale(initiated, refresh);

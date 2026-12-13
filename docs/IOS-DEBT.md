@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-12 — ADR 0088: New issue dialog laid out like Huly
+
+- **Web now:** New issue is a Huly-style card: header chips (project, template, type), a large title and borderless description, a row of property chips that open search-and-check popups (priority, assignees, labels, milestone, due date as a two-month calendar, parent as an issue search, custom fields), and Attach files before the issue exists.
+- **iOS today:** keeps its New issue form. No data or API changed, so nothing breaks.
+- **iOS needs:** decide whether the native create screen adopts the chip layout, a parent picker and attaching files on create.
+
 ## 2026-12-12 — ADR 0086: navigator, issue view and activity laid out like Huly
 
 - **Web now:** a 68px icon rail plus a 280px navigator panel with collapsible project groups; the issue view has an icon-only header bar, no transition buttons (Status is the first property, with a picker of allowed transitions), Approve and Watch in the "…" menu, a borderless properties panel, an icon insert row (attach, table, mention, emoji, more), a Huly-style sub-issue list, and an activity feed with a filter menu, an always-open composer on top and newest-first entries.

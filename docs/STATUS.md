@@ -2230,3 +2230,11 @@ Fixes from the independent v2.1 review (operator approved all decisions). Web on
 - `ci.yml`: the macOS `apple` job (Swift SDK regeneration check and `swift test`) is skipped with `if: false`; `backend-web` no longer checks that `apps/ios/Resources/Editor` matches the editor build, so web editor changes can leave the iOS bundle behind.
 - `nightly.yml`: the `ipa` job is skipped; `release` depends only on `image` and creates the nightly prerelease without an IPA.
 - Each change carries a comment with what to restore when the freeze is lifted. No `apps/ios/` change.
+
+### ADR 0088 — New issue dialog laid out like Huly's (2026-12-12, Claude Code)
+
+- Operator: "Rip the design and layout of the 'new issue' popup from Huly to Schoty", then "you didnt copy the dropdown style when you click on the dropdowns". Branch `task/huly-new-issue-popup` off `develop` (`3c0c98e`). ADR 0088; measurements in `docs/evidence/v2.1/huly-new-issue/`.
+- `CreateIssue.tsx` is rebuilt as Huly's card (header chips, borderless title and description, property chips, footer with Attach files and Create issue). New `SelectPopup.tsx` (search + listbox rows with icon and check), `NewIssuePopups.tsx` (two-month due date card, parent issue search), `css/new-issue.css`, `icons/new-issue.tsx`. `Dialog` gains `bare`/`className`, `Popover` `className` and a placement (`gap`, `over`), `useUpload` an optional per-call issue. No API, schema, OpenAPI or iOS change (docs/IOS-DEBT.md).
+- Checked against a disposable local stack (this checkout's server image, Vite on the worktree) in Chrome at 1440 wide: the card, chips, title, description, chip row and footer land on Huly's measured coordinates; each popup opens 16px under its chip (due date and parent over the dialog at its top); the priority popup is Huly's 251px. Created issues with priority, assignee, labels, milestone, due date, parent, a template and an attached file, by mouse and by keyboard; light, dark and 390px wide (no horizontal scroll).
+- e2e specs updated for the chips (v02 template; v12 project list, assignees, labels). Visual baselines (`*-snapshots`) not regenerated (macOS Chromium).
+- Seen in passing, not changed: opening any issue logs React "two children with the same key" for the issue's id (present on `develop` before this change).

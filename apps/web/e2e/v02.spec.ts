@@ -36,8 +36,10 @@ test("create an issue from a template (A01)", async ({ page }) => {
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await page.locator(".view-toolbar").getByRole("button", { name: "New issue", exact: true }).click();
   const create = page.getByRole("dialog", { name: /New issue in/u });
-  await create.getByLabel("Template").selectOption({ label: "Bug report" });
-  await expect(create.getByLabel("Priority")).toHaveValue("high");
+  // The New issue dialog's chips (ADR 0088): Template and Priority are buttons that open a list.
+  await create.getByRole("button", { name: /^Template/u }).click();
+  await create.getByRole("option", { name: "Bug report", exact: true }).click();
+  await expect(create.getByRole("button", { name: "Priority High" })).toBeVisible();
   await create.getByLabel("Title").fill("Bug: login loops");
   await create.getByRole("button", { name: "Create issue" }).click();
   const detail = page.getByRole("region", { name: /login loops/u });
