@@ -4570,6 +4570,8 @@ export interface components {
             pushEnabled?: boolean;
             /** @description The instance allows public boards (SCHOTY_PUBLIC_BOARDS). Always sent since v0.6 (optional so clients still read older servers). */
             publicBoardsEnabled?: boolean;
+            /** @description The instance serves the /seed page, which fills a workspace with demo data through this API (SCHOTY_SEED_UI, ADR 0090; dev and demo instances only). Always sent since v2.1 (optional so clients still read older servers). */
+            seedUiEnabled?: boolean;
             /**
              * Format: int64
              * @description Largest attachment file the instance accepts (SCHOTY_ATTACHMENT_MAX_BYTES), so clients can refuse a larger file before hashing or uploading it; initiate still enforces it (422 `invalid_file_size`). Absent when attachment storage is not configured (ADR 0075).

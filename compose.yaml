@@ -71,6 +71,8 @@ services:
       <<: [*schoty-env, *backup-env]
       SCHOTY_LISTEN: ":8080"
       SCHOTY_SEED_STARTER: ${SCHOTY_SEED_STARTER:-false}
+      # The /seed demo-data page, off unless true (docs/INSTALL.md "Demo data"; dev and demo instances only).
+      SCHOTY_SEED_UI: ${SCHOTY_SEED_UI:-false}
       SCHOTY_ATTACHMENT_MAX_BYTES: ${SCHOTY_ATTACHMENT_MAX_BYTES:-26214400}
       SCHOTY_ATTACHMENT_QUOTA_BYTES: ${SCHOTY_ATTACHMENT_QUOTA_BYTES:-2147483648}
       SCHOTY_TRUSTED_PROXIES: ${SCHOTY_TRUSTED_PROXIES:-}

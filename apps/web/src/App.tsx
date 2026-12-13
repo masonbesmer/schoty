@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Account } from "./Account.tsx";
 import { InstanceAdmin } from "./InstanceAdmin.tsx";
 import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me } from "./Auth.tsx";
+import { Seed } from "./Seed.tsx";
 import { Shell } from "./Shell.tsx";
 import { Confirmer } from "./confirm.tsx";
 import { api, data, message, safeNext } from "./api.ts";
@@ -56,6 +57,8 @@ export function App() {
       case "/authorize": view = user && <Consent user={user} />; break;
       case "/account": view = user && <Account instance={instance} user={user} />; break;
       case "/admin": view = user && <InstanceAdmin user={user} />; break;
+      // Demo data (ADR 0090): only while the instance serves it (the server answers 404 for /seed otherwise).
+      case "/seed": view = instance.seedUiEnabled ? user && <Seed /> : <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>; break;
       case "/": view = user && <Shell user={user} />; break;
       default: view = <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>;
     }

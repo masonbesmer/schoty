@@ -67,6 +67,9 @@ type Config struct {
 	// SeedStarter makes first-time setup also create the Workspace workspace and its Starter project
 	// (SCHOTY_SEED_STARTER, default false: a new instance starts with no workspaces or projects).
 	SeedStarter bool
+	// SeedUI serves the /seed page, which fills a workspace with demo data through the normal API as the signed-in
+	// user (SCHOTY_SEED_UI, default false: /seed is not found; ADR 0090). For dev and demo instances only.
+	SeedUI bool
 }
 
 // OIDC configures one optional OpenID Connect provider (e.g. Authentik). Discovery and
@@ -246,6 +249,14 @@ func Load(env Getenv) (*Config, error) {
 	case "false":
 	default:
 		bad("SCHOTY_SEED_STARTER", "true or false")
+	}
+
+	switch get("SCHOTY_SEED_UI", "false") {
+	case "true":
+		c.SeedUI = true
+	case "false":
+	default:
+		bad("SCHOTY_SEED_UI", "true or false")
 	}
 
 	switch get("SCHOTY_PUBLIC_BOARDS", "false") {
@@ -479,6 +490,7 @@ func (c *Config) Redacted() map[string]string {
 		"agent_lease": fmt.Sprintf("heartbeat %s, lease %s", c.AgentHeartbeat, c.AgentLease),
 		"smtp_url":    c.SMTP.URL, "smtp_from": c.SMTP.From, "smtp_password": set(c.SMTP.Password),
 		"public_boards": strconv.FormatBool(c.PublicBoards), "seed_starter": strconv.FormatBool(c.SeedStarter),
+		"seed_ui": strconv.FormatBool(c.SeedUI),
 		"apns": set(c.APNs.KeyID), "apns_key_id": c.APNs.KeyID, "apns_topics": strings.Join(c.APNs.Topics, ","),
 	}
 }

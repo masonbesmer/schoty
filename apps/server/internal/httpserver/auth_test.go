@@ -54,3 +54,19 @@ func TestClientIPReadsEveryForwardedForLine(t *testing.T) {
 		t.Fatalf("got %s, want the proxy-observed 1.2.3.4", got)
 	}
 }
+
+func TestSeedHidden(t *testing.T) {
+	for _, p := range []string{"/seed", "/seed/", "//seed", "/./seed"} {
+		if !seedHidden(false, p) {
+			t.Errorf("%s served while SCHOTY_SEED_UI is off", p)
+		}
+		if seedHidden(true, p) {
+			t.Errorf("%s hidden while SCHOTY_SEED_UI is on", p)
+		}
+	}
+	for _, p := range []string{"/", "/setup", "/seeds", "/seed/x", "/p/seed"} {
+		if seedHidden(false, p) {
+			t.Errorf("%s hidden, but it is not the seed page", p)
+		}
+	}
+}

@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-13 — ADR 0090: /seed demo-data page
+
+- **Server/web now:** `Instance.seedUiEnabled` (optional) tells clients whether the instance serves the /seed page (SCHOTY_SEED_UI). The Go server and TypeScript SDK were regenerated.
+- **iOS today:** the Swift SDK in `packages/sdk-swift` was not regenerated (no Swift toolchain during the freeze; the Apple CI job is skipped), so it lacks the field. The app does not use it; decoding ignores unknown fields.
+- **iOS needs:** regenerate the Swift SDK with the next contract change; no app change needed.
+
 ## 2026-12-13 — ADR 0089: full-screen issue view laid out like Huly
 
 - **Web now:** the issue view is Huly's panel: a centred 864px main column and a 400px properties panel that scroll separately, a parent card with sibling arrows above the title, relations as properties rows (Blocked by, Related…), a "+ Add sub-issue" row, and Add relation / Attach files / Download as Markdown in the "…" menu.
