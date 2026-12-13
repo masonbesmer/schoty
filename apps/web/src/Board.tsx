@@ -9,11 +9,14 @@ import { blockedMessage } from "./rules.ts";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ViewMenu } from "./ViewList.tsx";
-import { ViewOptions } from "./Popover.tsx";
+import { CardProperties, ProjectHeader, ViewHead, ViewOptions } from "./ProjectHeader.tsx";
+import { CardAssignee, CardButtons } from "./CardButtons.tsx";
+import { Dot } from "./PropertyChip.tsx";
+import { SubIssuesIcon } from "./icons/board.tsx";
 import { SaveAsView } from "./SaveView.tsx";
-import { priorityLabel, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
-import { Avatars, BlockedBadge, DateText, LabelChips, StatusLozenge, TypeLabel } from "./Badges.tsx";
-import { PriorityIcon } from "@schoty/design-tokens";
+import { useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { BlockedBadge, TypeLabel } from "./Badges.tsx";
+import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { useIssueMenu } from "./IssueMenu.tsx";
@@ -51,29 +54,31 @@ function useCards(view: string, column: string) {
 type Order = Record<string, Issue[]>;
 
 /**
- * A card (ADR 0084): key and parent key on top, the title, then only the set properties as small chips, and counts and
- * actions in the foot. Its column names the status, so the status shows as an icon only when it differs from the
- * column's name; the card's label still reads key, title and status.
+ * A card laid out like Huly's (ADR 0091): a head with the status icon, the key (the card's link), "› parent" and the
+ * assignee avatar; the title; a row of property buttons that open Huly's popups; label chips; and a footer with the
+ * checklist and, on hover or focus, the "…" menu (which holds Move…). The card's label reads key, title and status.
  */
-function Card({ issue, column, name, columns, order, manual, fields, onMove }: {
-  issue: Issue; column: string; name: string; columns: Column[]; order: Order; manual: boolean; fields: CardField[]; onMove: (move: Move) => void;
+function Card({ issue, column, columns, order, manual, fields, onMove }: {
+  issue: Issue; column: string; columns: Column[]; order: Order; manual: boolean; fields: CardField[]; onMove: (move: Move) => void;
 }) {
-  const { workspace, user } = useScope();
+  const { workspace, user, projects } = useScope();
   const route = useRoute();
   const types = useProjectTypes(issue.projectId).data;
   const people = usePeople([issue.projectId]);
   const labels = useLabelsOf([issue.projectId])[0]?.data;
   const show = (field: CardField) => fields.includes(field);
-  const menu = useIssueMenu(issue);
   const [choosing, setChoosing] = useState(false);
+  const menu = useIssueMenu(issue, column === UNMAPPED ? [] : [{ label: "Move…", run: () => { setChoosing(true); } }]);
+  const editable = projects.find((item) => item.id === issue.projectId)?.capabilities.mutateIssues ?? false;
   const siblings = order[column] ?? [];
   const index = siblings.findIndex((item) => item.id === issue.id);
   const columnIndex = columns.findIndex((item) => item.id === column);
   const status = workflowStatus(types, issue);
   const statusName = status?.name ?? issue.status;
-  const parent = issue.parentId && Object.values(order).flat().find((item) => item.id === issue.parentId)?.key;
-  const priority = priorityLabel[issue.priority] ?? issue.priority;
+  const parent = issue.parentId ? Object.values(order).flat().find((item) => item.id === issue.parentId) : undefined;
   const children = issue.childCounts;
+  const assignees = issue.assigneeIds.map((id) => people.get(id) ?? (id === user ? "You" : `Person ${id.slice(-4)}`));
+  const labelNames = issue.labelIds.map((id) => labels?.find((item) => item.id === id)?.name ?? "Label");
 
   function keyboard(event: KeyboardEvent) {
     if (!event.altKey || column === UNMAPPED) return;
@@ -93,32 +98,35 @@ function Card({ issue, column, name, columns, order, manual, fields, onMove }: {
     if (!event.currentTarget.contains(event.target as Node)) return;
     event.dataTransfer.setData("text/plain", issue.id);
     event.dataTransfer.effectAllowed = "move";
-  }} data-issue={issue.id} aria-label={`${issue.key} ${issue.title}, ${statusName}`} {...menu.contextProps}>
-    <a href={href({ workspace, issue: issue.key })} onKeyDown={keyboard} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
-      aria-describedby="board-help" onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
-      <span className="card-key">{issue.key}</span>
-      <span className="card-title">{issue.title}</span>
-      {parent && <span className="card-parent" title="Parent issue"><span className="visually-hidden">Parent: </span>{parent}</span>}
-    </a>
-    <span className="card-meta">
-      {show("status") && status && status.name !== name && <StatusMark status={status} />}
+  }} data-issue={issue.id} aria-label={`${issue.key} ${issue.title}, ${statusName}`} {...menu.contextProps} onClick={(event) => {
+    // As in Huly, a click anywhere on the card opens the issue; its buttons, links and the portalled popups keep their own.
+    const target = event.target as HTMLElement;
+    if (!event.currentTarget.contains(target) || target.closest("a, button, input, select, textarea, label, [popover], dialog") || getSelection()?.isCollapsed === false) return;
+    navigate({ ...route, issue: issue.key });
+  }}>
+    <div className="card-head">
+      {show("status") && status && <StatusMark status={status} />}
       {show("type") && issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}
-      {show("priority") && issue.priority !== "none" && <span className={`card-priority priority-${issue.priority}`} title={`Priority: ${priority}`}>
-        <PriorityIcon priority={issue.priority} /><span className="visually-hidden">Priority: {priority}</span></span>}
+      {/* The key is the card's link; its name reads the title too. */}
+      <a className="card-link" href={href({ workspace, issue: issue.key })} onKeyDown={keyboard} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
+        aria-describedby="board-help" draggable={false} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
+        <span className="card-key">{issue.key}</span><span className="visually-hidden"> {issue.title}</span>
+      </a>
+      {parent && <span className="card-parent" title={`${parent.key} ${parent.title}`}><span className="visually-hidden">Parent: </span>{parent.title}</span>}
+      {show("assignees") && <CardAssignee issue={issue} editable={editable} names={assignees} />}
+    </div>
+    <span className="card-title" aria-hidden="true">{issue.title}</span>
+    <CardButtons issue={issue} editable={editable} priority={show("priority")} dates={show("dates")}>
+      {children && children.total > 0 && <span className="card-button card-children read-only" title="Child issues done">
+        <SubIssuesIcon />{children.done}/{children.total}<span className="visually-hidden"> child issues done</span></span>}
       {show("blocked") && issue.blocked && <BlockedBadge />}
-      {show("labels") && <LabelChips limit={3} names={issue.labelIds.map((id) => labels?.find((item) => item.id === id)?.name ?? "Label")} />}
-      {show("dates") && issue.startDate && <span className="card-date"><DateText prefix="Start " value={issue.startDate} /></span>}
-      {show("dates") && issue.dueDate && <span className="card-date"><DateText prefix="Due " value={issue.dueDate} /></span>}
-      {show("assignees") && <Avatars names={issue.assigneeIds.map((id) => people.get(id) ?? (id === user ? "You" : `Person ${id.slice(-4)}`))} />}
-    </span>
-    <span className="card-foot">
+    </CardButtons>
+    {show("labels") && labelNames.length > 0 && <span className="card-labels"><span className="visually-hidden">Labels: </span>
+      {labelNames.map((label, at) => <span key={at} className="card-label"><Dot name={label} />{label}</span>)}</span>}
+    <div className="card-foot">
       <Checklist checklist={issue.checklist} />
-      {children && children.total > 0 && <span title="Child issues done">{children.done}/{children.total}<span className="visually-hidden"> child issues done</span></span>}
-    </span>
-    <span className="card-actions">
-      {column !== UNMAPPED && <button type="button" className="quiet card-move" aria-label={`Move ${issue.key}`} onClick={() => { setChoosing(true); }}>Move…</button>}
-      {menu.trigger}
-    </span>
+      <span className="card-actions">{menu.trigger}</span>
+    </div>
     {menu.element}
     {choosing && <MoveDialog issue={issue} from={column} columns={columns} order={order} manual={manual}
       onClose={() => { setChoosing(false); }} onMove={(move) => { setChoosing(false); onMove(move); }} />}
@@ -157,13 +165,13 @@ function MoveDialog({ issue, from, columns, order, manual, onClose, onMove }: {
   </Dialog>;
 }
 
-/** The status a column's header shows: the one category and colour all its mapped statuses share, if they do. */
+/** The status a column's header is coloured by: the one category all its mapped statuses share, if they do (ADR 0091). */
 function useColumnStatus(mappings: Column["mappings"]) {
   const projects = [...new Set(mappings.map((item) => item.projectId))];
   const types = useTypesOf(projects);
   const statuses = mappings.map((item) => workflowStatus(types[projects.indexOf(item.projectId)]?.data, item));
   const [first] = statuses;
-  return first && statuses.every((item) => item?.category === first.category && item.color === first.color) ? first : undefined;
+  return first && statuses.every((item) => item?.category === first.category) ? first : undefined;
 }
 
 /** A column's cards: one column's own pages, or its share of a filtered board. */
@@ -206,10 +214,14 @@ function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, o
   return <section className={`column${over ? " drop" : ""}${column === UNMAPPED ? " unmapped" : ""}`} aria-labelledby={`col-${column}`}
     onDragOver={(event) => { if (droppable) { event.preventDefault(); setOver(true); } }}
     onDragLeave={() => { setOver(false); }} onDrop={drop}>
-    <h3 id={`col-${column}`}>{status ? <StatusLozenge status={status}>{name}</StatusLozenge> : name} <span className="count" aria-label={`${String(total ?? 0)} cards`}>{total ?? "…"}</span></h3>
+    {/* Huly's 40px header in the category's colour (ADR 0091): icon, name, count. */}
+    <h3 id={`col-${column}`} className="column-head" data-category={status?.category}>
+      {status && <StatusIcon category={status.category} />}<span className="column-name">{name}</span>
+      <span className="count" aria-label={`${String(total ?? 0)} cards`}>{total ?? "…"}</span>
+    </h3>
     {column === UNMAPPED && <p className="instruction">These issues match the view but their status has no column.</p>}
     {cards.error ? <Alert>{message(cards.error)}</Alert> : null}
-    <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} name={name} columns={columns} order={order}
+    <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
       manual={manual} fields={fields} onMove={onMove} />)}</ol>
     {cards.more && <button className="secondary" onClick={cards.more}>Load more</button>}
   </section>;
@@ -319,6 +331,9 @@ export function Board({ view, labelledBy, project }: { view: SavedView; labelled
     const target = list.find((item) => item.id === next.column)?.name ?? "column";
     const from = Object.entries(order).find(([, items]) => items.some((item) => item.id === next.issue.id))?.[0];
     void action.run(async () => {
+      // A transition or blocker prompt changed nothing, so it skips the refresh: the board stays busy (and ignores the
+      // user's answer) until the refresh is done.
+      let asked = false;
       try {
         const headers = { "If-Match": versionTag(next.issue.version), "Idempotency-Key": requestKey() };
         const anchors = { ...(next.previousId && { previousId: next.previousId }), ...(next.nextId && { nextId: next.nextId }) };
@@ -347,10 +362,11 @@ export function Board({ view, labelledBy, project }: { view: SavedView; labelled
       } catch (error) {
         const code = problemCode(error);
         if (code === "transition_choice_required" && error instanceof APIError) {
+          asked = true;
           setPending({ ...next, transitions: error.problem?.transitions ?? [] });
           return;
         }
-        if (code === "transition_warning") { setPending({ ...next, warning: true }); return; }
+        if (code === "transition_warning") { asked = true; setPending({ ...next, warning: true }); return; }
         setPending(undefined);
         acknowledged.current = false;
         const blocked = blockedMessage(error);
@@ -360,7 +376,7 @@ export function Board({ view, labelledBy, project }: { view: SavedView; labelled
         }
         throw error;
       } finally {
-        await refresh();
+        if (!asked) await refresh();
       }
     });
   }
@@ -371,16 +387,12 @@ export function Board({ view, labelledBy, project }: { view: SavedView; labelled
   const note = board && !board.manualRank ? "Sorted view: manual ordering is off." : board?.manualRank && queried
     ? filter && sort ? "Filtered and sorted: clear the filters and choose Board order to reorder cards." : filter ? "Filtered: clear the filters to reorder cards." : "Sorted: choose Board order to reorder cards."
     : undefined;
-  return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap">
-    {!labelledBy && <h2 id="board-title">{view.name}</h2>}
-    <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
-    <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
-    <div className="view-toolbar">
-      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects} epics={project}
-        unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
-        {/* The Epic chip is the `epic=` link, not part of the view's filter, so it is never saved into the view. */}
-        <SaveToView view={view} chips={chips.filter((chip) => chip.field !== "epic")} />
-      </FilterBar>
+  const filters = <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects} epics={project}
+    unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
+    {/* The Epic chip is the `epic=` link, not part of the view's filter, so it is never saved into the view. */}
+    <SaveToView view={view} chips={chips.filter((chip) => chip.field !== "epic")} />
+  </FilterBar>;
+  const tools = <>
       <ViewOptions>
         <label className="field"><span>Sort</span>
           <select value={view.query ? sortKey ?? "" : ""} disabled={!view.query} onChange={(event) => { navigate({ ...route, sort: event.target.value || undefined }, true); }}>
@@ -407,10 +419,19 @@ export function Board({ view, labelledBy, project }: { view: SavedView; labelled
           return made;
         }} />}
       </ViewOptions>
-      <ViewMenu view={view} editColumns={board?.canEdit} onEdit={edit} />
-      {/* New issues start in the backlog, which a project's default board leaves out. */}
-      {projectForAdd && !view.projectDefault && <button type="button" onClick={() => { edit("issue"); }}>New issue</button>}
-    </div>
+      {view.canEdit && view.query && <CardProperties view={view} />}
+  </>;
+  const actions = <>
+    {/* New issues start in the backlog, which a project's default board leaves out. */}
+    {projectForAdd && !view.projectDefault && <button type="button" className="head-primary" onClick={() => { edit("issue"); }}>New issue</button>}
+    <ViewMenu view={view} editColumns={board?.canEdit} onEdit={edit} />
+  </>;
+  const projectPage = useScope().projects.find((item) => item.id === project);
+  return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap">
+    {projectPage ? <ProjectHeader project={projectPage} current="board" tools={tools} actions={actions}>{filters}</ProjectHeader>
+      : <ViewHead tools={tools} actions={actions} title={<h2 id="board-title" className="view-page-name">{view.name}</h2>}>{filters}</ViewHead>}
+    <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
+    <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
     {note && <p className="muted view-note">{note}</p>}
     <Alert>{action.error}</Alert>
     {columns.error && <Alert>{message(columns.error)}</Alert>}

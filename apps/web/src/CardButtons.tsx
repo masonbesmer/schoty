@@ -1,0 +1,101 @@
+import { NavIcon, PriorityIcon } from "@schoty/design-tokens";
+import type { IssuePatch } from "@schoty/sdk";
+import { Fragment, useId, useRef, useState, type ReactNode } from "react";
+import { announce } from "./announce.tsx";
+import { message } from "./api.ts";
+import { DateText } from "./Badges.tsx";
+import { DateIcon, NoAssigneeIcon } from "./icons/board.tsx";
+import { NoPriorityIcon } from "./icons/issue-chrome.tsx";
+import { useSave } from "./IssueProperties.tsx";
+import { priorityLabel, useAssignable, useMilestones, useRefresh, useScope, type Issue } from "./issues.ts";
+import { DuePopup } from "./NewIssuePopups.tsx";
+import { Popover } from "./Popover.tsx";
+import { Avatar, priorityOrder } from "./PropertyChip.tsx";
+import { SelectPopup } from "./SelectPopup.tsx";
+
+/**
+ * A card's property button (ADR 0091): Huly's 28px bordered link button that opens `popup` 16px under it. `name` is its
+ * accessible name. Read-only viewers get the same content as text.
+ */
+function PopButton({ name, className, editable, children, popup, textNamed = false }: {
+  name: string; className: string; editable: boolean; children: ReactNode; popup: (close: () => void) => ReactNode;
+  /** The visible text names the button (dates), so `name` only titles the popup: a spoken name must contain the visible text. */
+  textNamed?: boolean;
+}) {
+  const id = useId();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [round, setRound] = useState(0);
+  if (!editable) return <span className={`${className} read-only`} title={textNamed ? undefined : name}>{children}{!textNamed && <span className="visually-hidden">{name}</span>}</span>;
+  // By id, not the ref: `popup` runs during render, where refs are not read.
+  const close = () => { document.getElementById(`${id}-button`)?.focus(); document.getElementById(`${id}-pop`)?.hidePopover(); };
+  return <>
+    <button ref={anchor} id={`${id}-button`} type="button" className={className} title={textNamed ? undefined : name} aria-label={textNamed ? undefined : name} popoverTarget={`${id}-pop`} draggable={false}
+      onClick={() => { setRound(round + 1); }}>{children}</button>
+    <Popover id={`${id}-pop`} anchor={anchor} label={name} className="select-pop" placement={{ gap: 16 }}><Fragment key={round}>{popup(close)}</Fragment></Popover>
+  </>;
+}
+
+/** Saves one field of a card's issue with If-Match; a conflict or failure is announced and the board refreshed. */
+function useCardSave(issue: Issue) {
+  const save = useSave(issue, issue.key);
+  const refresh = useRefresh();
+  return (patch: IssuePatch, what: string) => {
+    save(patch).then((outcome) => {
+      if ("conflict" in outcome) { announce(`Someone else changed ${issue.key}, so its ${what} was not saved. The board has been refreshed.`); void refresh(); }
+      else announce(`Saved the ${what} of ${issue.key}.`);
+    }, (error: unknown) => { announce(`Could not save the ${what} of ${issue.key}: ${message(error)}`); });
+  };
+}
+
+const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
+
+/** The assignee avatar in the card's head: the first assignee (with "+n"), or an outline person; opens the Assignee popup. */
+export function CardAssignee({ issue, editable, names }: { issue: Issue; editable: boolean; names: string[] }) {
+  const { user } = useScope();
+  const send = useCardSave(issue);
+  const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
+  const items = [...people.filter((person) => person.id === user), ...people.filter((person) => person.id !== user)]
+    .map((person) => ({ ...person, icon: <Avatar name={person.label} />, group: person.id === user ? "Current user" : "Members" }));
+  const [first] = names;
+  const name = first ? `Assignees: ${names.join(", ")}` : "Add assignee";
+  return <PopButton name={name} className="card-assignee" editable={editable}
+    popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={items} selected={issue.assigneeIds} empty="No people"
+      onPick={(value) => { send({ assigneeIds: toggle(issue.assigneeIds, value) }, "assignees"); }} />}>
+    {first ? <Avatar name={first} /> : <NoAssigneeIcon />}
+    {names.length > 1 && <span className="more" aria-hidden="true">+{names.length - 1}</span>}
+  </PopButton>;
+}
+
+/** The card's property row: priority (icon only), milestone and dates as Huly's buttons, each opening its popup. */
+export function CardButtons({ issue, editable, priority, dates, children }: { issue: Issue; editable: boolean; priority: boolean; dates: boolean; children?: ReactNode }) {
+  const send = useCardSave(issue);
+  const milestones = useMilestones(issue.projectId).data?.filter((item) => item.state === "open" || item.id === issue.milestoneId) ?? [];
+  const priorityItems = priorityOrder.map((item) => ({ id: item, label: priorityLabel[item] ?? item, icon: item === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={item} /> }));
+  const milestoneItems = [{ id: "", label: "No milestone", icon: <NavIcon name="milestones" /> },
+    ...milestones.map((item) => ({ id: item.id, label: item.state === "closed" ? `${item.name} (closed)` : item.name, icon: <NavIcon name="milestones" /> }))];
+  const milestone = milestoneItems.find((item) => item.id && item.id === issue.milestoneId)?.label;
+  const level = priorityLabel[issue.priority] ?? issue.priority;
+  return <div className="card-buttons">
+    {priority && <PopButton name={issue.priority === "none" ? "Set priority" : `Priority: ${level}`} className={`card-button icon-only card-priority priority-${issue.priority}`} editable={editable}
+      popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems} selected={[issue.priority]}
+        onPick={(value) => { close(); if (value !== issue.priority) send({ priority: value as Issue["priority"] }, "priority"); }} />}>
+      {issue.priority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={issue.priority} />}
+    </PopButton>}
+    {children}
+    {milestones.length > 0 && <PopButton name={milestone ? `Milestone: ${milestone}` : "Milestone"} className={`card-button${milestone ? "" : " empty"}`} editable={editable}
+      popup={(close) => <SelectPopup label="Milestone" search="Select Milestone" items={milestoneItems} selected={[issue.milestoneId ?? ""]}
+        onPick={(value) => { close(); if (value !== (issue.milestoneId ?? "")) send({ milestoneId: { value: value || null } }, "milestone"); }} />}>
+      <NavIcon name="milestones" /><span className="card-button-text">{milestone ?? "Milestone"}</span>
+    </PopButton>}
+    {dates && issue.startDate && <PopButton name="Start date" textNamed className="card-button card-date" editable={editable}
+      popup={(close) => <DuePopup title="Start date" caption="Work starts on this date" value={issue.startDate ?? ""} close={close}
+        onPick={(value) => { if (value !== issue.startDate) send({ startDate: { value: value || null } }, "start date"); }} />}>
+      <DateIcon /><DateText prefix="Start " value={issue.startDate} />
+    </PopButton>}
+    {dates && issue.dueDate && <PopButton name="Due date" textNamed className="card-button card-date" editable={editable}
+      popup={(close) => <DuePopup value={issue.dueDate ?? ""} close={close}
+        onPick={(value) => { if (value !== issue.dueDate) send({ dueDate: { value: value || null } }, "due date"); }} />}>
+      <DateIcon /><DateText prefix="Due " value={issue.dueDate} />
+    </PopButton>}
+  </div>;
+}

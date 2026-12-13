@@ -60,7 +60,7 @@ const urlFilter = (page: Page) => JSON.parse(new URL(page.url()).searchParams.ge
 
 /** Adds a chip through the bar: "+ Filter", the field, then one value from its picker. */
 async function addChip(page: Page, field: string, value: string, scope = page.locator("body")) {
-  await scope.getByRole("button", { name: "+ Filter" }).click();
+  await scope.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: field, exact: true }).click();
   const popover = page.getByRole("dialog", { name: `Filter by ${field}` });
   await popover.getByRole("combobox", { name: field }).fill(value);
@@ -174,7 +174,7 @@ test("project list: chips filter like issues/query, live in the URL and survive 
   await expect(owner.locator(".issue-row")).toHaveCount(3);
   expect(await rowKeys(owner)).toEqual(await queryKeys(owner, { kind: "and", children: [{ kind: "project", id: core }, { kind: "unassigned" }] }));
   await owner.getByRole("button", { name: "Clear filters" }).click();
-  await owner.getByRole("button", { name: "+ Filter" }).click();
+  await owner.getByRole("button", { name: "Filter", exact: true }).click();
   await owner.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Due date", exact: true }).click();
   const due = owner.getByRole("dialog", { name: "Filter by Due date" });
   await due.getByLabel("Condition").selectOption({ label: "before" });
@@ -260,7 +260,7 @@ test("options and results never include an unreadable project", async () => {
   await viewer.goto(`/?workspace=${workspace}&view=${view.id}`);
   await expect(viewer.getByRole("heading", { name: `Everything ${run}` })).toBeVisible();
   for (const [field, hidden, shown] of [["Label", `secret-ops-${run}`, `frontend-${run}`], ["Milestone", `Hidden milestone ${run}`, undefined]] as const) {
-    await viewer.getByRole("button", { name: "+ Filter" }).click();
+    await viewer.getByRole("button", { name: "Filter", exact: true }).click();
     await viewer.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: field, exact: true }).click();
     const popover = viewer.getByRole("dialog", { name: `Filter by ${field}` });
     await popover.getByRole("combobox", { name: field }).focus();
@@ -381,14 +381,14 @@ test("board: a URL sort orders the cards like issues/query and survives a reload
   await expect(owner.locator(".board .card")).toHaveCount(4);
 });
 
-/** Card titles the hover "Move…" button overlaps: the button sits in the card's foot (V12-4). */
+/** Card titles the hover "…" button overlaps: the button sits in the card's footer (V12-4, ADR 0091). */
 async function movesOverTitles(page: Page) {
   const overlaps: string[] = [];
-  for (const card of await page.locator(".board .card:has(.card-move)").all()) {
+  for (const card of await page.locator(".board .card:has(.card-actions .menu-button)").all()) {
     await card.hover();
-    const button = await card.locator(".card-move").boundingBox();
+    const button = await card.locator(".card-actions .menu-button").boundingBox();
     const title = await card.locator(".card-title").boundingBox();
-    if (!button || !title) throw new Error("card without a title or Move button");
+    if (!button || !title) throw new Error("card without a title or actions button");
     if (button.x < title.x + title.width && title.x < button.x + button.width && button.y < title.y + title.height && title.y < button.y + button.height) {
       overlaps.push(await card.locator(".card-title").innerText());
     }
@@ -412,13 +412,14 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   const view = await board(`Card board ${run}`);
   const card = (issue: Issue | undefined) => owner.locator(".board .card").filter({ has: owner.locator(".card-key", { hasText: new RegExp(`^${issue?.key ?? ""}$`, "u") }) });
   const urgent = card(issues.urgent);
-  // V21-6: Task is the default type and the column names the status, so neither draws; the card's label reads the status.
-  await expect(urgent.locator(".type, .lozenge, .row-status")).toHaveCount(0);
+  // ADR 0091: Task is the default type, so no type icon; the status icon always shows (as in Huly), named in its tooltip.
+  await expect(urgent.locator(".type, .lozenge")).toHaveCount(0);
+  await expect(urgent.locator(".row-status")).toHaveAttribute("title", "Backlog");
   await expect(urgent).toHaveAccessibleName(`${issues.urgent?.key ?? ""} Urgent mine ${run}, Backlog`);
   await expect(urgent.locator(".card-priority")).toHaveAttribute("title", "Priority: Urgent");
-  await expect(urgent.locator(".avatar")).toHaveText(["WO"]);
-  await expect(urgent.locator(".avatar")).toHaveAttribute("title", "Workspace Owner");
-  await expect(urgent.locator(".label-chip")).toHaveText([`frontend-${run}`]);
+  await expect(urgent.locator(".card-assignee .select-avatar")).toHaveText(["WO"]);
+  await expect(urgent.locator(".card-assignee")).toHaveAttribute("title", "Assignees: Workspace Owner");
+  await expect(urgent.locator(".card-label")).toHaveText([`frontend-${run}`]);
   await expect(urgent.getByText("Blocked", { exact: true })).toBeVisible();
   const due = urgent.locator("time");
   await expect(due).toHaveText(/^Due Dec 10(, 2026)?$/u);
@@ -429,13 +430,13 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   expect(await movesOverTitles(owner)).toEqual([]);
   await noViolations(owner, "board with every card field");
 
-  // A touch screen (44px targets, the button always shown) keeps the Move button off the title too.
+  // A touch screen (44px targets, the "…" button always shown) keeps it off the title too.
   const touch = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 }, hasTouch: true, isMobile: true,
     storageState: await owner.context().storageState() })).newPage();
   await touch.goto(`/?workspace=${workspace}&view=${view}`);
   await expect(touch.locator(".board .card")).toHaveCount(5);
-  await expect(touch.locator(".board .card .card-move").first()).toBeVisible();
-  expect(await touch.locator(".card-move").first().evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await expect(touch.locator(".board .card .card-actions .menu-button").first()).toBeVisible();
+  expect(await touch.locator(".card-actions .menu-button").first().evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   expect(await movesOverTitles(touch)).toEqual([]);
   await touch.context().close();
 
@@ -450,7 +451,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   expect((await api<{ display: { cardFields?: string[] } }>(owner, "GET", `/workspaces/${workspace}/views/${view}`)).display.cardFields).toEqual([]);
   await owner.reload();
   await expect(urgent.locator(".card-title")).toBeVisible();
-  for (const part of [".type", ".lozenge", ".row-status", ".card-priority", ".avatar", ".label-chip", ".blocked", "time"]) await expect(urgent.locator(part), part).toHaveCount(0);
+  for (const part of [".type", ".lozenge", ".row-status", ".card-priority", ".card-assignee", ".card-label", ".blocked", "time"]) await expect(urgent.locator(part), part).toHaveCount(0);
   await expect(urgent.locator(".card-key")).toHaveText(issues.urgent?.key ?? "");
 
   // Only labels and the blocker back on.
@@ -458,9 +459,9 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   for (const field of ["Labels", "Blocked"]) await fields.getByRole("checkbox", { name: field, exact: true }).check();
   await settings.getByRole("button", { name: "Save view" }).click();
   await expect(settings).toBeHidden();
-  await expect(urgent.locator(".label-chip")).toHaveText([`frontend-${run}`]);
+  await expect(urgent.locator(".card-label")).toHaveText([`frontend-${run}`]);
   await expect(urgent.locator(".blocked")).toBeVisible();
-  await expect(urgent.locator(".avatar")).toHaveCount(0);
+  await expect(urgent.locator(".card-assignee")).toHaveCount(0);
 
   // Project list rows: avatars with names, label chips, short dates with the full date, the blocker mark beside the title.
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues&columns=key,title,type,assignees,labels,due-date`);
@@ -568,7 +569,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await viewer.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await viewer.getByRole("button", { name: `Actions for ${issue.key}` }).click();
   expect(await viewer.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitem").allTextContents())
-    .toEqual(["Open", "Open in new tab", "Copy key", "Copy link"]);
+    .toEqual(["Open", "Open in new tab", "Copy key", "Copy link", "Download as Markdown"]);
   await viewer.keyboard.press("Escape");
 });
 
@@ -588,7 +589,7 @@ test("action menu: mouse on a board card and the issue header, move with a confi
   await expect(labels.getByRole("listbox")).toBeHidden();
   await labels.getByRole("button", { name: "Save" }).click();
   await expect(labels).toBeHidden();
-  await expect(card.locator(".label-chip")).toHaveText([`frontend-${run}`]);
+  await expect(card.locator(".card-label")).toHaveText([`frontend-${run}`]);
 
   // The "…" button toggles the menu; a click outside closes it.
   const dots = card.getByRole("button", { name: `Actions for ${issue.key}` });
@@ -1253,8 +1254,9 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await expect(create.getByRole("button", { name: `Project ${coreProject.key} ${coreProject.name}` })).toBeVisible();
   await create.getByRole("button", { name: /^Project /u }).click();
   await expect(create.getByRole("listbox", { name: "Project" }).getByRole("option")).toHaveText(writable, { useInnerText: true });
+  // Escape closes the popup only, and focus goes back to the chip (ADR 0088).
   await owner.keyboard.press("Escape");
-  await expect(create.getByLabel("Title")).toBeFocused();
+  await expect(create.getByRole("button", { name: /^Project /u })).toBeFocused();
   await create.getByLabel("Title").fill(`Drafted ${run}`);
   const editor = create.getByRole("textbox", { name: "Description" });
   await editor.click();
@@ -1359,7 +1361,9 @@ test("shell: sidebar collapse remembered per device, project pages, app confirma
   await opsPages.click();
   await projects.getByRole("link", { name: `Milestones of Filter ops ${run}` }).click();
   await expect(owner.getByRole("region", { name: "Milestones" })).toContainText(`Hidden milestone ${run}`);
-  await expect(owner.getByRole("navigation", { name: "Project pages" }).getByRole("link", { name: "Milestones" })).toHaveAttribute("aria-current", "page");
+  // ADR 0091: the header's switcher holds Issues and Board only; Milestones is named in the header and current in the navigator.
+  await expect(owner.locator(".view-head .view-page-name")).toHaveText("Milestones");
+  await expect(projects.getByRole("link", { name: `Milestones of Filter ops ${run}` })).toHaveAttribute("aria-current", "page");
   await projects.getByRole("link", { name: `Board of Filter core ${run}` }).click();
   // The project's saved views are listed under it in the sidebar, not under its Board page (ADR 0084, V21-9).
   await expect(owner.getByRole("region", { name: "Board", exact: true })).toBeVisible();

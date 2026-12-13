@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { FilterIcon } from "./icons/board.tsx";
 import { Popover } from "./Popover.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
@@ -188,7 +189,7 @@ export function FilterBar({ chips, onChange, base, projects, epics, unavailable,
         }}
         onRemove={() => { setDraft(undefined); add.current?.focus(); }} />}
     </ul>
-    <button ref={add} type="button" className="secondary" popoverTarget={`${id}-fields`} disabled={full || chips.length >= MAX_VALUES}>+ Filter</button>
+    <button ref={add} type="button" className="filter-add" popoverTarget={`${id}-fields`} disabled={full || chips.length >= MAX_VALUES}><FilterIcon />Filter</button>
     <Popover id={`${id}-fields`} anchor={add} label="Add a filter">
       <div ref={menu} className="filter-fields">
         {specs.filter((spec) => spec.field !== "epic" || !chips.some((chip) => chip.field === "epic")).map((spec) => <button key={`${spec.field}:${spec.id ?? ""}`} type="button" className="quiet"

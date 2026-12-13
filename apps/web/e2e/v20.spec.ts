@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, requiredEnv } from "./helpers.ts";
+import { base, expectSwitcher, login, requiredEnv } from "./helpers.ts";
 
 // v2.0 journeys (docs/27-v2.0.md). V20-2: the upgrade notice banner. The 2.0 migration writes the
 // notices; this fresh instance has none, so the test adds one for a new member the way it does.
@@ -137,9 +137,10 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
 
   // Board is the first tab and the page a project opens on.
   await page.goto(`/?workspace=${workspace}&project=${project}`);
-  const tabs = page.getByRole("navigation", { name: "Project pages" }).getByRole("link");
-  await expect(tabs).toHaveText(["Board", "Issues", "Epics", "Milestones"]);
-  await expect(tabs.first()).toHaveAttribute("aria-current", "page");
+  await expectSwitcher(page, "Board");
+  const tab = (label: string) => label === "Epics"
+    ? page.getByRole("complementary", { name: "Workspace navigation" }).getByRole("link", { name: `Epics of Views ${run}`, exact: true })
+    : page.getByRole("navigation", { name: "Project pages" }).getByRole("link", { name: label, exact: true });
   // ADR 0084: the tab names the board's region; no heading repeats it.
   await expect(page.getByRole("region", { name: "Board", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Board", exact: true })).toHaveCount(0);
@@ -149,7 +150,7 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
   await axe(page, "board");
 
   // The backlog (Issues in Backlog mode, ADR 0084): drag Charlie to the top, then Alt+ArrowUp moves Bravo above Alpha.
-  await tabs.filter({ hasText: "Issues" }).click();
+  await tab("Issues").click();
   await page.getByRole("radio", { name: "Backlog" }).check();
   const rows = page.getByRole("region", { name: "Backlog", exact: true }).getByRole("listitem");
   const row = (item: Issue) => rows.filter({ hasText: item.key });
@@ -170,11 +171,11 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
   await expect(row(a)).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: `Moved ${a.key} to the board.` })).toBeAttached();
   expect((await call<{ status: string }>(page, "GET", `/workspaces/${workspace}/issues/${a.id}`)).status).toBe("todo");
-  await tabs.filter({ hasText: "Board" }).click();
+  await tab("Board").click();
   await expect(toDo).toContainText(a.key);
 
   // The Epic chip keeps the epic's issues on the board.
-  await page.getByRole("button", { name: "+ Filter" }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Epic", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Filter by Epic" });
   await picker.getByRole("combobox", { name: "Epic" }).fill(epic.key);
@@ -186,7 +187,7 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
   await expect(toDo).not.toContainText(a.key);
 
   // Epics: progress counts the epic's children, and the epic page lists the same children.
-  await tabs.filter({ hasText: "Epics" }).click();
+  await tab("Epics").click();
   const entry = page.getByRole("listitem").filter({ hasText: epic.key });
   await expect(entry).toContainText("1 of 2 done");
   await expect(entry.getByRole("progressbar", { name: `${epic.key} progress` })).toHaveAttribute("value", "1");

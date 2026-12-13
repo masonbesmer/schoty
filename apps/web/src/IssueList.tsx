@@ -1,6 +1,6 @@
 import { useMilestones } from "./Milestones.tsx";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
-import { ViewOptions } from "./Popover.tsx";
+import { ProjectHeader, ViewOptions } from "./ProjectHeader.tsx";
 import { SaveAsView } from "./SaveView.tsx";
 import { combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
@@ -15,7 +15,7 @@ import { announce } from "./announce.tsx";
 import { TransitionChoice } from "./Board.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue, type Project } from "./issues.ts";
-import { href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
+import { navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
 import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { IssueRows, type BacklogRows } from "./IssueRows.tsx";
 import { groupableFields } from "./grouping.ts";
@@ -120,18 +120,8 @@ function Trash({ project }: { project: Project }) {
  * The pages of a project (V12-10, ADR 0083, ADR 0084): Board, Issues (with its Backlog mode), Epics and Milestones. Trash and
  * Import CSV are in the project's "…" menu. Each page's region is labelled by its tab (`tab-<id>`), so no heading repeats it.
  */
-export function ProjectTabs({ project, current }: { project: Project; current: ProjectTab | "trash" | "csv" }) {
-  const { workspace } = useScope();
-  const base = { workspace, project: project.id };
-  const tabs: { id: ProjectTab; label: string; to: Route }[] = [
-    { id: "board", label: "Board", to: base },
-    { id: "issues", label: "Issues", to: { ...base, tab: "issues" } },
-    { id: "epics", label: "Epics", to: { ...base, tab: "epics" } },
-    { id: "milestones", label: "Milestones", to: { ...base, tab: "milestones" } },
-  ];
-  return <nav className="tabs" aria-label="Project pages">{tabs.map((tab) => <a key={tab.id} id={`tab-${tab.id}`} href={href(tab.to)}
-    aria-current={tab.id === current ? "page" : undefined} onClick={(event) => { event.preventDefault(); navigate(tab.to); }}>{tab.label}</a>)}</nav>;
-}
+/** A project page's header without tools (Epics, Milestones and loading pages; ADR 0091). */
+export const ProjectTabs = ({ project, current }: { project: Project; current: ProjectTab | "trash" | "csv" }) => <ProjectHeader project={project} current={current} />;
 
 type Mode = "all" | "active" | "backlog";
 const modes: { id: Mode; label: string }[] = [{ id: "all", label: "All" }, { id: "active", label: "Active" }, { id: "backlog", label: "Backlog" }];
@@ -301,11 +291,8 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     : filter ? "Filtered: clear the filters to reorder the backlog." : "Sorted: choose Backlog order to reorder the backlog.");
   // The tab names the page; the project name is the page heading (V12-10). Trash and Import CSV have their own heading.
   return <section aria-labelledby={trash ? "trash-title" : csv ? "import-title" : "tab-issues"}>
-    <ProjectTabs project={project} current={trash ? "trash" : csv ? "csv" : "issues"} />
-    {csv ? <CsvImport project={project} /> : trash ? <><h2 id="trash-title">Trash</h2><Trash project={project} /></> : <>
-      <div className="view-toolbar">
-        <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} epics={project.id} />
-        {issues.data && <span className="muted">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
+    {trash || csv ? <ProjectTabs project={project} current={trash ? "trash" : "csv"} /> : <ProjectHeader project={project} current="issues"
+      tools={<>
         <ViewOptions>
           <label className="field"><span>Sort</span>
             {backlogMode ? <select value={sortKey ?? ""} onChange={(event) => { show({ sort: event.target.value || undefined }); }}>
@@ -329,9 +316,13 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
                 columns: columnsParam(properties, rowColumns) ? properties : [] } },
           }))} />
         </ViewOptions>
-        {editable && <button type="button" onClick={() => { setCreating(true); }}>New issue</button>}
-        <ModeSwitch mode={mode} />
-      </div>
+      </>}
+      actions={editable && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New issue</button>}>
+      <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} epics={project.id} />
+      {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
+      <ModeSwitch mode={mode} />
+    </ProjectHeader>}
+    {csv ? <CsvImport project={project} /> : trash ? <><h2 id="trash-title">Trash</h2><Trash project={project} /></> : <>
       {reorderOff && <p className="muted view-note">{reorderOff}</p>}
       {issues.error && <Alert>{message(issues.error)}</Alert>}
       <Alert>{actions.error}</Alert>

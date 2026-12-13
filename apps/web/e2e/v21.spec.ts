@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, projectAction, viewOptions } from "./helpers.ts";
+import { base, expectSwitcher, login, projectAction, viewOptions } from "./helpers.ts";
 
 // v2.1 journeys (docs/28-v2.1.md, ADR 0084). V21-3: the project toolbar and the moved actions (X01, X02).
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -39,16 +39,16 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   const issue = await call<{ id: string; key: string; version: number }>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Trashed ${run}` }, once(), 201);
   await call(page, "POST", `/workspaces/${workspace}/issues/bulk`, { items: [{ id: issue.id, version: issue.version }], atomic: true, changes: { trash: true } }, once());
 
-  // Board: four tabs (V21-5), one toolbar row, no edit buttons and no list of other boards under the columns.
+  // Board: Huly's header (ADR 0091; the switcher holds Issues and Board), no edit buttons and no list of other boards under the columns.
   await page.goto(`/?workspace=${workspace}&project=${project}`);
-  await expect(page.getByRole("navigation", { name: "Project pages" }).getByRole("link")).toHaveText(["Board", "Issues", "Epics", "Milestones"]);
+  await expectSwitcher(page, "Board");
   const board = page.getByRole("region", { name: "Board", exact: true });
   await expect(board.getByRole("region", { name: /^To do/u })).toBeVisible();
   for (const gone of ["Edit columns", "View settings", "Duplicate", "New project board"]) await expect(page.getByRole("button", { name: gone })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Other boards and views" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Link to this board" })).toHaveCount(0);
   await expect(board.getByRole("button", { name: "View options" })).toBeVisible();
-  await expect(board.getByRole("button", { name: "+ Filter" })).toBeVisible();
+  await expect(board.getByRole("button", { name: "Filter", exact: true })).toBeVisible();
   await expect(board.getByRole("combobox", { name: "Epic" })).toHaveCount(0);
   await axe(page, "board toolbar");
 
@@ -98,7 +98,7 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   await expect(page).toHaveURL(/trash=1/u);
   await expect(page.getByRole("heading", { name: "Trash", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: `Restore ${issue.key}` })).toBeVisible();
-  const projectMenu = page.locator(".page-title").getByRole("button", { name: `Actions for project ${name}` });
+  const projectMenu = page.locator(".view-head").getByRole("button", { name: `Actions for project ${name}` });
   await projectMenu.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menu", { name: `Actions for project ${name}` }).getByRole("menuitem")).toHaveText(["Trash", "Import CSV"]);
@@ -297,12 +297,10 @@ test("V21-5: Backlog as an Issues mode, tab=backlog links, counts, reorder off w
   const backlog = page.getByRole("region", { name: "Backlog", exact: true });
   const row = (item: { key: string }) => page.locator(".issue-row").filter({ has: page.locator("code", { hasText: item.key }) });
 
-  // A 2.0 tab=backlog link lands on Issues in Backlog mode; four tabs here and in the sidebar.
+  // A 2.0 tab=backlog link lands on Issues in Backlog mode; Issues and Board in the header's switcher, four pages in the sidebar.
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=backlog`);
   await expect(page.getByRole("radio", { name: "Backlog" })).toBeChecked();
-  const tabs = page.getByRole("navigation", { name: "Project pages" }).getByRole("link");
-  await expect(tabs).toHaveText(["Board", "Issues", "Epics", "Milestones"]);
-  await expect(tabs.filter({ hasText: "Issues" })).toHaveAttribute("aria-current", "page");
+  await expectSwitcher(page, "Issues");
   const nav = page.getByRole("complementary", { name: "Workspace navigation" });
   for (const label of ["Board", "Issues", "Epics", "Milestones"]) await expect(nav.getByRole("link", { name: `${label} of ${name}`, exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: `Backlog of ${name}` })).toHaveCount(0);
@@ -343,7 +341,7 @@ test("V21-5: Backlog as an Issues mode, tab=backlog links, counts, reorder off w
 
   // The Epic chip narrows the Issues page and the board to the epic's issues (epic= unchanged).
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&mode=backlog`);
-  await page.getByRole("button", { name: "+ Filter" }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Epic", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Filter by Epic" });
   await picker.getByRole("combobox", { name: "Epic" }).fill(epic.key);
@@ -394,7 +392,7 @@ test("V21-5: Backlog as an Issues mode, tab=backlog links, counts, reorder off w
   await axe(page, "backlog mode at 375px");
 });
 
-test("V21-6: cards show status once, key and parent on top, set properties as chips, card fields on and off", async ({ page }) => {
+test("V21-6: Huly cards: status icon, key and parent on top, property buttons with popups, Move… in the menu, card fields on and off", async ({ page }) => {
   const workspace = await setup(page);
   const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
     { slug: `cards-${run}`, key: `C${run.toUpperCase()}`, name: `Cards ${run}`, visibility: "private" }, {}, 201)).id;
@@ -410,24 +408,42 @@ test("V21-6: cards show status once, key and parent on top, set properties as ch
   const toDo = page.getByRole("region", { name: /^To do/u });
   const card = (item: Issue) => page.locator(".board .card").filter({ has: page.locator(".card-key", { hasText: new RegExp(`^${item.key}$`, "u") }) });
 
-  // The card reads key, title and status; the To do column names the status, so the card draws none.
+  // ADR 0091, Huly's card: the head holds the status icon, the key (the card's link), "› parent" and the assignee avatar;
+  // then the title; then the property buttons; the "…" menu in the footer holds Move….
   await page.goto(`/?workspace=${workspace}&project=${project}`);
   await expect(toDo.getByRole("listitem", { name: `${child.key} Child ${run}, To do`, exact: true })).toBeVisible();
-  await expect(card(child).locator(".lozenge, .row-status")).toHaveCount(0);
-  // Key and parent key on top, then the title; priority, due date and assignee as chips; Move and "…" in the foot.
-  await expect(card(child).locator(".card-parent")).toHaveText(`Parent: ${parent.key}`);
+  await expect(toDo.locator(".column-head")).toHaveAttribute("data-category", "todo");
+  await expect(card(child).locator(".row-status")).toHaveAttribute("title", "To do");
+  await expect(card(child).locator(".card-parent")).toHaveText(`Parent: Parent ${run}`);
+  await expect(card(child).getByRole("link", { name: `${child.key} Child ${run}`, exact: true })).toBeVisible();
   const top = await card(child).locator(".card-key").boundingBox();
   const parentBox = await card(child).locator(".card-parent").boundingBox();
   const title = await card(child).locator(".card-title").boundingBox();
   expect(Math.abs((top?.y ?? 0) - (parentBox?.y ?? 99))).toBeLessThan(4);
   expect(title?.y ?? 0).toBeGreaterThan((top?.y ?? 0) + (top?.height ?? 0) - 1);
-  await expect(card(child).locator(".card-priority")).toHaveAttribute("title", "Priority: High");
+  await expect(card(child).getByRole("button", { name: "Priority: High" })).toBeVisible();
   await expect(card(child).locator("time")).toHaveAttribute("datetime", "2026-12-24");
-  await expect(card(child).locator(".avatar")).toHaveCount(1);
-  const move = await card(child).getByRole("button", { name: `Move ${child.key}` }).boundingBox();
-  expect(move?.y ?? 0).toBeGreaterThanOrEqual((title?.y ?? 0) + (title?.height ?? 0));
-  await expect(card(parent).locator(".card-meta")).toBeHidden();
+  await expect(card(child).locator(".card-assignee .select-avatar")).toHaveCount(1);
+  const actions = await card(child).getByRole("button", { name: `Actions for ${child.key}`, exact: true }).boundingBox();
+  expect(actions?.y ?? 0).toBeGreaterThanOrEqual((title?.y ?? 0) + (title?.height ?? 0));
+  await expect(card(parent).getByRole("button", { name: "Set priority" })).toBeVisible();
   await axe(page, "board cards");
+
+  // The priority button opens Huly's select popup and saves that one field; the card follows.
+  await card(child).getByRole("button", { name: "Priority: High" }).click();
+  const popup = page.getByRole("dialog", { name: "Priority: High" });
+  await expect(popup.getByRole("combobox", { name: "Priority" })).toHaveAttribute("placeholder", "Set priority…");
+  await axe(page, "card priority popup");
+  await popup.getByRole("option", { name: "Low" }).click();
+  await expect(card(child).getByRole("button", { name: "Priority: Low" })).toBeVisible();
+  expect((await call<{ priority: string }>(page, "GET", `/workspaces/${workspace}/issues/${child.id}`)).priority).toBe("low");
+
+  // Hovering a card shows its "…"; Move… there opens the Move dialog.
+  await card(child).hover();
+  await card(child).getByRole("button", { name: `Actions for ${child.key}`, exact: true }).click();
+  await page.getByRole("menu", { name: `Actions for ${child.key}` }).getByRole("menuitem", { name: "Move…", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: `Move ${child.key}` })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // Where the column's name is not the status, the card shows the status icon, named.
   const columnsPath = `/workspaces/${workspace}/views/${view}/columns`;
@@ -451,12 +467,12 @@ test("V21-6: cards show status once, key and parent on top, set properties as ch
   };
   await setFields([]);
   await expect(card(child).locator(".card-title")).toBeVisible();
-  for (const part of [".row-status", ".card-priority", "time", ".avatar"]) await expect(card(child).locator(part), part).toHaveCount(0);
+  for (const part of [".row-status", ".card-priority", "time", ".card-assignee"]) await expect(card(child).locator(part), part).toHaveCount(0);
   await expect(card(child).locator(".card-parent")).toBeVisible();
   await expect(next.getByRole("listitem", { name: `${child.key} Child ${run}, To do`, exact: true })).toBeVisible();
   await setFields(["priority"]);
   await expect(card(child).locator(".card-priority")).toBeVisible();
-  await expect(card(child).locator("time, .avatar, .row-status")).toHaveCount(0);
+  await expect(card(child).locator("time, .card-assignee, .row-status")).toHaveCount(0);
   await axe(page, "board cards with one field");
 });
 

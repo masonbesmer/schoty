@@ -121,7 +121,7 @@ export function AttachForm({ issue, onDone }: { issue: Issue; onDone: () => void
   const upload = (file: File) => { setProgress(`Uploading ${file.name}…`); return send(file); };
   return <div className="attach-form">
     <label className="field"><span>Choose files</span>
-      <input type="file" multiple disabled={action.busy} autoFocus aria-describedby={`${id}-limit`} onChange={(event) => {
+      <input type="file" multiple disabled={action.busy} autoFocus data-autofocus aria-describedby={`${id}-limit`} onChange={(event) => {
         const chosen = [...(event.currentTarget.files ?? [])];
         event.currentTarget.value = "";
         void action.run(async () => {
@@ -255,7 +255,7 @@ export function RelationForm({ issue, onDone }: { issue: Issue; onDone: () => vo
       onDone();
     });
   }}>
-    <label className="field"><span>Relation</span><select value={kind} autoFocus onChange={(event) => { setKind(event.target.value as RelationKind); }}>
+    <label className="field"><span>Relation</span><select value={kind} autoFocus data-autofocus onChange={(event) => { setKind(event.target.value as RelationKind); }}>
       {kinds.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
     </select></label>
     <label className="field"><span>Issue key</span><input value={target} required placeholder="For example ENG-12" onChange={(event) => { setTarget(event.target.value); }} /></label>

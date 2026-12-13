@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-13 — ADR 0091: board view and navigator laid out and coloured like Huly
+
+- **Web now:** project pages open with Huly's two-row header (Issues · Board switcher, icon buttons for View options and Card properties, the project name and page name, Filter and All · Active · Backlog in the second row) instead of a breadcrumb, title and text tabs. Board columns are 320px under 40px headers in Huly's status-category colours; cards are Huly's (status icon, key, parent, avatar in the head; 28px property buttons that open select popups and save one field each; label chips; a footer with the checklist and a hover "…" menu holding Move…). The navigator and rail take Huly's colours.
+- **iOS today:** keeps its board, cards and colours. No data or API changed, so nothing breaks.
+- **iOS needs:** decide whether native board columns and cards adopt the category colours, the head/buttons/footer card layout and one-field edits from the card.
+
 ## 2026-12-13 — ADR 0090: /seed demo-data page
 
 - **Server/web now:** `Instance.seedUiEnabled` (optional) tells clients whether the instance serves the /seed page (SCHOTY_SEED_UI). The Go server and TypeScript SDK were regenerated.

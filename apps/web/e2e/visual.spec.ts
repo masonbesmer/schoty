@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, emptyBoard, login, openBacklogGroups } from "./helpers.ts";
+import { base, emptyBoard, login, openBacklogGroups, moveCard } from "./helpers.ts";
 
 // Visual regression baselines for login, board, list rows and issue panel (docs/06), in both themes; cards and
 // rows with every field on and off (V12-4). The clock is fixed so short dates keep their year-less form.
@@ -62,7 +62,7 @@ test("board and issue panel", async ({ page }) => {
   await page.getByRole("button", { name: "Add status columns" }).click();
   // Spread the cards: VIS-2 to To do, VIS-3 to In progress.
   for (const [key, target] of [["VIS-2", "To do"], ["VIS-3", "To do"], ["VIS-3", "In progress"]] as const) {
-    await page.getByRole("button", { name: `Move ${key}` }).click();
+    await moveCard(page, key);
     await page.getByLabel("Column").selectOption({ label: target });
     await page.getByRole("button", { name: "Move card" }).click();
     await expect(column(page, target).getByRole("link", { name: new RegExp(`^${key} `, "u") })).toBeVisible();

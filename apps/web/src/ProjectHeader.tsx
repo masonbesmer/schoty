@@ -1,0 +1,123 @@
+import { useId, useRef, useState, type ReactNode } from "react";
+import { api, data, message, versionTag } from "./api.ts";
+import { cardFieldLabel, cardFieldsOf, type CardField } from "./display.ts";
+import { BoardViewIcon, ListViewIcon, PropertiesIcon, ViewOptionsIcon } from "./icons/board.tsx";
+import { Menu, useMenuButton } from "./IssueMenu.tsx";
+import { useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
+import { Popover } from "./Popover.tsx";
+import { href, navigate, type ProjectTab, type Route } from "./route.ts";
+import "./css/huly.css";
+import "./css/board.css";
+
+/** A project's "…" menu (ADR 0084), beside its name in the header and on its navigator row: Trash, and Import CSV for those who may create issues. */
+export function ProjectMenu({ project }: { project: Project }) {
+  const { workspace } = useScope();
+  const menu = useMenuButton();
+  const base = { workspace, project: project.id };
+  const name = `Actions for project ${project.name}`;
+  const items: { label: string; to: Route }[] = [
+    { label: "Trash", to: { ...base, trash: true } },
+    ...(project.capabilities.mutateIssues ? [{ label: "Import CSV", to: { ...base, csv: true } }] : []),
+  ];
+  return <>
+    <button {...menu.props} className="quiet menu-button project-menu" aria-label={name}>…</button>
+    {menu.at && <Menu label={name} at={menu.at} trigger={menu.button} onClose={menu.close}>
+      {items.map((item) => <a key={item.label} role="menuitem" tabIndex={-1} href={href(item.to)}
+        onClick={(event) => { event.preventDefault(); menu.close(true); navigate(item.to); }}>{item.label}</a>)}
+    </Menu>}
+  </>;
+}
+
+/**
+ * Huly's two-row header (ADR 0091): the first row holds `nav` (the view switcher), the page's icon `tools`, the `title`
+ * and, on the right, `actions`; the second row, when given, holds `children` (the filter bar and the page's switches).
+ */
+export function ViewHead({ nav, tools, title, actions, children, top = false }: {
+  nav?: ReactNode; tools?: ReactNode; title: ReactNode; actions?: ReactNode; children?: ReactNode;
+  /** The header opens the page (a project page), so it spans the content card's top edge too. */
+  top?: boolean;
+}) {
+  return <header className={`view-head${children ? " two-rows" : ""}${top ? " top" : ""}`}>
+    <div className="view-head-row">
+      {(nav ?? tools) && <div className="view-head-tools">{nav}{tools}</div>}
+      <div className="view-head-title">{title}</div>
+      {actions && <div className="view-head-actions">{actions}</div>}
+    </div>
+    {children && <div className="view-head-row second">{children}</div>}
+  </header>;
+}
+
+const pageLabel: Record<ProjectTab | "trash" | "csv", string> = { board: "Board", issues: "Issues", epics: "Epics", milestones: "Milestones", trash: "Trash", csv: "Import CSV" };
+
+/**
+ * A project page's header (ADR 0091): the Issues · Board switcher (a `nav` named "Project pages"), the page's tools, the project
+ * name as the page heading with its "…" menu, "›" and the page's name (`tab-<page>`, which names the page's region).
+ */
+export function ProjectHeader({ project, current, tools, actions, children }: {
+  project: Project; current: ProjectTab | "trash" | "csv"; tools?: ReactNode; actions?: ReactNode; children?: ReactNode;
+}) {
+  const { workspace } = useScope();
+  const base = { workspace, project: project.id };
+  const views: { id: ProjectTab; label: string; icon: ReactNode; to: Route }[] = [
+    { id: "issues", label: "Issues", icon: <ListViewIcon />, to: { ...base, tab: "issues" } },
+    { id: "board", label: "Board", icon: <BoardViewIcon />, to: base },
+  ];
+  return <ViewHead top tools={tools} actions={actions}
+    nav={<nav className="view-switch" aria-label="Project pages">{views.map((view) => <a key={view.id} id={`switch-${view.id}`} href={href(view.to)} title={view.label}
+      aria-label={view.label} aria-current={view.id === current ? "page" : undefined} onClick={(event) => { event.preventDefault(); navigate(view.to); }}>{view.icon}</a>)}</nav>}
+    title={<>
+      <h1 className="view-project">{project.name}</h1>
+      <ProjectMenu project={project} />
+      <span className="view-sep" aria-hidden="true">›</span>
+      <span className="view-page-name" id={`tab-${current}`}>{pageLabel[current]}</span>
+    </>}>{children}</ViewHead>;
+}
+
+/** A 32px icon button of the header (Huly's secondary icon button) that opens a popover. */
+export function HeadButton({ label, icon, children, wide = false }: { label: string; icon: ReactNode; children: ReactNode; wide?: boolean }) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  return <>
+    <button ref={button} type="button" className="head-button" title={label} aria-label={label} popoverTarget={`${id}-pop`}>{icon}</button>
+    <Popover id={`${id}-pop`} anchor={button} label={label} className={`head-pop${wide ? " wide" : ""}`}>{children}</Popover>
+  </>;
+}
+
+/** The "View options" button (ADR 0084's popover: sort, grouping, display, Save as view…), drawn as Huly's icon button. */
+export const ViewOptions = ({ children }: { children: ReactNode }) =>
+  <HeadButton label="View options" icon={<ViewOptionsIcon />} wide><div className="view-options">{children}</div></HeadButton>;
+
+/**
+ * Card properties (ADR 0091, Huly's display properties): one switch per card field, saved to the view with If-Match. Only for
+ * those who may edit a view whose query they can read.
+ */
+export function CardProperties({ view }: { view: SavedView }) {
+  const { workspace } = useScope();
+  const refresh = useRefresh();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const fields = cardFieldsOf(view.display);
+  const set = async (next: CardField[] | undefined) => {
+    if (!view.query) return;
+    setBusy(true); setError(undefined);
+    try {
+      const display = { ...view.display };
+      if (next) display.cardFields = next; else delete display.cardFields;
+      data(await api.PUT("/workspaces/{workspace}/views/{view}", {
+        params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } },
+        body: { name: view.name, scope: view.scope, ...(view.scopeId && { scopeId: view.scopeId }), query: view.query, display },
+      }));
+    } catch (failure) { setError(message(failure)); } finally { await refresh(); setBusy(false); }
+  };
+  return <HeadButton label="Card properties" icon={<PropertiesIcon />}>
+    <div className="card-props">
+      <button type="button" className="restore" disabled={busy || !view.display.cardFields} onClick={() => void set(undefined)}>Restore defaults</button>
+      {(Object.keys(cardFieldLabel) as CardField[]).map((field) => <label key={field} className="switch-row">
+        <span>{cardFieldLabel[field]}</span>
+        <input type="checkbox" role="switch" disabled={busy} checked={fields.includes(field)}
+          onChange={(event) => void set(event.target.checked ? [...fields, field] : fields.filter((item) => item !== field))} />
+      </label>)}
+      {error && <p className="notice error" role="alert">{error}</p>}
+    </div>
+  </HeadButton>;
+}

@@ -22,12 +22,12 @@ function Progress({ issue }: { issue: Issue }) {
 export function ProjectBoard({ project }: { project: Project }) {
   const views = useViews();
   const main = views.data?.find((view) => projectOfView(view) === project.id && view.projectDefault);
+  // The board draws the project's header itself, with its tools (ADR 0091); until then the header stands alone.
+  if (main) return <Board key={main.id} view={main} labelledBy="tab-board" project={project.id} />;
   return <>
     <ProjectTabs project={project} current="board" />
     {views.error && <Alert>{message(views.error)}</Alert>}
-    {!views.data ? !views.error && <p role="status">Loading board…</p> :
-      main ? <Board key={main.id} view={main} labelledBy="tab-board" project={project.id} />
-        : <p className="muted">This project has no board.</p>}
+    {!views.data ? !views.error && <p role="status">Loading board…</p> : <p className="muted">This project has no board.</p>}
   </>;
 }
 

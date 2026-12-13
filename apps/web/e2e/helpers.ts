@@ -32,9 +32,15 @@ export async function viewAction(page: Page, item: string) {
   await page.getByRole("menu", { name: /^(Board|View) actions$/u }).getByRole("menuitem", { name: item, exact: true }).click();
 }
 
-/** Opens the "…" menu next to the project's title (ADR 0084) and picks an item. */
+/** Opens a board card's "…" menu and its Move… dialog (ADR 0091: Move… is a menu item, not a button on the card). */
+export async function moveCard(page: Page, key: string) {
+  await page.getByRole("button", { name: `Actions for ${key}`, exact: true }).click();
+  await page.getByRole("menu", { name: `Actions for ${key}` }).getByRole("menuitem", { name: "Move…", exact: true }).click();
+}
+
+/** Opens the "…" menu next to the project's name in the page header (ADR 0084, 0091) and picks an item. */
 export async function projectAction(page: Page, item: string) {
-  await page.locator(".page-title").getByRole("button", { name: /^Actions for project /u }).click();
+  await page.locator(".view-head").getByRole("button", { name: /^Actions for project /u }).click();
   await page.getByRole("menu", { name: /^Actions for project /u }).getByRole("menuitem", { name: item, exact: true }).click();
 }
 
@@ -103,4 +109,13 @@ export async function openProject(page: Page, project: string, tab: "Board" | "I
   const pages = page.getByRole("button", { name: `Pages of ${project}`, exact: true });
   if (await pages.getAttribute("aria-expanded") === "false") await pages.click();
   await page.getByRole("link", { name: `${tab} of ${project}`, exact: true }).click();
+}
+
+/** The project header's view switcher (ADR 0091): Issues and Board as named icon links, `current` marked as the page. */
+export async function expectSwitcher(page: Page, current: "Issues" | "Board") {
+  const links = page.getByRole("navigation", { name: "Project pages" }).getByRole("link");
+  await expect(links).toHaveCount(2);
+  await expect(links.nth(0)).toHaveAccessibleName("Issues");
+  await expect(links.nth(1)).toHaveAccessibleName("Board");
+  await expect(links.nth(current === "Issues" ? 0 : 1)).toHaveAttribute("aria-current", "page");
 }
