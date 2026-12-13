@@ -222,6 +222,10 @@ Any saved view of issues can be shown as a **Calendar** (month or week) or a **T
 
 **Checklists and references.** Cards, list rows and iOS rows show checklist progress (done/total of the description's task items). An issue reference in a description or comment shows the referenced issue's key, title and status to people who can read it, and a neutral "Unavailable reference" to everyone else, without telling apart a hidden, trashed or deleted issue. Issue detail lists **Referenced by**: the readable issues that reference it. Upgrading to v0.8 rewrites the `issues` table once (migration `00049`), which takes time proportional to the number of issues; plan the upgrade window accordingly.
 
+## Demo data
+
+For dev and demo instances, `SCHOTY_SEED_UI=true` (in `.env` for Compose; `schoty config check` shows `seed_ui`) serves the **/seed** page (ADR 0090). A signed-in user picks a workspace and a size, and the page creates a demo project with labels, milestones, issues of every type, priority and status category, sub-issues, relations and comments. It uses the normal API as that user, so it needs permission to create projects in the workspace and every workflow rule applies. Nothing is created until **Create demo data** is pressed, and nothing is removed. While the setting is off (the default), `/seed` answers 404. Leave it off in production.
+
 ## Public boards
 
 Public boards are off. To allow them, the operator sets `SCHOTY_PUBLIC_BOARDS=true` (in `.env` for Compose; `schoty config check` shows `public_boards`), and a workspace owner or admin chooses who may publish in the workspace settings: `off` (default), `admins` (workspace owners and admins) or `managers` (also project managers). While the instance setting is off, publication endpoints answer `409 public_boards_disabled` and every public URL answers 404.

@@ -59,6 +59,8 @@ type Deps struct {
 	Push *push.Sender
 	// PublicBoards allows public boards on this instance (SCHOTY_PUBLIC_BOARDS, V6-1).
 	PublicBoards bool
+	// SeedUI serves the /seed page (SCHOTY_SEED_UI, ADR 0090); without it /seed is not found.
+	SeedUI bool
 	// ImportMaxBytes bounds an uploaded workspace archive; 0 means DefaultImportMaxBytes.
 	ImportMaxBytes int64
 	// CSVImportsPerMinute is each workspace's budget of CSV previews and imports; 0 means
@@ -155,6 +157,10 @@ func New(d Deps) http.Handler {
 		}
 		if strings.HasPrefix(req.URL.Path, "/p/") {
 			h.servePublicPage(w, req, publicLimit)
+			return
+		}
+		if seedHidden(d.SeedUI, req.URL.Path) {
+			problem(w, req, 404, "not_found", "Not found.")
 			return
 		}
 		serveWeb(d.Web, w, req)
@@ -425,6 +431,12 @@ func problem(w http.ResponseWriter, r *http.Request, status int, code, title str
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(api.Problem{Type: "about:blank", Title: title, Status: int32(status), Code: code, RequestId: RequestID(r.Context())})
+}
+
+// seedHidden reports whether a request is for the /seed page while SCHOTY_SEED_UI is off (ADR 0090): the page is then
+// not found, rather than the web app's own "Page not found".
+func seedHidden(enabled bool, p string) bool {
+	return !enabled && strings.TrimSuffix(path.Clean("/"+p), "/") == "/seed"
 }
 
 // serveWeb serves built assets and falls back to index.html for client routes.

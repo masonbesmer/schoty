@@ -281,6 +281,22 @@ func TestPublicBoards(t *testing.T) {
 	}
 }
 
+func TestSeedUI(t *testing.T) {
+	c, err := load(validEnv(t))
+	if err != nil || c.SeedUI || c.Redacted()["seed_ui"] != "false" {
+		t.Fatalf("default: %v %v", err, c)
+	}
+	env := validEnv(t)
+	env["SCHOTY_SEED_UI"] = "true"
+	if c, err = load(env); err != nil || !c.SeedUI || c.Redacted()["seed_ui"] != "true" {
+		t.Fatalf("enabled: %v %v", err, c)
+	}
+	env["SCHOTY_SEED_UI"] = "1"
+	if _, err = load(env); err == nil || !strings.Contains(err.Error(), "SCHOTY_SEED_UI") {
+		t.Fatalf("invalid value accepted: %v", err)
+	}
+}
+
 func TestDBMaxConns(t *testing.T) {
 	c, err := load(validEnv(t))
 	if err != nil || c.DB.MaxConns != 50 || c.Redacted()["db_max_conns"] != "50" {

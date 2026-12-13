@@ -4622,7 +4622,10 @@ type Instance struct {
 	PublicBoardsEnabled *bool `json:"publicBoardsEnabled,omitempty"`
 
 	// PushEnabled The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers).
-	PushEnabled   *bool  `json:"pushEnabled,omitempty"`
+	PushEnabled *bool `json:"pushEnabled,omitempty"`
+
+	// SeedUiEnabled The instance serves the /seed page, which fills a workspace with demo data through this API (SCHOTY_SEED_UI, ADR 0090; dev and demo instances only). Always sent since v2.1 (optional so clients still read older servers).
+	SeedUiEnabled *bool  `json:"seedUiEnabled,omitempty"`
 	SetupRequired bool   `json:"setupRequired"`
 	Version       string `json:"version"`
 }
