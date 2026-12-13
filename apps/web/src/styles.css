@@ -193,19 +193,9 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .hint { margin-block: 0; color: var(--muted); font-size: .857em; }
 .dialog-head { display: flex; justify-content: space-between; align-items: start; gap: 1rem; }
 .dialog-head h2 { margin: 0; font-size: 1.25rem; font-weight: 500; }
-/* Full-page issue view (V12-6, ADR 0073): header, then the main column and a properties aside that stacks under 650px. */
-.issue-view { display: grid; gap: 1rem; container-type: inline-size; }
+/* Full-page issue view (V12-6, ADR 0073); its layout is css/issue-view.css (ADR 0089). */
+.issue-view { container-type: inline-size; }
 .issue-view:focus { outline: none; }
-.parent-chip { padding: 0 .5rem; border: 1px solid var(--line); border-radius: 999px; }
-.siblings { display: inline-flex; align-items: center; gap: .125rem; }
-.crumbs .siblings::before { content: none; }
-.siblings button { min-width: var(--target); padding-inline: .25rem; }
-.issue-body { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; grid-template-areas: "top aside" "rest aside"; gap: 1.25rem 2rem; align-items: start; }
-.issue-view[data-aside="hidden"] .issue-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "rest"; }
-/* The aside stacks below the description when the view is narrow: under 650px, or beside a wide sidebar. */
-@container (max-width: 720px) { .issue-body, .issue-view[data-aside="hidden"] .issue-body { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "aside" "rest"; } }
-.issue-top { grid-area: top; display: grid; gap: 1rem; min-width: 0; }
-.issue-rest { grid-area: rest; display: grid; gap: 1.25rem; min-width: 0; }
 .issue-view h3 { font-size: .857rem; color: var(--muted); margin-block: 0 .5rem; }
 .title-field { display: grid; gap: .5rem; }
 /* The title reads as a heading; its field shows on hover and focus. */
@@ -490,9 +480,6 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 .align-center { --x: 50%; }
 .align-right { --x: 100%; }
 .save-state { margin: 0; font-size: .75rem; }
-.issue-actions { display: flex; flex-wrap: wrap; gap: .25rem; margin-inline: -.5rem; }
-.issue-actions [aria-expanded="true"] { background: var(--pressed); color: var(--ink); }
-.issue-actions-area { display: grid; gap: .75rem; }
 .relation-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; }
 .relation-form .field { flex: 1 1 10rem; }
 .relation-form .notice { flex-basis: 100%; }

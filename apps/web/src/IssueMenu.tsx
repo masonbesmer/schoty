@@ -8,11 +8,12 @@ import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
+import { AttachForm, RelationForm } from "./IssueLinks.tsx";
 import { Picker } from "./Picker.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { Transitions } from "./Transitions.tsx";
 
-type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "due" | "parent" | "move" | "trash";
+type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "due" | "parent" | "relation" | "files" | "move" | "trash";
 /** `checked` makes the item a menuitemcheckbox (Watch issue). */
 export type Item = { label: string; kind?: Kind; run?: () => void; href?: string; checked?: boolean };
 type Opened = { x: number; y: number; origin: HTMLElement | null };
@@ -157,6 +158,19 @@ export function useMenuButton(beside = false) {
   return { button, at, close, toggle, props: { ref: button, type: "button", "aria-haspopup": "menu", "aria-expanded": Boolean(at), onClick: toggle } as const };
 }
 
+/** Saves the issue as Markdown (the server renders it); a failure is announced. */
+async function download(workspace: string, issue: Issue) {
+  try {
+    const blob = data(await api.GET("/workspaces/{workspace}/issues/{issue}/markdown", { params: { path: { workspace, issue: issue.id } }, parseAs: "blob" }));
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${issue.key}.md`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  } catch (error) { announce(`Could not download ${issue.key}: ${message(error)}`); }
+}
+
 function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
   issue: Issue; extra: Item[]; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void;
 }) {
@@ -175,8 +189,11 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
     ...extra,
     { label: "Copy key", run: () => { copy(issue.key, `Copied ${issue.key}.`); } },
     { label: "Copy link", run: () => { copy(link, `Copied the link to ${issue.key}.`); } },
+    // Huly keeps export in the issue's menu (ADR 0089).
+    { label: "Download as Markdown", run: () => { void download(workspace, issue); } },
     ...(editable ? ([
       { label: issue.parentId ? "Change or clear parent…" : "Set parent…", kind: "parent" },
+      { label: "Add relation…", kind: "relation" }, { label: "Attach files…", kind: "files" },
       { label: "Move to project…", kind: "move" }, { label: "Move to trash…", kind: "trash" },
     ] satisfies Item[]) : []),
   ];
@@ -252,7 +269,7 @@ export function Menu({ label, at, trigger, onClose, children }: {
 
 const titles: Record<Kind, string> = {
   status: "Change status", priority: "Priority", assignees: "Assignees", labels: "Labels", milestone: "Milestone",
-  due: "Due date", parent: "Parent", move: "Move to project", trash: "Move to trash",
+  due: "Due date", parent: "Parent", relation: "Add relation", files: "Attach files", move: "Move to project", trash: "Move to trash",
 };
 
 type Done = (text: string) => Promise<void>;
@@ -275,6 +292,8 @@ function ActionDialog({ issue, kind, onClose }: { issue: Issue; kind: Kind; onCl
     {kind === "milestone" && <MilestoneForm issue={issue} onDone={done} />}
     {kind === "due" && <DueForm issue={issue} onDone={done} />}
     {kind === "parent" && <ParentForm issue={issue} onDone={done} />}
+    {kind === "relation" && <RelationForm issue={issue} onDone={() => void done("")} />}
+    {kind === "files" && <AttachForm issue={issue} onDone={() => void done("")} />}
   </Dialog>;
 }
 

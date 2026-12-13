@@ -1,0 +1,95 @@
+/* The full-screen issue view laid out like Huly's (ADR 0089). Sizes are Huly's in CSS pixels
+   (docs/evidence/v2.1/huly-issue-view), as multiples of --px so they follow the reader's text size; colours are tokens. */
+
+/* The panel fills the content card edge to edge: a 56px header over a body of the scrolling main column and, beside
+   it, the 400px properties panel behind a 1px line, each scrolling on its own. */
+.workspace-main:has(> .issue-view) { padding: 0; }
+.issue-view { --px: calc(1rem / 14); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0;
+  height: calc(100svh - 4rem); min-height: calc(320 * var(--px)); overflow: hidden; border-radius: inherit; }
+
+/* Header: 56px, 0 16px, a faint line under it; close (32px), a 1×32 divider with 8px either side, the breadcrumb. */
+.issue-view .issue-head { min-height: calc(56 * var(--px)); padding: 0 calc(16 * var(--px)); gap: 0; box-shadow: inset 0 -1px var(--divider); }
+.issue-view .issue-head .crumbs { gap: calc(8 * var(--px)); font-size: calc(14 * var(--px)); }
+.issue-view .issue-head .crumbs::before { margin-inline: calc(4 * var(--px)) calc(8 * var(--px)); block-size: calc(32 * var(--px)); }
+.issue-view .issue-head .crumbs ol { gap: 0; color: var(--ink); }
+.issue-view .issue-head .crumbs li { display: inline-flex; align-items: center; }
+.issue-view .issue-head .crumbs li + li::before { content: "/"; margin-inline: calc(4 * var(--px)); color: var(--muted); }
+.issue-view .issue-head .crumbs li:nth-child(2)::before { content: "›"; margin-inline: calc(8 * var(--px)); color: var(--ink); }
+.issue-view .issue-head .crumbs a { gap: calc(6 * var(--px)); color: var(--ink); }
+.issue-view .issue-head .crumbs a .icon { color: var(--muted); }
+.issue-view .crumb-type { white-space: pre; color: var(--muted); }
+.issue-view .issue-tools { gap: calc(8 * var(--px)); }
+.issue-view .issue-head :is(.icon-button, .menu-button) { inline-size: calc(32 * var(--px)); min-width: calc(32 * var(--px)); min-height: calc(32 * var(--px)); }
+
+.issue-view .issue-body { display: grid; grid-template-columns: minmax(0, 1fr) calc(400 * var(--px)); grid-template-areas: none; gap: 0; min-height: 0; align-items: stretch; }
+.issue-view[data-aside="hidden"] .issue-body { grid-template-columns: minmax(0, 1fr); }
+.issue-main { min-width: 0; min-height: 0; overflow-y: auto; }
+
+/* Main column: at most 864px, centred, 32px above and below, 24px between its parts. */
+.issue-column { display: grid; align-content: start; gap: calc(24 * var(--px)); width: min(calc(864 * var(--px)), 100% - calc(48 * var(--px)));
+  margin-inline: auto; padding-block: calc(32 * var(--px)); }
+.issue-column > * { min-width: 0; }
+.issue-column .presence { margin: 0; }
+
+/* Parent card: one 35px box (1px line, 4px radius) of the parent (status icon, 8px, key, 8px, title) and the siblings,
+   each 6px 12px with a 21px line; 24px under it. */
+.parent-card { display: inline-flex; justify-self: start; max-width: 100%; border: 1px solid var(--line); border-radius: calc(4 * var(--px)); font-size: calc(14 * var(--px)); line-height: calc(21 * var(--px)); }
+.parent-card-issue { display: flex; align-items: center; gap: calc(8 * var(--px)); min-width: 0; padding: calc(6 * var(--px)) calc(12 * var(--px)); color: var(--ink); text-decoration: none; }
+@media (hover: hover) { .parent-card-issue:hover { background: var(--hover); text-decoration: none; } }
+.parent-card-key { flex: none; color: var(--muted); }
+.parent-card-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parent-card .siblings { display: flex; align-items: center; gap: calc(2 * var(--px)); padding: 0 calc(6 * var(--px)); border-inline-start: 1px solid var(--line); color: var(--ink); }
+.parent-card .siblings button { display: inline-grid; place-items: center; inline-size: calc(24 * var(--px)); min-width: 0; min-height: calc(24 * var(--px)); padding: 0; border-radius: calc(4 * var(--px)); }
+
+/* Title: a borderless 20px field, 27px tall, as Huly's; a focus ring only for the keyboard. */
+.issue-view .title-field input.title-input { height: calc(27 * var(--px)); min-height: 0; margin: 0; padding: 0; font-size: calc(20 * var(--px)); font-weight: 400;
+  border: 0; border-radius: 2px; background: transparent; }
+.issue-view .title-field input.title-input:focus { outline: 0; }
+.issue-view .title-field input.title-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+/* Description: 14px with a 21px line. */
+.issue-view .description-field .editor .ProseMirror { font-size: calc(14 * var(--px)); line-height: calc(21 * var(--px)); }
+
+/* "+ Add sub-issue": a 32px quiet button, 13px, the 16px icon 6px from the text. */
+.add-subissue { display: flex; }
+.add-subissue > button { display: inline-flex; align-items: center; gap: calc(6 * var(--px)); min-height: calc(32 * var(--px)); padding: 0 calc(12 * var(--px));
+  font-size: calc(13 * var(--px)); font-weight: 400; color: var(--ink); border-radius: calc(6 * var(--px)); }
+
+/* Sections (attachments, references, agent runs, Git, plugins, activity) open with Huly's 40px section header: 16px. */
+.issue-column > section > h3, .issue-view .activity-head h3 { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(40 * var(--px)); margin: 0;
+  font-size: calc(16 * var(--px)); font-weight: 400; color: var(--ink); }
+.issue-column > section > h3 { border-block-end: 1px solid var(--divider); margin-block-end: calc(12 * var(--px)); }
+
+/* Properties panel: the whole column, a 1px line before it, 12px space on top, rows 16px 32px inside: a 128px label,
+   16px, a 192px value; 36px rows; dividers run the full 400px. */
+.issue-view .issue-aside { grid-area: auto; align-content: start; min-height: 0; overflow-y: auto; padding: calc(2 * var(--px)) calc(32 * var(--px)) calc(32 * var(--px));
+  border-inline-start: 1px solid var(--divider); }
+.issue-view .issue-aside .prop { grid-template-columns: calc(128 * var(--px)) minmax(0, calc(192 * var(--px))); column-gap: calc(16 * var(--px)); min-height: calc(36 * var(--px)); }
+.issue-view .issue-aside .prop-label { font-size: calc(14 * var(--px)); }
+.issue-view .issue-aside :is(.prop-value, .prop-static) { min-height: calc(32 * var(--px)); padding: 0 calc(12 * var(--px)); font-size: calc(13 * var(--px)); border-radius: calc(6 * var(--px)); }
+.issue-view .issue-aside .prop-divider { margin: calc(12 * var(--px)) calc(-32 * var(--px)); }
+.issue-view .issue-aside .prop-row > .blocked { margin-inline-start: calc(156 * var(--px)); }
+
+/* Relations as rows (Blocked by, Related…): each related issue a 32px line of icon and key, × at the row's end. */
+.relation-prop { align-items: start; }
+.relation-prop > .prop-label { line-height: calc(36 * var(--px)); }
+.relation-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.relation-list li { display: flex; align-items: center; min-height: calc(36 * var(--px)); }
+.relation-list a { display: inline-flex; flex: 1; align-items: center; gap: calc(8 * var(--px)); min-width: 0; min-height: calc(32 * var(--px)); padding: 0 calc(12 * var(--px));
+  font-size: calc(13 * var(--px)); color: var(--ink); border-radius: calc(6 * var(--px)); }
+.relation-list a .icon { flex: none; color: var(--muted); }
+@media (hover: hover) { .relation-list a:hover { background: var(--hover); text-decoration: none; } }
+.relation-remove { display: inline-grid; place-items: center; flex: none; inline-size: calc(24 * var(--px)); min-width: 0; min-height: calc(24 * var(--px)); padding: 0; color: var(--muted); }
+
+/* Narrow: the panel stacks under the main column and the page scrolls as one. */
+@container (max-width: 720px) {
+  .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .issue-view { height: auto; overflow: visible; }
+  .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); }
+  .issue-main, .issue-view .issue-aside { overflow: visible; }
+  .issue-view .issue-aside { border-inline-start: 0; border-block-start: 1px solid var(--divider); }
+}
+@media (pointer: coarse) {
+  .parent-card .siblings button, .relation-remove { min-height: var(--target); inline-size: var(--target); }
+}

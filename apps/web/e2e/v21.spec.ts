@@ -479,7 +479,8 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(editor.locator("p[data-placeholder='Add a description…']")).toBeVisible();
   await expect(view.locator(":is(input, textarea, select, [contenteditable='true']):visible:not(.title-input, .ProseMirror)")).toHaveCount(0);
   for (const name of ["Assignees Add assignee", "Labels Add label", "Start date Add date", "Due date Add date"]) await expect(button(name)).toBeVisible();
-  for (const region of ["Child issues", "Relations", "Attachments"]) await expect(view.getByRole("region", { name: region })).toHaveCount(0);
+  for (const region of ["Child issues", "Attachments"]) await expect(view.getByRole("region", { name: region })).toHaveCount(0);
+  await expect(view.getByRole("group", { name: "Relations" })).toHaveCount(0);
   // Status is the first property (ADR 0086); Approve and Watch issue live in the "…" menu.
   await expect(view.getByRole("complementary", { name: "Properties" }).getByRole("button").first()).toHaveAccessibleName("Status Backlog");
   await button(`Actions for ${issue.key}`).click();
@@ -499,8 +500,8 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
       return (element?.getAttribute("aria-label") ?? labelled ?? element?.textContent ?? "").trim();
     }));
   }
-  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Status Backlog", "Description", "Attach files", "Table", "Mention", "Emoji", "More inserts", "Add child issue", "Add relation",
-    "Attach files", "Add a comment", "Priority Set priority", "Assignees Add assignee", "Labels Add label", "Due date Add date", "Download as Markdown", "Move to trash…"]) {
+  for (const name of [`Actions for ${issue.key}`, "Copy link", "Properties", "Close issue", "Status Backlog", "Description", "Attach files", "Table", "Mention", "Emoji", "More inserts", "Add sub-issue",
+    "Add a comment", "Priority Set priority", "Assignees Add assignee", "Labels Add label", "Due date Add date"]) {
     expect([...reached], name).toContain(name);
   }
 
@@ -552,46 +553,48 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(view.getByRole("region", { name: "Attachments" }).getByRole("link", { name: "inline.txt" })).toBeVisible();
   await expect.poll(async () => JSON.stringify((await saved()).description)).toContain("inline.txt");
 
-  // Add relation: Escape cancels; Enter in the form saves and closes it.
-  await button("Add relation").press("Enter");
-  const relation = view.locator("form.relation-form");
+  // Add relation and Attach files are in the issue's "…" menu (ADR 0089); each opens its form in a dialog.
+  // Escape cancels and focus returns to "…"; saving closes the dialog.
+  const more = button(`Actions for ${issue.key}`);
+  const choose = async (item: string) => { await more.click(); await page.getByRole("menuitem", { name: item }).click(); };
+  await choose("Add relation…");
+  const relation = page.getByRole("dialog", { name: `Add relation: ${issue.key}` }).locator("form.relation-form");
   await expect(relation.getByLabel("Relation")).toBeFocused();
-  await expect(button("Add relation").first()).toHaveAttribute("aria-expanded", "true");
   await axe(page, "issue view with the relation form");
   await page.keyboard.press("Escape");
   await expect(relation).toHaveCount(0);
-  await expect(button("Add relation")).toBeFocused();
+  await expect(more).toBeFocused();
   await expect(view).toBeVisible();
-  await page.keyboard.press("Enter");
+  await choose("Add relation…");
   await relation.getByLabel("Issue key").fill(other.key);
   await relation.getByLabel("Issue key").press("Enter");
   await expect(relation).toHaveCount(0);
-  await expect(button("Add relation")).toBeFocused();
-  await expect(view.getByRole("region", { name: "Relations" }).getByRole("listitem")).toHaveText(new RegExp(`^Relates to ${other.key} Other ${run}`, "u"));
+  await expect(more).toBeFocused();
+  // Relations are rows of the properties panel: "Related" (ADR 0089).
+  await expect(view.getByRole("group", { name: "Relations" }).getByRole("list", { name: "Related" }).getByRole("listitem"))
+    .toHaveText(new RegExp(`^${other.key} Other ${run}`, "u"));
 
-  // Attach files (the action row's): Escape cancels; a chosen file uploads and the form closes.
-  const attachFiles = view.locator(".issue-actions").getByRole("button", { name: "Attach files" });
-  await attachFiles.press("Enter");
-  const attach = view.locator(".attach-form");
+  await choose("Attach files…");
+  const attach = page.locator(".attach-form");
   await expect(attach.getByLabel("Choose files")).toBeFocused();
   await axe(page, "issue view with the attach form");
   await page.keyboard.press("Escape");
   await expect(attach).toHaveCount(0);
-  await expect(attachFiles).toBeFocused();
-  await page.keyboard.press("Enter");
+  await expect(more).toBeFocused();
+  await choose("Attach files…");
   await attach.getByLabel("Choose files").setInputFiles({ name: "read.txt", mimeType: "text/plain", buffer: Buffer.from(`Read ${run}`) });
   await expect(view.getByRole("region", { name: "Attachments" }).getByRole("link", { name: "read.txt" })).toBeVisible();
   await expect(attach).toHaveCount(0);
-  await expect(attachFiles).toBeFocused();
+  await expect(more).toBeFocused();
 
-  // Add child issue: the New issue dialog; Escape closes it and focus returns; Create adds the child.
-  await button("Add child issue").press("Enter");
+  // Add sub-issue (Huly's row while there are no children): the New issue dialog; Escape closes it and focus returns.
+  await button("Add sub-issue").press("Enter");
   const create = page.getByRole("dialog", { name: `New child issue of ${issue.key}` });
   await expect(create).toBeVisible();
   await axe(page, "new child issue dialog");
   await page.keyboard.press("Escape");
   await expect(create).toHaveCount(0);
-  await expect(button("Add child issue")).toBeFocused();
+  await expect(button("Add sub-issue")).toBeFocused();
   await page.keyboard.press("Enter");
   await create.getByLabel("Title").fill(`Kid ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();

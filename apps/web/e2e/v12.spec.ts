@@ -510,7 +510,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await owner.keyboard.press("ArrowUp");
   await expect(menu.getByRole("menuitem", { name: "Move to trash…" })).toBeFocused();
   expect(await menu.getByRole("menuitem").allTextContents()).toEqual(["Open", "Open in new tab", "Change status…", "Priority…", "Assignees…", "Labels…",
-    "Milestone…", "Due date…", "Copy key", "Copy link", "Set parent…", "Move to project…", "Move to trash…"]);
+    "Milestone…", "Due date…", "Copy key", "Copy link", "Download as Markdown", "Set parent…", "Add relation…", "Attach files…", "Move to project…", "Move to trash…"]);
   await noViolations(owner, "row action menu");
   await owner.keyboard.press("Escape");
   await expect(menu).toBeHidden();
@@ -739,13 +739,16 @@ test("issue view: breadcrumb with the parent, sibling arrows, copy link and the 
   await owner.getByRole("link", { name: first.title, exact: true }).click();
   const view = owner.getByRole("region", { name: `${first.key} ${first.title}` });
   const path = view.getByRole("navigation", { name: "Issue path" });
-  await expect(path.getByRole("listitem")).toHaveText([`Filter core ${run}`, parent.key, "‹Sibling 1/ of 2›", first.key]);
-  await expect(path.getByRole("button", { name: "No previous sibling" })).toBeDisabled();
-  await path.getByRole("button", { name: `Next sibling: ${second.key}` }).click();
+  await expect(path.getByRole("listitem")).toHaveText([`Filter core ${run}`, parent.key, `${first.key} (Task)`]);
+  // The sibling arrows sit in the parent card above the title (ADR 0089).
+  const card = view.getByRole("group", { name: "Parent issue" });
+  await expect(card).toContainText(`${parent.key}View parent ${run}Sibling 1/ of 2`);
+  await expect(card.getByRole("button", { name: "No previous sibling" })).toBeDisabled();
+  await card.getByRole("button", { name: `Next sibling: ${second.key}` }).click();
   const next = owner.getByRole("region", { name: `${second.key} ${second.title}` });
   await expect(next).toBeVisible();
   // Focus stays on the arrows; at the last sibling it moves to the one still enabled.
-  await expect(next.getByRole("navigation", { name: "Issue path" }).getByRole("button", { name: `Previous sibling: ${first.key}` })).toBeFocused();
+  await expect(next.getByRole("group", { name: "Parent issue" }).getByRole("button", { name: `Previous sibling: ${first.key}` })).toBeFocused();
   // Stepping did not add history: × still returns to the list.
   await next.getByRole("button", { name: "Close issue" }).click();
   await expect(owner.getByRole("link", { name: first.title, exact: true })).toBeVisible();
@@ -1014,10 +1017,12 @@ test("attachments, relations and children: each works for permitted users only, 
   const state = (page: Page) => view(page, issue).getByRole("complementary", { name: "Properties" });
 
   // Relations: "Blocked by" marks the issue blocked until the relation goes; the other side sees "Blocks".
-  // Each form opens in place from the action row under the description (ADR 0084) and closes once saved.
+  // The form opens from "Add relation…" in the issue's "…" menu (ADR 0089) and closes once saved; focus returns to "…".
+  const more = (page: Page) => view(page, issue).locator(".issue-tools").getByRole("button", { name: `Actions for ${issue.key}` });
   const addRelation = async (page: Page, kind: string | undefined, other: string) => {
-    await view(page, issue).getByRole("button", { name: "Add relation" }).click();
-    const form = view(page, issue).locator("form.relation-form");
+    await more(page).click();
+    await page.getByRole("menuitem", { name: "Add relation…" }).click();
+    const form = page.getByRole("dialog", { name: `Add relation: ${issue.key}` }).locator("form.relation-form");
     await expect(form.getByLabel("Relation")).toBeFocused();
     if (kind) await form.getByLabel("Relation").selectOption({ label: kind });
     await form.getByLabel("Issue key").fill(other);
@@ -1025,13 +1030,15 @@ test("attachments, relations and children: each works for permitted users only, 
     return form;
   };
   await open(owner, issue);
-  const relations = view(owner, issue).getByRole("region", { name: "Relations" });
+  const relations = view(owner, issue).getByRole("group", { name: "Relations" });
   await expect(relations).toHaveCount(0);
   const relationForm = await addRelation(owner, "Blocked by", blocker.key.toLowerCase());
   await expect(relationForm).toHaveCount(0);
-  await expect(view(owner, issue).getByRole("button", { name: "Add relation" })).toBeFocused();
-  await expect(relations.getByRole("listitem")).toHaveText(new RegExp(`^Blocked by ${blocker.key} Blocker ${run}`, "u"));
-  await expect(state(owner).getByText("Blocked")).toBeVisible();
+  await expect(more(owner)).toBeFocused();
+  // Relations are rows of the properties panel, as Huly's "Blocked by" (ADR 0089).
+  await expect(relations.getByRole("list", { name: "Blocked by" }).getByRole("listitem")).toHaveText(new RegExp(`^${blocker.key} Blocker ${run}`, "u"));
+  // exact: the panel also has a "Blocked by" row now.
+  await expect(state(owner).getByText("Blocked", { exact: true })).toBeVisible();
   expect((await api<{ blocked?: boolean }>(owner, "GET", path(issue))).blocked).toBe(true);
   expect((await api<{ items: { kind: string; issue: { id: string } }[] }>(owner, "GET", `${path(blocker)}/relations`)).items)
     .toEqual([expect.objectContaining({ kind: "blocks", issue: expect.objectContaining({ id: issue.id }) })]);
@@ -1039,9 +1046,9 @@ test("attachments, relations and children: each works for permitted users only, 
   await expect(relations.getByRole("listitem")).toHaveCount(2);
   await relations.getByRole("button", { name: `Remove blocked by ${blocker.key}` }).click();
   await expect(relations.getByRole("listitem")).toHaveCount(1);
-  await expect(relations.getByRole("listitem")).toContainText(`Duplicates ${issues.low?.key ?? ""}`);
+  await expect(relations.getByRole("list", { name: "Duplicates" }).getByRole("listitem")).toContainText(issues.low?.key ?? "");
   await expect(relations.getByRole("button", { name: `Remove duplicates ${issues.low?.key ?? ""}` })).toBeFocused();
-  await expect(state(owner).getByText("Blocked")).toHaveCount(0);
+  await expect(state(owner).getByText("Blocked", { exact: true })).toHaveCount(0);
   expect((await api<{ blocked?: boolean }>(owner, "GET", path(issue))).blocked).toBeUndefined();
   await addRelation(owner, "Relates to", blocker.key);
   await expect(relations.getByRole("listitem")).toHaveCount(2);
@@ -1049,7 +1056,7 @@ test("attachments, relations and children: each works for permitted users only, 
   // Children: a new child from the view, then the menu's parent action sets and clears another parent.
   const children = view(owner, issue).getByRole("region", { name: "Child issues" });
   await expect(children).toHaveCount(0);
-  await view(owner, issue).getByRole("button", { name: "Add child issue" }).click();
+  await view(owner, issue).getByRole("button", { name: "Add sub-issue" }).click();
   const create = owner.getByRole("dialog", { name: `New child issue of ${issue.key}` });
   await create.getByLabel("Title").fill(`Child ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
@@ -1083,16 +1090,17 @@ test("attachments, relations and children: each works for permitted users only, 
   await open(dana, issue);
   const files = view(dana, issue).getByRole("region", { name: "Attachments" });
   await expect(files).toHaveCount(0);
-  const attachFiles = view(dana, issue).locator(".issue-actions").getByRole("button", { name: "Attach files" });
-  const attachForm = view(dana, issue).locator(".attach-form");
-  // Escape closes the form and focus returns to its button.
-  await attachFiles.click();
+  // "Attach files…" in the "…" menu opens the form in a dialog (ADR 0089); Escape closes it and focus returns to "…".
+  const attachFiles = view(dana, issue).locator(".issue-tools").getByRole("button", { name: `Actions for ${issue.key}` });
+  const attachForm = dana.locator(".attach-form");
+  const openAttach = async () => { await attachFiles.click(); await dana.getByRole("menuitem", { name: "Attach files…" }).click(); };
+  await openAttach();
   await expect(attachForm.getByLabel("Choose files")).toBeFocused();
   await dana.keyboard.press("Escape");
   await expect(attachForm).toHaveCount(0);
   await expect(attachFiles).toBeFocused();
   await expect(view(dana, issue)).toBeVisible();
-  await attachFiles.click();
+  await openAttach();
   await expect(attachForm).toContainText(`Up to ${String(limit / (1 << 20))} MB per file.`);
   const reserved: string[] = [];
   dana.on("request", (request) => { if (request.url().includes("/attachments/initiate")) reserved.push(request.url()); });
@@ -1157,15 +1165,15 @@ test("attachments, relations and children: each works for permitted users only, 
   await open(viewer, issue);
   const read = view(viewer, issue);
   await expect(read.getByRole("link", { name: "owner.txt" })).toBeVisible();
-  await expect(read.getByRole("region", { name: "Relations" }).getByRole("listitem")).toHaveCount(2);
+  await expect(read.getByRole("group", { name: "Relations" }).getByRole("listitem")).toHaveCount(2);
   await expect(read.getByRole("region", { name: "Child issues" }).getByRole("listitem")).toHaveCount(1);
-  await expect(read.getByRole("button", { name: /^(Delete|Remove|Add child issue|Set parent|Attach files|Add relation|Edit description|Add a description)/u })).toHaveCount(0);
+  await expect(read.getByRole("button", { name: /^(Delete|Remove|Add sub-issue|Set parent|Edit description|Add a description)/u })).toHaveCount(0);
 
   // Dana cannot relate an issue she cannot read; the owner, as manager, may delete Dana's file.
   const danaRelations = await addRelation(dana, undefined, issues.ops?.key ?? "");
   await expect(danaRelations.getByRole("alert")).toContainText(`No issue ${issues.ops?.key ?? ""} that you can read.`);
   await danaRelations.getByRole("button", { name: "Cancel" }).click();
-  await expect(view(dana, issue).getByRole("button", { name: "Add relation" })).toBeFocused();
+  await expect(more(dana)).toBeFocused();
   await open(owner, issue);
   const ownerFiles = view(owner, issue).getByRole("region", { name: "Attachments" });
   await expect(ownerFiles.getByRole("button", { name: /^Delete/u })).toHaveCount(2);
@@ -1176,7 +1184,8 @@ test("attachments, relations and children: each works for permitted users only, 
   await noViolations(owner, "delete attachment dialog");
   await confirm.getByRole("button", { name: "Delete attachment" }).click();
   await expect(ownerFiles.getByRole("link")).toHaveCount(1);
-  await expect(view(owner, issue).locator(".issue-actions").getByRole("button", { name: "Attach files" })).toBeFocused();
+  // With no file left to focus, focus goes to the description's Attach files button.
+  await expect(view(owner, issue).locator(".description-field").getByRole("button", { name: "Attach files" })).toBeFocused();
   await dana.context().close();
 });
 

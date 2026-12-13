@@ -16,7 +16,8 @@ import "./css/subissues.css";
 
 /**
  * The issue's direct children as Huly-style rows (ADR 0086): a "Sub-issues (n)" header that collapses the list (per device)
- * and, with `project`, a "+" that opens the New issue dialog for a child. Nothing is drawn while there are none.
+ * and, with `project`, a "+" that opens the New issue dialog for a child. While there are none, editors get Huly's
+ * "+ Add sub-issue" row (ADR 0089) and readers nothing.
  */
 export function SubIssues({ issue, project }: { issue: Issue; project?: Project | undefined }) {
   const { workspace } = useScope();
@@ -32,7 +33,16 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
   });
   const items = children.data ?? [];
   const names = useNames(items);
-  if (items.length === 0) return children.error ? <Alert>{message(children.error)}</Alert> : null;
+  const dialog = creating && project && <CreateIssue project={project} parent={issue} onClose={() => {
+    flushSync(() => { setCreating(false); });
+    add.current?.focus();
+  }} />;
+  if (children.error) return <Alert>{message(children.error)}</Alert>;
+  // With no children, Huly shows one "+ Add sub-issue" row for editors (ADR 0089); nothing for readers.
+  if (items.length === 0) return children.isPending || !project ? null : <div className="add-subissue">
+    <button ref={add} type="button" className="quiet" onClick={() => { setCreating(true); }}><NavIcon name="plus" />Add sub-issue</button>
+    {dialog}
+  </div>;
   const open = collapsed !== "true";
   return <section className="subissues" aria-label="Child issues">
     <div className="subissues-head">
@@ -60,9 +70,6 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
           : <span className="subissue-unassigned" title="Unassigned"><PersonIcon /><span className="visually-hidden">Unassigned</span></span>}
       </li>;
     })}</ul>}
-    {creating && project && <CreateIssue project={project} parent={issue} onClose={() => {
-      flushSync(() => { setCreating(false); });
-      add.current?.focus();
-    }} />}
+    {dialog}
   </section>;
 }

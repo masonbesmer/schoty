@@ -9,7 +9,7 @@ import { Choice, DateChoice, Value } from "./DatePicker.tsx";
 import type { AttachedLink } from "./Editor.tsx";
 import { Alert } from "./forms.tsx";
 import { announce } from "./announce.tsx";
-import { useUpload } from "./IssueLinks.tsx";
+import { Relations, useUpload } from "./IssueLinks.tsx";
 import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { Picker, type Option } from "./Picker.tsx";
@@ -367,6 +367,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
       <StatusProperty issue={issue} editable={editable} onChanged={refresh} />
       {issue.blocked && <BlockedBadge />}
     </Row>
+    <Relations issue={issue} editable={editable} />
     <ApprovalsRow issue={issue} />
     <Row>
       {/* "none" is the empty value (X03): its option id is "", so the button shows "Set priority" (nothing read-only); saving sends "none". */}
