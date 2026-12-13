@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import { isTouch, takesTyping } from "./touch.ts";
 
 /** How a popover sits by its anchor: `gap` pixels under it, or (`over`) on the top edge of the anchor's dialog or issue view, centred on it. */
 export type Placement = { gap?: number; over?: boolean };
@@ -37,7 +38,12 @@ export function Popover({ id, anchor, label, open, onClosed, children, className
     const toggle = (event: Event) => {
       if ((event as ToggleEvent).newState === "open") {
         place(popover, anchor.current, true, where.current);
-        if (!popover.contains(document.activeElement)) (popover.querySelector<HTMLElement>("[data-autofocus], input, select") ?? popover.querySelector("button"))?.focus();
+        if (!popover.contains(document.activeElement)) {
+          const first = popover.querySelector<HTMLElement>("[data-autofocus], input, select") ?? popover.querySelector("button");
+          // On a touch screen a search field is not focused on open (no keyboard, no iOS zoom); the popover is.
+          if (isTouch() && takesTyping(first)) { popover.tabIndex = -1; popover.focus({ preventScroll: true }); }
+          else first?.focus();
+        }
       } else {
         // A popover opened from a chip that was just replaced has no invoker to return focus to.
         if (!document.activeElement || document.activeElement === document.body) anchor.current?.focus();
