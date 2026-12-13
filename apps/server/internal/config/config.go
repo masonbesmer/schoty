@@ -491,7 +491,7 @@ func (c *Config) Redacted() map[string]string {
 		"smtp_url":    c.SMTP.URL, "smtp_from": c.SMTP.From, "smtp_password": set(c.SMTP.Password),
 		"public_boards": strconv.FormatBool(c.PublicBoards), "seed_starter": strconv.FormatBool(c.SeedStarter),
 		"seed_ui": strconv.FormatBool(c.SeedUI),
-		"apns": set(c.APNs.KeyID), "apns_key_id": c.APNs.KeyID, "apns_topics": strings.Join(c.APNs.Topics, ","),
+		"apns":    set(c.APNs.KeyID), "apns_key_id": c.APNs.KeyID, "apns_topics": strings.Join(c.APNs.Topics, ","),
 	}
 }
 
