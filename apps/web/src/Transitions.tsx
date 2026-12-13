@@ -1,10 +1,11 @@
 import { StatusIcon, type StatusCategory } from "@schoty/design-tokens";
 import { useQuery } from "@tanstack/react-query";
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useState } from "react";
 import { api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useProjectTypes, useScope, workflowStatus, type Issue } from "./issues.ts";
-import { Popover } from "./Popover.tsx";
+import { Chip } from "./PropertyChip.tsx";
+import { SelectPopup } from "./SelectPopup.tsx";
 import { blockedMessage } from "./rules.ts";
 
 /** The issue's valid workflow transitions: only those the server offers, and whether open blockers need acknowledging. */
@@ -68,48 +69,41 @@ const Category = ({ category }: { category: StatusCategory }) => <span className
 export function StatusProperty({ issue, editable, onChanged }: { issue: Issue; editable: boolean; onChanged: () => Promise<void> }) {
   const { workspace } = useScope();
   const id = useId();
-  const anchor = useRef<HTMLButtonElement>(null);
   const status = workflowStatus(useProjectTypes(issue.projectId).data, issue);
-  const value = <>{status && <Category category={status.category} />}<span id={`${id}-value`}>{status?.name ?? issue.status}</span></>;
-  if (!editable) return <div className="prop"><span className="prop-label">Status</span><span className="prop-static">{value}</span></div>;
-  return <div className="prop">
-    <span className="prop-label" id={`${id}-label`}>Status</span>
-    <button ref={anchor} type="button" className="prop-value" popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`}>{value}</button>
-    <Popover id={`${id}-pop`} anchor={anchor} label="Status">
-      <StatusChoices issue={issue} onPick={async (transitionId, warned) => {
-        await transition(workspace, issue, transitionId, warned);
-        anchor.current?.focus();
-        document.getElementById(`${id}-pop`)?.hidePopover();
-        await onChanged();
-      }} />
-    </Popover>
-  </div>;
+  const icon = status ? <Category category={status.category} /> : null;
+  if (!editable) return <div className="prop"><span className="prop-label">Status</span><span className="prop-static">{icon}<span id={`${id}-value`}>{status?.name ?? issue.status}</span></span></div>;
+  return <Chip label="Status" text={status?.name ?? issue.status} placeholder="" icon={icon}
+    popup={(close) => <StatusChoices issue={issue} onClose={close} onPick={async (transitionId, warned) => {
+      await transition(workspace, issue, transitionId, warned);
+      close();
+      await onChanged();
+    }} />} />;
 }
 
-function StatusChoices({ issue, onPick }: { issue: Issue; onPick: (transitionId: string, warned: boolean) => Promise<void> }) {
+/**
+ * The status popup (ADR 0089): Huly's select list without a search, one row per status the workflow allows from here,
+ * each its category icon and name. Open blockers must be acknowledged first (the rows are disabled until then); a
+ * refused transition says why under the list.
+ */
+function StatusChoices({ issue, onPick, onClose }: { issue: Issue; onPick: (transitionId: string, warned: boolean) => Promise<void>; onClose: () => void }) {
   const action = useAction();
   const [acknowledge, setAcknowledge] = useState(false);
   const transitions = useTransitions(issue);
-  if (!transitions.data) return transitions.error ? <Alert>{message(transitions.error)}</Alert> : <p role="status">Loading statuses…</p>;
+  if (!transitions.data) return <div className="select-popup status-popup">
+    {transitions.error ? <Alert>{message(transitions.error)}</Alert> : <p role="status" className="select-empty">Loading statuses…</p>}
+  </div>;
   const { items, statuses, warnings } = transitions.data;
   const warned = warnings.includes("blocked");
-  const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    const all = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled)")];
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    all[(next + all.length) % all.length]?.focus();
-  };
-  return <>
-    {warned && <BlockerCheck checked={acknowledge} onChange={setAcknowledge} />}
-    {items.length === 0 ? <p className="muted">No status changes are available to you.</p> :
-      <div className="choices" onKeyDown={keys}>{items.map((item) => {
-        const to = statuses.find((status) => status.id === item.to);
-        return <button key={item.id} type="button" disabled={action.busy || (warned && !acknowledge)}
-          onClick={() => void action.run(async () => { await onPick(item.id, warned); setAcknowledge(false); })}>
-          {to && <Category category={to.category} />}{to?.name ?? item.name}</button>;
-      })}</div>}
+  // Huly lists the current status with a check; picking it changes nothing. The others are the allowed transitions.
+  const current = statuses.find((status) => status.id === issue.status);
+  const rows = [...(current ? [{ id: "", label: current.name, icon: <Category category={current.category} /> }] : []), ...items.map((item) => {
+    const to = statuses.find((status) => status.id === item.to);
+    return { id: item.id, label: to?.name ?? item.name, icon: to ? <Category category={to.category} /> : undefined };
+  })];
+  return <div className="status-popup">
+    {warned && <div className="status-blockers"><BlockerCheck checked={acknowledge} onChange={setAcknowledge} /></div>}
+    <SelectPopup label="Status" items={rows} selected={[""]} empty="No status changes are available to you." disabled={action.busy || (warned && !acknowledge)}
+      onPick={(transitionId) => { if (transitionId) void action.run(async () => { await onPick(transitionId, warned); setAcknowledge(false); }); else onClose(); }} />
     <Alert>{action.error}</Alert>
-  </>;
+  </div>;
 }

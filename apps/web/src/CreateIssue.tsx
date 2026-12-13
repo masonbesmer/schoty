@@ -1,21 +1,20 @@
 import { NavIcon, PriorityIcon, TypeIcon } from "@schoty/design-tokens";
 import type { RichTextDoc } from "@schoty/sdk";
-import { lazy, Suspense, useId, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { announce } from "./announce.tsx";
 import { api, data, message, requestKey } from "./api.ts";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
-import { Value } from "./DatePicker.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { CalendarIcon, CloseIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
-import { CaretIcon, ChevronIcon, FieldsIcon, PaperclipIcon, ParentIcon, TemplateIcon } from "./icons/new-issue.tsx";
+import { ChevronIcon, FieldsIcon, PaperclipIcon, ParentIcon, TemplateIcon } from "./icons/new-issue.tsx";
 import { useUpload } from "./IssueLinks.tsx";
 import { dateAfter, priorityLabel, textDoc, useAssignable, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { DuePopup, ParentPopup } from "./NewIssuePopups.tsx";
-import { Popover, type Placement } from "./Popover.tsx";
 import { readPreference, writePreference } from "./prefs.ts";
 import { navigate, useRoute } from "./route.ts";
+import { Avatar, Chip, Dot, priorityOrder } from "./PropertyChip.tsx";
 import { SelectPopup } from "./SelectPopup.tsx";
 import "./css/new-issue.css";
 
@@ -25,21 +24,8 @@ type Draft = { project?: string; title?: string; description?: RichTextDoc };
 type Ref = { id: string; key: string };
 type ProjectTypes = NonNullable<ReturnType<typeof useProjectTypes>["data"]>;
 
-/** Huly's order in the priority list. */
-const priorityOrder = ["none", "low", "medium", "high", "urgent"] as const;
-
 /** True when a document has no text or other content: the editor's empty state is one empty paragraph. */
 const isEmpty = (doc: RichTextDoc | undefined) => !doc || doc.content.every((node) => node.type === "paragraph" && !node.content?.length);
-
-const letters = new Intl.Segmenter();
-const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2)
-  .map((word) => letters.segment(word)[Symbol.iterator]().next().value?.segment ?? "").join("").toUpperCase() || "?";
-/** One of four tones, from the name, so a person or label keeps its colour. */
-const tone = (name: string) => { let sum = 0; for (let at = 0; at < name.length; at++) sum += name.charCodeAt(at); return sum % 4; };
-/** A person's initials tile. Decoration only. */
-const Avatar = ({ name }: { name: string }) => <span className="select-avatar" data-tone={tone(name)} aria-hidden="true">{initials(name)}</span>;
-/** A label's dot (labels have no colour of their own). Decoration only. */
-const Dot = ({ name }: { name: string }) => <span className="select-dot" data-tone={tone(name)} aria-hidden="true" />;
 
 /**
  * The unsent title and description of a New issue dialog (V12-9). It is kept on this device only, per user and
@@ -99,27 +85,6 @@ function Head({ children, onClose }: { children: ReactNode; onClose: () => void 
     <div className="new-issue-crumbs">{children}</div>
     <button type="button" className="new-issue-close" aria-label="Close" title="Close" onClick={onClose}><CloseIcon /></button>
   </header>;
-}
-
-/**
- * A property chip: a button named by its (visually hidden) label and value, opening `popup` in a popover 16px below it,
- * or (`over`) over the dialog. `popup` gets a function that closes the popover and returns focus to the chip.
- */
-function Chip({ label, text, placeholder, icon, popup, disabled = false, small = false, caret = false, over = false }: {
-  label: string; text: string; placeholder: string; icon: ReactNode; popup: (close: () => void) => ReactNode; disabled?: boolean; small?: boolean; caret?: boolean; over?: boolean;
-}) {
-  const id = useId();
-  const anchor = useRef<HTMLButtonElement>(null);
-  // By id, not the ref: `popup` runs during render, where refs are not read.
-  const close = () => { document.getElementById(`${id}-chip`)?.focus(); document.getElementById(`${id}-pop`)?.hidePopover(); };
-  const placement: Placement = over ? { over: true } : { gap: 16 };
-  return <div className={`prop${small ? " small" : ""}${caret ? " caret" : ""}`}>
-    <span className="prop-label" id={`${id}-label`}>{label}</span>
-    <button ref={anchor} id={`${id}-chip`} type="button" className="prop-value" disabled={disabled} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`}>
-      {icon}<Value id={`${id}-value`} text={text} placeholder={placeholder} />{caret && <CaretIcon />}
-    </button>
-    {!disabled && <Popover id={`${id}-pop`} anchor={anchor} label={label} className="select-pop" placement={placement}>{popup(close)}</Popover>}
-  </div>;
 }
 
 function IssueForm({ project, parent, draft, update, projectChip, onClose, done }: {
@@ -233,7 +198,7 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
         popup={(close) => <SelectPopup label="Milestone" search="Search…" items={milestoneItems} selected={[milestone]} onPick={(value) => { setMilestone(value); close(); }} />} />}
       <Chip label="Due date" over placeholder="Due date" icon={<CalendarIcon />}
         text={due ? new Date(`${due}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" }) : ""}
-        popup={(close) => <DuePopup value={due} onPick={setDue} close={close} />} />
+        popup={(close) => <DuePopup key={due} value={due} onPick={setDue} close={close} />} />
       {parent ? <Chip label="Parent" text={parent.key} placeholder="" icon={<ParentIcon />} disabled popup={() => null} />
         : <Chip label="Parent" over text={parentRef?.key ?? ""} placeholder="Set parent issue…" icon={<ParentIcon />}
           popup={(close) => <ParentPopup project={project.id} value={parentRef} onPick={setParentRef} close={close} />} />}

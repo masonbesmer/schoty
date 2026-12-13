@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-13 — ADR 0089: full-screen issue view laid out like Huly
+
+- **Web now:** the issue view is Huly's panel: a centred 864px main column and a 400px properties panel that scroll separately, a parent card with sibling arrows above the title, relations as properties rows (Blocked by, Related…), a "+ Add sub-issue" row, and Add relation / Attach files / Download as Markdown in the "…" menu.
+- **iOS today:** keeps its issue screen. No data or API changed, so nothing breaks.
+- **iOS needs:** decide whether the native screen shows relations as property rows and a parent card, and moves add-relation, attach and export into its actions menu.
+
 ## 2026-12-12 — ADR 0088: New issue dialog laid out like Huly
 
 - **Web now:** New issue is a Huly-style card: header chips (project, template, type), a large title and borderless description, a row of property chips that open search-and-check popups (priority, assignees, labels, milestone, due date as a two-month calendar, parent as an issue search, custom fields), and Attach files before the issue exists.

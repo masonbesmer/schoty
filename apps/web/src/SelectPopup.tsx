@@ -1,4 +1,5 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import "./css/select-popup.css";
 
 /** One row of a select popup; rows with the same `group` are listed under that heading, groups split by a line. */
 export type SelectItem = { id: string; label: string; icon?: ReactNode; detail?: string; group?: string };
@@ -14,9 +15,11 @@ const CheckIcon = () => <svg className="icon select-check" width="16" height="16
  * itself without one): arrows, Home and End move, Enter or a click picks. With `onQuery` the caller filters (a server
  * search); otherwise the rows are filtered by name here.
  */
-export function SelectPopup({ label, items, selected, onPick, search, multi = false, onQuery, empty = "No matches", wide = false }: {
+export function SelectPopup({ label, items, selected, onPick, search, multi = false, onQuery, empty = "No matches", wide = false, disabled = false }: {
   label: string; items: SelectItem[]; selected: string[]; onPick: (id: string) => void; search?: string | undefined; multi?: boolean;
   onQuery?: ((query: string) => void) | undefined; empty?: string; wide?: boolean;
+  /** Rows stay listed but cannot be picked (a status change waiting for the blocker confirmation). */
+  disabled?: boolean;
 }) {
   const id = useId();
   const [query, setQuery] = useState("");
@@ -35,7 +38,7 @@ export function SelectPopup({ label, items, selected, onPick, search, multi = fa
     } else if (event.key === "Enter") {
       // Enter never submits the surrounding form.
       event.preventDefault();
-      if (current) onPick(current.id);
+      if (current && !disabled) onPick(current.id);
     }
   };
   const list = {
@@ -57,8 +60,8 @@ export function SelectPopup({ label, items, selected, onPick, search, multi = fa
         return [
           heading && index > 0 && <li key={`${item.group ?? ""}-line`} role="presentation" className="select-line" />,
           heading && <li key={`${item.group ?? ""}-head`} role="presentation" className="select-group">{item.group}</li>,
-          <li key={item.id} id={`${id}-${String(index)}`} role="option" aria-selected={selected.includes(item.id)} className={index === at ? "active" : undefined}
-            onMouseDown={(event) => { event.preventDefault(); }} onMouseMove={() => { if (index !== at) setActive(index); }} onClick={() => { onPick(item.id); }}>
+          <li key={item.id} id={`${id}-${String(index)}`} role="option" aria-selected={selected.includes(item.id)} aria-disabled={disabled || undefined} className={index === at ? "active" : undefined}
+            onMouseDown={(event) => { event.preventDefault(); }} onMouseMove={() => { if (index !== at) setActive(index); }} onClick={() => { if (!disabled) onPick(item.id); }}>
             {item.icon && <span className="select-icon">{item.icon}</span>}
             {item.detail !== undefined && <span className="select-detail">{item.detail}</span>}
             <span className="select-label">{item.label}</span>

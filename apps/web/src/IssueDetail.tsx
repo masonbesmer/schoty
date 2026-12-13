@@ -5,20 +5,21 @@ import { GitLinks } from "./GitLinks.tsx";
 import { SubIssues } from "./SubIssues.tsx";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { useEffect, useRef } from "react";
 import { api, data, message, problemCode } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { CreateIssue } from "./CreateIssue.tsx";
-import { AttachForm, Attachments, RelationForm, Relations } from "./IssueLinks.tsx";
-import { isUUID, useKey, type Project, useScope, type Issue } from "./issues.ts";
+import { NavIcon, StatusIcon } from "@schoty/design-tokens";
+import { Attachments } from "./IssueLinks.tsx";
+import { isUUID, useKey, useProjectTypes, useScope, workflowStatus, type Issue } from "./issues.ts";
 import { DescriptionField, PropertiesAside, TitleField, useSave } from "./IssueProperties.tsx";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, samePlace, useRoute, type Route } from "./route.ts";
 import { usePresence } from "./realtime.tsx";
 import { copy, useFollowItems, useIssueMenu } from "./IssueMenu.tsx";
 import { AsideIcon, CloseIcon, LinkIcon } from "./icons/issue-chrome.tsx";
+import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
 import "./css/issue-chrome.css";
+import "./css/issue-view.css";
 
 type IssueBacklinkPage = components["schemas"]["IssueBacklinkPage"];
 
@@ -40,38 +41,6 @@ function PluginLinks({ issue }: { issue: Issue }) {
       <span className="muted"> · {link.pluginName}</span>
     </li>)}</ul>
   </section>;
-}
-
-/**
- * The compact row of actions under the description (ADR 0084): Add child issue opens the New issue dialog;
- * Add relation and Attach files open their form in place. Escape or Cancel closes a form and focus returns
- * to its button; so does a successful save.
- */
-function IssueActions({ issue, project }: { issue: Issue; project: Project }) {
-  const [form, setForm] = useState<"relation" | "files">();
-  const [creating, setCreating] = useState(false);
-  const row = useRef<HTMLDivElement>(null);
-  const close = () => {
-    const open = form;
-    flushSync(() => { setForm(undefined); });
-    row.current?.querySelector<HTMLElement>(`[data-open="${open ?? ""}"]`)?.focus();
-  };
-  const toggle = (next: "relation" | "files") => { if (form === next) close(); else setForm(next); };
-  return <div className="issue-actions-area" onKeyDown={(event) => {
-    if (event.key === "Escape" && form && !event.defaultPrevented) { event.preventDefault(); close(); }
-  }}>
-    <div ref={row} className="issue-actions">
-      <button type="button" className="quiet" data-open="child" onClick={() => { setCreating(true); }}>Add child issue</button>
-      <button type="button" className="quiet" data-open="relation" aria-expanded={form === "relation"} onClick={() => { toggle("relation"); }}>Add relation</button>
-      <button type="button" className="quiet" data-open="files" aria-expanded={form === "files"} onClick={() => { toggle("files"); }}>Attach files</button>
-    </div>
-    {form === "relation" && <RelationForm issue={issue} onDone={close} />}
-    {form === "files" && <AttachForm issue={issue} onDone={close} />}
-    {creating && <CreateIssue project={project} parent={issue} onClose={() => {
-      flushSync(() => { setCreating(false); });
-      row.current?.querySelector<HTMLElement>('[data-open="child"]')?.focus();
-    }} />}
-  </div>;
 }
 
 /** Readable issues whose description or comments reference this one (ADR 0060), newest first. */
@@ -114,17 +83,44 @@ export function closeIssue(route: Route) {
 /** Which arrow had focus when the user stepped to a sibling: the new view puts focus back on it. */
 let stepped: "previous" | "next" | undefined;
 
-/** The parent, as a breadcrumb chip, and arrows through its children (the issue's siblings). */
-function Lineage({ issue }: { issue: Issue }) {
-  const arrows = useRef<HTMLLIElement>(null);
+/** " (Task)" after the key in the breadcrumb, as Huly shows the type there. */
+function CrumbType({ issue }: { issue: Issue }) {
+  const name = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type)?.type.settings.name;
+  return name ? <span className="crumb-type"> ({name})</span> : null;
+}
+
+/** The parent issue, loaded once for the breadcrumb and the parent card. */
+function useParent(issue: Issue) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const parentId = issue.parentId ?? "";
+  return useQuery({
+    queryKey: key("issue", parentId), enabled: Boolean(issue.parentId),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: parentId } }, signal })),
+  });
+}
+
+/** The parent's key in the breadcrumb ("Project › PARENT / KEY"), a link to it. */
+function ParentCrumb({ issue }: { issue: Issue }) {
+  const route = useRoute();
+  const parent = useParent(issue);
+  if (!issue.parentId) return null;
+  return <li className="crumb-parent"><a className="parent-chip" href={href({ ...route, issue: parent.data?.key ?? issue.parentId })} title={parent.data?.title}
+    onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: parent.data?.key ?? issue.parentId ?? "" }); }}>{parent.data?.key ?? "Parent"}</a></li>;
+}
+
+/**
+ * Huly's parent card above the title (ADR 0089): one bordered box with the parent (status icon, key, title; a link) and,
+ * beside it, the arrows through the parent's children (this issue's siblings) and where this issue is among them.
+ */
+function ParentCard({ issue }: { issue: Issue }) {
+  const arrows = useRef<HTMLDivElement>(null);
   const { workspace } = useScope();
   const key = useKey();
   const route = useRoute();
   const parentId = issue.parentId ?? "";
-  const parent = useQuery({
-    queryKey: key("issue", parentId), enabled: Boolean(issue.parentId),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: parentId } }, signal })),
-  });
+  const parent = useParent(issue);
+  const types = useProjectTypes(parent.data?.projectId ?? issue.projectId).data;
   const siblings = useQuery({
     queryKey: key("issue", parentId, "children"), enabled: Boolean(issue.parentId),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/children", { params: { path: { workspace, issue: parentId } }, signal })).items,
@@ -141,22 +137,27 @@ function Lineage({ issue }: { issue: Issue }) {
   const at = list.findIndex((item) => item.id === issue.id);
   const previous = list[at - 1];
   const next = list[at + 1];
+  const status = parent.data && workflowStatus(types, parent.data);
   // Stepping replaces the history entry, so closing still returns to the page the view was opened from.
   const step = (to: (typeof list)[number], direction: "previous" | "next") => {
     stepped = direction;
     navigate({ ...route, issue: to.key }, true);
   };
-  return <>
-    <li><a className="parent-chip" href={href({ ...route, issue: parent.data?.key ?? parentId })} title={parent.data?.title}
-      onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: parent.data?.key ?? parentId }); }}>{parent.data?.key ?? "Parent"}</a></li>
-    {at >= 0 && list.length > 1 && <li className="siblings" ref={arrows}>
+  return <div className="parent-card" role="group" aria-label="Parent issue">
+    <a className="parent-card-issue" href={href({ ...route, issue: parent.data?.key ?? parentId })}
+      onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: parent.data?.key ?? parentId }); }}>
+      {status && <span className={`row-status status-${status.category}`} title={status.name}><StatusIcon category={status.category} /></span>}
+      <span className="parent-card-key">{parent.data?.key ?? "Parent"}</span>
+      <span className="parent-card-title">{parent.data?.title}</span>
+    </a>
+    {at >= 0 && list.length > 1 && <div className="siblings" ref={arrows}>
       <button type="button" className="quiet" disabled={!previous} aria-label={previous ? `Previous sibling: ${previous.key}` : "No previous sibling"}
-        onClick={() => { if (previous) step(previous, "previous"); }}>‹</button>
-      <span className="muted"><span className="visually-hidden">Sibling </span>{at + 1}<span aria-hidden="true">/</span><span className="visually-hidden"> of </span>{list.length}</span>
+        onClick={() => { if (previous) step(previous, "previous"); }}><ChevronLeft /></button>
+      <span><span className="visually-hidden">Sibling </span>{at + 1}<span aria-hidden="true">/</span><span className="visually-hidden"> of </span>{list.length}</span>
       <button type="button" className="quiet" disabled={!next} aria-label={next ? `Next sibling: ${next.key}` : "No next sibling"}
-        onClick={() => { if (next) step(next, "next"); }}>›</button>
-    </li>}
-  </>;
+        onClick={() => { if (next) step(next, "next"); }}><ChevronRight /></button>
+    </div>}
+  </div>;
 }
 
 /**
@@ -216,9 +217,10 @@ export function IssueView({ reference }: { reference: string }) {
     <header className="issue-head" {...menu.contextProps}>
       <button type="button" className="quiet icon-button" onClick={close} aria-label="Close issue" title="Close (Escape)" aria-keyshortcuts="Escape"><CloseIcon /></button>
       <nav className="crumbs" aria-label="Issue path"><ol>
-        {project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, project: project.id }); }}>{project.name}</a></li>}
-        {current && <Lineage issue={current} />}
-        <li aria-current="page"><code>{current?.key ?? reference}</code></li>
+        {project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, project: project.id }); }}>
+          <NavIcon name="boards" />{project.name}</a></li>}
+        {current && <ParentCrumb issue={current} />}
+        <li aria-current="page"><span className="crumb-key">{current?.key ?? reference}</span>{current && <CrumbType issue={current} />}</li>
       </ol></nav>
       <span className="issue-tools">
         {menu.trigger}
@@ -230,40 +232,28 @@ export function IssueView({ reference }: { reference: string }) {
       {menu.element}
     </header>
     <h1 id="issue-heading" className="visually-hidden">{current ? `${current.key} ${current.title}` : "Issue"}</h1>
-    {viewers.length > 0 && <p className="presence" role="status">Also viewing: {viewers.map((viewer) => viewer.displayName).join(", ")}</p>}
-    {issue.error && <Alert>{problemCode(issue.error) === "not_found" ? "This issue is not available." : message(issue.error)}</Alert>}
-    {issue.isPending && <p role="status">Loading issue…</p>}
-    {current && <div className="issue-body">
-      <div className="issue-top">
-        <TitleField key={current.id} issue={current} save={save} editable={editable} />
-        <DescriptionField key={current.id} issue={current} save={save} editable={editable} />
-        {editable && project && <IssueActions issue={current} project={project} />}
-      </div>
-      {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project?.name ?? "—"} />}
-      <div className="issue-rest">
-        <SubIssues issue={current} project={editable ? project : undefined} />
-        <Relations issue={current} editable={editable} />
-        <Attachments issue={current} can={{ mutate: editable, administer: project?.capabilities.administer ?? false }} />
-        <ReferencedBy issue={current} />
-        <Assist issue={current} />
-        <IssueAgentRuns issue={current} />
-        <GitLinks issue={current} />
-        <PluginLinks issue={current} />
-        <Activity issue={current} can={{ comment: project?.capabilities.comment ?? false, administer: project?.capabilities.administer ?? false }} />
-        <Alert>{action.error}</Alert>
-        <div className="actions">
-          <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-            const blob = data(await api.GET("/workspaces/{workspace}/issues/{issue}/markdown", { params: { path: { workspace, issue: current.id } }, parseAs: "blob" }));
-            const url = URL.createObjectURL(blob);
-            const anchor = document.createElement("a");
-            anchor.href = url;
-            anchor.download = `${current.key}.md`;
-            anchor.click();
-            URL.revokeObjectURL(url);
-          })}>Download as Markdown</button>
-          {editable && <button className="secondary danger" onClick={(event) => { menu.choose("trash", event.currentTarget); }}>Move to trash…</button>}
+    {current ? <div className="issue-body">
+      <div className="issue-main">
+        <div className="issue-column">
+          {viewers.length > 0 && <p className="presence" role="status">Also viewing: {viewers.map((viewer) => viewer.displayName).join(", ")}</p>}
+          <ParentCard issue={current} />
+          <TitleField key={`title-${current.id}`} issue={current} save={save} editable={editable} />
+          <DescriptionField key={`description-${current.id}`} issue={current} save={save} editable={editable} />
+          <SubIssues issue={current} project={editable ? project : undefined} />
+          <Attachments issue={current} can={{ mutate: editable, administer: project?.capabilities.administer ?? false }} />
+          <ReferencedBy issue={current} />
+          <Assist issue={current} />
+          <IssueAgentRuns issue={current} />
+          <GitLinks issue={current} />
+          <PluginLinks issue={current} />
+          <Activity issue={current} can={{ comment: project?.capabilities.comment ?? false, administer: project?.capabilities.administer ?? false }} />
+          <Alert>{action.error}</Alert>
         </div>
       </div>
+      {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project?.name ?? "—"} />}
+    </div> : <div className="issue-column">
+      {issue.error && <Alert>{problemCode(issue.error) === "not_found" ? "This issue is not available." : message(issue.error)}</Alert>}
+      {issue.isPending && <p role="status">Loading issue…</p>}
     </div>}
   </section>;
 }

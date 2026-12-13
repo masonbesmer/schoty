@@ -8,6 +8,8 @@ import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
 import { href, navigate, useRoute } from "./route.ts";
+import { CloseIcon } from "./icons/issue-chrome.tsx";
+import { IssueIcon } from "./icons/issue-view.tsx";
 
 type Attachment = components["schemas"]["IssueAttachment"];
 type Relation = components["schemas"]["IssueRelation"];
@@ -29,7 +31,9 @@ async function stale(result: { response: Response }, refresh: () => Promise<void
 }
 
 /** The button of the issue view's action row that opens a form (ADR 0084), where focus goes when its list empties. */
-const opener = (form: string) => document.querySelector<HTMLElement>(`.issue-actions [data-open="${form}"]`);
+/** Where focus goes when the thing it was on is gone: the description's Attach files button, or the issue's "…" button. */
+const opener = (form: "files" | "relation") => document.querySelector<HTMLElement>(form === "files"
+  ? '.issue-view .description-field button[aria-label="Attach files"]' : ".issue-view .issue-tools [data-issue-menu]");
 
 /**
  * The issue's attachments (V12-8): download, and delete for the uploader or a project manager. Nothing is drawn
@@ -172,10 +176,14 @@ const kinds: { id: RelationKind; label: string }[] = [
 ];
 const kindLabel = (kind: RelationKind) => kinds.find((item) => item.id === kind)?.label ?? kind;
 
+/** Huly's names for the rows (ADR 0089): "Related" rather than "Relates to". */
+const rowLabel = (kind: RelationKind) => kind === "relates" ? "Related" : kindLabel(kind);
+
 /**
- * Relations from this issue's side (V12-8). Adding or removing one needs both issues writable, so Remove shows only
- * when the other issue's project lets the caller change issues. Nothing is drawn while there are none; adding is the
- * action row's "Add relation" (`RelationForm`).
+ * Relations from this issue's side (V12-8), as properties rows like Huly's "Blocked by" and "Related" (ADR 0089): one row
+ * per kind that has any, the label on the left and each related issue's key (a link, titled with its title) with a ×
+ * Remove on the right. Removing needs both issues writable, so × shows only when the other issue's project lets the
+ * caller change issues. Adding is "Add relation…" in the issue's "…" menu (`RelationForm`).
  * Changing a `blocks` relation can change `Issue.blocked` (ADR 0074), so the issue is refetched.
  */
 export function Relations({ issue, editable }: { issue: Issue; editable: boolean }) {
@@ -192,7 +200,7 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
   });
   const items = relations.data ?? [];
   const remove = (relation: Relation) => void action.run(async () => {
-    // Focus then moves to the next relation's Remove, else the previous one's, else "Add relation". The neighbour is
+    // Focus then moves to the next relation's Remove, else the previous one's, else the "…" button. The neighbour is
     // found first: a live update may redraw the list before the request returns. Remove is only aria-disabled while
     // busy, so it can take that focus; `run` ignores clicks meanwhile.
     const at = items.indexOf(relation);
@@ -207,18 +215,20 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
     (document.querySelector<HTMLElement>(`[data-relation="${neighbour ?? ""}"] button`) ?? opener("relation"))?.focus();
   });
   if (items.length === 0) return relations.error ? <Alert>{message(relations.error)}</Alert> : null;
-  return <section aria-labelledby={`${id}-title`} className="relations">
-    <h3 id={`${id}-title`}>Relations</h3>
+  return <div className="prop-row relations" role="group" aria-label="Relations">
     {relations.error && <Alert>{message(relations.error)}</Alert>}
-    <ul className="records">{items.map((relation) => <li key={relation.id} data-kind={relation.kind} data-relation={relation.id}>
-      <span className="muted">{kindLabel(relation.kind)} </span>
-      <a href={href({ ...route, issue: relation.issue.key })} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: relation.issue.key }); }}>
-        <code>{relation.issue.key}</code> {relation.issue.title}</a>
-      {editable && writable(relation.issue.projectId) && <button type="button" className="quiet" aria-disabled={action.busy} onClick={() => { remove(relation); }}>
-        Remove<span className="visually-hidden"> {kindLabel(relation.kind).toLowerCase()} {relation.issue.key}</span></button>}
-    </li>)}</ul>
+    {kinds.filter((kind) => items.some((item) => item.kind === kind.id)).map((kind) => <div key={kind.id} className="prop relation-prop" data-kind={kind.id}>
+      <span className="prop-label" id={`${id}-${kind.id}`}>{rowLabel(kind.id)}</span>
+      <ul className="relation-list" aria-labelledby={`${id}-${kind.id}`}>{items.filter((item) => item.kind === kind.id).map((relation) => <li key={relation.id} data-relation={relation.id}>
+        <a href={href({ ...route, issue: relation.issue.key })} title={relation.issue.title}
+          onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: relation.issue.key }); }}>
+          <IssueIcon /><span>{relation.issue.key}</span><span className="visually-hidden"> {relation.issue.title}</span></a>
+        {editable && writable(relation.issue.projectId) && <button type="button" className="quiet relation-remove" aria-disabled={action.busy} title="Remove"
+          onClick={() => { remove(relation); }}><CloseIcon /><span className="visually-hidden">Remove {kindLabel(relation.kind).toLowerCase()} {relation.issue.key}</span></button>}
+      </li>)}</ul>
+    </div>)}
     <Alert>{action.error}</Alert>
-  </section>;
+  </div>;
 }
 
 /** Adds a relation by the other issue's key; closes once it is added. */

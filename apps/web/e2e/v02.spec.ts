@@ -198,7 +198,9 @@ test("export an archive, import it as a new workspace, and download an issue as 
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await page.getByRole("listitem", { name: /Bulk one/u }).getByRole("link").click();
   const md = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download as Markdown" }).click();
+  // Download as Markdown is in the issue's "…" menu (ADR 0089).
+  await page.locator(".issue-tools").getByRole("button", { name: /^Actions for / }).click();
+  await page.getByRole("menuitem", { name: "Download as Markdown" }).click();
   const text = await readFile(await (await md).path(), "utf8");
   expect(text).toMatch(/^# START-\d+: Bulk one/u);
 });

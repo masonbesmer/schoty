@@ -63,7 +63,7 @@ test("two browsers converge, see presence, keep drafts, and stop after revocatio
     const theirs = page.getByRole("region", { name: new RegExp(key, "u") });
     await mine.getByLabel("Title").fill("Realtime card from member");
     await theirs.getByRole("button", { name: /^Priority / }).click();
-    await page.getByRole("dialog", { name: "Priority" }).getByRole("button", { name: "Urgent" }).click();
+    await page.getByRole("dialog", { name: "Priority" }).getByRole("option", { name: "Urgent" }).click();
     await theirs.getByLabel("Title").fill("Realtime card from owner");
     await theirs.getByLabel("Title").press("Enter");
     await expect(mine.getByText("Someone else updated this issue while you were editing.")).toBeVisible();

@@ -53,7 +53,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   const detail = page.getByRole("region", { name: new RegExp(key, "u") });
   await expect(detail.getByText("Done", { exact: true })).toBeVisible();
   await detail.getByRole("button", { name: /^Priority / }).click();
-  await page.getByRole("dialog", { name: "Priority" }).getByRole("button", { name: "High" }).click();
+  await page.getByRole("dialog", { name: "Priority" }).getByRole("option", { name: "High" }).click();
   await expect(detail.getByRole("button", { name: "Priority High" })).toBeVisible();
   await expect.poll(async () => (await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/by-key/${key}`)).json() as { priority: string }).priority).toBe("high");
   const current = await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/by-key/${key}`)).json() as { id: string; version: number };
@@ -86,7 +86,9 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toBeAttached();
 
   // Trash, then restore from the project trash.
-  await page.getByRole("button", { name: "Move to trash…" }).click();
+  // Move to trash is in the issue's "…" menu (ADR 0089).
+  await page.getByRole("button", { name: `Actions for ${key}` }).first().click();
+  await page.getByRole("menuitem", { name: "Move to trash…" }).click();
   await page.getByRole("dialog", { name: `Move to trash: ${key}` }).getByRole("button", { name: "Move to trash" }).click();
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toHaveCount(0);
   await openProject(page, "Starter", "Issues");

@@ -5,18 +5,23 @@ import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } fr
 import { api, data, message, versionTag } from "./api.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { FieldInputs, fieldChanges, fieldText, type FieldValues } from "./CustomFields.tsx";
-import { Choice, DateChoice, Value } from "./DatePicker.tsx";
+import { Value } from "./DatePicker.tsx";
 import type { AttachedLink } from "./Editor.tsx";
 import { Alert } from "./forms.tsx";
 import { announce } from "./announce.tsx";
-import { useUpload } from "./IssueLinks.tsx";
-import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
+import { Relations, useUpload } from "./IssueLinks.tsx";
+import { priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
-import { Picker, type Option } from "./Picker.tsx";
 import { Popover } from "./Popover.tsx";
 import { CalendarIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
 import { useApprovals } from "./IssueMenu.tsx";
+import { DuePopup } from "./NewIssuePopups.tsx";
+import { Avatar, Chip, Dot, priorityOrder } from "./PropertyChip.tsx";
+import { SelectPopup } from "./SelectPopup.tsx";
 import { StatusProperty } from "./Transitions.tsx";
+
+/** A date as Huly's chips show it ("Dec 12, 2026"), or nothing. */
+const shortDay = (day: string) => day ? new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" }) : "";
 
 const DescriptionEditor = lazy(() => import("./Editor.tsx"));
 
@@ -108,8 +113,6 @@ function useProperty<T>(save: Save, encode: (value: T) => IssuePatch) {
     onRetry={(version) => { send(pending.value, version); }} onDiscard={() => { setPending(undefined); setProblem(undefined); }} />;
   return { pending, send, trouble };
 }
-
-const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
 
 /**
  * The title edits in place: Enter or leaving the field saves, Escape puts it back. The edit keeps the
@@ -310,24 +313,6 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
   </>;
 }
 
-/** People or labels: the value is a button that opens the ADR 0073 picker in a popover; each pick saves. */
-function PickerProperty({ label, placeholder, icon, options, selected, onChange, nameOf }: {
-  label: string; placeholder: string; icon: ReactNode; options: Option[]; selected: string[]; onChange: (ids: string[]) => void; nameOf?: (id: string) => string;
-}) {
-  const id = useId();
-  const anchor = useRef<HTMLButtonElement>(null);
-  const names = selected.map((value) => options.find((option) => option.id === value)?.label ?? nameOf?.(value) ?? "Unknown").join(", ");
-  return <div className="prop">
-    <span className="prop-label" id={`${id}-label`}>{label}</span>
-    <button ref={anchor} type="button" className="prop-value" popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`}>
-      {icon}<Value id={`${id}-value`} text={names} placeholder={placeholder} />
-    </button>
-    <Popover id={`${id}-pop`} anchor={anchor} label={label}>
-      <Picker label={label} options={options} selected={selected} onChange={onChange} {...(nameOf && { nameOf })} />
-    </Popover>
-  </div>;
-}
-
 /** A read-only property: label and value. */
 function Static({ label, children }: { label: string; children: ReactNode }) {
   return <Row><div className="prop"><span className="prop-label">{label}</span><div className="prop-static">{children}</div></div></Row>;
@@ -350,6 +335,7 @@ function ApprovalsRow({ issue }: { issue: Issue }) {
  */
 export function PropertiesAside({ issue, save, editable, projectName }: { issue: Issue; save: Save; editable: boolean; projectName: string }) {
   const refresh = useRefresh();
+  const { user } = useScope();
   const types = useProjectTypes(issue.projectId).data;
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
   const labels = (useProjectLabels(issue.projectId).data ?? []).map((item) => ({ id: item.id, label: item.name }));
@@ -362,55 +348,68 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const due = useProperty<string>(save, (value) => ({ dueDate: { value: value || null } }));
   const names = (ids: string[], options: { id: string; label: string }[], fallback: string) => ids.map((id) => options.find((o) => o.id === id)?.label ?? fallback).join(", ");
   const shownPriority = priority.pending?.value ?? issue.priority;
+  const shownAssignees = assignees.pending?.value ?? issue.assigneeIds;
+  const shownLabels = labelIds.pending?.value ?? issue.labelIds;
+  const shownMilestone = milestone.pending?.value ?? issue.milestoneId ?? "";
+  const shownStart = start.pending?.value ?? issue.startDate ?? "";
+  const shownDue = due.pending?.value ?? issue.dueDate ?? "";
+  const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
+  // Huly's select popups (ADR 0089): the same rows as the New issue dialog's chips.
+  const priorityItems = priorityOrder.map((item) => ({ id: item, label: priorityLabel[item] ?? item, icon: item === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={item} /> }));
+  const personItems = [...people.filter((person) => person.id === user), ...people.filter((person) => person.id !== user)]
+    .map((person) => ({ ...person, icon: <Avatar name={person.label} />, group: person.id === user ? "Current user" : "Members" }));
+  const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.label} /> }));
+  const milestoneItems = [{ id: "", label: "No milestone", icon: <NavIcon name="milestones" /> },
+    ...milestones.map((m) => ({ id: m.id, label: m.state === "closed" ? `${m.name} (closed)` : m.name, icon: <NavIcon name="milestones" /> }))];
   return <aside id="issue-aside" className="issue-aside" aria-label="Properties">
     <Row>
       <StatusProperty issue={issue} editable={editable} onChanged={refresh} />
       {issue.blocked && <BlockedBadge />}
     </Row>
+    <Relations issue={issue} editable={editable} />
     <ApprovalsRow issue={issue} />
     <Row>
-      {/* "none" is the empty value (X03): its option id is "", so the button shows "Set priority" (nothing read-only); saving sends "none". */}
-      <Choice label="Priority" value={shownPriority === "none" ? "" : shownPriority} disabled={!editable} placeholder="Set priority"
+      {/* "none" is the empty value (X03): the button shows "Set priority" (nothing read-only); picking "No priority" saves "none". */}
+      <Chip label="Priority" text={shownPriority === "none" ? "" : priorityLabel[shownPriority] ?? shownPriority} placeholder={editable ? "Set priority" : ""} disabled={!editable}
         icon={shownPriority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={shownPriority} />}
-        options={priorities.map((item) => ({ id: item === "none" ? "" : item, label: priorityLabel[item] ?? item }))}
-        onChange={(value) => { priority.send((value || "none") as Issue["priority"]); }} />
+        popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems} selected={[shownPriority]}
+          onPick={(value) => { close(); if (value !== shownPriority) priority.send(value as Issue["priority"]); }} />} />
       {priority.trouble("priority")}
     </Row>
-    {editable ? <>
-      <Row>
-        <PickerProperty label="Assignees" placeholder="Add assignee" icon={<PersonIcon />} options={people} selected={assignees.pending?.value ?? issue.assigneeIds}
-          nameOf={() => "Person without access"}
-          onChange={(next) => { if (!sameIds(assignees.pending?.value ?? issue.assigneeIds, next)) assignees.send(next); }} />
-        {assignees.trouble("assignees")}
-      </Row>
-      <Row>
-        <PickerProperty label="Labels" placeholder="Add label" icon={<TagIcon />} options={labels} selected={labelIds.pending?.value ?? issue.labelIds}
-          onChange={(next) => { if (!sameIds(labelIds.pending?.value ?? issue.labelIds, next)) labelIds.send(next); }} />
-        {labelIds.trouble("labels")}
-      </Row>
-    </> : <>
-      <Static label="Assignees"><PersonIcon />{names(issue.assigneeIds, people, "Person without access")}</Static>
-      <Static label="Labels"><TagIcon />{names(issue.labelIds, labels, "Label")}</Static>
-    </>}
+    <Row>
+      <Chip label="Assignees" text={names(shownAssignees, people, "Person without access")} placeholder={editable ? "Add assignee" : ""} disabled={!editable} icon={<PersonIcon />}
+        popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={shownAssignees} empty="No people"
+          onPick={(value) => { assignees.send(toggle(shownAssignees, value)); }} />} />
+      {assignees.trouble("assignees")}
+    </Row>
+    <Row>
+      {/* Empty, Huly shows a rounded "Add label" button. */}
+      <Chip label="Labels" pill text={names(shownLabels, labels, "Label")} placeholder={editable ? "Add label" : ""} disabled={!editable} icon={<TagIcon />}
+        popup={() => <SelectPopup label="Labels" search="Search…" multi items={labelItems} selected={shownLabels} empty="No labels"
+          onPick={(value) => { labelIds.send(toggle(shownLabels, value)); }} />} />
+      {labelIds.trouble("labels")}
+    </Row>
     {(milestones.length > 0 || issue.milestoneId) && <>
       <hr className="prop-divider" />
       <Row>
-        <Choice label="Milestone" value={milestone.pending?.value ?? issue.milestoneId ?? ""} disabled={!editable} placeholder="Add milestone" icon={<NavIcon name="milestones" />}
-          options={[{ id: "", label: "None" }, ...milestones.map((m) => ({ id: m.id, label: m.state === "closed" ? `${m.name} (closed)` : m.name }))]}
-          onChange={(value) => { milestone.send(value); }} />
+        <Chip label="Milestone" text={shownMilestone ? milestoneItems.find((item) => item.id === shownMilestone)?.label ?? "" : ""} placeholder={editable ? "Add milestone" : ""} disabled={!editable}
+          icon={<NavIcon name="milestones" />}
+          popup={(close) => <SelectPopup label="Milestone" search="Select Milestone" items={milestoneItems} selected={[shownMilestone]}
+            onPick={(value) => { close(); if (value !== shownMilestone) milestone.send(value); }} />} />
         {milestone.trouble("milestone")}
       </Row>
     </>}
     <hr className="prop-divider" />
     <Static label="Type"><TypeLabel types={types} type={issue.type} /></Static>
     <Row>
-      <DateChoice label="Start date" value={start.pending?.value ?? issue.startDate ?? ""} disabled={!editable} placeholder="Add date" icon={<CalendarIcon />}
-        onChange={(value) => { start.send(value); }} />
+      <Chip label="Start date" over text={shortDay(shownStart)} placeholder={editable ? "Add date" : ""} disabled={!editable} icon={<CalendarIcon />}
+        popup={(close) => <DuePopup key={shownStart} title="Start date" caption="Work starts on this date" value={shownStart} close={close}
+          onPick={(value) => { if (value !== shownStart) start.send(value); }} />} />
       {start.trouble("start date")}
     </Row>
     <Row>
-      <DateChoice label="Due date" value={due.pending?.value ?? issue.dueDate ?? ""} disabled={!editable} placeholder="Add date" icon={<CalendarIcon />}
-        onChange={(value) => { due.send(value); }} />
+      <Chip label="Due date" over text={shortDay(shownDue)} placeholder={editable ? "Add date" : ""} disabled={!editable} icon={<CalendarIcon />}
+        popup={(close) => <DuePopup key={shownDue} value={shownDue} close={close} onPick={(value) => { if (value !== shownDue) due.send(value); }} />} />
       {due.trouble("due date")}
     </Row>
     <Fields issue={issue} save={save} editable={editable} />
