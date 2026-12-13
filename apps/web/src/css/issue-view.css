@@ -5,7 +5,10 @@
    it, the 400px properties panel behind a 1px line, each scrolling on its own. */
 .workspace-main:has(> .issue-view) { padding: 0; }
 .issue-view { --px: calc(1rem / 14); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0;
-  height: calc(100svh - 4rem); min-height: calc(320 * var(--px)); overflow: hidden; border-radius: inherit; }
+  /* dvh follows Safari's collapsing toolbar (svh where dvh is unknown), so no blank strip opens under the panel. */
+  height: calc(100svh - 4rem); height: calc(100dvh - 4rem); min-height: calc(320 * var(--px)); overflow: hidden; border-radius: inherit; }
+/* The page itself does not scroll or rubber-band while the panel is open: a swipe that reaches a column's end stops there. */
+html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 
 /* Header: 56px, 0 16px, a faint line under it; close (32px), a 1×32 divider with 8px either side, the breadcrumb. */
 .issue-view .issue-head { min-height: calc(56 * var(--px)); padding: 0 calc(16 * var(--px)); gap: 0; box-shadow: inset 0 -1px var(--divider); }
@@ -23,7 +26,7 @@
 
 .issue-view .issue-body { display: grid; grid-template-columns: minmax(0, 1fr) calc(400 * var(--px)); grid-template-areas: none; gap: 0; min-height: 0; align-items: stretch; }
 .issue-view[data-aside="hidden"] .issue-body { grid-template-columns: minmax(0, 1fr); }
-.issue-main { min-width: 0; min-height: 0; overflow-y: auto; }
+.issue-main { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
 /* Main column: at most 864px, centred, 32px above and below, 24px between its parts. */
 .issue-column { display: grid; align-content: start; gap: calc(24 * var(--px)); width: min(calc(864 * var(--px)), 100% - calc(48 * var(--px)));
@@ -61,7 +64,7 @@
 
 /* Properties panel: the whole column, a 1px line before it, 12px space on top, rows 16px 32px inside: a 128px label,
    16px, a 192px value; 36px rows; dividers run the full 400px. */
-.issue-view .issue-aside { grid-area: auto; align-content: start; min-height: 0; overflow-y: auto; padding: calc(2 * var(--px)) calc(32 * var(--px)) calc(32 * var(--px));
+.issue-view .issue-aside { grid-area: auto; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(2 * var(--px)) calc(32 * var(--px)) calc(32 * var(--px));
   border-inline-start: 1px solid var(--divider); }
 .issue-view .issue-aside .prop { grid-template-columns: calc(128 * var(--px)) minmax(0, calc(192 * var(--px))); column-gap: calc(16 * var(--px)); min-height: calc(36 * var(--px)); }
 .issue-view .issue-aside .prop-label { font-size: calc(14 * var(--px)); }
