@@ -123,7 +123,7 @@ export function toZonedInput(value: Instant, zone = timeZone()): string {
 export function fromZonedInput(local: string, zone = timeZone()): string | undefined {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(local);
   if (!match) return undefined;
-  const [year, month, day, hour, minute, second] = match.slice(1).map((part) => Number(part ?? 0)) as [number, number, number, number, number, number];
+  const [year, month, day, hour, minute, second] = match.slice(1).map((part) => part ? Number(part) : 0) as [number, number, number, number, number, number];
   const guess = Date.UTC(year, month - 1, day, hour, minute, second);
   const estimate = guess - offset(guess, zone);
   return new Date(guess - offset(estimate, zone)).toISOString();

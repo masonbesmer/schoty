@@ -184,7 +184,7 @@ function Appearance() {
   const save = (change: components["schemas"]["UserPreferencesPatch"]) => {
     if (!prefs) return;
     const previous = prefs;
-    setPrefs({ ...prefs, ...change } as Preferences);
+    setPrefs({ ...prefs, ...change });
     void action.run(async () => {
       try {
         const next = data(await api.PATCH("/me/preferences", { body: change }));
