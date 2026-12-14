@@ -173,6 +173,18 @@ func TestIssueParentRulesAndLifecycle(t *testing.T) {
 	if restored["id"] != leaf["id"] || restored["parentId"] != root["id"] {
 		t.Fatal("restoring a child did not retain its valid parent")
 	}
+
+	// QA A04-5: a child already in the trash neither blocks trashing its parent nor loses
+	// its link; it is restored under the parent once the parent is back.
+	_, leafTrashed := issueRequest(t, owner, 204, "DELETE", leafPath, nil, workspaceVersion(t, owner, leafPath), "trash-leaf-again")
+	_, rootTrashed := issueRequest(t, owner, 204, "DELETE", rootPath, nil, workspaceVersion(t, owner, rootPath), "trash-root-again")
+	if out, _ := issueRequest(t, owner, 409, "POST", leafPath+"/restore", nil, leafTrashed.Header.Get("ETag"), "restore-leaf-first"); out["code"] != "issue_hierarchy_conflict" {
+		t.Fatalf("restoring a child of a trashed parent: %v", out)
+	}
+	issueRequest(t, owner, 200, "POST", rootPath+"/restore", nil, rootTrashed.Header.Get("ETag"), "restore-root-again")
+	if back, _ := issueRequest(t, owner, 200, "POST", leafPath+"/restore", nil, leafTrashed.Header.Get("ETag"), "restore-leaf-again"); back["parentId"] != root["id"] {
+		t.Fatalf("the child lost its parent link in the trash: %v", back)
+	}
 }
 
 func TestInaccessibleIssueRelationRedaction(t *testing.T) {

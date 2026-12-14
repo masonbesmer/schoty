@@ -307,7 +307,7 @@ func (s *Service) MoveIssue(ctx context.Context, actor, workspace, id uuid.UUID,
 		if row.ParentID != nil && !input.DetachHierarchy {
 			return row, target, source.ID, ErrIssueHierarchy
 		}
-		if err := m.detachChildren(ctx, row, input.DetachHierarchy, meta); err != nil {
+		if err := m.detachChildren(ctx, row, input.DetachHierarchy, false, meta); err != nil {
 			return row, target, source.ID, err
 		}
 		if err := m.validateMoveReferences(ctx, row, target.ID, input.IssueReferences); err != nil {
@@ -356,11 +356,20 @@ func (s *Service) SetIssueTrashed(ctx context.Context, actor, workspace, id uuid
 			return row, p, p.ID, err
 		}
 		if trashed {
-			if err := m.detachChildren(ctx, row, detachChildren, meta); err != nil {
+			if err := m.detachChildren(ctx, row, detachChildren, true, meta); err != nil {
 				return row, p, p.ID, err
 			}
-		} else if err := m.validateParent(ctx, row, row.ParentID); err != nil {
-			return row, p, p.ID, err
+		} else {
+			// A child trashed before its parent keeps the link: restore the parent first.
+			if row.ParentID != nil {
+				parent, err := m.q.GetIssue(ctx, sqlcdb.GetIssueParams{WorkspaceID: workspace, ID: *row.ParentID})
+				if err == nil && parent.DeletedAt != nil {
+					return row, p, p.ID, ErrIssueHierarchy
+				}
+			}
+			if err := m.validateParent(ctx, row, row.ParentID); err != nil {
+				return row, p, p.ID, err
+			}
 		}
 		row, err = m.q.SetIssueTrashed(ctx, sqlcdb.SetIssueTrashedParams{WorkspaceID: workspace, ID: id, Trashed: trashed})
 		return row, p, p.ID, err
