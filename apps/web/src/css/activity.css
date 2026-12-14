@@ -56,3 +56,6 @@
 .clamp-toggle { display: block; margin: -1.5rem auto 0; position: relative; padding: 4px 16px; border: 1px solid var(--line); border-radius: 16px;
   background: var(--panel); color: var(--ink); font-weight: 400; }
 .clamp:not([data-faded]) .clamp-toggle { margin-block-start: 4px; }
+/* The comment's More actions menu: Huly's 16px icon, 8px, the label. */
+.menu > [role="menuitem"]:has(> .icon) { display: flex; align-items: center; gap: 8px; }
+.menu > [role="menuitem"] > .icon { flex: none; }

@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { api, data, message } from "./api.ts";
 import { Avatars, DateText, TypeLabel } from "./Badges.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
+import { shortDate } from "./dates.ts";
 import { Alert } from "./forms.tsx";
 import { StatusMark } from "./IssueRows.tsx";
 import { useNames } from "./IssueTable.tsx";
@@ -62,7 +63,9 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
     </span>
     {props.has("updated") && <>
       <span className="subissue-divider" aria-hidden="true" />
-      <span className="subissue-date"><span className="visually-hidden">Updated: </span><DateText value={child.updatedAt} tooltip="Updated" /></span>
+      <span className="subissue-date"><span className="visually-hidden">Updated: </span>
+        <time dateTime={child.updatedAt} {...tip(`Updated ${new Date(child.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`)}>
+          {shortDate(child.updatedAt).short}</time></span>
     </>}
     {props.has("assignee") && <>
       {!props.has("updated") && <span className="subissue-divider" aria-hidden="true" />}

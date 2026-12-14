@@ -3,10 +3,10 @@
 .subissues { --px: calc(1rem / 14); }
 /* Header: the 32px toggle on the left, Huly's four 32px tertiary icon buttons (8px apart) on the right, 4px over the list. */
 .subissues-head { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(32 * var(--px)); margin-block-end: calc(4 * var(--px)); }
-.subissues-head h3 { margin: 0; margin-inline-end: auto; font-size: inherit; }
-.subissues-toggle { display: inline-flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(32 * var(--px)); padding-inline: calc(8 * var(--px)) calc(12 * var(--px));
+.subissues-head h3 { display: flex; align-items: center; margin: 0; margin-inline-end: auto; font-size: inherit; }
+.subissues .subissues-toggle { display: inline-flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(32 * var(--px)); padding-inline: calc(8 * var(--px)) calc(12 * var(--px));
   border-radius: calc(6 * var(--px)); font-size: calc(13 * var(--px)); font-weight: 400; color: var(--h-content); }
-.subissues-toggle > .icon { color: var(--h-content); }
+.subissues .subissues-toggle > .icon { color: var(--h-content); }
 .subissues-toggle[aria-expanded="true"] > .icon { rotate: 90deg; }
 .subissues-tools { display: flex; align-items: center; gap: calc(8 * var(--px)); }
 .subissues-tool { display: inline-grid; place-items: center; inline-size: max(calc(32 * var(--px)), var(--target)); min-width: 0; min-height: max(calc(32 * var(--px)), var(--target));
