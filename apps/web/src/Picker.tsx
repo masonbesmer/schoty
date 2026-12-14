@@ -1,6 +1,10 @@
 import { useId, useState, type KeyboardEvent } from "react";
 
-export type Option = { id: string; label: string };
+/** `keywords` are matched by the search too, unseen (a time zone's old name, A02-3). */
+export type Option = { id: string; label: string; keywords?: string };
+
+/** Search text compared without case, an underscore matching a space ("New_York" finds "America/New York"). */
+const searchable = (text: string) => text.toLowerCase().replaceAll("_", " ");
 
 /**
  * Keyboard-accessible combobox (ARIA 1.2, list autocomplete) for picking people or labels.
@@ -14,7 +18,8 @@ export function Picker({ label, options, selected, onChange, single = false, nam
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const matches = options.filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const wanted = searchable(query.trim());
+  const matches = options.filter((option) => searchable(`${option.label} ${option.keywords ?? ""}`).includes(wanted));
   const current = matches[Math.min(active, matches.length - 1)];
   const name = (value: string) => options.find((option) => option.id === value)?.label ?? nameOf?.(value) ?? "Unknown";
   const toggle = (value: string) => {
