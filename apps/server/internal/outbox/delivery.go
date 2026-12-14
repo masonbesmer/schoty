@@ -307,7 +307,10 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, workspace, user uuid.UUI
 		}
 		policy, err := deliveryProject(ctx, q, workspace, user, *label.ProjectID, current)
 		return policy.CanRead(), err
-	case "notification.created":
+	case "notification.all_read":
+		// Mark all read: the resource is the recipient; only they hear of it.
+		return event.ResourceType == "notification" && event.ResourceID == user, nil
+	case "notification.created", "notification.read_changed":
 		// Only the recipient, and only while the issue is still readable.
 		if event.ResourceType != "notification" {
 			return false, nil
