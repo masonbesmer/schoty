@@ -25,12 +25,14 @@ function PopButton({ name, className, editable, children, popup, textNamed = fal
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
   const [round, setRound] = useState(0);
-  if (!editable) return <span className={`${className} read-only`} title={textNamed ? undefined : name}>{children}{!textNamed && <span className="visually-hidden">{name}</span>}</span>;
+  if (!editable) return <span className={`${className} read-only`} title={textNamed ? undefined : name}>
+    {textNamed ? children : <><span className="pop-marks" aria-hidden="true">{children}</span><span className="visually-hidden">{name}</span></>}</span>;
   // By id, not the ref: `popup` runs during render, where refs are not read.
   const close = () => { document.getElementById(`${id}-button`)?.focus(); document.getElementById(`${id}-pop`)?.hidePopover(); };
   return <>
-    <button ref={anchor} id={`${id}-button`} type="button" className={className} title={textNamed ? undefined : name} aria-label={textNamed ? undefined : name} popoverTarget={`${id}-pop`} draggable={false}
-      onClick={() => { setRound(round + 1); }}>{children}</button>
+    {/* Named by hidden text, not aria-label: the visible marks (initials, icons, a short value) are decoration beside it. */}
+    <button ref={anchor} id={`${id}-button`} type="button" className={className} title={textNamed ? undefined : name} popoverTarget={`${id}-pop`} draggable={false}
+      onClick={() => { setRound(round + 1); }}>{textNamed ? children : <><span className="pop-marks" aria-hidden="true">{children}</span><span className="visually-hidden">{name}</span></>}</button>
     <Popover id={`${id}-pop`} anchor={anchor} label={name} className="select-pop" placement={{ gap: 16 }}><Fragment key={round}>{popup(close)}</Fragment></Popover>
   </>;
 }

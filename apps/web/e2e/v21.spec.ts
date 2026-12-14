@@ -640,14 +640,13 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(comment).toHaveText("");
   await expect(comment).toBeFocused();
 
-  // Properties: the value opens the picker in a popover; Escape closes the list, then the popover.
+  // Properties: the value opens Huly's select popup (ADR 0089); one Escape closes it and focus returns to the value.
   await button("Assignees Add assignee").press("Enter");
   const assignees = view.getByRole("combobox", { name: "Assignees" });
   await expect(assignees).toBeFocused();
   await page.keyboard.type("Workspace Owner");
   await page.keyboard.press("Enter");
   await axe(page, "issue view with the assignee picker");
-  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(button("Assignees Workspace Owner")).toBeFocused();
   await expect.poll(async () => (await saved()).assigneeIds).toHaveLength(1);
