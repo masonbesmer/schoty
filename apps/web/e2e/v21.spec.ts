@@ -171,7 +171,7 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   // A row reads key, title and status; inside a status group the status is an icon, ungrouped it is the lozenge.
   await expect(page.getByRole("listitem", { name: `${full.key} Full ${run}, Backlog` })).toBeVisible();
   await expect(row(full).locator(".lozenge")).toHaveCount(0);
-  await expect(row(full).locator(".row-status")).toHaveAttribute("title", "Backlog");
+  await expect(row(full).locator(".row-status")).toHaveAttribute("data-tooltip", "Backlog");
   // Empty values draw nothing: no priority, due date, assignee or type text on the bare row.
   await expect(row(full).locator(".row-priority svg")).toHaveCount(1);
   await expect(row(full).locator("time")).toHaveAttribute("datetime", "2026-12-24");
@@ -258,6 +258,9 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   const flowPath = `/workspaces/${workspace}/workflows/${flow.id}`;
   const { previewToken } = await call<{ previewToken: string }>(page, "POST", `${flowPath}/preview`, { mappings: [] }, { "If-Match": "\"1\"" });
   await call(page, "POST", `${flowPath}/publish`, { mappings: [], previewToken }, { "If-Match": "\"1\"", ...once() });
+  // Workflows allow any status to any status by default (ADR 0093); this one keeps only its defined transitions.
+  { const stored = await page.request.get(`/api/v2${flowPath}`);
+    await call(page, "PUT", `${flowPath}/settings`, { openTransitions: false }, { "If-Match": stored.headers().etag ?? "" }); }
   const etag = (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${strict}`)).headers().etag ?? "";
   await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 }, { "If-Match": etag });
   await page.goto(`/?workspace=${workspace}&project=${strict}&tab=issues`);
@@ -413,7 +416,7 @@ test("V21-6: Huly cards: status icon, key and parent on top, property buttons wi
   await page.goto(`/?workspace=${workspace}&project=${project}`);
   await expect(toDo.getByRole("listitem", { name: `${child.key} Child ${run}, To do`, exact: true })).toBeVisible();
   await expect(toDo.locator(".column-head")).toHaveAttribute("data-category", "todo");
-  await expect(card(child).locator(".row-status")).toHaveAttribute("title", "To do");
+  await expect(card(child).locator(".row-status")).toHaveAttribute("data-tooltip", "To do");
   await expect(card(child).locator(".card-parent")).toHaveText(`Parent: Parent ${run}`);
   await expect(card(child).getByRole("link", { name: `${child.key} Child ${run}`, exact: true })).toBeVisible();
   const top = await card(child).locator(".card-key").boundingBox();
@@ -453,7 +456,7 @@ test("V21-6: Huly cards: status icon, key and parent on top, property buttons wi
   await page.reload();
   const next = page.getByRole("region", { name: /^Next/u });
   await expect(next.getByRole("listitem", { name: `${child.key} Child ${run}, To do`, exact: true })).toBeVisible();
-  await expect(card(child).locator(".row-status")).toHaveAttribute("title", "To do");
+  await expect(card(child).locator(".row-status")).toHaveAttribute("data-tooltip", "To do");
   await expect(card(child).locator(".row-status")).toContainText("To do");
 
   // Card fields (ADR 0074): all off, then priority back on.
@@ -743,6 +746,9 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   const flowPath = `/workspaces/${workspace}/workflows/${flow.id}`;
   const { previewToken } = await call<{ previewToken: string }>(page, "POST", `${flowPath}/preview`, { mappings: [] }, { "If-Match": "\"1\"" });
   await call(page, "POST", `${flowPath}/publish`, { mappings: [], previewToken }, { "If-Match": "\"1\"", ...once() });
+  // Workflows allow any status to any status by default (ADR 0093); this one keeps only its defined transitions.
+  { const stored = await page.request.get(`/api/v2${flowPath}`);
+    await call(page, "PUT", `${flowPath}/settings`, { openTransitions: false }, { "If-Match": stored.headers().etag ?? "" }); }
   await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 }, { "If-Match": await etag(strict) });
   await page.goto(`/?workspace=${workspace}&project=${strict}&tab=issues`);
   for (const [target, said] of [["dropped", / in idea: dropped can’t be reached from there through the workflow\./u], ["shipped", /^Created \S+ in shipped\.$/u]] as const) {

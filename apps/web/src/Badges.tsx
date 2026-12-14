@@ -2,6 +2,7 @@ import { BlockedIcon, defaultStatusColor, onColor, PriorityIcon, StatusIcon, Typ
 import type { CSSProperties } from "react";
 import { shortDate } from "./dates.ts";
 import { priorityLabel, typeName, workflowStatus, type Issue, type ProjectIssueType, type WorkflowStatus } from "./issues.ts";
+import { tip } from "./tooltip.ts";
 
 /**
  * A status label with its category icon and colour (ADR 0073). A status on its category's default colour takes the
@@ -27,14 +28,14 @@ export const PriorityLabel = ({ priority }: { priority: Issue["priority"] }) =>
 export function TypeLabel({ types, type, iconOnly = false }: { types: ProjectIssueType[] | undefined; type: string; iconOnly?: boolean }) {
   const icon = types?.find((item) => item.type.key === type)?.type.settings.icon ?? type;
   const name = typeName(types, type);
-  return <span className="type" title={iconOnly ? name : undefined}><TypeIcon type={icon} />
+  return <span className="type" {...tip(iconOnly ? name : undefined)}><TypeIcon type={icon} />
     {iconOnly ? <span className="visually-hidden">{name}</span> : name}</span>;
 }
 
 /** A short date with the full date as its tooltip (docs/26, V12-4). */
-export function DateText({ value, prefix = "" }: { value: string; prefix?: string }) {
+export function DateText({ value, prefix = "", tooltip }: { value: string; prefix?: string; tooltip?: string | undefined }) {
   const { short, full } = shortDate(value);
-  return <time dateTime={value} title={full}>{prefix}{short}</time>;
+  return <time dateTime={value} {...tip(tooltip ? `${tooltip} ${full}` : full)}>{prefix}{short}</time>;
 }
 
 const letters = new Intl.Segmenter();
@@ -51,8 +52,8 @@ export function Avatars({ names, full = names, limit = 3, named = false }: { nam
   const shown = full.slice(0, limit);
   const rest = full.slice(limit);
   return <span className="avatars">
-    {shown.map((name, at) => <span key={at} className="avatar" title={name} aria-hidden="true">{initials(name)}</span>)}
-    {rest.length > 0 && <span className="avatar" title={rest.join(", ")} aria-hidden="true">+{rest.length}</span>}
+    {shown.map((name, at) => <span key={at} className="avatar" {...tip(name)} aria-hidden="true">{initials(name)}</span>)}
+    {rest.length > 0 && <span className="avatar" {...tip(rest.join(", "))} aria-hidden="true">+{rest.length}</span>}
     {named ? <span>{names.join(", ")}</span> : <span className="visually-hidden">Assignees: {names.join(", ")}</span>}
   </span>;
 }
@@ -63,7 +64,7 @@ export function LabelChips({ names, limit = Infinity }: { names: string[]; limit
   const rest = names.slice(limit);
   return <span className="label-chips"><span className="visually-hidden">Labels: </span>
     {names.slice(0, limit).map((name, at) => <span key={at} className="label-chip">{name}</span>)}
-    {rest.length > 0 && <span className="label-chip" title={rest.join(", ")}>+{rest.length}<span className="visually-hidden"> more: {rest.join(", ")}</span></span>}
+    {rest.length > 0 && <span className="label-chip" {...tip(rest.join(", "))}>+{rest.length}<span className="visually-hidden"> more: {rest.join(", ")}</span></span>}
   </span>;
 }
 

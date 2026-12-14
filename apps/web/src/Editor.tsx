@@ -1,11 +1,13 @@
 import "katex/dist/katex.min.css";
 import { createSchotyEditor, TEXT_COLORS, type RichTextDoc as EditorDoc } from "@schoty/editor";
+import { CodeBlockChrome } from "@schoty/editor/code-block";
 import type { RichTextDoc } from "@schoty/sdk";
 import type { Editor as Tiptap } from "@tiptap/core";
 import { BubbleMenu } from "@tiptap/extension-bubble-menu";
 import { Placeholder } from "@tiptap/extensions";
 import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import "./css/code.css";
 import "./css/insert-row.css";
 import { EmojiPicker } from "./EmojiPicker.tsx";
 import { AttachIcon, EmojiIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
@@ -40,6 +42,7 @@ export default function DescriptionEditor({ doc, onChange, onBlur, editable = tr
       element: element.current, doc: doc as unknown as EditorDoc, editable,
       onChange: (next) => { change.current(next as unknown as RichTextDoc); },
       extensions: [
+        CodeBlockChrome,
         BubbleMenu.configure({
           element: menuElement, shouldShow: ({ editor: ed, view, from, to }) => ed.isEditable && from !== to && !ed.isActive("codeBlock") && (view.hasFocus() || menuElement.contains(document.activeElement)),
           // Inside the text's own width, so it never covers the sidebar or the properties column.
@@ -90,7 +93,7 @@ type Mode = "format" | "link" | "color";
 function Button({ name, active, onPress, children }: { name: string; active?: boolean; onPress: () => void; children: ReactNode }) {
   // A glyph that is not part of its name ("H1" for Heading 1) is drawn by CSS, so it is not read as the label.
   if (typeof children === "string") children = <span className="glyph" data-glyph={children} />;
-  return <button type="button" className="format-button" aria-label={name} title={name} {...(active !== undefined && { "aria-pressed": active })}
+  return <button type="button" className="format-button" aria-label={name} data-tooltip={name} {...(active !== undefined && { "aria-pressed": active })}
     onMouseDown={(event) => { event.preventDefault(); }} onClick={onPress}>{children}</button>;
 }
 
@@ -154,7 +157,7 @@ function FormatMenu({ editor }: { editor: Tiptap }) {
 export type AttachedLink = { name: string; href: string };
 
 /** An insert-row icon button; mousedown is cancelled so the cursor stays in the text. */
-const insertButton = (name: string) => ({ type: "button", className: "quiet insert-button", "aria-label": name, title: name,
+const insertButton = (name: string, tooltip = name) => ({ type: "button", className: "quiet insert-button", "aria-label": name, "data-tooltip": tooltip,
   onMouseDown: (event: { preventDefault: () => void }) => { event.preventDefault(); } }) as const;
 
 /**
@@ -191,7 +194,7 @@ function InsertRow({ editor, people, onAttach }: { editor: Tiptap; people: Optio
   ];
   return <div className="insert-row" role="toolbar" aria-label="Insert">
     {onAttach && <>
-      <button {...insertButton("Attach files")} disabled={uploading} aria-busy={uploading} onClick={() => { file.current?.click(); }}><AttachIcon /></button>
+      <button {...insertButton("Attach files", "Attach")} disabled={uploading} aria-busy={uploading} onClick={() => { file.current?.click(); }}><AttachIcon /></button>
       <input ref={file} type="file" multiple hidden onChange={(event) => {
         const chosen = [...(event.currentTarget.files ?? [])];
         event.currentTarget.value = "";

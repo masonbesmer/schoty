@@ -17,6 +17,7 @@ import { navigate, useRoute } from "./route.ts";
 import { Avatar, Chip, Dot, priorityOrder } from "./PropertyChip.tsx";
 import { SelectPopup } from "./SelectPopup.tsx";
 import "./css/new-issue.css";
+import { formatDay } from "./time.ts";
 
 const DescriptionEditor = lazy(() => import("./Editor.tsx"));
 
@@ -197,7 +198,7 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
       {milestones.length > 0 && <Chip label="Milestone" text={milestones.find((item) => item.id === milestone)?.name ?? ""} placeholder="Milestone" icon={<NavIcon name="milestones" />}
         popup={(close) => <SelectPopup label="Milestone" search="Search…" items={milestoneItems} selected={[milestone]} onPick={(value) => { setMilestone(value); close(); }} />} />}
       <Chip label="Due date" over placeholder="Due date" icon={<CalendarIcon />}
-        text={due ? new Date(`${due}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" }) : ""}
+        text={due ? formatDay(due) : ""}
         popup={(close) => <DuePopup key={due} value={due} onPick={setDue} close={close} />} />
       {parent ? <Chip label="Parent" text={parent.key} placeholder="" icon={<ParentIcon />} disabled popup={() => null} />
         : <Chip label="Parent" over text={parentRef?.key ?? ""} placeholder="Set parent issue…" icon={<ParentIcon />}

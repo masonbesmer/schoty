@@ -228,7 +228,7 @@ it("uploads a board background image and reads the view through the generated cl
   expect(response.headers.get("etag")).toBe('"5"');
 });
 
-it("sends an accent change and reads preferences through the generated client", async () => {
+it("sends accent and time zone changes and reads preferences through the generated client", async () => {
   const body = fixture("preferences.json");
   const client = createSchotyClient({
     baseUrl: "http://test/api/v2",
@@ -239,8 +239,9 @@ it("sends an accent change and reads preferences through the generated client", 
       return Response.json(body);
     },
   });
-  const { data } = await client.PATCH("/me/preferences", { body: { accent: "graphite" } });
+  const { data } = await client.PATCH("/me/preferences", { body: { accent: "graphite", timeZone: "Europe/Berlin" } });
   expect(data).toEqual(body);
+  expect(data?.timeZone).toBe("Europe/Berlin");
 });
 
 it("reads assignable users through the generated client", async () => {

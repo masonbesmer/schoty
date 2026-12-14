@@ -63,7 +63,7 @@ export function ProjectHeader({ project, current, tools, actions, children }: {
     { id: "board", label: "Board", icon: <BoardViewIcon />, to: base },
   ];
   return <ViewHead top tools={tools} actions={actions}
-    nav={<nav className="view-switch" aria-label="Project pages">{views.map((view) => <a key={view.id} id={`switch-${view.id}`} href={href(view.to)} title={view.label}
+    nav={<nav className="view-switch" aria-label="Project pages">{views.map((view) => <a key={view.id} id={`switch-${view.id}`} href={href(view.to)} data-tooltip={view.label}
       aria-label={view.label} aria-current={view.id === current ? "page" : undefined} onClick={(event) => { event.preventDefault(); navigate(view.to); }}>{view.icon}</a>)}</nav>}
     title={<>
       <h1 className="view-project">{project.name}</h1>
@@ -78,7 +78,7 @@ export function HeadButton({ label, icon, children, wide = false }: { label: str
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   return <>
-    <button ref={button} type="button" className="head-button" title={label} aria-label={label} popoverTarget={`${id}-pop`}>{icon}</button>
+    <button ref={button} type="button" className="head-button" data-tooltip={label} aria-label={label} popoverTarget={`${id}-pop`}>{icon}</button>
     <Popover id={`${id}-pop`} anchor={button} label={label} className={`head-pop${wide ? " wide" : ""}`}>{children}</Popover>
   </>;
 }

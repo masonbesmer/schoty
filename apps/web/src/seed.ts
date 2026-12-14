@@ -1,6 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { textDoc } from "./issues.ts";
+import { dateAfter } from "./dates.ts";
 
 type Priority = components["schemas"]["Priority"];
 type Category = components["schemas"]["StatusCategory"];
@@ -93,11 +94,7 @@ export function seedPlan(size: SeedSize, types: string[]): SeedPlan {
   };
 }
 
-const day = (offset: number) => {
-  const date = new Date();
-  date.setDate(date.getDate() + offset);
-  return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-};
+const day = (offset: number) => dateAfter(offset);
 const rank: Record<Category, number> = { backlog: 0, todo: 1, active: 2, done: 3, canceled: 3 };
 
 export type SeedLog = (line: string) => void;

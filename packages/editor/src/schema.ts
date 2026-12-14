@@ -1,4 +1,5 @@
-import { Mark, Node, type Extensions, type JSONContent } from "@tiptap/core";
+import { Mark, Node, textblockTypeInputRule, type Extensions, type JSONContent } from "@tiptap/core";
+import CodeBlock from "@tiptap/extension-code-block";
 import Highlight from "@tiptap/extension-highlight";
 import Image from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
@@ -10,6 +11,7 @@ import { TableKit } from "@tiptap/extension-table";
 import TextAlign from "@tiptap/extension-text-align";
 import { Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
+import { normalizeLanguage } from "./languages.ts";
 
 /** Canonical rich-text schema version stored with every document (RichTextDoc.schemaVersion). */
 export const SCHEMA_VERSION = 1;
@@ -94,6 +96,21 @@ const UnknownMark = Mark.create({
   renderHTML: () => ["span", { class: "schoty-unknown-mark" }, 0],
 });
 
+/**
+ * Tiptap's code block with a wider Markdown shortcut (ADR 0094): ```lang or ~~~lang then space or Enter
+ * starts a block in that language, with aliases (ts, sh, yml, c++) stored as the canonical id.
+ * The node itself (name, `language` attribute, HTML) is unchanged.
+ */
+const SchotyCodeBlock = CodeBlock.extend({
+  addInputRules() {
+    const getAttributes = (match: RegExpMatchArray) => ({ language: normalizeLanguage(match[1]) });
+    return [
+      textblockTypeInputRule({ find: /^```([a-z0-9][a-z0-9+#._-]{0,39})?[\s\n]$/i, type: this.type, getAttributes }),
+      textblockTypeInputRule({ find: /^~~~([a-z0-9][a-z0-9+#._-]{0,39})?[\s\n]$/i, type: this.type, getAttributes }),
+    ];
+  },
+});
+
 export function schotyExtensions(): Extensions {
   return [
     StarterKit.configure({
@@ -104,7 +121,9 @@ export function schotyExtensions(): Extensions {
         HTMLAttributes: { rel: "noopener noreferrer nofollow", target: null },
       },
       undoRedo: { depth: 200 },
+      codeBlock: false,
     }),
+    SchotyCodeBlock,
     TaskList,
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: false } }),

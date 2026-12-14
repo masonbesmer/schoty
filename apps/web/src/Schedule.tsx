@@ -9,6 +9,7 @@ import { Alert, useAction, val } from "./forms.tsx";
 import { dateAfter, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, useRoute } from "./route.ts";
+import { formatDay } from "./time.ts";
 
 export type Schedule = components["schemas"]["Schedule"];
 type Item = components["schemas"]["ScheduleIssue"];
@@ -24,7 +25,7 @@ const reasonLabel: Record<Reason, string> = {
   blocked_by_cycle: "Blocked by a dependency cycle",
 };
 const closed = (item: Item) => item.statusCategory === "done" || item.statusCategory === "canceled";
-const longDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+const longDate = (day: string) => formatDay(day, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
 const datesText = (start?: string, due?: string) => `${start ?? "—"} → ${due ?? "—"}`;
 const milestoneDay = (m: Milestone) => m.targetDate ?? m.startDate;
 
@@ -236,7 +237,7 @@ export function Calendar({ view }: { view: SavedView }) {
 
   return <section aria-labelledby="calendar-title" className="schedule">
     <h2 id="calendar-title">{view.name} · Calendar</h2>
-    <PeriodNav label={new Date(`${selected}T12:00:00`).toLocaleDateString(undefined, period === "month" ? { month: "long", year: "numeric" } : { day: "numeric", month: "long", year: "numeric" })}
+    <PeriodNav label={formatDay(selected, period === "month" ? { month: "long", year: "numeric" } : { day: "numeric", month: "long", year: "numeric" })}
       onStep={(by) => { setSelected(step(period, selected, by)); }} onToday={() => { setSelected(today); }}>
       <label className="switcher"><span>Show</span><select value={period} onChange={(event) => { setMode(event.target.value); }}>
         <option value="month">Month</option><option value="week">Week</option>
@@ -248,7 +249,7 @@ export function Calendar({ view }: { view: SavedView }) {
     {!s && !schedule.error && <p role="status">Loading calendar…</p>}
     {reschedule.status}
     <table className="calendar" ref={grid} aria-labelledby="calendar-title" aria-busy={schedule.isFetching || reschedule.busy}>
-      <thead><tr>{days.slice(0, 7).map((day) => <th key={day} scope="col">{new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" })}</th>)}</tr></thead>
+      <thead><tr>{days.slice(0, 7).map((day) => <th key={day} scope="col">{formatDay(day, { weekday: "short" })}</th>)}</tr></thead>
       <tbody>{Array.from({ length: days.length / 7 }, (_, week) => <tr key={week}>{days.slice(week * 7, week * 7 + 7).map((day) => {
         const items = onDay.get(day) ?? [];
         const marks = milestonesOn(day);

@@ -1,5 +1,5 @@
 import type { components } from "@schoty/sdk";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Instance, Me } from "./Auth.tsx";
 import { api, check, data, message, pages, safeNext } from "./api.ts";
 import { Alert, Field, Form, useAction, val } from "./forms.tsx";
@@ -8,6 +8,8 @@ import { Workspaces } from "./Workspaces.tsx";
 import { Password } from "./Password.tsx";
 import { Tokens, type TokenInput } from "./Tokens.tsx";
 import { accents, showAccent, type Accent } from "./accent.ts";
+import { Picker } from "./Picker.tsx";
+import { deviceTimeZone, formatDate, formatDateTime, setTimeZonePreference, timeZones, zoneLabel } from "./time.ts";
 
 type Security = {
   enabled: boolean;
@@ -126,7 +128,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
       {instance.oidcProvider && <section className="panel">
         <h2>Single sign-on</h2>
         {security.sso.linked ? <>
-          <p>Linked to {instance.oidcProvider}{security.sso.linkedAt && ` since ${new Date(security.sso.linkedAt).toLocaleDateString()}`}.
+          <p>Linked to {instance.oidcProvider}{security.sso.linkedAt && ` since ${formatDate(security.sso.linkedAt)}`}.
             If you did not link it, unlink it now and change your password.</p>
           <Form busy={action.busy} submit={(fields) => void action.run(async () => {
             await confirmPassword(fields);
@@ -150,7 +152,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         <ul className="records">
           {security.sessions.map((session) => <li key={session.id}>
             <div><strong>{session.kind === "native" ? (session.clientLabel || "Schoty for iOS") : "Browser"}</strong>
-              <p>{session.current ? "Current session" : `Last active ${new Date(session.lastSeenAt).toLocaleString()}`}</p></div>
+              <p>{session.current ? "Current session" : `Last active ${formatDateTime(session.lastSeenAt)}`}</p></div>
             {!session.current && <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
               check(await api.DELETE("/me/sessions/{session}", { params: { path: { session: session.id } } }));
               setNotice("Session revoked.");
@@ -167,40 +169,75 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
   </main>;
 }
 
-/** Account › Appearance: the accent color, stored per account and applied in light and dark mode. */
+/** Account › Appearance: the accent color and display time zone, stored per account (ADRs 0059, 0095). */
 function Appearance() {
-  const [accent, setAccent] = useState<Accent>();
+  const [prefs, setPrefs] = useState<Preferences>();
   const [loadError, setLoadError] = useState("");
   const action = useAction();
   useEffect(() => {
     const request = new AbortController();
-    void api.GET("/me/preferences", { signal: request.signal }).then((result) => { setAccent(data(result).accent); })
+    void api.GET("/me/preferences", { signal: request.signal }).then((result) => { setPrefs(data(result)); })
       .catch((reason: unknown) => { if (!request.signal.aborted) setLoadError(message(reason)); });
     return () => { request.abort(); };
   }, []);
+  // Shown at once; restored if the server refuses the change.
+  const save = (change: components["schemas"]["UserPreferencesPatch"]) => {
+    if (!prefs) return;
+    const previous = prefs;
+    setPrefs({ ...prefs, ...change });
+    void action.run(async () => {
+      try {
+        const next = data(await api.PATCH("/me/preferences", { body: change }));
+        setPrefs(next);
+        showAccent(next.accent);
+        setTimeZonePreference(next.timeZone);
+      } catch (error) {
+        setPrefs(previous);
+        throw error;
+      }
+    });
+  };
   return <section className="panel" aria-labelledby="appearance-title">
     <h2 id="appearance-title">Appearance</h2>
-    {accent ? <fieldset className="accents" disabled={action.busy}>
-      <legend>Accent color</legend>
-      {(Object.keys(accents) as Accent[]).map((item) => <label key={item} className="check">
-        <input type="radio" name="accent" value={item} checked={accent === item} onChange={() => {
-          // Shown at once; restored if the server refuses it.
-          const previous = accent;
-          setAccent(item);
-          void action.run(async () => {
-            try {
-              showAccent(data(await api.PATCH("/me/preferences", { body: { accent: item } })).accent);
-            } catch (error) {
-              setAccent(previous);
-              throw error;
-            }
-          });
-        }} />
-        <span className="swatch" aria-hidden="true" style={{ background: accents[item].light.accent }} />{accents[item].label}
-      </label>)}
-    </fieldset> : !loadError && <p role="status">Loading appearance…</p>}
+    {prefs ? <>
+      <fieldset className="accents" disabled={action.busy}>
+        <legend>Accent color</legend>
+        {(Object.keys(accents) as Accent[]).map((item) => <label key={item} className="check">
+          <input type="radio" name="accent" value={item} checked={prefs.accent === item} onChange={() => { save({ accent: item }); }} />
+          <span className="swatch" aria-hidden="true" style={{ background: accents[item].light.accent }} />{accents[item].label}
+        </label>)}
+      </fieldset>
+      <TimeZoneSetting value={prefs.timeZone ?? null} disabled={action.busy} onChange={(timeZone) => { save({ timeZone }); }} />
+    </> : !loadError && <p role="status">Loading appearance…</p>}
     <Alert>{action.error || loadError}</Alert>
   </section>;
+}
+
+type Preferences = components["schemas"]["UserPreferences"];
+
+/**
+ * The display time zone (ADR 0095): the device's own, or one IANA zone picked from a searchable
+ * list. Every date-time in the app follows it at once; calendar dates never shift.
+ */
+function TimeZoneSetting({ value, disabled, onChange }: { value: string | null; disabled: boolean; onChange: (zone: string | null) => void }) {
+  const device = deviceTimeZone();
+  const [choosing, setChoosing] = useState(value !== null);
+  const options = useMemo(() => timeZones().map((zone) => ({ id: zone, label: zoneLabel(zone) })), []);
+  return <fieldset className="time-zone" disabled={disabled}>
+    <legend>Time zone</legend>
+    <p className="muted">Dates and times are shown in this zone. Due and start dates stay on their day.</p>
+    <label className="check"><input type="radio" name="time-zone" checked={!choosing} onChange={() => {
+      setChoosing(false);
+      if (value !== null) onChange(null);
+    }} />Use this device&apos;s time zone ({device})</label>
+    <label className="check"><input type="radio" name="time-zone" checked={choosing} onChange={() => { setChoosing(true); }} />Choose a time zone</label>
+    {choosing && <Picker label="Search time zones" single options={options} selected={value === null ? [] : [value]} nameOf={(zone) => zone}
+      onChange={([zone]) => {
+        if (zone) onChange(zone);
+        else { setChoosing(false); if (value !== null) onChange(null); }
+      }} />}
+    <p className="muted" aria-live="polite">Now: {formatDateTime(new Date(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }, value ?? device)}</p>
+  </fieldset>;
 }
 
 /** Account › API tokens: personal tokens act as the account in one workspace. */

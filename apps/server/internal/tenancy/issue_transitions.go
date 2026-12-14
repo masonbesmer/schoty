@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
+	"time"
 
 	"schoty/internal/access"
 	"schoty/internal/api"
@@ -214,14 +216,19 @@ func (s *Service) ListIssueTransitions(ctx context.Context, actor, workspace, id
 		}
 		version = row.Version
 		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
-		def, err := m.boundWorkflow(ctx, p.ID, row.TypeKey, true)
+		def, open, err := m.boundFlow(ctx, p.ID, row.TypeKey, true)
 		if err != nil {
 			return err
 		}
 		page.Statuses = def.Statuses
+		page.OpenTransitions = &open
+		direct := []string{}
+		page.DirectStatuses = &direct
 		if !p.Policy.CanMutateIssues() {
 			return nil
 		}
+		direct = directStatuses(def, open, row.Status)
+		page.DirectStatuses = &direct
 		state, err := m.transitionState(ctx, row, p, def)
 		if err != nil {
 			return err
@@ -250,12 +257,21 @@ func (s *Service) TransitionIssue(ctx context.Context, actor, workspace, id uuid
 		if err != nil {
 			return row, p, p.ID, err
 		}
-		def, err := m.boundWorkflow(ctx, p.ID, row.TypeKey, true)
+		def, open, err := m.boundFlow(ctx, p.ID, row.TypeKey, true)
 		if err != nil {
 			return row, p, p.ID, err
 		}
+		switch {
+		case input.TransitionId == nil && input.ToStatus == nil:
+			return row, p, p.ID, IssueFieldError{Field: "transitionId", Code: "required"}
+		case input.TransitionId != nil && input.ToStatus != nil:
+			return row, p, p.ID, IssueFieldError{Field: "toStatus", Code: "conflicts_with_transition"}
+		case input.ToStatus != nil:
+			row, err = m.moveToStatus(ctx, row, p, def, open, *input.ToStatus, input.Fields, input.AcknowledgedWarnings)
+			return row, p, p.ID, err
+		}
 		idx := slices.IndexFunc(def.Transitions, func(edge api.WorkflowTransition) bool {
-			return edge.Id == input.TransitionId && edge.From == row.Status
+			return edge.Id == *input.TransitionId && edge.From == row.Status
 		})
 		if idx < 0 {
 			return row, p, p.ID, ErrTransitionUnavailable
@@ -267,6 +283,76 @@ func (s *Service) TransitionIssue(ctx context.Context, actor, workspace, id uuid
 		row, err = m.applyTransition(ctx, row, p, def.Transitions[idx], state, input.Fields, input.AcknowledgedWarnings)
 		return row, p, p.ID, err
 	})
+}
+
+// directStatuses are the statuses an issue in status from may move to without a defined
+// transition (ADR 0093): with open transitions, every other status of the workflow that no
+// defined transition from it leads to. Where one does, its rules decide.
+func directStatuses(def api.WorkflowDefinition, open bool, from string) []string {
+	out := []string{}
+	if !open {
+		return out
+	}
+	for _, status := range def.Statuses {
+		if status.Id != from && !slices.ContainsFunc(def.Transitions, func(edge api.WorkflowTransition) bool {
+			return edge.From == from && edge.To == status.Id
+		}) {
+			out = append(out, status.Id)
+		}
+	}
+	return out
+}
+
+// moveToStatus moves the issue to status to: by the one defined transition from its current
+// status to it (its condition, validator, fields and warning apply), else directly when the
+// workflow has open transitions. Several defined transitions need a choice. Callers hold the
+// issue lock.
+func (m issueMutation) moveToStatus(ctx context.Context, row sqlcdb.Issue, p Project, def api.WorkflowDefinition, open bool, to string,
+	fields *api.IssueFieldValues, warnings *[]string,
+) (sqlcdb.Issue, error) {
+	var edges []api.WorkflowTransition
+	for _, edge := range def.Transitions {
+		if edge.From == row.Status && edge.To == to {
+			edges = append(edges, edge)
+		}
+	}
+	switch len(edges) {
+	case 0:
+		if !slices.Contains(directStatuses(def, open, row.Status), to) {
+			return row, ErrTransitionUnavailable
+		}
+		if fields != nil {
+			return row, IssueFieldError{Field: "fields", Code: "not_allowed"}
+		}
+		return m.moveDirectly(ctx, row, p, to)
+	case 1:
+		state, err := m.transitionState(ctx, row, p, def)
+		if err != nil {
+			return row, err
+		}
+		return m.applyTransition(ctx, row, p, edges[0], state, fields, warnings)
+	default:
+		choice := TransitionChoiceError{Transitions: make([]api.AvailableTransition, 0, len(edges))}
+		for _, edge := range edges {
+			choice.Transitions = append(choice.Transitions, api.AvailableTransition{Id: edge.Id, Name: edge.Name, To: edge.To})
+		}
+		return row, choice
+	}
+}
+
+// moveDirectly writes a status change that no defined transition covers (ADR 0093). The
+// caller checked that the workflow allows it; the caller's mutation records the audit,
+// event and activity, and the status history trigger records the change.
+func (m issueMutation) moveDirectly(ctx context.Context, row sqlcdb.Issue, p Project, to string) (sqlcdb.Issue, error) {
+	row, err := m.q.SetIssueWorkflowStatus(ctx, sqlcdb.SetIssueWorkflowStatusParams{WorkspaceID: m.workspace, ID: row.ID, Status: to})
+	if err != nil {
+		return row, err
+	}
+	watchers, err := m.watchers(ctx, row)
+	if err != nil {
+		return row, err
+	}
+	return row, m.notify(ctx, "status_changed", row.ID, p.ID, nil, watchers)
 }
 
 // applyTransition rechecks the condition, applies transition fields, runs the
@@ -308,4 +394,51 @@ func (m issueMutation) applyTransition(ctx context.Context, row sqlcdb.Issue, p 
 		return row, err
 	}
 	return row, m.notify(ctx, "status_changed", row.ID, p.ID, nil, watchers)
+}
+
+// statusHistoryLimit caps the status changes read for one issue's history.
+const statusHistoryLimit = 500
+
+// GetIssueStatusHistory lists the statuses the issue has been in, newest first (ADR 0093).
+// Each recorded change starts a period; the status before the oldest recorded change ran
+// from creation, unless that change came from the backfill (no from status) or older
+// changes were cut off.
+func (s *Service) GetIssueStatusHistory(ctx context.Context, actor, workspace, id uuid.UUID) (api.IssueStatusHistory, error) {
+	history := api.IssueStatusHistory{Items: []api.IssueStatusPeriod{}}
+	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		row, p, err := getReadableIssue(ctx, q, actor, workspace, id, current.policy())
+		if err != nil {
+			return err
+		}
+		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
+		def, err := m.boundWorkflow(ctx, p.ID, row.TypeKey, true)
+		if err != nil && !errors.Is(err, ErrIssueWorkflow) {
+			return err
+		}
+		changes, err := q.ListIssueStatusChanges(ctx, sqlcdb.ListIssueStatusChangesParams{WorkspaceID: workspace, IssueID: id, PageSize: statusHistoryLimit})
+		if err != nil {
+			return err
+		}
+		period := func(status string, entered time.Time, left *time.Time) api.IssueStatusPeriod {
+			value := api.IssueStatusPeriod{Status: status, EnteredAt: entered, LeftAt: left}
+			if st, ok := flow.Status(def, status); ok {
+				value.StatusName, value.StatusCategory = &st.Name, &st.Category
+			}
+			return value
+		}
+		if len(changes) == 0 {
+			history.Items = append(history.Items, period(row.Status, row.CreatedAt, nil))
+			return nil
+		}
+		var left *time.Time
+		for _, change := range changes {
+			history.Items = append(history.Items, period(change.ToStatus, change.ChangedAt, left))
+			left = &change.ChangedAt
+		}
+		if oldest := changes[len(changes)-1]; oldest.FromStatus != nil && len(changes) < statusHistoryLimit {
+			history.Items = append(history.Items, period(*oldest.FromStatus, row.CreatedAt, &oldest.ChangedAt))
+		}
+		return nil
+	})
+	return history, err
 }

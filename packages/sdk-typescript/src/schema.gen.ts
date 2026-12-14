@@ -162,7 +162,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The signed-in account's appearance preferences. API tokens cannot call it. */
+        /** @description The signed-in account's appearance and time zone preferences. API tokens cannot call it. */
         get: operations["getMyPreferences"];
         put?: never;
         post?: never;
@@ -3689,6 +3689,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace}/workflows/{workflow}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Changes the workflow's settings, which apply at once to every project and type bound to any of its versions (ADR 0093). Workspace owners and admins; If-Match takes the workflow revision. */
+        put: operations["updateWorkflowSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspace}/workflows/{workflow}/preview": {
         parameters: {
             query?: never;
@@ -3915,6 +3935,26 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listIssueActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace}/issues/{issue}/status-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        /** @description The statuses the issue has been in, newest first, for anyone who can read the issue (ADR 0093). The current status has no leftAt. History before 2.1 is partial: it starts at the issue's last recorded transition. */
+        get: operations["getIssueStatusHistory"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5037,9 +5077,16 @@ export interface components {
         Accent: "blue" | "purple" | "pink" | "red" | "orange" | "green" | "teal" | "graphite";
         UserPreferences: {
             accent: components["schemas"]["Accent"];
+            /**
+             * @description IANA time zone clients show date-times in (ADR 0095), e.g. Europe/Berlin; null means the device's own system time zone. Timestamps are stored and sent in UTC either way; calendar dates (YYYY-MM-DD) never shift.
+             * @example America/New_York
+             */
+            timeZone: string | null;
         };
         UserPreferencesPatch: {
             accent?: components["schemas"]["Accent"];
+            /** @description An IANA time zone name the server knows, or null to use the device's time zone. Omit to keep the current value. */
+            timeZone?: string | null;
         };
         UpgradeNotice: {
             /** Format: uuid */
@@ -5538,6 +5585,11 @@ export interface components {
             /** Format: int64 */
             latestVersion: number;
             draft?: components["schemas"]["WorkflowDefinition"];
+            /** @description Issues may move from any status to any other status of the workflow (ADR 0093). Between two statuses that a defined transition joins, that transition and its rules still apply. */
+            openTransitions: boolean;
+        };
+        WorkflowSettings: {
+            openTransitions: boolean;
         };
         WorkflowPage: {
             items: components["schemas"]["Workflow"][];
@@ -5597,9 +5649,11 @@ export interface components {
             boardMappings: components["schemas"]["WorkflowStatusImpact"][];
             missingBoardMappings: string[];
         };
+        /** @description Exactly one of transitionId and toStatus. toStatus takes the single defined transition from the current status to it (its rules apply; several answer 409 transition_choice_required), else, when the workflow has open transitions, moves the issue directly (ADR 0093). */
         IssueTransition: {
             /** Format: uuid */
-            transitionId: string;
+            transitionId?: string;
+            toStatus?: string;
             fields?: components["schemas"]["IssueFieldValues"];
             acknowledgedWarnings?: string[];
         };
@@ -5613,6 +5667,10 @@ export interface components {
             items: components["schemas"]["AvailableTransition"][];
             statuses: components["schemas"]["WorkflowStatus"][];
             warnings: string[];
+            /** @description The issue's workflow has open transitions (ADR 0093). */
+            openTransitions?: boolean;
+            /** @description Statuses the caller can move the issue to directly (toStatus): with open transitions, every other status that no defined transition from the current status leads to. Empty for read-only callers. */
+            directStatuses?: string[];
         };
         /** @enum {string} */
         SearchResultKind: "issue" | "project" | "label" | "user";
@@ -5838,6 +5896,26 @@ export interface components {
             version: number;
             /** Format: date-time */
             occurredAt: string;
+            /** @description When this entry changed the status, the status before it, if recorded (ADR 0093). */
+            fromStatus?: string;
+            /** @description When this entry changed the status, the status after it (ADR 0093). */
+            toStatus?: string;
+        };
+        IssueStatusPeriod: {
+            status: string;
+            /** @description The status's name in the issue's workflow; absent if it is no longer in it. */
+            statusName?: string;
+            statusCategory?: components["schemas"]["StatusCategory"];
+            /** Format: date-time */
+            enteredAt: string;
+            /**
+             * Format: date-time
+             * @description Absent for the current status.
+             */
+            leftAt?: string;
+        };
+        IssueStatusHistory: {
+            items: components["schemas"]["IssueStatusPeriod"][];
         };
         IssueActivityPage: {
             items: components["schemas"]["IssueActivity"][];
@@ -6025,6 +6103,11 @@ export interface components {
             updatedAt: string;
             /** Format: date-time */
             deletedAt?: string;
+            /**
+             * Format: uuid
+             * @description The person who created the issue; absent for issues created before creators were recorded.
+             */
+            creatorId?: string;
             /** Format: int64 */
             version: number;
             description: components["schemas"]["RichTextDoc"];
@@ -14571,6 +14654,38 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    updateWorkflowSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                workflow: components["parameters"]["WorkflowID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowSettings"];
+            };
+        };
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     previewWorkflowPublication: {
         parameters: {
             query?: never;
@@ -15004,6 +15119,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueActivityPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getIssueStatusHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                issue: components["parameters"]["IssueID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueStatusHistory"];
                 };
             };
             default: components["responses"]["Problem"];

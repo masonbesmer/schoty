@@ -447,14 +447,17 @@ func (s *Service) MoveBoardCard(ctx context.Context, actor, workspace, view uuid
 
 // boardTransition chooses the transition into the target column: the requested
 // candidate, else the single candidate reaching the column default, else the
-// only candidate. Several candidates require an explicit choice.
+// only candidate. Several candidates require an explicit choice. With no candidate,
+// a workflow with open transitions moves the issue directly to the column's default
+// status, else its first status in workflow order, among those no defined transition
+// from the current status leads to (ADR 0093).
 func (m issueMutation) boardTransition(ctx context.Context, view uuid.UUID, row sqlcdb.Issue, p Project, input api.BoardMove) (sqlcdb.Issue, error) {
 	targets, err := m.q.ListColumnStatuses(ctx, sqlcdb.ListColumnStatusesParams{WorkspaceID: m.workspace, ViewID: view, ColumnID: input.ColumnId,
 		ProjectID: row.ProjectID, TypeKey: row.TypeKey})
 	if err != nil {
 		return row, err
 	}
-	def, err := m.boundWorkflow(ctx, p.ID, row.TypeKey, true)
+	def, open, err := m.boundFlow(ctx, p.ID, row.TypeKey, true)
 	if err != nil {
 		return row, err
 	}
@@ -471,6 +474,28 @@ func (m issueMutation) boardTransition(ctx context.Context, view uuid.UUID, row 
 	}
 	chosen := -1
 	switch {
+	case len(candidates) == 0 && input.TransitionId == nil && input.Fields == nil:
+		direct := directStatuses(def, open, row.Status)
+		target := ""
+		for _, status := range def.Statuses {
+			if !slices.Contains(direct, status.Id) {
+				continue
+			}
+			i := slices.IndexFunc(targets, func(t sqlcdb.ListColumnStatusesRow) bool { return t.Status == status.Id })
+			if i < 0 {
+				continue
+			}
+			if target == "" || targets[i].IsDefault {
+				target = status.Id
+			}
+			if targets[i].IsDefault {
+				break
+			}
+		}
+		if target == "" {
+			return row, ErrTransitionUnavailable
+		}
+		return m.moveDirectly(ctx, row, p, target)
 	case len(candidates) == 0:
 		return row, ErrTransitionUnavailable
 	case input.TransitionId != nil:

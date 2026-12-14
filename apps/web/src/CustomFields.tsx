@@ -1,6 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useAssignable, type ProjectIssueType } from "./issues.ts";
 import { Picker } from "./Picker.tsx";
+import { formatDateTime, formatDay, fromZonedInput, toZonedInput } from "./time.ts";
 
 type FieldValue = components["schemas"]["FieldValue"];
 type Definition = components["schemas"]["FieldDefinition"];
@@ -16,8 +17,8 @@ export function fieldText(field: Definition, value: FieldValue | null | undefine
   if (value.text !== undefined) return value.text;
   if (value.integer !== undefined) return String(value.integer);
   if (value.decimal !== undefined) return value.decimal;
-  if (value.date !== undefined) return new Date(`${value.date}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" });
-  if (value.dateTime !== undefined) return new Date(value.dateTime).toLocaleString();
+  if (value.date !== undefined) return formatDay(value.date);
+  if (value.dateTime !== undefined) return formatDateTime(value.dateTime);
   if (value.boolean !== undefined) return value.boolean ? "Yes" : "No";
   return (value.ids ?? []).map((id) => field.definition.options?.find((option) => option.id === id)?.name ?? people.find((person) => person.id === id)?.label ?? "Unknown").join(", ");
 }
@@ -45,9 +46,10 @@ function Input({ field, value, required, onChange, people }: {
       return <label className="field">{label}<input type="date" required={required} min={minimum} max={maximum}
         value={value?.date ?? ""} onChange={(event) => { text("date")(event.target.value); }} /></label>;
     case "datetime": {
-      const local = value?.dateTime ? new Date(new Date(value.dateTime).getTime() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "";
+      // Entered and shown in the display time zone (ADR 0095).
+      const local = value?.dateTime ? toZonedInput(value.dateTime) : "";
       return <label className="field">{label}<input type="datetime-local" required={required} value={local}
-        onChange={(event) => { onChange(event.target.value ? { dateTime: new Date(event.target.value).toISOString() } : null); }} /></label>;
+        onChange={(event) => { const at = fromZonedInput(event.target.value); onChange(at ? { dateTime: at } : null); }} /></label>;
     }
     case "boolean":
       return <label className="field">{label}<select required={required} value={value?.boolean === undefined ? "" : String(value.boolean)}

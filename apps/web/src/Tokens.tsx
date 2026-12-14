@@ -4,6 +4,7 @@ import { message } from "./api.ts";
 import { Alert, val } from "./forms.tsx";
 import { useAdminAction } from "./admin/common.tsx";
 import { ask } from "./confirm.tsx";
+import { formatDate, formatDateTime } from "./time.ts";
 
 type Token = components["schemas"]["APIToken"];
 type Scope = components["schemas"]["APITokenScope"];
@@ -28,7 +29,7 @@ const mcpURL = `${window.location.origin}/mcp`;
 function state(token: Token) {
   if (token.revokedAt) return "Revoked";
   if (token.expiresAt && new Date(token.expiresAt) <= new Date()) return "Expired";
-  return token.expiresAt ? `Expires ${new Date(token.expiresAt).toLocaleDateString()}` : "No expiry";
+  return token.expiresAt ? `Expires ${formatDate(token.expiresAt)}` : "No expiry";
 }
 
 /**
@@ -69,7 +70,7 @@ export function Tokens({ owner, load, create, revoke }: {
     {tokens?.length === 0 && <p className="muted">No tokens yet.</p>}
     {tokens && tokens.length > 0 && <ul className="records" aria-label={`Tokens of ${owner}`}>{tokens.map((token) => <li key={token.id} className="trash-row">
       <span><strong>{token.name}</strong> <code>{token.prefix}…</code> · {token.scopes.join(", ")} · {state(token)}
-        {token.lastUsedAt && <> · last used <time dateTime={token.lastUsedAt}>{new Date(token.lastUsedAt).toLocaleString()}</time></>}</span>
+        {token.lastUsedAt && <> · last used <time dateTime={token.lastUsedAt}>{formatDateTime(token.lastUsedAt)}</time></>}</span>
       {!token.revokedAt && <button className="quiet danger" disabled={action.busy} onClick={() => {
         ask({ title: `Revoke the token ${token.name}?`, detail: "Anything using it stops working.", action: "Revoke" }, () => {
           action.run(async () => { await revoke(token.id); await refresh(); });

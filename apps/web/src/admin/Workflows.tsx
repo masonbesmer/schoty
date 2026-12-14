@@ -289,6 +289,16 @@ function WorkflowDetail({ id }: { id: string }) {
     {action.dialog}
     <h2 id="workflow-title">{current.name}</h2>
     <p className="muted">Published version {current.latestVersion || "none"} · draft revision {current.revision}</p>
+    {/* ADR 0093: applies at once to every project and type bound to any version, so it is not part of the draft. */}
+    <label className="check"><input type="checkbox" checked={current.openTransitions} disabled={action.busy} onChange={(event) => {
+      const openTransitions = event.target.checked;
+      action.run(async () => {
+        data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/settings", {
+          params: { path: { workspace, workflow: current.id }, header: { "If-Match": versionTag(current.revision) } }, body: { openTransitions },
+        }));
+        await refresh();
+      });
+    }} /> Open transitions: issues can move from any status to any other status. Where a transition below joins two statuses, its rules still apply.</label>
     {current.draft
       ? <><DraftEditor key={current.revision} workflow={current} draft={current.draft} onSaved={refresh} />
         <Publication key={`p${String(current.revision)}`} workflow={current} statuses={current.draft.statuses} /></>

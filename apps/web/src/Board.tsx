@@ -23,6 +23,7 @@ import { useIssueMenu } from "./IssueMenu.tsx";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter, type IssueFilter } from "./filters.ts";
 import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort } from "./display.ts";
+import { tip } from "./tooltip.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Column = components["schemas"]["BoardColumn"];
@@ -112,12 +113,12 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
         aria-describedby="board-help" draggable={false} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
         <span className="card-key">{issue.key}</span><span className="visually-hidden"> {issue.title}</span>
       </a>
-      {parent && <span className="card-parent" title={`${parent.key} ${parent.title}`}><span className="visually-hidden">Parent: </span>{parent.title}</span>}
+      {parent && <span className="card-parent" {...tip(`${parent.key} ${parent.title}`)}><span className="visually-hidden">Parent: </span>{parent.title}</span>}
       {show("assignees") && <CardAssignee issue={issue} editable={editable} names={assignees} />}
     </div>
     <span className="card-title" aria-hidden="true">{issue.title}</span>
     <CardButtons issue={issue} editable={editable} priority={show("priority")} dates={show("dates")}>
-      {children && children.total > 0 && <span className="card-button card-children read-only" title="Child issues done">
+      {children && children.total > 0 && <span className="card-button card-children read-only" {...tip("Child issues done")}>
         <SubIssuesIcon />{children.done}/{children.total}<span className="visually-hidden"> child issues done</span></span>}
       {show("blocked") && issue.blocked && <BlockedBadge />}
     </CardButtons>

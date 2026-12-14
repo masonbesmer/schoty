@@ -10,6 +10,7 @@ import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
 import { href, navigate, useRoute } from "./route.ts";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { IssueIcon } from "./icons/issue-view.tsx";
+import { formatDate } from "./time.ts";
 
 type Attachment = components["schemas"]["IssueAttachment"];
 type Relation = components["schemas"]["IssueRelation"];
@@ -60,7 +61,7 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
     {files.error && <Alert>{message(files.error)}</Alert>}
     <ul className="records">{items.map((item) => <li key={item.id} data-attachment={item.id}>
       <a href={`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/${item.id}/content`} download={item.name}>{item.name}</a>
-      <span className="muted"> · {fileSize(item.byteSize)} · <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleDateString()}</time></span>
+      <span className="muted"> · {fileSize(item.byteSize)} · <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time></span>
       {can.mutate && (item.uploaderId === user || can.administer) && <button type="button" className="quiet" onClick={() => { setRemoving(item); }}>
         Delete<span className="visually-hidden"> {item.name}</span></button>}
     </li>)}</ul>
@@ -220,10 +221,10 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
     {kinds.filter((kind) => items.some((item) => item.kind === kind.id)).map((kind) => <div key={kind.id} className="prop relation-prop" data-kind={kind.id}>
       <span className="prop-label" id={`${id}-${kind.id}`}>{rowLabel(kind.id)}</span>
       <ul className="relation-list" aria-labelledby={`${id}-${kind.id}`}>{items.filter((item) => item.kind === kind.id).map((relation) => <li key={relation.id} data-relation={relation.id}>
-        <a href={href({ ...route, issue: relation.issue.key })} title={relation.issue.title}
+        <a href={href({ ...route, issue: relation.issue.key })} data-tooltip={relation.issue.title}
           onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: relation.issue.key }); }}>
           <IssueIcon /><span>{relation.issue.key}</span><span className="visually-hidden"> {relation.issue.title}</span></a>
-        {editable && writable(relation.issue.projectId) && <button type="button" className="quiet relation-remove" aria-disabled={action.busy} title="Remove"
+        {editable && writable(relation.issue.projectId) && <button type="button" className="quiet relation-remove" aria-disabled={action.busy} data-tooltip="Remove"
           onClick={() => { remove(relation); }}><CloseIcon /><span className="visually-hidden">Remove {kindLabel(relation.kind).toLowerCase()} {relation.issue.key}</span></button>}
       </li>)}</ul>
     </div>)}

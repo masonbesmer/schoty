@@ -8,6 +8,7 @@ import { priorities, priorityLabel, useEpics, useLabelsOf, useMilestonesOf, useP
 import type { Option } from "./Picker.tsx";
 import { Picker } from "./Picker.tsx";
 import { navigate, useRoute } from "./route.ts";
+import { formatDateTime, fromZonedInput, toZonedInput } from "./time.ts";
 
 type Input = "values" | "date" | "datetime" | "number" | "text";
 /** A field the bar can filter on, with the values the reader may see. */
@@ -77,7 +78,7 @@ function summary(spec: Spec | undefined, chip: Chip) {
     const names = chip.values.map((value) => spec?.options?.find((option) => option.id === value)?.label ?? "Unknown");
     return `${label}: ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${String(names.length - 2)}` : ""}`;
   }
-  const value = spec.input === "datetime" ? new Date(chip.values[0] ?? "").toLocaleString() : chip.values[0] ?? "";
+  const value = spec.input === "datetime" ? formatDateTime(chip.values[0] ?? "") : chip.values[0] ?? "";
   const words = spec.input === "date" || spec.input === "datetime" ? dateWords : numberWords;
   return `${label} ${words[chip.operator ?? "eq"] ?? ""} ${spec.input === "text" ? `“${value}”` : value}`;
 }
@@ -85,7 +86,7 @@ function summary(spec: Spec | undefined, chip: Chip) {
 /** Operator and value for a date, number or text chip; applied on submit. */
 function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (chip: Chip) => void }) {
   const [operator, setOperator] = useState<Operator>(chip.operator ?? spec.operators[0] ?? "eq");
-  const [value, setValue] = useState(spec.input === "datetime" && chip.values[0] ? toLocal(chip.values[0]) : chip.values[0] ?? "");
+  const [value, setValue] = useState(spec.input === "datetime" && chip.values[0] ? toZonedInput(chip.values[0]) : chip.values[0] ?? "");
   const words = spec.input === "date" || spec.input === "datetime" ? dateWords : numberWords;
   // A div, not a form: the bar also sits inside the View settings form.
   const ref = useRef<HTMLDivElement>(null);
@@ -93,7 +94,7 @@ function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (
     const raw = value.trim();
     if (!raw) return;
     ref.current?.closest<HTMLElement>("[popover]")?.hidePopover();
-    onApply({ ...chip, operator, values: [spec.input === "datetime" ? new Date(raw).toISOString() : raw] });
+    onApply({ ...chip, operator, values: [spec.input === "datetime" ? fromZonedInput(raw) ?? raw : raw] });
   };
   return <div ref={ref} className="filter-value">
     {spec.operators.length > 1 && <label className="field"><span>Condition</span>
@@ -108,11 +109,6 @@ function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (
     <button type="button" onClick={apply}>Apply</button>
   </div>;
 }
-
-const toLocal = (iso: string) => {
-  const date = new Date(iso);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
 
 function ChipEditor({ spec, chip, onChange }: { spec: Spec; chip: Chip; onChange: (chip: Chip) => void }) {
   // Keyed by the chip, so an editor never keeps another chip's unapplied operator or value.

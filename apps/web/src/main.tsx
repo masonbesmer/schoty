@@ -6,9 +6,11 @@ import { applyTheme, readPreference } from "./prefs.ts";
 import { applyAccent, cachedAccent } from "./accent.ts";
 import "@schoty/design-tokens/tokens.css";
 import "./styles.css";
+import { installTooltips } from "./tooltip.ts";
 
 applyTheme(readPreference("theme") ?? "system");
 applyAccent(cachedAccent());
+installTooltips();
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
 // Public boards (/p/…) render alone: no session, shell or realtime requests.

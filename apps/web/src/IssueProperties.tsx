@@ -10,7 +10,7 @@ import type { AttachedLink } from "./Editor.tsx";
 import { Alert } from "./forms.tsx";
 import { announce } from "./announce.tsx";
 import { Relations, useUpload } from "./IssueLinks.tsx";
-import { priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
+import { priorityLabel, useAssignable, useKey, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { Popover } from "./Popover.tsx";
 import { CalendarIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
@@ -18,10 +18,12 @@ import { useApprovals } from "./IssueMenu.tsx";
 import { DuePopup } from "./NewIssuePopups.tsx";
 import { Avatar, Chip, Dot, priorityOrder } from "./PropertyChip.tsx";
 import { SelectPopup } from "./SelectPopup.tsx";
+import { StatusHistory } from "./StatusHistory.tsx";
 import { StatusProperty } from "./Transitions.tsx";
+import { formatDateTime, formatDay } from "./time.ts";
 
 /** A date as Huly's chips show it ("Dec 12, 2026"), or nothing. */
-const shortDay = (day: string) => day ? new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" }) : "";
+const shortDay = (day: string) => day ? formatDay(day) : "";
 
 const DescriptionEditor = lazy(() => import("./Editor.tsx"));
 
@@ -325,7 +327,7 @@ function ApprovalsRow({ issue }: { issue: Issue }) {
   if (list.error) return <Alert>{message(list.error)}</Alert>;
   if (!list.data?.length) return null;
   return <Static label="Approvals"><ul className="prop-list" aria-label="Approved by">{list.data.map((item) =>
-    <li key={item.userId} title={new Date(item.approvedAt).toLocaleString()}>{item.userId === user ? "You" : item.displayName}</li>)}</ul></Static>;
+    <li key={item.userId} title={formatDateTime(item.approvedAt)}>{item.userId === user ? "You" : item.displayName}</li>)}</ul></Static>;
 }
 
 /**
@@ -376,6 +378,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
           onPick={(value) => { close(); if (value !== shownPriority) priority.send(value as Issue["priority"]); }} />} />
       {priority.trouble("priority")}
     </Row>
+    <CreatedBy issue={issue} />
     <Row>
       <Chip label="Assignees" text={names(shownAssignees, people, "Person without access")} placeholder={editable ? "Add assignee" : ""} disabled={!editable} icon={<PersonIcon />}
         popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={shownAssignees} empty="No people"
@@ -415,6 +418,16 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     <Fields issue={issue} save={save} editable={editable} />
     <hr className="prop-divider" />
     <Static label="Project">{projectName}</Static>
-    <Static label="Updated"><time dateTime={issue.updatedAt}>{new Date(issue.updatedAt).toLocaleString()}</time></Static>
+    <Static label="Updated"><time dateTime={issue.updatedAt}>{formatDateTime(issue.updatedAt)}</time></Static>
+    <hr className="prop-divider" />
+    <StatusHistory issue={issue} />
   </aside>;
+}
+
+/** Who created the issue, any type, epics included (ADR 0093): avatar and name. */
+function CreatedBy({ issue }: { issue: Issue }) {
+  const people = usePeople([issue.projectId]);
+  if (!issue.creatorId) return null;
+  const name = people.get(issue.creatorId) ?? "Former member";
+  return <Static label="Created by"><Avatar name={name} />{name}</Static>;
 }

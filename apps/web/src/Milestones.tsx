@@ -7,6 +7,7 @@ import { Alert, val } from "./forms.tsx";
 import { useKey, useMilestones, useRefresh, useScope, type Project } from "./issues.ts";
 import { useAdminAction } from "./admin/common.tsx";
 import { ask } from "./confirm.tsx";
+import { formatDate } from "./time.ts";
 
 type Milestone = components["schemas"]["Milestone"];
 
@@ -123,7 +124,7 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
       const done = m.progress.done + m.progress.canceled;
       return <li key={m.id} aria-label={m.name}>
         <p><strong>{m.releaseName ?? m.name}</strong>{m.releaseName && <span className="muted"> ({m.name})</span>}
-          {" · "}{m.releasedAt ? `Released ${new Date(m.releasedAt).toLocaleDateString()}` : m.state === "closed" ? "Closed" : m.targetDate ? `Due ${m.targetDate}` : "Open"}</p>
+          {" · "}{m.releasedAt ? `Released ${formatDate(m.releasedAt)}` : m.state === "closed" ? "Closed" : m.targetDate ? `Due ${m.targetDate}` : "Open"}</p>
         <p className="muted">{String(m.progress.done)} of {String(m.progress.total)} done{m.progress.canceled > 0 && `, ${String(m.progress.canceled)} canceled`}</p>
         <progress max={Math.max(1, m.progress.total)} value={done} aria-label={`${m.name} progress`} />
         <div className="actions">

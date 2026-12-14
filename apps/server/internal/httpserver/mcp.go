@@ -781,7 +781,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 		})
 
 	addTool(s, &mcp.Tool{Name: "transition_issue", Title: "Transition issue", Annotations: hints(false, true, false),
-		Description: "Moves an issue to another status through an available workflow transition; the workflow's conditions and validators apply. Needs the issues:write scope."},
+		Description: "Moves an issue to another status through an available workflow transition, whose conditions and validators apply, or directly when the workflow has open transitions and no transition leads there. Needs the issues:write scope."},
 		map[string]func(*jsonschema.Schema){"idempotencyKey": pattern(keyPattern), "expectedVersion": between(1, 1<<53)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in transitionIssueIn) (*mcp.CallToolResult, mcpIssue, error) {
 			ctx, p, err := t.begin(ctx, req, tenancy.ScopeIssuesWrite, true)
@@ -810,12 +810,19 @@ func (t *mcpTools) register(s *mcp.Server) {
 					transition = &edge.Id
 				}
 			}
-			if transition == nil {
+			move := api.IssueTransition{TransitionId: transition}
+			if transition == nil && options.DirectStatuses != nil && slices.Contains(*options.DirectStatuses, target) {
+				// Open transitions (ADR 0093): no defined transition leads there, so move directly.
+				move = api.IssueTransition{ToStatus: &target}
+			} else if transition == nil {
+				if options.DirectStatuses != nil {
+					available = append(available, *options.DirectStatuses...)
+				}
 				return nil, mcpIssue{}, fmt.Errorf("The workflow has no available transition from %s to %s; available: %s. (transition_unavailable, 409)",
 					row.Status, in.Status, strings.Join(available, ", "))
 			}
 			row, err = t.h.tenancy.TransitionIssue(ctx, p.UserID, p.TokenWorkspace, row.ID, tenancyMeta(ctx), version(in.ExpectedVersion),
-				idempotency(in.IdempotencyKey), api.IssueTransition{TransitionId: *transition})
+				idempotency(in.IdempotencyKey), move)
 			if err != nil {
 				return nil, mcpIssue{}, t.fail(ctx, err, t.h.workflowProblem)
 			}

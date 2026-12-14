@@ -6,11 +6,11 @@ import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
 import { navigate } from "./route.ts";
+import { formatDateTime, formatDay, useTimeZone } from "./time.ts";
 
 type Notification = components["schemas"]["Notification"];
 type Kind = components["schemas"]["NotificationKind"];
 type Page = components["schemas"]["NotificationPage"];
-const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const kindLabel: Record<Kind, string> = { assigned: "Assigned", mentioned: "Mentioned", commented: "Comments", status_changed: "Status changes", automation: "Automations",
   agent: "Agent runs", approval: "Approvals", approved: "Issue approvals", created: "New issues" };
 const verb: Record<Kind, string> = { assigned: "assigned you to", mentioned: "mentioned you on", commented: "commented on", status_changed: "changed the status of", automation: "sent an automated notice about",
@@ -37,6 +37,8 @@ function Bucket({ title, issues, empty }: { title: string; issues: Issue[]; empt
 export function Home() {
   const { workspace } = useScope();
   const key = useKey();
+  // "Today" and the due-date buckets follow the display time zone (ADR 0095).
+  const zone = useTimeZone();
   const dashboard = useQuery({
     queryKey: key("home", zone),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/me/dashboard", { params: { path: { workspace }, query: { timeZone: zone } }, signal })),
@@ -45,7 +47,7 @@ export function Home() {
   const d = dashboard.data;
   if (!d) return <p role="status">Loading your work…</p>;
   return <>
-    <p className="muted">Today is {new Date(`${d.today}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} ·{" "}
+    <p className="muted">Today is {formatDay(d.today, { weekday: "long", month: "long", day: "numeric" })} ·{" "}
       <a href="/?page=inbox" onClick={(event) => { event.preventDefault(); navigate({ workspace, page: "inbox" }); }}>{d.unreadNotifications} unread in your inbox</a></p>
     <Bucket title="Overdue" issues={d.overdue} empty="Nothing overdue." />
     <Bucket title="Due today" issues={d.dueToday} empty="Nothing due today." />
@@ -177,7 +179,7 @@ export function Inbox() {
       <p><a href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`} onClick={(event) => { event.preventDefault(); open(n); }}>
         <strong>{n.actorName}</strong> {verb[n.kind]} <code>{n.issueKey}</code> {n.issueTitle}</a></p>
         {n.message && <p className="muted">{n.message}</p>}
-      <p className="muted"><time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>{" · "}
+      <p className="muted"><time dateTime={n.createdAt}>{formatDateTime(n.createdAt)}</time>{" · "}
         <button className="link" disabled={action.busy} onClick={() => void mark(n, !n.readAt)}>{n.readAt ? "Mark unread" : "Mark read"}</button></p>
     </li>)}</ul>
     {list.hasNextPage && <button className="secondary" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</button>}

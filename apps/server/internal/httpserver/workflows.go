@@ -10,7 +10,12 @@ import (
 )
 
 func (h *handlers) workflowProblem(ctx context.Context, err error) (int, api.Problem) {
+	var choice tenancy.TransitionChoiceError
 	switch {
+	case errors.As(err, &choice):
+		result := h.prob(ctx, 409, "transition_choice_required", "Choose one of the available transitions.")
+		result.Transitions = &choice.Transitions
+		return 409, result
 	case errors.Is(err, workflow.ErrDefinition):
 		return 422, h.prob(ctx, 422, "invalid_workflow", "Check the workflow statuses, transitions and rules.")
 	case errors.Is(err, tenancy.ErrWorkflowDraft):
@@ -102,6 +107,20 @@ func (h *handlers) UpdateWorkflowDraft(ctx context.Context, req api.UpdateWorkfl
 	return api.UpdateWorkflowDraft200JSONResponse{Body: result, Headers: api.UpdateWorkflowDraft200ResponseHeaders{ETag: versionTag(result.Revision)}}, err
 }
 
+func (h *handlers) UpdateWorkflowSettings(ctx context.Context, req api.UpdateWorkflowSettingsRequestObject) (api.UpdateWorkflowSettingsResponseObject, error) {
+	p, problem, status := h.recentlySignedIn(ctx)
+	if problem != nil {
+		return api.UpdateWorkflowSettingsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	result, err := h.tenancy.UpdateWorkflowSettings(ctx, p.UserID, req.Workspace, req.Workflow, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
+	if status, problem := h.workflowProblem(ctx, err); status != 0 {
+		return api.UpdateWorkflowSettingsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.UpdateWorkflowSettings200JSONResponse{Body: result, Headers: api.UpdateWorkflowSettings200ResponseHeaders{ETag: versionTag(result.Revision)}}, err
+}
+
 func (h *handlers) PreviewWorkflowPublication(ctx context.Context, req api.PreviewWorkflowPublicationRequestObject) (api.PreviewWorkflowPublicationResponseObject, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {
@@ -189,6 +208,20 @@ func (h *handlers) TransitionIssue(ctx context.Context, req api.TransitionIssueR
 	}
 	result, err := issueValue(row)
 	return api.TransitionIssue200JSONResponse{Body: result, Headers: api.TransitionIssue200ResponseHeaders{ETag: versionTag(row.Version)}}, err
+}
+
+func (h *handlers) GetIssueStatusHistory(ctx context.Context, req api.GetIssueStatusHistoryRequestObject) (api.GetIssueStatusHistoryResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.GetIssueStatusHistorydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	result, err := h.tenancy.GetIssueStatusHistory(ctx, p.UserID, req.Workspace, req.Issue)
+	if status, problem := h.workflowProblem(ctx, err); status != 0 {
+		return api.GetIssueStatusHistorydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.GetIssueStatusHistory200JSONResponse(result), nil
 }
 
 // failedRules names the rule kinds that blocked a transition, never the facts they read.

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, data, message } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
 import { useKey, useScope } from "./issues.ts";
+import { formatDate, formatDateTime } from "./time.ts";
 
 type Issue = components["schemas"]["Issue"];
 type Link = components["schemas"]["GitLink"];
@@ -17,7 +18,7 @@ function age(at: string) {
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${String(minutes)} min ago`;
   const hours = Math.round(minutes / 60);
-  return hours < 48 ? `${String(hours)} h ago` : new Date(at).toLocaleDateString();
+  return hours < 48 ? `${String(hours)} h ago` : formatDate(at);
 }
 
 /** Pull requests and commits linked to the issue, with CI status and a manual refresh. */
@@ -63,7 +64,7 @@ export function GitLinks({ issue }: { issue: Issue }) {
         {link.repositoryName}
         {link.state && <> · {stateLabel[link.state]}</>}
         {link.ciStatus && <> · <span className={link.ciStatus === "failure" ? "danger" : undefined}>{ciLabel[link.ciStatus]}</span></>}
-        {" · "}<time dateTime={link.refreshedAt} title={new Date(link.refreshedAt).toLocaleString()}>checked {age(link.refreshedAt)}</time>
+        {" · "}<time dateTime={link.refreshedAt} title={formatDateTime(link.refreshedAt)}>checked {age(link.refreshedAt)}</time>
         {link.ciStale && <> · <span className="danger">CI may be out of date</span></>}
         {link.source === "key" && " · linked by issue key"}
       </p>

@@ -79,8 +79,13 @@ func TestBulkEdit(t *testing.T) {
 	}
 	issueRequest(t, member, 409, "POST", bulk, map[string]any{"items": []any{item(ids[0], 1)}, "changes": map[string]any{"priority": "low"}}, "", "mixed")
 
-	// No transition from backlog straight to active.
+	// No transition from backlog straight to active: the built-in workflow has open transitions (ADR 0093), so it moves directly.
 	body, _ = issueRequest(t, member, 200, "POST", bulk, map[string]any{"items": []any{item(ids[1], 1)}, "changes": map[string]any{"status": "active"}}, "", "skip")
+	if p := bulkResults(t, body)[ids[1]]; p["outcome"] != "updated" || p["issue"].(map[string]any)["status"] != "active" {
+		t.Fatalf("direct move: %v", p)
+	}
+	// A status outside the workflow stays unavailable.
+	body, _ = issueRequest(t, member, 200, "POST", bulk, map[string]any{"items": []any{item(ids[1], 2)}, "changes": map[string]any{"status": "nowhere"}}, "", "nowhere")
 	if p := bulkResults(t, body)[ids[1]]; p["problem"].(map[string]any)["code"] != "transition_unavailable" {
 		t.Fatalf("transition: %v", p)
 	}
