@@ -211,6 +211,8 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
   const flowPath = `/workspaces/${workspace}/workflows/${flow.id}`;
   const { previewToken } = await call<{ previewToken: string }>(page, "POST", `${flowPath}/preview`, { mappings: [] }, { "If-Match": "\"1\"" });
   await call(page, "POST", `${flowPath}/publish`, { mappings: [], previewToken }, { "If-Match": "\"1\"", ...once() });
+  // Workflows allow any status to any status by default (ADR 0093); this one keeps only its defined transitions.
+  await call(page, "PUT", `${flowPath}/settings`, { openTransitions: false }, { "If-Match": await tagOf(page, flowPath) });
   await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 },
     { "If-Match": await tagOf(page, `/workspaces/${workspace}/projects/${strict}`) });
   const idea = await issue(strict, `Idea ${run}`);
