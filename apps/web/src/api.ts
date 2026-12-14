@@ -47,7 +47,7 @@ export function safeNext(value: string | null): string {
   for (const char of value) { if (char.charCodeAt(0) < 32) return "/"; }
   try {
     const target = new URL(value, location.origin);
-    if (target.origin === location.origin && ["/", "/authorize", "/account"].includes(target.pathname) && !target.hash) {
+    if (target.origin === location.origin && ["/", "/authorize", "/account", "/admin", "/invite"].includes(target.pathname) && !target.hash) {
       return target.pathname + target.search;
     }
   } catch { /* Invalid address. */ }

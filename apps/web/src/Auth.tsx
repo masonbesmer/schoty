@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { api, check, data, safeNext } from "./api.ts";
 import { Alert, Field, Form, useAction, val } from "./forms.tsx";
 import { passkeyLogin, supportsPasskeys } from "./passkeys.ts";
+import { useAdminAction } from "./admin/common.tsx";
 
 export type Instance = components["schemas"]["Instance"];
 export type Me = components["schemas"]["Me"];
@@ -113,22 +114,28 @@ export function Setup({ instance }: { instance: Instance }) {
       <Field name="name" label="Display name" autoComplete="name" maxLength={200} />
       <Field name="email" label="Email" type="email" autoComplete="email" />
       <Field name="password" label="Password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
-      <button>Create workspace</button>
+      <button>Create administrator</button>
     </Form>
   </AuthFrame>;
 }
 
+/** The address the inviter copies (A03-2): it names the workspace; the one-time token travels separately, never in a URL. */
+export const inviteLink = (workspace: string) => `${location.origin}/invite?${new URLSearchParams({ workspace }).toString()}`;
+
 export function Invite({ user }: { user?: Me | undefined }) {
-  const action = useAction();
-  const [scoped, setScoped] = useState(Boolean(user));
+  // An existing account needs a recent sign-in to accept (ADR 0010): the dialog asks for the password and retries (A03-15).
+  const action = useAdminAction();
+  const linked = query.get("workspace") ?? "";
+  const [scoped, setScoped] = useState(Boolean(user) || Boolean(linked));
   return <AuthFrame title="Accept an invitation">
-    <p>Enter the token from your administrator. For a workspace invitation, also enter its workspace ID.</p>
-    {user && <p>Accepting as {user.email}. <button className="quiet" disabled={action.busy} onClick={() => void action.run(async () => {
+    {action.dialog}
+    <p>{linked ? "Enter the invitation token you were sent with this link." : "Enter the token from your administrator. For a workspace invitation, also enter its workspace ID."}</p>
+    {user && <p>Accepting as {user.email}. <button className="quiet" disabled={action.busy} onClick={() => { action.run(async () => {
       check(await api.POST("/auth/logout"));
       location.reload();
-    })}>Sign out</button></p>}
+    }); }}>Sign out</button></p>}
     <Alert>{action.error}</Alert>
-    <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+    <Form busy={action.busy} submit={(fields) => { action.run(async () => {
       const token = val(fields, "token").trim();
       const credentials = user ? {} : { displayName: val(fields, "name"), password: val(fields, "password") };
       if (scoped) {
@@ -142,10 +149,10 @@ export function Invite({ user }: { user?: Me | undefined }) {
         }));
         finish("/");
       }
-    })}>
+    }); }}>
       {!user && <label className="check"><input type="checkbox" checked={scoped} onChange={(event) => { setScoped(event.target.checked); }} /> Workspace invitation</label>}
-      {scoped && <Field name="workspace" label="Workspace ID" autoComplete="off"
-        pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" />}
+      {scoped && <Field name="workspace" label="Workspace ID" autoComplete="off" defaultValue={linked}
+        pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" title="The workspace ID from the invitation link or message" />}
       <Field name="token" label="Invitation token" type="password" autoComplete="off" />
       {!user && <>
         <Field name="name" label="Display name" autoComplete="name" maxLength={200} />
@@ -153,7 +160,7 @@ export function Invite({ user }: { user?: Me | undefined }) {
       </>}
       <button>Accept invitation</button>
     </Form>
-    {!user && <p>Already have an account? <a href="/login">Sign in</a>, then return here with your token.</p>}
+    {!user && <p>Already have an account? <a href={"/login?" + new URLSearchParams({ next: location.pathname + location.search }).toString()}>Sign in</a>, then enter your token here.</p>}
   </AuthFrame>;
 }
 
