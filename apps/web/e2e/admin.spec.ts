@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login, requiredEnv, sidebarView, viewAction, quickAdd, openProject } from "./helpers.ts";
+import { base, login, requiredEnv, sidebarView, viewAction, quickAdd, openProject, moveCard } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -66,7 +66,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await quickAdd(page, "Config card");
   const key = (await page.getByRole("listitem", { name: /Config card/u }).locator("code").innerText()).trim();
   await sidebarView(page, "Starter", "Journey board");
-  await page.getByRole("button", { name: `Move ${key}` }).click();
+  await moveCard(page, key);
   await page.getByLabel("Column").selectOption({ label: "To do" });
   await page.getByRole("button", { name: "Move card" }).click();
   await expect(column(page, "To do").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
@@ -74,7 +74,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
   await expect(column(page, "Backlog").getByRole("link", { name: new RegExp(key, "u") })).toHaveCount(0);
 
   // Two transitions now lead into In progress, so the board asks which one.
-  await page.getByRole("button", { name: `Move ${key}` }).click();
+  await moveCard(page, key);
   await page.getByLabel("Column").selectOption({ label: "In progress" });
   await page.getByRole("button", { name: "Move card" }).click();
   await expect(page.getByRole("heading", { name: "Choose a transition" })).toBeVisible();

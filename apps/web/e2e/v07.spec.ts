@@ -236,7 +236,7 @@ test("pickers: assignee and labels chosen with the keyboard", async () => {
   // Each value is a button that opens Huly's select popup (ADR 0089); its search field takes focus.
   const assignees = detail.getByRole("combobox", { name: "Assignees" });
   const labels = detail.getByRole("combobox", { name: "Labels" });
-  const picked = (list: string) => detail.getByRole("listbox", { name: list }).locator('[role="option"][aria-selected="true"]');
+  const picked = (list: string) => detail.getByRole("listbox", { name: list }).locator('[role="option"][aria-selected="true"] .select-label');
   await expect(assignees).toBeHidden();
   await detail.getByRole("button", { name: "Assignees Add assignee" }).focus();
   await owner.keyboard.press("Enter");

@@ -76,3 +76,34 @@
   .navigator[data-open="false"] { display: none; }
   .navigator .rail :is(.nav-collapse, .account-button) { display: none; }
 }
+
+/* ADR 0091: Huly's colours on the same layout. The workbench colour behind both columns; rows hover and the current row
+   tinted blue with accent text; group and project labels in Huly's pill, tinted when open or hovered; the project tile neutral. */
+.navigator { background: var(--h-workbench); }
+.navigator .nav-panel { border-inline-start-color: var(--h-divider); }
+.navigator .nav-title { color: var(--h-primary); font: 700 calc(20 * var(--px)) / calc(24 * var(--px)) var(--body); }
+.navigator .rail .rail-button { color: var(--h-rail-icon); }
+.navigator .rail .rail-button:hover { background: var(--h-button-hover); color: var(--h-primary); }
+.navigator .rail .rail-button[aria-current] { background: var(--h-rail-current); border-color: var(--h-rail-border); color: var(--h-caption); }
+.navigator .nav-row { color: var(--h-primary); font-size: calc(14 * var(--px)); }
+.navigator .nav-row:hover { background: var(--h-nav-hover); }
+.navigator .nav-row[aria-current] { background: var(--h-nav-current); color: var(--h-accent-text); }
+.navigator .nav-row[aria-current]:hover { background: var(--h-nav-current); }
+.navigator .nav-divider { border-block-start-color: var(--h-nav-divider); }
+.navigator :is(.nav-group-toggle, .nav-project-head) { color: var(--h-tertiary); font-size: calc(12 * var(--px)); letter-spacing: 0; }
+.navigator .nav-group-toggle .icon { color: light-dark(#a1abbf, #5a667e); border-radius: 4px; }
+.navigator .nav-pill { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); min-width: 0; padding: calc(2 * var(--px)) calc(4 * var(--px)); border-radius: 4px; }
+.navigator .nav-project-head .nav-pill { padding: 0 calc(6 * var(--px)) 0 0; }
+.navigator :is(.nav-group-toggle, .nav-project-head)[aria-expanded="true"] { color: var(--h-secondary); }
+.navigator :is(.nav-group-toggle, .nav-project-head)[aria-expanded="true"] .nav-pill { background: var(--h-pill); }
+.navigator :is(.nav-group-toggle, .nav-project-head):hover { color: var(--h-primary); }
+.navigator :is(.nav-group-toggle, .nav-project-head):hover .nav-pill { background: var(--h-pill-hover); }
+.navigator .nav-group-toggle:hover .icon { background: var(--h-pill); color: var(--h-primary); }
+.navigator .project-tile { margin-inline-end: 2px; border: 1px solid var(--h-pill); background: var(--h-rail-current); color: var(--h-primary); font-size: calc(12 * var(--px)); font-weight: 500; }
+.navigator :is(.nav-tool, .project-menu) { color: var(--h-secondary); }
+.navigator .nav-tool:hover, .navigator .project-menu:hover { background: var(--h-pill-hover); color: var(--h-primary); }
+/* The content card: Huly's 8px corners and faint edge. */
+.content, .workspace-layout > .workspace-main { border: 1px solid var(--h-card-frame); border-radius: 8px; }
+/* ADR 0091: the version in the panel's footer, as Huly shows its own (12px, muted, right). */
+.navigator .nav-foot { display: flex; justify-content: flex-end; padding: 12px 20px; border-block-start: 1px solid var(--h-nav-divider); }
+.navigator .nav-version { color: var(--h-tertiary); font-size: calc(12 * var(--px)); font-variant-numeric: tabular-nums; }

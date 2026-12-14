@@ -9,6 +9,8 @@ import { EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
 import { IssueView } from "./IssueDetail.tsx";
 import { Announcer } from "./announce.tsx";
 import { ProjectIssues, ProjectTabs } from "./IssueList.tsx";
+import { ProjectMenu } from "./ProjectHeader.tsx";
+import { Labels, WorkspaceIssues } from "./WorkspaceIssues.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Milestones } from "./Milestones.tsx";
 import { NavIcon } from "@schoty/design-tokens";
@@ -34,6 +36,7 @@ import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useScope, useViews, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
 import { href, navigate, useRoute, type Route } from "./route.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
+import "./css/huly.css";
 import "./css/navigator.css";
 
 type Workspace = components["schemas"]["Workspace"];
@@ -109,25 +112,6 @@ function AccountMenu({ user, theme, setTheme, openPalette, signOut, busy, beside
   </>;
 }
 
-/** A project's "…" menu (ADR 0084), next to its title and on its sidebar row: Trash, and Import CSV for those who may create issues. */
-function ProjectMenu({ project }: { project: Project }) {
-  const { workspace } = useScope();
-  const menu = useMenuButton();
-  const base = { workspace, project: project.id };
-  const name = `Actions for project ${project.name}`;
-  const items: { label: string; to: Route }[] = [
-    { label: "Trash", to: { ...base, trash: true } },
-    ...(project.capabilities.mutateIssues ? [{ label: "Import CSV", to: { ...base, csv: true } }] : []),
-  ];
-  return <>
-    <button {...menu.props} className="quiet menu-button project-menu" aria-label={name}>…</button>
-    {menu.at && <Menu label={name} at={menu.at} trigger={menu.button} onClose={menu.close}>
-      {items.map((item) => <a key={item.label} role="menuitem" tabIndex={-1} href={href(item.to)}
-        onClick={(event) => { event.preventDefault(); menu.close(true); navigate(item.to); }}>{item.label}</a>)}
-    </Menu>}
-  </>;
-}
-
 /**
  * A project in the navigator (ADR 0086): a header that collapses its pages, Board, Issues, Epics and Milestones, then its
  * saved views (V21-9). It opens by itself when the user enters the project or one of its views and otherwise stays as the
@@ -154,8 +138,8 @@ function ProjectLink({ project, views }: { project: Project; views: SavedView[] 
   return <div className="nav-project" data-current={here || inView}>
     <div className="nav-project-row">
       <button type="button" className="nav-project-head" aria-expanded={open} aria-controls={`pages-${project.id}`} onClick={() => { setOpen(!open); }}>
-        <span className="project-tile" aria-hidden="true">{project.key.slice(0, 1)}</span>
-        <span className="visually-hidden">Pages of </span><span className="nav-project-name">{project.name}</span>
+        <span className="nav-pill"><span className="project-tile" aria-hidden="true">{project.key.slice(0, 1)}</span>
+          <span className="visually-hidden">Pages of </span><span className="nav-project-name">{project.name}</span></span>
       </button>
       <ProjectMenu project={project} />
     </div>
@@ -180,6 +164,9 @@ function CreateMenu({ to }: { to: Route }) {
   </>;
 }
 
+/** "2.1.0-dev+8ea03274" as "2.1.0-dev · 8ea0327"; a version without a build commit stays as it is. */
+const shortVersion = (version: string) => { const [release, build] = version.split("+"); return build ? `${release ?? ""} · ${build.slice(0, 7)}` : version; };
+
 /**
  * The navigator (ADR 0086), two columns as in Huly. The rail: the workspace badge, the panel toggle, the areas with an
  * unread dot on Inbox and a pending dot on Approvals, Settings and the account menu. The panel: the workspace's name, the
@@ -198,6 +185,8 @@ function Sidebar({ title, open, collapsed, onCollapse, badge, account, onNewIssu
   const owner = (view: SavedView) => { const id = projectOfView(view); return id && readable.has(id) ? id : undefined; };
   const loose = saved.filter((view) => !owner(view));
   const unread = useUnread().data ?? 0;
+  const version = useQuery({ queryKey: ["schoty", "instance-version"], staleTime: Infinity,
+    queryFn: async ({ signal }) => data(await api.GET("/instance", { signal })).version }).data;
   const pending = usePendingApprovals().data?.length ?? 0;
   // Projects are created in Settings → Projects, by workspace admins.
   const newProject = isWorkspaceAdmin(role) ? { workspace, settings: "projects" } : undefined;
@@ -230,11 +219,17 @@ function Sidebar({ title, open, collapsed, onCollapse, badge, account, onNewIssu
       </div>}
       <div className="nav-scroll">
         <Link to={{ workspace, page: "home" }} current={route.page === "home"} icon="my-work" label="My work" />
+        {/* Huly's top rows (ADR 0091): My issues · All issues, then All projects · Labels. */}
+        <Link to={{ workspace, page: "my-issues" }} current={route.page === "my-issues"} icon="my-issues" label="My issues" />
+        <Link to={{ workspace, page: "issues" }} current={route.page === "issues"} icon="all-issues" label="All issues" />
+        <hr className="nav-divider" />
+        <Link to={{ workspace }} current={!route.project && !route.page && !route.view && !route.settings && !route.q} icon="projects" label="All projects" />
+        <Link to={{ workspace, page: "labels" }} current={route.page === "labels"} icon="labels" label="Labels" />
         <hr className="nav-divider" />
         <nav aria-labelledby="nav-projects">
           <div className="nav-group-head">
             <button type="button" id="nav-projects" className="nav-group-toggle" aria-expanded={projectsOpen} aria-controls="nav-projects-list"
-              onClick={() => { setProjectsOpen(!projectsOpen); }}><NavIcon name="expand" />Your projects</button>
+              onClick={() => { setProjectsOpen(!projectsOpen); }}><NavIcon name="expand" /><span className="nav-pill">Your projects</span></button>
             {newProject && <a className="nav-tool" href={href(newProject)} aria-label="New project" title="New project"
               onClick={(event) => { event.preventDefault(); navigate(newProject); }}><NavIcon name="plus" /></a>}
           </div>
@@ -249,6 +244,8 @@ function Sidebar({ title, open, collapsed, onCollapse, badge, account, onNewIssu
           {loose.map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon="boards" label={item.name} />)}
         </nav>}
       </div>
+      {/* Huly's footer (ADR 0091): the server's version, with the build's commit shortened to 7 characters. */}
+      {version && <div className="nav-foot"><span className="nav-version" title={version}>{shortVersion(version)}</span></div>}
     </div>
   </aside>;
 }
@@ -328,9 +325,14 @@ function Main({ workspace }: { workspace: Workspace }) {
   const viewProjectId = view && projectOfView(view);
   const viewProject = route.view && viewProjectId ? projects.find((item) => item.id === viewProjectId) : undefined;
   const titled = project ?? viewProject;
+  // Project pages and the workspace's issue and label pages name themselves in Huly's header (ADR 0091).
+  const projectPage = Boolean(project && !route.settings && !route.page && !route.q && !route.view)
+    || route.page === "my-issues" || route.page === "issues" || route.page === "labels";
   let content;
   if (route.settings) content = <Settings section={route.settings} />;
   else if (route.page === "home") content = <Home />;
+  else if (route.page === "my-issues" || route.page === "issues") content = <WorkspaceIssues key={route.page} mine={route.page === "my-issues"} />;
+  else if (route.page === "labels") content = <Labels />;
   else if (route.page === "inbox") content = <Inbox />;
   else if (route.page === "approvals") content = <Approvals />;
   else if (route.page === "agents") content = <Agents run={route.item} />;
@@ -352,13 +354,13 @@ function Main({ workspace }: { workspace: Workspace }) {
   return <div className="content">
     <article className="workspace-main" id="main-content">
       <Behind issue={route.issue}>
-      {titled && <nav className="crumbs" aria-label="Breadcrumb"><ol>
+      {/* A project page names the project in its own header (ADR 0091). */}
+      {titled && !projectPage && <nav className="crumbs" aria-label="Breadcrumb"><ol>
         <li><a href={href({ workspace: workspace.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id }); }}>Projects</a></li>
         <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ workspace: workspace.id, project: titled.id })}
           onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
       </ol></nav>}
-      <div className="page-title"><h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? workspace.name}</h1>
-        {project && !route.settings && !route.page && !route.q && !route.view && <ProjectMenu project={project} />}</div>
+      {!projectPage && <div className="page-title"><h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? workspace.name}</h1></div>}
       {content}
       </Behind>
       {route.issue && <IssueView key={route.issue} reference={route.issue} />}

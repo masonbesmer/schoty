@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, emptyBoard, login, projectAction, quickAdd, sidebarView, openProject } from "./helpers.ts";
+import { base, emptyBoard, login, projectAction, quickAdd, sidebarView, openProject, moveCard } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -42,7 +42,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await card.focus();
   await page.keyboard.press("Alt+ArrowRight");
   await expect(column(page, "In progress").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
-  await page.getByRole("button", { name: `Move ${key}` }).click();
+  await moveCard(page, key);
   await page.getByLabel("Column").selectOption({ label: "Done" });
   await page.getByRole("button", { name: "Move card" }).click();
   await expect(column(page, "Done").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
@@ -108,6 +108,6 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await page.getByRole("button", { name: "Menu" }).click();
   await sidebarView(page, "Starter", "Journey board");
   await expect(column(page, "Done").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
-  await expect(page.getByRole("button", { name: `Move ${key}` })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Actions for ${key}`, exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });

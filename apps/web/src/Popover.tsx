@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { isTouch, takesTyping } from "./touch.ts";
 
 /** How a popover sits by its anchor: `gap` pixels under it, or (`over`) on the top edge of the anchor's dialog or issue view, centred on it. */
@@ -56,14 +56,4 @@ export function Popover({ id, anchor, label, open, onClosed, children, className
   }, [anchor]);
   useEffect(() => { if (open && !ref.current?.matches(":popover-open")) ref.current?.showPopover(); }, [open]);
   return <div ref={ref} id={id} popover="auto" className={className ? `popover ${className}` : "popover"} role="dialog" aria-label={label}>{children}</div>;
-}
-
-/** The "View options" button of a view's toolbar (ADR 0084): sort, grouping and display properties in one popover. */
-export function ViewOptions({ children }: { children: ReactNode }) {
-  const id = useId();
-  const button = useRef<HTMLButtonElement>(null);
-  return <>
-    <button ref={button} type="button" className="secondary" popoverTarget={`${id}-options`}>View options</button>
-    <Popover id={`${id}-options`} anchor={button} label="View options"><div className="view-options">{children}</div></Popover>
-  </>;
 }

@@ -228,6 +228,6 @@ test("text scaled to 200% stays usable", async ({ page }) => {
   await page.getByRole("button", { name: "START Starter" }).click();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
   await expect(page.getByRole("button", { name: "New issue in Backlog" })).toBeVisible();
-  await expect(page.locator(".view-toolbar").getByRole("button", { name: "New issue", exact: true })).toBeInViewport();
+  await expect(page.locator(".view-head").getByRole("button", { name: "New issue", exact: true })).toBeInViewport();
   expect(await noHorizontalScroll(page)).toBe(true);
 });

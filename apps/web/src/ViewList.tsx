@@ -8,7 +8,7 @@ import { usePageCommands } from "./CommandPalette.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type SavedView } from "./issues.ts";
 import { href, navigate, useRoute } from "./route.ts";
-import { ViewOptions } from "./Popover.tsx";
+import { ViewOptions } from "./ProjectHeader.tsx";
 import { IssueRows } from "./IssueRows.tsx";
 import { Menu, copy, useMenuButton } from "./IssueMenu.tsx";
 import { IssueTable } from "./IssueTable.tsx";
