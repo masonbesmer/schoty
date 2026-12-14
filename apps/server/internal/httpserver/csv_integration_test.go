@@ -91,6 +91,29 @@ func countRows(t *testing.T, d *dbtest.DB, query string, args ...any) int {
 	return n
 }
 
+// bindClosedBuiltIn binds every issue type of the project to a copy of the built-in workflow with
+// open transitions off (ADR 0093), so only its defined transitions move issues.
+func bindClosedBuiltIn(t *testing.T, owner *client, workspace, project string) {
+	t.Helper()
+	status := func(id, name, category string) fieldObject {
+		return fieldObject{"id": id, "name": name, "category": category, "color": "#64748b"}
+	}
+	edge := func(id, name, from, to string) fieldObject {
+		return fieldObject{"id": "00000000-0000-4000-8000-00000000000" + id, "name": name, "from": from, "to": to}
+	}
+	flow := draftWorkflow(t, owner, workspace, workflowBody("backlog", []fieldObject{status("backlog", "Backlog", "backlog"), status("todo", "To do", "todo"),
+		status("active", "In progress", "active"), status("done", "Done", "done"), status("canceled", "Canceled", "canceled")}, []fieldObject{
+		edge("1", "Plan", "backlog", "todo"), edge("2", "Start", "todo", "active"), edge("3", "Complete", "active", "done"),
+		edge("4", "Cancel", "active", "canceled"), edge("5", "Reopen", "done", "todo"), edge("6", "Reopen", "canceled", "todo")}))
+	publishWorkflow(t, owner, flow, `"1"`, "closed-built-in", nil)
+	issueRequest(t, owner, 200, "PUT", flow+"/settings", fieldObject{"openTransitions": false}, `"2"`, "")
+	types, _ := issueRequest(t, owner, 200, "GET", project+"/issue-types", nil, "", "")
+	for _, item := range types["items"].([]any) {
+		kind := item.(map[string]any)["type"].(map[string]any)["key"].(string)
+		issueRequest(t, owner, 200, "PUT", project+"/issue-types/"+kind+"/workflow", fieldObject{"workflowId": leafID(flow), "version": 1}, workspaceVersion(t, owner, project), "")
+	}
+}
+
 func TestCSVImport(t *testing.T) {
 	d, owner, a, b, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	lead, leadID := registerWorkspaceMember(t, owner, a, "lead@example.test", "member")
@@ -102,6 +125,7 @@ func TestCSVImport(t *testing.T) {
 	grantFixture(t, owner, project, leadID, "manager")
 	grantFixture(t, owner, project, writerID, "contributor")
 	grantFixture(t, owner, project, viewerID, "viewer")
+	bindClosedBuiltIn(t, owner, a, project)
 	issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"name": "Billing"}, "", "")
 	issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"name": "Auth"}, "", "")
 	preview, imports := project+"/imports/csv/preview", project+"/imports/csv"
