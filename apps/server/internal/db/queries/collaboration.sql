@@ -34,7 +34,11 @@ SELECT sqlc.arg(workspace_id),sqlc.arg(issue_id),sqlc.narg(comment_id)::uuid,unn
 INSERT INTO issue_activity (workspace_id,issue_id,actor_id,kind,version) VALUES ($1,$2,$3,$4,$5);
 
 -- name: ListIssueActivity :many
-SELECT * FROM issue_activity WHERE workspace_id=$1 AND issue_id=$2 AND id > sqlc.arg(after_id) ORDER BY id LIMIT sqlc.arg(page_size);
+-- With the status change of the same issue version, if any (ADR 0093).
+SELECT DISTINCT ON (a.id) a.id, a.actor_id, a.kind, a.version, a.occurred_at, s.from_status, s.to_status
+FROM issue_activity a
+LEFT JOIN issue_status_changes s ON (s.workspace_id, s.issue_id, s.version) = (a.workspace_id, a.issue_id, a.version)
+WHERE a.workspace_id=$1 AND a.issue_id=$2 AND a.id > sqlc.arg(after_id) ORDER BY a.id, s.id DESC LIMIT sqlc.arg(page_size);
 
 -- name: AttachmentQuotaBytes :one
 SELECT COALESCE(sum(byte_size),0)::bigint FROM issue_attachments WHERE workspace_id=$1 AND state <> 'deleted';

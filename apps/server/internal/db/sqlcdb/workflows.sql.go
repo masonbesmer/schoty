@@ -12,7 +12,7 @@ import (
 )
 
 const createWorkflow = `-- name: CreateWorkflow :one
-INSERT INTO workflows (workspace_id,name,draft) VALUES ($1,$2,$3) RETURNING workspace_id, id, name, revision, latest_version, draft
+INSERT INTO workflows (workspace_id,name,draft) VALUES ($1,$2,$3) RETURNING workspace_id, id, name, revision, latest_version, draft, open_transitions
 `
 
 type CreateWorkflowParams struct {
@@ -31,6 +31,7 @@ func (q *Queries) CreateWorkflow(ctx context.Context, arg CreateWorkflowParams) 
 		&i.Revision,
 		&i.LatestVersion,
 		&i.Draft,
+		&i.OpenTransitions,
 	)
 	return i, err
 }
@@ -88,7 +89,7 @@ func (q *Queries) FindWorkflowReceipt(ctx context.Context, arg FindWorkflowRecei
 }
 
 const finishWorkflowPublication = `-- name: FinishWorkflowPublication :one
-UPDATE workflows SET latest_version=$3, draft=NULL, revision=revision+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, revision, latest_version, draft
+UPDATE workflows SET latest_version=$3, draft=NULL, revision=revision+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, revision, latest_version, draft, open_transitions
 `
 
 type FinishWorkflowPublicationParams struct {
@@ -107,6 +108,7 @@ func (q *Queries) FinishWorkflowPublication(ctx context.Context, arg FinishWorkf
 		&i.Revision,
 		&i.LatestVersion,
 		&i.Draft,
+		&i.OpenTransitions,
 	)
 	return i, err
 }
@@ -160,7 +162,7 @@ func (q *Queries) GetIssueWorkflowFacts(ctx context.Context, arg GetIssueWorkflo
 }
 
 const getWorkflow = `-- name: GetWorkflow :one
-SELECT workspace_id, id, name, revision, latest_version, draft FROM workflows WHERE workspace_id=$1 AND id=$2
+SELECT workspace_id, id, name, revision, latest_version, draft, open_transitions FROM workflows WHERE workspace_id=$1 AND id=$2
 `
 
 type GetWorkflowParams struct {
@@ -178,8 +180,25 @@ func (q *Queries) GetWorkflow(ctx context.Context, arg GetWorkflowParams) (Workf
 		&i.Revision,
 		&i.LatestVersion,
 		&i.Draft,
+		&i.OpenTransitions,
 	)
 	return i, err
+}
+
+const getWorkflowOpenTransitions = `-- name: GetWorkflowOpenTransitions :one
+SELECT open_transitions FROM workflows WHERE workspace_id=$1 AND id=$2
+`
+
+type GetWorkflowOpenTransitionsParams struct {
+	WorkspaceID uuid.UUID
+	ID          uuid.UUID
+}
+
+func (q *Queries) GetWorkflowOpenTransitions(ctx context.Context, arg GetWorkflowOpenTransitionsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, getWorkflowOpenTransitions, arg.WorkspaceID, arg.ID)
+	var open_transitions bool
+	err := row.Scan(&open_transitions)
+	return open_transitions, err
 }
 
 const getWorkflowVersion = `-- name: GetWorkflowVersion :one
@@ -230,6 +249,46 @@ func (q *Queries) ListBindingIssues(ctx context.Context, arg ListBindingIssuesPa
 	for rows.Next() {
 		var i ListBindingIssuesRow
 		if err := rows.Scan(&i.ID, &i.Version, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIssueStatusChanges = `-- name: ListIssueStatusChanges :many
+SELECT workspace_id, issue_id, id, from_status, to_status, version, changed_at FROM issue_status_changes WHERE workspace_id=$1 AND issue_id=$2
+ORDER BY changed_at DESC, id DESC LIMIT $3
+`
+
+type ListIssueStatusChangesParams struct {
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	PageSize    int32
+}
+
+// Newest first (ADR 0093).
+func (q *Queries) ListIssueStatusChanges(ctx context.Context, arg ListIssueStatusChangesParams) ([]IssueStatusChange, error) {
+	rows, err := q.db.Query(ctx, listIssueStatusChanges, arg.WorkspaceID, arg.IssueID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IssueStatusChange
+	for rows.Next() {
+		var i IssueStatusChange
+		if err := rows.Scan(
+			&i.WorkspaceID,
+			&i.IssueID,
+			&i.ID,
+			&i.FromStatus,
+			&i.ToStatus,
+			&i.Version,
+			&i.ChangedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -364,7 +423,7 @@ func (q *Queries) ListWorkflowVersions(ctx context.Context, arg ListWorkflowVers
 }
 
 const listWorkflows = `-- name: ListWorkflows :many
-SELECT workspace_id, id, name, revision, latest_version, draft FROM workflows WHERE workspace_id=$1 AND id > $2
+SELECT workspace_id, id, name, revision, latest_version, draft, open_transitions FROM workflows WHERE workspace_id=$1 AND id > $2
 ORDER BY id LIMIT $3
 `
 
@@ -390,6 +449,7 @@ func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([
 			&i.Revision,
 			&i.LatestVersion,
 			&i.Draft,
+			&i.OpenTransitions,
 		); err != nil {
 			return nil, err
 		}
@@ -402,7 +462,7 @@ func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([
 }
 
 const saveWorkflowDraft = `-- name: SaveWorkflowDraft :one
-UPDATE workflows SET name=$3, draft=$4, revision=revision+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, revision, latest_version, draft
+UPDATE workflows SET name=$3, draft=$4, revision=revision+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, revision, latest_version, draft, open_transitions
 `
 
 type SaveWorkflowDraftParams struct {
@@ -427,6 +487,7 @@ func (q *Queries) SaveWorkflowDraft(ctx context.Context, arg SaveWorkflowDraftPa
 		&i.Revision,
 		&i.LatestVersion,
 		&i.Draft,
+		&i.OpenTransitions,
 	)
 	return i, err
 }
@@ -530,6 +591,31 @@ func (q *Queries) SetIssueWorkflowStatus(ctx context.Context, arg SetIssueWorkfl
 		&i.MilestoneID,
 		&i.ChecklistTotal,
 		&i.ChecklistDone,
+	)
+	return i, err
+}
+
+const setWorkflowOpenTransitions = `-- name: SetWorkflowOpenTransitions :one
+UPDATE workflows SET open_transitions=$3, revision=revision+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, revision, latest_version, draft, open_transitions
+`
+
+type SetWorkflowOpenTransitionsParams struct {
+	WorkspaceID     uuid.UUID
+	ID              uuid.UUID
+	OpenTransitions bool
+}
+
+func (q *Queries) SetWorkflowOpenTransitions(ctx context.Context, arg SetWorkflowOpenTransitionsParams) (Workflow, error) {
+	row := q.db.QueryRow(ctx, setWorkflowOpenTransitions, arg.WorkspaceID, arg.ID, arg.OpenTransitions)
+	var i Workflow
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.ID,
+		&i.Name,
+		&i.Revision,
+		&i.LatestVersion,
+		&i.Draft,
+		&i.OpenTransitions,
 	)
 	return i, err
 }

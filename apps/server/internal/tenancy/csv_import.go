@@ -407,9 +407,13 @@ func createCSVIssue(ctx context.Context, q *tenantTx, current Workspace, actor u
 			if err != nil {
 				return row, p, p.ID, err
 			}
-			def, err := m.boundWorkflow(ctx, p.ID, row.TypeKey, true)
+			def, open, err := m.boundFlow(ctx, p.ID, row.TypeKey, true)
 			if err != nil {
 				return row, p, p.ID, err
+			}
+			if slices.Contains(directStatuses(def, open, row.Status), target) {
+				moved, err := m.moveDirectly(ctx, row, p, target)
+				return moved, p, p.ID, err
 			}
 			err = ErrTransitionUnavailable
 			for _, edge := range def.Transitions {

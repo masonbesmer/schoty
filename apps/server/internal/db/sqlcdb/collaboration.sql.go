@@ -415,7 +415,10 @@ func (q *Queries) InsertIssueReferences(ctx context.Context, arg InsertIssueRefe
 }
 
 const listIssueActivity = `-- name: ListIssueActivity :many
-SELECT workspace_id, issue_id, id, actor_id, kind, version, occurred_at FROM issue_activity WHERE workspace_id=$1 AND issue_id=$2 AND id > $3 ORDER BY id LIMIT $4
+SELECT DISTINCT ON (a.id) a.id, a.actor_id, a.kind, a.version, a.occurred_at, s.from_status, s.to_status
+FROM issue_activity a
+LEFT JOIN issue_status_changes s ON (s.workspace_id, s.issue_id, s.version) = (a.workspace_id, a.issue_id, a.version)
+WHERE a.workspace_id=$1 AND a.issue_id=$2 AND a.id > $3 ORDER BY a.id, s.id DESC LIMIT $4
 `
 
 type ListIssueActivityParams struct {
@@ -425,7 +428,18 @@ type ListIssueActivityParams struct {
 	PageSize    int32
 }
 
-func (q *Queries) ListIssueActivity(ctx context.Context, arg ListIssueActivityParams) ([]IssueActivity, error) {
+type ListIssueActivityRow struct {
+	ID         uuid.UUID
+	ActorID    uuid.UUID
+	Kind       string
+	Version    int64
+	OccurredAt time.Time
+	FromStatus *string
+	ToStatus   *string
+}
+
+// With the status change of the same issue version, if any (ADR 0093).
+func (q *Queries) ListIssueActivity(ctx context.Context, arg ListIssueActivityParams) ([]ListIssueActivityRow, error) {
 	rows, err := q.db.Query(ctx, listIssueActivity,
 		arg.WorkspaceID,
 		arg.IssueID,
@@ -436,17 +450,17 @@ func (q *Queries) ListIssueActivity(ctx context.Context, arg ListIssueActivityPa
 		return nil, err
 	}
 	defer rows.Close()
-	var items []IssueActivity
+	var items []ListIssueActivityRow
 	for rows.Next() {
-		var i IssueActivity
+		var i ListIssueActivityRow
 		if err := rows.Scan(
-			&i.WorkspaceID,
-			&i.IssueID,
 			&i.ID,
 			&i.ActorID,
 			&i.Kind,
 			&i.Version,
 			&i.OccurredAt,
+			&i.FromStatus,
+			&i.ToStatus,
 		); err != nil {
 			return nil, err
 		}

@@ -195,17 +195,11 @@ func TestMCPServer(t *testing.T) {
 	// Transitions go through the workflow.
 	options, _ := issueRequest(t, owner, 200, "GET", workspace+"/issues/"+issue["id"].(string)+"/transitions", nil, "", "")
 	next := options["items"].([]any)[0].(map[string]any)["to"].(string)
-	var unavailable string
-	for _, st := range options["statuses"].([]any) {
-		id := st.(map[string]any)["id"].(string)
-		if id != got["status"] && !strings.Contains(mustJSON(t, options["items"]), `"to":"`+id+`"`) {
-			unavailable = id
-		}
+	// Open transitions (ADR 0093) reach every status of the built-in workflow; one outside it stays unavailable.
+	if direct := options["directStatuses"].([]any); len(direct) == 0 {
+		t.Fatalf("no direct statuses: %v", options)
 	}
-	if unavailable == "" {
-		t.Fatal("the default workflow has a status without a direct transition")
-	}
-	if _, msg := mcpCall(t, cs, "transition_issue", map[string]any{"issue": "ENG-1", "status": unavailable, "expectedVersion": got["version"]}, true); !strings.Contains(msg, "transition_unavailable") {
+	if _, msg := mcpCall(t, cs, "transition_issue", map[string]any{"issue": "ENG-1", "status": "nowhere", "expectedVersion": got["version"]}, true); !strings.Contains(msg, "transition_unavailable") {
 		t.Fatalf("invalid transition: %s", msg)
 	}
 	moved, _ := mcpCall(t, cs, "transition_issue", map[string]any{"issue": "ENG-1", "status": next, "expectedVersion": got["version"]}, false)

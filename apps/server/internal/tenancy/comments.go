@@ -254,7 +254,8 @@ func (s *Service) ListIssueActivity(ctx context.Context, actor, workspace, id uu
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
 		for _, row := range rows {
-			page.Items = append(page.Items, api.IssueActivity{Id: row.ID, ActorId: row.ActorID, Kind: row.Kind, Version: row.Version, OccurredAt: row.OccurredAt})
+			page.Items = append(page.Items, api.IssueActivity{Id: row.ID, ActorId: row.ActorID, Kind: row.Kind, Version: row.Version, OccurredAt: row.OccurredAt,
+				FromStatus: row.FromStatus, ToStatus: row.ToStatus})
 		}
 		return nil
 	})

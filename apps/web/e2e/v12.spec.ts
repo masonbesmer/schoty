@@ -1012,7 +1012,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   const audit = (await api<{ items: Audit[] }>(owner, "GET", `/workspaces/${workspace}/audit-events?targetType=issue&action=issue.transitioned`)).items
     .filter((event) => event.targetId === issue.id);
   expect(audit).toHaveLength(1);
-  await expect(transitioned).toContainText("Changed the status");
+  await expect(transitioned).toContainText("Status set to To do");
   await expect(mine.locator(".change-group").filter({ has: owner.locator('.history[data-kind="issue.transitioned"]') }).locator(".entry-head")).toContainText("You");
   expect(audit[0]?.actorDisplayName).toBe("Workspace Owner");
   await expect(transitioned).toHaveAttribute("data-actor", audit[0]?.actorId ?? "");

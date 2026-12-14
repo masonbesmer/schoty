@@ -167,28 +167,14 @@ func bulkChange(ctx context.Context, item BulkItem, c BulkChanges, meta AuditMet
 			}
 		}
 		if c.Status != nil && *c.Status != row.Status {
-			def, err := m.boundWorkflow(ctx, p.ID, row.TypeKey, true)
+			def, open, err := m.boundFlow(ctx, p.ID, row.TypeKey, true)
 			if err != nil {
 				return row, p, p.ID, err
 			}
-			var edges []api.WorkflowTransition
-			for _, edge := range def.Transitions {
-				if edge.From == row.Status && edge.To == *c.Status {
-					edges = append(edges, edge)
-				}
-			}
-			switch len(edges) {
-			case 0:
-				return row, p, p.ID, ErrTransitionUnavailable
-			case 1:
-			default:
+			var choice TransitionChoiceError
+			if row, err = m.moveToStatus(ctx, row, p, def, open, *c.Status, nil, c.AcknowledgedWarnings); errors.As(err, &choice) {
 				return row, p, p.ID, IssueFieldError{Field: "status", Code: "ambiguous_transition"}
-			}
-			state, err := m.transitionState(ctx, row, p, def)
-			if err != nil {
-				return row, p, p.ID, err
-			}
-			if row, err = m.applyTransition(ctx, row, p, edges[0], state, nil, c.AcknowledgedWarnings); err != nil {
+			} else if err != nil {
 				return row, p, p.ID, err
 			}
 		}

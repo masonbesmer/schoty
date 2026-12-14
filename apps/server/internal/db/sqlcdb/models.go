@@ -660,6 +660,16 @@ type IssueRelation struct {
 	RemovedAt   *time.Time
 }
 
+type IssueStatusChange struct {
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	ID          uuid.UUID
+	FromStatus  *string
+	ToStatus    string
+	Version     int64
+	ChangedAt   time.Time
+}
+
 type IssueTemplate struct {
 	WorkspaceID     uuid.UUID
 	ID              uuid.UUID
@@ -1130,12 +1140,13 @@ type ViewCreationReceipt struct {
 }
 
 type Workflow struct {
-	WorkspaceID   uuid.UUID
-	ID            uuid.UUID
-	Name          string
-	Revision      int64
-	LatestVersion int64
-	Draft         []byte
+	WorkspaceID     uuid.UUID
+	ID              uuid.UUID
+	Name            string
+	Revision        int64
+	LatestVersion   int64
+	Draft           []byte
+	OpenTransitions bool
 }
 
 type WorkflowMutationReceipt struct {
