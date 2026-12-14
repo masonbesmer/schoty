@@ -170,6 +170,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	if backups.Job != nil {
 		defer backups.Job.Source.Owner.Close()
+		tidyBackups(ctx, backups.Job, log)
 	}
 	var gitConfig *tenancy.GitConfig
 	if len(cfg.MasterKey) == 32 {

@@ -132,6 +132,7 @@ func backupWorker(ctx context.Context, cfg *config.Config, log *slog.Logger) err
 	if err := backup.WorkerSeen(ctx, owner); err != nil {
 		return err
 	}
+	tidyBackups(ctx, a.Job, log)
 	go func() {
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
@@ -162,6 +163,15 @@ func backupWorker(ctx context.Context, cfg *config.Config, log *slog.Logger) err
 			return nil
 		case <-t.C:
 		}
+	}
+}
+
+// tidyBackups removes what interrupted backups left in the target and notes runs whose
+// archive is gone (A12-2, A13-3). Problems are logged: they must not stop the runner.
+func tidyBackups(ctx context.Context, job *backup.Job, log *slog.Logger) {
+	job.Sweep()
+	if err := job.NoteMissing(ctx); err != nil && ctx.Err() == nil {
+		log.Warn("backup history", "err", err)
 	}
 }
 

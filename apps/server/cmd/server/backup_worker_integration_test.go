@@ -5,9 +5,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -101,7 +104,7 @@ func TestBackupWorkerRunsQueuedAndScheduledRuns(t *testing.T) {
 	if st, err = adm.Status(ctx); err != nil || st.Available || !strings.Contains(st.Reason, "has not run yet") {
 		t.Fatalf("worker never seen: %+v %v", st, err)
 	}
-	if _, err := adm.RequestRun(ctx, actor, ""); !errors.Is(err, backup.ErrUnavailable) {
+	if _, err := adm.RequestRun(ctx, actor, ""); !errors.Is(err, backup.ErrWorkerDown) {
 		t.Fatalf("worker never seen, request: %v", err)
 	}
 	if _, err := d.App.Exec(ctx, `INSERT INTO backup_worker (seen_at) VALUES (now())`); err == nil {
@@ -365,5 +368,35 @@ func TestRestoreRefusesWhileBackupWorkerConnected(t *testing.T) {
 		backup.Target{Owner: target, AppRole: "schoty_app", AttachmentRoot: t.TempDir() + "/attachments", MasterKey: make([]byte, 32)})
 	if !errors.Is(err, backup.ErrTargetRunning) || !strings.Contains(err.Error(), "backup worker") {
 		t.Fatalf("restore beside a running worker: %v", err)
+	}
+}
+
+// A13-3: `admin upgrade check` names as last verified backup only a run whose archive is
+// still in the target, not one retention pruned or one restored from another installation.
+func TestUpgradeCheckNamesOnlyArchivesInTarget(t *testing.T) {
+	d := dbtest.New(t)
+	cfg := testConfig(t, d.Owner, d.App)
+	kept, pruned := "schoty-backup-20261214T190000Z.tar.gz", "schoty-backup-20261214T191000Z.tar.gz"
+	if err := os.WriteFile(filepath.Join(cfg.Backup.Target, kept), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(t.Context(), `INSERT INTO backup_runs (trigger, state, archive, finished_at) VALUES
+		('manual', 'succeeded', $1, now() - interval '1 hour'), ('manual', 'succeeded', $2, now())`, kept, pruned); err != nil {
+		t.Fatal(err)
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout := os.Stdout
+	os.Stdout = w
+	err = upgradeCheck(t.Context(), cfg, []string{"check"})
+	os.Stdout = stdout
+	w.Close()
+	var out struct {
+		Last struct{ Archive string } `json:"last_verified_backup"`
+	}
+	if jerr := json.NewDecoder(r).Decode(&out); err != nil || jerr != nil || out.Last.Archive != kept {
+		t.Fatalf("upgrade check: %+v %v %v", out, err, jerr)
 	}
 }

@@ -169,6 +169,13 @@ func TestBackupAdministration(t *testing.T) {
 	}
 	backupAdminRequest(t, owner, 409, "POST", "/runs", "")
 	backupAdminRequest(t, owner, 200, "PUT", "/settings", `{"enabled":false,"time":"09:30","keepDaily":3,"keepWeekly":2}`)
+
+	// A configured worker that is not running is named as the cause (A13-7).
+	adm.Reason, adm.Worker = "", true
+	if out := backupAdminRequest(t, owner, 409, "POST", "/runs", ""); out["code"] != "backups_unavailable" ||
+		!strings.HasPrefix(out["title"].(string), "The backup worker is not running.") {
+		t.Fatalf("worker down problem: %v", out)
+	}
 }
 
 // A backup's own run is active in its snapshot; after restore it must not block new runs,
