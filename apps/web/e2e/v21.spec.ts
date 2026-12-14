@@ -258,6 +258,9 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   const flowPath = `/workspaces/${workspace}/workflows/${flow.id}`;
   const { previewToken } = await call<{ previewToken: string }>(page, "POST", `${flowPath}/preview`, { mappings: [] }, { "If-Match": "\"1\"" });
   await call(page, "POST", `${flowPath}/publish`, { mappings: [], previewToken }, { "If-Match": "\"1\"", ...once() });
+  // Workflows allow any status to any status by default (ADR 0093); this one keeps only its defined transitions.
+  { const stored = await page.request.get(`/api/v2${flowPath}`);
+    await call(page, "PUT", `${flowPath}/settings`, { openTransitions: false }, { "If-Match": stored.headers().etag ?? "" }); }
   const etag = (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${strict}`)).headers().etag ?? "";
   await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 }, { "If-Match": etag });
   await page.goto(`/?workspace=${workspace}&project=${strict}&tab=issues`);
@@ -743,6 +746,9 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   const flowPath = `/workspaces/${workspace}/workflows/${flow.id}`;
   const { previewToken } = await call<{ previewToken: string }>(page, "POST", `${flowPath}/preview`, { mappings: [] }, { "If-Match": "\"1\"" });
   await call(page, "POST", `${flowPath}/publish`, { mappings: [], previewToken }, { "If-Match": "\"1\"", ...once() });
+  // Workflows allow any status to any status by default (ADR 0093); this one keeps only its defined transitions.
+  { const stored = await page.request.get(`/api/v2${flowPath}`);
+    await call(page, "PUT", `${flowPath}/settings`, { openTransitions: false }, { "If-Match": stored.headers().etag ?? "" }); }
   await call(page, "PUT", `/workspaces/${workspace}/projects/${strict}/issue-types/task/workflow`, { workflowId: flow.id, version: 1 }, { "If-Match": await etag(strict) });
   await page.goto(`/?workspace=${workspace}&project=${strict}&tab=issues`);
   for (const [target, said] of [["dropped", / in idea: dropped can’t be reached from there through the workflow\./u], ["shipped", /^Created \S+ in shipped\.$/u]] as const) {
