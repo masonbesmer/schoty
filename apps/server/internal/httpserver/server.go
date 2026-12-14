@@ -187,6 +187,12 @@ func requestProblem(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusRequestEntityTooLarge, "body_too_large", "The request body is too large.")
 		return
 	}
+	// A required header (Idempotency-Key) is named, as the If-Match problems are.
+	var header *api.RequiredHeaderError
+	if errors.As(err, &header) {
+		problem(w, r, http.StatusBadRequest, "bad_request", "Send the "+header.ParamName+" header.")
+		return
+	}
 	problem(w, r, http.StatusBadRequest, "bad_request", "Malformed request.")
 }
 
