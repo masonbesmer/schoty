@@ -1,6 +1,7 @@
 import { NavIcon, PriorityIcon, TypeIcon } from "@schoty/design-tokens";
 import type { RichTextDoc } from "@schoty/sdk";
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { announce } from "./announce.tsx";
 import { api, data, message, requestKey } from "./api.ts";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
@@ -60,13 +61,19 @@ export function CreateIssue({ project: fixed, parent, onClose }: { project?: Pro
   const route = useRoute();
   const writable = projects.filter((item) => item.capabilities.mutateIssues);
   const { draft, update, clear } = useDraft(parent);
+  const chipBox = useRef<HTMLSpanElement>(null);
   const [chosen, setChosen] = useState(() => fixed?.id ?? [draft.project, route.project].find((id) => writable.some((item) => item.id === id)) ?? writable[0]?.id);
   const project = fixed ?? writable.find((item) => item.id === chosen);
   const name = parent ? `New child issue of ${parent.key}` : fixed ? `New issue in ${fixed.name}` : "New issue";
   const choices = (fixed ? [fixed] : writable).map((item) => ({ id: item.id, label: `${item.key} ${item.name}`, icon: <NavIcon name="boards" /> }));
-  const projectChip = <Chip label="Project" small text={choices.find((item) => item.id === project?.id)?.label ?? ""} placeholder="Project" icon={<NavIcon name="boards" />}
+  // Another project remounts the form and with it this chip; focus goes to the new chip, not the page (A04-6).
+  const projectChip = <span className="new-issue-project" ref={chipBox}><Chip label="Project" small text={choices.find((item) => item.id === project?.id)?.label ?? ""} placeholder="Project" icon={<NavIcon name="boards" />}
     disabled={Boolean(fixed)} popup={(close) => <SelectPopup label="Project" search="Search…" items={choices} selected={project ? [project.id] : []}
-      onPick={(value) => { setChosen(value); update({ project: value }); close(); }} />} />;
+      onPick={(value) => {
+        close();
+        flushSync(() => { setChosen(value); update({ project: value }); });
+        chipBox.current?.querySelector<HTMLElement>(".prop-value")?.focus();
+      }} />} /></span>;
   return <Dialog title={name} onClose={onClose} className="new-issue" bare>
     {project ? <IssueForm key={project.id} project={project} parent={parent} draft={draft} update={update} projectChip={projectChip} onClose={onClose} done={(issue) => {
       clear();

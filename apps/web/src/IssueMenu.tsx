@@ -9,6 +9,7 @@ import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
+import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
 import { AttachForm, RelationForm } from "./IssueLinks.tsx";
 import { Picker } from "./Picker.tsx";
 import { href, navigate, useRoute } from "./route.ts";
@@ -381,30 +382,28 @@ function DateForm({ issue, field, onDone }: { issue: Issue; field: "startDate" |
   </FieldForm>;
 }
 
+/**
+ * Set or change the parent with the New issue dialog's issue search (A17-6): the project's issues, searchable by
+ * title, key or number. "No parent" makes the issue top-level.
+ */
 function ParentForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const { workspace } = useScope();
   const key = useKey();
-  // Starts from the current parent's key, so Enter alone changes nothing.
   const current = useQuery({
     queryKey: key("issue", issue.parentId ?? "", "parent-key"), enabled: Boolean(issue.parentId),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: issue.parentId ?? "" } }, signal })).key,
   });
-  const [typed, setTyped] = useState<string>();
-  const parent = typed ?? current.data ?? "";
-  const wanted = parent.trim().toUpperCase();
-  // Until the current parent's key arrives, an empty field would read as "Clear parent". The field takes focus
-  // when it appears (autoFocus), since the dialog focused before it existed.
-  if (issue.parentId && current.data === undefined) return current.error ? <Alert>{message(current.error)}</Alert> : <p role="status">Loading the parent…</p>;
-  return <FieldForm issue={issue} onDone={onDone} submit={wanted ? "Save" : "Clear parent"} change={async () => {
-    if (!wanted) return issue.parentId ? [{ parentId: { value: null } }, `Cleared the parent of ${issue.key}.`] : undefined;
-    const found = await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: wanted } } });
-    if (found.response.status === 404) throw new Error(`There is no issue ${wanted} that you can read.`);
-    const target = data(found);
-    return target.id === issue.parentId ? undefined : [{ parentId: { value: target.id } }, `Set the parent of ${issue.key} to ${target.key}.`];
+  // undefined: unchanged; null: no parent.
+  const [picked, setPicked] = useState<IssueRef | null>();
+  const shown = picked === undefined ? issue.parentId && current.data ? { id: issue.parentId, key: current.data } : undefined : picked ?? undefined;
+  return <FieldForm issue={issue} onDone={onDone} submit={picked === null ? "Clear parent" : "Save"} change={() => {
+    if (picked === undefined || (picked?.id ?? null) === (issue.parentId ?? null)) return Promise.resolve(undefined);
+    return Promise.resolve(picked === null ? [{ parentId: { value: null } }, `Cleared the parent of ${issue.key}.`]
+      : [{ parentId: { value: picked.id } }, `Set the parent of ${issue.key} to ${picked.key}.`]);
   }}>
-    <label className="field"><span>Parent issue key</span><input value={parent} data-autofocus autoFocus placeholder="For example ENG-12"
-      onChange={(event) => { setTyped(event.target.value); }} /></label>
-    <p className="hint">Leave it empty to make {issue.key} a top-level issue.</p>
+    <p role="status">{shown ? <>Parent: <strong>{shown.key}</strong></> : picked === null || !issue.parentId ? `${issue.key} is a top-level issue.` : "Loading the parent…"}</p>
+    <IssueSearch project={issue.projectId} sameProject exclude={[issue.id]} label="Parent issue" search="Search this project's issues…" value={shown}
+      clear={issue.parentId || picked ? "No parent" : undefined} onPick={(value) => { setPicked(value ?? null); }} />
   </FieldForm>;
 }
 
