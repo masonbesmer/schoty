@@ -5,7 +5,7 @@ import { BoardViewIcon, ListViewIcon, PropertiesIcon, ViewOptionsIcon } from "./
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
 import { Popover } from "./Popover.tsx";
-import { href, navigate, type ProjectTab, type Route } from "./route.ts";
+import { href, navigate, type ProjectTab, type Route, follow } from "./route.ts";
 import "./css/huly.css";
 import "./css/board.css";
 
@@ -64,7 +64,7 @@ export function ProjectHeader({ project, current, tools, actions, children }: {
   ];
   return <ViewHead top tools={tools} actions={actions}
     nav={<nav className="view-switch" aria-label="Project pages">{views.map((view) => <a key={view.id} id={`switch-${view.id}`} href={href(view.to)} data-tooltip={view.label}
-      aria-label={view.label} aria-current={view.id === current ? "page" : undefined} onClick={(event) => { event.preventDefault(); navigate(view.to); }}>{view.icon}</a>)}</nav>}
+      aria-label={view.label} aria-current={view.id === current ? "page" : undefined} onClick={(event) => { follow(event, view.to); }}>{view.icon}</a>)}</nav>}
     title={<>
       <h1 className="view-project">{project.name}</h1>
       <ProjectMenu project={project} />

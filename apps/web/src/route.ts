@@ -63,6 +63,21 @@ export function navigate(route: Route, replace = false) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+/**
+ * A press on an in-app link: a plain left click navigates in place; Ctrl, Cmd, Shift or Alt with it, or another
+ * button, is left to the browser (new tab or window, A04-2). True when it navigated.
+ */
+export function follow(event: { button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean; preventDefault: () => void }, route: Route): boolean {
+  if (!plainClick(event)) return false;
+  event.preventDefault();
+  navigate(route);
+  return true;
+}
+
+/** A left click without a modifier key, one the app may take over. */
+export const plainClick = (event: { button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean }) =>
+  !event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+
 /** Whether two workspace addresses name the same place, whatever the order of their parameters. */
 export function samePlace(a: string, b: string): boolean {
   const params = (url: string) => { const value = new URLSearchParams(url.split("?")[1] ?? ""); value.sort(); return value.toString(); };

@@ -34,7 +34,7 @@ import { APIError, api, check, data, message, pages } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useScope, useViews, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
-import { href, navigate, useRoute, type Route } from "./route.ts";
+import { href, navigate, useRoute, type Route, follow } from "./route.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
 import "./css/huly.css";
 import "./css/navigator.css";
@@ -48,7 +48,7 @@ function Link({ to, current, icon, label, children }: {
   to: Route; current: boolean; icon: NavIconName; label: string; children?: ReactNode;
 }) {
   return <a className="nav-row" href={href(to)} aria-current={current ? "page" : undefined} title={label}
-    onClick={(event) => { event.preventDefault(); navigate(to); }}><NavIcon name={icon} /><span className="nav-label">{label}</span>{children}</a>;
+    onClick={(event) => { follow(event, to); }}><NavIcon name={icon} /><span className="nav-label">{label}</span>{children}</a>;
 }
 
 /** An area on the rail (ADR 0086): an icon button named by its label and tooltip; `name` adds a count to the name. */
@@ -56,7 +56,7 @@ function RailLink({ to, current, icon, label, name = label, children }: {
   to: Route; current: boolean; icon: NavIconName; label: string; name?: string; children?: ReactNode;
 }) {
   return <a className="rail-button" href={href(to)} aria-current={current ? "page" : undefined} aria-label={name} title={label}
-    onClick={(event) => { event.preventDefault(); navigate(to); }}><NavIcon name={icon} />{children}</a>;
+    onClick={(event) => { follow(event, to); }}><NavIcon name={icon} />{children}</a>;
 }
 
 const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
@@ -231,7 +231,7 @@ function Sidebar({ title, open, collapsed, onCollapse, badge, account, onNewIssu
             <button type="button" id="nav-projects" className="nav-group-toggle" aria-expanded={projectsOpen} aria-controls="nav-projects-list"
               onClick={() => { setProjectsOpen(!projectsOpen); }}><NavIcon name="expand" /><span className="nav-pill">Your projects</span></button>
             {newProject && <a className="nav-tool" href={href(newProject)} aria-label="New project" title="New project"
-              onClick={(event) => { event.preventDefault(); navigate(newProject); }}><NavIcon name="plus" /></a>}
+              onClick={(event) => { follow(event, newProject); }}><NavIcon name="plus" /></a>}
           </div>
           {projectsOpen && <div id="nav-projects-list">
             {projects.length === 0 && <p className="muted nav-empty">No projects are available to this account.</p>}
@@ -275,7 +275,7 @@ function ViewPage({ id }: { id: string }) {
   return <>
     <div className="view-bar">
       <nav className="tabs" aria-label="Show view as">{modes.map((mode) => <a key={mode.label} href={href({ workspace, view: id, as: mode.as })} aria-current={route.as === mode.as ? "page" : undefined}
-        onClick={(event) => { event.preventDefault(); navigate({ workspace, view: id, as: mode.as }); }}>{mode.label}</a>)}</nav>
+        onClick={(event) => { follow(event, { workspace, view: id, as: mode.as }); }}>{mode.label}</a>)}</nav>
       <ExportCsv view={view.data} />
     </div>
     {route.as === "calendar" ? <Calendar key={view.data.id} view={view.data} /> : route.as === "timeline" ? <Timeline key={view.data.id} view={view.data} /> :
@@ -356,9 +356,9 @@ function Main({ workspace }: { workspace: Workspace }) {
       <Behind issue={route.issue}>
       {/* A project page names the project in its own header (ADR 0091). */}
       {titled && !projectPage && <nav className="crumbs" aria-label="Breadcrumb"><ol>
-        <li><a href={href({ workspace: workspace.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id }); }}>Projects</a></li>
+        <li><a href={href({ workspace: workspace.id })} onClick={(event) => { follow(event, { workspace: workspace.id }); }}>Projects</a></li>
         <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ workspace: workspace.id, project: titled.id })}
-          onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
+          onClick={(event) => { follow(event, { workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
       </ol></nav>}
       {!projectPage && <div className="page-title"><h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? workspace.name}</h1></div>}
       {content}
@@ -459,7 +459,7 @@ function UpgradeNotice({ user, workspace }: { user: string; workspace: string | 
     <ul>
       <li>Organizations are now workspaces.</li>
       <li>Teams are gone. Team access became direct project grants{settings ? <>, shown in <a href={href(settings)}
-        onClick={(event) => { event.preventDefault(); navigate(settings); }}>Settings → Projects</a></> : ""}.</li>
+        onClick={(event) => { follow(event, settings); }}>Settings → Projects</a></> : ""}.</li>
       <li>API clients, plugins and agent adapters must move to <code>/api/v2</code>. Plugins must be enabled again after review.</li>
     </ul>
     <p><a href="https://github.com/masonbesmer/schoty/releases/tag/v2.0.0">Schoty 2.0 release notes</a></p>

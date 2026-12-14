@@ -7,7 +7,7 @@ import { NavIcon } from "@schoty/design-tokens";
 import { ProjectTabs } from "./IssueList.tsx";
 import { IssueRows, StatusMark } from "./IssueRows.tsx";
 import { projectOfView, workflowStatus, useEpics, useKey, useProjectTypes, useScope, useViews, type Issue, type Project } from "./issues.ts";
-import { href, navigate, useRoute } from "./route.ts";
+import { href, useRoute, follow } from "./route.ts";
 
 /** Done child issues out of all, as a bar and as text. */
 function Progress({ issue }: { issue: Issue }) {
@@ -62,7 +62,7 @@ export function Epics({ project }: { project: Project }) {
           <span className="epic-icon"><NavIcon name="epics" /></span>
           <span className="epic-key">{epic.key}</span>
           {status && <StatusMark status={status} />}
-          <a className="epic-title" href={href(to)} onClick={(event) => { event.preventDefault(); navigate({ workspace, project: project.id, tab: "epics", item: epic.id }); }}>{epic.title}</a>
+          <a className="epic-title" href={href(to)} onClick={(event) => { follow(event, { workspace, project: project.id, tab: "epics", item: epic.id }); }}>{epic.title}</a>
           <span className="epic-progress" title={total ? `${String(done)} of ${String(total)} child issues done` : "No child issues"}>
             <Ring done={done} total={total} />{total ? `${String(done)}/${String(total)}` : "0"}
           </span>
@@ -95,7 +95,7 @@ export function EpicPage({ project, id }: { project: Project; id: string }) {
   return <>
     <ProjectTabs project={project} current="epics" />
     <nav className="crumbs" aria-label="Epic"><ol>
-      <li><a href={href({ workspace, project: project.id, tab: "epics" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, project: project.id, tab: "epics" }); }}>Epics</a></li>
+      <li><a href={href({ workspace, project: project.id, tab: "epics" })} onClick={(event) => { follow(event, { workspace, project: project.id, tab: "epics" }); }}>Epics</a></li>
       <li aria-current="page">{item?.key ?? "Epic"}</li>
     </ol></nav>
     {epic.error && <Alert>{message(epic.error)}</Alert>}
@@ -105,8 +105,8 @@ export function EpicPage({ project, id }: { project: Project; id: string }) {
         <h2 id="epic-title"><code>{item.key}</code> {item.title}</h2>
         <IssueStatus types={types} issue={item} />
         <Progress issue={item} />
-        <a href={href({ ...route, issue: item.key })} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: item.key }); }}>Open {item.key}</a>
-        <a href={href({ workspace, project: project.id, epic: item.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, project: project.id, epic: item.id }); }}>Show on the board</a>
+        <a href={href({ ...route, issue: item.key })} onClick={(event) => { follow(event, { ...route, issue: item.key }); }}>Open {item.key}</a>
+        <a href={href({ workspace, project: project.id, epic: item.id })} onClick={(event) => { follow(event, { workspace, project: project.id, epic: item.id }); }}>Show on the board</a>
       </div>
       {children.error && <Alert>{message(children.error)}</Alert>}
       {children.isPending && <p role="status">Loading child issues…</p>}

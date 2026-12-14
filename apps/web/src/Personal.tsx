@@ -5,7 +5,7 @@ import { IssueRows } from "./IssueRows.tsx";
 import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
-import { navigate } from "./route.ts";
+import { navigate, follow, plainClick } from "./route.ts";
 import { formatDateTime, formatDay, useTimeZone } from "./time.ts";
 
 type Notification = components["schemas"]["Notification"];
@@ -48,7 +48,7 @@ export function Home() {
   if (!d) return <p role="status">Loading your work…</p>;
   return <>
     <p className="muted">Today is {formatDay(d.today, { weekday: "long", month: "long", day: "numeric" })} ·{" "}
-      <a href="/?page=inbox" onClick={(event) => { event.preventDefault(); navigate({ workspace, page: "inbox" }); }}>{d.unreadNotifications} unread in your inbox</a></p>
+      <a href="/?page=inbox" onClick={(event) => { follow(event, { workspace, page: "inbox" }); }}>{d.unreadNotifications} unread in your inbox</a></p>
     <Bucket title="Overdue" issues={d.overdue} empty="Nothing overdue." />
     <Bucket title="Due today" issues={d.dueToday} empty="Nothing due today." />
     <Bucket title="Next 7 days" issues={d.upcoming} empty="Nothing due this week." />
@@ -176,7 +176,7 @@ export function Inbox() {
     {list.isPending && <p role="status">Loading notifications…</p>}
     {list.data && items.length === 0 && <p>{unreadOnly ? "You’re all caught up." : "No notifications yet."}</p>}
     <ul className="records inbox" aria-label="Notifications">{items.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>
-      <p><a href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`} onClick={(event) => { event.preventDefault(); open(n); }}>
+      <p><a href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`} onClick={(event) => { if (!plainClick(event)) return; event.preventDefault(); open(n); }}>
         <strong>{n.actorName}</strong> {verb[n.kind]} <code>{n.issueKey}</code> {n.issueTitle}</a></p>
         {n.message && <p className="muted">{n.message}</p>}
       <p className="muted"><time dateTime={n.createdAt}>{formatDateTime(n.createdAt)}</time>{" · "}
