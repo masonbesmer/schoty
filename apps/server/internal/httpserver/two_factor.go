@@ -56,13 +56,12 @@ func (h *handlers) enforceTwoFactor(next http.Handler) http.Handler {
 	})
 }
 
-// twoFactorAllowed writes 403 two_factor_required (or 500) and returns false when the policy
-// refuses p in workspace.
+// twoFactorAllowed writes 403 two_factor_required (or the failure of the check) and returns
+// false when the policy refuses p in workspace.
 func (h *handlers) twoFactorAllowed(w http.ResponseWriter, r *http.Request, p identity.Principal, workspace uuid.UUID) bool {
 	blocked, err := h.tenancy.TwoFactorBlocked(r.Context(), p.UserID, workspace, p.TwoFactorSession())
 	if err != nil {
-		h.Log.Error("two-factor policy check", "err", err, "request_id", RequestID(r.Context()))
-		problem(w, r, http.StatusInternalServerError, "internal", "Internal error.")
+		serverError(h.Log, w, r, "two-factor policy check", err)
 		return false
 	}
 	if blocked {

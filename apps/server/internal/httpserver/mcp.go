@@ -130,12 +130,17 @@ func mcpHandler(h *handlers) http.Handler {
 		if h.Identity == nil || !strings.HasPrefix(token, tenancy.TokenPrefix) {
 			return nil, auth.ErrInvalidToken
 		}
-		p, err := h.Identity.AuthenticateAPIToken(ctx, token)
+		// The outer handler looked the token up and answered a failed lookup itself.
+		looked, ok := ctx.Value(mcpTokenKey{}).(mcpTokenLookup)
+		if !ok || looked.token != token {
+			looked.p, looked.err = h.Identity.AuthenticateAPIToken(ctx, token)
+		}
+		p, err := looked.p, looked.err
 		if errors.Is(err, identity.ErrUnauthenticated) {
 			sessions.closeToken(tokenHash(token)) // revoked or expired: end its open streams
 			return nil, auth.ErrInvalidToken
 		} else if err != nil {
-			h.Log.Error("mcp token verification", "err", err, "request_id", RequestID(ctx))
+			h.Log.Log(ctx, failureLevel(ctx, err), "mcp token verification", "err", err, "request_id", RequestID(ctx))
 			return nil, errors.New("internal error")
 		}
 		// UserID binds an MCP session to the token that opened it.
@@ -191,8 +196,28 @@ func mcpHandler(h *handlers) http.Handler {
 			defer cancel()
 			r = r.WithContext(ctx)
 		}
+		// Look the token up before the SDK does, so that a lookup that failed (the database is
+		// unreachable) is answered 503 with a problem body, not the SDK's plain-text 500.
+		if fields := strings.Fields(r.Header.Get("Authorization")); h.Identity != nil && len(fields) == 2 &&
+			strings.EqualFold(fields[0], "bearer") && strings.HasPrefix(fields[1], tenancy.TokenPrefix) {
+			p, err := h.Identity.AuthenticateAPIToken(r.Context(), fields[1])
+			if err != nil && !errors.Is(err, identity.ErrUnauthenticated) {
+				serverError(h.Log, w, r, "mcp token verification", err)
+				return
+			}
+			r = r.WithContext(context.WithValue(r.Context(), mcpTokenKey{}, mcpTokenLookup{token: fields[1], p: p, err: err}))
+		}
 		bearer.ServeHTTP(w, r)
 	})
+}
+
+type mcpTokenKey struct{}
+
+// mcpTokenLookup is the result of the request's API token lookup.
+type mcpTokenLookup struct {
+	token string
+	p     identity.Principal
+	err   error
 }
 
 // toolError is a tool result error with a safe message mirroring the REST problem.
@@ -216,7 +241,7 @@ func (t *mcpTools) fail(ctx context.Context, err error, mapping func(context.Con
 	if status, pb := mapping(ctx, err); status != 0 {
 		return toolError(status, pb)
 	}
-	t.h.Log.Error("mcp tool error", "err", err, "request_id", RequestID(ctx))
+	t.h.Log.Log(ctx, failureLevel(ctx, err), "mcp tool error", "err", err, "request_id", RequestID(ctx))
 	return errMCPInternal
 }
 
@@ -546,7 +571,7 @@ func agent[T any](t *mcpTools, ctx context.Context, fn func(user uuid.UUID) (T, 
 	out, err := agentCall(t.h, ctx, agentOnly, func(user uuid.UUID) (any, error) { return fn(user) },
 		func(status int, pb api.Problem) any { return agentProblem{status, pb} })
 	if err != nil {
-		t.h.Log.Error("mcp tool error", "err", err, "request_id", RequestID(ctx))
+		t.h.Log.Log(ctx, failureLevel(ctx, err), "mcp tool error", "err", err, "request_id", RequestID(ctx))
 		return zero, errMCPInternal
 	}
 	if p, ok := out.(agentProblem); ok {

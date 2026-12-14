@@ -42,7 +42,7 @@ func (h *handlers) BulkEditIssues(ctx context.Context, req api.BulkEditIssuesReq
 	describe := func(err error) api.Problem {
 		code, problem := h.workflowProblem(ctx, err)
 		if code == 0 {
-			h.Log.ErrorContext(ctx, "bulk edit item failed", "error", err)
+			h.Log.Log(ctx, failureLevel(ctx, err), "bulk edit item failed", "error", err)
 			return h.prob(ctx, 500, "internal_error", "The server could not update this issue.")
 		}
 		return problem

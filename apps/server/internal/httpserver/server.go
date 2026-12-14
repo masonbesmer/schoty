@@ -92,7 +92,7 @@ func New(d Deps) http.Handler {
 	reg.MustRegister(ops)
 
 	r := chi.NewRouter()
-	r.Use(requestID, baseHeaders(d.Sec), recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Sec, d.Identity))
+	r.Use(requestID, baseHeaders(d.Sec), recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Log, d.Sec, d.Identity))
 
 	service := tenancy.NewWithAttachments(d.Pool, d.Attachments)
 	if d.Mail != nil {
@@ -137,8 +137,7 @@ func New(d Deps) http.Handler {
 	strict := api.NewStrictHandlerWithOptions(h, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: requestProblem,
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			d.Log.Error("handler error", "err", err, "request_id", RequestID(r.Context()))
-			problem(w, r, 500, "internal", "Internal error.")
+			serverError(d.Log, w, r, "handler error", err)
 		},
 	})
 	// One limit for the public API and the public web pages (/p/…), per client address.
@@ -296,8 +295,7 @@ func (h *handlers) limitCSVImports(limit *ratelimit.Limiter) api.MiddlewareFunc 
 				next.ServeHTTP(w, r)
 				return
 			} else if err != nil {
-				h.Log.Error("csv import limit", "err", err, "request_id", RequestID(r.Context()))
-				problem(w, r, http.StatusInternalServerError, "internal", "Internal error.")
+				serverError(h.Log, w, r, "csv import limit", err)
 				return
 			}
 			if !limit.Allow(workspace.String()) {

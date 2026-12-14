@@ -3,6 +3,7 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -133,11 +134,14 @@ func isGitWebhook(r *http.Request) bool {
 		len(parts) == 8 && parts[5] == "automations" && parts[7] == "webhook"
 }
 
+// probeRoutes answer without a caller, so a failed credential lookup does not refuse them.
+var probeRoutes = map[string]bool{"/api/v2/health": true, "/api/v2/ready": true}
+
 // authenticate attaches request metadata and, for API calls, the session principal.
 // Unsafe requests that are not bearer-authenticated must carry this instance's Origin:
 // this blocks cross-site form/fetch CSRF (including login CSRF) in every browser that
 // sends Origin, which all supported browsers do for non-GET requests.
-func authenticate(sec Security, ids *identity.Service) func(http.Handler) http.Handler {
+func authenticate(log *slog.Logger, sec Security, ids *identity.Service) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := context.WithValue(r.Context(), metaKey{}, identity.Meta{
@@ -163,19 +167,31 @@ func authenticate(sec Security, ids *identity.Service) func(http.Handler) http.H
 				return
 			}
 			token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+			var err error
 			if bearer && ids != nil && strings.HasPrefix(token, tenancy.TokenPrefix) {
 				// API tokens are admitted per operation by admitToken (ADR 0044).
-				if p, err := ids.AuthenticateAPIToken(ctx, token); err == nil {
+				var p identity.Principal
+				if p, err = ids.AuthenticateAPIToken(ctx, token); err == nil {
 					ctx = context.WithValue(ctx, tokenKey{}, p)
 				}
 			} else if bearer && ids != nil {
-				if p, err := ids.AuthenticateBearer(ctx, token); err == nil {
+				var p identity.Principal
+				if p, err = ids.AuthenticateBearer(ctx, token); err == nil {
 					ctx = context.WithValue(ctx, principalKey{}, p)
 				}
-			} else if c, err := r.Cookie(sec.cookieName()); err == nil && ids != nil {
-				if p, err := ids.Authenticate(ctx, c.Value); err == nil {
+			} else if c, cerr := r.Cookie(sec.cookieName()); cerr == nil && ids != nil {
+				var p identity.Principal
+				if p, err = ids.Authenticate(ctx, c.Value); err == nil {
 					ctx = context.WithValue(ctx, principalKey{}, p)
 				}
+			}
+			// Only an unknown, revoked or expired credential leaves the request anonymous (and so
+			// 401). A lookup that failed, such as while the database is unreachable, says nothing
+			// about the credential: answer 503 rather than tell the client to sign in again.
+			// Liveness and readiness do not need the caller and still answer.
+			if err != nil && !errors.Is(err, identity.ErrUnauthenticated) && !probeRoutes[r.URL.Path] {
+				serverError(log, w, r.WithContext(ctx), "credential lookup", err)
+				return
 			}
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
