@@ -11,6 +11,7 @@ import { rowColumns, type Column } from "./display.ts";
 import { priorityLabel, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, useRoute } from "./route.ts";
+import { tip } from "./tooltip.ts";
 
 type Names = ReturnType<typeof useNames>;
 type Category = WorkflowStatus["category"];
@@ -26,7 +27,7 @@ const categoryLabel: Record<Category, string> = { backlog: "Backlog", todo: "To 
 
 /** A status as its category icon, named for assistive tech and the tooltip: the group or column header names it (ADR 0084). */
 export function StatusMark({ status }: { status: WorkflowStatus }) {
-  return <span className={`row-status status-${status.category}`} title={status.name}><StatusIcon category={status.category} /><span className="visually-hidden">{status.name}</span></span>;
+  return <span className={`row-status status-${status.category}`} {...tip(status.name)}><StatusIcon category={status.category} /><span className="visually-hidden">{status.name}</span></span>;
 }
 
 /**
@@ -71,7 +72,7 @@ function Row({ issue, index, names, properties, blocked, grouped, parents, selec
   return <li className="issue-row" data-issue={issue.id} aria-label={`${issue.key} ${issue.title}, ${names.status(issue)}`} {...menu.contextProps} {...drag}>
     {selection && <label className="row-check"><input type="checkbox" aria-label={`Select ${issue.key}`} checked={selection.selected.has(issue.id)}
       onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></label>}
-    <span className="row-priority">{has("priority") && issue.priority !== "none" && <span className={`priority-${issue.priority}`} title={`Priority: ${priority}`}>
+    <span className="row-priority">{has("priority") && issue.priority !== "none" && <span className={`priority-${issue.priority}`} {...tip(`Priority: ${priority}`)}>
       <PriorityIcon priority={issue.priority} /><span className="visually-hidden">Priority: {priority}</span></span>}</span>
     <code className="row-key">{issue.key}</code>
     {has("status") && (grouped && status ? <StatusMark status={status} /> : <IssueStatus types={types} issue={issue} />)}
@@ -80,8 +81,8 @@ function Row({ issue, index, names, properties, blocked, grouped, parents, selec
       <a href={href(target)} onClick={(event) => { event.preventDefault(); navigate(target); }} onKeyDown={keyboard}
         aria-describedby={reorder ? "backlog-help" : undefined} aria-keyshortcuts={reorder ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>{issue.title}</a>
       {blocked && issue.blocked && <BlockedBadge />}
-      {parent && <span className="row-parent" title="Parent issue"><span className="visually-hidden">Parent: </span>{parent}</span>}
-      {children && children.total > 0 && <span className="row-children" title="Child issues done">
+      {parent && <span className="row-parent" {...tip("Parent issue")}><span className="visually-hidden">Parent: </span>{parent}</span>}
+      {children && children.total > 0 && <span className="row-children" {...tip("Child issues done")}>
         {children.done}/{children.total}<span className="visually-hidden"> child issues done</span></span>}
       <Checklist checklist={issue.checklist} />
       {has("labels") && <LabelChips names={issue.labelIds.map(names.label)} limit={3} />}
@@ -169,7 +170,7 @@ function Group({ group, count, names, collapsed, onToggle, project, children, se
         <NavIcon name="expand" />{category && <span className={`row-status status-${category}`}><StatusIcon category={category} /></span>}
         <span>{group.label}</span> <span className="count">{count}</span>
       </button></h3>
-      {project && status && <button ref={add} type="button" className="quiet group-add" title={`New issue in ${group.label}`} aria-expanded={adding}
+      {project && status && <button ref={add} type="button" className="quiet group-add" {...tip(`New issue in ${group.label}`)} aria-expanded={adding}
         onClick={() => { if (!adding && collapsed) onToggle(); setAdding(!adding); }}><NavIcon name="plus" /><span className="visually-hidden">New issue in {group.label}</span></button>}
     </div>
     {adding && project && status && <QuickAdd project={project} group={{ ...group, status }} names={names}

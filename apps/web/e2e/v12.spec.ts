@@ -415,17 +415,17 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   const urgent = card(issues.urgent);
   // ADR 0091: Task is the default type, so no type icon; the status icon always shows (as in Huly), named in its tooltip.
   await expect(urgent.locator(".type, .lozenge")).toHaveCount(0);
-  await expect(urgent.locator(".row-status")).toHaveAttribute("title", "Backlog");
+  await expect(urgent.locator(".row-status")).toHaveAttribute("data-tooltip", "Backlog");
   await expect(urgent).toHaveAccessibleName(`${issues.urgent?.key ?? ""} Urgent mine ${run}, Backlog`);
-  await expect(urgent.locator(".card-priority")).toHaveAttribute("title", "Priority: Urgent");
+  await expect(urgent.locator(".card-priority")).toHaveAttribute("data-tooltip", "Set priority…");
   await expect(urgent.locator(".card-assignee .select-avatar")).toHaveText(["WO"]);
-  await expect(urgent.locator(".card-assignee")).toHaveAttribute("title", "Assignees: Workspace Owner");
+  await expect(urgent.locator(".card-assignee")).toHaveAttribute("data-tooltip", "Assigned to Workspace Owner");
   await expect(urgent.locator(".card-label")).toHaveText([`frontend-${run}`]);
   await expect(urgent.getByText("Blocked", { exact: true })).toBeVisible();
   const due = urgent.locator("time");
   await expect(due).toHaveText(/^Due Dec 10(, 2026)?$/u);
   await expect(due).toHaveAttribute("dateTime", "2026-12-10");
-  await expect(due).toHaveAttribute("title", "Thursday, December 10, 2026");
+  await expect(due).toHaveAttribute("data-tooltip", "Thursday, December 10, 2026");
   await expect(card(issues.highLabelled).getByText("Blocked", { exact: true })).toHaveCount(0);
   await expect(card(longTitle)).toBeVisible();
   expect(await movesOverTitles(owner)).toEqual([]);
@@ -469,7 +469,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   const row = owner.locator(".issue-row").filter({ hasText: `Urgent mine ${run}` });
   await expect(row.locator(".avatars")).toContainText("You");
   await expect(row.locator(".label-chip")).toHaveText([`frontend-${run}`]);
-  await expect(row.locator(".row-meta time")).toHaveAttribute("title", "Thursday, December 10, 2026");
+  await expect(row.locator(".row-meta time")).toHaveAttribute("data-tooltip", "Thursday, December 10, 2026");
   await expect(row.locator(".blocked")).toBeVisible();
   expect(await wrapped(owner)).toEqual([]);
   await noViolations(owner, "project list rows");
@@ -932,6 +932,14 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
     return activity;
   };
   const item = (activity: ReturnType<Page["getByRole"]>, text: string) => activity.locator(".comment").filter({ hasText: text });
+  // ADR 0092: Edit, Copy link and Delete sit in the comment's "More actions" menu, as in Huly's hover toolbar.
+  const actions = async (entry: ReturnType<Page["locator"]>) => {
+    await entry.getByRole("button", { name: /^More actions for the comment by /u }).first().click();
+    const menu = entry.page().getByRole("menu", { name: /^Comment by /u });
+    const items = (await menu.getByRole("menuitem").allTextContents()).map((text) => text.trim());
+    return { menu, items };
+  };
+  const close = async (page: Page) => { await page.keyboard.press("Escape"); await expect(page.getByRole("menu")).toHaveCount(0); };
 
   // Owner (project manager): edits only their own comment, deletes either. The mention and the chip render.
   const mine = await open(owner);
@@ -939,17 +947,18 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   await expect(ownerItem.locator(".mention")).toHaveText(`@Cole ${run}`);
   const chip = ownerItem.getByRole("link", { name: new RegExp(`^${issues.high?.key ?? ""} High unassigned ${run}`, "u") });
   await expect(chip).toContainText("Backlog");
-  await expect(ownerItem.getByRole("button", { name: /^Edit/u })).toBeVisible();
-  await expect(ownerItem.getByRole("button", { name: /^Delete/u })).toBeVisible();
-  await expect(item(mine, "Cole's note").getByRole("button", { name: /^Edit/u })).toHaveCount(0);
-  await expect(item(mine, "Cole's note").getByRole("button", { name: /^Delete/u })).toBeVisible();
+  expect((await actions(ownerItem)).items).toEqual(["Edit", "Copy link", "Delete"]);
+  await close(owner);
+  expect((await actions(item(mine, "Cole's note"))).items).toEqual(["Copy link", "Delete"]);
+  await close(owner);
   await noViolations(owner, "issue activity");
 
   // Cole: edit and delete on his own comment only; he replies to the owner.
   const theirs = await open(cole);
-  await expect(item(theirs, "Over to").getByRole("button", { name: /^(Edit|Delete)/u })).toHaveCount(0);
+  expect((await actions(item(theirs, "Over to"))).items).toEqual(["Copy link"]);
+  await close(cole);
   const coleItem = item(theirs, "Cole's note");
-  await coleItem.getByRole("button", { name: /^Edit/u }).click();
+  await (await actions(coleItem)).menu.getByRole("menuitem", { name: "Edit" }).click();
   const edit = cole.getByRole("dialog", { name: "Edit comment" });
   const editor = edit.getByRole("textbox", { name: "Comment" });
   await expect(editor).toContainText(`Cole's note ${run}`);
@@ -961,7 +970,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   await expect(edit).toHaveCount(0);
   await expect(coleItem).toContainText(`Cole's note ${run} revised`);
   await expect(coleItem).toContainText("edited");
-  await expect(coleItem.getByRole("button", { name: /^Edit/u })).toBeFocused();
+  await expect(coleItem.getByRole("button", { name: /^More actions/u })).toBeFocused();
   await item(theirs, "Over to").getByRole("button", { name: `Reply to Workspace Owner` }).click();
   await expect(theirs.getByRole("textbox", { name: "Reply to Workspace Owner" })).toBeFocused();
   await theirs.getByRole("textbox", { name: "Reply to Workspace Owner" }).fill(`A reply ${run}`);
@@ -972,13 +981,15 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
   // Vera (viewer): no reply, edit, delete or comment box.
   const read = await open(viewer);
   await expect(read.getByRole("button", { name: /^(Reply|Edit|Delete)/u })).toHaveCount(0);
+  expect((await actions(item(read, "Over to"))).items).toEqual(["Copy link"]);
+  await close(viewer);
   await expect(read.getByLabel("Add a comment")).toHaveCount(0);
   await expect(read.getByRole("button", { name: "Comment", exact: true })).toHaveCount(0);
 
   // The owner deletes Cole's comment; focus returns to the filter.
   await owner.reload();
   const deleting = item(mine, "Cole's note");
-  await deleting.getByRole("button", { name: /^Delete/u }).click();
+  await (await actions(deleting)).menu.getByRole("menuitem", { name: "Delete" }).click();
   const confirm = owner.getByRole("dialog", { name: "Delete comment" });
   await expect(confirm).toContainText(`Delete this comment by Cole ${run}?`);
   await noViolations(owner, "delete comment dialog");

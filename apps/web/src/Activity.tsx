@@ -7,10 +7,11 @@ import { ActivityIcon, type ActivityIconName } from "./icons/activity.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
-import { Menu, useMenuButton } from "./IssueMenu.tsx";
+import { copy, Menu, useMenuButton } from "./IssueMenu.tsx";
 import { textDoc, useKey, usePeople, useScope, type Issue } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { href, navigate, useRoute } from "./route.ts";
+import { tip } from "./tooltip.ts";
 
 const CommentEditor = lazy(() => import("./Editor.tsx"));
 type Comment = components["schemas"]["IssueComment"];
@@ -219,7 +220,7 @@ function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; p
           <CommentEditor key={round} doc={textDoc("")} label={label} placeholder="Start typing…" insert people={people}
             autoFocus={onDone !== undefined || round > 0} onChange={setBody} />
         </Suspense>
-        <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} title={parent ? "Reply" : "Send comment"}
+        <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} {...tip("Send")}
           disabled={empty}><ActivityIcon name="send" /></button>
       </div>
       <Alert>{action.error}</Alert>
@@ -235,7 +236,7 @@ function Avatar({ name }: { name: string }) {
   for (let at = 0; at < name.length; at++) tone += name.charCodeAt(at);
   return <span className="entry-avatar" data-tone={tone % 4} aria-hidden="true">{initials(name)}</span>;
 }
-const stamp = (at: string) => <time dateTime={at} title={new Date(at).toLocaleString()}>
+const stamp = (at: string) => <time dateTime={at} {...tip(new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }))}>
   {new Date(at).toLocaleString(undefined, { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</time>;
 
 /** Long text stops at about eight lines under a fade, with "Show more" to read the rest. */
@@ -275,7 +276,13 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
   });
   const name = comment.authorName ?? "Someone";
   const author = comment.authorId === user ? "You" : name;
-  return <li className="entry comment" data-comment={comment.id}>
+  const more = useMenuButton();
+  const anchor = `comment-${comment.id}`;
+  // A copied comment link (#comment-…) scrolls its comment into view once it is drawn, replies included.
+  const self = useRef<HTMLLIElement>(null);
+  useEffect(() => { if (location.hash === `#${anchor}`) self.current?.scrollIntoView({ block: "center" }); }, [anchor]);
+  const link = new URL(`${href({ workspace, issue: issue.key })}#${anchor}`, location.origin).href;
+  return <li ref={self} id={anchor} className="entry comment" data-comment={comment.id} data-linked={location.hash === `#${anchor}` ? "" : undefined}>
     <Avatar name={name} />
     <div className="entry-main">
       <p className="entry-head"><strong>{author}</strong> <span className="muted">left a comment at {stamp(comment.createdAt)}{comment.version > 1 && !comment.deletedAt && " · edited"}</span></p>
@@ -287,13 +294,20 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
       {replying && <CommentForm issue={issue} parent={comment.id} label={`Reply to ${author}`} people={people}
         onDone={() => { flushSync(() => { setReplying(false); }); toggle.current?.focus(); }} />}
     </div>
-    {(allowed.edit || allowed.remove || reply) && <div className="entry-tools comment-actions">
-      {reply && <button ref={toggle} type="button" className="quiet icon-button" aria-expanded={replying} aria-label={`Reply to ${author}`} title="Reply"
+    {/* Huly's hover toolbar (ADR 0092): Reply to thread, then More actions with Edit, Copy link and Delete. Reactions, Save for
+        later and Pin need server data Schoty does not have, so they are left out. */}
+    {!comment.deletedAt && <div className="entry-tools comment-actions">
+      {reply && <button ref={toggle} type="button" className="entry-tool" aria-expanded={replying} aria-label={`Reply to ${author}`} {...tip("Reply to thread")}
         onClick={() => { setReplying(!replying); }}><ActivityIcon name="reply" /></button>}
-      {allowed.edit && <button type="button" className="quiet icon-button" data-edit aria-label={`Edit comment by ${author}`} title="Edit"
-        onClick={() => { onOpen({ kind: "edit", comment }); }}><ActivityIcon name="edit" /></button>}
-      {allowed.remove && <button type="button" className="quiet icon-button" data-delete aria-label={`Delete comment by ${author}`} title="Delete"
-        onClick={() => { onOpen({ kind: "delete", comment }); }}><ActivityIcon name="trash" /></button>}
+      <button {...more.props} className="entry-tool" data-more aria-label={`More actions for the comment by ${author}`} {...tip("More actions")}><ActivityIcon name="more" /></button>
+      {more.at && <Menu label={`Comment by ${author}`} at={more.at} trigger={more.button} onClose={more.close}>
+        {allowed.edit && <button type="button" role="menuitem" tabIndex={-1} onClick={() => { more.close(false); onOpen({ kind: "edit", comment }); }}>
+          <ActivityIcon name="edit" />Edit</button>}
+        <button type="button" role="menuitem" tabIndex={-1} onClick={() => { more.close(true); copy(link, "Copied the link to the comment."); }}>
+          <ActivityIcon name="link" />Copy link</button>
+        {allowed.remove && <button type="button" role="menuitem" tabIndex={-1} onClick={() => { more.close(false); onOpen({ kind: "delete", comment }); }}>
+          <ActivityIcon name="trash" />Delete</button>}
+      </Menu>}
     </div>}
   </li>;
 }
@@ -356,7 +370,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const error = comments.error ?? history.error;
   // Focus goes back to the button that opened the dialog, or to the filter when that button is gone (a deleted comment).
   const close = () => {
-    const trigger = open && document.querySelector<HTMLElement>(`[data-comment="${open.comment.id}"] > .comment-actions [data-${open.kind}]`);
+    const trigger = open && document.querySelector<HTMLElement>(`[data-comment="${open.comment.id}"] > .comment-actions [data-more]`);
     flushSync(() => { setOpen(undefined); });
     (trigger?.isConnected ? trigger : menu.button.current)?.focus();
   };

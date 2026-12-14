@@ -51,6 +51,10 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-view .title-field input.title-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
 /* Description: 14px with a 21px line. */
 .issue-view .description-field .editor .ProseMirror { font-size: calc(14 * var(--px)); line-height: calc(21 * var(--px)); }
+/* Title and description in Huly's colours (ADR 0092): the title in the caption colour (black/white), the description in the
+   content colour (80%), so the title reads as the heading over the text. */
+.issue-view .title-field input.title-input { color: var(--h-caption); }
+.issue-view .description-field .editor .ProseMirror { color: var(--h-content); }
 
 /* "+ Add sub-issue": a 32px quiet button, 13px, the 16px icon 6px from the text. */
 .add-subissue { display: flex; }

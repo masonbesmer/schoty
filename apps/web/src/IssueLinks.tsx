@@ -220,10 +220,10 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
     {kinds.filter((kind) => items.some((item) => item.kind === kind.id)).map((kind) => <div key={kind.id} className="prop relation-prop" data-kind={kind.id}>
       <span className="prop-label" id={`${id}-${kind.id}`}>{rowLabel(kind.id)}</span>
       <ul className="relation-list" aria-labelledby={`${id}-${kind.id}`}>{items.filter((item) => item.kind === kind.id).map((relation) => <li key={relation.id} data-relation={relation.id}>
-        <a href={href({ ...route, issue: relation.issue.key })} title={relation.issue.title}
+        <a href={href({ ...route, issue: relation.issue.key })} data-tooltip={relation.issue.title}
           onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: relation.issue.key }); }}>
           <IssueIcon /><span>{relation.issue.key}</span><span className="visually-hidden"> {relation.issue.title}</span></a>
-        {editable && writable(relation.issue.projectId) && <button type="button" className="quiet relation-remove" aria-disabled={action.busy} title="Remove"
+        {editable && writable(relation.issue.projectId) && <button type="button" className="quiet relation-remove" aria-disabled={action.busy} data-tooltip="Remove"
           onClick={() => { remove(relation); }}><CloseIcon /><span className="visually-hidden">Remove {kindLabel(relation.kind).toLowerCase()} {relation.issue.key}</span></button>}
       </li>)}</ul>
     </div>)}

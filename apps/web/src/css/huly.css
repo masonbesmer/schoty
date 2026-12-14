@@ -42,6 +42,26 @@
   --h-card-border: light-dark(rgb(0 0 0 / .04), rgb(255 255 255 / .06));
   --h-card-footer: light-dark(rgb(0 0 0 / .04), rgb(217 217 217 / .07));
   --h-card-hover: light-dark(#e8e8e9, #2a2e34);
+  /* Tooltips (ADR 0092): Huly's .tooltip, 12px in a 4px-radius bubble with a 1px popup border and shadow. */
+  --h-tooltip-bg: light-dark(#444248, #2c3139);
+  --h-tooltip-text: light-dark(#ffffff, rgb(255 255 255 / .8));
+  --h-popup-divider: light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .08));
+  --h-popup-shadow: 0 0 calc(8 * var(--px)) rgb(0 0 0 / .2);
+  /* Issue view (ADR 0092): the sub-issue list's container, group header and rows; the comment hover toolbar. */
+  --h-list-row: light-dark(#f7f7f8, #1d1f23);
+  --h-list-header: light-dark(#eeeef0, #22242a);
+  --h-list-header-end: light-dark(#f1f1f4, #161719);
+  --h-list-border: light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .05));
+  --h-list-hover: light-dark(#e8e8e9, #2a2e34);
+  --h-darker: light-dark(rgb(0 0 0 / .4), rgb(255 255 255 / .4));
+  --h-half: light-dark(rgb(0 0 0 / .5), rgb(255 255 255 / .5));
+  --h-panel: light-dark(#ffffff, #161719);
+  --h-surface-01: light-dark(#f8f9fa, #0e0f10);
+  --h-subtle-border: light-dark(#1530720d, #a5bdff0d);
+  --h-popover-shadow: light-dark(#0e131e1f, #0e131e59);
+  --h-tertiary-hover: light-dark(#1725471a, #d1d5de1a);
+  --h-tertiary-active: light-dark(#17254726, #d1d5de26);
+  --h-message-hover: light-dark(#1530720d, #a5bdff0d);
   /* Column headers by status category: Huly's palette colour at 20% over #F1F1F4 (light) or a 15%-to-0 gradient over
      #161719 (dark). Titles: Huly's, darkened within their hue to 4.6:1 in light (ADR 0091); white in dark. */
   --h-backlog-bg: light-dark(#e1e1e3, #2b2c2d); --h-backlog-icon: #a1a1a1; --h-backlog-title: light-dark(#636363, #ffffff);

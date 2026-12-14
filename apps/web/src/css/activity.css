@@ -22,7 +22,7 @@
 
 .activity-list, .activity-list .replies, .activity-list .changes { list-style: none; margin: 0; padding: 0; }
 .activity-list .entry { position: relative; display: flex; gap: 16px; padding: 8px 16px; border-radius: 4px; }
-@media (hover: hover) { .activity-list .entry:hover:not(:has(.entry:hover)) { background: var(--hover); } }
+@media (hover: hover) { .activity-list .entry:hover:not(:has(.entry:hover)) { background: var(--h-message-hover); } }
 .entry-avatar { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 20%; font: 500 16px/1 var(--body);
   background: var(--status-active-bg); color: var(--status-active-fg); }
 .entry-avatar[data-tone="1"] { background: var(--status-done-bg); color: var(--status-done-fg); }
@@ -35,10 +35,19 @@
 .activity-list .changes .icon { flex: none; color: var(--muted); }
 .activity-list .replies { margin-block-start: 8px; margin-inline-start: -16px; }
 
-/* The toolbar appears on hover or focus, above the entry's top right corner; without hover it stays in place. */
-.entry-tools { position: absolute; inset-block-start: -11px; inset-inline-end: 16px; z-index: 1; display: flex; gap: 2px; padding: 2px;
-  border: 1px solid var(--divider); border-radius: 6px; background: var(--panel); box-shadow: var(--raised); opacity: 0; }
-.entry:focus-within > .entry-tools, .entry:hover:not(:has(.entry:hover)) > .entry-tools { opacity: 1; }
+/* Huly's hover toolbar (ADR 0092): 12px above the entry's top edge, 12px from its right; a 2px-padded box on the
+   surface colour with a faint border, 6px radius and Huly's popover shadow; 32px icon buttons. Shown on hover or focus;
+   without hover it stays in place. */
+.entry-tools { position: absolute; inset-block-start: calc(-12 * var(--px, 1px)); inset-inline-end: calc(12 * var(--px, 1px)); z-index: 1; display: flex; gap: 0;
+  padding: calc(2 * var(--px, 1px)); border: 1px solid var(--h-subtle-border); border-radius: calc(6 * var(--px, 1px)); background: var(--h-surface-01);
+  box-shadow: calc(8 * var(--px, 1px)) calc(12 * var(--px, 1px)) calc(16 * var(--px, 1px)) calc(4 * var(--px, 1px)) var(--h-popover-shadow); opacity: 0; }
+.entry:focus-within > .entry-tools, .entry:hover:not(:has(.entry:hover)) > .entry-tools, .entry-tools:has([aria-expanded="true"]) { opacity: 1; }
+.entry-tool { display: inline-grid; place-items: center; inline-size: max(calc(32 * var(--px, 1px)), var(--target)); min-width: 0; min-height: max(calc(32 * var(--px, 1px)), var(--target));
+  padding: 0; border: 0; border-radius: calc(6 * var(--px, 1px)); background: transparent; color: var(--h-caption); }
+.entry-tool:is(:hover, [aria-expanded="true"]) { background: var(--h-tertiary-hover); filter: none; }
+.entry-tool:active { background: var(--h-tertiary-active); }
+/* A comment opened from a copied link is marked until the pointer leaves it. */
+.activity-list .entry[data-linked] { box-shadow: inset 2px 0 var(--accent); }
 @media (hover: none) { .entry-tools { position: static; align-self: start; opacity: 1; box-shadow: none; } }
 
 .clamp { position: relative; }

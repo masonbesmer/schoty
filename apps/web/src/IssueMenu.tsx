@@ -71,7 +71,7 @@ export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
       open(rect.left, rect.bottom, event.target as Element);
     },
   };
-  const trigger = issue && <button ref={button} type="button" className="quiet menu-button" aria-label={`Actions for ${issue.key}`} title="Actions" aria-haspopup="menu"
+  const trigger = issue && <button ref={button} type="button" className="quiet menu-button" aria-label={`Actions for ${issue.key}`} data-tooltip="More actions" aria-haspopup="menu"
     aria-expanded={Boolean(opened)} data-issue-menu={issue.id} onClick={(event) => {
       const rect = event.currentTarget.getBoundingClientRect();
       if (opened) close(false); else open(rect.left, rect.bottom, event.currentTarget);

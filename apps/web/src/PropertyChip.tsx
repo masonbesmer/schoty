@@ -3,6 +3,7 @@ import { Value } from "./DatePicker.tsx";
 import { CaretIcon } from "./icons/new-issue.tsx";
 import { Popover, type Placement } from "./Popover.tsx";
 import "./css/select-popup.css";
+import { tip } from "./tooltip.ts";
 
 const letters = new Intl.Segmenter();
 const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2)
@@ -21,6 +22,9 @@ export const Dot = ({ name }: { name: string }) => <span className="select-dot" 
  * A property chip: a button named by its (visually hidden) label and value, opening `popup` in a popover 16px below it,
  * or (`over`) over the dialog. `popup` gets a function that closes the popover and returns focus to the chip.
  */
+/** Huly's hover text on its property buttons (ADR 0092; measured in the issue view's side panel and the New issue dialog's chips). */
+const chipTooltip: Record<string, string> = { Status: "Set status…", Priority: "Set priority…", Assignees: "Assign to...", Milestone: "Add to Milestone" };
+
 export function Chip({ label, text, placeholder, icon, popup, disabled = false, small = false, caret = false, over = false, pill = false }: {
   label: string; text: string; placeholder: string; icon: ReactNode; popup: (close: () => void) => ReactNode; disabled?: boolean; small?: boolean; caret?: boolean; over?: boolean;
   /** Huly's rounded "Add label" button while there is no value. */
@@ -35,7 +39,7 @@ export function Chip({ label, text, placeholder, icon, popup, disabled = false, 
   const placement: Placement = over ? { over: true } : { gap: 16 };
   return <div className={`prop${small ? " small" : ""}${caret ? " caret" : ""}${pill && !text ? " pill" : ""}`}>
     <span className="prop-label" id={`${id}-label`}>{label}</span>
-    <button ref={anchor} id={`${id}-chip`} type="button" className="prop-value" disabled={disabled} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`}
+    <button ref={anchor} id={`${id}-chip`} type="button" className="prop-value" disabled={disabled} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`} {...tip(disabled ? undefined : chipTooltip[label])}
       onClick={() => { setRound(round + 1); }}>
       {icon}<Value id={`${id}-value`} text={text} placeholder={placeholder} />{caret && <CaretIcon />}
     </button>
