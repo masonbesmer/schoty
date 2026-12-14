@@ -185,7 +185,7 @@ func (s *Service) RedeemWorkspaceInvite(ctx context.Context, workspace uuid.UUID
 			return err
 		}
 		role = invite.Role
-		_, err = recordMembershipChange(ctx, q, user, meta, workspace, user, "workspace.member_added")
+		_, err = recordMembershipChange(ctx, q, user, meta, workspace, user, "workspace.member_added", nil)
 		return err
 	})
 	return role, err

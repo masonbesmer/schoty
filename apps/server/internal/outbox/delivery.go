@@ -358,7 +358,7 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, workspace, user uuid.UUI
 		}
 		policy, err := deliveryProject(ctx, q, workspace, user, event.ResourceID, current)
 		return policy.CanAdminister(), err
-	case "project.created", "project.updated", "project.archived", "project.restored", "project.grant_created", "project.grant_revoked",
+	case "project.created", "project.updated", "project.archived", "project.restored", "project.undeleted", "project.grant_created", "project.grant_revoked",
 		"project.milestones_changed":
 		if event.ResourceType != "project" {
 			return false, nil

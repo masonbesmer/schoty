@@ -69,7 +69,7 @@ func (s *Service) CreateProjectGrant(ctx context.Context, actor uuid.UUID, input
 		if err != nil {
 			return err
 		}
-		version, err = recordGrantChange(ctx, q, actor, meta, workspace, project, "project.grant_created")
+		version, err = recordGrantChange(ctx, q, actor, meta, workspace, project, "project.grant_created", result.UserID, input.Role)
 		return err
 	})
 	return result, version, err
@@ -81,6 +81,15 @@ func (s *Service) RevokeProjectGrant(ctx context.Context, actor, workspace, proj
 		if err := manageProject(current, tag); err != nil {
 			return err
 		}
+		// Who held which role, for the audit record.
+		var holder uuid.UUID
+		var role string
+		err := q.tx.QueryRow(ctx, `SELECT user_id, role FROM project_grants WHERE workspace_id = $1 AND project_id = $2 AND id = $3`, workspace, project, grant).Scan(&holder, &role)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
 		n, err := q.DeleteProjectGrant(ctx, sqlcdb.DeleteProjectGrantParams{WorkspaceID: workspace, ProjectID: project, ID: grant})
 		if err != nil {
 			return err
@@ -88,7 +97,7 @@ func (s *Service) RevokeProjectGrant(ctx context.Context, actor, workspace, proj
 		if n == 0 {
 			return ErrNotFound
 		}
-		version, err = recordGrantChange(ctx, q, actor, meta, workspace, project, "project.grant_revoked")
+		version, err = recordGrantChange(ctx, q, actor, meta, workspace, project, "project.grant_revoked", holder, role)
 		return err
 	})
 	return version, err
@@ -112,10 +121,11 @@ func validateGrantTarget(ctx context.Context, q *tenantTx, input sqlcdb.InsertPr
 	return nil
 }
 
-func recordGrantChange(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace, project uuid.UUID, action string) (int64, error) {
+// recordGrantChange bumps the project and records who gained or lost which role on it.
+func recordGrantChange(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace, project uuid.UUID, action string, user uuid.UUID, role string) (int64, error) {
 	version, err := q.BumpProjectVersion(ctx, sqlcdb.BumpProjectVersionParams{WorkspaceID: workspace, ID: project})
 	if err != nil {
 		return 0, err
 	}
-	return version, record(ctx, q, actor, meta, workspace, action, "project", project, version)
+	return version, recordDetails(ctx, q, actor, meta, workspace, action, "project", project, &version, map[string]any{"userId": user, "role": role})
 }

@@ -224,17 +224,21 @@ func checkPluginProjects(ctx context.Context, q *tenantTx, workspace uuid.UUID, 
 // setPluginGrants makes the identity's direct grants exactly projects with role,
 // recording each project's grant change.
 func setPluginGrants(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace, user uuid.UUID, projects []uuid.UUID, role string) error {
-	rows, err := q.tx.Query(ctx, `DELETE FROM project_grants WHERE workspace_id = $1 AND user_id = $2 AND (NOT project_id = ANY ($3) OR role <> $4) RETURNING project_id`,
+	rows, err := q.tx.Query(ctx, `DELETE FROM project_grants WHERE workspace_id = $1 AND user_id = $2 AND (NOT project_id = ANY ($3) OR role <> $4) RETURNING project_id, role`,
 		workspace, user, projects, role)
 	if err != nil {
 		return err
 	}
-	removed, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	type grant struct {
+		Project uuid.UUID
+		Role    string
+	}
+	removed, err := pgx.CollectRows(rows, pgx.RowToStructByPos[grant])
 	if err != nil {
 		return err
 	}
-	for _, project := range removed {
-		if _, err := recordGrantChange(ctx, q, actor, meta, workspace, project, "project.grant_revoked"); err != nil {
+	for _, g := range removed {
+		if _, err := recordGrantChange(ctx, q, actor, meta, workspace, g.Project, "project.grant_revoked", user, g.Role); err != nil {
 			return err
 		}
 	}
@@ -248,7 +252,7 @@ func setPluginGrants(ctx context.Context, q *tenantTx, actor uuid.UUID, meta Aud
 		return err
 	}
 	for _, project := range added {
-		if _, err := recordGrantChange(ctx, q, actor, meta, workspace, project, "project.grant_created"); err != nil {
+		if _, err := recordGrantChange(ctx, q, actor, meta, workspace, project, "project.grant_created", user, role); err != nil {
 			return err
 		}
 	}
