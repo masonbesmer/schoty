@@ -82,6 +82,13 @@ test("A04-1: a five-digit year typed into the due date card leaves the app worki
   await input.focus();
   await page.keyboard.type("02032027");
   await page.keyboard.type("0");
+  // Some Chromium builds keep four year digits when typing; a date field can still hold "20270-02-03" (its value is set
+  // the way the browser sets it for a typed fifth digit).
+  await input.evaluate((element: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(element, "20270-02-03");
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect(page.locator(".popover:popover-open").getByRole("button", { name: "Save" })).toBeDisabled();
   await expect(page.locator(".popover:popover-open").getByRole("grid").first()).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Properties" })).toBeVisible();
   expect(errors).toEqual([]);
