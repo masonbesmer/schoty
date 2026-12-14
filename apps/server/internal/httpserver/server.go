@@ -437,7 +437,9 @@ func seedHidden(enabled bool, p string) bool {
 	return !enabled && strings.TrimSuffix(path.Clean("/"+p), "/") == "/seed"
 }
 
-// serveWeb serves built assets and falls back to index.html for client routes.
+// serveWeb serves built assets and falls back to index.html for client routes. A missing
+// hashed asset is not a client route: a tab opened before a deploy asks for chunks that no
+// longer exist and must get 404, not the page as JavaScript (QA A14-2).
 func serveWeb(web fs.FS, w http.ResponseWriter, r *http.Request) {
 	if web == nil || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		problem(w, r, 404, "not_found", "Not found.")
@@ -451,6 +453,11 @@ func serveWeb(web fs.FS, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 	if f, err := fs.Stat(web, name); name == "" || err != nil || f.IsDir() {
+		if strings.HasPrefix(name, "assets/") {
+			w.Header().Set("Cache-Control", "no-cache")
+			problem(w, r, http.StatusNotFound, "not_found", "Not found.")
+			return
+		}
 		if w.Header().Get("Cache-Control") == "" {
 			w.Header().Set("Cache-Control", "no-cache")
 		}
