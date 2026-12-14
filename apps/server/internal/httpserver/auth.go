@@ -242,6 +242,13 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 		return 422, h.prob(ctx, 422, "last_admin", "Keep at least one active instance administrator.")
 	case errors.Is(err, identity.ErrSelfManagement):
 		return 422, h.prob(ctx, 422, "self_management", "You can't disable yourself or remove your own administrator rights.")
+	case errors.Is(err, identity.ErrSoleOwner):
+		title := "This person is the only active owner of a workspace. Make another member an owner there first."
+		var sole *identity.SoleOwnerError
+		if errors.As(err, &sole) && len(sole.Workspaces) > 0 {
+			title = "This person is the only active owner of " + strings.Join(sole.Workspaces, ", ") + ". Make another member an owner there first."
+		}
+		return 409, h.prob(ctx, 409, "last_owner", title)
 	case errors.Is(err, identity.ErrInvalidStatus):
 		return 422, h.prob(ctx, 422, "validation_failed", "Status must be active or disabled.")
 	default:
