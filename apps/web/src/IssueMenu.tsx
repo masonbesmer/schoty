@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { announce } from "./announce.tsx";
+import { isDay, notADay } from "./dates.ts";
 import { Dialog } from "./Dialog.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
@@ -13,7 +14,7 @@ import { Picker } from "./Picker.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { Transitions } from "./Transitions.tsx";
 
-type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "due" | "parent" | "relation" | "files" | "move" | "trash";
+type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "start" | "due" | "parent" | "relation" | "files" | "move" | "trash";
 /** `checked` makes the item a menuitemcheckbox (Watch issue). */
 export type Item = { label: string; kind?: Kind; run?: () => void; href?: string; checked?: boolean };
 type Opened = { x: number; y: number; origin: HTMLElement | null };
@@ -184,7 +185,8 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
     { label: "Open in new tab", href: link },
     ...(editable ? ([
       { label: "Change status…", kind: "status" }, { label: "Priority…", kind: "priority" }, { label: "Assignees…", kind: "assignees" },
-      { label: "Labels…", kind: "labels" }, { label: "Milestone…", kind: "milestone" }, { label: "Due date…", kind: "due" },
+      { label: "Labels…", kind: "labels" }, { label: "Milestone…", kind: "milestone" },
+      { label: "Start date…", kind: "start" }, { label: "Due date…", kind: "due" },
     ] satisfies Item[]) : []),
     ...extra,
     { label: "Copy key", run: () => { copy(issue.key, `Copied ${issue.key}.`); } },
@@ -269,7 +271,7 @@ export function Menu({ label, at, trigger, onClose, children }: {
 
 const titles: Record<Kind, string> = {
   status: "Change status", priority: "Priority", assignees: "Assignees", labels: "Labels", milestone: "Milestone",
-  due: "Due date", parent: "Parent", relation: "Add relation", files: "Attach files", move: "Move to project", trash: "Move to trash",
+  start: "Start date", due: "Due date", parent: "Parent", relation: "Add relation", files: "Attach files", move: "Move to project", trash: "Move to trash",
 };
 
 type Done = (text: string) => Promise<void>;
@@ -290,7 +292,8 @@ function ActionDialog({ issue, kind, onClose }: { issue: Issue; kind: Kind; onCl
     {kind === "assignees" && <AssigneesForm issue={issue} onDone={done} />}
     {kind === "labels" && <LabelsForm issue={issue} onDone={done} />}
     {kind === "milestone" && <MilestoneForm issue={issue} onDone={done} />}
-    {kind === "due" && <DueForm issue={issue} onDone={done} />}
+    {kind === "start" && <DateForm issue={issue} field="startDate" onDone={done} />}
+    {kind === "due" && <DateForm issue={issue} field="dueDate" onDone={done} />}
     {kind === "parent" && <ParentForm issue={issue} onDone={done} />}
     {kind === "relation" && <RelationForm issue={issue} onDone={() => void done("")} />}
     {kind === "files" && <AttachForm issue={issue} onDone={() => void done("")} />}
@@ -368,11 +371,13 @@ function MilestoneForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   </FieldForm>;
 }
 
-function DueForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
-  const [due, setDue] = useState(issue.dueDate ?? "");
-  return <FieldForm issue={issue} onDone={onDone} change={() => Promise.resolve(due === (issue.dueDate ?? "") ? undefined
-    : [{ dueDate: { value: due || null } }, due ? `Set the due date of ${issue.key}.` : `Cleared the due date of ${issue.key}.`])}>
-    <label className="field"><span>Due date</span><input type="date" value={due} data-autofocus onChange={(event) => { setDue(event.target.value); }} /></label>
+/** Start date… and Due date… (a plain date field, the route that works on any screen size, A15-1). */
+function DateForm({ issue, field, onDone }: { issue: Issue; field: "startDate" | "dueDate"; onDone: Done }) {
+  const [day, setDay] = useState(issue[field] ?? "");
+  const name = field === "startDate" ? "start date" : "due date";
+  return <FieldForm issue={issue} onDone={onDone} change={() => day && !isDay(day) ? Promise.reject(new Error(notADay)) : Promise.resolve(day === (issue[field] ?? "") ? undefined
+    : [{ [field]: { value: day || null } }, day ? `Set the ${name} of ${issue.key}.` : `Cleared the ${name} of ${issue.key}.`])}>
+    <label className="field"><span>{field === "startDate" ? "Start date" : "Due date"}</span><input type="date" value={day} max="9999-12-31" data-autofocus onChange={(event) => { setDay(event.target.value); }} /></label>
   </FieldForm>;
 }
 

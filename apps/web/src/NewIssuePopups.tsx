@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { api, data } from "./api.ts";
-import { addDays, addMonths, dateAfter } from "./dates.ts";
+import { addDays, addMonths, dateAfter, isDay } from "./dates.ts";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { SelectPopup } from "./SelectPopup.tsx";
@@ -33,6 +33,8 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
   const [focus, setFocus] = useState(value || today);
   const [shownMonth, setShownMonth] = useState(firstOf(value || today));
   const [typed, setTyped] = useState(value);
+  // A date field hands over a five-digit year as typed (A04-1): the months follow, and Save takes, only a real date.
+  const valid = isDay(typed);
   const grid = useRef<HTMLDivElement>(null);
   const months = [shownMonth, addMonths(shownMonth, 1)];
   const pick = (day: string) => { onPick(day); close(); };
@@ -59,8 +61,9 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
     </div>
     <div className="due-body">
       <label className="due-label"><span>{caption}</span>
-        <input type="date" className="due-input" value={typed} onChange={(event) => { setTyped(event.target.value); if (event.target.value) setShownMonth(firstOf(event.target.value)); }}
-          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); pick(typed); } }} />
+        <input type="date" className="due-input" value={typed} max="9999-12-31" aria-invalid={typed !== "" && !valid}
+          onChange={(event) => { setTyped(event.target.value); if (isDay(event.target.value)) setShownMonth(firstOf(event.target.value)); }}
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (valid) pick(typed); } }} />
       </label>
       <div className="due-months" ref={grid} onKeyDown={keys}>
         {months.map((month, at) => <div key={month} className="due-month">
@@ -86,7 +89,7 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
     </div>
     <div className="due-foot">
       {value && <button type="button" className="secondary" onClick={() => { pick(""); }}>Clear</button>}
-      <button type="button" disabled={!typed} onClick={() => { pick(typed); }}>Save</button>
+      <button type="button" disabled={!valid} onClick={() => { pick(typed); }}>Save</button>
     </div>
   </div>;
 }
