@@ -111,6 +111,9 @@ func (s *Service) runCSVImport(ctx context.Context, actor, workspace, project uu
 			result.Rows[i] = out
 		}
 		if !commit {
+			if err := csvImportedBefore(ctx, q, workspace, project, plan, result.Rows); err != nil {
+				return err
+			}
 			return errCSVRollback
 		}
 		if failed {
@@ -173,6 +176,45 @@ func csvReplay(ctx context.Context, m issueMutation, project uuid.UUID, key stri
 	}
 	result.Rows = rows
 	return true, nil
+}
+
+// csvImportedBefore marks preview rows whose external key an earlier committed import into
+// the project turned into an issue that is still there, so a repeated file is noticed.
+func csvImportedBefore(ctx context.Context, q *tenantTx, workspace, project uuid.UUID, plan csvPlan, rows []api.CsvRowResult) error {
+	var keys []string
+	for _, row := range plan.rows {
+		// A key with NUL is already a row error, and PostgreSQL text cannot hold it.
+		if row.externalKey != "" && !strings.ContainsRune(row.externalKey, 0) {
+			keys = append(keys, row.externalKey)
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	found, err := q.tx.Query(ctx, `SELECT DISTINCT ON (r.value->>'externalKey') r.value->>'externalKey', p.key || '-' || i.number
+		FROM csv_imports c CROSS JOIN LATERAL jsonb_array_elements(c.result->'rows') r
+		JOIN issues i ON i.workspace_id = c.workspace_id AND i.id = (r.value->>'issueId')::uuid
+		JOIN projects p ON (p.workspace_id, p.id) = (i.workspace_id, i.project_id)
+		WHERE c.workspace_id = $1 AND c.project_id = $2 AND i.project_id = $2 AND i.deleted_at IS NULL
+		  AND r.value->>'externalKey' = ANY($3::text[])
+		ORDER BY r.value->>'externalKey', c.created_at DESC`, workspace, project, keys)
+	if err != nil {
+		return err
+	}
+	imported := map[string]string{}
+	var externalKey, issueKey string
+	if _, err := pgx.ForEachRow(found, []any{&externalKey, &issueKey}, func() error {
+		imported[externalKey] = issueKey
+		return nil
+	}); err != nil {
+		return err
+	}
+	for i, row := range plan.rows {
+		if key, ok := imported[row.externalKey]; ok && row.externalKey != "" {
+			rows[i].ImportedAs = &key
+		}
+	}
+	return nil
 }
 
 type csvLookups struct {
@@ -285,7 +327,7 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 	if row.typ != "" {
 		key, ok := l.types[strings.ToLower(row.typ)]
 		if !ok {
-			fail(api.CsvImportFieldType, "unknown_type")
+			out.Errors = append(out.Errors, api.CsvRowError{Field: string(api.CsvImportFieldType), Code: "unknown_type", Value: &row.typ})
 		}
 		typeKey = key
 	}

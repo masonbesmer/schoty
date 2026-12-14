@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assign, csvHeaders, distinctHeaders, guessMapping, mappingProblem, rowError } from "./csv.ts";
+import { assign, csvHeaders, csvRecords, distinctHeaders, guessMapping, mappingProblem, nameColumns, rowError } from "./csv.ts";
 
 describe("csvHeaders", () => {
   it("reads the first record only", () => {
@@ -11,6 +11,27 @@ describe("csvHeaders", () => {
   });
   it("keeps empty headers", () => {
     expect(csvHeaders("a,,b")).toEqual(["a", "", "b"]);
+  });
+});
+
+describe("csvRecords", () => {
+  it("reads up to the limit, CRLF or LF, quoted line breaks kept", () => {
+    expect(csvRecords('a,b\r\n"x\ny",z\n1,2\n', 2)).toEqual([["a", "b"], ["x\ny", "z"]]);
+    expect(csvRecords("a,b\n1,2", 10)).toEqual([["a", "b"], ["1", "2"]]);
+  });
+});
+
+describe("assignee columns of names (A08-2)", () => {
+  const exported = "key,title,assignees\r\nDEMO-1,One,\r\nDEMO-2,Two,Workspace Owner\r\n";
+  it("does not guess a Schoty export's assignees column, which lists names", () => {
+    const records = csvRecords(exported, 51);
+    expect(nameColumns(records)).toEqual(["assignees"]);
+    expect(guessMapping(records[0] ?? [], nameColumns(records))).toEqual({ title: "title" });
+  });
+  it("still guesses a column of emails", () => {
+    const records = csvRecords("Title,Assignees\nA,ann@example.com, bob@example.com\nB,\n", 51);
+    expect(nameColumns(records)).toEqual([]);
+    expect(guessMapping(records[0] ?? [], nameColumns(records))).toEqual({ Title: "title", Assignees: "assignees" });
   });
 });
 
@@ -37,5 +58,9 @@ describe("mapping", () => {
   it("describes row errors", () => {
     expect(rowError({ field: "labels", code: "unknown_label" })).toMatch(/^Labels names a label/u);
     expect(rowError({ field: "x", code: "new_code" })).toBe("x (new_code)");
+  });
+  it("names an unknown priority and the accepted ones (A17-9)", () => {
+    expect(rowError({ field: "priority", code: "unknown_priority", value: "Normal" })).toBe("Priority “Normal” is not a priority; use No priority, Urgent, High, Medium or Low");
+    expect(rowError({ field: "priority", code: "unknown_priority" })).toBe("Priority names an unknown priority");
   });
 });

@@ -405,6 +405,13 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
     { filter: { kind: "project", id: project } });
   expect(after.total).toBe(before.total + 2);
 
+  // Choosing the same file again warns before every issue is created a second time (QA A08-4).
+  await owner.getByLabel("CSV file").setInputFiles({ name: "jira.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await owner.getByLabel("Columns from").selectOption("jira");
+  await owner.getByRole("button", { name: "Preview" }).click();
+  await expect(owner.getByRole("status").filter({ hasText: "2 rows have the external key of an issue an earlier import" })).toBeVisible();
+  await expect(preview.getByRole("row", { name: new RegExp(`Imported alpha ${run}`, "u") })).toContainText("Already imported as");
+
   // A view of the project exported as CSV holds the imported rows.
   const view = await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/views`, {
     name: `Export ${run}`, scope: "personal", query: { filter: { kind: "project", id: project }, sort: { field: "title", direction: "asc" } },

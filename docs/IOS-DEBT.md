@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-14 — QA fixes A08-4, A17-9 (ADR 0058): CSV preview fields
+
+- **Server/web now:** `CsvRowResult.importedAs` (preview only: the key of an issue an earlier import made from the same external key) and `CsvRowError.value` (the cell of an `unknown_priority` or `unknown_type` error) are new optional fields. The Go server and TypeScript SDK were regenerated.
+- **iOS today:** the Swift SDK in `packages/sdk-swift` was not regenerated (freeze), so it lacks both fields. The app has no CSV import; decoding ignores unknown fields.
+- **iOS needs:** regenerate the Swift SDK with the next contract change; no app change needed.
+
 ## 2026-12-14 — ADR 0094: code block languages, highlighting and Discord-like code styling
 
 - **Web now:** code blocks carry a `language` (canonical ids such as `typescript`, `bash`, `cpp`; unknown names kept as typed), set from a picker in the block's top-right corner or by ```` ```lang ```` / `~~~lang` + space or Enter (aliases normalised, `c++` allowed). Blocks are highlighted with highlight.js grammars (lowlight), auto-detected when no language is set; read-only views show the language name. Inline code is a tinted chip; code blocks are a darker bordered panel. The schema is unchanged (`language` already existed); the server and Markdown export needed no change.

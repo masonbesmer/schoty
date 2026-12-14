@@ -4169,13 +4169,19 @@ type CsvRowError struct {
 
 	// Field The mapped field
 	Field string `json:"field"`
+
+	// Value The cell's value, for `unknown_priority` and `unknown_type`, so a client can name it.
+	Value *string `json:"value,omitempty"`
 }
 
 // CsvRowResult defines model for CsvRowResult.
 type CsvRowResult struct {
-	Errors      []CsvRowError       `json:"errors"`
-	ExternalKey *string             `json:"externalKey,omitempty"`
-	IssueId     *openapi_types.UUID `json:"issueId,omitempty"`
+	Errors      []CsvRowError `json:"errors"`
+	ExternalKey *string       `json:"externalKey,omitempty"`
+
+	// ImportedAs Preview only: the current key of an issue in this project that an earlier CSV import created from a row with the same external key, so importing again would duplicate it.
+	ImportedAs *string             `json:"importedAs,omitempty"`
+	IssueId    *openapi_types.UUID `json:"issueId,omitempty"`
 
 	// Key The created issue's key.
 	Key *string `json:"key,omitempty"`

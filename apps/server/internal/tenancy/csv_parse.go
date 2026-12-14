@@ -236,7 +236,8 @@ func csvRowOf(record []string, columns map[api.CsvImportField][]int) csvRow {
 		if p, ok := csvPriorities[strings.ToLower(row.priority)]; ok {
 			row.priority = p
 		} else {
-			fail(api.CsvImportFieldPriority, "unknown_priority")
+			value := row.priority
+			row.errors = append(row.errors, api.CsvRowError{Field: string(api.CsvImportFieldPriority), Code: "unknown_priority", Value: &value})
 		}
 	}
 	row.externalKey = cell(api.CsvImportFieldExternalKey)

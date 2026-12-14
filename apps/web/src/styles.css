@@ -389,6 +389,8 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 a.button { display: inline-flex; align-items: center; min-height: var(--target); padding: .6rem 1rem; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font-weight: 620; text-decoration: none; }
 .notes { list-style: none; margin: 0; padding: 0; }
 .import-form { max-width: 48rem; }
+/* Long unbroken cells (a title without spaces) wrap instead of widening the page. */
+.import-table th[scope=row], .import-table td.text { overflow-wrap: anywhere; }
 
 /* v0.8 (V8-4): checklist progress, reference chips, board background images (ADR 0060, 0061). */
 .checklist { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted); font-size: .85rem; white-space: nowrap; }
