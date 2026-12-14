@@ -70,6 +70,7 @@ export function seedPlan(size: SeedSize, types: string[]): SeedPlan {
     const area = areas[at % areas.length] ?? "App";
     const subject = subjects[(at * 5) % subjects.length] ?? "needs work";
     const status = statuses[at % statuses.length] ?? "backlog";
+    const startIn = status === "active" ? -((at % 5) + 1) : undefined;
     issues.push({
       title: `${area} ${subject}`, type, status,
       priority: priorities[(at * 3) % priorities.length] ?? "none",
@@ -78,8 +79,9 @@ export function seedPlan(size: SeedSize, types: string[]): SeedPlan {
       comments: at % 4 === 0 ? [notes[at % notes.length] ?? "Noted.", notes[(at + 2) % notes.length] ?? "Thanks."] : at % 4 === 2 ? [notes[at % notes.length] ?? "Noted."] : [],
       ...(epicCount > 0 && at % 2 === 0 && { parent: at % epicCount }),
       ...(at % 3 === 1 && { milestone: at % 2 }),
-      ...(status === "active" && { startIn: -((at % 5) + 1) }),
-      ...(at % 4 !== 3 && status !== "done" && status !== "canceled" && { dueIn: (at % 9) * 3 - 4 }),
+      ...(startIn !== undefined && { startIn }),
+      // Some open work is overdue, but never due before it starts (A14-1).
+      ...(at % 4 !== 3 && status !== "done" && status !== "canceled" && { dueIn: Math.max((at % 9) * 3 - 4, startIn ?? -Infinity) }),
     });
   }
   const first = epicCount;
@@ -102,11 +104,12 @@ export type SeedLog = (line: string) => void;
 /**
  * Creates a project named `name` (key `key`, or the first free variant of it) in `workspace` and fills it from the plan,
  * through the normal API as the signed-in user: every permission, workflow and version check applies. A step that the
- * server refuses is logged and skipped. `stopped` is checked between steps. Resolves to the new project's id.
+ * server refuses is logged and skipped. `stopped` is checked between steps; a stop logs what was made. Resolves to the new
+ * project's id and whether it stopped early.
  */
 export async function runSeed({ workspace, name, key, size, log, stopped }: {
   workspace: string; name: string; key: string; size: SeedSize; log: SeedLog; stopped: () => boolean;
-}): Promise<string> {
+}): Promise<{ project: string; stopped: boolean }> {
   const project = await createProject(workspace, name, key, log);
   const types = data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", { params: { path: { workspace, project: project.id } } })).items
     .filter((item) => item.active).map((item) => item.type.key);
@@ -124,9 +127,14 @@ export async function runSeed({ workspace, name, key, size, log, stopped }: {
   }
   log(`Created ${String(milestones.length)} milestones.`);
 
+  const halt = (summary: string) => {
+    log(`Stopped after ${summary}.`);
+    return { project: project.id, stopped: true };
+  };
   const made: (Issue | undefined)[] = [];
+  const created = () => made.filter(Boolean).length;
   for (const planned of plan.issues) {
-    if (stopped()) { log("Stopped."); return project.id; }
+    if (stopped()) return halt(`creating ${String(created())} of ${String(plan.issues.length)} issues, all in their first status; no relations or comments were added`);
     const parentId = planned.parent === undefined ? undefined : made[planned.parent]?.id;
     const milestoneId = planned.milestone === undefined ? undefined : milestones[planned.milestone];
     const body = {
@@ -142,34 +150,38 @@ export async function runSeed({ workspace, name, key, size, log, stopped }: {
       made.push(undefined);
     }
   }
-  log(`Created ${String(made.filter(Boolean).length)} issues.`);
+  log(`Created ${String(created())} issues.`);
 
   let moved = 0;
   for (const [at, planned] of plan.issues.entries()) {
     const issue = made[at];
-    if (stopped()) { log("Stopped."); return project.id; }
+    if (stopped()) return halt(`creating ${String(created())} issues and moving ${String(moved)} of them to their statuses; no relations or comments were added`);
     if (issue && await moveTo(workspace, issue, planned.status, log)) moved++;
   }
   log(`Moved ${String(moved)} issues to their statuses.`);
 
+  let related = 0;
   for (const relation of plan.relations) {
     const from = made[relation.from];
     const to = made[relation.to];
-    if (!from || !to || stopped()) continue;
+    if (stopped()) return halt(`creating ${String(created())} issues and adding ${String(related)} relations; no comments were added`);
+    if (!from || !to) continue;
     try {
       const current = await fresh(workspace, from.id);
       data(await api.POST("/workspaces/{workspace}/issues/{issue}/relations", {
         params: { path: { workspace, issue: from.id }, header: { "If-Match": versionTag(current.version), "Idempotency-Key": requestKey() } },
         body: { kind: relation.kind, issueId: to.id },
       }));
+      related++;
     } catch (error) { log(`Skipped a relation of ${from.key}: ${message(error)}`); }
   }
-  log(`Added ${String(plan.relations.length)} relations.`);
+  log(`Added ${String(related)} relations.`);
 
   let comments = 0;
   for (const [at, planned] of plan.issues.entries()) {
     const issue = made[at];
-    if (!issue || stopped()) continue;
+    if (stopped()) return halt(`creating ${String(created())} issues and adding ${String(comments)} comments`);
+    if (!issue) continue;
     for (const text of planned.comments) {
       try {
         const current = await fresh(workspace, issue.id);
@@ -182,7 +194,7 @@ export async function runSeed({ workspace, name, key, size, log, stopped }: {
     }
   }
   log(`Added ${String(comments)} comments.`);
-  return project.id;
+  return { project: project.id, stopped: false };
 }
 
 async function fresh(workspace: string, issue: string) {
