@@ -513,13 +513,13 @@ export function Shell({ user }: { user: Me }) {
     location.replace("/login");
   });
   const narrow = useNarrow();
-  // Escape closes the open narrow-screen menu from the Menu button or inside the navigator, like every other layer (A15-11).
+  // Escape closes the open narrow-screen menu, like every other layer, unless a dialog, popover or menu over it takes the
+  // key (A15-11); focus goes back to the Menu button.
   const menuToggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!navOpen) return;
     const escape = (event: KeyboardEvent) => {
-      const at = document.activeElement;
-      if (event.key !== "Escape" || event.defaultPrevented || !(at === menuToggle.current || document.getElementById("workspace-nav")?.contains(at))) return;
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], :popover-open:not(.tooltip), [role='menu']")) return;
       event.preventDefault();
       setNavOpenAt(undefined);
       menuToggle.current?.focus();

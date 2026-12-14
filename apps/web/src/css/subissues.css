@@ -2,8 +2,8 @@
    Sizes are Huly's CSS pixels as multiples of --px; colours are the --h-* tokens of css/huly.css. */
 .subissues { --px: calc(1rem / 14); }
 /* Header: the 32px toggle on the left, Huly's four 32px tertiary icon buttons (8px apart) on the right, 4px over the list. */
-.subissues-head { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(32 * var(--px)); margin-block-end: calc(4 * var(--px)); }
-.subissues-head h3 { display: flex; align-items: center; margin: 0; margin-inline-end: auto; font-size: inherit; }
+.subissues-head { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-height: calc(32 * var(--px)); margin-block-end: calc(4 * var(--px)); }
+.subissues-head h3 { display: flex; align-items: center; margin: 0; margin-inline-end: auto; font-size: inherit; white-space: nowrap; }
 .subissues .subissues-toggle { display: inline-flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(32 * var(--px)); padding-inline: calc(8 * var(--px)) calc(12 * var(--px));
   border-radius: calc(6 * var(--px)); font-size: calc(13 * var(--px)); font-weight: 400; color: var(--h-content); }
 .subissues .subissues-toggle > .icon { color: var(--h-content); }
@@ -15,7 +15,8 @@
 .subissues-tool:active { background: var(--h-tertiary-active); }
 
 /* The list: one container (4px radius, a 1px border over everything) per group, 8px apart. */
-.subissue-list { display: grid; gap: calc(8 * var(--px)); }
+/* One column no wider than the panel: a row's nowrap title must not size the column (470px at 375px, A15-4). */
+.subissue-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(8 * var(--px)); }
 .subissue-group { position: relative; border-radius: calc(4 * var(--px)); }
 .subissue-group::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--h-list-border); border-radius: inherit; pointer-events: none; }
 /* Group header: 40px, 0 6px 0 12px, a gradient from the list's header colour to the page's (or the status category's colour). */

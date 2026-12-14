@@ -104,7 +104,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 /* Narrow: the panel stacks under the main column and the page scrolls as one. A narrow view in a wide window (the
    navigator open at 1024px) has one scroll area too, the body, not a strip each for the column and the panel (A17-2). */
 @container (max-width: 720px) {
-  .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); align-content: start; overflow-y: auto; overscroll-behavior: contain; }
+  .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
   .issue-main, .issue-view .issue-aside { overflow: visible; }
   .issue-view .issue-aside { border-inline-start: 0; border-block-start: 1px solid var(--divider); }
 }
