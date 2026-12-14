@@ -19,9 +19,10 @@ import { DuePopup } from "./NewIssuePopups.tsx";
 import { Avatar, Chip, Dot, priorityOrder } from "./PropertyChip.tsx";
 import { SelectPopup } from "./SelectPopup.tsx";
 import { StatusProperty } from "./Transitions.tsx";
+import { formatDateTime, formatDay } from "./time.ts";
 
 /** A date as Huly's chips show it ("Dec 12, 2026"), or nothing. */
-const shortDay = (day: string) => day ? new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" }) : "";
+const shortDay = (day: string) => day ? formatDay(day) : "";
 
 const DescriptionEditor = lazy(() => import("./Editor.tsx"));
 
@@ -325,7 +326,7 @@ function ApprovalsRow({ issue }: { issue: Issue }) {
   if (list.error) return <Alert>{message(list.error)}</Alert>;
   if (!list.data?.length) return null;
   return <Static label="Approvals"><ul className="prop-list" aria-label="Approved by">{list.data.map((item) =>
-    <li key={item.userId} title={new Date(item.approvedAt).toLocaleString()}>{item.userId === user ? "You" : item.displayName}</li>)}</ul></Static>;
+    <li key={item.userId} title={formatDateTime(item.approvedAt)}>{item.userId === user ? "You" : item.displayName}</li>)}</ul></Static>;
 }
 
 /**
@@ -415,6 +416,6 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     <Fields issue={issue} save={save} editable={editable} />
     <hr className="prop-divider" />
     <Static label="Project">{projectName}</Static>
-    <Static label="Updated"><time dateTime={issue.updatedAt}>{new Date(issue.updatedAt).toLocaleString()}</time></Static>
+    <Static label="Updated"><time dateTime={issue.updatedAt}>{formatDateTime(issue.updatedAt)}</time></Static>
   </aside>;
 }

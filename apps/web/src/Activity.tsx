@@ -11,6 +11,7 @@ import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { textDoc, useKey, usePeople, useScope, type Issue } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { href, navigate, useRoute } from "./route.ts";
+import { formatDateTime } from "./time.ts";
 
 const CommentEditor = lazy(() => import("./Editor.tsx"));
 type Comment = components["schemas"]["IssueComment"];
@@ -235,8 +236,8 @@ function Avatar({ name }: { name: string }) {
   for (let at = 0; at < name.length; at++) tone += name.charCodeAt(at);
   return <span className="entry-avatar" data-tone={tone % 4} aria-hidden="true">{initials(name)}</span>;
 }
-const stamp = (at: string) => <time dateTime={at} title={new Date(at).toLocaleString()}>
-  {new Date(at).toLocaleString(undefined, { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</time>;
+const stamp = (at: string) => <time dateTime={at} title={formatDateTime(at)}>
+  {formatDateTime(at, { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</time>;
 
 /** Long text stops at about eight lines under a fade, with "Show more" to read the rest. */
 function Clamp({ children }: { children: ReactNode }) {

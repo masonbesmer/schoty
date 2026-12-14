@@ -15,6 +15,7 @@ import (
 	"schoty/internal/tenancy"
 
 	"github.com/google/uuid"
+	"github.com/oapi-codegen/nullable"
 )
 
 type metaKey struct{}
@@ -362,11 +363,20 @@ func (h *handlers) GetMyPreferences(ctx context.Context, _ api.GetMyPreferencesR
 	if pr != nil {
 		return api.GetMyPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
 	}
-	accent, err := h.Identity.Accent(ctx, p.UserID)
+	prefs, err := h.Identity.Preferences(ctx, p.UserID)
 	if err != nil {
 		return nil, err
 	}
-	return api.GetMyPreferences200JSONResponse{Accent: api.Accent(accent)}, nil
+	return api.GetMyPreferences200JSONResponse(preferencesBody(prefs)), nil
+}
+
+// preferencesBody renders stored preferences; a nil time zone is sent as null (the device's zone).
+func preferencesBody(p identity.Preferences) api.UserPreferences {
+	zone := nullable.NewNullNullable[string]()
+	if p.TimeZone != nil {
+		zone.Set(*p.TimeZone)
+	}
+	return api.UserPreferences{Accent: api.Accent(p.Accent), TimeZone: zone}
 }
 
 func (h *handlers) ListMyNotices(ctx context.Context, _ api.ListMyNoticesRequestObject) (api.ListMyNoticesResponseObject, error) {
@@ -405,20 +415,31 @@ func (h *handlers) UpdateMyPreferences(ctx context.Context, req api.UpdateMyPref
 	if pr != nil {
 		return api.UpdateMyPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
 	}
-	var accent string
-	var err error
-	switch {
-	case req.Body.Accent == nil:
-		accent, err = h.Identity.Accent(ctx, p.UserID)
-	case !req.Body.Accent.Valid():
-		msg := "Choose one of the listed accents."
+	invalid := func(field, msg string) (api.UpdateMyPreferencesResponseObject, error) {
 		return api.UpdateMyPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: 422,
-			Body: h.prob(ctx, 422, "validation_failed", "Invalid input.", api.FieldError{Field: "accent", Code: "invalid", Message: &msg})}, nil
-	default:
-		accent, err = h.Identity.SetAccent(ctx, p.UserID, string(*req.Body.Accent))
+			Body: h.prob(ctx, 422, "validation_failed", "Invalid input.", api.FieldError{Field: field, Code: "invalid", Message: &msg})}, nil
 	}
+	var change identity.PreferencesChange
+	if req.Body.Accent != nil {
+		if !req.Body.Accent.Valid() {
+			return invalid("accent", "Choose one of the listed accents.")
+		}
+		change.Accent = new(string(*req.Body.Accent))
+	}
+	// Omitted keeps the zone; null clears it (the device's zone); a name must be a known IANA zone (ADR 0095).
+	if req.Body.TimeZone.IsSpecified() {
+		change.SetTimeZone = true
+		if !req.Body.TimeZone.IsNull() {
+			zone := req.Body.TimeZone.MustGet()
+			if !identity.ValidTimeZone(zone) {
+				return invalid("timeZone", "Choose an IANA time zone such as Europe/Berlin, or none to use this device's.")
+			}
+			change.TimeZone = &zone
+		}
+	}
+	prefs, err := h.Identity.UpdatePreferences(ctx, p.UserID, change)
 	if err != nil {
 		return nil, err
 	}
-	return api.UpdateMyPreferences200JSONResponse{Accent: api.Accent(accent)}, nil
+	return api.UpdateMyPreferences200JSONResponse(preferencesBody(prefs)), nil
 }

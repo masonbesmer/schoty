@@ -14,6 +14,7 @@ import { Pipelines } from "./Pipelines.tsx";
 import { Publications } from "./Publications.tsx";
 import { Templates } from "./Templates.tsx";
 import { ask } from "../confirm.tsx";
+import { formatDateTime } from "../time.ts";
 
 type ProjectType = components["schemas"]["ProjectIssueType"];
 
@@ -310,7 +311,7 @@ function DeletedProjects() {
   return <section className="panel" aria-labelledby="deleted-projects-title">
     {action.dialog}
     <h2 id="deleted-projects-title">Deleted projects</h2>
-    <ul>{deleted.data.map((p) => <li key={p.id}><code>{p.key}</code> {p.name} <span className="muted">deleted {new Date(p.deletedAt).toLocaleString()}</span>{" "}
+    <ul>{deleted.data.map((p) => <li key={p.id}><code>{p.key}</code> {p.name} <span className="muted">deleted {formatDateTime(p.deletedAt)}</span>{" "}
       <button className="secondary" disabled={action.busy} onClick={() => {
         action.run(async () => {
           check(await api.POST("/workspaces/{workspace}/projects/{project}/undelete", { params: { path: { workspace, project: p.id } } }));

@@ -586,13 +586,18 @@ func (q *Queries) GetUserOIDCIdentity(ctx context.Context, userID uuid.UUID) (Ge
 }
 
 const getUserPreferences = `-- name: GetUserPreferences :one
-SELECT user_id, accent, updated_at FROM user_preferences WHERE user_id = $1
+SELECT user_id, accent, updated_at, time_zone FROM user_preferences WHERE user_id = $1
 `
 
 func (q *Queries) GetUserPreferences(ctx context.Context, userID uuid.UUID) (UserPreference, error) {
 	row := q.db.QueryRow(ctx, getUserPreferences, userID)
 	var i UserPreference
-	err := row.Scan(&i.UserID, &i.Accent, &i.UpdatedAt)
+	err := row.Scan(
+		&i.UserID,
+		&i.Accent,
+		&i.UpdatedAt,
+		&i.TimeZone,
+	)
 	return i, err
 }
 
@@ -1230,24 +1235,6 @@ func (q *Queries) SetTOTPStep(ctx context.Context, arg SetTOTPStepParams) error 
 	return err
 }
 
-const setUserAccent = `-- name: SetUserAccent :one
-INSERT INTO user_preferences (user_id, accent) VALUES ($1, $2)
-ON CONFLICT (user_id) DO UPDATE SET accent = EXCLUDED.accent, updated_at = now()
-RETURNING user_id, accent, updated_at
-`
-
-type SetUserAccentParams struct {
-	UserID uuid.UUID
-	Accent string
-}
-
-func (q *Queries) SetUserAccent(ctx context.Context, arg SetUserAccentParams) (UserPreference, error) {
-	row := q.db.QueryRow(ctx, setUserAccent, arg.UserID, arg.Accent)
-	var i UserPreference
-	err := row.Scan(&i.UserID, &i.Accent, &i.UpdatedAt)
-	return i, err
-}
-
 const setUserInstanceAdmin = `-- name: SetUserInstanceAdmin :exec
 UPDATE users SET is_instance_admin = $2 WHERE id = $1
 `
@@ -1331,6 +1318,42 @@ type UpdatePasskeyUseParams struct {
 func (q *Queries) UpdatePasskeyUse(ctx context.Context, arg UpdatePasskeyUseParams) error {
 	_, err := q.db.Exec(ctx, updatePasskeyUse, arg.CredentialID, arg.Credential)
 	return err
+}
+
+const updateUserPreferences = `-- name: UpdateUserPreferences :one
+INSERT INTO user_preferences (user_id, accent, time_zone)
+VALUES ($1, coalesce($2::text, 'blue'),
+  CASE WHEN $3::boolean THEN $4::text END)
+ON CONFLICT (user_id) DO UPDATE SET
+  accent = coalesce($2::text, user_preferences.accent),
+  time_zone = CASE WHEN $3::boolean THEN $4::text ELSE user_preferences.time_zone END,
+  updated_at = now()
+RETURNING user_id, accent, updated_at, time_zone
+`
+
+type UpdateUserPreferencesParams struct {
+	UserID      uuid.UUID
+	Accent      *string
+	SetTimeZone bool
+	TimeZone    *string
+}
+
+// A NULL accent keeps the stored one; set_time_zone says whether time_zone (NULL = device zone) is written.
+func (q *Queries) UpdateUserPreferences(ctx context.Context, arg UpdateUserPreferencesParams) (UserPreference, error) {
+	row := q.db.QueryRow(ctx, updateUserPreferences,
+		arg.UserID,
+		arg.Accent,
+		arg.SetTimeZone,
+		arg.TimeZone,
+	)
+	var i UserPreference
+	err := row.Scan(
+		&i.UserID,
+		&i.Accent,
+		&i.UpdatedAt,
+		&i.TimeZone,
+	)
+	return i, err
 }
 
 const upsertPassword = `-- name: UpsertPassword :exec

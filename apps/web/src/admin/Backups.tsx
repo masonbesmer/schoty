@@ -4,6 +4,7 @@ import { api, data, message } from "../api.ts";
 import { Alert, Form, val } from "../forms.tsx";
 import { useKey } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
+import { formatDateTime } from "../time.ts";
 
 type Run = components["schemas"]["BackupRun"];
 
@@ -11,7 +12,7 @@ const stateLabel: Record<Run["state"], string> = {
   queued: "Queued", running: "Running", succeeded: "Succeeded", failed: "Failed", interrupted: "Interrupted",
 };
 
-const when = (value: string | undefined) => value ? new Date(value).toLocaleString() : "—";
+const when = (value: string | undefined) => value ? formatDateTime(value) : "—";
 
 function size(bytes: number | undefined) {
   if (bytes === undefined) return "—";

@@ -6,6 +6,7 @@ import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, invitedRoles, workspaceRoles, roleLabel, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
+import { formatDate } from "../time.ts";
 
 type Member = components["schemas"]["WorkspaceMember"];
 
@@ -117,7 +118,7 @@ export function Members() {
         <button className="secondary" onClick={() => { setToken(undefined); }}>Done</button>
       </div>}
       <ul className="records">{(invites.data ?? []).map((invite) => <li key={invite.id} className="trash-row">
-        <span>{invite.email} · {roleLabel[invite.role]} · expires <time dateTime={invite.expiresAt}>{new Date(invite.expiresAt).toLocaleDateString()}</time></span>
+        <span>{invite.email} · {roleLabel[invite.role]} · expires <time dateTime={invite.expiresAt}>{formatDate(invite.expiresAt)}</time></span>
         <button className="quiet danger" disabled={action.busy} onClick={() => {
           action.run(async () => {
             check(await api.DELETE("/workspaces/{workspace}/invites/{invite}", { params: { path: { workspace, invite: invite.id } } }));

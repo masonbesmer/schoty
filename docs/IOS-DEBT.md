@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-14 — ADR 0095: display time zone
+
+- **Server/web now:** `UserPreferences.timeZone` (`GET/PATCH /me/preferences`): an IANA zone name or `null` for the device's zone (default); the server validates names (422 `validation_failed` on `timeZone`). Migration 00064 adds `user_preferences.time_zone`. The web app shows every date-time in that zone (Account › Appearance › Time zone), keeps calendar dates in UTC, and uses the zone for "today" and `datetime-local` fields. Go server and TypeScript SDK regenerated; `packages/api-contract/fixtures/preferences.json` now carries `timeZone`.
+- **iOS today:** the Swift SDK was not regenerated, so it lacks `timeZone`; decoding ignores the unknown property and the app keeps formatting with the device's zone. Nothing breaks. If the Swift contract test decodes `preferences.json`, it still passes (extra property).
+- **iOS needs:** regenerate the Swift SDK; read `timeZone` with the accent, format every `Date` (activity, comments, inbox, agent runs, "today" for due-date buckets and dashboards' `timeZone`) with `TimeZone(identifier:)` when set, else `.current`; keep calendar dates in UTC; optionally add a Time zone picker under Appearance (`TimeZone.knownTimeZoneIdentifiers`) that PATCHes the preference.
+
 ## 2026-12-13 — ADR 0091: board view and navigator laid out and coloured like Huly
 
 - **Web now:** project pages open with Huly's two-row header (Issues · Board switcher, icon buttons for View options and Card properties, the project name and page name, Filter and All · Active · Backlog in the second row) instead of a breadcrumb, title and text tabs. Board columns are 320px under 40px headers in Huly's status-category colours; cards are Huly's (status icon, key, parent, avatar in the head; 28px property buttons that open select popups and save one field each; label chips; a footer with the checklist and a hover "…" menu holding Move…). The navigator and rail take Huly's colours.

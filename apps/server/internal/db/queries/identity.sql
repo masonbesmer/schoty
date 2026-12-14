@@ -211,9 +211,15 @@ SELECT revoke_user_api_tokens(@user_id::uuid)::integer AS revoked;
 -- name: GetUserPreferences :one
 SELECT * FROM user_preferences WHERE user_id = $1;
 
--- name: SetUserAccent :one
-INSERT INTO user_preferences (user_id, accent) VALUES ($1, $2)
-ON CONFLICT (user_id) DO UPDATE SET accent = EXCLUDED.accent, updated_at = now()
+-- name: UpdateUserPreferences :one
+-- A NULL accent keeps the stored one; set_time_zone says whether time_zone (NULL = device zone) is written.
+INSERT INTO user_preferences (user_id, accent, time_zone)
+VALUES (@user_id, coalesce(sqlc.narg(accent)::text, 'blue'),
+  CASE WHEN @set_time_zone::boolean THEN sqlc.narg(time_zone)::text END)
+ON CONFLICT (user_id) DO UPDATE SET
+  accent = coalesce(sqlc.narg(accent)::text, user_preferences.accent),
+  time_zone = CASE WHEN @set_time_zone::boolean THEN sqlc.narg(time_zone)::text ELSE user_preferences.time_zone END,
+  updated_at = now()
 RETURNING *;
 
 -- name: SetUserInstanceAdmin :exec

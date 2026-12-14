@@ -5,6 +5,7 @@ import { api, data, message } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { slugify, useAdminAction } from "./common.tsx";
+import { today } from "../time.ts";
 
 const mib = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MiB`;
 
@@ -41,7 +42,7 @@ function save(blob: Blob, name: string) {
 export function Export() {
   const { workspace } = useScope();
   const action = useAdminAction();
-  const day = () => new Date().toISOString().slice(0, 10);
+  const day = () => today();
   return <section className="panel" aria-labelledby="export-title">
     {action.dialog}
     <h2 id="export-title">Export</h2>

@@ -1118,6 +1118,7 @@ type UserPreference struct {
 	UserID    uuid.UUID
 	Accent    string
 	UpdatedAt time.Time
+	TimeZone  *string
 }
 
 type ViewCreationReceipt struct {

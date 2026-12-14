@@ -7,6 +7,7 @@ import { Alert, useAction, val } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useStreamStatus } from "./realtime.tsx";
 import { href, navigate } from "./route.ts";
+import { formatDateTime } from "./time.ts";
 
 const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" || s === "waiting_approval";
 
@@ -150,7 +151,7 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
       {plan && a.mergePolicy === "auto" && <p className="notice" role="note">This agent's pull requests merge automatically once the repository's checks and branch protection allow: approving the plan may let its code land without anyone reading the diff.</p>}
       {permission && <p className="muted">The agent asks to make this one call outside its approved plan. Rejecting denies only this call; the stage goes on.</p>}
       {question === undefined && !plan && Object.keys(a.payload).length > 0 && <details><summary>Payload<span className="visually-hidden"> of {label}</span></summary><pre tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre></details>}
-      <p className="muted">Payload hash <code>{a.payloadHash.slice(0, 16)}</code> · expires <time dateTime={a.expiresAt}>{new Date(a.expiresAt).toLocaleString()}</time></p>
+      <p className="muted">Payload hash <code>{a.payloadHash.slice(0, 16)}</code> · expires <time dateTime={a.expiresAt}>{formatDateTime(a.expiresAt)}</time></p>
       {question !== undefined
         ? <label className="field"><span>Answer</span><textarea value={answer} maxLength={8000} rows={4} required onChange={(e) => { setAnswer(e.target.value); }} /></label>
         : <label className="field"><span>Comment</span><input value={comment} maxLength={1000} onChange={(e) => { setComment(e.target.value); }} /></label>}

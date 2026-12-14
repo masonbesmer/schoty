@@ -8,6 +8,7 @@ import { adjust, freeSpot, type Box } from "./grid.ts";
 import { Alert, useAction, val } from "./forms.tsx";
 import { isWorkspaceAdmin, priorityLabel, useKey, useRefresh, useScope, useViews } from "./issues.ts";
 import { href, navigate, useRoute } from "./route.ts";
+import { useTimeZone } from "./time.ts";
 
 type Dashboard = components["schemas"]["Dashboard"];
 type Widget = components["schemas"]["DashboardWidget"];
@@ -15,7 +16,6 @@ type WidgetData = components["schemas"]["DashboardWidgetData"];
 type Kind = components["schemas"]["DashboardWidgetKind"];
 type DashboardScope = components["schemas"]["DashboardScope"];
 
-const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const kindLabel: Record<Kind, string> = { view_list: "Issue list", view_count: "Issue count", calendar: "Upcoming dates", my_work: "My work" };
 const sizes: Record<Kind, Pick<Widget, "w" | "h" | "limit" | "days">> = {
   view_list: { w: 6, h: 4, limit: 10 }, view_count: { w: 3, h: 2 }, calendar: { w: 6, h: 4, days: 14 }, my_work: { w: 6, h: 3 },
@@ -106,8 +106,10 @@ function DashboardPage({ id }: { id: string }) {
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/dashboards/{dashboard}", { params: { path: { workspace, dashboard: id } }, signal })),
   });
   const d = dashboard.data;
+  // Relative date filters ("due this week") resolve in the display time zone (ADR 0095).
+  const zone = useTimeZone();
   const result = useQuery({
-    queryKey: key("dashboard", id, "data", d?.version),
+    queryKey: key("dashboard", id, "data", d?.version, zone),
     enabled: Boolean(d),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/dashboards/{dashboard}/data", {
       params: { path: { workspace, dashboard: id }, query: { timeZone: zone } }, signal,

@@ -162,7 +162,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The signed-in account's appearance preferences. API tokens cannot call it. */
+        /** @description The signed-in account's appearance and time zone preferences. API tokens cannot call it. */
         get: operations["getMyPreferences"];
         put?: never;
         post?: never;
@@ -5037,9 +5037,16 @@ export interface components {
         Accent: "blue" | "purple" | "pink" | "red" | "orange" | "green" | "teal" | "graphite";
         UserPreferences: {
             accent: components["schemas"]["Accent"];
+            /**
+             * @description IANA time zone clients show date-times in (ADR 0095), e.g. Europe/Berlin; null means the device's own system time zone. Timestamps are stored and sent in UTC either way; calendar dates (YYYY-MM-DD) never shift.
+             * @example America/New_York
+             */
+            timeZone: string | null;
         };
         UserPreferencesPatch: {
             accent?: components["schemas"]["Accent"];
+            /** @description An IANA time zone name the server knows, or null to use the device's time zone. Omit to keep the current value. */
+            timeZone?: string | null;
         };
         UpgradeNotice: {
             /** Format: uuid */

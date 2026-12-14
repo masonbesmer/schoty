@@ -6,6 +6,7 @@ import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
+import { formatDateTime } from "../time.ts";
 
 type Provider = components["schemas"]["ModelProvider"];
 type Kind = components["schemas"]["ModelProviderKind"];
@@ -215,7 +216,7 @@ export function Budgets() {
           <td>{scopeLabel[b.scope]}{b.scopeId && <> · {target(b)}</>}</td>
           <td>{b.period === "monthly" ? "This month" : "Total"}</td>
           <td>{money(b.spentMinor, b.currency)} · {b.spentTokens.toLocaleString()} tokens
-            {b.breachedAt && <><br /><strong>Limit passed {new Date(b.breachedAt).toLocaleString()}</strong></>}</td>
+            {b.breachedAt && <><br /><strong>Limit passed {formatDateTime(b.breachedAt)}</strong></>}</td>
           <td>{editing === b.id
             ? <form className="inline-form" aria-label={`Limits of ${name}`} onSubmit={(event) => {
               event.preventDefault();

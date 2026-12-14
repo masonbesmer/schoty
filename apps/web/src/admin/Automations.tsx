@@ -10,6 +10,7 @@ import { isWorkspaceAdmin, priorities, priorityLabel, useKey, useProjectLabels, 
 import { useAgentProfiles, usePipelines } from "../agents.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
+import { formatDateTime, timeZone, today } from "../time.ts";
 
 type Rule = components["schemas"]["AutomationRule"];
 type Definition = components["schemas"]["AutomationDefinition"];
@@ -333,7 +334,7 @@ function Connections({ def, from, onConnect, onRemove }: { def: Definition; from
 
 function TriggerForm({ trigger, onChange, onSecret }: { trigger: Trigger; onChange: (t: Trigger) => void; onSecret: (() => void) | undefined }) {
   const toggle = <T extends string>(list: T[] | undefined, v: T) => list?.includes(v) ? list.filter((x) => x !== v) : [...(list ?? []), v];
-  const schedule = trigger.schedule ?? { frequency: "daily" as const, startDate: new Date().toISOString().slice(0, 10), time: "09:00", timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  const schedule = trigger.schedule ?? { frequency: "daily" as const, startDate: today(), time: "09:00", timeZone: timeZone() };
   return <fieldset>
     <legend>Trigger</legend>
     <label className="field"><span>When</span><select value={trigger.type} onChange={(e) => {
@@ -530,7 +531,7 @@ function Runs({ project, rule }: { project: Project; rule: Rule }) {
     {(runs.data?.length ?? 0) > 0 && <table className="issues">
       <thead><tr><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Issue</th><th scope="col">Status</th><th scope="col">Steps</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{runs.data?.map((r) => <tr key={r.id}>
-        <td>{new Date(r.createdAt).toLocaleString()}</td>
+        <td>{formatDateTime(r.createdAt)}</td>
         <td>{r.triggerType}{r.depth > 0 && ` (caused by a run, depth ${String(r.depth)})`}</td>
         <td>{r.issueKey ?? "—"}</td>
         <td className={r.status === "failed" ? "danger" : undefined}>{runStatus[r.status]}{r.error && <><br /><span className="muted">{r.error}</span></>}</td>

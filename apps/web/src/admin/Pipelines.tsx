@@ -7,6 +7,7 @@ import { Alert } from "../forms.tsx";
 import { StageGraph } from "../StageGraph.tsx";
 import { useKey, useRefresh, useScope, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
+import { formatDateTime } from "../time.ts";
 
 type Definition = components["schemas"]["PipelineDefinition"];
 type Stage = components["schemas"]["PipelineStage"];
@@ -111,7 +112,7 @@ function PipelineEditor({ project, pipeline, manage }: { project: Project; pipel
     <h5>Published versions</h5>
     {versions.data?.length === 0 && <p className="muted">Not published yet.</p>}
     <ul className="plain" aria-label="Published versions">{(versions.data ?? []).map((v) => <li key={v.number}>
-      Version {v.number}: {v.definition.stages.map((s) => s.name).join(" → ")} <span className="muted">(<time dateTime={v.publishedAt}>{new Date(v.publishedAt).toLocaleString()}</time>)</span>
+      Version {v.number}: {v.definition.stages.map((s) => s.name).join(" → ")} <span className="muted">(<time dateTime={v.publishedAt}>{formatDateTime(v.publishedAt)}</time>)</span>
     </li>)}</ul>
   </section>;
 }
