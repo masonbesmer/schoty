@@ -112,8 +112,12 @@ func TestSavedViewBackgroundImageFixtureRoundTrip(t *testing.T) {
 }
 
 func TestPreferencesFixtureRoundTrip(t *testing.T) {
-	if prefs := roundTrip[UserPreferences](t, "preferences.json"); prefs.Accent != Graphite || !prefs.Accent.Valid() || Accent("magenta").Valid() {
+	prefs := roundTrip[UserPreferences](t, "preferences.json")
+	if prefs.Accent != Graphite || !prefs.Accent.Valid() || Accent("magenta").Valid() {
 		t.Fatal("accent enum not decoded")
+	}
+	if zone, err := prefs.TimeZone.Get(); err != nil || zone != "Europe/Berlin" {
+		t.Fatalf("time zone not decoded: %q %v", zone, err)
 	}
 }
 

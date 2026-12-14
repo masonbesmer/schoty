@@ -7,9 +7,10 @@ import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { SelectPopup } from "./SelectPopup.tsx";
 import "./css/select-popup.css";
+import { formatDay } from "./time.ts";
 
-const monthName = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", month: "long", year: "numeric" });
-const longDate = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "full" });
+const monthName = (day: string) => formatDay(day, { month: "long", year: "numeric" });
+const longDate = (day: string) => formatDay(day, { dateStyle: "full" });
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const firstOf = (day: string) => `${day.slice(0, 7)}-01`;
 

@@ -1,0 +1,94 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { dateAfter, shortDate } from "./dates.ts";
+import {
+  dayIn, deviceTimeZone, formatDate, formatDateTime, formatDay, fromZonedInput, isTimeZone, preferredTimeZone,
+  setTimeZonePreference, timeZone, timeZones, toZonedInput, today, zoneLabel,
+} from "./time.ts";
+
+// `pnpm test` runs with TZ=Europe/Berlin: the "device" zone in these tests.
+const at = "2026-12-14T01:55:00Z"; // 02:55 in Berlin, 20:55 the day before in New York
+
+afterEach(() => {
+  setTimeZonePreference(null);
+  vi.useRealTimers();
+});
+
+describe("display time zone", () => {
+  it("defaults to the device's system zone", () => {
+    expect(preferredTimeZone()).toBeNull();
+    expect(timeZone()).toBe(deviceTimeZone());
+    expect(timeZone()).toBe("Europe/Berlin");
+    expect(formatDateTime(at, { hour: "numeric", minute: "2-digit", hourCycle: "h23" })).toBe("02:55");
+  });
+
+  it("applies the account's zone to every date-time", () => {
+    setTimeZonePreference("America/New_York");
+    expect(timeZone()).toBe("America/New_York");
+    expect(formatDateTime(at, { hour: "numeric", minute: "2-digit", hourCycle: "h23" })).toBe("20:55");
+    expect(formatDate(at, { dateStyle: "full" })).toBe("Sunday, December 13, 2026");
+    expect(formatDateTime(at)).toBe(new Date(at).toLocaleString(undefined, { timeZone: "America/New_York" }));
+    setTimeZonePreference("Asia/Kolkata");
+    expect(formatDateTime(at, { hour: "numeric", minute: "2-digit", hourCycle: "h23" })).toBe("07:25");
+  });
+
+  it("falls back to the device's zone for null or an unknown name", () => {
+    setTimeZonePreference("America/New_York");
+    setTimeZonePreference(null);
+    expect(timeZone()).toBe("Europe/Berlin");
+    setTimeZonePreference("Mars/Olympus_Mons");
+    expect(preferredTimeZone()).toBeNull();
+    expect(isTimeZone("Mars/Olympus_Mons")).toBe(false);
+    expect(isTimeZone("")).toBe(false);
+    expect(isTimeZone("Pacific/Kiritimati")).toBe(true);
+  });
+
+  it("never shifts calendar dates", () => {
+    for (const zone of ["Pacific/Pago_Pago", "America/Los_Angeles", "UTC", "Europe/Berlin", "Pacific/Kiritimati"]) {
+      setTimeZonePreference(zone);
+      expect(formatDay("2026-01-01", { dateStyle: "full" })).toBe("Thursday, January 1, 2026");
+      expect(shortDate("2026-01-01", new Date("2026-06-01T12:00:00Z")).full).toBe("Thursday, January 1, 2026");
+    }
+  });
+
+  it("puts timestamps on the display zone's day", () => {
+    setTimeZonePreference("America/New_York");
+    expect(shortDate(at, new Date("2026-06-01T12:00:00Z")).full).toBe("Sunday, December 13, 2026");
+    setTimeZonePreference(null);
+    expect(shortDate(at, new Date("2026-06-01T12:00:00Z")).full).toBe("Monday, December 14, 2026");
+  });
+
+  it("has today, and days after it, in the display zone", () => {
+    const now = new Date(at);
+    expect(today("Europe/Berlin", now)).toBe("2026-12-14");
+    expect(today("America/New_York", now)).toBe("2026-12-13");
+    expect(dayIn(at, "Pacific/Kiritimati")).toBe("2026-12-14");
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    expect(dateAfter(0)).toBe("2026-12-14");
+    setTimeZonePreference("America/New_York");
+    expect(dateAfter(0)).toBe("2026-12-13");
+    expect(dateAfter(1)).toBe("2026-12-14");
+  });
+
+  it("converts datetime-local values in the display zone", () => {
+    expect(toZonedInput(at, "America/New_York")).toBe("2026-12-13T20:55");
+    expect(fromZonedInput("2026-12-13T20:55", "America/New_York")).toBe("2026-12-14T01:55:00.000Z");
+    setTimeZonePreference("Asia/Tokyo");
+    expect(toZonedInput(at)).toBe("2026-12-14T10:55");
+    expect(fromZonedInput("2026-12-14T10:55")).toBe("2026-12-14T01:55:00.000Z");
+    // Summer time: Berlin is UTC+2 in July.
+    expect(fromZonedInput("2026-07-01T12:00", "Europe/Berlin")).toBe("2026-07-01T10:00:00.000Z");
+    // 02:30 does not exist in Berlin on 2026-03-29; it moves forward to 03:30 CEST.
+    expect(fromZonedInput("2026-03-29T02:30", "Europe/Berlin")).toBe("2026-03-29T01:30:00.000Z");
+    expect(fromZonedInput("", "UTC")).toBeUndefined();
+    expect(fromZonedInput("yesterday", "UTC")).toBeUndefined();
+  });
+
+  it("lists IANA zones with their offsets", () => {
+    const zones = timeZones();
+    expect(zones).toContain("UTC");
+    expect(zones).toContain("America/New_York");
+    expect(zones).toContain(deviceTimeZone());
+    expect(zoneLabel("America/New_York", new Date(at))).toBe("America/New York (GMT-5)");
+  });
+});

@@ -10,6 +10,7 @@ import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
 import { href, navigate, useRoute } from "./route.ts";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { IssueIcon } from "./icons/issue-view.tsx";
+import { formatDate } from "./time.ts";
 
 type Attachment = components["schemas"]["IssueAttachment"];
 type Relation = components["schemas"]["IssueRelation"];
@@ -60,7 +61,7 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
     {files.error && <Alert>{message(files.error)}</Alert>}
     <ul className="records">{items.map((item) => <li key={item.id} data-attachment={item.id}>
       <a href={`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/${item.id}/content`} download={item.name}>{item.name}</a>
-      <span className="muted"> · {fileSize(item.byteSize)} · <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleDateString()}</time></span>
+      <span className="muted"> · {fileSize(item.byteSize)} · <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time></span>
       {can.mutate && (item.uploaderId === user || can.administer) && <button type="button" className="quiet" onClick={() => { setRemoving(item); }}>
         Delete<span className="visually-hidden"> {item.name}</span></button>}
     </li>)}</ul>

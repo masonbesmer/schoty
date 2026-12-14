@@ -163,7 +163,7 @@ paths:
     get:
       operationId: getMyPreferences
       tags: [auth]
-      description: The signed-in account's appearance preferences. API tokens cannot call it.
+      description: The signed-in account's appearance and time zone preferences. API tokens cannot call it.
       responses:
         "200":
           description: Preferences; defaults when never set.
@@ -6546,13 +6546,24 @@ components:
       enum: [blue, purple, pink, red, orange, green, teal, graphite]
     UserPreferences:
       type: object
-      required: [accent]
+      required: [accent, timeZone]
       properties:
         accent: { $ref: "#/components/schemas/Accent" }
+        timeZone:
+          type: [string, "null"]
+          maxLength: 64
+          description: >-
+            IANA time zone clients show date-times in (ADR 0095), e.g. Europe/Berlin; null means the device's own
+            system time zone. Timestamps are stored and sent in UTC either way; calendar dates (YYYY-MM-DD) never shift.
+          example: America/New_York
     UserPreferencesPatch:
       type: object
       properties:
         accent: { $ref: "#/components/schemas/Accent" }
+        timeZone:
+          type: [string, "null"]
+          maxLength: 64
+          description: An IANA time zone name the server knows, or null to use the device's time zone. Omit to keep the current value.
     UpgradeNotice:
       type: object
       required: [id, key, createdAt]

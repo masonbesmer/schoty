@@ -6374,12 +6374,20 @@ type UpgradeNoticeList struct {
 type UserPreferences struct {
 	// Accent Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
 	Accent Accent `json:"accent"`
+
+	// TimeZone IANA time zone clients show date-times in (ADR 0095), e.g. Europe/Berlin; null means the device's own system time zone. Timestamps are stored and sent in UTC either way; calendar dates (YYYY-MM-DD) never shift.
+	//
+	// Example: America/New_York
+	TimeZone nullable.Nullable[string] `json:"timeZone"`
 }
 
 // UserPreferencesPatch defines model for UserPreferencesPatch.
 type UserPreferencesPatch struct {
 	// Accent Accent color of the web and iOS interface; each has light and dark values meeting WCAG AA.
 	Accent *Accent `json:"accent,omitempty"`
+
+	// TimeZone An IANA time zone name the server knows, or null to use the device's time zone. Omit to keep the current value.
+	TimeZone nullable.Nullable[string] `json:"timeZone,omitempty"`
 }
 
 // ViewBackground Board background preset (ADR 0050 lists the colors, chosen to keep card and header text contrast). Absent means the default surface.

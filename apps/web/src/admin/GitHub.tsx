@@ -6,11 +6,12 @@ import { Alert, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
+import { formatDateTime } from "../time.ts";
 
 type Connection = components["schemas"]["GitConnection"];
 type Repository = components["schemas"]["GitRepository"];
 
-const when = (at: string | undefined) => at ? new Date(at).toLocaleString() : "never";
+const when = (at: string | undefined) => at ? formatDateTime(at) : "never";
 
 function health(c: Connection) {
   if (c.paused) return "Paused";

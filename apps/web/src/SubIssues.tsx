@@ -1,4 +1,5 @@
 import { NavIcon, PriorityIcon, StatusIcon } from "@schoty/design-tokens";
+import { formatDateTime } from "./time.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -64,7 +65,7 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
     {props.has("updated") && <>
       <span className="subissue-divider" aria-hidden="true" />
       <span className="subissue-date"><span className="visually-hidden">Updated: </span>
-        <time dateTime={child.updatedAt} {...tip(`Updated ${new Date(child.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`)}>
+        <time dateTime={child.updatedAt} {...tip(`Updated ${formatDateTime(child.updatedAt, { dateStyle: "medium", timeStyle: "short" })}`)}>
           {shortDate(child.updatedAt).short}</time></span>
     </>}
     {props.has("assignee") && <>

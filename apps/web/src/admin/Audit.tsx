@@ -5,12 +5,13 @@ import { api, data, message } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { useMembers } from "./Access.tsx";
+import { formatDateTime, fromZonedInput, useTimeZone } from "../time.ts";
 
 type Page = components["schemas"]["AuditEventPage"];
 type Filters = { actor?: string; action?: string; targetType?: string; from?: string; to?: string };
 
-/** A datetime-local value (the user's zone) as an RFC 3339 instant. */
-const instant = (local: string) => local ? new Date(local).toISOString() : undefined;
+/** A datetime-local value (in the display time zone, ADR 0095) as an RFC 3339 instant. */
+const instant = (local: string) => local ? fromZonedInput(local) : undefined;
 
 /**
  * Settings › Audit log (ADR 0054): workspace events for owners and admins, instance
@@ -24,6 +25,7 @@ export function AuditLog() {
   const [filters, setFilters] = useState<Filters>({});
   const form = useRef<HTMLFormElement>(null);
   const members = useMembers(workspaceAdmin);
+  const zone = useTimeZone();
   const events = useInfiniteQuery({
     queryKey: key("admin", "audit", scope, filters),
     enabled: workspaceAdmin || Boolean(instanceAdmin),
@@ -63,7 +65,7 @@ export function AuditLog() {
       <label className="field"><span>Before</span><input name="to" type="datetime-local" /></label>
       <button type="submit">Apply filters</button>
     </form>
-    <p className="muted">Times are in your time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).</p>
+    <p className="muted">Times are in your time zone ({zone}).</p>
     {events.error && <Alert>{message(events.error)}</Alert>}
     {events.isPending && <p role="status">Loading events…</p>}
     {events.data && items.length === 0 && <p className="muted">No events match.</p>}
@@ -71,7 +73,7 @@ export function AuditLog() {
       <caption className="visually-hidden">Audit events, newest first</caption>
       <thead><tr><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Details</th></tr></thead>
       <tbody>{items.map((item) => <tr key={item.id}>
-        <td><time dateTime={item.occurredAt}>{new Date(item.occurredAt).toLocaleString()}</time></td>
+        <td><time dateTime={item.occurredAt}>{formatDateTime(item.occurredAt)}</time></td>
         <td>{item.actorDisplayName ?? (item.actorId ? <code>{item.actorId}</code> : "System")}{item.clientIp && <><br /><span className="muted">{item.clientIp}</span></>}</td>
         <td><code>{item.action}</code></td>
         <td>{item.targetType}{item.targetId && <><br /><code>{item.targetId}</code></>}</td>

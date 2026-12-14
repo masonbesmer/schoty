@@ -2,9 +2,10 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "rea
 import { flushSync } from "react-dom";
 import { addDays, addMonths, calendarRange, dateAfter, dayList } from "./dates.ts";
 import { Popover } from "./Popover.tsx";
+import { formatDay } from "./time.ts";
 
-const longDate = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "full" });
-const monthName = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", month: "long", year: "numeric" });
+const longDate = (day: string) => formatDay(day, { dateStyle: "full" });
+const monthName = (day: string) => formatDay(day, { month: "long", year: "numeric" });
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /**
@@ -52,7 +53,7 @@ export function DateChoice({ label, value, onChange, disabled = false, placehold
     <span className="prop-label" id={`${id}-label`}>{label}</span>
     <button ref={anchor} type="button" className="prop-value" disabled={disabled} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`}
       onClick={() => { setFocus(value || today); }}>
-      {icon}<Value id={`${id}-value`} text={value ? new Date(`${value}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" }) : ""}
+      {icon}<Value id={`${id}-value`} text={value ? formatDay(value) : ""}
         placeholder={disabled ? "" : placeholder} />
     </button>
     <Popover id={`${id}-pop`} anchor={anchor} label={label}>

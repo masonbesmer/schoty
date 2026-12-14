@@ -7,6 +7,7 @@ import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
+import { formatDateTime } from "../time.ts";
 
 type Install = components["schemas"]["PluginInstall"];
 type Review = components["schemas"]["PluginReview"];
@@ -373,7 +374,7 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
       <thead><tr><th scope="col">Event</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Response</th><th scope="col">Updated</th></tr></thead>
       <tbody>{deliveries.data.map((item) => <tr key={item.id}>
         <td>{eventLabel[item.eventType] ?? item.eventType}</td><td>{item.status}{item.dropReason === "backlog_full" && " (backlog full)"}</td><td>{item.attempts}</td>
-        <td>{item.responseCode ?? "—"}</td><td><time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleString()}</time></td>
+        <td>{item.responseCode ?? "—"}</td><td><time dateTime={item.updatedAt}>{formatDateTime(item.updatedAt)}</time></td>
       </tr>)}</tbody>
     </table>}
     <button className="secondary" disabled={deliveries.isFetching} onClick={() => void deliveries.refetch()}>Refresh deliveries</button>

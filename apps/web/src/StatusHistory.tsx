@@ -1,4 +1,6 @@
 import { StatusIcon } from "@schoty/design-tokens";
+import { formatDateTime } from "./time.ts";
+import { tip } from "./tooltip.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { api, data } from "./api.ts";
@@ -43,7 +45,7 @@ export function StatusHistory({ issue }: { issue: Issue }) {
             {period.statusName ?? period.status}
           </span>
           <time className="status-history-time" dateTime={period.enteredAt}
-            title={`Since ${new Date(period.enteredAt).toLocaleString()}${period.leftAt ? ` until ${new Date(period.leftAt).toLocaleString()}` : ""}`}>
+            {...tip(`Since ${formatDateTime(period.enteredAt)}${period.leftAt ? ` until ${formatDateTime(period.leftAt)}` : ""}`)}>
             {spent(Math.max(0, left - Date.parse(period.enteredAt)))}
           </time>
         </li>;

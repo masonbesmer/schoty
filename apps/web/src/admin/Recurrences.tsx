@@ -7,6 +7,7 @@ import { Alert, val } from "../forms.tsx";
 import { useKey, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
+import { formatDateTime, timeZone, today } from "../time.ts";
 
 type Recurrence = components["schemas"]["Recurrence"];
 type Weekday = components["schemas"]["Weekday"];
@@ -43,7 +44,7 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
   const action = useAdminAction();
   const templates = useTemplates(project.id).data;
   const [frequency, setFrequency] = useState<Recurrence["frequency"]>(rule?.frequency ?? "weekly");
-  const today = new Date().toISOString().slice(0, 10);
+  const startDay = today();
   return <Dialog title={rule ? "Edit recurring issue" : "New recurring issue"} onClose={onClose}>
     {action.dialog}
     <form onSubmit={(event) => {
@@ -85,9 +86,9 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
         {frequency === "monthly" && <label className="field"><span>Days of the month (comma separated, -1 is the last day)</span>
           <input name="byMonthDay" pattern="\s*-?\d+(\s*,\s*-?\d+)*\s*" defaultValue={rule?.byMonthDay.join(", ")} /></label>}
         <div className="row">
-          <label className="field"><span>Starts</span><input name="startDate" type="date" required defaultValue={rule?.startDate ?? today} /></label>
+          <label className="field"><span>Starts</span><input name="startDate" type="date" required defaultValue={rule?.startDate ?? startDay} /></label>
           <label className="field"><span>Time</span><input name="time" type="time" required defaultValue={rule?.time ?? "09:00"} /></label>
-          <label className="field"><span>Time zone</span><input name="timeZone" required maxLength={64} defaultValue={rule?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} /></label>
+          <label className="field"><span>Time zone</span><input name="timeZone" required maxLength={64} defaultValue={rule?.timeZone ?? timeZone()} /></label>
         </div>
         <p className="hint">Saving makes you the rule’s owner: issues are created as you. Missed occurrences are skipped; you can catch up later.</p>
         <Alert>{action.error}</Alert>
@@ -111,7 +112,7 @@ export function Recurrences({ project }: { project: Project }) {
     {rules.data?.length === 0 && <p>No recurring issues. Each rule creates an issue from a template on a schedule.</p>}
     <ul className="plain">{(rules.data ?? []).map((r) => <li key={r.id} aria-label={templates?.find((t) => t.id === r.templateId)?.name ?? "Recurring issue"}>
       <p><strong>{templates?.find((t) => t.id === r.templateId)?.name}</strong> — {describeRule(r)}</p>
-      <p className="muted">{r.state === "active" && r.nextOccurrenceAt ? `Next: ${new Date(r.nextOccurrenceAt).toLocaleString()}` : reasons[r.pauseReason ?? "manual"]}
+      <p className="muted">{r.state === "active" && r.nextOccurrenceAt ? `Next: ${formatDateTime(r.nextOccurrenceAt)}` : reasons[r.pauseReason ?? "manual"]}
         {r.lastOccurrenceDate && ` · Last: ${r.lastOccurrenceDate}`}{(r.skippedCount ?? 0) > 0 && ` · ${String(r.skippedCount)} skipped`}</p>
       <div className="actions">
         <button className="secondary" onClick={() => { setEditing(r); }}>Edit</button>
