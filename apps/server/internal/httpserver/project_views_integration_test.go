@@ -67,7 +67,7 @@ func TestProjectDefaultBoard(t *testing.T) {
 		var types []string
 		for _, m := range mappings {
 			mapping := m.(map[string]any)
-			if mapping["status"] != []string{"todo", "active", "done"}[i] || mapping["default"] != true {
+			if mapping["status"] != []string{"todo", "active", "done", "canceled"}[i] || mapping["default"] != true {
 				t.Fatalf("column %s maps %v", column["name"], mapping)
 			}
 			types = append(types, mapping["type"].(string))
@@ -77,7 +77,7 @@ func TestProjectDefaultBoard(t *testing.T) {
 			t.Fatalf("column %s maps types %v", column["name"], types)
 		}
 	}
-	if !slices.Equal(names, []string{"To do", "In progress", "Done"}) || columns["unmappedCount"] != float64(0) {
+	if !slices.Equal(names, []string{"To do", "In progress", "Done", "Canceled"}) || columns["unmappedCount"] != float64(0) {
 		t.Fatalf("default columns %v, unmapped %v", names, columns["unmappedCount"])
 	}
 
