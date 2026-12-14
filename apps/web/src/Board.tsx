@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { flushSync } from "react-dom";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, Checklist, useAction } from "./forms.tsx";
@@ -28,7 +28,8 @@ import { tip } from "./tooltip.ts";
 type Columns = components["schemas"]["BoardColumns"];
 type Column = components["schemas"]["BoardColumn"];
 type Transition = components["schemas"]["AvailableTransition"];
-type Move = { issue: Issue; column: string; previousId?: string | undefined; nextId?: string | undefined };
+/** `focus` keeps keyboard focus on the card after it moves (keyboard and dialog moves, not a pointer drag). */
+type Move = { issue: Issue; column: string; previousId?: string | undefined; nextId?: string | undefined; focus?: boolean | undefined };
 type Pending = Move & { transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined };
 type CardPage = components["schemas"]["BoardCardPage"];
 type IssuePage = components["schemas"]["IssueQueryPage"];
@@ -69,8 +70,11 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
   const labels = useLabelsOf([issue.projectId])[0]?.data;
   const show = (field: CardField) => fields.includes(field);
   const [choosing, setChoosing] = useState(false);
-  const menu = useIssueMenu(issue, column === UNMAPPED ? [] : [{ label: "Move…", run: () => { setChoosing(true); } }]);
   const editable = projects.find((item) => item.id === issue.projectId)?.capabilities.mutateIssues ?? false;
+  // Read-only viewers get no move affordances: no drag, no Alt+arrows and no Move… (the server would refuse them).
+  const movable = editable && column !== UNMAPPED;
+  const menu = useIssueMenu(issue, movable ? [{ label: "Move…", run: () => { setChoosing(true); } }] : []);
+  const self = useRef<HTMLLIElement>(null);
   const siblings = order[column] ?? [];
   const index = siblings.findIndex((item) => item.id === issue.id);
   const columnIndex = columns.findIndex((item) => item.id === column);
@@ -82,19 +86,19 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
   const labelNames = issue.labelIds.map((id) => labels?.find((item) => item.id === id)?.name ?? "Label");
 
   function keyboard(event: KeyboardEvent) {
-    if (!event.altKey || column === UNMAPPED) return;
+    if (!event.altKey || !movable) return;
     if (event.key === "ArrowUp" && manual && index > 0) {
-      onMove({ issue, column, nextId: siblings[index - 1]?.id, previousId: siblings[index - 2]?.id });
+      onMove({ issue, column, nextId: siblings[index - 1]?.id, previousId: siblings[index - 2]?.id, focus: true });
     } else if (event.key === "ArrowDown" && manual && index >= 0 && index < siblings.length - 1) {
-      onMove({ issue, column, previousId: siblings[index + 1]?.id, nextId: siblings[index + 2]?.id });
+      onMove({ issue, column, previousId: siblings[index + 1]?.id, nextId: siblings[index + 2]?.id, focus: true });
     } else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && columnIndex >= 0) {
       const target = columns[columnIndex + (event.key === "ArrowLeft" ? -1 : 1)];
-      if (target) onMove({ issue, column: target.id });
+      if (target) onMove({ issue, column: target.id, focus: true });
     } else return;
     event.preventDefault();
   }
 
-  return <li className="card" draggable onDragStart={(event) => {
+  return <li ref={self} className={movable ? "card" : "card fixed"} draggable={movable} onDragStart={(event) => {
     // The portalled menu and dialogs bubble here through React; only the card itself drags.
     if (!event.currentTarget.contains(event.target as Node)) return;
     event.dataTransfer.setData("text/plain", issue.id);
@@ -109,8 +113,8 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
       {show("status") && status && <StatusMark status={status} />}
       {show("type") && issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}
       {/* The key is the card's link; its name reads the title too. */}
-      <a className="card-link" href={href({ workspace, issue: issue.key })} onKeyDown={keyboard} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
-        aria-describedby="board-help" draggable={false} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
+      <a className="card-link" href={href({ workspace, issue: issue.key })} onKeyDown={keyboard}
+        {...movable && { "aria-keyshortcuts": "Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown", "aria-describedby": "board-help" }} draggable={false} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
         <span className="card-key">{issue.key}</span><span className="visually-hidden"> {issue.title}</span>
       </a>
       {parent && <span className="card-parent" {...tip(`${parent.key} ${parent.title}`)}><span className="visually-hidden">Parent: </span>{parent.title}</span>}
@@ -130,7 +134,11 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
     </div>
     {menu.element}
     {choosing && <MoveDialog issue={issue} from={column} columns={columns} order={order} manual={manual}
-      onClose={() => { setChoosing(false); }} onMove={(move) => { setChoosing(false); onMove(move); }} />}
+      onClose={() => {
+        // Cancelled: the dialog leaves first (outside it the page is inert), then focus returns to the card's "…".
+        flushSync(() => { setChoosing(false); });
+        self.current?.querySelector<HTMLElement>("[data-issue-menu]")?.focus();
+      }} onMove={(move) => { setChoosing(false); onMove({ ...move, focus: true }); }} />}
   </li>;
 }
 
@@ -202,6 +210,8 @@ function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, o
     const issue = Object.values(order).flat().find((item) => item.id === id);
     if (!issue) return;
     const target = (event.target as HTMLElement).closest<HTMLElement>("[data-issue]")?.dataset.issue;
+    // Dropped on itself: nothing moves.
+    if (target === issue.id) return;
     const others = items.filter((item) => item.id !== issue.id);
     const at = target ? others.findIndex((item) => item.id === target) : -1;
     const move: Move = { issue, column };
@@ -317,6 +327,17 @@ export function Board({ view, labelledBy, project, chrome }: { view: SavedView; 
   const action = useAction();
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
+  // A card moved by keyboard or a dialog is drawn anew in its new column; focus goes to it once it is there (A06-1),
+  // unless the user has put focus somewhere else meanwhile.
+  const refocus = useRef<string>(undefined);
+  const focusCard = useCallback(() => {
+    const id = refocus.current;
+    const link = id && document.querySelector<HTMLElement>(`.board [data-issue="${id}"] .card-link`);
+    if (!link) return;
+    refocus.current = undefined;
+    if (!document.activeElement || document.activeElement === document.body) link.focus();
+  }, []);
+  useEffect(focusCard, [order, focusCard]);
   const { chips, filter, setChips } = useURLFilter(Boolean(project));
   const route = useRoute();
   const sortKey = parseSort(route.sort);
@@ -326,6 +347,11 @@ export function Board({ view, labelledBy, project, chrome }: { view: SavedView; 
   const filtered = useFilteredCards(view, filter, sort);
   const shown = filtered.data?.pages.reduce((sum, page) => sum + page.items.length, 0) ?? 0;
   const fields = cardFieldsOf(view.display);
+  // The board scrolls in its own area, which forgets its position while an open issue hides the page: put it back on close.
+  const area = useRef<HTMLDivElement>(null);
+  const scrolled = useRef({ left: 0, top: 0 });
+  const covered = Boolean(route.issue);
+  useLayoutEffect(() => { if (!covered) area.current?.scrollTo(scrolled.current); }, [covered]);
 
   function move(next: Pending) {
     const list = columns.data?.columns ?? [];
@@ -377,7 +403,11 @@ export function Board({ view, labelledBy, project, chrome }: { view: SavedView; 
         }
         throw error;
       } finally {
-        if (!asked) await refresh();
+        if (!asked) {
+          if (next.focus) refocus.current = next.issue.id;
+          await refresh();
+          focusCard();
+        }
       }
     });
   }
@@ -433,7 +463,9 @@ export function Board({ view, labelledBy, project, chrome }: { view: SavedView; 
     {columns.error && <Alert>{message(columns.error)}</Alert>}
     {columns.isPending && <p role="status">Loading board…</p>}
     {board && board.columns.length === 0 && <EmptyBoard view={view} columns={board} />}
-    {board && board.columns.length > 0 && <div className="board" aria-busy={action.busy} data-background={view.display.background}
+    {/* The columns scroll in their own area; it takes focus so the keyboard can scroll it too (WCAG 2.1.1, A00-1). */}
+    {board && board.columns.length > 0 && <div ref={area} className="board" role="region" aria-label="Board columns" tabIndex={0}
+      onScroll={(event) => { if (!covered) scrolled.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }} aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}
       style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(workspace, view)}")` } as CSSProperties : undefined}>
       {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} onMove={move} onLoaded={loaded} /> : <>
@@ -449,8 +481,12 @@ export function Board({ view, labelledBy, project, chrome }: { view: SavedView; 
       <span role="status">Showing {shown} of {filtered.data.pages[0]?.total ?? shown} matching issues.</span>{" "}
       {filtered.hasNextPage && <button className="secondary" disabled={filtered.isFetchingNextPage} onClick={() => void filtered.fetchNextPage()}>Load more</button>}
     </p>}
-    {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} onClose={() => { setPending(undefined); }}
-      onChoose={(next) => { if (pending.warning) acknowledged.current = true; move(next); }} />}
+    {pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} onClose={() => {
+      // Nothing moved: focus goes back to the card, which is still where it was.
+      flushSync(() => { setPending(undefined); });
+      document.querySelector<HTMLElement>(`.board [data-issue="${pending.issue.id}"] .card-link`)?.focus();
+    }}
+      onChoose={(next) => { if (pending.warning) acknowledged.current = true; move({ ...next, focus: true }); }} />}
     {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={closeEdit} />}
     {editing === "view" && <ViewSharing view={view} onClose={closeEdit} />}
     {editing === "issue" && projectForAdd && <CreateIssue project={projectForAdd} onClose={closeEdit} />}
