@@ -111,6 +111,14 @@ async function createIn(workspace: string, project: Project, title: string, targ
   try {
     for (let step = 0; step < 8 && issue.status !== target.id; step++) {
       const offered = data(await api.GET("/workspaces/{workspace}/issues/{issue}/transitions", { params: { path: { workspace, issue: issue.id } } }));
+      // Open transitions (ADR 0093): a status no transition reaches is one direct move away.
+      if (offered.directStatuses?.includes(target.id)) {
+        issue = data(await api.POST("/workspaces/{workspace}/issues/{issue}/transition", {
+          params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+          body: { toStatus: target.id },
+        }));
+        break;
+      }
       const category = (status: string) => offered.statuses.find((item) => item.id === status)?.category ?? "backlog";
       const level = (status: string) => rank[category(status)];
       const next = offered.items.find((item) => item.to === target.id) ?? (target.category === "canceled" ? undefined : offered.items

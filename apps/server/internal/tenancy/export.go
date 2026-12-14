@@ -56,6 +56,7 @@ var exportTables = []struct{ name, where string }{
 	{"issue_comments", "workspace_id = $1"},
 	{"comment_revisions", "workspace_id = $1"},
 	{"issue_activity", "workspace_id = $1"},
+	{"issue_status_changes", "workspace_id = $1"},
 	{"issue_templates", "workspace_id = $1"},
 	{"recurrence_rules", "workspace_id = $1"},
 	{"recurrence_occurrences", "workspace_id = $1"},

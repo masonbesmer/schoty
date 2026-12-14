@@ -4614,6 +4614,32 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Workflow" }
         default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/workflows/{workflow}/settings:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+      - { $ref: "#/components/parameters/WorkflowID" }
+    put:
+      operationId: updateWorkflowSettings
+      tags: [workflows]
+      description: >-
+        Changes the workflow's settings, which apply at once to every project and type bound to any
+        of its versions (ADR 0093). Workspace owners and admins; If-Match takes the workflow revision.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkflowSettings" }
+      responses:
+        "200":
+          description: Operation completed.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/workflows/{workflow}/preview:
     parameters:
       - { $ref: "#/components/parameters/WorkspaceID" }
@@ -4898,6 +4924,24 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IssueActivityPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/issues/{issue}/status-history:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+      - { $ref: "#/components/parameters/IssueID" }
+    get:
+      operationId: getIssueStatusHistory
+      tags: [workflows]
+      description: >-
+        The statuses the issue has been in, newest first, for anyone who can read the issue (ADR 0093).
+        The current status has no leftAt. History before 2.1 is partial: it starts at the issue's last
+        recorded transition.
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssueStatusHistory" }
         default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/issues/{issue}/attachments:
     parameters:
@@ -7018,13 +7062,23 @@ components:
         definition: { $ref: "#/components/schemas/WorkflowDefinition" }
     Workflow:
       type: object
-      required: [id, name, revision, latestVersion]
+      required: [id, name, revision, latestVersion, openTransitions]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         revision: { type: integer, format: int64 }
         latestVersion: { type: integer, format: int64 }
         draft: { $ref: "#/components/schemas/WorkflowDefinition" }
+        openTransitions:
+          type: boolean
+          description: >-
+            Issues may move from any status to any other status of the workflow (ADR 0093). Between two
+            statuses that a defined transition joins, that transition and its rules still apply.
+    WorkflowSettings:
+      type: object
+      required: [openTransitions]
+      properties:
+        openTransitions: { type: boolean }
     WorkflowPage:
       type: object
       required: [items]
@@ -7122,9 +7176,13 @@ components:
           items: { type: string }
     IssueTransition:
       type: object
-      required: [transitionId]
+      description: >-
+        Exactly one of transitionId and toStatus. toStatus takes the single defined transition from the
+        current status to it (its rules apply; several answer 409 transition_choice_required), else, when the workflow
+        has open transitions, moves the issue directly (ADR 0093).
       properties:
         transitionId: { type: string, format: uuid }
+        toStatus: { type: string }
         fields: { $ref: "#/components/schemas/IssueFieldValues" }
         acknowledgedWarnings:
           type: array
@@ -7148,6 +7206,15 @@ components:
           items: { $ref: "#/components/schemas/WorkflowStatus" }
         warnings:
           type: array
+          items: { type: string }
+        openTransitions:
+          type: boolean
+          description: The issue's workflow has open transitions (ADR 0093).
+        directStatuses:
+          type: array
+          description: >-
+            Statuses the caller can move the issue to directly (toStatus): with open transitions, every other
+            status that no defined transition from the current status leads to. Empty for read-only callers.
           items: { type: string }
     SearchResultKind:
       type: string
@@ -7442,6 +7509,29 @@ components:
         kind: { type: string }
         version: { type: integer, format: int64 }
         occurredAt: { type: string, format: date-time }
+        fromStatus:
+          type: string
+          description: When this entry changed the status, the status before it, if recorded (ADR 0093).
+        toStatus:
+          type: string
+          description: When this entry changed the status, the status after it (ADR 0093).
+    IssueStatusPeriod:
+      type: object
+      required: [status, enteredAt]
+      properties:
+        status: { type: string }
+        statusName: { type: string, description: "The status's name in the issue's workflow; absent if it is no longer in it." }
+        statusCategory: { $ref: "#/components/schemas/StatusCategory" }
+        enteredAt: { type: string, format: date-time }
+        leftAt: { type: string, format: date-time, description: "Absent for the current status." }
+    IssueStatusHistory:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 500
+          items: { $ref: "#/components/schemas/IssueStatusPeriod" }
     IssueActivityPage:
       type: object
       required: [items]
@@ -7677,6 +7767,7 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         deletedAt: { type: string, format: date-time }
+        creatorId: { type: string, format: uuid, description: "The person who created the issue; absent for issues created before creators were recorded." }
         version: { type: integer, format: int64 }
         description: { $ref: "#/components/schemas/RichTextDoc" }
         assigneeIds: { $ref: "#/components/schemas/IssueReferenceIDs" }

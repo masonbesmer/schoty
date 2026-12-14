@@ -197,6 +197,8 @@ func TestBacklogReorderAndMoveToBoard(t *testing.T) {
 	strict := createProjectFixture(t, owner, workspace, "strict", "STR", "Strict")
 	flow := draftWorkflow(t, owner, workspace, workflowBody("idea", statuses, edges))
 	publishWorkflow(t, owner, flow, `"1"`, "strict", nil)
+	// Without open transitions (ADR 0093) only the defined transitions move issues.
+	issueRequest(t, owner, 200, "PUT", flow+"/settings", fieldObject{"openTransitions": false}, `"2"`, "")
 	bindWorkflow(t, owner, strict, flow, 1)
 	idea, ideaPath := createGraphIssue(t, owner, workspace, strict, "Idea", nil)
 	// Binding the workflow mapped its todo status into the default board's To do column.

@@ -1,0 +1,9 @@
+/* ADR 0093: the properties panel's State History section, Huly style. */
+.status-history { margin-block-start: .75rem; }
+.status-history-label { margin: 0 0 .25rem; color: var(--muted); font-size: .875rem; font-weight: 400; }
+.status-history ul { margin: 0; padding: 0; list-style: none; }
+.status-history li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2rem; font-size: .8125rem; }
+.status-history-name { display: flex; align-items: center; gap: .5rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-history-time { flex: none; color: var(--muted); }
+.issue-view .issue-aside .status-history-label { font-size: calc(14 * var(--px)); }
+.issue-view .issue-aside .status-history li { min-height: calc(32 * var(--px)); font-size: calc(13 * var(--px)); }

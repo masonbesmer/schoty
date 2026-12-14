@@ -4654,11 +4654,14 @@ type Issue struct {
 	Checklist *IssueChecklist `json:"checklist,omitempty"`
 
 	// ChildCounts The issue's live direct children, and those of them whose status is in the done category. Only when the request asks for it (queryIssues `childCounts=true`, ADR 0083).
-	ChildCounts  *IssueChildCounts `json:"childCounts,omitempty"`
-	CreatedAt    time.Time         `json:"createdAt"`
-	CustomFields *IssueFieldValues `json:"customFields,omitempty"`
-	DeletedAt    *time.Time        `json:"deletedAt,omitempty"`
-	Description  RichTextDoc       `json:"description"`
+	ChildCounts *IssueChildCounts `json:"childCounts,omitempty"`
+	CreatedAt   time.Time         `json:"createdAt"`
+
+	// CreatorId The person who created the issue; absent for issues created before creators were recorded.
+	CreatorId    *openapi_types.UUID `json:"creatorId,omitempty"`
+	CustomFields *IssueFieldValues   `json:"customFields,omitempty"`
+	DeletedAt    *time.Time          `json:"deletedAt,omitempty"`
+	Description  RichTextDoc         `json:"description"`
 
 	// DueDate Date-only, never converted to a timestamp. Null when unset.
 	DueDate nullable.Nullable[openapi_types.Date] `json:"dueDate"`
@@ -4684,11 +4687,17 @@ type Issue struct {
 
 // IssueActivity defines model for IssueActivity.
 type IssueActivity struct {
-	ActorId    openapi_types.UUID `json:"actorId"`
+	ActorId openapi_types.UUID `json:"actorId"`
+
+	// FromStatus When this entry changed the status, the status before it, if recorded (ADR 0093).
+	FromStatus *string            `json:"fromStatus,omitempty"`
 	Id         openapi_types.UUID `json:"id"`
 	Kind       string             `json:"kind"`
 	OccurredAt time.Time          `json:"occurredAt"`
-	Version    int64              `json:"version"`
+
+	// ToStatus When this entry changed the status, the status after it (ADR 0093).
+	ToStatus *string `json:"toStatus,omitempty"`
+	Version  int64   `json:"version"`
 }
 
 // IssueActivityPage defines model for IssueActivityPage.
@@ -4997,6 +5006,24 @@ type IssueSortDirection string
 // IssueSortField defines model for IssueSort.Field.
 type IssueSortField string
 
+// IssueStatusHistory defines model for IssueStatusHistory.
+type IssueStatusHistory struct {
+	Items []IssueStatusPeriod `json:"items"`
+}
+
+// IssueStatusPeriod defines model for IssueStatusPeriod.
+type IssueStatusPeriod struct {
+	EnteredAt time.Time `json:"enteredAt"`
+
+	// LeftAt Absent for the current status.
+	LeftAt         *time.Time      `json:"leftAt,omitempty"`
+	Status         string          `json:"status"`
+	StatusCategory *StatusCategory `json:"statusCategory,omitempty"`
+
+	// StatusName The status's name in the issue's workflow; absent if it is no longer in it.
+	StatusName *string `json:"statusName,omitempty"`
+}
+
 // IssueTemplate defines model for IssueTemplate.
 type IssueTemplate struct {
 	AssigneeIds     []openapi_types.UUID `json:"assigneeIds"`
@@ -5040,11 +5067,12 @@ type IssueTemplatePage struct {
 	NextCursor *string         `json:"nextCursor,omitempty"`
 }
 
-// IssueTransition defines model for IssueTransition.
+// IssueTransition Exactly one of transitionId and toStatus. toStatus takes the single defined transition from the current status to it (its rules apply; several answer 409 transition_choice_required), else, when the workflow has open transitions, moves the issue directly (ADR 0093).
 type IssueTransition struct {
-	AcknowledgedWarnings *[]string          `json:"acknowledgedWarnings,omitempty"`
-	Fields               *IssueFieldValues  `json:"fields,omitempty"`
-	TransitionId         openapi_types.UUID `json:"transitionId"`
+	AcknowledgedWarnings *[]string           `json:"acknowledgedWarnings,omitempty"`
+	Fields               *IssueFieldValues   `json:"fields,omitempty"`
+	ToStatus             *string             `json:"toStatus,omitempty"`
+	TransitionId         *openapi_types.UUID `json:"transitionId,omitempty"`
 }
 
 // IssueType defines model for IssueType.
@@ -6398,7 +6426,10 @@ type Workflow struct {
 	Id            openapi_types.UUID  `json:"id"`
 	LatestVersion int64               `json:"latestVersion"`
 	Name          string              `json:"name"`
-	Revision      int64               `json:"revision"`
+
+	// OpenTransitions Issues may move from any status to any other status of the workflow (ADR 0093). Between two statuses that a defined transition joins, that transition and its rules still apply.
+	OpenTransitions bool  `json:"openTransitions"`
+	Revision        int64 `json:"revision"`
 }
 
 // WorkflowBinding defines model for WorkflowBinding.
@@ -6491,6 +6522,11 @@ type WorkflowRulePrState string
 // WorkflowRuleRole With `role`, the caller's role. With `approvals`, the minimum project role an approver holds (`manager` or `contributor`, default `contributor`).
 type WorkflowRuleRole string
 
+// WorkflowSettings defines model for WorkflowSettings.
+type WorkflowSettings struct {
+	OpenTransitions bool `json:"openTransitions"`
+}
+
 // WorkflowStatus defines model for WorkflowStatus.
 type WorkflowStatus struct {
 	Category StatusCategory `json:"category"`
@@ -6523,9 +6559,14 @@ type WorkflowTransition struct {
 
 // WorkflowTransitionPage defines model for WorkflowTransitionPage.
 type WorkflowTransitionPage struct {
-	Items    []AvailableTransition `json:"items"`
-	Statuses []WorkflowStatus      `json:"statuses"`
-	Warnings []string              `json:"warnings"`
+	// DirectStatuses Statuses the caller can move the issue to directly (toStatus): with open transitions, every other status that no defined transition from the current status leads to. Empty for read-only callers.
+	DirectStatuses *[]string             `json:"directStatuses,omitempty"`
+	Items          []AvailableTransition `json:"items"`
+
+	// OpenTransitions The issue's workflow has open transitions (ADR 0093).
+	OpenTransitions *bool            `json:"openTransitions,omitempty"`
+	Statuses        []WorkflowStatus `json:"statuses"`
+	Warnings        []string         `json:"warnings"`
 }
 
 // WorkflowVersion defines model for WorkflowVersion.
@@ -7738,6 +7779,12 @@ type PublishWorkflowParams struct {
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
 }
 
+// UpdateWorkflowSettingsParams defines parameters for UpdateWorkflowSettings.
+type UpdateWorkflowSettingsParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
 // ListWorkflowVersionsParams defines parameters for ListWorkflowVersions.
 type ListWorkflowVersionsParams struct {
 	AfterVersion *WorkflowAfterVersion `form:"afterVersion,omitempty" json:"afterVersion,omitempty"`
@@ -8091,6 +8138,9 @@ type PreviewWorkflowPublicationJSONRequestBody = WorkflowMappings
 
 // PublishWorkflowJSONRequestBody defines body for PublishWorkflow for application/json ContentType.
 type PublishWorkflowJSONRequestBody = WorkflowPublish
+
+// UpdateWorkflowSettingsJSONRequestBody defines body for UpdateWorkflowSettings for application/json ContentType.
+type UpdateWorkflowSettingsJSONRequestBody = WorkflowSettings
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -8578,6 +8628,9 @@ type ServerInterface interface {
 	// (POST /workspaces/{workspace}/issues/{issue}/restore)
 	RestoreIssue(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID, params RestoreIssueParams)
 
+	// (GET /workspaces/{workspace}/issues/{issue}/status-history)
+	GetIssueStatusHistory(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID)
+
 	// (POST /workspaces/{workspace}/issues/{issue}/transition)
 	TransitionIssue(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID, params TransitionIssueParams)
 
@@ -9003,6 +9056,9 @@ type ServerInterface interface {
 
 	// (POST /workspaces/{workspace}/workflows/{workflow}/publish)
 	PublishWorkflow(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params PublishWorkflowParams)
+
+	// (PUT /workspaces/{workspace}/workflows/{workflow}/settings)
+	UpdateWorkflowSettings(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params UpdateWorkflowSettingsParams)
 
 	// (GET /workspaces/{workspace}/workflows/{workflow}/versions)
 	ListWorkflowVersions(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params ListWorkflowVersionsParams)
@@ -9816,6 +9872,11 @@ func (_ Unimplemented) RestoreIssue(w http.ResponseWriter, r *http.Request, work
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /workspaces/{workspace}/issues/{issue}/status-history)
+func (_ Unimplemented) GetIssueStatusHistory(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /workspaces/{workspace}/issues/{issue}/transition)
 func (_ Unimplemented) TransitionIssue(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID, params TransitionIssueParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -10523,6 +10584,11 @@ func (_ Unimplemented) PreviewWorkflowPublication(w http.ResponseWriter, r *http
 
 // (POST /workspaces/{workspace}/workflows/{workflow}/publish)
 func (_ Unimplemented) PublishWorkflow(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params PublishWorkflowParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /workspaces/{workspace}/workflows/{workflow}/settings)
+func (_ Unimplemented) UpdateWorkflowSettings(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params UpdateWorkflowSettingsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -16880,6 +16946,41 @@ func (siw *ServerInterfaceWrapper) RestoreIssue(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RestoreIssue(w, r, workspace, issue, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIssueStatusHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetIssueStatusHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "issue" -------------
+	var issue IssueID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "issue", chi.URLParam(r, "issue"), &issue, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "issue", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIssueStatusHistory(w, r, workspace, issue)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24054,6 +24155,65 @@ func (siw *ServerInterfaceWrapper) PublishWorkflow(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// UpdateWorkflowSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateWorkflowSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "workflow" -------------
+	var workflow WorkflowID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workflow", chi.URLParam(r, "workflow"), &workflow, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workflow", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateWorkflowSettingsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateWorkflowSettings(w, r, workspace, workflow, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListWorkflowVersions operation middleware
 func (siw *ServerInterfaceWrapper) ListWorkflowVersions(w http.ResponseWriter, r *http.Request) {
 
@@ -25022,6 +25182,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/workspaces/{workspace}/workflows/{workflow}/draft", wrapper.UpdateWorkflowDraft)
 	})
 	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/workspaces/{workspace}/workflows/{workflow}/settings", wrapper.UpdateWorkflowSettings)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspace}/workflows/{workflow}/preview", wrapper.PreviewWorkflowPublication)
 	})
 	r.Group(func(r chi.Router) {
@@ -25065,6 +25228,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspace}/issues/{issue}/activity", wrapper.ListIssueActivity)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspace}/issues/{issue}/status-history", wrapper.GetIssueStatusHistory)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspace}/issues/{issue}/attachments", wrapper.ListIssueAttachments)
@@ -32219,6 +32385,46 @@ func (response RestoreIssuedefaultApplicationProblemPlusJSONResponse) VisitResto
 	return err
 }
 
+type GetIssueStatusHistoryRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Issue     IssueID     `json:"issue"`
+}
+
+type GetIssueStatusHistoryResponseObject interface {
+	VisitGetIssueStatusHistoryResponse(w http.ResponseWriter) error
+}
+
+type GetIssueStatusHistory200JSONResponse IssueStatusHistory
+
+func (response GetIssueStatusHistory200JSONResponse) VisitGetIssueStatusHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIssueStatusHistorydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetIssueStatusHistorydefaultApplicationProblemPlusJSONResponse) VisitGetIssueStatusHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type TransitionIssueRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Issue     IssueID     `json:"issue"`
@@ -39096,6 +39302,64 @@ func (response PublishWorkflowdefaultApplicationProblemPlusJSONResponse) VisitPu
 	return err
 }
 
+type UpdateWorkflowSettingsRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Workflow  WorkflowID  `json:"workflow"`
+	Params    UpdateWorkflowSettingsParams
+	Body      *UpdateWorkflowSettingsJSONRequestBody
+}
+
+type UpdateWorkflowSettingsResponseObject interface {
+	VisitUpdateWorkflowSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateWorkflowSettings200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateWorkflowSettings200JSONResponse struct {
+	Body    Workflow
+	Headers UpdateWorkflowSettings200ResponseHeaders
+}
+
+func (response UpdateWorkflowSettings200JSONResponse) VisitUpdateWorkflowSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateWorkflowSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateWorkflowSettingsdefaultApplicationProblemPlusJSONResponse) VisitUpdateWorkflowSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListWorkflowVersionsRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Workflow  WorkflowID  `json:"workflow"`
@@ -39623,6 +39887,9 @@ type StrictServerInterface interface {
 	// (POST /workspaces/{workspace}/issues/{issue}/restore)
 	RestoreIssue(ctx context.Context, request RestoreIssueRequestObject) (RestoreIssueResponseObject, error)
 
+	// (GET /workspaces/{workspace}/issues/{issue}/status-history)
+	GetIssueStatusHistory(ctx context.Context, request GetIssueStatusHistoryRequestObject) (GetIssueStatusHistoryResponseObject, error)
+
 	// (POST /workspaces/{workspace}/issues/{issue}/transition)
 	TransitionIssue(ctx context.Context, request TransitionIssueRequestObject) (TransitionIssueResponseObject, error)
 
@@ -40048,6 +40315,9 @@ type StrictServerInterface interface {
 
 	// (POST /workspaces/{workspace}/workflows/{workflow}/publish)
 	PublishWorkflow(ctx context.Context, request PublishWorkflowRequestObject) (PublishWorkflowResponseObject, error)
+
+	// (PUT /workspaces/{workspace}/workflows/{workflow}/settings)
+	UpdateWorkflowSettings(ctx context.Context, request UpdateWorkflowSettingsRequestObject) (UpdateWorkflowSettingsResponseObject, error)
 
 	// (GET /workspaces/{workspace}/workflows/{workflow}/versions)
 	ListWorkflowVersions(ctx context.Context, request ListWorkflowVersionsRequestObject) (ListWorkflowVersionsResponseObject, error)
@@ -44768,6 +45038,33 @@ func (sh *strictHandler) RestoreIssue(w http.ResponseWriter, r *http.Request, wo
 	}
 }
 
+// GetIssueStatusHistory operation middleware
+func (sh *strictHandler) GetIssueStatusHistory(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID) {
+	var request GetIssueStatusHistoryRequestObject
+
+	request.Workspace = workspace
+	request.Issue = issue
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIssueStatusHistory(ctx, request.(GetIssueStatusHistoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIssueStatusHistory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIssueStatusHistoryResponseObject); ok {
+		if err := validResponse.VisitGetIssueStatusHistoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // TransitionIssue operation middleware
 func (sh *strictHandler) TransitionIssue(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, issue IssueID, params TransitionIssueParams) {
 	var request TransitionIssueRequestObject
@@ -49064,6 +49361,41 @@ func (sh *strictHandler) PublishWorkflow(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PublishWorkflowResponseObject); ok {
 		if err := validResponse.VisitPublishWorkflowResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateWorkflowSettings operation middleware
+func (sh *strictHandler) UpdateWorkflowSettings(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, workflow WorkflowID, params UpdateWorkflowSettingsParams) {
+	var request UpdateWorkflowSettingsRequestObject
+
+	request.Workspace = workspace
+	request.Workflow = workflow
+	request.Params = params
+
+	var body UpdateWorkflowSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateWorkflowSettings(ctx, request.(UpdateWorkflowSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateWorkflowSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateWorkflowSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateWorkflowSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

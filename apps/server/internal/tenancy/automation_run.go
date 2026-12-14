@@ -291,7 +291,7 @@ func (m issueMutation) describeAction(ctx context.Context, project uuid.UUID, a 
 			if s.Status == a.ToStatus {
 				return s.Key + " is already in " + a.ToStatus + "; nothing would change.", nil
 			}
-			def, err := m.boundWorkflow(ctx, project, s.Type, true)
+			def, open, err := m.boundFlow(ctx, project, s.Type, true)
 			if err != nil {
 				return desc, err
 			}
@@ -301,7 +301,7 @@ func (m issueMutation) describeAction(ctx context.Context, project uuid.UUID, a 
 					n++
 				}
 			}
-			if n != 1 {
+			if n != 1 && (n != 0 || !slices.Contains(directStatuses(def, open, s.Status), a.ToStatus)) {
 				return desc, ErrTransitionUnavailable
 			}
 			return desc, nil

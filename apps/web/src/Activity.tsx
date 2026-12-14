@@ -8,7 +8,7 @@ import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
-import { textDoc, useKey, usePeople, useScope, type Issue } from "./issues.ts";
+import { statusName, textDoc, useKey, usePeople, useProjectTypes, useScope, type Issue } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 
@@ -302,6 +302,9 @@ const changeIcon = (kind: string): ActivityIconName => kind === "issue.created" 
   : kind.startsWith("attachment.") ? "attachment" : kind.startsWith("issue.git_") ? "git" : kind === "issue.trashed" ? "trash"
   : /transitioned|approv/u.test(kind) ? "status" : "edit";
 const sentence = (kind: string) => { const phrase = phrases[kind] ?? kind; return phrase.charAt(0).toUpperCase() + phrase.slice(1); };
+/** A status change whose values the server recorded (ADR 0093) reads "Status set to <name>" instead of the bare phrase. */
+const change = (entry: Entry, status: (id: string) => string): ReactNode => entry.toStatus && entry.kind === "issue.transitioned"
+  ? <>Status set to <strong>{status(entry.toStatus)}</strong></> : sentence(entry.kind);
 type Group = { id: string; at: string; actorId: string; entries: Entry[] };
 type Row = { comment: Comment; at: string; id: string } | { group: Group; at: string; id: string };
 const FIVE_MINUTES = 5 * 60_000;
@@ -319,6 +322,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const [open, setOpen] = useState<Open>();
   const menu = useMenuButton();
   const people = usePeople([issue.projectId]);
+  const types = useProjectTypes(issue.projectId).data;
   const options = [...people].map(([person, label]) => ({ id: person, label }));
   const comments = useQuery({
     queryKey: key("issue", issue.id, "comments"),
@@ -335,6 +339,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const entries = history.data?.pages.flatMap((page) => page.items) ?? [];
   const authors = new Map((comments.data ?? []).filter((c) => c.authorId && c.authorName).map((c) => [c.authorId ?? "", c.authorName ?? ""]));
   const fullName = (actor: string) => people.get(actor) ?? authors.get(actor) ?? "Someone";
+  const statusLabel = (status: string) => statusName(types, { type: issue.type, status });
   // Oldest first as the server lists them (All also orders comments and changes by time), then turned newest first.
   const changes = filter === "all" ? entries.filter((entry) => !entry.kind.startsWith("comment.")) : filter === "changes" ? entries : [];
   const rows = [
@@ -381,7 +386,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
             <p className="entry-head"><strong>{row.group.actorId === user ? "You" : fullName(row.group.actorId)}</strong> <span className="muted">at {stamp(row.at)}</span></p>
             <ul className="changes">
               {row.group.entries.map((entry) => <li key={entry.id} className="history" data-kind={entry.kind} data-version={entry.version} data-actor={entry.actorId}
-                data-at={entry.occurredAt}><ActivityIcon name={changeIcon(entry.kind)} />{sentence(entry.kind)}</li>)}
+                data-at={entry.occurredAt}><ActivityIcon name={changeIcon(entry.kind)} />{change(entry, statusLabel)}</li>)}
             </ul>
           </div>
         </li>)}

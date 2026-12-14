@@ -3,6 +3,7 @@
   "name": "Release workflow",
   "revision": 4,
   "latestVersion": 2,
+  "openTransitions": true,
   "draft": {
     "initialStatus": "backlog",
     "statuses": [
