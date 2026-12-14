@@ -434,6 +434,9 @@ td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-ac
 
 /* The issue's Activity is in css/activity.css (ADR 0086); comment text as read: */
 .rich-text > :first-child { margin-block-start: 0; }
+/* A05-8: a long unbroken word wraps instead of running out of the column (code blocks keep their own scroll). */
+.rich-text { overflow-wrap: anywhere; }
+.attachments .records a { overflow-wrap: anywhere; }
 .rich-text .task-list { list-style: none; padding-inline-start: .5rem; }
 .rich-text blockquote { margin-inline: 0; padding-inline-start: .75rem; border-inline-start: 3px solid var(--line); color: var(--muted); }
 .mention { color: var(--accent); font-weight: 600; }

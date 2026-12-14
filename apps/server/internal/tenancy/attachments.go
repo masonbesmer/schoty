@@ -97,7 +97,7 @@ func (s *Service) InitiateIssueAttachment(ctx context.Context, actor, workspace,
 		}
 		name := strings.TrimSpace(input.Name)
 		if name == "" || name == "." || name == ".." || utf8.RuneCountInString(name) > 255 || strings.ContainsAny(name, "/\\") ||
-			strings.IndexFunc(name, unicode.IsControl) >= 0 {
+			strings.IndexFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }) >= 0 {
 			return IssueFieldError{Field: "name", Code: "invalid_filename"}
 		}
 		if input.ByteSize < 1 || input.ByteSize > s.attachments.MaxBytes {
