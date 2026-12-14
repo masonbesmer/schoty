@@ -36,6 +36,18 @@ func TestMilestones(t *testing.T) {
 	issueRequest(t, owner, 404, "GET", strings.Replace(m1Path, workspace, workspaceB, 1), nil, "", "")
 	issueRequest(t, owner, 404, "GET", ops+"/milestones/"+m1["id"].(string), nil, "", "")
 
+	// Names are unique per project in any letter case (A08-6); a milestone keeps or recases its own name.
+	beta, _ := issueRequest(t, owner, 201, "POST", list, fieldObject{"name": "Beta"}, "", "")
+	betaPath := list + "/" + beta["id"].(string)
+	if p, _ := issueRequest(t, owner, 409, "POST", list, fieldObject{"name": "BETA"}, "", ""); p["code"] != "milestone_name_taken" {
+		t.Fatalf("case duplicate: %v", p)
+	}
+	issueRequest(t, owner, 409, "PUT", m2Path, fieldObject{"name": "beta"}, `"1"`, "")
+	issueRequest(t, owner, 201, "POST", ops+"/milestones", fieldObject{"name": "beta"}, "", "")
+	issueRequest(t, owner, 200, "PUT", betaPath, fieldObject{"name": "Beta", "description": "Same name"}, `"1"`, "")
+	issueRequest(t, owner, 200, "PUT", betaPath, fieldObject{"name": "BETA"}, `"2"`, "")
+	issueRequest(t, owner, 204, "DELETE", betaPath, nil, `"3"`, "")
+
 	// Issues: create with, update, filter, bulk.
 	issues := workspace + "/issues"
 	a, _ := issueRequest(t, member, 201, "POST", issues, fieldObject{"projectId": leafID(eng), "title": "Ship <b>login</b> *fast*", "milestoneId": m1["id"]}, "", "a")

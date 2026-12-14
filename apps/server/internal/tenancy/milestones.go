@@ -125,6 +125,21 @@ func milestoneInput(in api.MilestoneInput) (milestoneValues, error) {
 	return v, nil
 }
 
+// milestoneNameFree refuses a name another milestone of the project has in any letter case.
+// The unique index compares names exactly; milestone writes hold the workspace write lock,
+// so this check is not raced by another milestone write.
+func milestoneNameFree(ctx context.Context, m issueMutation, project, except uuid.UUID, name string) error {
+	var taken bool
+	if err := m.q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM milestones WHERE workspace_id = $1 AND project_id = $2 AND id <> $3 AND lower(name) = lower($4))`,
+		m.workspace, project, except, name).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return ErrMilestoneName
+	}
+	return nil
+}
+
 func milestoneWriteError(err error) error {
 	if isUniqueViolation(err) {
 		return ErrMilestoneName
@@ -163,6 +178,9 @@ func (s *Service) CreateMilestone(ctx context.Context, actor, workspace, project
 	}
 	var out Milestone
 	err = s.inMilestones(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
+		if err := milestoneNameFree(ctx, m, project, uuid.Nil, v.name); err != nil {
+			return err
+		}
 		var id uuid.UUID
 		if err := m.q.tx.QueryRow(ctx, `INSERT INTO milestones (workspace_id, project_id, name, description, state, start_date, target_date, created_by)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`, workspace, project, v.name, v.description, v.state, v.start, v.target, actor).Scan(&id); err != nil {
@@ -189,6 +207,12 @@ func (s *Service) UpdateMilestone(ctx context.Context, actor, workspace, project
 		}
 		if err := checkVersion(tag, current.Version); err != nil {
 			return err
+		}
+		// Only a new name is checked, so editing one of two names that already differ only in case still works.
+		if v.name != current.Name {
+			if err := milestoneNameFree(ctx, m, project, id, v.name); err != nil {
+				return err
+			}
 		}
 		// Reopening clears the release; closing keeps it.
 		if _, err := m.q.tx.Exec(ctx, `UPDATE milestones SET name = $4, description = $5, state = $6, start_date = $7, target_date = $8,
