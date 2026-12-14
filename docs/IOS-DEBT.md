@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-14 — QA fix batch B7: setup description and invitation links
+
+- **Web/contract now:** `completeSetup`'s OpenAPI description says setup creates only the administrator (plus a starter workspace with `SCHOTY_SEED_STARTER=true`). The Swift SDK in `packages/sdk-swift` was not regenerated (frozen), so its doc comment still has the old text and `check-generated` on a Mac shows that one-line diff until it is. The web shares workspace invitations as `/invite?workspace=<id>` plus a separate token.
+- **iOS today:** unaffected; no request or response shape changed.
+- **iOS needs:** regenerate the Swift SDK; optionally accept an invitation link's workspace ID if the app ever redeems invitations.
+
 ## 2026-12-14 — ADR 0094: code block languages, highlighting and Discord-like code styling
 
 - **Web now:** code blocks carry a `language` (canonical ids such as `typescript`, `bash`, `cpp`; unknown names kept as typed), set from a picker in the block's top-right corner or by ```` ```lang ```` / `~~~lang` + space or Enter (aliases normalised, `c++` allowed). Blocks are highlighted with highlight.js grammars (lowlight), auto-detected when no language is set; read-only views show the language name. Inline code is a tinted chip; code blocks are a darker bordered panel. The schema is unchanged (`language` already existed); the server and Markdown export needed no change.
