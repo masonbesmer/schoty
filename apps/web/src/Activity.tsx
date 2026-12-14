@@ -1,12 +1,13 @@
 import type { components, RichTextDoc } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
-import { Fragment, lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import "./css/activity.css";
 import "./css/code.css";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { ActivityIcon, type ActivityIconName } from "./icons/activity.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
+import { lazyChunk } from "./chunk.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { copy, Menu, useMenuButton } from "./IssueMenu.tsx";
@@ -15,8 +16,9 @@ import type { Option } from "./Picker.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { tip } from "./tooltip.ts";
 import { formatDateTime } from "./time.ts";
+import { holdUnsaved } from "./unsaved.ts";
 
-const CommentEditor = lazy(() => import("./Editor.tsx"));
+const CommentEditor = lazyChunk(() => import("./Editor.tsx"));
 type Comment = components["schemas"]["IssueComment"];
 type Entry = components["schemas"]["IssueActivity"];
 type ActivityPage = components["schemas"]["IssueActivityPage"];
@@ -134,7 +136,7 @@ function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comme
     }}>
       <div className="field"><span>Comment</span>
         <Suspense fallback={<p role="status">Loading editor…</p>}>
-          <CommentEditor doc={comment.body ?? textDoc("")} label="Comment" onChange={setBody} />
+          <CommentEditor doc={comment.body ?? textDoc("")} label="Comment" autoFocus onChange={setBody} />
         </Suspense>
       </div>
       <Alert>{action.error}</Alert>
@@ -176,20 +178,40 @@ function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Com
 const blank = (node: Node): boolean => node.type === "text" ? !node.text?.trim() : (node.type === "doc" || node.type === "paragraph") && (node.content ?? []).every(blank);
 
 /**
+ * Unsent comments and replies by issue (and parent), kept for the session like the description's draft (ADR 0085), so
+ * closing the view, switching issues or going Back loses no text; leaving the page while any is held asks first (A05-3).
+ */
+const commentDrafts = new Map<string, RichTextDoc>();
+holdUnsaved(() => commentDrafts.size > 0);
+
+/** The text of the paragraph's last line: what follows its last line break (Shift+Enter). */
+const lastLine = (paragraph: Element | null | undefined) => {
+  let line = "";
+  for (const child of paragraph?.childNodes ?? []) line = child.nodeName === "BR" ? "" : line + (child.textContent ?? "");
+  return line;
+};
+
+/**
  * The comment box (ADR 0086): the description editor with its insert row and a send button in one bordered box.
- * Enter sends and Shift+Enter breaks the line; in a list, code block or table, or after a ```lang fence, Enter stays the editor's. `parent`
- * makes it a reply; with `onDone`, Cancel and posting close it, and so does Escape while it is empty.
- * A failed post keeps the text.
+ * Enter sends and Shift+Enter breaks the line; in a list, code block or table, or after a ```lang fence (also on a line of
+ * its own after Shift+Enter), Enter stays the editor's. `parent` makes it a reply; with `onDone`, Cancel and posting close
+ * it, and so does Escape while it is empty. A failed post keeps the text, and so does leaving it unsent (`commentDrafts`).
  */
 function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; parent?: string; label: string; people: Option[]; onDone?: () => void }) {
   const { workspace } = useScope();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
-  const [body, setBody] = useState<RichTextDoc>();
+  const draft = `${issue.id}:${parent ?? ""}`;
+  const [body, setBody] = useState<RichTextDoc | undefined>(() => commentDrafts.get(draft));
   // A new round mounts an empty editor after a post.
   const [round, setRound] = useState(0);
   const empty = !body || blank(body);
+  const change = (doc: RichTextDoc) => {
+    setBody(doc);
+    if (blank(doc)) commentDrafts.delete(draft);
+    else commentDrafts.set(draft, doc);
+  };
   return <form className="composer" onKeyDownCapture={(event) => {
     if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
     if (!(event.target as HTMLElement).classList.contains("ProseMirror")) return;
@@ -197,7 +219,7 @@ function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; p
     const element = at instanceof Element ? at : at?.parentElement;
     if (element?.closest("li, pre, td, th")) return;
     // ```lang + Enter starts a code block (ADR 0094): a line that is only a fence is not sent.
-    if (/^(?:```|~~~)[a-z0-9+#._-]*$/iu.test(element?.closest("p")?.textContent ?? "")) return;
+    if (/^(?:```|~~~)[a-z0-9+#._-]*$/iu.test(lastLine(element?.closest("p")))) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.requestSubmit();
@@ -214,6 +236,7 @@ function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; p
         params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
         body: { body, ...(parent && { parentId: parent }) },
       }));
+      commentDrafts.delete(draft);
       setBody(undefined);
       setRound(round + 1);
       await client.invalidateQueries({ queryKey: key("issue", issue.id) });
@@ -223,14 +246,14 @@ function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; p
     <fieldset disabled={action.busy}>
       <div className="composer-box">
         <Suspense fallback={<p role="status" className="muted">Loading editor…</p>}>
-          <CommentEditor key={round} doc={textDoc("")} label={label} placeholder="Start typing…" insert people={people}
-            autoFocus={onDone !== undefined || round > 0} onChange={setBody} />
+          <CommentEditor key={round} doc={commentDrafts.get(draft) ?? textDoc("")} label={label} placeholder="Start typing…" insert people={people}
+            autoFocus={onDone !== undefined || round > 0} onChange={change} />
         </Suspense>
         <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} {...tip("Send")}
           disabled={empty}><ActivityIcon name="send" /></button>
       </div>
       <Alert>{action.error}</Alert>
-      {onDone && <div className="actions"><button type="button" className="secondary" onClick={onDone}>Cancel</button></div>}
+      {onDone && <div className="actions"><button type="button" className="secondary" onClick={() => { commentDrafts.delete(draft); onDone(); }}>Cancel</button></div>}
     </fieldset>
   </form>;
 }
@@ -394,7 +417,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
           onClick={() => { setFilter(item.id); menu.close(true); }}>{item.label}</button>)}
       </Menu>}
     </div>
-    {can.comment && <CommentForm issue={issue} label="Add a comment" people={options} />}
+    {can.comment && <CommentForm key={issue.id} issue={issue} label="Add a comment" people={options} />}
     {error && <Alert>{message(error)}</Alert>}
     {(comments.isPending || history.isPending) && <p role="status" className="muted">Loading activity…</p>}
     <ol className="activity-list" aria-label={label}>
