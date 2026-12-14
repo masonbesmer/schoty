@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 export type Route = {
   workspace?: string | undefined; project?: string | undefined; view?: string | undefined; issue?: string | undefined;
   q?: string | undefined; trash?: boolean | undefined; csv?: boolean | undefined; settings?: string | undefined; item?: string | undefined;
-  page?: "home" | "inbox" | "approvals" | "agents" | "dashboards" | undefined;
+  page?: "home" | "inbox" | "approvals" | "agents" | "dashboards" | "my-issues" | "issues" | "labels" | undefined;
   as?: "calendar" | "timeline" | undefined;
   /** Extra filter chips on a board, list view or project list: a JSON IssueFilter (docs/26, V12-2). */
   filter?: string | undefined;
@@ -25,7 +25,7 @@ export type Route = {
 export const projectTabs = ["board", "issues", "epics", "milestones"] as const;
 export type ProjectTab = typeof projectTabs[number];
 
-const pages = ["home", "inbox", "approvals", "agents", "dashboards"] as const;
+const pages = ["home", "inbox", "approvals", "agents", "dashboards", "my-issues", "issues", "labels"] as const;
 const pageOf = (value: string | undefined) => pages.find((page) => page === value);
 
 function read(): Route {

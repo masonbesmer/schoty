@@ -1,0 +1,119 @@
+import { useInfiniteQuery, useQueries, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api, data, message } from "./api.ts";
+import { FilterBar, useURLFilter } from "./FilterBar.tsx";
+import { combine, type IssueFilter } from "./filters.ts";
+import { Alert, useAction } from "./forms.tsx";
+import { ModeSwitch, modeFilter, type Mode } from "./IssueList.tsx";
+import { IssueRows } from "./IssueRows.tsx";
+import { useKey, useScope, type Issue } from "./issues.ts";
+import { ViewHead, ViewOptions } from "./ProjectHeader.tsx";
+import { Dot } from "./PropertyChip.tsx";
+import { navigate, useRoute } from "./route.ts";
+import { parseSort, sortLabel, sorts } from "./display.ts";
+import "./css/huly.css";
+import "./css/board.css";
+
+type IssuePage = { items: Issue[]; nextCursor?: string | undefined; total?: number | undefined };
+
+/**
+ * My issues and All issues (ADR 0091, Huly's tracker rows): every readable project's issues, or only those assigned to the
+ * user, under Huly's header with the filter chips, the sort and All · Active · Backlog, grouped by status category.
+ */
+export function WorkspaceIssues({ mine }: { mine: boolean }) {
+  const { workspace, projects } = useScope();
+  const key = useKey();
+  const route = useRoute();
+  const mode: Mode = route.mode ?? "all";
+  const sortKey = parseSort(route.sort) ?? "created";
+  const { chips, filter, setChips } = useURLFilter();
+  const base: IssueFilter | undefined = mine ? { kind: "assigned-to-me" } : undefined;
+  const query = combine(combine(base, modeFilter[mode]), filter);
+  const issues = useInfiniteQuery({
+    queryKey: key("issues", "workspace", mine ? "mine" : "all", mode, sortKey, filter),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page: IssuePage) => page.nextCursor,
+    queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/workspaces/{workspace}/issues/query", {
+      params: { path: { workspace }, query: { limit: 50, childCounts: true, ...(pageParam && { cursor: pageParam }) } }, signal,
+      body: { ...(query && { filter: query }), sort: sorts[sortKey] },
+    })),
+  });
+  const items = issues.data?.pages.flatMap((page) => page.items) ?? [];
+  const total = issues.data?.pages[0]?.total ?? items.length;
+  const title = mine ? "My issues" : "All issues";
+  return <section aria-labelledby="workspace-issues-title">
+    <ViewHead top title={<h1 id="workspace-issues-title" className="view-project">{title}</h1>}
+      tools={<ViewOptions>
+        <label className="field"><span>Sort</span>
+          <select value={sortKey} onChange={(event) => { navigate({ ...route, sort: event.target.value === "created" ? undefined : event.target.value }, true); }}>
+            {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+        </label>
+      </ViewOptions>}>
+      <FilterBar chips={chips} onChange={setChips} base={base} projects={projects.map((item) => item.id)} />
+      {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
+      <ModeSwitch mode={mode} />
+    </ViewHead>
+    {issues.error && <Alert>{message(issues.error)}</Alert>}
+    {issues.isPending && <p role="status">Loading issues…</p>}
+    {issues.data && items.length === 0 && <p className="muted">{filter || mode !== "all" ? "No issues match." : mine ? "Nothing is assigned to you." : "No issues yet."}</p>}
+    {items.length > 0 && <IssueRows issues={items} grouping="status" categories label={title} />}
+    {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
+  </section>;
+}
+
+type Label = { id: string; name: string; projectId?: string | undefined };
+
+/** Labels (ADR 0091, Huly's Labels page): the workspace's labels and each project's, with a form to add one. */
+export function Labels() {
+  const { workspace, projects } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const scopes = [{ id: "", name: "Workspace (every project)" }, ...projects.map((item) => ({ id: item.id, name: item.name }))];
+  const lists = useQueries({ queries: projects.map((project) => ({
+    queryKey: key("labels", project.id),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const all: Label[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = data(await api.GET("/workspaces/{workspace}/labels", { params: { path: { workspace }, query: { projectId: project.id, ...(cursor && { cursor }) } }, signal }));
+        all.push(...page.items);
+        cursor = page.nextCursor;
+      } while (cursor);
+      return all;
+    },
+    staleTime: 60_000,
+  })) });
+  const loaded = lists.flatMap((list) => list.data ?? []);
+  const shared = [...new Map(loaded.filter((label) => !label.projectId).map((label) => [label.id, label])).values()];
+  const groups = [{ id: "", name: "Workspace", labels: shared },
+    ...projects.map((project, at) => ({ id: project.id, name: project.name, labels: (lists[at]?.data ?? []).filter((label) => label.projectId === project.id) }))];
+  const [name, setName] = useState("");
+  const [scope, setScope] = useState(projects[0]?.id ?? "");
+  const action = useAction();
+  return <section aria-labelledby="labels-title">
+    <ViewHead top title={<h1 id="labels-title" className="view-project">Labels</h1>} />
+    <form className="labels-new" onSubmit={(event) => {
+      event.preventDefault();
+      void action.run(async () => {
+        data(await api.POST("/workspaces/{workspace}/labels", { params: { path: { workspace } },
+          body: { name: name.trim(), ...(scope && { projectId: scope }) } }));
+        setName("");
+        await client.invalidateQueries({ queryKey: key("labels") });
+      });
+    }}>
+      <label className="field"><span>New label</span><input value={name} required maxLength={100} onChange={(event) => { setName(event.target.value); }} /></label>
+      <label className="field"><span>In</span><select value={scope} onChange={(event) => { setScope(event.target.value); }}>
+        {scopes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>
+      <button type="submit" disabled={action.busy || !name.trim()}>Add label</button>
+    </form>
+    <Alert>{action.error}</Alert>
+    {lists.some((list) => list.isPending) && <p role="status">Loading labels…</p>}
+    {groups.filter((group) => group.labels.length > 0).map((group) => <section key={group.id || "workspace"} className="labels-group" aria-label={group.name}>
+      <h2>{group.name} <span className="count">{group.labels.length}</span></h2>
+      <ul className="labels-list">{group.labels.map((label) => <li key={label.id} className="card-label"><Dot name={label.name} />{label.name}</li>)}</ul>
+    </section>)}
+    {!lists.some((list) => list.isPending) && groups.every((group) => group.labels.length === 0) && <p className="muted">No labels yet.</p>}
+  </section>;
+}

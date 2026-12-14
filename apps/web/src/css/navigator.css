@@ -104,3 +104,6 @@
 .navigator .nav-tool:hover, .navigator .project-menu:hover { background: var(--h-pill-hover); color: var(--h-primary); }
 /* The content card: Huly's 8px corners and faint edge. */
 .content, .workspace-layout > .workspace-main { border: 1px solid var(--h-card-frame); border-radius: 8px; }
+/* ADR 0091: the version in the panel's footer, as Huly shows its own (12px, muted, right). */
+.navigator .nav-foot { display: flex; justify-content: flex-end; padding: 12px 20px; border-block-start: 1px solid var(--h-nav-divider); }
+.navigator .nav-version { color: var(--h-tertiary); font-size: calc(12 * var(--px)); font-variant-numeric: tabular-nums; }

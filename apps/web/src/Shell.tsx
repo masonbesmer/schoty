@@ -10,6 +10,7 @@ import { IssueView } from "./IssueDetail.tsx";
 import { Announcer } from "./announce.tsx";
 import { ProjectIssues, ProjectTabs } from "./IssueList.tsx";
 import { ProjectMenu } from "./ProjectHeader.tsx";
+import { Labels, WorkspaceIssues } from "./WorkspaceIssues.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Milestones } from "./Milestones.tsx";
 import { NavIcon } from "@schoty/design-tokens";
@@ -163,6 +164,9 @@ function CreateMenu({ to }: { to: Route }) {
   </>;
 }
 
+/** "2.1.0-dev+8ea03274" as "2.1.0-dev · 8ea0327"; a version without a build commit stays as it is. */
+const shortVersion = (version: string) => { const [release, build] = version.split("+"); return build ? `${release ?? ""} · ${build.slice(0, 7)}` : version; };
+
 /**
  * The navigator (ADR 0086), two columns as in Huly. The rail: the workspace badge, the panel toggle, the areas with an
  * unread dot on Inbox and a pending dot on Approvals, Settings and the account menu. The panel: the workspace's name, the
@@ -181,6 +185,8 @@ function Sidebar({ title, open, collapsed, onCollapse, badge, account, onNewIssu
   const owner = (view: SavedView) => { const id = projectOfView(view); return id && readable.has(id) ? id : undefined; };
   const loose = saved.filter((view) => !owner(view));
   const unread = useUnread().data ?? 0;
+  const version = useQuery({ queryKey: ["schoty", "instance-version"], staleTime: Infinity,
+    queryFn: async ({ signal }) => data(await api.GET("/instance", { signal })).version }).data;
   const pending = usePendingApprovals().data?.length ?? 0;
   // Projects are created in Settings → Projects, by workspace admins.
   const newProject = isWorkspaceAdmin(role) ? { workspace, settings: "projects" } : undefined;
@@ -213,6 +219,12 @@ function Sidebar({ title, open, collapsed, onCollapse, badge, account, onNewIssu
       </div>}
       <div className="nav-scroll">
         <Link to={{ workspace, page: "home" }} current={route.page === "home"} icon="my-work" label="My work" />
+        {/* Huly's top rows (ADR 0091): My issues · All issues, then All projects · Labels. */}
+        <Link to={{ workspace, page: "my-issues" }} current={route.page === "my-issues"} icon="my-issues" label="My issues" />
+        <Link to={{ workspace, page: "issues" }} current={route.page === "issues"} icon="all-issues" label="All issues" />
+        <hr className="nav-divider" />
+        <Link to={{ workspace }} current={!route.project && !route.page && !route.view && !route.settings && !route.q} icon="projects" label="All projects" />
+        <Link to={{ workspace, page: "labels" }} current={route.page === "labels"} icon="labels" label="Labels" />
         <hr className="nav-divider" />
         <nav aria-labelledby="nav-projects">
           <div className="nav-group-head">
@@ -232,6 +244,8 @@ function Sidebar({ title, open, collapsed, onCollapse, badge, account, onNewIssu
           {loose.map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon="boards" label={item.name} />)}
         </nav>}
       </div>
+      {/* Huly's footer (ADR 0091): the server's version, with the build's commit shortened to 7 characters. */}
+      {version && <div className="nav-foot"><span className="nav-version" title={version}>{shortVersion(version)}</span></div>}
     </div>
   </aside>;
 }
@@ -311,10 +325,14 @@ function Main({ workspace }: { workspace: Workspace }) {
   const viewProjectId = view && projectOfView(view);
   const viewProject = route.view && viewProjectId ? projects.find((item) => item.id === viewProjectId) : undefined;
   const titled = project ?? viewProject;
-  const projectPage = Boolean(project && !route.settings && !route.page && !route.q && !route.view);
+  // Project pages and the workspace's issue and label pages name themselves in Huly's header (ADR 0091).
+  const projectPage = Boolean(project && !route.settings && !route.page && !route.q && !route.view)
+    || route.page === "my-issues" || route.page === "issues" || route.page === "labels";
   let content;
   if (route.settings) content = <Settings section={route.settings} />;
   else if (route.page === "home") content = <Home />;
+  else if (route.page === "my-issues" || route.page === "issues") content = <WorkspaceIssues key={route.page} mine={route.page === "my-issues"} />;
+  else if (route.page === "labels") content = <Labels />;
   else if (route.page === "inbox") content = <Inbox />;
   else if (route.page === "approvals") content = <Approvals />;
   else if (route.page === "agents") content = <Agents run={route.item} />;

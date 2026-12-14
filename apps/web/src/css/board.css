@@ -162,3 +162,11 @@ button.card-button:hover { filter: none; background: var(--h-link-button-hover);
   background-color: var(--h-button); color: var(--h-content); font-size: calc(13 * var(--px)); }
 .head-pop .view-options > :is(.field, fieldset) + :is(button, .secondary) { margin-block-start: calc(4 * var(--px)); border-block-start: 1px solid var(--h-divider); }
 .board .pop-marks { display: contents; }
+
+/* Labels page (ADR 0091). */
+.labels-new { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; margin-block-end: 1rem; }
+.labels-group h2 { display: flex; gap: .4rem; align-items: baseline; margin: 1rem 0 .5rem; color: var(--h-primary); font-size: calc(14 * var(--px)); font-weight: 600; }
+.labels-list { display: flex; flex-wrap: wrap; gap: calc(6 * var(--px)); margin: 0; padding: 0; list-style: none; }
+.labels-list .card-label { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); block-size: calc(24 * var(--px)); padding: 0 calc(6 * var(--px));
+  border: 1px solid var(--h-button-border); border-radius: calc(4 * var(--px)); background: var(--h-link-button); color: var(--h-caption); font-size: calc(12 * var(--px)); }
+.labels-list .select-dot { inline-size: calc(8 * var(--px)); block-size: calc(8 * var(--px)); }

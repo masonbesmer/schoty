@@ -123,16 +123,16 @@ function Trash({ project }: { project: Project }) {
 /** A project page's header without tools (Epics, Milestones and loading pages; ADR 0091). */
 export const ProjectTabs = ({ project, current }: { project: Project; current: ProjectTab | "trash" | "csv" }) => <ProjectHeader project={project} current={current} />;
 
-type Mode = "all" | "active" | "backlog";
+export type Mode = "all" | "active" | "backlog";
 const modes: { id: Mode; label: string }[] = [{ id: "all", label: "All" }, { id: "active", label: "Active" }, { id: "backlog", label: "Backlog" }];
-const modeFilter: Record<Mode, IssueFilter | undefined> = {
+export const modeFilter: Record<Mode, IssueFilter | undefined> = {
   all: undefined,
   active: { kind: "or", children: [{ kind: "status-category", value: "todo" }, { kind: "status-category", value: "active" }] },
   backlog: { kind: "status-category", value: "backlog" },
 };
 
 /** All · Active · Backlog (ADR 0084): native radio buttons, so the arrow keys move between the modes. */
-function ModeSwitch({ mode }: { mode: Mode }) {
+export function ModeSwitch({ mode }: { mode: Mode }) {
   const route = useRoute();
   return <fieldset className="mode-switch">
     <legend className="visually-hidden">Show</legend>
