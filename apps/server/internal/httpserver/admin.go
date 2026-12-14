@@ -87,6 +87,9 @@ func (h *handlers) RedeemInvite(ctx context.Context, req api.RedeemInviteRequest
 func (h *handlers) ResetPassword(ctx context.Context, req api.ResetPasswordRequestObject) (api.ResetPasswordResponseObject, error) {
 	err := h.Identity.ResetPassword(ctx, metaFrom(ctx), req.Body.Token, req.Body.Password)
 	if code, pb := h.identityProblem(ctx, err); code != 0 {
+		if pb.Code == "invalid_token" { // a recovery token typed at /reset, not a link (QA A01-4)
+			pb.Title = "This recovery token is invalid, already used, or expired."
+		}
 		return api.ResetPassworddefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
 	} else if err != nil {
 		return nil, err

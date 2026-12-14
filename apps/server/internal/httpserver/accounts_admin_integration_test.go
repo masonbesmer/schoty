@@ -125,7 +125,14 @@ func TestSoftDeleteAndAccountAdministration(t *testing.T) {
 	request(admin, 404, "DELETE", peerPath+"/sso", "")
 
 	// One's own password, without email.
-	request(admin, 401, "PUT", "/api/v2/me/password", `{"currentPassword":"wrong password here","newPassword":"a brand new password"}`)
+	// Prompts that ask only for a password do not mention an email (QA A01-4).
+	if out := request(admin, 401, "PUT", "/api/v2/me/password", `{"currentPassword":"wrong password here","newPassword":"a brand new password"}`); out["code"] != "invalid_credentials" ||
+		out["title"] != "Your current password is incorrect." {
+		t.Fatalf("wrong current password: %v", out)
+	}
+	if out := request(admin, 401, "POST", "/api/v2/auth/reauthenticate", `{"password":"wrong password here"}`); out["title"] != "Incorrect password." {
+		t.Fatalf("wrong password when confirming: %v", out)
+	}
 	request(admin, 204, "PUT", "/api/v2/me/password", `{"currentPassword":"`+password+`","newPassword":"a brand new password"}`)
 	request(admin, 200, "GET", "/api/v2/me", "")
 }
