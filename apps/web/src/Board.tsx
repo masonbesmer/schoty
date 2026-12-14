@@ -9,12 +9,12 @@ import { blockedMessage } from "./rules.ts";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ViewMenu } from "./ViewList.tsx";
-import { CardProperties, ProjectHeader, ViewHead, ViewOptions } from "./ProjectHeader.tsx";
+import { CardProperties, ProjectHeader, ViewHead, ViewOptions, type ViewChrome } from "./ProjectHeader.tsx";
 import { CardAssignee, CardButtons } from "./CardButtons.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { SubIssuesIcon } from "./icons/board.tsx";
-import { SaveAsView } from "./SaveView.tsx";
-import { useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { SaveAsView, copyColumns } from "./SaveView.tsx";
+import { projectOfView, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
@@ -297,7 +297,7 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
  * A board. On a project's Board page the tab names it (`labelledBy`), its filter bar offers the project's Epic chip and
  * its View options "Save as view…" (`project`, ADR 0084).
  */
-export function Board({ view, labelledBy, project }: { view: SavedView; labelledBy?: string | undefined; project?: string | undefined }) {
+export function Board({ view, labelledBy, project, chrome }: { view: SavedView; labelledBy?: string | undefined; project?: string | undefined; chrome?: ViewChrome | undefined }) {
   const { workspace } = useScope();
   const key = useKey();
   const refresh = useRefresh();
@@ -411,12 +411,7 @@ export function Board({ view, labelledBy, project }: { view: SavedView; labelled
             params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
             body: { ...target, display, query: { ...withFilter(query, combine(query.filter, filter)), ...(sort && { sort }) } },
           }));
-          if (board && board.columns.length > 0) {
-            data(await api.PUT("/workspaces/{workspace}/views/{view}/columns", {
-              params: { path: { workspace, view: made.id }, header: { "If-Match": versionTag(made.version) } },
-              body: { columns: board.columns.map(({ name, mappings }) => ({ name, mappings })) },
-            }));
-          }
+          if (board) await copyColumns(workspace, board.columns, made);
           return made;
         }} />}
       </ViewOptions>
@@ -430,7 +425,7 @@ export function Board({ view, labelledBy, project }: { view: SavedView; labelled
   const projectPage = useScope().projects.find((item) => item.id === project);
   return <section aria-labelledby={labelledBy ?? "board-title"} className="board-wrap">
     {projectPage ? <ProjectHeader project={projectPage} current="board" tools={tools} actions={actions}>{filters}</ProjectHeader>
-      : <ViewHead tools={tools} actions={actions} title={<h2 id="board-title" className="view-page-name">{view.name}</h2>}>{filters}</ViewHead>}
+      : <ViewHead top nav={chrome?.modes} tools={tools} actions={<>{chrome?.extra}{actions}</>} title={<h1 id="board-title" className="view-page-name">{view.name}</h1>}>{filters}</ViewHead>}
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
     {note && <p className="muted view-note">{note}</p>}
@@ -466,10 +461,12 @@ export function Board({ view, labelledBy, project }: { view: SavedView; labelled
 function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
   const { workspace, projects } = useScope();
   const refresh = useRefresh();
-  const [project, setProject] = useState(view.scope === "project" ? view.scopeId ?? "" : projects[0]?.id ?? "");
+  const [project, setProject] = useState(projectOfView(view) ?? projects[0]?.id ?? "");
   const types = useProjectTypes(project || undefined);
   const action = useAction();
-  if (!columns.canEdit) return <p>This board has no columns yet. Ask its owner to add them.</p>;
+  // Issues that match a board without columns are still said, never dropped silently (docs/05).
+  const unmapped = columns.unmappedCount > 0 && <p>{columns.unmappedCount === 1 ? "1 issue matches" : `${String(columns.unmappedCount)} issues match`} this board but no column shows {columns.unmappedCount === 1 ? "it" : "them"}.</p>;
+  if (!columns.canEdit) return <>{unmapped}<p>This board has no columns yet. Ask its owner to add them.</p></>;
   return <form className="panel" onSubmit={(event) => {
     event.preventDefault();
     void action.run(async () => {
@@ -488,6 +485,7 @@ function EmptyBoard({ view, columns }: { view: SavedView; columns: Columns }) {
     });
   }}>
     <h3>Add columns</h3>
+    {unmapped}
     <p>Create one column for each workflow status of a project.</p>
     <fieldset disabled={action.busy || !types.data}>
       <label className="field"><span>Project</span>

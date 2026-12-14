@@ -91,6 +91,15 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   await page.getByRole("button", { name: "Board actions" }).click();
   await page.getByRole("menu", { name: "Board actions" }).getByRole("menuitem", { name: "Duplicate" }).click();
   await expect(page.getByRole("heading", { name: `Second ${run} (copy)` })).toBeVisible();
+  // A06-5: the copy has the board's columns. A06-6: Delete board asks first, then removes the copy and opens its project.
+  await expect(page.getByRole("region", { name: /^To do/u })).toBeVisible();
+  await page.getByRole("button", { name: "Board actions" }).click();
+  await page.getByRole("menu", { name: "Board actions" }).getByRole("menuitem", { name: "Delete board" }).click();
+  const confirm = page.getByRole("dialog", { name: `Delete Second ${run} (copy)?` });
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Board", exact: true })).toBeVisible();
+  await expect(page.locator(".project-pages").getByRole("link", { name: `Second ${run} (copy) in ${name}` })).toHaveCount(0);
+  await expect(page.locator(".project-pages").getByRole("link", { name: `Second ${run} in ${name}` })).toBeVisible();
 
   // The project's "…" menu next to its title: Trash, then Import CSV by keyboard; axe with it open.
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
