@@ -2323,3 +2323,15 @@ Fixes from the independent v2.1 review (operator approved all decisions). Web on
 
 - Operator: "Where is the cancelled column on the Kanban view?", then "Yes, let's make that change". Branch `task/board-canceled` off `develop` (`e697832`).
 - Migration `00066_default_board_canceled`: `schoty_create_default_board` and `schoty_map_default_board` take the canceled category; existing default boards with Schoty's own filter and no canceled mapping get the canceled category in their filter and a column per canceled status of their main type, mapped for every type. Edited boards are left alone. Down restores the functions only. docs/05 and docs/06 follow; ADR 0083 is amended by 0096.
+
+### QA fix batch B3: backups, attachment storage, CLI, seed (2026-12-14, Claude Code)
+
+- Branch `fix/qa-b3-server-ops` off `develop` (`f4ac735`), findings of the 2026-12-14 QA run. No migration, no contract change.
+- A12-2: a backup flock-locks its `.partial` archive and `.copy` spool; the backup worker (and serve with runner=serve) removes unlocked leftovers older than a minute at start and before each run.
+- A12-3: an attachment upload holds its `.part` locked until commit or abort; a `.part` left by a crashed process is reused, so the retry no longer gets 409 for 30 minutes.
+- A13-3, A12-4: retention notes "Removed by retention." on the run whose archive it pruned, and worker start notes runs whose archive is not in the target (restored from another installation). Last successful backup (page, API, metrics) and `admin upgrade check` `last_verified_backup` count only archives still in the target.
+- A13-7, A12-5: with the worker stopped, Back up now is refused with "The backup worker is not running." (code `backups_unavailable` unchanged).
+- A01-6, A12-6: the CLI parses its arguments before reading configuration; `--help` prints usage and exits 0 without side effects, unknown commands, flags and arguments exit 2; `admin backup` subcommands take only their own flags. "a Schoty server"; "1 member matched".
+- A00-2: `deploy/test-plugin.sh` sets `SCHOTY_SEED_STARTER=true` itself. A14-1: /seed Large plans no issue due before its start (96 made). A14-6: /seed Stop logs what was made and no "Done.".
+- Checks: Go cross-compiled for Linux and run in WSL: `gofmt -l`, `go vet` (with and without `integration`), `go test -short ./...` ok; integration `./internal/backup ./internal/attachment ./cmd/server ./internal/httpserver`: all ok (backup 12.5 s, attachment, cmd/server 51.5 s, httpserver 382 s). Web typecheck and lint ok; web unit 84 passed, 6 time-zone tests fail under Windows Node exactly as on `f4ac735`.
+- Not done: A13-2 (same-day retention vs the pre-upgrade archive) and A12-7 (first backup at first start) are proposals; docs/INSTALL.md wording is left to batch B9. No Playwright run; `deploy/test-plugin.sh` not run.
