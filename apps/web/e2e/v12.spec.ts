@@ -1259,6 +1259,10 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.waitForTimeout(1600);
   await owner.keyboard.press("m");
   await expect(heading(`Filter core ${run}`)).toBeVisible();
+  // Right after characters typed into no field, C is more typing, not New issue (A17-11).
+  await owner.keyboard.press("c");
+  await expect(owner.getByRole("dialog", { name: "New issue" })).toHaveCount(0);
+  await owner.waitForTimeout(1100);
 
   // C opens New issue with only the projects the owner may create issues in; the draft outlives the dialog.
   await owner.keyboard.press("c");

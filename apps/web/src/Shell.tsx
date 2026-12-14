@@ -513,11 +513,25 @@ export function Shell({ user }: { user: Me }) {
     location.replace("/login");
   });
   const narrow = useNarrow();
+  // Escape closes the open narrow-screen menu from the Menu button or inside the navigator, like every other layer (A15-11).
+  const menuToggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!navOpen) return;
+    const escape = (event: KeyboardEvent) => {
+      const at = document.activeElement;
+      if (event.key !== "Escape" || event.defaultPrevented || !(at === menuToggle.current || document.getElementById("workspace-nav")?.contains(at))) return;
+      event.preventDefault();
+      setNavOpenAt(undefined);
+      menuToggle.current?.focus();
+    };
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("keydown", escape); };
+  }, [navOpen]);
   const account = <AccountMenu user={user} theme={theme} setTheme={setTheme} openPalette={workspace && !refused ? openPalette : undefined} signOut={signOut} busy={action.busy} beside={Boolean(workspace) && !refused && !narrow} />;
 
   const shell = <div className="shell">
     <header className="toolbar">
-      {workspace && <button className="quiet menu-toggle" aria-expanded={navOpen} aria-controls="workspace-nav"
+      {workspace && <button ref={menuToggle} className="quiet menu-toggle" aria-expanded={navOpen} aria-controls="workspace-nav"
         onClick={() => { setNavOpenAt(navOpen ? undefined : here); }}>Menu</button>}
       <a className="brand" href="/"><span className="mark" aria-hidden="true">S</span>Schoty</a>
       {/* Without a navigator (no workspace open, or two-step verification refused) the switcher stays in the top bar. */}
