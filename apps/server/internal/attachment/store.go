@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"syscall"
 	"time"
 
 	"schoty/internal/db"
@@ -61,29 +62,78 @@ func (s *Store) Close() error { return s.root.Close() }
 
 func objectName(workspace, id uuid.UUID) string { return workspace.String() + "/" + id.String() }
 
+// StagedFile is a verified upload under its temporary name. Its file stays open and
+// locked until Commit or Abort, so another upload of the same reservation answers ErrBusy.
 type StagedFile struct {
 	store     *Store
 	name      string
+	file      *os.File
 	MediaType string
 }
 
 func (f *StagedFile) Abort() {
 	if f.name != "" {
 		_ = f.store.root.Remove(f.name + ".part")
+		f.name = ""
+	}
+	if f.file != nil {
+		_ = f.file.Close()
+		f.file = nil
 	}
 }
 func (f *StagedFile) Commit() error {
 	name := f.name
 	if err := f.store.root.Rename(name+".part", name+".blob"); err != nil {
+		f.Abort()
 		return err
 	}
 	f.name = ""
+	f.Abort() // releases the lock
 	dir, err := f.store.root.Open(path.Dir(name))
 	if err != nil {
 		return err
 	}
 	defer dir.Close()
 	return dir.Sync()
+}
+
+// lockFile takes an exclusive lock on f without waiting. An upload holds it on its .part
+// file; the kernel releases it when the process ends.
+func lockFile(f *os.File) bool {
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
+}
+
+// openPart opens name.part for a new upload, locked. A .part that another upload holds
+// locked is busy; one nobody holds was left by a process that died mid-upload (A12-3)
+// and is reused. Each candidate is checked to still be name.part once locked: a racing
+// upload may have committed or replaced it in between.
+func (s *Store) openPart(name string) (*os.File, error) {
+	part := name + ".part"
+	file, err := s.root.OpenFile(part, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if errors.Is(err, os.ErrExist) {
+		file, err = s.root.OpenFile(part, os.O_RDWR, 0)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, ErrBusy // committed or aborted meanwhile
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !lockFile(file) {
+		file.Close()
+		return nil, ErrBusy
+	}
+	info, err := file.Stat()
+	current, cerr := s.root.Lstat(part)
+	if err != nil || cerr != nil || !os.SameFile(info, current) {
+		file.Close()
+		return nil, ErrBusy
+	}
+	if err := file.Truncate(0); err != nil {
+		file.Close()
+		return nil, err
+	}
+	return file, nil
 }
 
 func (s *Store) Stage(workspace, id uuid.UUID, size int64, digest string, input io.Reader) (*StagedFile, error) {
@@ -94,17 +144,13 @@ func (s *Store) Stage(workspace, id uuid.UUID, size int64, digest string, input 
 		return nil, err
 	}
 	name := objectName(workspace, id)
-	file, err := s.root.OpenFile(name+".part", os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
-	if errors.Is(err, os.ErrExist) {
-		return nil, ErrBusy
-	}
+	file, err := s.openPart(name)
 	if err != nil {
 		return nil, err
 	}
-	staged := &StagedFile{store: s, name: name, MediaType: "application/octet-stream"}
+	staged := &StagedFile{store: s, name: name, file: file, MediaType: "application/octet-stream"}
 	ok := false
 	defer func() {
-		_ = file.Close()
 		if !ok {
 			staged.Abort()
 		}
@@ -126,9 +172,6 @@ func (s *Store) Stage(workspace, id uuid.UUID, size int64, digest string, input 
 		staged.MediaType = "image/" + format
 	}
 	if err := file.Sync(); err != nil {
-		return nil, err
-	}
-	if err := file.Close(); err != nil {
 		return nil, err
 	}
 	ok = true
