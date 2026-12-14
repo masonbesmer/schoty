@@ -203,7 +203,7 @@ function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; p
     event.currentTarget.requestSubmit();
   }} onKeyDown={(event) => {
     // Escape closes an empty reply box; with text it does nothing, so typed text is never lost. An IME composition keeps its Escape.
-    if (event.key !== "Escape" || !onDone || !empty || event.nativeEvent.isComposing || document.querySelector(":popover-open")) return;
+    if (event.key !== "Escape" || !onDone || !empty || event.nativeEvent.isComposing || document.querySelector(":popover-open:not(.tooltip)")) return;
     event.preventDefault();
     onDone();
   }} onSubmit={(event) => {

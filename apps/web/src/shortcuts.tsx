@@ -20,7 +20,8 @@ export const ariaKeys = (action: ShortcutAction) => { const keys = shortcutOf(ac
 function busy(target: EventTarget | null) {
   const element = target instanceof Element ? target : null;
   if (element?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='combobox']")) return true;
-  return document.querySelector("dialog[open], :popover-open, [role='menu']") !== null;
+  // A tooltip (ADR 0092) is a manual popover too, but it never owns the keyboard.
+  return document.querySelector("dialog[open], :popover-open:not(.tooltip), [role='menu']") !== null;
 }
 
 /**

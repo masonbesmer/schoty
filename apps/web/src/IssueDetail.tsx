@@ -202,7 +202,7 @@ export function IssueView({ reference }: { reference: string }) {
   // Escape closes the view unless something inside it (a field with edits, menu, popover or dialog) is using the key.
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.repeat || event.defaultPrevented || document.querySelector("dialog[open], :popover-open, .menu")) return;
+      if (event.key !== "Escape" || event.repeat || event.defaultPrevented || document.querySelector("dialog[open], :popover-open:not(.tooltip), .menu")) return;
       const target = event.target as HTMLElement;
       if (target.closest("input, textarea, select, [contenteditable='true']") && target.dataset.dirty !== "false") return;
       if (closing.current) return;
