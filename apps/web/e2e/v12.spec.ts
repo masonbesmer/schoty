@@ -246,6 +246,7 @@ test("view settings: the filter editor edits the view's chips and keeps its proj
   await viewAction(owner, "View settings");
   await owner.getByRole("dialog", { name: "View settings" }).getByRole("button", { name: "Remove filter Priority: Urgent" }).click();
   await owner.getByRole("dialog", { name: "View settings" }).getByRole("button", { name: "Save view" }).click();
+  await expect(owner.getByRole("dialog", { name: "View settings" })).toBeHidden();
   await expect(owner.locator(".issue-row")).toHaveCount(4);
   await addChip(owner, "Label", `frontend-${run}`);
   await expect(owner.locator(".issue-row")).toHaveCount(2);
