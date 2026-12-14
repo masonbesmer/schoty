@@ -7,10 +7,10 @@ const issue = (key: string, extra: Partial<Issue>): Issue => ({
   createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", version: 1, description: { type: "doc", content: [] }, assigneeIds: [], labelIds: [], ...extra,
 } as Issue);
 const statuses: Record<string, WorkflowStatus> = {
-  backlog: { key: "backlog", name: "Backlog", category: "backlog" } as WorkflowStatus,
-  todo: { key: "todo", name: "To do", category: "todo" } as WorkflowStatus,
-  active: { key: "active", name: "In progress", category: "active" } as WorkflowStatus,
-  done: { key: "done", name: "Done", category: "done" } as WorkflowStatus,
+  backlog: { id: "backlog", name: "Backlog", category: "backlog", color: "#000000" },
+  todo: { id: "todo", name: "To do", category: "todo", color: "#000000" },
+  active: { id: "active", name: "In progress", category: "active", color: "#000000" },
+  done: { id: "done", name: "Done", category: "done", color: "#000000" },
 };
 const info: Info = { status: (i) => statuses[i.status], statusName: (i) => statuses[i.status]?.name ?? i.status, typeName: (i) => i.type };
 const a = issue("A-1", { status: "done", priority: "low", updatedAt: "2026-12-03T00:00:00Z", dueDate: "2026-12-20" });

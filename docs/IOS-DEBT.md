@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-14 — ADR 0092: issue view details like Huly's
+
+- **Web now:** the issue view uses Huly's panel colour with a caption-coloured title over a content-coloured description; sub-issues sit in Huly's grouped list with View options (grouping, ordering, colours), Display properties and, on epics, Open sub-issues (Issues page with the epic chip), all per device; hover text is a Huly-style tooltip layer (`data-tooltip`) with Huly's texts; a comment's hover toolbar is Reply to thread and More actions (Edit, Copy link with `#comment-<id>`, Delete).
+- **iOS today:** keeps its own sub-issue list, long-press menus and comment actions. No data or API changed, so nothing breaks.
+- **iOS needs:** decide whether the native issue screen offers sub-issue grouping/ordering and a "copy comment link" action, and whether it should open `#comment-<id>` links at the comment.
+
 ## 2026-12-13 — ADR 0091: board view and navigator laid out and coloured like Huly
 
 - **Web now:** project pages open with Huly's two-row header (Issues · Board switcher, icon buttons for View options and Card properties, the project name and page name, Filter and All · Active · Backlog in the second row) instead of a breadcrumb, title and text tabs. Board columns are 320px under 40px headers in Huly's status-category colours; cards are Huly's (status icon, key, parent, avatar in the head; 28px property buttons that open select popups and save one field each; label chips; a footer with the checklist and a hover "…" menu holding Move…). The navigator and rail take Huly's colours.
