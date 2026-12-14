@@ -187,11 +187,11 @@ button.card-button:hover { filter: none; background: var(--h-link-button-hover);
 .epic-row .row-status.status-canceled { color: var(--h-canceled-icon); }
 .epic-title { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--h-caption); text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
 .epic-title:hover { text-decoration: underline; }
-.epic-progress { display: inline-flex; align-items: center; gap: calc(6 * var(--px)); flex: none; block-size: calc(28 * var(--px)); padding: 0 calc(8 * var(--px));
+.epic-progress { display: inline-flex; align-items: center; gap: calc(6 * var(--px)); flex: none; min-inline-size: calc(64 * var(--px)); font-variant-numeric: tabular-nums; block-size: calc(28 * var(--px)); padding: 0 calc(8 * var(--px));
   border: 1px solid var(--h-button-border); border-radius: calc(6 * var(--px)); background: var(--h-link-button); color: var(--h-content); font-size: calc(13 * var(--px)); }
 .epic-progress .icon { color: var(--h-active-icon); }
 .epic-bar { flex: none; inline-size: calc(96 * var(--px)); block-size: calc(4 * var(--px)); border-radius: 2px; background: var(--h-divider); overflow: hidden; }
 .epic-bar > span { display: block; block-size: 100%; background: var(--h-active-icon); }
 .epic-status { flex: none; inline-size: calc(88 * var(--px)); color: var(--h-dark); font-size: calc(13 * var(--px)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.epic-date { flex: none; color: var(--h-dark); font-size: calc(12 * var(--px)); white-space: nowrap; }
+.epic-date { flex: none; inline-size: calc(84 * var(--px)); color: var(--h-dark); font-size: calc(12 * var(--px)); text-align: end; white-space: nowrap; }
 @media (max-width: 650px) { .epic-bar, .epic-status { display: none; } }

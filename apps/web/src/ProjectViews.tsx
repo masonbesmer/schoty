@@ -68,7 +68,7 @@ export function Epics({ project }: { project: Project }) {
           </span>
           <span className="epic-bar" aria-hidden="true"><span style={{ inlineSize: `${String(total ? Math.round(done / total * 100) : 0)}%` }} /></span>
           <span className="epic-status">{status?.name ?? epic.status}</span>
-          {epic.dueDate && <span className="epic-date"><DateText value={epic.dueDate} /></span>}
+          <span className="epic-date">{epic.dueDate && <DateText value={epic.dueDate} />}</span>
         </li>;
       })}</ul>}
     </section>
