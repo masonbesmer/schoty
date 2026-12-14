@@ -2,9 +2,10 @@ import type { components } from "@schoty/sdk";
 import { useCallback, useEffect, useState } from "react";
 import { api, check, data, message, pages } from "./api.ts";
 import type { Me } from "./Auth.tsx";
-import { Alert, Field, val } from "./forms.tsx";
+import { Alert, Field, useSuggested, val } from "./forms.tsx";
 import { ask } from "./confirm.tsx";
-import { slugify, useAdminAction } from "./admin/common.tsx";
+import { useAdminAction } from "./admin/common.tsx";
+import { slugify, slugPattern, slugRule } from "./naming.ts";
 
 type Row = components["schemas"]["AdminWorkspacePage"]["items"][number];
 
@@ -15,6 +16,8 @@ export function Workspaces({ user }: { user: Me }) {
   const [all, setAll] = useState<Row[]>();
   const [error, setError] = useState("");
   const [name, setName] = useState("");
+  // The address follows the name until the person edits it (A17-14).
+  const slug = useSuggested(slugify(name));
   const [version, setVersion] = useState(0);
   const load = useCallback(() => { setVersion((v) => v + 1); return Promise.resolve(); }, []);
   useEffect(() => {
@@ -35,12 +38,13 @@ export function Workspaces({ user }: { user: Me }) {
       const fields = new FormData(event.currentTarget);
       action.run(async () => {
         const workspaceName = val(fields, "name").trim();
-        open(data(await api.POST("/workspaces", { body: { name: workspaceName, slug: val(fields, "slug") || slugify(workspaceName) } })).id);
+        open(data(await api.POST("/workspaces", { body: { name: workspaceName, slug: val(fields, "slug") } })).id);
       });
     }}>
       <fieldset disabled={action.busy}>
         <Field label="Workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
-        <Field label="Address (slug)" name="slug" required={false} placeholder={slugify(name) || "acme"} pattern="[a-z0-9][a-z0-9\-]{1,62}" />
+        <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
+        <p id="workspace-slug-rule" className="muted">Use {slugRule}.</p>
         <button type="submit">{action.busy ? "Working…" : "Create workspace"}</button>
       </fieldset>
     </form>

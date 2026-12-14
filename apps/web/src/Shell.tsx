@@ -346,7 +346,12 @@ function Main({ workspace }: { workspace: Workspace }) {
   else if (project) content = <ProjectBoard key={project.id} project={project} />;
   else content = <>
     <h2>Projects</h2>
-    {projects.length === 0 ? <p>No projects are available to this account.</p> :
+    {/* First run: say how to get a project (A01-7). */}
+    {projects.length === 0 ? (isWorkspaceAdmin(workspace.role)
+      ? <div className="panel"><p>This workspace has no projects yet. Create one to start tracking issues.</p>
+        <a className="button" href={href({ workspace: workspace.id, settings: "projects" })}
+          onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id, settings: "projects" }); }}>Create a project</a></div>
+      : <p>No projects are available to this account. Ask a workspace owner or admin to give you access.</p>) :
       <ul className="project-grid">{projects.map((item) => <li key={item.id}>
         <button className="project-card" onClick={() => { navigate({ workspace: workspace.id, project: item.id }); }}><code>{item.key}</code><strong>{item.name}</strong></button>
       </li>)}</ul>}
@@ -387,7 +392,7 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
   if (stream === "revoked") {
     return <article className="workspace-main" id="main-content">
       <h1>{workspace.name}</h1>
-      <p className="notice error" role="alert">Your access to this workspace changed or your session ended. Cached data was cleared.</p>
+      <p className="notice error" role="alert">Your access to this workspace changed, the workspace was deleted, or your session ended. Cached data was cleared.</p>
       <button onClick={() => { location.reload(); }}>Reload</button>
     </article>;
   }
@@ -477,6 +482,8 @@ export function Shell({ user }: { user: Me }) {
   const workspaceList = useQuery({
     queryKey: ["schoty", user.id, "workspaces"],
     queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces", { params: { query: cursor ? { cursor } : {} }, signal }))),
+    // A refused person has no event stream (ADR 0057): check now and then whether the owner lifted the requirement (A02-5).
+    refetchInterval: (query) => query.state.data?.some((item) => item.requireTwoFactor === true && item.callerCompliant === false) ? 15_000 : false,
   }, client);
   const workspaces = workspaceList.data;
   const error = workspaceList.error && !workspaces ? message(workspaceList.error) : "";
