@@ -108,7 +108,7 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
   const action = useAdminAction();
   const [kind, setKind] = useState<FieldKind>(field?.definition.kind ?? "short-text");
   const [options, setOptions] = useState(field?.definition.options ?? []);
-  const [pending, setPending] = useState<{ input: FieldInput; preview: Preview }>();
+  const [pending, setPending] = useState<{ input: FieldInput; preview: Preview; keys: string[] }>();
 
   async function apply(input: FieldInput, preview?: Preview) {
     if (!field) {
@@ -118,7 +118,10 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
       const plan = preview ?? data(await api.POST("/workspaces/{workspace}/fields/{field}/preview", {
         params: { path: { workspace, field: field.id }, header: { "If-Match": tag } }, body: input,
       }));
-      if (!preview && (plan.issueIds.length > 0 || plan.incompatibleDefaults.length > 0)) { setPending({ input, preview: plan }); return; }
+      if (!preview && (plan.issueIds.length > 0 || plan.incompatibleDefaults.length > 0)) {
+        setPending({ input, preview: plan, keys: await issueKeys(workspace, plan.issueIds) });
+        return;
+      }
       data(await api.PUT("/workspaces/{workspace}/fields/{field}", {
         params: { path: { workspace, field: field.id }, header: { "If-Match": tag } },
         body: { definition: input, previewToken: plan.previewToken,
@@ -132,8 +135,10 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
 
   return <Dialog title={field ? `Edit ${field.definition.name}` : "New field"} onClose={onClose}>
     {pending ? <div>
-      <p role="alert">This change doesn’t fit {pending.preview.issueIds.length} stored issue values and {pending.preview.incompatibleDefaults.length} defaults.
+      <p role="alert">{changeSummary(pending.preview.issueIds.length, pending.preview.incompatibleDefaults.length)}{" "}
         Applying it clears those values. Nothing changes until you confirm.</p>
+      {pending.keys.length > 0 && <p>Issues that lose their value: {pending.keys.join(", ")}
+        {pending.preview.issueIds.length > pending.keys.length && ` and ${String(pending.preview.issueIds.length - pending.keys.length)} more (deleted or beyond the first ${String(shownIssues)})`}.</p>}
       <div className="actions">
         <button className="danger-fill" disabled={action.busy} onClick={() => { action.run(() => apply(pending.input, pending.preview)); }}>Clear values and apply</button>
         <button className="secondary" onClick={() => { setPending(undefined); }}>Back</button>
@@ -159,7 +164,8 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
         </select></label>
         {(kind === "short-text" || kind === "long-text") && <label className="field"><span>Maximum length</span>
           <input name="maxLength" type="number" min={1} max={16000} defaultValue={field?.definition.maxLength} /></label>}
-        {(kind === "integer" || kind === "decimal" || kind === "date" || kind === "datetime") && <div className="row">
+        {/* Only numbers take bounds; the server refuses them on dates (A07-4). */}
+        {(kind === "integer" || kind === "decimal") && <div className="row">
           <label className="field"><span>Minimum</span><input name="minimum" defaultValue={field?.definition.minimum} /></label>
           <label className="field"><span>Maximum</span><input name="maximum" defaultValue={field?.definition.maximum} /></label>
         </div>}
@@ -180,6 +186,24 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
     </form>}
     {action.dialog}
   </Dialog>;
+}
+
+const shownIssues = 20;
+const count = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
+
+/** "This change doesn’t fit 1 stored issue value." (A07-6) */
+export function changeSummary(values: number, defaults: number) {
+  const parts = [values > 0 && count(values, "stored issue value", "stored issue values"), defaults > 0 && count(defaults, "default", "defaults")].filter(Boolean);
+  return `This change doesn’t fit ${parts.join(" and ")}.`;
+}
+
+/** The keys of the first issues a field change clears (ADR 0015 lists them by ID); a trashed one may not be readable. */
+async function issueKeys(workspace: string, ids: string[]) {
+  const found = await Promise.all(ids.slice(0, shownIssues).map(async (issue) => {
+    const result = await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue } } });
+    return result.data?.key;
+  }));
+  return found.filter((key): key is string => Boolean(key));
 }
 
 function Fields() {
