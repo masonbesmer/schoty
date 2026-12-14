@@ -1,38 +1,123 @@
-import { NavIcon, PriorityIcon } from "@schoty/design-tokens";
+import { NavIcon, PriorityIcon, StatusIcon } from "@schoty/design-tokens";
 import { useQuery } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { api, data, message } from "./api.ts";
-import { Avatars, DateText } from "./Badges.tsx";
+import { Avatars, DateText, TypeLabel } from "./Badges.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
+import { shortDate } from "./dates.ts";
 import { Alert } from "./forms.tsx";
 import { StatusMark } from "./IssueRows.tsx";
 import { useNames } from "./IssueTable.tsx";
-import { priorityLabel, useKey, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
+import { priorityLabel, typeName, useKey, useMilestones, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
+import { Popover } from "./Popover.tsx";
 import { usePreference } from "./prefs.ts";
-import { href, navigate, useRoute } from "./route.ts";
-import { PersonIcon } from "./icons/subissues.tsx";
+import { href, navigate, useRoute, type Route } from "./route.ts";
+import {
+  allProps, groupChildren, groupingLabel, orderLabel, parseGrouping, parseOrder, parseProps, propLabel, propsParam, sortChildren,
+  type Info, type SubGroup, type SubGrouping, type SubOrder, type SubProp,
+} from "./subissues.ts";
+import { tip } from "./tooltip.ts";
+import { PropertiesIcon, ViewOptionsIcon } from "./icons/board.tsx";
+import { GroupChevron, OpenListIcon, PersonIcon } from "./icons/subissues.tsx";
+import "./css/huly.css";
+import "./css/board.css";
 import "./css/subissues.css";
 
+/** A 32px tertiary icon button of the Sub-issues header (Huly's) that opens a popover. */
+function ToolPopover({ label, tooltip, icon, wide = false, children }: { label: string; tooltip: string; icon: ReactNode; wide?: boolean; children: ReactNode }) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  return <>
+    <button ref={button} type="button" className="quiet subissues-tool" aria-label={label} {...tip(tooltip)} popoverTarget={`${id}-pop`}>{icon}</button>
+    <Popover id={`${id}-pop`} anchor={button} label={label} className={`head-pop${wide ? " wide" : ""}`}>{children}</Popover>
+  </>;
+}
+
+/** One child as Huly's 44px list row: the parts the display settings show, each with Huly's hover text. */
+function ChildRow({ child, names, props, milestone }: { child: Issue; names: ReturnType<typeof useNames>; props: Set<SubProp>; milestone: string | undefined }) {
+  const route = useRoute();
+  const types = names.typesOf(child.projectId);
+  const status = workflowStatus(types, child);
+  const priority = priorityLabel[child.priority] ?? child.priority;
+  const target = { ...route, issue: child.key };
+  const assignees = child.assigneeIds.map(names.fullName);
+  const extraLabels = child.labelIds.slice(2).map(names.label).join(", ");
+  return <li className="subissue-row" data-issue={child.id}>
+    {props.has("priority") && <span className={`subissue-priority priority-${child.priority}`} {...tip(child.priority === "none" ? undefined : `Priority: ${priority}`)}>
+      {child.priority !== "none" && <><PriorityIcon priority={child.priority} /><span className="visually-hidden">Priority: {priority}</span></>}</span>}
+    {props.has("key") && <code className="subissue-key">{child.key}</code>}
+    {props.has("status") && (status ? <StatusMark status={status} />
+      : <span className="row-status" {...tip(names.status(child))}><span className="visually-hidden">{names.status(child)}</span></span>)}
+    {props.has("type") && child.type !== "task" && <TypeLabel types={types} type={child.type} iconOnly />}
+    <a className="subissue-title" href={href(target)} {...tip(child.title)} onClick={(event) => { event.preventDefault(); navigate(target); }}>{child.title}</a>
+    <span className="subissue-props">
+      {props.has("labels") && child.labelIds.slice(0, 2).map((label) => <span key={label} className="subissue-pill subissue-label" {...tip(names.label(label))}>
+        <span className="visually-hidden">Label: </span>{names.label(label)}</span>)}
+      {props.has("labels") && extraLabels && <span className="subissue-pill" {...tip(extraLabels)}>
+        +{child.labelIds.length - 2}<span className="visually-hidden"> more labels: {extraLabels}</span></span>}
+      {props.has("milestone") && milestone && <span className="subissue-pill subissue-milestone" {...tip(`Milestone: ${milestone}`)}>
+        <NavIcon name="milestones" /><span className="visually-hidden">Milestone: </span>{milestone}</span>}
+      {props.has("due") && child.dueDate && <span className="subissue-pill subissue-due"><span className="visually-hidden">Due: </span>
+        <DateText value={child.dueDate} tooltip="Due" /></span>}
+    </span>
+    {props.has("updated") && <>
+      <span className="subissue-divider" aria-hidden="true" />
+      <span className="subissue-date"><span className="visually-hidden">Updated: </span>
+        <time dateTime={child.updatedAt} {...tip(`Updated ${new Date(child.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`)}>
+          {shortDate(child.updatedAt).short}</time></span>
+    </>}
+    {props.has("assignee") && <>
+      {!props.has("updated") && <span className="subissue-divider" aria-hidden="true" />}
+      <span className="subissue-assignee" {...tip(assignees.length ? `Assigned to ${assignees.join(", ")}` : "Unassigned")}>
+        {assignees.length > 0 ? <Avatars names={child.assigneeIds.map(names.person)} full={assignees} limit={1} />
+          : <span className="subissue-unassigned"><PersonIcon /><span className="visually-hidden">Unassigned</span></span>}
+      </span>
+    </>}
+  </li>;
+}
+
+/** A group's 40px header (Huly's category header): chevron, the group's icon and name, the count; it folds the group. */
+function GroupHead({ group, open, colors, controls, onToggle }: { group: SubGroup; open: boolean; colors: boolean; controls: string; onToggle: () => void }) {
+  const icon = group.status ? <StatusIcon category={group.status.category} />
+    : group.priority && group.priority !== "none" ? <PriorityIcon priority={group.priority} /> : null;
+  return <div className="subissue-group-head" data-category={colors ? group.status?.category : undefined}>
+    <button type="button" className="subissue-group-toggle" aria-expanded={open} aria-controls={controls} onClick={onToggle}>
+      <GroupChevron />{icon && <span className={`subissue-group-icon${group.status ? ` status-${group.status.category}` : ""}`}>{icon}</span>}
+      <span className="subissue-group-name">{group.label}</span><span className="subissue-group-count">{group.issues.length}</span>
+    </button>
+  </div>;
+}
+
 /**
- * The issue's direct children as Huly-style rows (ADR 0086): a "Sub-issues (n)" header that collapses the list (per device)
- * and, with `project`, a "+" that opens the New issue dialog for a child. While there are none, editors get Huly's
- * "+ Add sub-issue" row (ADR 0089) and readers nothing.
+ * The issue's direct children as Huly's sub-issue list (ADR 0086, ADR 0092): a "Sub-issues (n)" header that collapses the
+ * list (per device), its tools — view options (grouping, ordering, colours), display properties, "open as a list" (epics:
+ * the project's Issues page filtered to the epic) and, with `project`, "+" for a new child — and the rows in a bordered
+ * container under a tinted group header ("No grouping n", or one per status, priority or type). The settings are per
+ * device. While there are no children, editors get Huly's "+ Add sub-issue" row (ADR 0089) and readers nothing.
  */
 export function SubIssues({ issue, project }: { issue: Issue; project?: Project | undefined }) {
   const { workspace } = useScope();
   const key = useKey();
-  const route = useRoute();
   const id = useId();
   const add = useRef<HTMLButtonElement>(null);
   const [creating, setCreating] = useState(false);
   const [collapsed, setCollapsed] = usePreference("subissues-collapsed", "false");
+  const [orderPref, setOrder] = usePreference("subissues-order", "manual");
+  const [groupingPref, setGrouping] = usePreference("subissues-grouping", "none");
+  const [colors, setColors] = usePreference("subissues-colors", "true");
+  const [propsPref, setProps] = usePreference("subissues-props", "");
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const order = parseOrder(orderPref);
+  const grouping = parseGrouping(groupingPref);
+  const props = parseProps(propsPref || undefined);
   const children = useQuery({
     queryKey: key("issue", issue.id, "children"),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/children", { params: { path: { workspace, issue: issue.id } }, signal })).items,
   });
   const items = children.data ?? [];
   const names = useNames(items);
+  const milestones = useMilestones(issue.projectId).data ?? [];
   const dialog = creating && project && <CreateIssue project={project} parent={issue} onClose={() => {
     flushSync(() => { setCreating(false); });
     add.current?.focus();
@@ -44,32 +129,70 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
     {dialog}
   </div>;
   const open = collapsed !== "true";
+  const info: Info = {
+    status: (child) => workflowStatus(names.typesOf(child.projectId), child),
+    statusName: (child) => names.status(child),
+    typeName: (child) => typeName(names.typesOf(child.projectId), child.type),
+  };
+  const groups = groupChildren(sortChildren(items, order, info), grouping, info);
+  const shown = new Set(props);
+  // Huly opens the sub-issues as a list; Schoty's Issues page filters to an epic's issues (ADR 0084), not to any parent's.
+  const list: Route | undefined = issue.type === "epic" ? { workspace, project: issue.projectId, tab: "issues", epic: issue.id } : undefined;
+  const toggleProp = (prop: SubProp, on: boolean) => {
+    setProps(propsParam(on ? allProps.filter((item) => item === prop || props.includes(item)) : props.filter((item) => item !== prop)));
+  };
   return <section className="subissues" aria-label="Child issues">
     <div className="subissues-head">
       <h3><button type="button" className="quiet subissues-toggle" aria-expanded={open} aria-controls={id}
         onClick={() => { setCollapsed(open ? "true" : "false"); }}><NavIcon name="expand" />Sub-issues ({items.length})</button></h3>
-      {project && <button ref={add} type="button" className="quiet subissues-add" title="Add sub-issue" aria-label="Add sub-issue"
-        onClick={() => { setCreating(true); }}><NavIcon name="plus" /></button>}
+      <div className="subissues-tools">
+        <ToolPopover label="View options" tooltip="Customize view" icon={<ViewOptionsIcon />} wide>
+          <div className="view-options">
+            <label className="field"><span>Grouping</span>
+              <select value={grouping} onChange={(event) => { setGrouping(event.target.value); }}>
+                {(Object.keys(groupingLabel) as SubGrouping[]).map((value) => <option key={value} value={value}>{groupingLabel[value]}</option>)}
+              </select>
+            </label>
+            <label className="field"><span>Ordering</span>
+              <select value={order} onChange={(event) => { setOrder(event.target.value); }}>
+                {(Object.keys(orderLabel) as SubOrder[]).map((value) => <option key={value} value={value}>{orderLabel[value]}</option>)}
+              </select>
+            </label>
+            <div className="card-props"><label className="switch-row"><span>Use colors</span>
+              <input type="checkbox" role="switch" checked={colors === "true"} onChange={(event) => { setColors(event.target.checked ? "true" : "false"); }} />
+            </label></div>
+          </div>
+        </ToolPopover>
+        <ToolPopover label="Display properties" tooltip="Display properties" icon={<PropertiesIcon />}>
+          <div className="card-props">
+            <button type="button" className="restore" disabled={props.length === allProps.length} onClick={() => { setProps(""); }}>Restore defaults</button>
+            {allProps.map((prop) => <label key={prop} className="switch-row">
+              <span>{propLabel[prop]}</span>
+              <input type="checkbox" role="switch" checked={shown.has(prop)} onChange={(event) => { toggleProp(prop, event.target.checked); }} />
+            </label>)}
+          </div>
+        </ToolPopover>
+        {list && <a className="subissues-tool" href={href(list)} aria-label="Open sub-issues as a list" {...tip("Open sub-issues")}
+          onClick={(event) => { event.preventDefault(); navigate(list); }}><OpenListIcon /></a>}
+        {project && <button ref={add} type="button" className="quiet subissues-tool" aria-label="Add sub-issue" {...tip("Add sub-issue")}
+          onClick={() => { setCreating(true); }}><NavIcon name="plus" /></button>}
+      </div>
     </div>
-    {open && <ul id={id} className="subissue-rows">{items.map((child) => {
-      const status = workflowStatus(names.typesOf(child.projectId), child);
-      const priority = priorityLabel[child.priority] ?? child.priority;
-      const target = { ...route, issue: child.key };
-      return <li key={child.id} className="subissue-row">
-        <span className={`subissue-priority priority-${child.priority}`} title={child.priority === "none" ? undefined : `Priority: ${priority}`}>
-          {child.priority !== "none" && <><PriorityIcon priority={child.priority} /><span className="visually-hidden">Priority: {priority}</span></>}</span>
-        <code className="subissue-key">{child.key}</code>
-        {status ? <StatusMark status={status} /> : <span className="row-status"><span className="visually-hidden">{names.status(child)}</span></span>}
-        <a className="subissue-title" href={href(target)} title={child.title} onClick={(event) => { event.preventDefault(); navigate(target); }}>{child.title}</a>
-        {child.labelIds.slice(0, 2).map((label) => <span key={label} className="subissue-pill subissue-label">
-          <span className="visually-hidden">Label: </span>{names.label(label)}</span>)}
-        <span className="subissue-divider" aria-hidden="true" />
-        <span className="subissue-date">
-          <span className="visually-hidden">{child.dueDate ? "Due: " : "Updated: "}</span><DateText value={child.dueDate ?? child.updatedAt} /></span>
-        {child.assigneeIds.length > 0 ? <Avatars names={child.assigneeIds.map(names.person)} full={child.assigneeIds.map(names.fullName)} limit={1} />
-          : <span className="subissue-unassigned" title="Unassigned"><PersonIcon /><span className="visually-hidden">Unassigned</span></span>}
-      </li>;
-    })}</ul>}
+    {open && <div id={id} className="subissue-list">
+      {groups.map((group) => {
+        const rows = `${id}-${group.key}`;
+        const unfolded = !folded.has(group.key);
+        return <div key={group.key} className="subissue-group" role="group" aria-label={`${group.label} (${String(group.issues.length)})`}>
+          <GroupHead group={group} open={unfolded} colors={colors === "true"} controls={rows} onToggle={() => {
+            const next = new Set(folded);
+            if (unfolded) next.add(group.key); else next.delete(group.key);
+            setFolded(next);
+          }} />
+          {unfolded && <ul id={rows} className="subissue-rows">{group.issues.map((child) => <ChildRow key={child.id} child={child} names={names} props={shown}
+            milestone={child.milestoneId ? milestones.find((item) => item.id === child.milestoneId)?.name : undefined} />)}</ul>}
+        </div>;
+      })}
+    </div>}
     {dialog}
   </section>;
 }

@@ -105,7 +105,7 @@ function ParentCrumb({ issue }: { issue: Issue }) {
   const route = useRoute();
   const parent = useParent(issue);
   if (!issue.parentId) return null;
-  return <li className="crumb-parent"><a className="parent-chip" href={href({ ...route, issue: parent.data?.key ?? issue.parentId })} title={parent.data?.title}
+  return <li className="crumb-parent"><a className="parent-chip" href={href({ ...route, issue: parent.data?.key ?? issue.parentId })} data-tooltip={parent.data?.title}
     onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: parent.data?.key ?? issue.parentId ?? "" }); }}>{parent.data?.key ?? "Parent"}</a></li>;
 }
 
@@ -144,17 +144,17 @@ function ParentCard({ issue }: { issue: Issue }) {
     navigate({ ...route, issue: to.key }, true);
   };
   return <div className="parent-card" role="group" aria-label="Parent issue">
-    <a className="parent-card-issue" href={href({ ...route, issue: parent.data?.key ?? parentId })}
+    <a className="parent-card-issue" data-tooltip="Open parent issue" href={href({ ...route, issue: parent.data?.key ?? parentId })}
       onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: parent.data?.key ?? parentId }); }}>
-      {status && <span className={`row-status status-${status.category}`} title={status.name}><StatusIcon category={status.category} /></span>}
+      {status && <span className={`row-status status-${status.category}`} data-tooltip={status.name}><StatusIcon category={status.category} /></span>}
       <span className="parent-card-key">{parent.data?.key ?? "Parent"}</span>
       <span className="parent-card-title">{parent.data?.title}</span>
     </a>
     {at >= 0 && list.length > 1 && <div className="siblings" ref={arrows}>
-      <button type="button" className="quiet" disabled={!previous} aria-label={previous ? `Previous sibling: ${previous.key}` : "No previous sibling"}
+      <button type="button" className="quiet" disabled={!previous} aria-label={previous ? `Previous sibling: ${previous.key}` : "No previous sibling"} data-tooltip={previous ? `Previous: ${previous.key} ${previous.title}` : undefined}
         onClick={() => { if (previous) step(previous, "previous"); }}><ChevronLeft /></button>
       <span><span className="visually-hidden">Sibling </span>{at + 1}<span aria-hidden="true">/</span><span className="visually-hidden"> of </span>{list.length}</span>
-      <button type="button" className="quiet" disabled={!next} aria-label={next ? `Next sibling: ${next.key}` : "No next sibling"}
+      <button type="button" className="quiet" disabled={!next} aria-label={next ? `Next sibling: ${next.key}` : "No next sibling"} data-tooltip={next ? `Next: ${next.key} ${next.title}` : undefined}
         onClick={() => { if (next) step(next, "next"); }}><ChevronRight /></button>
     </div>}
   </div>;
@@ -215,7 +215,7 @@ export function IssueView({ reference }: { reference: string }) {
 
   return <section ref={ref} className="issue-view" tabIndex={-1} aria-labelledby="issue-heading" data-aside={aside}>
     <header className="issue-head" {...menu.contextProps}>
-      <button type="button" className="quiet icon-button" onClick={close} aria-label="Close issue" title="Close (Escape)" aria-keyshortcuts="Escape"><CloseIcon /></button>
+      <button type="button" className="quiet icon-button" onClick={close} aria-label="Close issue" data-tooltip="Close (Escape)" aria-keyshortcuts="Escape"><CloseIcon /></button>
       <nav className="crumbs" aria-label="Issue path"><ol>
         {project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, project: project.id }); }}>
           <NavIcon name="boards" />{project.name}</a></li>}
@@ -224,9 +224,9 @@ export function IssueView({ reference }: { reference: string }) {
       </ol></nav>
       <span className="issue-tools">
         {menu.trigger}
-        <button type="button" className="quiet icon-button" disabled={!current} aria-label="Copy link" title="Copy link"
+        <button type="button" className="quiet icon-button" disabled={!current} aria-label="Copy link" data-tooltip="Copy issue URL to clipboard"
           onClick={() => { copy(link, `Copied the link to ${current?.key ?? ""}.`); }}><LinkIcon /></button>
-        <button type="button" className="quiet icon-button" aria-label="Properties" title="Properties" aria-pressed={aside === "shown"}
+        <button type="button" className="quiet icon-button" aria-label="Properties" data-tooltip="Sidebar" aria-pressed={aside === "shown"}
           aria-controls={aside === "shown" ? "issue-aside" : undefined} onClick={() => { setAside(aside === "shown" ? "hidden" : "shown"); }}><AsideIcon /></button>
       </span>
       {menu.element}
