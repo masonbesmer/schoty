@@ -182,7 +182,7 @@ function DeleteDashboard({ dashboard, onClose }: { dashboard: Dashboard; onClose
 function IssueLinks({ items }: { items: { id: string; key: string; title: string; dueDate?: string | null | undefined }[] }) {
   const route = useRoute();
   return <ul className="widget-issues">{items.map((issue) => <li key={issue.id}>
-    <a href={href({ ...route, issue: issue.key })} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
+    <a className="key-title" href={href({ ...route, issue: issue.key })} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
       <code>{issue.key}</code> {issue.title}</a>{issue.dueDate && <span className="muted"> · {issue.dueDate}</span>}
   </li>)}</ul>;
 }

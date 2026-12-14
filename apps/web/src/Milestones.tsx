@@ -7,9 +7,17 @@ import { Alert, val } from "./forms.tsx";
 import { useKey, useMilestones, useRefresh, useScope, type Project } from "./issues.ts";
 import { useAdminAction } from "./admin/common.tsx";
 import { ask } from "./confirm.tsx";
-import { formatDate } from "./time.ts";
+import { dayIn } from "./time.ts";
+import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
+import { href, navigate, type Route } from "./route.ts";
 
 type Milestone = components["schemas"]["Milestone"];
+
+const fieldLabels: Record<string, string> = { name: "Milestone name", description: "Description", startDate: "Start date", targetDate: "Target date", state: "State" };
+const fieldCodes: Record<string, string> = {
+  invalid_name: "must be 1 to 100 characters", invalid_description: "is too long", invalid_state: "is not open or closed",
+  invalid_date: "is not a valid date (years 1 to 9999)", before_start_date: "is before the start date",
+};
 
 export { useMilestones };
 
@@ -29,11 +37,15 @@ function MilestoneForm({ project, milestone, onClose }: { project: Project; mile
       };
       action.run(async () => {
         const path = { workspace, project: project.id };
-        if (milestone) {
-          data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
-            params: { path: { ...path, milestone: milestone.id }, header: { "If-Match": versionTag(milestone.version) } }, body }));
-        } else {
-          data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", { params: { path }, body }));
+        try {
+          if (milestone) {
+            data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
+              params: { path: { ...path, milestone: milestone.id }, header: { "If-Match": versionTag(milestone.version) } }, body }));
+          } else {
+            data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", { params: { path }, body }));
+          }
+        } catch (error) {
+          throw withFieldErrors(error, fieldLabels, fieldCodes);
         }
         await refresh();
         onClose();
@@ -42,8 +54,8 @@ function MilestoneForm({ project, milestone, onClose }: { project: Project; mile
       <fieldset disabled={action.busy}>
         <label className="field"><span>Milestone name</span><input name="name" required maxLength={100} defaultValue={milestone?.name} data-autofocus /></label>
         <div className="row">
-          <label className="field"><span>Start date</span><input name="startDate" type="date" defaultValue={milestone?.startDate} /></label>
-          <label className="field"><span>Target date</span><input name="targetDate" type="date" defaultValue={milestone?.targetDate} /></label>
+          <label className="field"><span>Start date</span><input name="startDate" type="date" max={MAX_DAY} defaultValue={milestone?.startDate} /></label>
+          <label className="field"><span>Target date</span><input name="targetDate" type="date" max={MAX_DAY} defaultValue={milestone?.targetDate} /></label>
         </div>
         <label className="field"><span>Description</span><textarea name="description" rows={3} maxLength={5000} defaultValue={milestone?.description} /></label>
         <Alert>{action.error}</Alert>
@@ -114,6 +126,8 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
   const [releasing, setReleasing] = useState<Milestone>();
   const [notes, setNotes] = useState<Milestone>();
   const manage = project.capabilities.administer;
+  // The project's Issues page filtered to the milestone, done and canceled issues included.
+  const issuesOf = (m: Milestone): Route => ({ workspace, project: project.id, tab: "issues", filter: JSON.stringify({ kind: "milestone", id: m.id }) });
   return <section className="panel" aria-labelledby="milestones-title">
     {action.dialog}
     {/* On the project's Milestones page the tab names it: the heading stays for screen readers, one level under the project. */}
@@ -124,10 +138,11 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
       const done = m.progress.done + m.progress.canceled;
       return <li key={m.id} aria-label={m.name}>
         <p><strong>{m.releaseName ?? m.name}</strong>{m.releaseName && <span className="muted"> ({m.name})</span>}
-          {" · "}{m.releasedAt ? `Released ${formatDate(m.releasedAt)}` : m.state === "closed" ? "Closed" : m.targetDate ? `Due ${m.targetDate}` : "Open"}</p>
+          {" · "}{m.releasedAt ? `Released ${dayIn(m.releasedAt)}` : m.state === "closed" ? "Closed" : m.targetDate ? `Due ${m.targetDate}` : "Open"}</p>
         <p className="muted">{String(m.progress.done)} of {String(m.progress.total)} done{m.progress.canceled > 0 && `, ${String(m.progress.canceled)} canceled`}</p>
         <progress max={Math.max(1, m.progress.total)} value={done} aria-label={`${m.name} progress`} />
         <div className="actions">
+          <a href={href(issuesOf(m))} aria-label={`Issues in ${m.name}`} onClick={(event) => { event.preventDefault(); navigate(issuesOf(m)); }}>Issues</a>
           <button className="quiet" onClick={() => { setNotes(m); }}>Release notes</button>
           {manage && <>
             {m.state === "open" && <button className="quiet" onClick={() => { setReleasing(m); }}>Release…</button>}

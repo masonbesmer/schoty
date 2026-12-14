@@ -409,6 +409,8 @@ a.button { display: inline-flex; align-items: center; min-height: var(--target);
 
 /* Standalone links and link buttons keep WCAG 2.2 target size (24px) at the 14px base. */
 td > a, td > button.link, .auth-card > a, li > a, dd > a, .crumbs a, .toolbar-actions > a { display: inline-flex; align-items: center; min-height: 24px; }
+/* An issue key and title in one such link: the flex layout drops the space between them. */
+a.key-title { gap: .35em; }
 /* Issue keys in lists read as tracker keys, not code. */
 .issues td > code { font: 500 .857rem var(--body); color: var(--muted); letter-spacing: .02em; white-space: nowrap; }
 .view-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-block-end: 1rem; box-shadow: inset 0 -2px var(--divider); }
