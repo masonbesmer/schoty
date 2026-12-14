@@ -137,6 +137,14 @@ func validRule(rule *api.WorkflowRule, depth int, budget *int) bool {
 	return false
 }
 
+// HasRules reports whether a transition of def has a condition or a validator (required fields, roles, approvals
+// and the other rule kinds all live there). Such a rule guards only its own from→to pair (ADR 0097).
+func HasRules(def api.WorkflowDefinition) bool {
+	return slices.ContainsFunc(def.Transitions, func(edge api.WorkflowTransition) bool {
+		return edge.Condition != nil || edge.Validator != nil
+	})
+}
+
 func Visit(rule *api.WorkflowRule, visit func(*api.WorkflowRule)) {
 	if rule == nil {
 		return

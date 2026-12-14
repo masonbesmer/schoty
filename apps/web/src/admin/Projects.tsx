@@ -215,6 +215,8 @@ function TypeConfig({ project, config }: { project: Project; config: ProjectType
             <option key={flow.id} value={`${flow.id}:${String(flow.latestVersion)}`}>{flow.name} (version {flow.latestVersion})</option>)}
         </select>
       </label>
+      {!config.workflow && <p className="muted">The built-in workflow lets issues move between any statuses and cannot be restricted.
+        To restrict moves, choose a published workflow here and turn off its open transitions in Settings › Workflows.</p>}
     </div>
     <Alert>{action.error}</Alert>
     {action.dialog}

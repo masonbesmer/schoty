@@ -164,6 +164,9 @@ test("workflow editor: a transition is blocked until two others approve", async 
   await owner.getByRole("button", { name: "Preview changes" }).click();
   await owner.getByRole("button", { name: "Publish version 1" }).click();
   await reauthIfAsked(owner, owner.getByText("Published version 1"));
+  // Publishing the first rules turns open transitions off and says so (ADR 0097).
+  await expect(owner.getByRole("status").filter({ hasText: "Open transitions were turned off" })).toBeVisible();
+  await expect(owner.getByRole("checkbox", { name: /^Open transitions/u })).not.toBeChecked();
   await api(owner, "PUT", `/workspaces/${workspace}/projects/${project}/issue-types/task/workflow`, { workflowId: workflow.id, version: 1 },
     { "If-Match": await etag(owner, `/workspaces/${workspace}/projects/${project}`) });
 

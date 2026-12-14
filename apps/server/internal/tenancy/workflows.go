@@ -124,7 +124,9 @@ func (s *Service) CreateWorkflow(ctx context.Context, actor, workspace uuid.UUID
 		if err != nil {
 			return sqlcdb.Workflow{}, err
 		}
-		return q.CreateWorkflow(ctx, sqlcdb.CreateWorkflowParams{WorkspaceID: workspace, Name: input.Name, Draft: raw})
+		// Open transitions by default (ADR 0093), but not for a workflow that starts with rules (ADR 0097).
+		return q.CreateWorkflow(ctx, sqlcdb.CreateWorkflowParams{WorkspaceID: workspace, Name: input.Name, Draft: raw,
+			OpenTransitions: !flow.HasRules(input.Definition)})
 	})
 }
 
