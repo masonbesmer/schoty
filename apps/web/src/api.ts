@@ -2,12 +2,43 @@ import { createSchotyClient, type Problem } from "@schoty/sdk";
 
 export const api = createSchotyClient({ cache: "no-store" });
 
+/** Field names as people read them, where turning the camelCase name into words is not enough. */
+const fieldNames: Record<string, string> = {
+  parentId: "Parent", issueId: "Issue", issueIds: "Issues", assigneeIds: "Assignees", labelIds: "Labels", milestoneId: "Milestone", runAs: "Run as",
+  expiresAt: "Expiry date", timeZone: "Time zone", toStatus: "Target status", transitionId: "Transition",
+};
+/** Why the server refused a field, by its code (FieldError.code), as the end of a sentence about the field. */
+const fieldReasons: Record<string, string> = {
+  required: "is required", too_long: "is too long", too_large: "is too large", too_many: "has too many values", too_many_values: "has too many values",
+  invalid: "is not valid", invalid_date: "is not a valid date", invalid_time: "is not a valid time", invalid_title: "is not a valid title",
+  invalid_time_zone: "is not a known time zone (use a name such as Europe/Berlin)", invalid_rule: "is not a valid rule",
+  invalid_range: "is not a valid range", invalid_name: "is not a valid name", invalid_document: "is not valid text", out_of_range: "is out of range",
+  before_start_date: "is before the start date", self_relation: "cannot be the issue itself",
+  parent_project_mismatch: "must be an issue in the same project", other_project: "belongs to another project", milestone_closed: "is closed",
+  not_found: "was not found or is not readable", not_allowed: "is not allowed", no_project_access: "has no access to this project",
+  immutable: "cannot be changed", disabled: "is turned off", empty_patch: "has no changes",
+};
+/** "dueDate" as "Due date", "agentProfileId" as "Agent profile". */
+const fieldName = (field: string) => fieldNames[field] ??
+  (field.replace(/Ids?$/u, "").replace(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase().replace(/^./u, (first) => first.toUpperCase()) || field);
+
+/**
+ * What a refusal says to people: each refused field and why ("Due date is before the start date."), or else the
+ * problem's detail or title (A04-4). Every form shows errors through this, so all of them name the field.
+ */
+export function problemText(problem: Problem | undefined): string | undefined {
+  const fields = (problem?.fieldErrors ?? []).map((item) => item.message
+    ? `${fieldName(item.field)}: ${item.message.replace(/\.?$/u, ".")}`
+    : `${fieldName(item.field)} ${fieldReasons[item.code] ?? `was refused (${item.code})`}.`);
+  return fields.length > 0 ? fields.join(" ") : problem?.detail ?? problem?.title;
+}
+
 export class APIError extends Error {
   readonly code: string | undefined;
   readonly status: number;
   readonly problem: Problem | undefined;
   constructor(response: Response, problem?: Problem) {
-    super(problem?.detail ?? problem?.title ?? "The server could not complete the request.");
+    super(problemText(problem) ?? "The server could not complete the request.");
     this.code = problem?.code;
     this.status = response.status;
     this.problem = problem;
