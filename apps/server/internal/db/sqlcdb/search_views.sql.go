@@ -324,10 +324,16 @@ WITH request AS (
   JOIN issues i ON (i.workspace_id,i.project_id)=(p.workspace_id,p.id) AND i.deleted_at IS NULL
     AND i.number=CASE WHEN pg_input_is_valid(split_part(r.text,'-',2),'bigint') THEN split_part(r.text,'-',2)::bigint END
   WHERE r.kind IN ('','issue') AND lower(p.key||'-'||i.number)=r.text
+  UNION
+  -- A bare issue number ("17" or "#17") finds that number in every readable project.
+  SELECT i.id
+  FROM request r JOIN issues i ON i.workspace_id=r.workspace AND i.project_id=ANY(r.projects) AND i.deleted_at IS NULL
+    AND i.number=CASE WHEN ltrim(r.text,'#') ~ '^[0-9]{1,18}$' THEN ltrim(r.text,'#')::bigint END
+  WHERE r.kind IN ('','issue')
 ), matches AS MATERIALIZED (
   SELECT i.id,'issue'::text AS kind,i.title AS name,i.project_id,p.key||'-'||i.number AS issue_key,
     left(i.search_text,240) AS snippet,
-    (CASE WHEN lower(p.key||'-'||i.number)=r.text THEN 100000 ELSE 0 END +
+    (CASE WHEN lower(p.key||'-'||i.number)=r.text THEN 100000 WHEN i.number::text=ltrim(r.text,'#') THEN 50000 ELSE 0 END +
       (ts_rank_cd(schoty_issue_search(i.title,i.search_text),r.terms)*1000)::int +
       (similarity(lower(i.title),r.text)*1000)::int)::int AS score
   FROM request r JOIN issues i ON i.workspace_id=r.workspace
