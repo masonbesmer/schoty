@@ -5,8 +5,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
+	"strings"
+	"unicode"
 
 	"schoty/internal/api"
 	"schoty/internal/tenancy"
@@ -22,18 +25,42 @@ func (h *handlers) ExportSavedViewCsv(ctx context.Context, req api.ExportSavedVi
 	if problem != nil {
 		return api.ExportSavedViewCsvdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	data, truncated, err := h.tenancy.ExportViewCSV(ctx, p.UserID, req.Workspace, req.View)
+	data, view, truncated, err := h.tenancy.ExportViewCSV(ctx, p.UserID, req.Workspace, req.View)
 	if code, pb := h.fieldProblem(ctx, err); code != 0 {
 		return api.ExportSavedViewCsvdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
 	} else if err != nil {
 		return nil, err
 	}
-	name, flag := `attachment; filename="view.csv"`, "false"
+	name, flag := mime.FormatMediaType("attachment", map[string]string{"filename": csvFileName(view)}), "false"
 	if truncated {
 		flag = "true"
 	}
 	return api.ExportSavedViewCsv200TextcsvResponse{Body: bytes.NewReader(data), ContentLength: int64(len(data)),
 		Headers: api.ExportSavedViewCsv200ResponseHeaders{ContentDisposition: &name, XTruncated: &flag}}, nil
+}
+
+// csvFileName names a view's export after the view (A08-8): characters that file systems refuse or
+// that would end the header value (path separators, quotes, `:*?<>|`, controls) become "-", the
+// ends are trimmed of spaces, dots and dashes, and at most 100 characters stay; "view" when
+// nothing is left. Non-ASCII names are sent as RFC 2231 `filename*`.
+func csvFileName(view string) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range view {
+		if n == 100 {
+			break
+		}
+		if unicode.IsControl(r) || strings.ContainsRune(`/\:*?"<>|`, r) || unicode.IsSpace(r) && r != ' ' {
+			r = '-'
+		}
+		b.WriteRune(r)
+		n++
+	}
+	name := strings.Trim(b.String(), " .-")
+	if name == "" {
+		name = "view"
+	}
+	return name + ".csv"
 }
 
 // readCSVForm reads the multipart parts; the body is already bounded by limitJSONBody.

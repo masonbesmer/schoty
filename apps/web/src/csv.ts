@@ -71,3 +71,15 @@ export function rowError(error: { field: string; code: string }): string {
   const field = Object.hasOwn(fieldLabel, error.field) ? fieldLabel[error.field as CsvField] : error.field;
   return `${field} ${Object.hasOwn(codeText, error.code) ? codeText[error.code] ?? "" : `(${error.code})`}`;
 }
+
+/**
+ * The file name a Content-Disposition header gives: the RFC 2231 `filename*` (UTF-8, percent-encoded; the server sends it for
+ * names that are not ASCII) before the plain `filename`, else `fallback`.
+ */
+export function downloadName(header: string | null, fallback: string) {
+  const encoded = /filename\*=utf-8''([^;]+)/iu.exec(header ?? "")?.[1];
+  if (encoded) {
+    try { return decodeURIComponent(encoded); } catch { /* malformed: fall through */ }
+  }
+  return /filename="?([^";]+)"?/u.exec(header ?? "")?.[1] ?? fallback;
+}

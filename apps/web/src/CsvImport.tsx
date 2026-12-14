@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useState } from "react";
 import { api, data, requestKey } from "./api.ts";
-import { assign, csvHeaders, distinctHeaders, fieldLabel, guessMapping, mappingProblem, rowError, type CsvField, type CsvMapping } from "./csv.ts";
+import { assign, csvHeaders, distinctHeaders, downloadName, fieldLabel, guessMapping, mappingProblem, rowError, type CsvField, type CsvMapping } from "./csv.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useProjectTypes, useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
 import { href, navigate } from "./route.ts";
@@ -149,7 +149,7 @@ export function ExportCsv({ view }: { view: SavedView }) {
       const result = await api.GET("/workspaces/{workspace}/views/{view}/export.csv", { params: { path: { workspace, view: view.id } }, parseAs: "blob" });
       const blob = data(result);
       setTruncated(result.response.headers.get("X-Truncated") === "true");
-      const name = /filename="?([^";]+)"?/u.exec(result.response.headers.get("Content-Disposition") ?? "")?.[1] ?? "view.csv";
+      const name = downloadName(result.response.headers.get("Content-Disposition"), "view.csv");
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
