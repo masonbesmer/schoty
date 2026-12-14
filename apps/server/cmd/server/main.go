@@ -17,12 +17,15 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -47,12 +50,96 @@ import (
 
 var version = "dev"
 
+const usage = `usage: schoty [command]
+  serve                 run migrations (when an owner role is configured) and serve HTTP (the default)
+  migrate               apply migrations and exit
+  backup-worker         run queued and scheduled backups with the owner role (ADR 0069)
+  config check          validate configuration and print a redacted view
+  admin setup-token     print a one-time token (1 h) for creating the first administrator
+  admin backup ...      create, list, verify, or restore archives (schoty admin backup --help)
+  admin upgrade check   report whether this binary can upgrade the database (read-only)
+  admin migrate-atlas   one-time rename of a database created by an Atlas build
+  healthcheck           probe the local readiness endpoint
+Configuration comes from SCHOTY_* environment variables; see docs/INSTALL.md.`
+
+// commands take no arguments beyond their name; "admin backup" parses its own.
+var commands = map[string]bool{"serve": true, "migrate": true, "backup-worker": true, "config check": true,
+	"admin setup-token": true, "admin upgrade check": true, "admin migrate-atlas": true, "healthcheck": true}
+
+func isHelp(arg string) bool {
+	return arg == "-h" || arg == "-help" || arg == "--help" || arg == "help"
+}
+
+// parseCommand splits the arguments into a command and the rest. Help prints usage and
+// exits 0; an unknown command, flag, or argument exits 2. Both happen before configuration
+// is read or anything runs (A01-6).
+func parseCommand(args []string) (string, []string, int, string) {
+	if len(args) == 0 {
+		return "serve", nil, -1, ""
+	}
+	if isHelp(args[0]) {
+		return "", nil, 0, usage
+	}
+	words := 1
+	switch args[0] {
+	case "config", "admin":
+		words = 2
+		if len(args) > 1 && args[1] == "upgrade" {
+			words = 3
+		}
+	}
+	if len(args) < words || slices.ContainsFunc(args[1:words], isHelp) {
+		if len(args) > 1 && isHelp(args[1]) {
+			return "", nil, 0, usage
+		}
+		return "", nil, 2, usage
+	}
+	cmd, rest := strings.Join(args[:words], " "), args[words:]
+	switch {
+	case cmd == "admin backup":
+		return cmd, rest, -1, ""
+	case !commands[cmd]:
+		return "", nil, 2, fmt.Sprintf("unknown command %q\n%s", cmd, usage)
+	case slices.ContainsFunc(rest, isHelp):
+		return "", nil, 0, commandUsage(cmd)
+	case len(rest) > 0:
+		return "", nil, 2, fmt.Sprintf("schoty %s takes no arguments or flags, got %q\n%s", cmd, rest[0], commandUsage(cmd))
+	}
+	return cmd, nil, -1, ""
+}
+
+// commandUsage is the usage of one command, from its line in usage.
+func commandUsage(cmd string) string {
+	for line := range strings.Lines(usage) {
+		if what, ok := strings.CutPrefix(line, "  "+cmd+" "); ok {
+			return "usage: schoty " + cmd + "\n  " + strings.TrimSpace(what)
+		}
+	}
+	return usage
+}
+
+// exitWith prints text, to stdout for help (code 0) and to stderr otherwise, and exits.
+func exitWith(code int, text string) {
+	out := os.Stdout
+	if code != 0 {
+		out = os.Stderr
+	}
+	fmt.Fprintln(out, text)
+	os.Exit(code)
+}
+
 func main() {
-	cmd := "serve"
-	if len(os.Args) > 1 {
-		cmd = os.Args[1]
-		if len(os.Args) > 2 {
-			cmd += " " + os.Args[2]
+	cmd, args, code, text := parseCommand(os.Args[1:])
+	if code >= 0 {
+		exitWith(code, text)
+	}
+	var backupArgs *backupArgs
+	if cmd == "admin backup" {
+		var err error
+		if backupArgs, err = parseBackupArgs(args, os.Stdout); errors.Is(err, flag.ErrHelp) {
+			os.Exit(0)
+		} else if err != nil {
+			exitWith(2, err.Error())
 		}
 	}
 	if cmd == "healthcheck" {
@@ -81,11 +168,11 @@ func main() {
 	case "admin setup-token":
 		err = setupToken(ctx, cfg)
 	case "admin backup":
-		err = backupCommand(ctx, cfg, log, os.Args[3:])
+		err = backupCommand(ctx, cfg, log, backupArgs)
 	case "admin migrate-atlas":
 		err = migrateAtlas(ctx, cfg)
-	case "admin upgrade":
-		err = upgradeCheck(ctx, cfg, os.Args[3:])
+	case "admin upgrade check":
+		err = upgradeCheck(ctx, cfg)
 	case "serve":
 		err = serve(ctx, cfg, log)
 	default:

@@ -390,7 +390,7 @@ func TestUpgradeCheckNamesOnlyArchivesInTarget(t *testing.T) {
 	}
 	stdout := os.Stdout
 	os.Stdout = w
-	err = upgradeCheck(t.Context(), cfg, []string{"check"})
+	err = upgradeCheck(t.Context(), cfg)
 	os.Stdout = stdout
 	w.Close()
 	var out struct {

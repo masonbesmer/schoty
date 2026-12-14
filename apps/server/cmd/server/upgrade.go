@@ -41,10 +41,7 @@ func migrateAtlas(ctx context.Context, cfg *config.Config) error {
 // upgradeCheck reports, in a read-only transaction, whether this binary can upgrade the
 // database, and the backup state an operator should confirm first. It fails when the
 // upgrade is refused.
-func upgradeCheck(ctx context.Context, cfg *config.Config, args []string) error {
-	if len(args) != 1 || args[0] != "check" {
-		return errors.New("usage: schoty admin upgrade check")
-	}
+func upgradeCheck(ctx context.Context, cfg *config.Config) error {
 	owner, err := ownerPool(ctx, cfg)
 	if err != nil {
 		return err
