@@ -2,13 +2,14 @@ import type { components } from "@schoty/sdk";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Instance, Me } from "./Auth.tsx";
 import { api, check, data, message, pages, safeNext } from "./api.ts";
-import { Alert, Field, Form, useAction, val } from "./forms.tsx";
+import { Alert, CopyButton, Field, Form, useAction, val } from "./forms.tsx";
 import { registerPasskey, supportsPasskeys } from "./passkeys.ts";
 import { Workspaces } from "./Workspaces.tsx";
 import { Password } from "./Password.tsx";
 import { Tokens, type TokenInput } from "./Tokens.tsx";
 import { accents, showAccent, type Accent } from "./accent.ts";
 import { Picker } from "./Picker.tsx";
+import { describeClient, signInMethod } from "./sessions.ts";
 import { deviceTimeZone, formatDate, formatDateTime, setTimeZonePreference, timeZones, zoneLabel } from "./time.ts";
 
 type Security = {
@@ -41,7 +42,9 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
   const [recovery, setRecovery] = useState<string[]>([]);
   const [notice, setNotice] = useState(() =>
     new URLSearchParams(location.search).get("sso") === "linked" ? `${instance.oidcProvider ?? "Single sign-on"} is linked. You can now sign in with it.` : "");
-  const action = useAction();
+  const account = useAction();
+  // A new action clears the last one's notice, so an old "Passkey added." never sits beside a new error (A02-1).
+  const action = { ...account, run: (task: () => Promise<void>) => { setNotice(""); return account.run(task); } };
   const refresh = async () => { setSecurity(await loadSecurity()); };
   useEffect(() => {
     const request = new AbortController();
@@ -67,6 +70,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         {enrollment ? <>
           <p>Enter this setup key in your authenticator app, then verify a code.</p>
           <code className="one-time">{enrollment}</code>
+          <div className="actions"><CopyButton text={enrollment}>Copy setup key</CopyButton></div>
           <Form busy={action.busy} submit={(fields) => void action.run(async () => {
             const codes = data(await api.POST("/me/totp/confirm", { body: { code: val(fields, "code") } }));
             setEnrollment(undefined);
@@ -95,7 +99,11 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           <h3>Recovery codes</h3>
           <p>Save these in a secure place now. Each code can be used once.</p>
           <ul className="codes">{recovery.map((code) => <li key={code}><code>{code}</code></li>)}</ul>
-          <button type="button" className="secondary" onClick={() => { setRecovery([]); }}>I’ve saved my codes</button>
+          <div className="actions">
+            <CopyButton text={recovery.join("\n")}>Copy codes</CopyButton>
+            <button type="button" className="secondary" onClick={() => { downloadCodes(recovery, user.email); }}>Download codes</button>
+            <button type="button" className="secondary" onClick={() => { setRecovery([]); }}>I’ve saved my codes</button>
+          </div>
         </div>}
       </section>
       <section className="panel">
@@ -151,8 +159,10 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         <h2>Sessions</h2>
         <ul className="records">
           {security.sessions.map((session) => <li key={session.id}>
-            <div><strong>{session.kind === "native" ? (session.clientLabel || "Schoty for iOS") : "Browser"}</strong>
-              <p>{session.current ? "Current session" : `Last active ${formatDateTime(session.lastSeenAt)}`}</p></div>
+            <div><strong>{session.kind === "native" ? (session.clientLabel || "Schoty for iOS") : describeClient(session.clientLabel)}</strong>
+              {session.current && <span className="badge">This session</span>}
+              <p>Signed in {formatDateTime(session.createdAt)}{signInMethod[session.authMethod] && ` with ${signInMethod[session.authMethod] ?? ""}`}
+                {!session.current && <> · Last active {formatDateTime(session.lastSeenAt)}</>}</p></div>
             {!session.current && <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
               check(await api.DELETE("/me/sessions/{session}", { params: { path: { session: session.id } } }));
               setNotice("Session revoked.");
@@ -160,6 +170,14 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
             })}>Revoke session</button>}
           </li>)}
         </ul>
+        {/* No single endpoint ends every other session; revoking each one does the same (A01-8). */}
+        {security.sessions.filter((session) => !session.current).length > 1 && <button className="secondary danger" disabled={action.busy} onClick={() => void action.run(async () => {
+          for (const session of security.sessions.filter((item) => !item.current)) {
+            check(await api.DELETE("/me/sessions/{session}", { params: { path: { session: session.id } } }));
+          }
+          setNotice("Signed out of every other session.");
+          await refresh();
+        })}>Sign out all other sessions</button>}
       </section>
       <APITokens />
     </>}
@@ -167,6 +185,16 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
     <Workspaces user={user} />
     <Appearance />
   </main>;
+}
+
+/** Saves the recovery codes as a text file (A02-4). */
+function downloadCodes(codes: string[], email: string) {
+  const url = URL.createObjectURL(new Blob([`Schoty recovery codes for ${email}\nEach code works once.\n\n${codes.join("\n")}\n`], { type: "text/plain" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "schoty-recovery-codes.txt";
+  link.click();
+  setTimeout(() => { URL.revokeObjectURL(url); }, 60_000);
 }
 
 /** Account › Appearance: the accent color and display time zone, stored per account (ADRs 0059, 0095). */
