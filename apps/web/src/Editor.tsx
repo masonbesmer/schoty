@@ -1,11 +1,13 @@
 import "katex/dist/katex.min.css";
 import { createSchotyEditor, TEXT_COLORS, type RichTextDoc as EditorDoc } from "@schoty/editor";
+import { CodeBlockChrome } from "@schoty/editor/code-block";
 import type { RichTextDoc } from "@schoty/sdk";
 import type { Editor as Tiptap } from "@tiptap/core";
 import { BubbleMenu } from "@tiptap/extension-bubble-menu";
 import { Placeholder } from "@tiptap/extensions";
 import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import "./css/code.css";
 import "./css/insert-row.css";
 import { EmojiPicker } from "./EmojiPicker.tsx";
 import { AttachIcon, EmojiIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
@@ -40,6 +42,7 @@ export default function DescriptionEditor({ doc, onChange, onBlur, editable = tr
       element: element.current, doc: doc as unknown as EditorDoc, editable,
       onChange: (next) => { change.current(next as unknown as RichTextDoc); },
       extensions: [
+        CodeBlockChrome,
         BubbleMenu.configure({
           element: menuElement, shouldShow: ({ editor: ed, view, from, to }) => ed.isEditable && from !== to && !ed.isActive("codeBlock") && (view.hasFocus() || menuElement.contains(document.activeElement)),
           // Inside the text's own width, so it never covers the sidebar or the properties column.

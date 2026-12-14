@@ -1,0 +1,56 @@
+/* ADR 0094: code in rich text reads like Discord's. Inline code is a small tinted chip; a code block is a full-width
+   darker panel with its language in the top-right corner (a picker while editing) and highlight.js tokens.
+   Applies to the editor (descriptions, comment boxes, New issue) and to comments as read (.rich-text). */
+:root {
+  --code-font: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --code-inline-bg: light-dark(#ebecf0, #2c333a);
+  --code-inline-ink: light-dark(#a3216b, #f5a6d3);
+  --code-block-bg: light-dark(#f4f5f7, #161a1d);
+  --code-block-line: light-dark(#dcdfe4, #2c333a);
+  --code-block-ink: light-dark(#172b4d, #dee4ea);
+  /* Token palette (GitHub's light and dark), each at least 4.5:1 on --code-block-bg. */
+  --code-keyword: light-dark(#c3171f, #ff7b72);
+  --code-string: light-dark(#0a3069, #a5d6ff);
+  --code-title: light-dark(#7139c9, #d2a8ff);
+  --code-number: light-dark(#0550ae, #79c0ff);
+  --code-builtin: light-dark(#8a3300, #ffa657);
+  --code-tag: light-dark(#116329, #7ee787);
+  --code-comment: light-dark(#57606a, #8b949e);
+  --code-added-bg: light-dark(#dafbe1, rgb(46 160 67 / .18));
+  --code-added-ink: light-dark(#116329, #aff5b4);
+  --code-removed-bg: light-dark(#ffebe9, rgb(248 81 73 / .18));
+  --code-removed-ink: light-dark(#82071e, #ffdcd7);
+}
+
+:is(.ProseMirror, .rich-text) :not(pre) > code {
+  padding: .1em .3em; border-radius: var(--radius); background: var(--code-inline-bg); color: var(--code-inline-ink);
+  font: .857em/1 var(--code-font); overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+
+.code-block { position: relative; margin-block: .5rem; max-width: 100%; }
+.code-block pre {
+  margin: 0; padding: .625rem .75rem; overflow-x: auto; border: 1px solid var(--code-block-line); border-radius: var(--radius-lg);
+  background: var(--code-block-bg); color: var(--code-block-ink); white-space: pre; tab-size: 4;
+}
+.code-block pre code { font: .857rem/1.5 var(--code-font); background: none; padding: 0; color: inherit; }
+.ProseMirror .code-block pre { white-space: pre; }
+
+.code-block-bar { position: absolute; inset-block-start: .3rem; inset-inline-end: .35rem; display: flex; z-index: 1; user-select: none; }
+.code-block-language { font: 500 .75rem/1.25rem var(--body); color: var(--muted); padding-inline: .35rem; border-radius: var(--radius); background: var(--code-block-bg); }
+select.code-block-language { width: auto; min-height: 1.5rem; padding: 0 .25rem; border: 1px solid transparent; cursor: pointer; opacity: .8; }
+.code-block:hover select.code-block-language, select.code-block-language:focus-visible { opacity: 1; border-color: var(--code-block-line); }
+@media (hover: hover) { select.code-block-language:hover { background: var(--hover); color: var(--ink); } }
+
+/* highlight.js scopes */
+.code-block :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-template-tag, .hljs-type, .hljs-meta .hljs-keyword) { color: var(--code-keyword); }
+.code-block :is(.hljs-string, .hljs-regexp, .hljs-meta .hljs-string, .hljs-char.escape_) { color: var(--code-string); }
+.code-block :is(.hljs-title, .hljs-section, .hljs-title.function_, .hljs-title.class_) { color: var(--code-title); }
+.code-block :is(.hljs-number, .hljs-literal, .hljs-variable, .hljs-template-variable, .hljs-attr, .hljs-attribute, .hljs-operator, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id, .hljs-property, .hljs-meta) { color: var(--code-number); }
+.code-block :is(.hljs-built_in, .hljs-symbol, .hljs-bullet, .hljs-params, .hljs-selector-pseudo, .hljs-title.class_.inherited__) { color: var(--code-builtin); }
+.code-block :is(.hljs-name, .hljs-tag, .hljs-quote, .hljs-subst) { color: var(--code-tag); }
+.code-block :is(.hljs-comment, .hljs-code, .hljs-formula) { color: var(--code-comment); font-style: italic; }
+.code-block .hljs-section { font-weight: 600; }
+.code-block .hljs-emphasis { font-style: italic; }
+.code-block .hljs-strong { font-weight: 600; }
+.code-block .hljs-addition { background: var(--code-added-bg); color: var(--code-added-ink); }
+.code-block .hljs-deletion { background: var(--code-removed-bg); color: var(--code-removed-ink); }

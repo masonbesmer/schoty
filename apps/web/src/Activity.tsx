@@ -3,6 +3,8 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { flushSync } from "react-dom";
 import { Fragment, lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import "./css/activity.css";
+import "./css/code.css";
+import { CodeBlock } from "./CodeBlock.tsx";
 import { ActivityIcon, type ActivityIconName } from "./icons/activity.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
@@ -80,7 +82,7 @@ export function RichText({ doc }: { doc: RichTextDoc }) {
       case "listItem": return <li key={at}>{children}</li>;
       case "taskItem": return <li key={at}><input type="checkbox" disabled checked={node.attrs?.checked === true} aria-label="Task item" /> {children}</li>;
       case "blockquote": return <blockquote key={at}>{children}</blockquote>;
-      case "codeBlock": return <pre key={at}><code>{children}</code></pre>;
+      case "codeBlock": return <CodeBlock key={at} code={(node.content ?? []).map((child) => child.text ?? "").join("")} language={node.attrs?.language} />;
       case "hardBreak": return <br key={at} />;
       case "mention": return <span key={at} className="mention">@{text(node.attrs?.label) ?? "someone"}</span>;
       case "issueRef": {
@@ -173,7 +175,7 @@ const blank = (node: Node): boolean => node.type === "text" ? !node.text?.trim()
 
 /**
  * The comment box (ADR 0086): the description editor with its insert row and a send button in one bordered box.
- * Enter sends and Shift+Enter breaks the line; in a list, code block or table Enter stays the editor's. `parent`
+ * Enter sends and Shift+Enter breaks the line; in a list, code block or table, or after a ```lang fence, Enter stays the editor's. `parent`
  * makes it a reply; with `onDone`, Cancel and posting close it, and so does Escape while it is empty.
  * A failed post keeps the text.
  */
@@ -190,7 +192,10 @@ function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; p
     if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
     if (!(event.target as HTMLElement).classList.contains("ProseMirror")) return;
     const at = getSelection()?.anchorNode;
-    if ((at instanceof Element ? at : at?.parentElement)?.closest("li, pre, td, th")) return;
+    const element = at instanceof Element ? at : at?.parentElement;
+    if (element?.closest("li, pre, td, th")) return;
+    // ```lang + Enter starts a code block (ADR 0094): a line that is only a fence is not sent.
+    if (/^(?:```|~~~)[a-z0-9+#._-]*$/iu.test(element?.closest("p")?.textContent ?? "")) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.requestSubmit();

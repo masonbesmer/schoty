@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-14 — ADR 0094: code block languages, highlighting and Discord-like code styling
+
+- **Web now:** code blocks carry a `language` (canonical ids such as `typescript`, `bash`, `cpp`; unknown names kept as typed), set from a picker in the block's top-right corner or by ```` ```lang ```` / `~~~lang` + space or Enter (aliases normalised, `c++` allowed). Blocks are highlighted with highlight.js grammars (lowlight), auto-detected when no language is set; read-only views show the language name. Inline code is a tinted chip; code blocks are a darker bordered panel. The schema is unchanged (`language` already existed); the server and Markdown export needed no change.
+- **iOS today:** the bundled editor (`apps/ios/Resources/Editor`, built before this change and not rebuilt) keeps the `language` attribute when saving but shows code blocks plain, with no language name, picker or highlighting, and in the old styling. Its ```` ``` ```` shortcut is Tiptap's: lower-case letters only, stored as typed (`ts`, not `typescript`); the web shows such aliases correctly.
+- **iOS needs:** rebuild the editor bundle (`pnpm --filter @schoty/editor build`) so it gets the new ```` ``` ```` rule; decide whether to add `@schoty/editor/code-block` (`CodeBlockChrome`) to `mobile/main.ts` (adds the ~87 KB highlighter to the bundle) and port `apps/web/src/css/code.css` into the bundle's stylesheet, with a native-feeling language picker.
+
 ## 2026-12-13 — ADR 0091: board view and navigator laid out and coloured like Huly
 
 - **Web now:** project pages open with Huly's two-row header (Issues · Board switcher, icon buttons for View options and Card properties, the project name and page name, Filter and All · Active · Backlog in the second row) instead of a breadcrumb, title and text tabs. Board columns are 320px under 40px headers in Huly's status-category colours; cards are Huly's (status icon, key, parent, avatar in the head; 28px property buttons that open select popups and save one field each; label chips; a footer with the checklist and a hover "…" menu holding Move…). The navigator and rail take Huly's colours.
