@@ -126,6 +126,10 @@ func TestBackupWorkerRunsQueuedAndScheduledRuns(t *testing.T) {
 	if err := adm.SetSettings(ctx, actor, "", backup.Settings{Enabled: true, Time: slot, KeepDaily: 7, KeepWeekly: 4}); err != nil {
 		t.Fatal(err)
 	}
+	// Scheduled backups wait for setup (ADR 0100); this database's administrator was inserted directly.
+	if _, err := d.Owner.Exec(ctx, `UPDATE instance_settings SET setup_completed_at = now()`); err != nil {
+		t.Fatal(err)
+	}
 	run, err := adm.RequestRun(ctx, actor, "")
 	if err != nil || run.State != "queued" {
 		t.Fatalf("queued run: %+v %v", run, err)
@@ -284,6 +288,33 @@ func TestBackupSchedulerConcurrencyAndCancel(t *testing.T) {
 	var claimed *uuid.UUID
 	if err := d.Owner.QueryRow(ctx, `SELECT run_id FROM backup_worker`).Scan(&claimed); err != nil || claimed != nil {
 		t.Fatalf("finished run still recorded as claimed: %v %v", claimed, err)
+	}
+}
+
+// A12-7 (ADR 0100): a new installation takes no scheduled backup before setup is
+// completed; the day's slot that has passed runs on the first tick after it.
+func TestScheduledBackupsWaitForSetup(t *testing.T) {
+	d := dbtest.New(t)
+	store, err := backup.OpenStore(backup.StoreConfig{Target: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := scheduler(t, d, store)
+	s.Admin.Defaults = backup.Settings{Enabled: true, Time: time.Now().UTC().Add(-time.Hour).Format("15:04"), KeepDaily: 7, KeepWeekly: 4}
+	if err := s.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRuns(t, d, "true"); n != 0 {
+		t.Fatalf("scheduled backup before setup: %d runs", n)
+	}
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE instance_settings SET setup_completed_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRuns(t, d, "trigger = 'scheduled' AND state = 'succeeded'"); n != 1 {
+		t.Fatalf("scheduled backup after setup: %d runs", n)
 	}
 }
 
