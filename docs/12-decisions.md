@@ -22,6 +22,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | Agent protocol | Versioned DAG interpreted externally; prove one external adapter; no hard external spend/merge guarantees | Before AI phase; external harness compliance required |
 | GitHub private hosts | GitHub App per instance and PAT fallback, verify GHES compatibility; provider account needed | Phase 0/MVP integration; no real credentials available here |
 | App Store | Distribution goal, not confirmed approval; future review policies checked at submission | Before stable release |
+| Board hides released closed issues | ADR 0119 (amends ADR 0112): optional `hideReleased` board display option and `issues/query` parameter; age choices from 1 day; explicit `hideClosedAfterDays` outside 1–365 is 422 `invalid_hide_closed_after_days` | Proposed 2026-12-15 (QA A17-7, A06-2); pending operator review |
 
 ## Critical proofs of concept (do not treat as done)
 1. Shared OpenAPI schema generates and compiles Go/TypeScript/Swift without manual fixes; 3.1 subset documented or ADR for 3.0.3.
