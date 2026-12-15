@@ -131,10 +131,14 @@ test("A06-1: a card moved into a column that hides it gives focus to that column
 
   // Alt+Arrow from In progress into Done.
   const card = page.locator(`[data-issue="${bravo.id}"] .card-link`);
+  const columns = page.getByRole("region", { name: "Board columns" });
+  await expect(columns).toHaveAttribute("aria-busy", "false");
   await card.focus();
   await page.keyboard.press("Alt+ArrowRight");
   await expect(status).toHaveText(`Moved ${bravo.key} to In progress.`);
   await expect(card).toBeFocused();
+  // The announcement comes before the board's refresh; until that is done the board is busy and ignores a move.
+  await expect(columns).toHaveAttribute("aria-busy", "false");
   await page.keyboard.press("Alt+ArrowRight");
   await expect(page.locator(`[data-issue="${bravo.id}"]`)).toHaveCount(0);
   await expect(status).toContainText(`Moved ${bravo.key} to Done. It is no longer shown on this board.`);
