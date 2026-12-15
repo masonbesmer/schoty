@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 
 	"schoty/internal/api"
@@ -307,13 +308,14 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 			if _, dup := ids[row.ID.String()]; dup {
 				return archiveError("row id %s appears twice", row.ID)
 			}
-			ids[row.ID.String()] = uuid.Must(uuid.NewV7()).String()
+			ids[row.ID.String()] = ""
 		}
 		return nil
 	})
 	if err != nil {
 		return result, err
 	}
+	assignIDs(ids)
 	if oldWorkspace == uuid.Nil {
 		return result, archiveError("the archive contains no workspace")
 	}
@@ -374,7 +376,17 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 				if display, normalized, err = emailaddr.Normalize("former-" + p.ID.String() + "@import.invalid"); err != nil {
 					return err
 				}
-				p.Email, err, noAccess = "", pgx.ErrNoRows, true
+				// The placeholder of an earlier import of the same archive is reused (A16-1).
+				p.Email, noAccess = "", true
+				var status string
+				err = tx.QueryRow(ctx, `SELECT id, kind, status FROM users WHERE email_normalized = $1`, normalized).Scan(&existing, &kind, &status)
+				if err == nil && (kind != "person" || status != "disabled") {
+					return archiveError("the placeholder account %s is in use by another account", display)
+				} else if err == nil {
+					ids[p.ID.String()] = existing.String()
+					placeholders[existing.String()] = true
+					continue
+				}
 			}
 			switch {
 			case err == nil:
@@ -534,7 +546,14 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 		// parent when the child goes in, and a row whose parent never comes refuses the archive.
 		inserted := map[string]map[string]bool{}
 		waiting := map[string]map[string][]exportLine{}
+		previous := ""
 		err = a.lines(func(line exportLine) error {
+			// A table's rows still waiting when the next table starts never find their parent:
+			// refuse here, before a later table's row trips over the missing one (A12-3).
+			if line.Table != previous && len(waiting[previous]) > 0 {
+				return archiveError("a %s row refers to a parent the archive does not contain", previous)
+			}
+			previous = line.Table
 			if !selfParents[line.Table] {
 				return insert(line)
 			}
@@ -636,6 +655,24 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 		return record(ctx, q, actor, meta, workspace, "workspace.imported", "workspace", workspace, current.Version)
 	})
 	return result, err
+}
+
+// assignIDs gives every archive id a new UUIDv7, in the same order as the archive's ids, so
+// a check that compares two ids of a row (a relates link stores the lower id first) holds
+// after the rewrite whatever order the rows come in (A12-1, ADR 0123).
+func assignIDs(ids map[string]string) {
+	old := make([]string, 0, len(ids))
+	fresh := make([]string, 0, len(ids))
+	for id := range ids {
+		old = append(old, id)
+		fresh = append(fresh, uuid.Must(uuid.NewV7()).String())
+	}
+	// Canonical lowercase text sorts as PostgreSQL compares uuid values (bytewise).
+	slices.Sort(old)
+	slices.Sort(fresh)
+	for i, id := range old {
+		ids[id] = fresh[i]
+	}
 }
 
 func constraintName(err error) string {

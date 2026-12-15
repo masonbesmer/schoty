@@ -1,6 +1,6 @@
 # ADR 0116 — Workspace archives list parents first and import in any order; a restored installation backs up its own day
 
-- Status — Proposed
+- Status — Proposed; §2 and Consequences amended by ADR 0123: new ids keep the archive's order, a missing parent is named when its table ends, and archives of other schema versions stay refused
 - Date — 2026-12-15
 - Amends — ADR 0038 (workspace archive export and import), ADR 0100 §2 (scheduled backup after a restore)
 
@@ -18,7 +18,7 @@ The same run found that a restored installation takes no scheduled backup on the
 
 ## Consequences
 
-- Archives exported by earlier builds, with sub-issues before their parents, import on this build. INSTALL "Moving a workspace between servers" says so.
+- Archives with sub-issues before their parents import on this build. Archives exported by earlier builds are still refused by the schema version check (ADR 0123 corrects INSTALL, which said they import).
 - An import holds the waiting rows of an out-of-order archive in memory until their parents arrive; in an archive made by this build none wait.
 - No schema, API or contract change; iOS is not affected.
 - A restored installation may hold two archives for its first day (the source's, if copied into the target, and its own). Retention handles both as usual.
