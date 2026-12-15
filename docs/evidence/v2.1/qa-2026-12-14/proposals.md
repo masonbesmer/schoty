@@ -1,6 +1,8 @@
 # Proposals from the 2026-12-14 pre-production QA run
 
-These are the findings of the QA run that were not fixed with the others, because they are by design, change an ADR or the security model, or are feature-sized. Nothing here has been implemented. Each entry gives what was found, the options, a recommendation and a rough size. Finding IDs match the agent reports in this directory. "Batch N" refers to the fix batches of the pull request that fixed the other findings (ADR 0097).
+These are the findings of the QA run that were not fixed with the others, because they are by design, change an ADR or the security model, or are feature-sized. Each entry gives what was found, the options, a recommendation and a rough size. Finding IDs match the agent reports in this directory. "Batch N" refers to the fix batches of the pull request that fixed the other findings (ADR 0097).
+
+**Status (2026-12-15): every proposal below has been implemented, each following its recommendation (ADRs 0098 to 0113; `docs/STATUS.md` has one entry per batch). The text below is kept as written before the work, as the record of the options considered.**
 
 ## Index
 

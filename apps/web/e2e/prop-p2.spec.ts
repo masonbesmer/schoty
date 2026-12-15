@@ -66,10 +66,14 @@ test("A02-4, A01-8: the authenticator setup shows a QR code; one request signs o
   const workspace = await setup(page);
   const person = await member(browser, page, workspace, "Session Person");
   const other = await browser.newPage({ baseURL: base });
+  const third = await browser.newPage({ baseURL: base });
   try {
-    await other.goto("/login");
-    await login(other, person.email, memberPassword);
-    await expect(other.getByRole("button", { name: `Account: ${person.name}` })).toBeVisible();
+    // The button shows with more than one other session; a single one has its own Revoke session.
+    for (const extra of [other, third]) {
+      await extra.goto("/login");
+      await login(extra, person.email, memberPassword);
+      await expect(extra.getByRole("button", { name: `Account: ${person.name}` })).toBeVisible();
+    }
 
     await person.page.goto("/account");
     await person.page.getByLabel("Password for two-step verification").fill(memberPassword);
@@ -82,10 +86,13 @@ test("A02-4, A01-8: the authenticator setup shows a QR code; one request signs o
     await person.page.getByRole("button", { name: "Sign out all other sessions" }).click();
     await expect(person.page.getByRole("status").filter({ hasText: /Signed out of \d+ other sessions?\./u })).toBeVisible();
     expect((await other.request.get("/api/v2/me")).status()).toBe(401);
+    expect((await third.request.get("/api/v2/me")).status()).toBe(401);
     expect((await person.page.request.get("/api/v2/me")).status()).toBe(200);
   } finally {
-    await other.close();
-    await person.page.close();
+    // A failed close must not hide the error of the journey itself.
+    await other.close().catch(() => undefined);
+    await third.close().catch(() => undefined);
+    await person.page.close().catch(() => undefined);
   }
 });
 
@@ -98,7 +105,7 @@ test("A03-10: a grant's role changes in place from the project's access grants",
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project.id}`);
   const grants = page.locator("section[aria-labelledby=grants-title]");
   await grants.getByLabel("Grant access to").selectOption({ label: person.name });
-  await grants.getByLabel("Project role").selectOption("viewer");
+  await grants.locator("select[name=role]").selectOption("viewer");
   await grants.getByRole("button", { name: "Grant" }).click();
   const role = grants.getByLabel(`Project role for ${person.name}`);
   await expect(role).toHaveValue("viewer");

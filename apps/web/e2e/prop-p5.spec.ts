@@ -34,7 +34,7 @@ test("A17-17: an issue created from the board says it went to the backlog and mo
   await signIn(page);
   await page.goto(`/?workspace=${workspace}&project=${project}`);
   await page.getByRole("button", { name: /^New issue/u }).first().click();
-  const create = page.getByRole("dialog", { name: /New issue in/u });
+  const create = page.getByRole("dialog", { name: /^New issue/u });
   await create.getByLabel("Title").fill(`From the board ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
   // Creating opens the new issue; the note waits on the board behind it.
