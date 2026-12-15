@@ -48,10 +48,13 @@ type automationRunArgs struct {
 	Run       uuid.UUID `json:"run"`
 }
 
+// automationRunAttempts is how often River runs a run's job before it fails the run.
+const automationRunAttempts = 5
+
 func (automationRunArgs) Kind() string { return "schoty_automation_run" }
 
 func (automationRunArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: automationQueue, MaxAttempts: 5}
+	return river.InsertOpts{Queue: automationQueue, MaxAttempts: automationRunAttempts}
 }
 
 // inserter is an insert-only River client for jobs queued in the caller's transaction.
@@ -405,7 +408,7 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, workspace, runID uui
 		actor, reason, lostMessage = *l.runAs, "run_as_lost_access", "The rule's service identity is disabled or can no longer edit issues in the project; the rule was disabled."
 	}
 	for range automation.MaxNodes + 2 {
-		next, err := s.automationStep(ctx, workspace, runID, l.rule, l.project, actor, l.runAs != nil, l.def, l.issue, meta)
+		next, err := s.automationStep(ctx, workspace, runID, l.rule, l.project, actor, l.runAs != nil, l.def, l.issue, meta, final)
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
 			err = errOwnerLost{} // the identity is no longer an active member of the workspace
 		}
@@ -480,8 +483,9 @@ func (s *Service) selfWebhook(raw string) bool {
 
 // automationStep performs the next ready step in its own transaction, as the rule owner
 // (who must administer the project) or its service identity (which must be able to edit
-// issues in it). It returns false when the run is finished, waiting, or failed.
-func (s *Service) automationStep(ctx context.Context, workspace, runID, ruleID, project, owner uuid.UUID, service bool, def automation.Definition, issueID *uuid.UUID, meta AuditMeta) (bool, error) {
+// issues in it). It returns false when the run is finished, waiting, or failed. final means
+// River will not retry, so a webhook that cannot be delivered fails its step.
+func (s *Service) automationStep(ctx context.Context, workspace, runID, ruleID, project, owner uuid.UUID, service bool, def automation.Definition, issueID *uuid.UUID, meta AuditMeta, final bool) (bool, error) {
 	// Outbound webhooks are sent outside the transaction; the step is then recorded.
 	var webhook *pendingWebhook
 	next := false
@@ -517,6 +521,9 @@ func (s *Service) automationStep(ctx context.Context, workspace, runID, ruleID, 
 			if err := rows.Scan(&node, &st, &outcome, &at); err != nil {
 				rows.Close()
 				return err
+			}
+			if n, ok := def.Node(node); ok && n.Type == "action" && st == "waiting" {
+				continue // an attempt failed and River retries it (QA A10-7): the action is ready again
 			}
 			started[node] = true
 			switch {
@@ -629,11 +636,25 @@ func (s *Service) automationStep(ctx context.Context, workspace, runID, ruleID, 
 				slog.Warn("automation webhook refused", "workspace", workspace, "run", runID, "node", webhook.node, "reason", refused.reason)
 				return false, s.failStep(ctx, workspace, runID, webhook.node, refused.Error()+".")
 			}
-			return false, err // retried by River with backoff; the same delivery id is sent again
+			if final {
+				slog.Warn("automation webhook failed", "workspace", workspace, "run", runID, "node", webhook.node, "err", err)
+				return false, s.failStep(ctx, workspace, runID, webhook.node, err.Error()+".")
+			}
+			// Retried by River with backoff; the same delivery id is sent again. Meanwhile the run
+			// history shows the attempt and its error (QA A10-7).
+			if rerr := s.webhookRetrying(ctx, workspace, runID, webhook.node, err); rerr != nil {
+				return false, rerr
+			}
+			return false, err
 		}
 		return true, db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `INSERT INTO automation_steps (workspace_id, run_id, node_id, status, outcome, finished_at)
-				VALUES ($1, $2, $3, 'succeeded', 'done', now()) ON CONFLICT DO NOTHING`, workspace, runID, webhook.node)
+				VALUES ($1, $2, $3, 'succeeded', 'done', now())
+				ON CONFLICT (workspace_id, run_id, node_id) DO UPDATE SET status = 'succeeded', outcome = 'done', error = NULL,
+					attempts = automation_steps.attempts + 1, finished_at = now() WHERE automation_steps.status = 'waiting'`, workspace, runID, webhook.node)
+			if err == nil {
+				_, err = tx.Exec(ctx, `UPDATE automation_runs SET error = NULL WHERE workspace_id = $1 AND id = $2 AND status = 'running'`, workspace, runID)
+			}
 			return err
 		})
 	}
@@ -651,6 +672,24 @@ func (e stepFailed) Error() string { return "automation: step " + e.node + " fai
 func retryable(err error) bool {
 	var stale IssueVersionError
 	return errors.As(err, &stale) || errors.Is(err, ErrVersionStale)
+}
+
+// webhookRetrying records a webhook attempt that failed and will be retried: the step waits
+// with the attempt's error, and the run says it is retrying.
+func (s *Service) webhookRetrying(ctx context.Context, workspace, run uuid.UUID, node string, cause error) error {
+	return db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
+		var attempts int32
+		if err := tx.QueryRow(ctx, `INSERT INTO automation_steps (workspace_id, run_id, node_id, status, error) VALUES ($1, $2, $3, 'waiting', $4)
+			ON CONFLICT (workspace_id, run_id, node_id) DO UPDATE SET error = EXCLUDED.error, attempts = automation_steps.attempts + 1
+			WHERE automation_steps.status = 'waiting' RETURNING attempts`, workspace, run, node, cause.Error()+".").Scan(&attempts); errors.Is(err, pgx.ErrNoRows) {
+			return nil // the step finished meanwhile
+		} else if err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE automation_runs SET status = 'running', error = $3 WHERE workspace_id = $1 AND id = $2 AND status IN ('queued', 'running')`,
+			workspace, run, fmt.Sprintf("Step %s, attempt %d of %d: %s; retrying.", node, attempts, automationRunAttempts, cause))
+		return err
+	})
 }
 
 func (s *Service) failStep(ctx context.Context, workspace, run uuid.UUID, node, message string) error {

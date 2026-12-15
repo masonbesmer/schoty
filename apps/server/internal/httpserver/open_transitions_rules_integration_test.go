@@ -164,6 +164,23 @@ func TestOpenTransitionsOffWhereRules(t *testing.T) {
 	if _, msg := mcpMove(fPath, "done", true); !strings.Contains(msg, "transition_unavailable") {
 		t.Fatalf("MCP direct move while closed: %s", msg)
 	}
+	// get_issue names the routes a closed workflow leaves (QA A11-2); a retried move through a defined
+	// transition replays, by status and by transition id (QA A11-1).
+	fRow, _ := issueRequest(t, owner, 200, "GET", fPath, nil, "", "")
+	if got, _ := mcpCall(t, cs, "get_issue", map[string]any{"issue": fRow["id"]}, false); fmt.Sprint(got["availableTransitions"]) != fmt.Sprintf("[map[id:%s name:Start to:active]]", start["id"]) ||
+		len(got["directStatuses"].([]any)) != 0 {
+		t.Fatalf("MCP routes while closed: %v", got)
+	}
+	for i, move := range []map[string]any{{"status": "TODO"}, {"transition": plan["id"]}} {
+		_, path := createGraphIssue(t, owner, workspace, eng, fmt.Sprint("mcp-replay-", i), nil)
+		row, _ := issueRequest(t, owner, 200, "GET", path, nil, "", "")
+		move["issue"], move["expectedVersion"], move["idempotencyKey"] = row["id"], row["version"], fmt.Sprint("mcp-replay-", i)
+		first, _ := mcpCall(t, cs, "transition_issue", move, false)
+		again, _ := mcpCall(t, cs, "transition_issue", move, false)
+		if first["status"] != "todo" || again["status"] != "todo" || again["version"] != first["version"] {
+			t.Fatalf("MCP replay %v: %v %v", move, first, again)
+		}
+	}
 	g, gPath := issue("closed-finish-me")
 	if step := dryRun(toDone, g["id"].(string)); step["outcome"] != "would_fail" || !strings.Contains(step["description"].(string), "no transition leads there") {
 		t.Fatalf("dry run of a direct move while closed: %v", step)
