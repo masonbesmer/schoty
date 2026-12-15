@@ -155,12 +155,21 @@ var refusedReference = map[string]string{
 	"issueRef": "It refers to an issue that does not exist or that you cannot see. Remove the reference.",
 }
 
+const tooLarge = "It is larger than 1 MB."
+
 // invalidDocument is the 422 for a refused document, with the reason when one is known (A05-14).
 func invalidDocument(field string, err error) IssueFieldError {
 	invalid := IssueFieldError{Field: field, Code: "invalid_document", Message: "It has content or formatting Schoty cannot store. Remove what was last pasted or inserted."}
 	var refusal documentRefusal
-	if errors.As(err, &refusal) {
+	switch {
+	case errors.As(err, &refusal):
 		invalid.Message = refusal.message
+	case errors.Is(err, richtext.ErrTooLarge):
+		invalid.Message = tooLarge
+	case errors.Is(err, richtext.ErrTooDeep):
+		invalid.Message = "It is nested more deeply than Schoty can store (more than 64 levels, such as lists inside lists about 30 deep). Remove some of the nesting."
+	case errors.Is(err, richtext.ErrTooManyNodes):
+		invalid.Message = "It has more than 10,000 parts (paragraphs, list items, table cells and runs of text). Split it up, or attach it as a file."
 	}
 	return invalid
 }
@@ -186,7 +195,7 @@ func (m issueMutation) prepareDocument(ctx context.Context, issue sqlcdb.Issue, 
 		return nil, documentLinks{}, err
 	}
 	if len(raw) > 1_000_000 {
-		return nil, documentLinks{}, IssueFieldError{Field: field, Code: "invalid_document", Message: "It is larger than 1 MB."}
+		return nil, documentLinks{}, IssueFieldError{Field: field, Code: "invalid_document", Message: tooLarge}
 	}
 	if links.kept = restoreHidden(&doc, hidden); len(links.kept) > 0 {
 		raw, err = json.Marshal(doc)

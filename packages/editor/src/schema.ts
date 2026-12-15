@@ -1,4 +1,4 @@
-import { Mark, Node, textblockTypeInputRule, type Editor, type Extensions, type JSONContent } from "@tiptap/core";
+import { Extension, Mark, Node, textblockTypeInputRule, type Editor, type Extensions, type JSONContent } from "@tiptap/core";
 import CodeBlock from "@tiptap/extension-code-block";
 import Highlight from "@tiptap/extension-highlight";
 import Image, { type ImageOptions } from "@tiptap/extension-image";
@@ -354,7 +354,60 @@ export interface SchotyBehaviour {
   mentionSuggestion?: MentionOptions["suggestion"] | undefined;
   /** A typed issue key that this resolves becomes an issue reference (ADR 0109). */
   resolveIssueKey?: ResolveIssueKey | undefined;
+  /**
+   * Called when a paste or drop is refused because the text would be over a limit of the server (ADR 0125), so the host
+   * can say why. Without it the paste is still refused.
+   */
+  onPasteRefused?: ((limit: DocumentLimit) => void) | undefined;
 }
+
+/** A limit of the server's (richtext.Validate) that a document is over: nesting, number of nodes, or size. */
+export type DocumentLimit = "depth" | "nodes" | "bytes";
+export const MAX_DEPTH = 64;
+export const MAX_NODES = 10_000;
+export const MAX_DOC_BYTES = 1_000_000;
+
+/**
+ * The limit the server would refuse this editor document for, counted as the server counts the stored document: every
+ * node (a run of text included) is one, a top-level block is at depth 1, and the JSON is at most 1 MB (A05-22).
+ */
+export function documentLimit(doc: PMNode): DocumentLimit | undefined {
+  let nodes = 0;
+  let deep = false;
+  const walk = (node: PMNode, depth: number) => {
+    node.forEach((child) => {
+      nodes += 1;
+      if (depth > MAX_DEPTH) deep = true;
+      if (!deep && nodes <= MAX_NODES) walk(child, depth + 1);
+    });
+  };
+  walk(doc, 1);
+  if (deep) return "depth";
+  if (nodes > MAX_NODES) return "nodes";
+  return byteLength(JSON.stringify(doc.toJSON())) > MAX_DOC_BYTES ? "bytes" : undefined;
+}
+
+/**
+ * A paste or drop that would make the text one the server refuses for its nesting, number of nodes or size is not
+ * applied (ADR 0125): the text stays as it was and saveable, and the host is told why.
+ */
+const DocumentLimits = Extension.create<{ onRefused: ((limit: DocumentLimit) => void) | undefined }>({
+  name: "schotyDocumentLimits",
+  addOptions: () => ({ onRefused: undefined }),
+  addProseMirrorPlugins() {
+    const refused = this.options.onRefused;
+    return [new Plugin({
+      key: new PluginKey("schotyDocumentLimits"),
+      filterTransaction: (tr) => {
+        const event: unknown = tr.getMeta("uiEvent");
+        if (!tr.docChanged || (event !== "paste" && event !== "drop")) return true;
+        const limit = documentLimit(tr.doc);
+        if (limit) refused?.(limit);
+        return limit === undefined;
+      },
+    })];
+  },
+});
 
 export function schotyExtensions(behaviour: SchotyBehaviour = {}): Extensions {
   return [
@@ -387,6 +440,7 @@ export function schotyExtensions(behaviour: SchotyBehaviour = {}): Extensions {
     IssueRef,
     IssueKeys.configure({ resolve: behaviour.resolveIssueKey }),
     MarkdownPaste,
+    DocumentLimits.configure({ onRefused: behaviour.onPasteRefused }),
     UnknownBlock,
     UnknownInline,
     UnknownMark,

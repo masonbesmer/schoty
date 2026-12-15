@@ -175,3 +175,46 @@ describe("pasted table spans (A05-23, ADR 0117)", () => {
     expect(table).toContain('"colspan":2');
   });
 });
+
+describe("pastes over the server's limits (A05-22, ADR 0125)", () => {
+  const mountWith = (onPasteRefused: (limit: string) => void) => {
+    const element = document.createElement("div");
+    document.body.append(element);
+    editor = createSchotyEditor({ element, onPasteRefused, doc: { type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text: "Keep this text." }] }] } });
+    return editor;
+  };
+  const nested = (levels: number) => `${"<ul><li><p>level</p>".repeat(levels)}${"</li></ul>".repeat(levels)}`;
+  const table = (rows: number, columns: number) => `<table>${`<tr>${"<td>cell</td>".repeat(columns)}</tr>`.repeat(rows)}</table>`;
+
+  it.each([
+    ["a list nested 35 levels", nested(35), "depth"],
+    ["a 400 × 8 table", table(400, 8), "nodes"],
+  ])("%s is not pasted, the text stays saveable and the host hears why", (_, html, limit) => {
+    const refused: string[] = [];
+    const e = mountWith((reason) => refused.push(reason));
+    const before = saved(e);
+    paste(e, html);
+    expect(refused).toEqual([limit]);
+    expect(saved(e)).toEqual(before);
+    e.commands.insertContent(" typed after");
+    expect(JSON.stringify(saved(e))).toContain("typed after");
+  });
+
+  it("deeply indented Markdown is refused the same way", () => {
+    const refused: string[] = [];
+    const e = mountWith((reason) => refused.push(reason));
+    const markdown = Array.from({ length: 40 }, (_, level) => `${"  ".repeat(level)}- level ${String(level)}`).join("\n");
+    const data = { getData: (type: string) => type === "text/plain" ? markdown : "" };
+    e.view.someProp("handlePaste", (handle) => handle(e.view, Object.assign(new Event("paste"), { clipboardData: data }) as unknown as ClipboardEvent, e.state.doc.slice(0, 0)));
+    expect(refused).toEqual(["depth"]);
+    expect(JSON.stringify(saved(e))).not.toContain("level 0");
+  });
+
+  it("content within the limits is pasted as before", () => {
+    const refused: string[] = [];
+    const e = mountWith((reason) => refused.push(reason));
+    paste(e, `${nested(20)}${table(40, 8)}`);
+    expect(refused).toEqual([]);
+    expect(JSON.stringify(saved(e))).toContain("cell");
+  });
+});

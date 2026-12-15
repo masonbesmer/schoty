@@ -1,5 +1,5 @@
 import "katex/dist/katex.min.css";
-import { createSchotyEditor, insertCodeBlock, linkHref, TEXT_COLORS, type ImageSource, type OwnsAttachment, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
+import { createSchotyEditor, insertCodeBlock, linkHref, TEXT_COLORS, type DocumentLimit, type ImageSource, type OwnsAttachment, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
 import { CodeBlockChrome } from "@schoty/editor/code-block";
 import type { RichTextDoc } from "@schoty/sdk";
 import type { JSONContent, Editor as Tiptap } from "@tiptap/core";
@@ -10,11 +10,19 @@ import { createPortal } from "react-dom";
 import "./css/code.css";
 import "./css/editor.css";
 import "./css/insert-row.css";
+import { announce } from "./announce.tsx";
 import { EmojiPicker } from "./EmojiPicker.tsx";
 import { AttachIcon, EmojiIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Picker, type Option } from "./Picker.tsx";
 import { Popover } from "./Popover.tsx";
+
+/** Why a paste was not applied: the text would be over a limit of the server's (ADR 0125, A05-22). */
+const pasteRefusal: Record<DocumentLimit, string> = {
+  depth: "Not pasted: it is nested more deeply than Schoty can store (lists or quotes more than about 30 levels inside each other).",
+  nodes: "Not pasted: the text would have more than 10,000 parts (paragraphs, list items, table cells and runs of text), more than Schoty can store. Paste less at a time, or attach it as a file.",
+  bytes: "Not pasted: the text would be larger than 1 MB, more than Schoty can store. Paste less at a time, or attach it as a file.",
+};
 
 /** The people whose name contains what was typed after "@", at most eight. */
 const matching = (people: Option[], query: string) => people.filter((person) => person.label.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 8);
@@ -63,6 +71,7 @@ export default function DescriptionEditor({ doc, onChange, onBlur, editable = tr
       // Without a source no image is fetched: each shows as a placeholder (an https one as a link, ADR 0108).
       imageSource: imageSource ?? (() => undefined),
       ownsAttachment: (id) => owns.current?.(id) ?? false,
+      onPasteRefused: (limit) => { announce(pasteRefusal[limit]); },
       mentionSuggestion: {
         items: ({ query }) => matching(known.current, query),
         render: () => ({ onStart: show, onUpdate: show, onExit: () => { setSuggesting(undefined); }, onKeyDown: ({ event }) => suggestKey.current(event) }),

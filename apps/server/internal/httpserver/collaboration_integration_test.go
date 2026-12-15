@@ -287,6 +287,15 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 	if fields, _ := refusal["fieldErrors"].([]any); len(fields) != 1 || !strings.Contains(fmt.Sprint(fields[0].(map[string]any)["message"]), "not attached to this issue") {
 		t.Fatalf("refusal of another issue's image = %v", refusal)
 	}
+	// A list nested past the limit is refused with a reason that names the nesting (A05-22, ADR 0125).
+	deep := fieldObject{"type": "paragraph", "content": []fieldObject{{"type": "text", "text": "deepest"}}}
+	for range 35 {
+		deep = fieldObject{"type": "bulletList", "content": []fieldObject{{"type": "listItem", "content": []fieldObject{{"type": "paragraph"}, deep}}}}
+	}
+	refusal, _ = issueRequest(t, owner, 422, "PATCH", other, fieldObject{"description": document(deep)}, `"1"`, "")
+	if fields, _ := refusal["fieldErrors"].([]any); len(fields) != 1 || !strings.Contains(fmt.Sprint(fields[0].(map[string]any)["message"]), "nested more deeply") {
+		t.Fatalf("refusal of a deep list = %v", refusal)
+	}
 	issueRequest(t, owner, 200, "PATCH", path, fieldObject{"description": imageDoc}, `"1"`, "")
 	issueRequest(t, owner, 204, "DELETE", imageAsset, nil, `"3"`, "")
 	projected, _ := issueRequest(t, owner, 200, "GET", path, nil, "", "")

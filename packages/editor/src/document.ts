@@ -1,5 +1,5 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
-import { byteLength, hexColor, schotyExtensions, isSafeHref, isSafeImageSrc, SCHEMA_VERSION, UNAVAILABLE_REFERENCE, UUID } from "./schema.ts";
+import { byteLength, hexColor, schotyExtensions, isSafeHref, isSafeImageSrc, MAX_DEPTH, MAX_DOC_BYTES, SCHEMA_VERSION, UNAVAILABLE_REFERENCE, UUID } from "./schema.ts";
 
 /** Wire shape of RichTextDoc in the API contract. */
 export interface RichTextDoc {
@@ -8,8 +8,7 @@ export interface RichTextDoc {
   content: JSONContent[];
 }
 
-export const MAX_DOC_BYTES = 1_000_000;
-const MAX_DEPTH = 64;
+export { MAX_DOC_BYTES };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 const schema = getSchema(schotyExtensions());

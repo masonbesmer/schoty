@@ -161,7 +161,8 @@ export const MarkdownPaste = Extension.create({
           if (asPlain || !data || data.getData("text/html") || view.state.selection.$from.parent.type.spec.code) return false;
           const content = markdownToContent(data.getData("text/plain"));
           if (!content) return false;
-          return editor.chain().focus().insertContent(content).run();
+          // Marked as a paste, so the server's limits apply to it as to pasted HTML (ADR 0125).
+          return editor.chain().focus().command(({ tr }) => { tr.setMeta("uiEvent", "paste"); return true; }).insertContent(content).run();
         },
       },
     })];
