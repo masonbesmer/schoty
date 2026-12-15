@@ -1,6 +1,6 @@
 # ADR 0117 — Pasted content is always content the server takes
 
-- Status — Proposed
+- Status — Proposed; §2 and §3 amended by ADR 0125: pasted colours, table spans and the server's size limits
 - Date — 2026-12-15
 - Amends — ADR 0005 (canonical form is now applied on write), ADR 0108 (another issue's image pasted into text), ADR 0109 (pasted Markdown links), ADR 0086 (Enter in replies and Edit comment)
 

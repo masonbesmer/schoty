@@ -291,7 +291,7 @@ func TestAutomation(t *testing.T) {
 		mac.Write(body)
 		return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 	}
-	deliverAt := func(body, delivery, key string, at time.Time) int {
+	deliverTo := func(path, body, delivery, key string, at time.Time) int {
 		ts := fmt.Sprint(at.Unix())
 		req, _ := http.NewRequest("POST", owner.srv.URL+path, strings.NewReader(body))
 		req.Header.Set("X-Schoty-Timestamp", ts)
@@ -304,6 +304,7 @@ func TestAutomation(t *testing.T) {
 		res.Body.Close()
 		return res.StatusCode
 	}
+	deliverAt := func(body, delivery, key string, at time.Time) int { return deliverTo(path, body, delivery, key, at) }
 	deliver := func(body, delivery, key string) int { return deliverAt(body, delivery, key, time.Now()) }
 	body := `{"issueKey":"` + urgent["key"].(string) + `"}`
 	if code := deliver(body, "delivery-0001", "wrong"); code != 401 {
@@ -430,6 +431,116 @@ func TestAutomation(t *testing.T) {
 		if state, message, stepError, n := webhookStep(run); state != "succeeded/succeeded" || message != "" || stepError != "" || n != 3 {
 			t.Fatalf("webhook delivered on a later attempt: %s %q %q %d", state, message, stepError, n)
 		}
+	}
+
+	// A webhook beside a delay (QA A10-1, ADR 0131): the delay's own job neither sends the webhook nor counts its
+	// attempts; the job that claimed it retries it, with the same delivery id although the issue changed meanwhile.
+	var sentMu sync.Mutex
+	var sent []string
+	answer := 0 // the status the destination answers; 0: it cannot be reached
+	flaky := tenancy.New(d.App)
+	flaky.EnableGit(tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: receiver.Client(), WebhookHTTP: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		sentMu.Lock()
+		defer sentMu.Unlock()
+		sent = append(sent, r.Header.Get("X-Schoty-Delivery"))
+		if answer == 0 {
+			return nil, errors.New("dial tcp: no such host")
+		}
+		return &http.Response{StatusCode: answer, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+	})}})
+	dual := rule(t, manager, rules, "Dual", definition(map[string]any{"type": "webhook"}, []map[string]any{
+		{"id": "wait", "type": "delay", "delaySeconds": 60},
+		{"id": "after", "type": "action", "action": map[string]any{"type": "issue.comment", "text": "After the delay"}},
+		{"id": "out", "type": "action", "action": map[string]any{"type": "webhook", "url": hookURL + "/dual"}},
+	}, [3]string{"trigger", "wait", ""}, [3]string{"wait", "after", ""}, [3]string{"trigger", "out", ""}))
+	dualPath := rules + "/" + dual["id"].(string)
+	dualRule := publish(t, manager, dualPath, dual["version"])
+	dualSecret, _ := issueRequest(t, manager, 200, "POST", dualPath+"/webhook-secret", nil, "", "")
+	startDual := func(delivery string) (uuid.UUID, int64) {
+		t.Helper()
+		if code := deliverTo(dualRule["webhookPath"].(string), body, delivery, dualSecret["secret"].(string), time.Now()); code != 202 {
+			t.Fatalf("dual delivery: %d", code)
+		}
+		var run uuid.UUID
+		var job int64
+		if err := d.Owner.QueryRow(t.Context(), `SELECT r.id, j.id FROM automation_runs r JOIN river_job j ON j.args->>'run' = r.id::text
+			WHERE r.rule_id = $1 AND r.status = 'queued'`, dual["id"]).Scan(&run, &job); err != nil {
+			t.Fatal(err)
+		}
+		return run, job
+	}
+	steps := func(run uuid.UUID) string {
+		t.Helper()
+		var out string
+		if err := d.Owner.QueryRow(t.Context(), `SELECT r.status || ' ' || string_agg(s.node_id || ':' || s.status || ':' || s.attempts, ',' ORDER BY s.node_id)
+			FROM automation_runs r JOIN automation_steps s ON (s.workspace_id, s.run_id) = (r.workspace_id, r.id) WHERE r.id = $1 GROUP BY r.status`, run).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	dualRun, dualJob := startDual("delivery-2000")
+	if err := flaky.ExecuteAutomationRun(tenancy.WithAutomationJob(t.Context(), dualJob), workspaceID, dualRun, false); err == nil {
+		t.Fatal("an unreachable webhook was not retried")
+	}
+	var delayJob int64
+	if err := d.Owner.QueryRow(t.Context(), `SELECT id FROM river_job WHERE args->>'run' = $1 AND id <> $2`, dualRun.String(), dualJob).Scan(&delayJob); err != nil {
+		t.Fatalf("the delay's job: %v", err)
+	}
+	current, _ = issueRequest(t, member, 200, "GET", workspace+"/issues/"+urgent["id"].(string), nil, "", "")
+	issueRequest(t, member, 200, "PATCH", workspace+"/issues/"+urgent["id"].(string), fieldObject{"priority": "low"}, fmt.Sprintf(`"%v"`, current["version"]), "")
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE automation_steps SET scheduled_at = now() - interval '1 second' WHERE run_id = $1 AND node_id = 'wait'`, dualRun); err != nil {
+		t.Fatal(err)
+	}
+	if err := flaky.ExecuteAutomationRun(tenancy.WithAutomationJob(t.Context(), delayJob), workspaceID, dualRun, false); err != nil {
+		t.Fatalf("the delay's job: %v", err)
+	}
+	if got := steps(dualRun); len(sent) != 1 || got != "running after:succeeded:1,out:waiting:1,wait:succeeded:1" {
+		t.Fatalf("the delay's job sent the webhook or counted its attempt: %d sends, %s", len(sent), got)
+	}
+	answer = 204
+	if err := flaky.ExecuteAutomationRun(tenancy.WithAutomationJob(t.Context(), dualJob), workspaceID, dualRun, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := steps(dualRun); len(sent) != 2 || sent[0] != sent[1] || got != "succeeded after:succeeded:1,out:succeeded:2,wait:succeeded:1" {
+		t.Fatalf("webhook retried by its job: %v, %s", sent, got)
+	}
+
+	// A destination that answers 4xx (other than 429) is not retried (QA A10-3); the waiting delay beside it is
+	// closed with the run (QA A10-2).
+	answer = 404
+	refusedRun, refusedJob := startDual("delivery-2001")
+	if err := flaky.ExecuteAutomationRun(tenancy.WithAutomationJob(t.Context(), refusedJob), workspaceID, refusedRun, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, stepError, _ := webhookStep(refusedRun); got != "failed/failed" || steps(refusedRun) != "failed out:failed:1,wait:canceled:1" ||
+		stepError != "webhook failed: the destination answered HTTP 404, which is not retried (only 429 and 5xx answers are)." {
+		t.Fatalf("webhook answered 404: %s %s %q", got, steps(refusedRun), stepError)
+	}
+	answer = 429
+	limitedRun, limitedJob := startDual("delivery-2002")
+	if err := flaky.ExecuteAutomationRun(tenancy.WithAutomationJob(t.Context(), limitedJob), workspaceID, limitedRun, false); err == nil {
+		t.Fatal("a webhook answered 429 was not retried")
+	}
+
+	// Canceling a run, or disabling its rule, while its webhook is retried closes the waiting steps (QA A10-2).
+	canceled, _ := issueRequest(t, manager, 200, "POST", dualPath+"/runs/"+limitedRun.String()+"/cancel", nil, "", "")
+	for _, s := range canceled["steps"].([]any) {
+		if step := s.(map[string]any); step["status"] != "canceled" || step["nodeId"] == "out" && step["error"] != "webhook failed: the destination answered HTTP 429." {
+			t.Fatalf("canceled run's steps: %v", canceled["steps"])
+		}
+	}
+	answer = 0
+	disabledRun, disabledJob := startDual("delivery-2003")
+	if err := flaky.ExecuteAutomationRun(tenancy.WithAutomationJob(t.Context(), disabledJob), workspaceID, disabledRun, false); err == nil {
+		t.Fatal("an unreachable webhook was not retried")
+	}
+	dualNow, _ := issueRequest(t, manager, 200, "GET", dualPath, nil, "", "")
+	issueRequest(t, manager, 200, "POST", dualPath+"/state", fieldObject{"enabled": false}, fmt.Sprintf(`"%v"`, dualNow["version"]), "")
+	if err := flaky.ExecuteAutomationRun(tenancy.WithAutomationJob(t.Context(), disabledJob), workspaceID, disabledRun, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := steps(disabledRun); got != "canceled out:canceled:1,wait:canceled:1" {
+		t.Fatalf("run of a disabled rule: %s", got)
 	}
 
 	// Literal private, loopback and this server's own addresses are refused before publication.

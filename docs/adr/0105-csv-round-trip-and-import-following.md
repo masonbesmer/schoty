@@ -2,7 +2,7 @@
 
 - Status — Proposed
 - Date — 2026-12-14
-- Amended by — ADR 0118 (§2: the description column is plain text, not Markdown)
+- Amended by — ADR 0118 (§2: the description column is plain text, not Markdown); ADR 0129 (§2: the importer drops the formula guard's `'`, so an exported file imports back exactly)
 - Amends — ADR 0058 (CSV import and export: fields, export columns, "never email", notifications as for a person's edits), ADR 0056 (who participates in an issue)
 
 ## Context

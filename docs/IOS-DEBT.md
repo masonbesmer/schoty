@@ -139,3 +139,36 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now (ADR 0119):** `ViewDisplay.hideReleased` (optional boolean): a board's cards and counts also leave out Done and Canceled issues of released milestones; `POST /issues/query` takes the optional `hideReleased` query parameter, and an explicit `hideClosedAfterDays` outside 1–365 (0 included) is now 422 `invalid_hide_closed_after_days`. The web offers it in a board's View options, and "Closed more than 1 day ago".
 - **iOS today:** the board cards endpoint already applies it; the app does not show or keep the option, and saving a view's display from iOS drops it (as for `hideClosedAfterDays`). iOS never sends `hideClosedAfterDays=0`.
 - **iOS needs:** decode and send back `hideReleased` when saving a view; optionally offer the option and the "hidden" note.
+
+## QA fix run 3, batch G1 (2026-12-15): closed workflow statuses on binding and same-version moves (ADR 0121)
+
+- **Server/web now:** `PUT /projects/{project}/issue-types/{type}/workflow` by a project manager (not a workspace owner or admin) to a workflow with open transitions off is 409 `binding_status_unreachable` (with `detail` naming the issues and `failedRules`) when an issue sits in a status the manager could not reach under that version. `POST /issues/{issue}/move` between two bindings of the same workflow version now also checks the destination's rules (role, fields, links), with approvals counted as given; `failedRules` of `move_status_unreachable` can now name a rule on a transition further back (for example `approvals`). Bindings are audited with details. Descriptions changed; no schema changed.
+- **iOS today:** the app (frozen) does not bind workflows; a refused move shows the problem's title, as before.
+- **iOS needs:** regenerate the Swift SDK (descriptions only); optionally phrase `approvals` in a refused move as the web does.
+- **Server/web now (ADR 0122):** custom field names are unique per workspace in any letter case: creating or renaming to a taken name is 409 `field_name_taken`, and migration 00086 renamed existing duplicates (" (2)", …). `WorkflowTransitionPage.approvalsNeeded` (optional boolean) says whether a transition from the issue's current status needs approvals; the web offers Approve only then, and shows an inactive field only where the issue has a value, read-only with Clear.
+- **iOS today:** the app (frozen) does not create fields; it ignores `approvalsNeeded`. Nothing breaks.
+- **iOS needs:** offer Approve only when `approvalsNeeded` is true; show inactive fields read-only.
+
+## 2026-12-15 — ADR 0125: pasted colours, table spans and size limits (QA fix run 3, batch G3)
+
+- **Server/web now:** `invalid_document` field errors name the limit a document is over (nesting, more than 10,000 nodes, over 1 MB). `packages/editor` saves pasted rgb() and named colours as #rrggbb, reads pasted table spans over 100 as 1, and refuses a paste or drop that would put the text over the server's limits (host option `onPasteRefused`).
+- **iOS today:** nothing breaks: the contract is unchanged. The frozen editor bundle still drops pasted rgb() colours, widens tables for an oversized span and takes an oversized paste, which the server refuses on save as before, now with a message naming the limit.
+- **iOS needs:** rebuild the editor bundle (`pnpm --filter @schoty/editor build`), pass `onPasteRefused` and say why a paste was not applied; show `FieldError.message`.
+
+## QA fix run 3, batch G4 (2026-12-15): invisible passwords, password length, sign-out count (ADR 0127)
+
+- **Server/web now:** a password of only white space or invisible characters is refused with the `blank` field code (new wording); the 12–256 password length counts characters, and the contract's change-password and administrator set-password fields say `maxLength: 256`; `POST /me/sessions/revoke-others` returns in `revoked` only the ended sessions `GET /me/sessions` listed; `PATCH /me/passkeys/{passkey}` refuses a blank name with 422; migration 00092 turns pre-upgrade second-step sessions' `authMethod` into `totp` or `recovery_code`.
+- **iOS today:** nothing breaks: the server never accepted longer passwords, and the app shows a refusal's message as text.
+- **iOS needs:** nothing beyond regenerating the Swift SDK when the freeze lifts; if the app sets passwords, cap its fields at 256 characters, and if it reports "signed out of N sessions", read `revoked` as the listed sessions.
+
+## 2026-12-15 — ADR 0129: CSV guard read back, link addresses, named row errors (QA fix run 3, batch G5)
+
+- **Server/web now:** the CSV importer drops the formula guard's leading `'` (the export guards `'`-prefixed formula cells once more), the description column writes links as `text (address)`, and `CsvRowError.value` is also sent for `invalid_date`, `unknown_label`, `unknown_assignee`, `status_unreachable` and `milestone_closed` (description change only; Go and TypeScript regenerated, Swift not). The recurring rule's "Next:" names the rule's zone in the web.
+- **iOS today:** the app has no CSV import or export, so nothing changes for it; it shows a rule's next run as before.
+- **iOS needs:** nothing for CSV; optionally name the rule's zone beside its next run.
+
+## 2026-12-15 — ADR 0131: automation webhook retries (QA fix run 3, batch G6)
+
+- **Server/web now:** `AutomationStep.status` can also be `canceled` (a step a finished run no longer waits on). Only 429, 5xx and transport errors of an automation webhook are retried; `X-Schoty-Delivery` is derived from run and node. Agent, automation and service identity requests refused for a field now have the titles "Check the fields of the agent request.", "Check the automation fields." and "Check the service identity fields." instead of "Check the issue fields." (same code `validation_failed`).
+- **iOS today:** the app does not show automation runs, so the new step status reaches it nowhere; it shows problem titles as text. Nothing breaks.
+- **iOS needs:** accept `canceled` if it ever decodes automation run steps (regenerate the Swift SDK).

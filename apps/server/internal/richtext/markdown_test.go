@@ -61,6 +61,11 @@ func TestPlainTextRoundTrip(t *testing.T) {
 	raw := `{"type":"doc","schemaVersion":1,"content":[
 	 {"type":"paragraph","content":[{"type":"text","text":"Set my_var_name to [1,2] when a > b, see C:\\temp\\x and 2*3=6 -> ` + "`" + `ok` + "`" + `."},
 	   {"type":"hardBreak"},{"type":"text","text":"bold","marks":[{"type":"bold"}]},{"type":"text","text":" and "},{"type":"text","text":"link","marks":[{"type":"link","attrs":{"href":"https://example.com"}}]}]},
+	 {"type":"paragraph","content":[{"type":"text","text":"See "},{"type":"text","text":"the ","marks":[{"type":"link","attrs":{"href":"https://example.com/docs"}}]},
+	   {"type":"text","text":"docs","marks":[{"type":"bold"},{"type":"link","attrs":{"href":"https://example.com/docs"}}]},{"type":"text","text":" or "},
+	   {"type":"text","text":"https://example.com/a","marks":[{"type":"link","attrs":{"href":"https://example.com/a"}}]},{"type":"text","text":" and "},
+	   {"type":"text","text":"bad","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]},{"type":"text","text":" "},
+	   {"type":"mention","attrs":{"id":"00000000-0000-0000-0000-000000000001","label":"Ann"}},{"type":"text","text":" "},{"type":"issueRef","attrs":{"key":"DEMO-1"}}]},
 	 {"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"one"}]}]},
 	   {"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"two"}]}]}]},
 	 {"type":"codeBlock","content":[{"type":"text","text":"a_b *c*\nx"}]}
@@ -68,7 +73,7 @@ func TestPlainTextRoundTrip(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 		t.Fatal(err)
 	}
-	want := "Set my_var_name to [1,2] when a > b, see C:\\temp\\x and 2*3=6 -> `ok`.\nbold and link\n\n- one\n- two\n\na_b *c*\nx"
+	want := "Set my_var_name to [1,2] when a > b, see C:\\temp\\x and 2*3=6 -> `ok`.\nbold and link (https://example.com)\n\nSee the docs (https://example.com/docs) or https://example.com/a and bad @Ann DEMO-1\n\n- one\n- two\n\na_b *c*\nx"
 	got := PlainText(doc)
 	if got != want {
 		t.Fatalf("plain text = %q, want %q", got, want)

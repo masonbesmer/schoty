@@ -801,6 +801,7 @@ func (e AutomationScheduleFrequency) Valid() bool {
 
 // Defines values for AutomationStepStatus.
 const (
+	AutomationStepStatusCanceled  AutomationStepStatus = "canceled"
 	AutomationStepStatusFailed    AutomationStepStatus = "failed"
 	AutomationStepStatusSucceeded AutomationStepStatus = "succeeded"
 	AutomationStepStatusWaiting   AutomationStepStatus = "waiting"
@@ -809,6 +810,8 @@ const (
 // Valid indicates whether the value is a known member of the AutomationStepStatus enum.
 func (e AutomationStepStatus) Valid() bool {
 	switch e {
+	case AutomationStepStatusCanceled:
+		return true
 	case AutomationStepStatusFailed:
 		return true
 	case AutomationStepStatusSucceeded:
@@ -3869,16 +3872,18 @@ type AutomationStateInput struct {
 
 // AutomationStep defines model for AutomationStep.
 type AutomationStep struct {
-	Attempts    int32                `json:"attempts"`
-	Error       *string              `json:"error,omitempty"`
-	FinishedAt  *time.Time           `json:"finishedAt,omitempty"`
-	NodeId      string               `json:"nodeId"`
-	Outcome     *string              `json:"outcome,omitempty"`
-	ScheduledAt *time.Time           `json:"scheduledAt,omitempty"`
-	Status      AutomationStepStatus `json:"status"`
+	Attempts    int32      `json:"attempts"`
+	Error       *string    `json:"error,omitempty"`
+	FinishedAt  *time.Time `json:"finishedAt,omitempty"`
+	NodeId      string     `json:"nodeId"`
+	Outcome     *string    `json:"outcome,omitempty"`
+	ScheduledAt *time.Time `json:"scheduledAt,omitempty"`
+
+	// Status canceled (ADR 0131): the run finished while the step was waiting (a delay, or a webhook between attempts).
+	Status AutomationStepStatus `json:"status"`
 }
 
-// AutomationStepStatus defines model for AutomationStep.Status.
+// AutomationStepStatus canceled (ADR 0131): the run finished while the step was waiting (a delay, or a webhook between attempts).
 type AutomationStepStatus string
 
 // AutomationTrigger defines model for AutomationTrigger.
@@ -4209,7 +4214,7 @@ type CsvRowError struct {
 	// Field The mapped field
 	Field string `json:"field"`
 
-	// Value The cell's value, for `unknown_priority`, `unknown_type`, `unknown_parent`, `ambiguous_parent` and `unknown_milestone`, so a client can name it.
+	// Value The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone` and `milestone_closed`, so a client can name it.
 	Value *string `json:"value,omitempty"`
 }
 
@@ -5816,7 +5821,7 @@ type Problem struct {
 	// ExpectedSeq With event_sequence_gap: the sequence number the server expects next.
 	ExpectedSeq *int64 `json:"expectedSeq,omitempty"`
 
-	// FailedRules With transition_unavailable, transition_validation_failed and move_status_unreachable, the kinds of the workflow rules that decided the failure.
+	// FailedRules With transition_unavailable, transition_validation_failed, move_status_unreachable and binding_status_unreachable, the kinds of the workflow rules that decided the failure.
 	FailedRules *[]string              `json:"failedRules,omitempty"`
 	FieldErrors *[]FieldError          `json:"fieldErrors,omitempty"`
 	RequestId   string                 `json:"requestId"`
@@ -6697,6 +6702,9 @@ type WorkflowTransition struct {
 
 // WorkflowTransitionPage defines model for WorkflowTransitionPage.
 type WorkflowTransitionPage struct {
+	// ApprovalsNeeded A defined transition from the issue's current status has an approvals rule (ADR 0055), so approving the current status can count for someone's move. Clients offer Approve only then (ADR 0122).
+	ApprovalsNeeded *bool `json:"approvalsNeeded,omitempty"`
+
 	// DirectStatuses Statuses the caller can move the issue to directly (toStatus): with open transitions, every other status that no defined transition from the current status leads to. Empty for read-only callers.
 	DirectStatuses *[]string             `json:"directStatuses,omitempty"`
 	Items          []AvailableTransition `json:"items"`

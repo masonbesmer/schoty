@@ -38,4 +38,8 @@ describe("ruleReasons", () => {
     expect(ruleReasons({ ...refused, failedRules: [] })).toBe("");
     expect(blockedText(refused)).toBeUndefined();
   });
+  it("takes wording for a kind in place of its usual text (A07-3)", () => {
+    const refused = { type: "about:blank", title: "Refused", status: 422, code: "move_status_unreachable", requestId: "r", failedRules: ["approvals", "role"] } satisfies Problem;
+    expect(ruleReasons(refused, { approvals: "approvals do not move" })).toBe("approvals do not move; your role may not make this change");
+  });
 });

@@ -11,6 +11,8 @@ task bootstrap   # pnpm (if missing), node_modules, Go modules
 task build       # bin/schoty, bin/schoty-agent, web bundle
 ```
 
+On Windows, `.gitattributes` keeps the files the Linux image, containers and scripts read (`*.sh`, `Dockerfile`, YAML, SQL, Go, everything under `deploy/`) at LF whatever `core.autocrlf` says; `apps/server/internal/tenancy/testdata/csv/jira.csv` stays CRLF on purpose. Do not renormalise other files.
+
 Running a server: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Branches

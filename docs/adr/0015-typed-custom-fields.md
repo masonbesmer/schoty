@@ -1,6 +1,6 @@
 # ADR 0015 — Typed issue fields and project bindings
 
-Status: accepted (2026-11-30)
+Status: accepted (2026-11-30); field names unique in any letter case and the issue view of inactive fields amended by ADR 0122
 
 ## Configuration and issue writes
 

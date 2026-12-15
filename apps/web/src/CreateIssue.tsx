@@ -195,7 +195,9 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
         popup={(close) => <SelectPopup label="Type" items={typeItems} selected={config ? [config.type.key] : []}
           onPick={(value) => { setTypeKey(value); setFields({}); close(); }} />} />
     </Head>
-    <fieldset className="new-issue-body" disabled={action.busy}>
+    {/* The fields scroll in a div: a fieldset does not shrink to the dialog, so a long description covered the chips and
+        Create issue (A05-20). */}
+    <div className="new-issue-body"><fieldset className="new-issue-fields" disabled={action.busy}>
       <input className="new-issue-title" aria-label="Title" placeholder="Issue title" maxLength={500} value={title} data-autofocus
         onChange={(event) => { update({ title: event.target.value }); }} />
       <div className="new-issue-description">
@@ -205,7 +207,7 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
             resolveIssueKey={resolveIssueKey} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : "Add description…"} />
         </Suspense>
       </div>
-    </fieldset>
+    </fieldset></div>
     <fieldset className="new-issue-pool" disabled={action.busy} aria-label="Properties">
       {/* "none" is the empty value (X03), shown as "No priority" like Huly's chip. */}
       <Chip label="Priority" text={priority === "none" ? "" : priorityLabel[priority] ?? ""} placeholder="No priority" icon={priority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={priority} />}

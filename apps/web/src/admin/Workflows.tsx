@@ -91,6 +91,73 @@ function checksRule(checks: Checks): Rule | undefined {
   return rules.length === 1 ? rules[0] : { kind: "and", rules };
 }
 
+/** The ids of the fields a definition's rules read. */
+function ruleFields(def: Definition): string[] {
+  const ids = new Set<string>();
+  const visit = (rule: Rule | undefined) => {
+    if (!rule) return;
+    if (rule.fieldId) ids.add(rule.fieldId);
+    rule.rules?.forEach(visit);
+  };
+  def.transitions.forEach((edge) => { visit(edge.condition); visit(edge.validator); });
+  return [...ids];
+}
+
+/** A transition's rules in words, for a published version (A07b-4); "" when it has none. */
+function ruleText(edge: Transition, fieldName: (id: string) => string): string {
+  const roles = conditionRoles(edge.condition);
+  const checks = validatorChecks(edge.validator);
+  const parts = [
+    ...(roles === undefined ? ["a custom condition"] : roles.length > 0 ? [`only ${roles.map((role) => roleLabel[role] ?? role).join(" or ")}`] : []),
+    ...(checks === undefined ? ["a custom validator"] : [
+      ...checks.fields.map((id) => `${fieldName(id)} is filled in`),
+      ...(checks.children ? ["child issues done or canceled"] : []), ...(checks.blockers ? ["no open blockers"] : []),
+      ...(checks.pr ? [`a ${checks.pr} pull request`] : []), ...(checks.ci ? ["CI passes"] : []),
+      ...(checks.approvals ? [`${String(checks.approvals.count)} approval${checks.approvals.count === 1 ? "" : "s"} from ${approverLabel[checks.approvals.role]?.toLowerCase() ?? ""}`] : []),
+    ]),
+  ];
+  return parts.join("; ");
+}
+
+/** A published version, read-only, with a choice of earlier versions (ADR 0017, A07b-4). */
+function PublishedVersion({ id, latest }: { id: string; latest: number }) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const fields = useFields();
+  const [shown, setShown] = useState(latest);
+  const version = useQuery({
+    queryKey: key("admin", "workflow", id, "version", shown),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/workflows/{workflow}/versions", {
+      params: { path: { workspace, workflow: id }, query: { afterVersion: shown - 1, limit: 1 } }, signal,
+    })).items[0]?.definition,
+  });
+  const def = version.data;
+  const statusName = (status: string) => def?.statuses.find((item) => item.id === status)?.name ?? status;
+  const fieldName = (field: string) => fields.data?.find((item) => item.id === field)?.definition.name ?? "A field";
+  return <section className="panel" aria-labelledby="version-title">
+    <h3 id="version-title">Version {shown}{shown === latest ? " (in use)" : ""}</h3>
+    {latest > 1 && <label className="field"><span>Show version</span><select value={shown} onChange={(event) => { setShown(Number(event.target.value)); }}>
+      {Array.from({ length: latest }, (_, index) => latest - index).map((number) =>
+        <option key={number} value={number}>Version {number}{number === latest ? " (in use)" : ""}</option>)}
+    </select></label>}
+    {version.error && <Alert>{message(version.error)}</Alert>}
+    {!def ? <p role="status">Loading version…</p> : <>
+      <table className="issues">
+        <thead><tr><th scope="col">Status</th><th scope="col">Category</th></tr></thead>
+        <tbody>{def.statuses.map((status) => <tr key={status.id}>
+          <td>{status.name}{status.id === def.initialStatus && <span className="muted"> (new issues start here)</span>}</td>
+          <td>{categories.find((item) => item.id === status.category)?.label ?? status.category}</td>
+        </tr>)}</tbody>
+      </table>
+      <h4>Transitions</h4>
+      {def.transitions.length === 0 ? <p className="muted">No transitions.</p> : <ul className="records">{def.transitions.map((edge) => {
+        const rules = ruleText(edge, fieldName);
+        return <li key={edge.id}><strong>{edge.name}</strong>: {statusName(edge.from)} → {statusName(edge.to)}{rules && <span className="muted"> · {rules}</span>}</li>;
+      })}</ul>}
+    </>}
+  </section>;
+}
+
 function TransitionRow({ edge, statuses, onChange, onRemove }: {
   edge: Transition; statuses: Status[]; onChange: (edge: Transition) => void; onRemove: () => void;
 }) {
@@ -221,7 +288,9 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
 }
 
 function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; statuses: Status[]; onPublished: (published: Workflow) => void }) {
-  const { workspace } = useScope();
+  const { workspace, projects } = useScope();
+  const fields = useFields();
+  const fieldNames = (ids: string[]) => ids.map((id) => fields.data?.find((item) => item.id === id)?.definition.name ?? "an unknown field").join(", ");
   const action = useAdminAction();
   const client = useQueryClient();
   const { user } = useScope();
@@ -266,8 +335,15 @@ function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; 
       </table>}
       {preview.missingMappings.length > 0 && <p className="notice error">Choose where issues in {preview.missingMappings.join(", ")} should go.</p>}
       {preview.missingBoardMappings.length > 0 && <p className="notice error">Map or remove board columns for {preview.missingBoardMappings.join(", ")}.</p>}
-      {preview.incompatibleBindings.length > 0 && <p className="notice error">{preview.incompatibleBindings.length} project types don’t have the fields these rules need.</p>}
-      {preview.changedRequiredFields.length > 0 && <p className="muted">{preview.changedRequiredFields.length} required-field rules change.</p>}
+      {/* A07b-3: name the project types and the fields, which the preview returns. */}
+      {preview.incompatibleBindings.length > 0 && workflow.draft && <div className="notice error">
+        <p>{preview.incompatibleBindings.length === 1 ? "This project type doesn’t" : `These ${String(preview.incompatibleBindings.length)} project types don’t`} use
+          every field these rules read ({fieldNames(ruleFields(workflow.draft))}):</p>
+        <ul>{preview.incompatibleBindings.map((binding) => <li key={`${binding.projectId}:${binding.type}`}>
+          {projects.find((item) => item.id === binding.projectId)?.name ?? "A project you can't see"}, type <code>{binding.type}</code></li>)}</ul>
+        <p>Use the fields on these types in Settings › Projects, or change the rules.</p>
+      </div>}
+      {preview.changedRequiredFields.length > 0 && <p className="muted">Required-field rules change for {fieldNames(preview.changedRequiredFields)}.</p>}
       <button disabled={action.busy || blocked} onClick={() => {
         action.run(async () => {
           const published = data(await api.POST("/workspaces/{workspace}/workflows/{workflow}/publish", {
@@ -348,6 +424,7 @@ function WorkflowDetail({ id }: { id: string }) {
           await refresh();
         });
       }}>Edit a new draft</button>}
+    {!current.draft && current.latestVersion > 0 && <PublishedVersion key={current.latestVersion} id={current.id} latest={current.latestVersion} />}
     <Alert>{action.error}</Alert>
   </section>;
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"net/url"
@@ -22,6 +23,19 @@ const attachmentPrefix = "schoty-attachment:"
 
 var ErrDocument = errors.New("invalid rich-text document")
 
+// The limits a document can be over, each also an ErrDocument, so a refusal can say which (A05-22, ADR 0125).
+var (
+	ErrTooLarge     = fmt.Errorf("%w: larger than 1 MB", ErrDocument)
+	ErrTooDeep      = fmt.Errorf("%w: nested more than 64 levels", ErrDocument)
+	ErrTooManyNodes = fmt.Errorf("%w: more than 10000 nodes", ErrDocument)
+)
+
+// walk is what validNode counts across a document: the nodes it may still have and whether one was too deep.
+type walk struct {
+	budget int
+	deep   bool
+}
+
 type Reference struct {
 	Kind string
 	ID   uuid.UUID
@@ -32,12 +46,21 @@ func Validate(doc api.RichTextDoc) error {
 		return ErrDocument
 	}
 	raw, err := json.Marshal(doc)
-	if err != nil || len(raw) > 1_000_000 {
+	if err != nil {
 		return ErrDocument
 	}
-	budget := 10000
+	if len(raw) > 1_000_000 {
+		return ErrTooLarge
+	}
+	count := &walk{budget: 10000}
 	for _, node := range doc.Content {
-		if !isBlock(node.Type) || !validNode(node, 1, &budget) {
+		if !isBlock(node.Type) || !validNode(node, 1, count) {
+			switch {
+			case count.deep:
+				return ErrTooDeep
+			case count.budget < 0:
+				return ErrTooManyNodes
+			}
 			return ErrDocument
 		}
 	}
@@ -51,9 +74,12 @@ func isInline(kind string) bool {
 	return slices.Contains([]string{"text", "hardBreak", "mention", "issueRef", "inlineMath"}, kind)
 }
 
-func validNode(node api.RichTextNode, depth int, budget *int) bool {
-	*budget -= 1
-	if depth > 64 || *budget < 0 || !validAttrs(node.Type, node.Attrs) {
+func validNode(node api.RichTextNode, depth int, count *walk) bool {
+	count.budget--
+	if depth > 64 {
+		count.deep = true
+	}
+	if count.deep || count.budget < 0 || !validAttrs(node.Type, node.Attrs) {
 		return false
 	}
 	children := []api.RichTextNode{}
@@ -107,7 +133,7 @@ func validNode(node api.RichTextNode, depth int, budget *int) bool {
 		case "tableRow":
 			legal = child.Type == "tableCell" || child.Type == "tableHeader"
 		}
-		if !legal || !validNode(child, depth+1, budget) {
+		if !legal || !validNode(child, depth+1, count) {
 			return false
 		}
 	}

@@ -226,7 +226,7 @@ function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, o
     onDragOver={(event) => { if (droppable) { event.preventDefault(); setOver(true); } }}
     onDragLeave={() => { setOver(false); }} onDrop={drop}>
     {/* Huly's 40px header in the category's colour (ADR 0091): icon, name, count. */}
-    <h3 id={`col-${column}`} className="column-head" data-category={status?.category}>
+    <h3 id={`col-${column}`} className="column-head" data-category={status?.category} tabIndex={-1}>
       {status && <StatusIcon category={status.category} />}<span className="column-name">{name}</span>
       <span className="count" aria-label={`${String(total ?? 0)} cards`}>{total ?? "…"}</span>
     </h3>
@@ -362,6 +362,22 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
   const covered = Boolean(route.issue);
   useLayoutEffect(() => { if (!covered) area.current?.scrollTo(scrolled.current); }, [covered]);
 
+  // A card moved by keyboard or Move… that the board no longer shows once refreshed (ADR 0119 hides Done and Canceled
+  // cards of released milestones, or the board's filter leaves it out) cannot take focus: its column's heading does, and
+  // the announcement says the card is hidden (A06-1). The refetched columns may take a few frames to draw.
+  async function hiddenAfterMove(next: Pending, target: string) {
+    for (let frame = 0; frame < 10 && refocus.current === next.issue.id; frame++) {
+      await new Promise((resolve) => setTimeout(resolve, 16));
+      focusCard();
+    }
+    if (refocus.current !== next.issue.id) return;
+    refocus.current = undefined;
+    setAnnouncement(`Moved ${next.issue.key} to ${target}. It is no longer shown on this board.${hidden ? ` ${hidden}` : ""}`);
+    if (!document.activeElement || document.activeElement === document.body) {
+      (document.getElementById(`col-${next.column}`) ?? area.current)?.focus();
+    }
+  }
+
   function move(next: Pending) {
     const list = columns.data?.columns ?? [];
     const target = list.find((item) => item.id === next.column)?.name ?? "column";
@@ -370,6 +386,7 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
       // A transition or blocker prompt changed nothing, so it skips the refresh: the board stays busy (and ignores the
       // user's answer) until the refresh is done.
       let asked = false;
+      let moved = false;
       try {
         const headers = { "If-Match": versionTag(next.issue.version), "Idempotency-Key": requestKey() };
         const anchors = { ...(next.previousId && { previousId: next.previousId }), ...(next.nextId && { nextId: next.nextId }) };
@@ -387,6 +404,7 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
         setPending(undefined);
         acknowledged.current = false;
         setAnnouncement(`Moved ${next.issue.key} to ${target}.`);
+        moved = true;
         // Columns refetch independently; drop the card from its old column now so it
         // never shows twice (and keyboard moves never act on the stale copy).
         if (from && from !== next.column) {
@@ -416,6 +434,7 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
           if (next.focus) refocus.current = next.issue.id;
           await refresh();
           focusCard();
+          if (next.focus && moved) await hiddenAfterMove(next, target);
         }
       }
     });

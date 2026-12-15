@@ -368,13 +368,27 @@ func plainBlock(n api.RichTextNode, indent string) []string {
 	}
 }
 
+// plainInline writes inline nodes as text. A link keeps its address after its text, as
+// "text (address)", unless the text already is the address (ADR 0129).
 func plainInline(nodes []api.RichTextNode) string {
 	var b strings.Builder
+	href, linkText := "", ""
+	endLink := func() {
+		if href != "" && strings.TrimSpace(linkText) != href {
+			b.WriteString(" (" + href + ")")
+		}
+		href, linkText = "", ""
+	}
 	for _, n := range nodes {
+		if h := linkHref(n); h != href {
+			endLink()
+			href = h
+		}
 		switch n.Type {
 		case "text":
 			if n.Text != nil {
 				b.WriteString(*n.Text)
+				linkText += *n.Text
 			}
 		case "hardBreak":
 			b.WriteString("\n")
@@ -394,5 +408,21 @@ func plainInline(nodes []api.RichTextNode) string {
 			b.WriteString(plainInline(children(n)))
 		}
 	}
+	endLink()
 	return b.String()
+}
+
+// linkHref is the address of a node's link mark, or "" for no link or one the reader does not allow.
+func linkHref(n api.RichTextNode) string {
+	if n.Marks == nil {
+		return ""
+	}
+	for _, m := range *n.Marks {
+		if m.Type == "link" && m.Attrs != nil {
+			if h, ok := (*m.Attrs)["href"].(string); ok && urlAllowed(h, false) {
+				return h
+			}
+		}
+	}
+	return ""
 }

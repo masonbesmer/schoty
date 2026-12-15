@@ -17,9 +17,10 @@ const fieldReasons: Record<string, string> = {
   parent_project_mismatch: "must be an issue in the same project", other_project: "belongs to another project", milestone_closed: "is closed",
   not_found: "was not found or is not readable", not_allowed: "is not allowed", no_project_access: "has no access to this project",
   immutable: "cannot be changed", disabled: "is turned off", empty_patch: "has no changes",
+  not_applicable: "is not used on this issue's type or is inactive",
 };
-/** "dueDate" as "Due date", "agentProfileId" as "Agent profile". */
-const fieldName = (field: string) => fieldNames[field] ??
+/** "dueDate" as "Due date", "agentProfileId" as "Agent profile"; "customFields.<id>" as "A custom field" (A07b-1). */
+const fieldName = (field: string) => fieldNames[field] ?? (field.startsWith("customFields.") ? "A custom field" : undefined) ??
   (field.replace(/Ids?$/u, "").replace(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase().replace(/^./u, (first) => first.toUpperCase()) || field);
 
 /**

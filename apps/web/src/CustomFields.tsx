@@ -92,6 +92,14 @@ export function FieldInputs({ project, config, current, edits, onChange }: {
       const field = config.definitions.find((item) => item.id === binding.fieldId);
       if (!field) return null;
       const value = binding.fieldId in edits ? edits[binding.fieldId] : current[binding.fieldId];
+      if (!field.definition.active) {
+        // An inactive field keeps its value readable and clearable but takes no new one (ADR 0015, A07b-1).
+        if (!value && !(binding.fieldId in edits)) return null;
+        return <div key={field.id} className="field"><span>{field.definition.name} (inactive)</span>
+          <p>{value ? fieldText(field, value, people) : "Cleared when you save."}</p>
+          {value && <button type="button" className="secondary" onClick={() => { onChange({ ...edits, [field.id]: null }); }}>Clear {field.definition.name}</button>}
+        </div>;
+      }
       return <Input key={field.id} field={field} value={value ?? undefined} required={binding.required} people={people}
         onChange={(next) => { onChange({ ...edits, [field.id]: next }); }} />;
     })}

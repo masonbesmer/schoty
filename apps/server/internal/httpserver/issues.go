@@ -40,17 +40,27 @@ func issueLabelValue(row sqlcdb.Label) api.IssueLabel {
 	return api.IssueLabel{Id: row.ID, ProjectId: row.ProjectID, Name: row.Name}
 }
 
+// fieldsProblem maps an error like fieldProblem, but titles a refused field with title: routes
+// that are not about issues name their own subject (QA A11-1).
+func (h *handlers) fieldsProblem(ctx context.Context, err error, title string) (int, api.Problem) {
+	var invalid tenancy.IssueFieldError
+	if !errors.As(err, &invalid) {
+		return h.fieldProblem(ctx, err)
+	}
+	status := http.StatusUnprocessableEntity
+	field := api.FieldError{Field: invalid.Field, Code: invalid.Code}
+	if invalid.Message != "" {
+		field.Message = &invalid.Message
+	}
+	return status, h.prob(ctx, status, "validation_failed", title, field)
+}
+
 func (h *handlers) issueProblem(ctx context.Context, err error) (int, api.Problem) {
 	var invalid tenancy.IssueFieldError
 	var stale tenancy.IssueVersionError
 	switch {
 	case errors.As(err, &invalid):
-		status := http.StatusUnprocessableEntity
-		field := api.FieldError{Field: invalid.Field, Code: invalid.Code}
-		if invalid.Message != "" {
-			field.Message = &invalid.Message
-		}
-		return status, h.prob(ctx, status, "validation_failed", "Check the issue fields.", field)
+		return h.fieldsProblem(ctx, err, "Check the issue fields.")
 	case errors.As(err, &stale):
 		status := http.StatusPreconditionFailed
 		p := h.prob(ctx, status, "stale_version", "The issue changed. Fetch it again before editing.")

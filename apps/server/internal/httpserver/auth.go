@@ -215,7 +215,7 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 	case errors.Is(err, identity.ErrInvalidEmail):
 		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("email", "invalid", "Enter a valid email address."))
 	case errors.Is(err, identity.ErrBlankPassword):
-		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("password", "blank", "A password cannot be only spaces."))
+		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("password", "blank", "A password cannot be only spaces or invisible characters."))
 	case errors.Is(err, identity.ErrWeakPassword):
 		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("password", "length", "Use 12 to 256 characters."))
 	case errors.Is(err, identity.ErrInvalidName):

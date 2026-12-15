@@ -16,6 +16,9 @@
 # service; those of the new one in `migrate` and `backup`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# The old version's data goes into the Workspace workspace and its Starter project, which new
+# instances only get with SCHOTY_SEED_STARTER (Taskfile.yml sets it too; this script also runs on its own).
+export SCHOTY_SEED_STARTER=true
 work="$PWD/.build/upgrade-test"
 port=${SCHOTY_UPGRADE_PORT:-18092} port_b=${SCHOTY_UPGRADE_PORT_B:-18093}
 migrations=apps/server/internal/db/migrations

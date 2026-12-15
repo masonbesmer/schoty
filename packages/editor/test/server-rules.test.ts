@@ -32,6 +32,8 @@ const inputs: Omit<Case, "doc">[] = [
   { name: "mention without an id", html: '<p>hi <span data-type="mention" data-id="bob" data-label="Bob">@Bob</span></p>' },
   { name: "table cell span and align", html: '<table><tr><td colspan="500" align="center" style="text-align:center">a</td></tr></table>' },
   { name: "heading justified", html: '<h1 style="text-align: justify">h</h1>' },
+  { name: "colour as the browser copies it", html: '<p><span style="color: rgb(0, 144, 255);">blue</span> <span style="color: rgba(1, 2, 3, 0.5)">faint</span></p>' },
+  { name: "cell spanning 200 columns above another row", html: '<table><tr><td colspan="200">wide cell</td></tr><tr><td>r</td></tr></table>' },
 ];
 
 let editor: Editor | undefined;

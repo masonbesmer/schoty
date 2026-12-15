@@ -82,6 +82,14 @@ describe("round trip of a Schoty export (A08-1, A08-3)", () => {
     expect(rowError({ field: "milestone", code: "unknown_milestone", value: "2.0" })).toBe("Milestone “2.0” is not a milestone of this project");
     expect(rowError({ field: "parent", code: "parent_cycle" })).toBe("Parent (external or issue key) would make the issue its own ancestor");
   });
+  it("names the label, assignee, date, status and closed milestone (A08-6)", () => {
+    expect(rowError({ field: "labels", code: "unknown_label", value: "nope-label" })).toBe("Label “nope-label” does not exist (only project managers create labels)");
+    expect(rowError({ field: "assignees", code: "unknown_assignee", value: "x@example.test" }))
+      .toBe("Assignee “x@example.test” is not an email of a member who can be assigned here");
+    expect(rowError({ field: "dueDate", code: "invalid_date", value: "soon" })).toMatch(/“soon” is not a date$/u);
+    expect(rowError({ field: "status", code: "status_unreachable", value: "Done" })).toMatch(/“Done” names a status/u);
+    expect(rowError({ field: "milestone", code: "milestone_closed", value: "Old" })).toBe("Milestone “Old” is a closed milestone");
+  });
 });
 
 describe("downloadName", () => {

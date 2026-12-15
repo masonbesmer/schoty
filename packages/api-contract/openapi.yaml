@@ -230,8 +230,8 @@ paths:
               type: object
               required: [newPassword]
               properties:
-                currentPassword: { type: string, maxLength: 1024 }
-                newPassword: { type: string, minLength: 12, maxLength: 1024 }
+                currentPassword: { type: string, maxLength: 256 }
+                newPassword: { type: string, minLength: 12, maxLength: 256 }
       responses:
         "204": { description: Done. }
         default: { $ref: "#/components/responses/Problem" }
@@ -284,9 +284,11 @@ paths:
       description: >-
         Ends every session of the signed-in account except the calling one, browser and native, in one
         transaction (ADR 0102). API tokens are not sessions and stay. Audited as auth.other_sessions_revoked.
+        `revoked` counts the ended sessions `GET /me/sessions` listed; sign-ins waiting at the code prompt end
+        too but are not counted (ADR 0127).
       responses:
         "200":
-          description: How many sessions were ended.
+          description: How many listed sessions were ended.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RevokedSessions" }
@@ -385,7 +387,7 @@ paths:
               type: object
               required: [password]
               properties:
-                password: { type: string, minLength: 12, maxLength: 1024 }
+                password: { type: string, minLength: 12, maxLength: 256 }
       responses:
         "204": { description: Done. }
         default: { $ref: "#/components/responses/Problem" }
@@ -3025,8 +3027,8 @@ paths:
         The issue keeps its status. When the destination type's workflow has open transitions off, that status must be its
         initial status or one the caller could reach from it through defined transitions whose condition and validator pass
         (the destination project's role, the issue's fields including `customFields` given here, no approvals, since the move
-        clears them), unless both projects use the same workflow version; otherwise 422 `move_status_unreachable` with
-        `failedRules` (ADR 0114).
+        clears them, except that approvals count as given when both projects use the same workflow version); otherwise 422
+        `move_status_unreachable` with `failedRules` (ADR 0114, ADR 0121).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
         - { $ref: "#/components/parameters/IssueIdempotencyKey" }
@@ -4474,6 +4476,7 @@ paths:
     post:
       operationId: createFieldDefinition
       tags: [issue-configuration]
+      description: Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
       requestBody:
         required: true
         content:
@@ -4507,6 +4510,7 @@ paths:
     put:
       operationId: updateFieldDefinition
       tags: [issue-configuration]
+      description: Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -4830,6 +4834,14 @@ paths:
     put:
       operationId: bindProjectWorkflow
       tags: [workflows]
+      description: >-
+        Binds the project's issue type to a published workflow version. Every issue of the type keeps its status, which
+        the version must have in the same category (409 `incompatible_workflow_binding`). When the workflow has open
+        transitions off and the caller is not a workspace owner or admin, each issue's status must also be one the caller
+        could put it in there: the initial status, or one reached from it through defined transitions whose rules pass
+        (the caller's role in the project, the issue's fields and links, no approvals); otherwise 409
+        `binding_status_unreachable` naming the issues in `detail`, with `failedRules` (ADR 0121). Rebinding the same
+        version is not checked.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -7216,7 +7228,7 @@ components:
           items: { $ref: "#/components/schemas/AvailableTransition" }
         failedRules:
           type: array
-          description: With transition_unavailable, transition_validation_failed and move_status_unreachable, the kinds of the workflow rules that decided the failure.
+          description: With transition_unavailable, transition_validation_failed, move_status_unreachable and binding_status_unreachable, the kinds of the workflow rules that decided the failure.
           items: { type: string }
     FieldError:
       type: object
@@ -7447,6 +7459,11 @@ components:
             Statuses the caller can move the issue to directly (toStatus): with open transitions, every other
             status that no defined transition from the current status leads to. Empty for read-only callers.
           items: { type: string }
+        approvalsNeeded:
+          type: boolean
+          description: >-
+            A defined transition from the issue's current status has an approvals rule (ADR 0055), so approving the
+            current status can count for someone's move. Clients offer Approve only then (ADR 0122).
     SearchResultKind:
       type: string
       enum: [issue, project, label, user]
@@ -8335,7 +8352,7 @@ components:
       required: [nodeId, status, attempts]
       properties:
         nodeId: { type: string }
-        status: { type: string, enum: [succeeded, failed, waiting] }
+        status: { type: string, enum: [succeeded, failed, waiting, canceled], description: "canceled (ADR 0131): the run finished while the step was waiting (a delay, or a webhook between attempts)." }
         outcome: { type: string }
         attempts: { type: integer, format: int32 }
         error: { type: string }
@@ -8628,7 +8645,7 @@ components:
             `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that
             external key and no issue of the project that key), `ambiguous_parent` (several rows have that external
             key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, or `failed` (another rule refused the row).
-        value: { type: string, description: "The cell's value, for `unknown_priority`, `unknown_type`, `unknown_parent`, `ambiguous_parent` and `unknown_milestone`, so a client can name it." }
+        value: { type: string, description: "The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone` and `milestone_closed`, so a client can name it." }
     CsvRowResult:
       type: object
       required: [row, outcome, errors]

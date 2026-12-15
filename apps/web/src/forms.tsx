@@ -1,11 +1,27 @@
-import { useState, type SubmitEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type SubmitEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { message } from "./api.ts";
 
+/**
+ * A running action: busy while it runs (callers disable their fieldset), and its error. A control disabled while busy
+ * loses keyboard focus to the page body; when the action ends, focus goes back to it if it is still on the page and
+ * enabled and nothing else took focus meanwhile (QA A15-17, A15-18, A15-19). Every `Form` submits through `run`, so
+ * this also returns focus to the field or button a form was submitted from.
+ */
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const focused = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const element = focused.current;
+    if (busy || !element) return;
+    focused.current = null;
+    if (element.isConnected && !element.matches(":disabled") && (!document.activeElement || document.activeElement === document.body)) {
+      element.focus({ preventScroll: true });
+    }
+  }, [busy]);
   async function run(action: () => Promise<void>) {
     if (busy) return;
+    focused.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     setBusy(true);
     setError("");
     try { await action(); } catch (reason) { setError(message(reason)); }
@@ -14,6 +30,7 @@ export function useAction() {
   return { busy, error, run };
 }
 
+/** A form whose fieldset is disabled while `busy`; `submit` runs the action through `useAction().run`, which restores focus. */
 export function Form({ children, busy, submit }: { children: ReactNode; busy: boolean; submit: (fields: FormData) => void }) {
   function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,8 +73,8 @@ export function focusSoon(id: string) {
   requestAnimationFrame(() => { document.getElementById(id)?.focus(); });
 }
 
-export function Alert({ children }: { children: ReactNode }) {
-  return children ? <p className="notice error" role="alert">{children}</p> : null;
+export function Alert({ children, id }: { children: ReactNode; id?: string }) {
+  return children ? <p className="notice error" role="alert" id={id}>{children}</p> : null;
 }
 
 /** Task items done out of all in the description (ADR 0060); nothing when it has none. */

@@ -12,8 +12,8 @@ import (
 // ADR 0114 (A07-1, C01-1): a project move into a type whose workflow has open transitions off keeps the issue's
 // status only when the mover could reach it there from the initial status through defined transitions whose rules
 // pass (the destination project's role, the issue's fields after the move, no approvals, since the move clears
-// them). Otherwise the move is refused with 422 move_status_unreachable naming the failed rules. An open destination,
-// and a move between two bindings of the same workflow version, keep the status as before. issue.moved is audited
+// them, except between two bindings of the same workflow version, ADR 0121). Otherwise the move is refused with 422
+// move_status_unreachable naming the failed rules. An open destination keeps the status as before. issue.moved is audited
 // with both projects, both keys and the status; a manual open-transitions change with the old and new value (A07-2).
 func TestMoveIntoClosedWorkflowFollowsItsRules(t *testing.T) {
 	d, owner, workspace, _, _ := bootMembershipServer(t)
@@ -116,9 +116,11 @@ func TestMoveIntoClosedWorkflowFollowsItsRules(t *testing.T) {
 		t.Fatalf("move into the initial status: %v", moved)
 	}
 
-	// The same workflow version in both projects: the status was reached under the same rules.
+	// The same workflow version in both projects: the approvals count as given, but the mover's role in the
+	// destination still decides (ADR 0121, A07-2): the contributor may not cancel in LAB, the owner may.
 	bindWorkflow(t, owner, lab, flow, 1)
-	if moved := move(writer, 200, canceled, lab, nil); moved["status"] != "canceled" {
+	refused(move(writer, 422, canceled, lab, nil), "role")
+	if moved := move(owner, 200, canceled, lab, nil); moved["status"] != "canceled" {
 		t.Fatalf("move between bindings of the same workflow version: %v", moved)
 	}
 

@@ -132,7 +132,7 @@ function ReleaseForm({ project, milestone, onClose }: { project: Project; milest
       });
     }}>
       <fieldset disabled={action.busy}>
-        {open > 0 && <p className="notice">{open === 1 ? "1 issue is" : `${String(open)} issues are`} not done. They stay in the milestone and are listed as not included.</p>}
+        {open > 0 && <p className="notice">{open === 1 ? "1 issue is not done. It stays in the milestone and is listed" : `${String(open)} issues are not done. They stay in the milestone and are listed`} as not included.</p>}
         <FinishedParents project={project} milestone={milestone} />
         <label className="field"><span>Release name (optional, for example a version)</span><input name="releaseName" maxLength={100} data-autofocus /></label>
         <ReleaseNotesField value={milestone.releaseNotes} />

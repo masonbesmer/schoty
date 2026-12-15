@@ -258,7 +258,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
   }, []);
   return <div className="description-field">
     <Suspense fallback={<p role="status">Loading editor…</p>}>
-      <DescriptionEditor key={editorKey} doc={draft ?? base.description} editable={editable} insert people={people} onAttach={attach}
+      <DescriptionEditor revision={editorKey} doc={draft ?? base.description} editable={editable} insert people={people} onAttach={attach}
         imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey}
         placeholder={editable ? "Add a description…" : undefined}
         onBlur={() => { if (now.current.draft && !now.current.problem) commit(); }}
@@ -332,8 +332,10 @@ function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable:
       if (!field) return null;
       const edited = field.id in edits;
       const text = fieldText(field, edited ? edits[field.id] : current[field.id], people);
+      // An inactive field shows only a value the issue still has (ADR 0015, A07b-1).
+      if (!field.definition.active && !text && !edited) return null;
       return <div key={field.id} className="prop">
-        <span className="prop-label" id={`${id}-${field.id}`}>{field.definition.name}</span>
+        <span className="prop-label" id={`${id}-${field.id}`}>{field.definition.name}{!field.definition.active && " (inactive)"}</span>
         <button type="button" className="prop-value" disabled={!editable} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-${field.id} ${id}-${field.id}-value${edited ? ` ${id}-${field.id}-unsaved` : ""}`}
           onClick={(event) => { anchor.current = event.currentTarget; }}>
           <Value id={`${id}-${field.id}-value`} text={text} placeholder={editable ? "Add value" : ""} />

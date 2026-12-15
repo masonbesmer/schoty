@@ -1,6 +1,6 @@
 # ADR 0120 — Session method and second step, sessions end when a factor is turned on or reset, no all-space passwords
 
-- Status — Proposed
+- Status — Proposed; §1, §2, §4 and §5 amended by ADR 0127 (invisible characters are blank, the sign-out count, what Account says, labels of sessions from before the upgrade)
 - Date — 2026-12-15
 - Amends — ADR 0066 (second-factor sessions), ADR 0102 (Account › Sessions), ADR 0008 (password policy: length only, plus this one rule)
 

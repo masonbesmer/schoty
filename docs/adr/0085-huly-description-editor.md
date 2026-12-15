@@ -1,6 +1,6 @@
 # ADR 0085 — The description editor works like Huly's
 
-- Status — Proposed
+- Status — Proposed; text colour amended by ADR 0125: a pasted rgb(), rgba() without transparency or named colour is kept as #rrggbb
 - Date — 2026-12-12
 
 ## Context

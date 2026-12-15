@@ -293,6 +293,11 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 	if s := runState(t, dev, workspace, run1ID); s["state"] != "running" || s["lastSeq"] != 1.0 {
 		t.Fatalf("running: %v", s)
 	}
+	// An unknown stage is named as such, not as an issue field (QA A11-1).
+	if out, _ := issueRequest(t, coder, 422, "POST", events, l.with(fieldObject{"seq": 2, "stageId": "nope", "stageState": "running"}), "", ""); out["title"] != "Check the fields of the agent request." ||
+		fmt.Sprint(out["fieldErrors"]) != "[map[code:not_found field:stageId message:The run's pipeline has no stage nope.]]" {
+		t.Fatalf("unknown stage: %v", out)
+	}
 	if out, _ := issueRequest(t, coder, 409, "POST", events, l.with(fieldObject{"seq": 2, "stageId": "code", "stageState": "running"}), "", ""); out["code"] != "invalid_stage_transition" {
 		t.Fatalf("needs unmet: %v", out)
 	}
