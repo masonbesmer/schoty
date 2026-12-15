@@ -24,6 +24,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | App Store | Distribution goal, not confirmed approval; future review policies checked at submission | Before stable release |
 | Project move into a closed workflow | Keep the status only where the destination workflow's rules would let the mover reach it from the initial status, else 422 `move_status_unreachable` naming the rules; audit both projects and keys | Decided in ADR 0114 (2026-12-15, QA A07-1, A07-2, A07-3, A13-1) |
 | Board hides released closed issues | ADR 0119 (amends ADR 0112): optional `hideReleased` board display option and `issues/query` parameter; age choices from 1 day; explicit `hideClosedAfterDays` outside 1–365 is 422 `invalid_hide_closed_after_days` | Proposed 2026-12-15 (QA A17-7, A06-2); pending operator review |
+| Closed workflow statuses on binding and same-version moves | ADR 0121 (amends ADR 0114, 0017): a project manager's binding to a closed workflow keeps only statuses they could reach under it, else 409 `binding_status_unreachable`; a same-version move walks the destination's rules with approvals counted as given; `failedRules` names blocking rules further back; bindings audited with what was bound | Proposed 2026-12-15 (QA A07-1, A07-2, A07-3, A04-1); pending operator review |
 
 ## Critical proofs of concept (do not treat as done)
 1. Shared OpenAPI schema generates and compiles Go/TypeScript/Swift without manual fixes; 3.1 subset documented or ADR for 3.0.3.

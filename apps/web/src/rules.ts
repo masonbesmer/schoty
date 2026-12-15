@@ -26,7 +26,7 @@ export function blockedText(problem: Problem | undefined): string | undefined {
   return reasons ? `This transition is blocked: ${reasons}.` : undefined;
 }
 
-/** What the problem's failedRules ask for, joined, or "" when it names none. */
-export function ruleReasons(problem: Problem): string {
-  return [...new Set((problem.failedRules ?? []).map((kind) => ruleText[kind] ?? `the workflow rule “${kind}” is not met`))].join("; ");
+/** What the problem's failedRules ask for, joined, or "" when it names none; wording may replace a kind's text. */
+export function ruleReasons(problem: Problem, wording: Record<string, string> = {}): string {
+  return [...new Set((problem.failedRules ?? []).map((kind) => wording[kind] ?? ruleText[kind] ?? `the workflow rule “${kind}” is not met`))].join("; ");
 }

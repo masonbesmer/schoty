@@ -3025,8 +3025,8 @@ paths:
         The issue keeps its status. When the destination type's workflow has open transitions off, that status must be its
         initial status or one the caller could reach from it through defined transitions whose condition and validator pass
         (the destination project's role, the issue's fields including `customFields` given here, no approvals, since the move
-        clears them), unless both projects use the same workflow version; otherwise 422 `move_status_unreachable` with
-        `failedRules` (ADR 0114).
+        clears them, except that approvals count as given when both projects use the same workflow version); otherwise 422
+        `move_status_unreachable` with `failedRules` (ADR 0114, ADR 0121).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
         - { $ref: "#/components/parameters/IssueIdempotencyKey" }
@@ -4830,6 +4830,14 @@ paths:
     put:
       operationId: bindProjectWorkflow
       tags: [workflows]
+      description: >-
+        Binds the project's issue type to a published workflow version. Every issue of the type keeps its status, which
+        the version must have in the same category (409 `incompatible_workflow_binding`). When the workflow has open
+        transitions off and the caller is not a workspace owner or admin, each issue's status must also be one the caller
+        could put it in there: the initial status, or one reached from it through defined transitions whose rules pass
+        (the caller's role in the project, the issue's fields and links, no approvals); otherwise 409
+        `binding_status_unreachable` naming the issues in `detail`, with `failedRules` (ADR 0121). Rebinding the same
+        version is not checked.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -7216,7 +7224,7 @@ components:
           items: { $ref: "#/components/schemas/AvailableTransition" }
         failedRules:
           type: array
-          description: With transition_unavailable, transition_validation_failed and move_status_unreachable, the kinds of the workflow rules that decided the failure.
+          description: With transition_unavailable, transition_validation_failed, move_status_unreachable and binding_status_unreachable, the kinds of the workflow rules that decided the failure.
           items: { type: string }
     FieldError:
       type: object

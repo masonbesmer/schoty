@@ -16,15 +16,26 @@ import (
 )
 
 var (
-	ErrWorkflowDraft         = errors.New("workflow draft conflict")
-	ErrWorkflowPreview       = errors.New("workflow preview is stale")
-	ErrWorkflowMapping       = errors.New("workflow migration mapping required or invalid")
-	ErrWorkflowBinding       = errors.New("workflow incompatible with the project/type binding")
-	ErrTransitionUnavailable = errors.New("workflow transition is unavailable")
-	ErrTransitionValidator   = errors.New("workflow transition blocked by a validator")
-	ErrTransitionWarning     = errors.New("workflow warnings require acknowledgment")
-	ErrMoveStatusUnreachable = errors.New("the destination workflow's rules do not let the issue arrive in its status")
+	ErrWorkflowDraft            = errors.New("workflow draft conflict")
+	ErrWorkflowPreview          = errors.New("workflow preview is stale")
+	ErrWorkflowMapping          = errors.New("workflow migration mapping required or invalid")
+	ErrWorkflowBinding          = errors.New("workflow incompatible with the project/type binding")
+	ErrTransitionUnavailable    = errors.New("workflow transition is unavailable")
+	ErrTransitionValidator      = errors.New("workflow transition blocked by a validator")
+	ErrTransitionWarning        = errors.New("workflow warnings require acknowledgment")
+	ErrMoveStatusUnreachable    = errors.New("the destination workflow's rules do not let the issue arrive in its status")
+	ErrBindingStatusUnreachable = errors.New("the workflow's rules do not let the person binding it put issues in their status")
 )
+
+// BindingStatusError names the issues (by key) whose status a workflow binding refused, and the kinds of the rules
+// that failed on the way there (ADR 0121); never the facts those rules read.
+type BindingStatusError struct {
+	Issues []string
+	Rules  []api.WorkflowRuleKind
+}
+
+func (e BindingStatusError) Error() string { return ErrBindingStatusUnreachable.Error() }
+func (e BindingStatusError) Unwrap() error { return ErrBindingStatusUnreachable }
 
 func workflowValue(row sqlcdb.Workflow) (api.Workflow, error) {
 	result := api.Workflow{Id: row.ID, Name: row.Name, LatestVersion: row.LatestVersion, Revision: row.Revision, OpenTransitions: row.OpenTransitions}

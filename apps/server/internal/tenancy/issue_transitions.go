@@ -340,16 +340,15 @@ func (m issueMutation) moveToStatus(ctx context.Context, row sqlcdb.Issue, p Pro
 	}
 }
 
-// checkArrival applies the destination workflow's rules to a project move (ADR 0114). The issue keeps its status
-// id, so when the destination type's workflow has open transitions off, the status must be one the mover could
-// put the issue into there: the workflow's initial status, or one reached from it by defined transitions whose
-// condition and validator all pass for the mover on the issue as it arrives (the destination project's role,
-// the issue's fields after the move's values, its links and relations, and no approvals, since the move clears
-// them). A move between two bindings of the same workflow version keeps the status as before: it was reached
-// under the same rules. Callers have checked that the status exists in the destination (validateStatus).
+// checkArrival applies the destination workflow's rules to a project move (ADR 0114, amended by ADR 0121). The issue
+// keeps its status id, so when the destination type's workflow has open transitions off, the status must be one the
+// mover could put the issue into there (reaches). Between two bindings of the same workflow version the issue's
+// approvals count as given: it reached its status under the same rules, which binding guards (ADR 0121); the
+// mover's role and the issue's fields, links and relations are still checked in the destination. Callers have
+// checked that the status exists in the destination (validateStatus).
 func (m issueMutation) checkArrival(ctx context.Context, row sqlcdb.Issue, source uuid.UUID, target Project) error {
 	def, open, err := m.boundFlow(ctx, target.ID, row.TypeKey, false)
-	if err != nil || open || row.Status == def.InitialStatus {
+	if err != nil || open {
 		return err
 	}
 	from, err := m.q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{WorkspaceID: m.workspace, ProjectID: source, TypeKey: row.TypeKey})
@@ -360,49 +359,78 @@ func (m issueMutation) checkArrival(ctx context.Context, row sqlcdb.Issue, sourc
 	if err != nil {
 		return err
 	}
-	if from.WorkflowID != nil && to.WorkflowID != nil && *from.WorkflowID == *to.WorkflowID &&
-		from.WorkflowVersion != nil && to.WorkflowVersion != nil && *from.WorkflowVersion == *to.WorkflowVersion {
-		return nil
-	}
-	state, err := m.transitionState(ctx, row, target, def)
-	if err != nil {
+	same := from.WorkflowID != nil && to.WorkflowID != nil && *from.WorkflowID == *to.WorkflowID && *from.WorkflowVersion == *to.WorkflowVersion
+	reached, failed, err := m.reaches(ctx, row, target, def, same)
+	if err != nil || reached {
 		return err
 	}
+	return TransitionRuleError{ErrMoveStatusUnreachable, failed}
+}
+
+// reaches reports whether the actor could put the issue, as it is now, into its status in project p under def: it is
+// the initial status, or one reached from it by defined transitions whose condition and validator all pass for the
+// actor (their role in p, the issue's fields, links and relations). Approvals count as met when approved is set,
+// else as none. The rules read nothing that changes along the way, so a transition either passes from wherever it
+// starts or never does, and a breadth-first walk from the initial status finds every status the actor could reach
+// (ADR 0114 §2). When the status is not reached, the kinds are those of the rules that failed on the transitions from
+// a reached status into the unreached ones on a path to it (ADR 0121); none when no defined transition leads there.
+func (m issueMutation) reaches(ctx context.Context, row sqlcdb.Issue, p Project, def api.WorkflowDefinition, approved bool) (bool, []api.WorkflowRuleKind, error) {
+	if row.Status == def.InitialStatus {
+		return true, nil, nil
+	}
+	state, err := m.transitionState(ctx, row, p, def)
+	if err != nil {
+		return false, nil, err
+	}
 	state.approvers = nil
-	// The rules read nothing that changes along the way, so a transition either passes from wherever it starts or
-	// never does: a breadth-first walk from the initial status finds every status the mover could reach.
+	leaf := state.leaf
+	if approved {
+		leaf = func(rule *api.WorkflowRule) bool { return rule.Kind == "approvals" || state.leaf(rule) }
+	}
+	passes := func(edge api.WorkflowTransition) (bool, []api.WorkflowRuleKind) {
+		ok, kinds := flow.Explain(edge.Condition, leaf)
+		if ok {
+			ok, kinds = flow.Explain(edge.Validator, leaf)
+		}
+		return ok, kinds
+	}
 	reached := map[string]bool{def.InitialStatus: true}
-	queue := []string{def.InitialStatus}
-	var failed []api.WorkflowRuleKind
-	for len(queue) > 0 {
-		at := queue[0]
-		queue = queue[1:]
+	for queue := []string{def.InitialStatus}; len(queue) > 0; queue = queue[1:] {
 		for _, edge := range def.Transitions {
-			if edge.From != at || reached[edge.To] {
-				continue
-			}
-			ok, kinds := flow.Explain(edge.Condition, state.leaf)
-			if ok {
-				ok, kinds = flow.Explain(edge.Validator, state.leaf)
-			}
-			if !ok {
-				if edge.To == row.Status {
-					for _, kind := range kinds {
-						if !slices.Contains(failed, kind) {
-							failed = append(failed, kind)
-						}
-					}
+			if edge.From == queue[0] && !reached[edge.To] {
+				if ok, _ := passes(edge); ok {
+					reached[edge.To] = true
+					queue = append(queue, edge.To)
 				}
-				continue
 			}
-			if edge.To == row.Status {
-				return nil
-			}
-			reached[edge.To] = true
-			queue = append(queue, edge.To)
 		}
 	}
-	return TransitionRuleError{ErrMoveStatusUnreachable, failed}
+	if reached[row.Status] {
+		return true, nil, nil
+	}
+	// The unreached statuses from which a defined path through unreached statuses leads to the issue's status.
+	leads := map[string]bool{row.Status: true}
+	for grew := true; grew; {
+		grew = false
+		for _, edge := range def.Transitions {
+			if leads[edge.To] && !leads[edge.From] && !reached[edge.From] {
+				leads[edge.From], grew = true, true
+			}
+		}
+	}
+	var failed []api.WorkflowRuleKind
+	for _, edge := range def.Transitions {
+		if !reached[edge.From] || !leads[edge.To] {
+			continue
+		}
+		_, kinds := passes(edge)
+		for _, kind := range kinds {
+			if !slices.Contains(failed, kind) {
+				failed = append(failed, kind)
+			}
+		}
+	}
+	return false, failed, nil
 }
 
 // moveDirectly writes a status change that no defined transition covers (ADR 0093). The

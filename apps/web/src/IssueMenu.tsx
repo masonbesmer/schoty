@@ -462,7 +462,10 @@ function Move({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const status = sourceType?.statuses?.find((item) => item.id === issue.status);
   // The server keeps the status only if the target workflow has it in the same category.
   const keepsStatus = targetType?.statuses?.some((item) => item.id === issue.status && item.category === status?.category) ?? false;
-  const sameWorkflow = targetType?.workflow?.workflowId === sourceType?.workflow?.workflowId;
+  // The same workflow and version, another version of it, or another workflow (A04-1); no binding is the built-in one.
+  const sameWorkflow = targetType?.workflow?.workflowId === sourceType?.workflow?.workflowId
+    ? targetType?.workflow?.version === sourceType?.workflow?.version ? "the same workflow as now" : `version ${String(targetType?.workflow?.version)} of the same workflow`
+    : "a different workflow";
   const typeName = sourceType?.type.settings.name ?? issue.type;
   const statusName = status?.name ?? issue.status;
   if (targets.length === 0) return <p>There is no other project you can move issues into.</p>;
@@ -482,7 +485,8 @@ function Move({ issue, onDone }: { issue: Issue; onDone: Done }) {
       if (result.response.status === 412) { await refresh(); throw stale(issue.key); }
       // A closed destination workflow takes the issue only in a status its rules would let the mover reach (ADR 0114).
       if (result.error?.code === "move_status_unreachable") {
-        const reasons = ruleReasons(result.error);
+        // A move brings no approvals into another workflow version (ADR 0114 §1, ADR 0121).
+        const reasons = ruleReasons(result.error, { approvals: "a transition on the way there needs approvals, which do not move with an issue" });
         throw new Error(`${project.key}'s ${typeName} workflow doesn't let ${issue.key} arrive in ${statusName}${reasons ? `: ${reasons}` : ""}. `
           + `Change its status here first, then move it and continue with ${project.key}'s transitions.`);
       }
@@ -499,7 +503,9 @@ function Move({ issue, onDone }: { issue: Issue; onDone: Done }) {
         {!targetType ? <p>{project.name} has no active {typeName} type, so {issue.key} can't move there.</p> : <>
           <p>{issue.key} gets a new key in {project.name}: <strong>{project.key}-</strong> and the project's next number. Links to {issue.key} keep working.</p>
           <p>{keepsStatus
-            ? `It follows ${project.key}'s ${typeName} workflow (${sameWorkflow ? "the same workflow as now" : "a different workflow"}) and keeps the status ${statusName}.`
+            ? `It follows ${project.key}'s ${typeName} workflow (${sameWorkflow}) and keeps the status ${statusName}`
+              // A bound workflow may be closed: then its rules decide whether the mover could put the issue there (ADR 0121).
+              + (targetType.workflow ? ` if that workflow's rules let you put it there.` : ".")
             : `${project.key}'s ${typeName} workflow has no ${statusName} status of the same kind, so ${issue.key} can't move there. Change its status first.`}</p>
           {issue.labelIds.length > 0 && <p>Its labels belong to this project and are removed.</p>}
           {issue.milestoneId && <p>Its milestone belongs to this project and is removed.</p>}

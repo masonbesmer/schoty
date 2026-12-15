@@ -5816,7 +5816,7 @@ type Problem struct {
 	// ExpectedSeq With event_sequence_gap: the sequence number the server expects next.
 	ExpectedSeq *int64 `json:"expectedSeq,omitempty"`
 
-	// FailedRules With transition_unavailable, transition_validation_failed and move_status_unreachable, the kinds of the workflow rules that decided the failure.
+	// FailedRules With transition_unavailable, transition_validation_failed, move_status_unreachable and binding_status_unreachable, the kinds of the workflow rules that decided the failure.
 	FailedRules *[]string              `json:"failedRules,omitempty"`
 	FieldErrors *[]FieldError          `json:"fieldErrors,omitempty"`
 	RequestId   string                 `json:"requestId"`
