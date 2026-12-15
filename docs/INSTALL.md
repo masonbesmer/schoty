@@ -83,6 +83,8 @@ docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile -t s
 docker buildx build --platform linux/arm64 -f deploy/Dockerfile -t schoty:local --load .        # for this host
 ```
 
+On Windows, build from a clone made after `.gitattributes` was added (2.1): it keeps shell scripts, the Dockerfile, YAML, SQL and Go sources with LF line ends even with `core.autocrlf=true`. A checkout made before then has CRLF copies, and the build stops at `sh deploy/install-pnpm.sh` with "set: illegal option -"; run `git rm -r --cached -q . && git reset --hard` once (it discards uncommitted changes) or clone again.
+
 `task image-oci` builds both platforms with SBOM and provenance into an OCI archive with `SHA256SUMS`, without pushing (the `image` workflow keeps it as an artifact).
 
 The image has no shell, makes no outbound requests, and needs no CDN or license server. For a host without internet access, pull (and verify) or build on another machine, then copy both images: `docker save ghcr.io/masonbesmer/schoty:2.0.0 postgres:18-alpine | gzip > schoty-images.tar.gz` (by tag, not digest: a loaded image keeps its tag but not its registry digest; or `schoty:local`), and on the target `docker load < schoty-images.tar.gz` followed by `docker compose up -d --no-build --wait` with `SCHOTY_IMAGE` set to that tag in `.env`.
@@ -238,11 +240,11 @@ Schoty for iOS includes a widget extension, `SchotyWidgets`, with two widgets: *
 
 ## Moving a workspace between servers
 
-Backups copy a whole instance. To move one workspace, an owner or admin chooses **Settings › Data › Download archive**: a ZIP with the workspace's data and every attachment file (no credentials). On the target server, an instance administrator opens **Settings › Backups and import**, uploads the archive, and names the new workspace. Both servers must run the same Schoty version (the archive records its schema version).
+Backups copy a whole instance. To move one workspace, an owner or admin chooses **Settings › Data › Download archive**: a ZIP with the workspace's data and every attachment file (no credentials). On the target server, an instance administrator opens **Settings › Backups and import**, uploads the archive, and names the new workspace (the panel links back to **Settings › Data** for the download). Both servers must run the same Schoty version: the archive records its schema version, and an archive from any other version is refused. To move an archive made by an older build, upgrade the source server and download the archive again (ADR 0123).
 
-- Every record gets a new identity, so the same archive can be imported more than once.
-- Sub-issues keep their parents and comment replies their threads. An archive lists every parent before its children; one downloaded from an earlier 2.x build, which could list a sub-issue first once its parent had been edited, imports too (ADR 0116). A parent the archive does not contain, or one in another project, still refuses the whole archive.
-- Members are matched to existing accounts by email and keep their role. People without an account get a disabled account without a password; the import report lists them so you can invite them or reset their password. Review the member list afterwards.
+- Every record gets a new identity, so the same archive can be imported more than once; new identities keep the order of the old ones, so relations import whatever their place in the sub-issue tree (ADR 0123).
+- Sub-issues keep their parents and comment replies their threads. An archive lists every parent before its children, and the importer also accepts one whose rows list a sub-issue first (ADR 0116). A parent the archive does not contain, a cycle, or a parent in another project refuses the whole archive.
+- Members are matched to existing accounts by email and keep their role. People without an account get a disabled account without a password; the import report lists them so you can invite them or reset their password. A service identity becomes a disabled placeholder without access, the same one each time the archive is imported on this server. Review the member list afterwards.
 - GitHub repositories and links are not imported (their credentials stay on the source server); connect GitHub again. Recurring issues arrive paused.
 - Uploads larger than `SCHOTY_IMPORT_MAX_BYTES` (default 2 GiB) are refused, and attachments count against the usual per-file and workspace limits. A damaged or altered archive is refused as a whole.
 - The import is one synchronous request: the browser upload and the import run in a single call (a 510 MB archive took 23 s through the API in the QA run). A reverse proxy with short read or write timeouts can cut a large upload off; raise its timeouts for `/api/v2/` before importing a big archive (not tested behind a proxy).
