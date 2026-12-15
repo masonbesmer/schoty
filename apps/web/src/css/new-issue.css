@@ -7,7 +7,7 @@
   width: min(calc(720 * var(--px)), calc(100vw - 2rem)); max-height: 80svh; margin-block-start: 15vh; padding: 0; overflow: visible; border-radius: calc(8 * var(--px));
 }
 .new-issue-form { display: flex; flex-direction: column; max-height: 80svh; }
-.new-issue :is(.new-issue-body, .new-issue-pool) { margin: 0; border: 0; min-width: 0; }
+.new-issue :is(.new-issue-fields, .new-issue-pool) { margin: 0; border: 0; min-width: 0; }
 
 /* Chips: the property pickers' value buttons drawn as Huly's buttons (13px, 0 12px, 6px radius, a faint border, 16px
    icon 6px from the text); their labels are for assistive tech only. */
@@ -35,8 +35,11 @@
 .new-issue-close .icon { width: calc(20 * var(--px)); height: calc(20 * var(--px)); }
 @media (hover: hover) { .new-issue :is(.new-issue-close, .new-issue-attach):not(:disabled):hover { background: var(--hover); filter: none; } }
 
-/* Content: 8px 24px, and the title (20px) and description each 12px inside it, as Huly's are; it scrolls when long. */
-.new-issue .new-issue-body { display: grid; gap: calc(24 * var(--px)); padding: calc(20 * var(--px)) calc(36 * var(--px)); overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+/* Content: 8px 24px, and the title (20px) and description each 12px inside it, as Huly's are; it scrolls when long, inside
+   the dialog, so the chips and the footer stay where they are (A05-20). The scrolling box is a div: a fieldset does not
+   shrink below its content in a flex column. */
+.new-issue .new-issue-body { padding: calc(20 * var(--px)) calc(36 * var(--px)); overflow-y: auto; overscroll-behavior: contain; min-height: 0; flex: 1 1 auto; }
+.new-issue .new-issue-fields { display: grid; gap: calc(24 * var(--px)); padding: 0; }
 .new-issue .new-issue-title { height: calc(27 * var(--px)); min-height: 0; padding: 0; font-size: calc(20 * var(--px)); color: var(--ink); background: transparent; border: 0; border-radius: 2px; }
 .new-issue .new-issue-title:focus { border: 0; outline: 0; }
 .new-issue .new-issue-title::placeholder { color: var(--muted); opacity: .7; }
@@ -74,8 +77,8 @@
 .new-issue .prop.small .prop-value { min-height: calc(28 * var(--px)); }
 .new-issue .prop.caret .prop-value .icon:last-child { color: var(--muted); }
 
-/* A short window (phone landscape, 200% zoom): the body cannot shrink below its content (a fieldset), so the whole form
-   scrolls as one instead and nothing lies over the chips (A15-6). */
+/* A short window (phone landscape, 200% zoom): the body would leave the text too little room, so the whole form scrolls
+   as one instead and nothing lies over the chips (A15-6). */
 @media (max-height: 34rem) {
   .dialog.new-issue { max-height: calc(100svh - 16px); margin-block-start: 8px; }
   .new-issue-form { max-height: calc(100svh - 16px); overflow-y: auto; }
