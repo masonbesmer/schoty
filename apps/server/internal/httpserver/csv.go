@@ -25,7 +25,7 @@ func (h *handlers) ExportSavedViewCsv(ctx context.Context, req api.ExportSavedVi
 	if problem != nil {
 		return api.ExportSavedViewCsvdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
-	data, view, truncated, err := h.tenancy.ExportViewCSV(ctx, p.UserID, req.Workspace, req.View)
+	data, view, truncated, err := h.tenancy.ExportViewCSV(ctx, p.UserID, req.Workspace, req.View, req.Params.Emails != nil && *req.Params.Emails)
 	if code, pb := h.fieldProblem(ctx, err); code != 0 {
 		return api.ExportSavedViewCsvdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
 	} else if err != nil {
@@ -92,6 +92,11 @@ func readCSVForm(r *multipart.Reader) (tenancy.CSVImportInput, error) {
 				return in, tenancy.CSVFileError{Code: "invalid_mapping", Detail: "statusFallback must be initial."}
 			}
 			in.StatusFallback = true
+		case "unfollow":
+			if text != "true" {
+				return in, tenancy.CSVFileError{Code: "invalid_mapping", Detail: "unfollow must be true."}
+			}
+			in.Unfollow = true
 		}
 	}
 	if !file {

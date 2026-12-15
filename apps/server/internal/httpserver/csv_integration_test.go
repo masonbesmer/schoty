@@ -435,14 +435,15 @@ func TestCSVExport(t *testing.T) {
 	label, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"name": "@ops"}, "", "")
 	parent, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "Beta parent"}, "", "p")
 	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "=SUM(A1)", "parentId": parent["id"],
-		"assigneeIds": []string{ownerID, memberID}, "labelIds": []any{label["id"]}, "priority": "high", "dueDate": "2027-03-01"}, "", "c")
+		"assigneeIds": []string{ownerID, memberID}, "labelIds": []any{label["id"]}, "priority": "high", "dueDate": "2027-03-01",
+		"description": document(paragraph(richText("First paragraph.")), paragraph(richText("Second, with \"quotes\"")))}, "", "c")
 	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(secret), "title": "Alpha secret"}, "", "s")
 	view, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "All", "scope": "workspace",
 		"query": fieldObject{"sort": fieldObject{"field": "title", "direction": "desc"}}}, "", "v")
 	path := a + "/views/" + view["id"].(string) + "/export.csv"
 
 	records, headers := csvExport(t, member, 200, path)
-	if strings.Join(records[0], ",") != "key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt" {
+	if strings.Join(records[0], ",") != "key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description" {
 		t.Fatalf("header %v", records[0])
 	}
 	if len(records) != 3 || records[1][0] != "ENG-1" || records[2][0] != "ENG-2" || headers.Get("X-Truncated") != "false" ||
@@ -455,8 +456,14 @@ func TestCSVExport(t *testing.T) {
 	}
 	row := records[2]
 	if row[1] != "'=SUM(A1)" || row[2] != "Engineering" || row[3] != "Task" || row[4] != "Backlog" || row[5] != "high" || row[6] != "Invitee, Owner" ||
-		row[7] != "'@ops" || row[9] != "ENG-1" || row[11] != "2027-03-01" || row[12] == "" {
+		row[7] != "'@ops" || row[9] != "ENG-1" || row[11] != "2027-03-01" || row[12] == "" || row[14] != "First paragraph.\n\nSecond, with \"quotes\"" ||
+		records[1][14] != "" {
 		t.Fatalf("row %v", row)
+	}
+	// Assignees as emails only for workspace owners and administrators (ADR 0105, QA A08-2).
+	csvExport(t, member, 403, path+"?emails=true")
+	if records, _ := csvExport(t, owner, 200, path+"?emails=true"); !strings.Contains(records[3][6], "member@example.test") || !strings.Contains(records[3][6], ", ") {
+		t.Fatalf("owner export with emails: %v", records[3])
 	}
 	raw := fmt.Sprint(records)
 	if strings.Contains(raw, "@example") || strings.Contains(raw, "Alpha secret") {
@@ -534,4 +541,116 @@ func TestCSVImportWorkspaceBudget(t *testing.T) {
 	}
 	csvImport(t, owner, 429, imports, "budget-9", file, jira)
 	csvImport(t, owner, 200, projectB+"/imports/csv/preview", "", file, jira)
+}
+
+// ADR 0105 (QA A08-1, A08-4, A17-10): parent and milestone columns, the same-file notice, quiet initial transitions and
+// importing without following the new issues.
+func TestCSVImportParentsMilestonesAndFollowing(t *testing.T) {
+	d, owner, a, _, ownerID := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
+	alex, alexID := registerWorkspaceMember(t, owner, a, "alex@example.test", "member")
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, project, alexID, "contributor")
+	existing, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "Existing epic", "type": "epic"}, "", "e")
+	release, _ := issueRequest(t, owner, 201, "POST", project+"/milestones", fieldObject{"name": "Release 1"}, "", "")
+	issueRequest(t, owner, 201, "POST", project+"/milestones", fieldObject{"name": "Old", "state": "closed"}, "", "")
+	preview, imports := project+"/imports/csv/preview", project+"/imports/csv"
+	mapping := map[string]string{"mapping": `{"Title":"title","Key":"externalKey","Parent":"parent","Milestone":"milestone","Status":"status","Assignees":"assignees"}`}
+
+	// Every way a parent or milestone can be wrong is the row's error; the rest stay valid.
+	bad := "Title,Key,Parent,Milestone,Status,Assignees\n" +
+		"Self,S-1,S-1,,,\n" +
+		"Nowhere,S-2,NOPE-9,,,\n" +
+		"Loop A,S-3,S-4,,,\n" +
+		"Loop B,S-4,S-3,,,\n" +
+		"Twin,S-5,,,,\n" +
+		"Twin again,S-5,,,,\n" +
+		"Child of twins,S-6,S-5,,,\n" +
+		"Closed milestone,S-7,,old,,\n" +
+		"Unknown milestone,S-8,,Nope,,\n" +
+		"Other project,S-9,OPS-1,,,\n"
+	out := csvImport(t, owner, 200, preview, "", bad, mapping)
+	outcomes, errs := csvRows(t, out)
+	if !slices.Equal(outcomes, []string{"failed", "failed", "valid", "failed", "valid", "valid", "failed", "failed", "failed", "failed"}) ||
+		!slices.Equal(errs[0], []string{"parent:parent_cycle"}) || !slices.Equal(errs[1], []string{"parent:unknown_parent"}) ||
+		!slices.Equal(errs[3], []string{"parent:parent_cycle"}) || !slices.Equal(errs[6], []string{"parent:ambiguous_parent"}) ||
+		!slices.Equal(errs[7], []string{"milestone:milestone_closed"}) || !slices.Equal(errs[8], []string{"milestone:unknown_milestone"}) ||
+		!slices.Equal(errs[9], []string{"parent:unknown_parent"}) {
+		t.Fatalf("bad parents and milestones: %v %v", outcomes, errs)
+	}
+	if e := out["rows"].([]any)[1].(map[string]any)["errors"].([]any)[0].(map[string]any); e["value"] != "NOPE-9" {
+		t.Fatalf("unknown parent names the cell: %v", e)
+	}
+	if out["importedAt"] != nil {
+		t.Fatalf("a new file reported as imported: %v", out["importedAt"])
+	}
+	if n := countRows(t, d, `SELECT count(*) FROM issues WHERE project_id = $1`, leafID(project)); n != 1 {
+		t.Fatalf("preview wrote %d issues", n)
+	}
+
+	// A good file: a row's parent may come later in the file or be an issue of the project (key in any case); the
+	// milestone is matched in any case. The importer does not follow the issues; Alex is assigned and hears of that only.
+	good := "Title,Key,Parent,Milestone,Status,Assignees\n" +
+		"Child first,G-2,G-1,release 1,Done,alex@example.test\n" +
+		"Epic later,G-1,eng-1,RELEASE 1,To do,\n" +
+		"Plain,G-3,,,,\n"
+	unfollow := map[string]string{"mapping": mapping["mapping"], "unfollow": "true"}
+	out = csvImport(t, owner, 200, imports, "good-1", good, unfollow)
+	if out["committed"] != true {
+		t.Fatalf("import: %v", out)
+	}
+	var keys []string
+	for _, row := range out["rows"].([]any) {
+		keys = append(keys, row.(map[string]any)["key"].(string))
+	}
+	key := func(i int) string { return keys[i] }
+	get := func(k string) map[string]any {
+		issue, _ := issueRequest(t, owner, 200, "GET", a+"/issues/by-key/"+k, nil, "", "")
+		return issue
+	}
+	child, epic, plain := get(key(0)), get(key(1)), get(key(2))
+	if child["parentId"] != epic["id"] || epic["parentId"] != existing["id"] || plain["parentId"] != nil ||
+		child["milestoneId"] != release["id"] || epic["milestoneId"] != release["id"] || child["status"] != "done" {
+		t.Fatalf("parents and milestones: child %v epic %v plain %v", child, epic, plain)
+	}
+	if n := countRows(t, d, `SELECT count(*) FROM issue_unfollows WHERE user_id = $1`, ownerID); n != 3 {
+		t.Fatalf("unfollow rows: %d", n)
+	}
+	kinds := func(user string) string {
+		var got string
+		if err := d.Owner.QueryRow(context.Background(), `SELECT COALESCE(string_agg(kind, ',' ORDER BY created_at, kind), '') FROM notifications WHERE recipient_id = $1`, user).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	// The import's own move to Done notifies nobody, not even the assignee.
+	if got := kinds(alexID); got != "assigned" {
+		t.Fatalf("assignee notifications after the import: %q", got)
+	}
+
+	// The same file is noticed by its SHA-256 in a later preview.
+	out = csvImport(t, owner, 200, preview, "", good, mapping)
+	if at, _ := out["importedAt"].(string); at == "" {
+		t.Fatalf("same file not noticed: %v", out["importedAt"])
+	}
+
+	// Alex comments on an unfollowed import and on one the owner follows (imported without the checkbox).
+	followed := csvImport(t, owner, 200, imports, "good-2", "Title\nFollowed\n", map[string]string{"mapping": `{"Title":"title"}`})
+	followedKey := followed["rows"].([]any)[0].(map[string]any)["key"].(string)
+	before := kinds(ownerID)
+	for i, k := range []string{key(2), followedKey} {
+		issue := get(k)
+		issueRequest(t, alex, 201, "POST", a+"/issues/"+issue["id"].(string)+"/comments", fieldObject{"body": document(paragraph(richText("Looked at it")))},
+			fmt.Sprintf(`"%v"`, issue["version"]), fmt.Sprintf("comment-%d", i))
+	}
+	if got := strings.TrimPrefix(kinds(ownerID), before); got != ",commented" && got != "commented" {
+		t.Fatalf("owner notifications from the comments: %q (before %q)", got, before)
+	}
+	// Watching an unfollowed issue still brings its comments.
+	issueRequest(t, owner, 200, "PUT", a+"/issues/"+plain["id"].(string)+"/watch", nil, "", "")
+	issue := get(key(2))
+	issueRequest(t, alex, 201, "POST", a+"/issues/"+plain["id"].(string)+"/comments", fieldObject{"body": document(paragraph(richText("Again")))},
+		fmt.Sprintf(`"%v"`, issue["version"]), "comment-3")
+	if n := countRows(t, d, `SELECT count(*) FROM notifications WHERE recipient_id = $1 AND kind = 'commented' AND issue_id = $2`, ownerID, plain["id"]); n != 1 {
+		t.Fatalf("watcher of an unfollowed issue: %d comment notifications", n)
+	}
 }

@@ -156,6 +156,12 @@ var relationLabels = map[api.IssueRelationKind]string{"blocks": "Blocks", "block
 
 // mdText escapes plain text for Markdown.
 func mdText(s string) string {
-	return strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", `\<`, ">", `\>`, "#", `\#`, "|", `\|`,
+	s = strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", `\<`, "#", `\#`, "|", `\|`,
 		"\n", " ", "\r", " ").Replace(s)
+	// With "<" escaped, ">" means something only where a line starts (a block quote); escaping it
+	// elsewhere shows "\>" in plain-text views such as "1.0 -> 2.0" (QA A17-8, ADR 0106).
+	if strings.HasPrefix(s, ">") {
+		s = `\` + s
+	}
+	return s
 }

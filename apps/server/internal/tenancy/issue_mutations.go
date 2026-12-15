@@ -83,6 +83,9 @@ type issueMutation struct {
 	actor     uuid.UUID
 	workspace uuid.UUID
 	policy    access.Workspace
+	// quiet status changes notify nobody: a CSV import's move of a new issue to the file's
+	// status is part of creating it (ADR 0105).
+	quiet bool
 }
 
 func (m issueMutation) project(ctx context.Context, id uuid.UUID, hidden bool) (Project, error) {
@@ -216,7 +219,7 @@ func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutatio
 		}
 		// People whose level for the project is `all` hear of the new issue; assignees and
 		// mentioned people already got their own notification.
-		followers, err := m.followers(ctx, row.ID, p.ID, true)
+		followers, err := m.followers(ctx, row.ID, p.ID, true, nil)
 		if err != nil {
 			return row, p, p.ID, err
 		}

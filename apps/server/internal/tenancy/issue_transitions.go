@@ -348,11 +348,19 @@ func (m issueMutation) moveDirectly(ctx context.Context, row sqlcdb.Issue, p Pro
 	if err != nil {
 		return row, err
 	}
+	return row, m.statusChanged(ctx, row, p)
+}
+
+// statusChanged notifies the issue's watchers of its new status, unless the change is quiet.
+func (m issueMutation) statusChanged(ctx context.Context, row sqlcdb.Issue, p Project) error {
+	if m.quiet {
+		return nil
+	}
 	watchers, err := m.watchers(ctx, row)
 	if err != nil {
-		return row, err
+		return err
 	}
-	return row, m.notify(ctx, "status_changed", row.ID, p.ID, nil, watchers)
+	return m.notify(ctx, "status_changed", row.ID, p.ID, nil, watchers)
 }
 
 // applyTransition rechecks the condition, applies transition fields, runs the
@@ -389,11 +397,7 @@ func (m issueMutation) applyTransition(ctx context.Context, row sqlcdb.Issue, p 
 	if err != nil {
 		return row, err
 	}
-	watchers, err := m.watchers(ctx, row)
-	if err != nil {
-		return row, err
-	}
-	return row, m.notify(ctx, "status_changed", row.ID, p.ID, nil, watchers)
+	return row, m.statusChanged(ctx, row, p)
 }
 
 // statusHistoryLimit caps the status changes read for one issue's history.

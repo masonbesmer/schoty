@@ -1031,6 +1031,8 @@ const (
 	CsvImportFieldDueDate     CsvImportField = "dueDate"
 	CsvImportFieldExternalKey CsvImportField = "externalKey"
 	CsvImportFieldLabels      CsvImportField = "labels"
+	CsvImportFieldMilestone   CsvImportField = "milestone"
+	CsvImportFieldParent      CsvImportField = "parent"
 	CsvImportFieldPriority    CsvImportField = "priority"
 	CsvImportFieldStartDate   CsvImportField = "startDate"
 	CsvImportFieldStatus      CsvImportField = "status"
@@ -1050,6 +1052,10 @@ func (e CsvImportField) Valid() bool {
 	case CsvImportFieldExternalKey:
 		return true
 	case CsvImportFieldLabels:
+		return true
+	case CsvImportFieldMilestone:
+		return true
+	case CsvImportFieldParent:
 		return true
 	case CsvImportFieldPriority:
 		return true
@@ -1093,6 +1099,21 @@ const (
 func (e CsvImportFormStatusFallback) Valid() bool {
 	switch e {
 	case Initial:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CsvImportFormUnfollow.
+const (
+	CsvImportFormUnfollowTrue CsvImportFormUnfollow = "true"
+)
+
+// Valid indicates whether the value is a known member of the CsvImportFormUnfollow enum.
+func (e CsvImportFormUnfollow) Valid() bool {
+	switch e {
+	case CsvImportFormUnfollowTrue:
 		return true
 	default:
 		return false
@@ -4143,6 +4164,9 @@ type CsvImportForm struct {
 
 	// StatusFallback Import rows whose status cannot be reached at the workflow's initial status instead of failing them.
 	StatusFallback *CsvImportFormStatusFallback `json:"statusFallback,omitempty"`
+
+	// Unfollow The importer does not follow the created issues: as their creator they get no comment, status change or approval notifications for them (assignments, mentions and watching still notify; ADR 0105).
+	Unfollow *CsvImportFormUnfollow `json:"unfollow,omitempty"`
 }
 
 // CsvImportFormPreset Mapping from the tool's CSV export headers (ADR 0058).
@@ -4151,7 +4175,10 @@ type CsvImportFormPreset string
 // CsvImportFormStatusFallback Import rows whose status cannot be reached at the workflow's initial status instead of failing them.
 type CsvImportFormStatusFallback string
 
-// CsvImportMapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored.
+// CsvImportFormUnfollow The importer does not follow the created issues: as their creator they get no comment, status change or approval notifications for them (assignments, mentions and watching still notify; ADR 0105).
+type CsvImportFormUnfollow string
+
+// CsvImportMapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
 type CsvImportMapping map[string]CsvImportField
 
 // CsvImportResult defines model for CsvImportResult.
@@ -4160,20 +4187,23 @@ type CsvImportResult struct {
 	Committed bool     `json:"committed"`
 	Headers   []string `json:"headers"`
 
-	// Mapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored.
+	// ImportedAt Preview only: when the same file (by SHA-256) was last imported into this project, by anyone, so a client can warn before it is imported again (ADR 0105).
+	ImportedAt *time.Time `json:"importedAt,omitempty"`
+
+	// Mapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
 	Mapping CsvImportMapping `json:"mapping"`
 	Rows    []CsvRowResult   `json:"rows"`
 }
 
 // CsvRowError defines model for CsvRowError.
 type CsvRowError struct {
-	// Code `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
+	// Code `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, or `failed` (another rule refused the row).
 	Code string `json:"code"`
 
 	// Field The mapped field
 	Field string `json:"field"`
 
-	// Value The cell's value, for `unknown_priority` and `unknown_type`, so a client can name it.
+	// Value The cell's value, for `unknown_priority`, `unknown_type`, `unknown_parent`, `ambiguous_parent` and `unknown_milestone`, so a client can name it.
 	Value *string `json:"value,omitempty"`
 }
 
@@ -5148,24 +5178,30 @@ type Milestone struct {
 	Name        string             `json:"name"`
 
 	// Progress Issues in the milestone that are not in the trash; done and canceled by their workflow status category.
-	Progress    MilestoneProgress   `json:"progress"`
-	ProjectId   openapi_types.UUID  `json:"projectId"`
-	ReleaseName *string             `json:"releaseName,omitempty"`
-	ReleasedAt  *time.Time          `json:"releasedAt,omitempty"`
-	StartDate   *openapi_types.Date `json:"startDate,omitempty"`
-	State       MilestoneState      `json:"state"`
-	TargetDate  *openapi_types.Date `json:"targetDate,omitempty"`
-	UpdatedAt   time.Time           `json:"updatedAt"`
-	Version     int64               `json:"version"`
+	Progress    MilestoneProgress  `json:"progress"`
+	ProjectId   openapi_types.UUID `json:"projectId"`
+	ReleaseName *string            `json:"releaseName,omitempty"`
+
+	// ReleaseNotes Markdown placed at the top of the release notes; empty when none (ADR 0106).
+	ReleaseNotes *string             `json:"releaseNotes,omitempty"`
+	ReleasedAt   *time.Time          `json:"releasedAt,omitempty"`
+	StartDate    *openapi_types.Date `json:"startDate,omitempty"`
+	State        MilestoneState      `json:"state"`
+	TargetDate   *openapi_types.Date `json:"targetDate,omitempty"`
+	UpdatedAt    time.Time           `json:"updatedAt"`
+	Version      int64               `json:"version"`
 }
 
 // MilestoneInput defines model for MilestoneInput.
 type MilestoneInput struct {
-	Description *string             `json:"description,omitempty"`
-	Name        string              `json:"name"`
-	StartDate   *openapi_types.Date `json:"startDate,omitempty"`
-	State       *MilestoneState     `json:"state,omitempty"`
-	TargetDate  *openapi_types.Date `json:"targetDate,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+
+	// ReleaseNotes Release-notes introduction (Markdown). Omitted keeps the current one; empty clears it.
+	ReleaseNotes *string             `json:"releaseNotes,omitempty"`
+	StartDate    *openapi_types.Date `json:"startDate,omitempty"`
+	State        *MilestoneState     `json:"state,omitempty"`
+	TargetDate   *openapi_types.Date `json:"targetDate,omitempty"`
 }
 
 // MilestoneList defines model for MilestoneList.
@@ -5183,6 +5219,9 @@ type MilestoneProgress struct {
 // MilestoneRelease defines model for MilestoneRelease.
 type MilestoneRelease struct {
 	ReleaseName *string `json:"releaseName,omitempty"`
+
+	// ReleaseNotes Release-notes introduction (Markdown) to store with the release. Omitted keeps the current one.
+	ReleaseNotes *string `json:"releaseNotes,omitempty"`
 }
 
 // MilestoneState defines model for MilestoneState.
@@ -7750,6 +7789,12 @@ type DuplicateSavedViewParams struct {
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ExportSavedViewCsvParams defines parameters for ExportSavedViewCsv.
+type ExportSavedViewCsvParams struct {
+	// Emails List assignees by email address instead of display name, so the file imports with its assignees. Workspace owners and administrators only.
+	Emails *bool `form:"emails,omitempty" json:"emails,omitempty"`
+}
+
 // MoveBoardCardParams defines parameters for MoveBoardCard.
 type MoveBoardCardParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -9062,7 +9107,7 @@ type ServerInterface interface {
 	DuplicateSavedView(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params DuplicateSavedViewParams)
 
 	// (GET /workspaces/{workspace}/views/{view}/export.csv)
-	ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID)
+	ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params ExportSavedViewCsvParams)
 
 	// (POST /workspaces/{workspace}/views/{view}/move-card)
 	MoveBoardCard(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params MoveBoardCardParams)
@@ -10570,7 +10615,7 @@ func (_ Unimplemented) DuplicateSavedView(w http.ResponseWriter, r *http.Request
 }
 
 // (GET /workspaces/{workspace}/views/{view}/export.csv)
-func (_ Unimplemented) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID) {
+func (_ Unimplemented) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params ExportSavedViewCsvParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -23527,8 +23572,24 @@ func (siw *ServerInterfaceWrapper) ExportSavedViewCsv(w http.ResponseWriter, r *
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportSavedViewCsvParams
+
+	// ------------- Optional query parameter "emails" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "emails", r.URL.Query(), &params.Emails, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "emails"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "emails", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ExportSavedViewCsv(w, r, workspace, view)
+		siw.Handler.ExportSavedViewCsv(w, r, workspace, view, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -38746,6 +38807,7 @@ func (response DuplicateSavedViewdefaultApplicationProblemPlusJSONResponse) Visi
 type ExportSavedViewCsvRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	View      ViewID      `json:"view"`
+	Params    ExportSavedViewCsvParams
 }
 
 type ExportSavedViewCsvResponseObject interface {
@@ -49053,11 +49115,12 @@ func (sh *strictHandler) DuplicateSavedView(w http.ResponseWriter, r *http.Reque
 }
 
 // ExportSavedViewCsv operation middleware
-func (sh *strictHandler) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID) {
+func (sh *strictHandler) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params ExportSavedViewCsvParams) {
 	var request ExportSavedViewCsvRequestObject
 
 	request.Workspace = workspace
 	request.View = view
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ExportSavedViewCsv(ctx, request.(ExportSavedViewCsvRequestObject))

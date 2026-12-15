@@ -2715,7 +2715,7 @@ export interface paths {
         /** @description Milestones of a readable project, open first by target date, with progress counted over issues that are not in the trash. */
         get: operations["listMilestones"];
         put?: never;
-        /** @description Project administrators create milestones. Names are unique per project. */
+        /** @description Project administrators create milestones. Names are unique per project in any letter case (409 `milestone_name_taken`). */
         post: operations["createMilestone"];
         delete?: never;
         options?: never;
@@ -2735,7 +2735,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getMilestone"];
-        /** @description Replaces every value. Reopening a released milestone clears its release. */
+        /** @description Replaces every value; an omitted `releaseNotes` keeps the current introduction. Reopening a released milestone clears its release. */
         put: operations["updateMilestone"];
         post?: never;
         /** @description Deletes the milestone; its issues keep everything else and lose the milestone. */
@@ -2758,7 +2758,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Closes the milestone and records when it was released, with an optional release name (for example a version). */
+        /** @description Closes the milestone and records when it was released, with an optional release name (for example a version) and, when given, a new release-notes introduction. */
         post: operations["releaseMilestone"];
         delete?: never;
         options?: never;
@@ -2777,7 +2777,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description CommonMark release notes. Done issues are grouped by type; open issues are listed as not included; canceled issues are left out. */
+        /** @description CommonMark release notes: the milestone's release-notes introduction (verbatim), then done issues grouped by type, open issues as not included and canceled issues as canceled (ADR 0106). */
         get: operations["getMilestoneReleaseNotes"];
         put?: never;
         post?: never;
@@ -4187,7 +4187,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names (no emails); lists are comma-separated. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`. */
+        /** @description The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names, or emails with `emails=true` (workspace owners and administrators only, others 403; ADR 0105); lists are comma-separated. The description is Markdown. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`. */
         get: operations["exportSavedViewCsv"];
         put?: never;
         post?: never;
@@ -6492,6 +6492,8 @@ export interface components {
             /** Format: date-time */
             releasedAt?: string;
             releaseName?: string;
+            /** @description Markdown placed at the top of the release notes; empty when none (ADR 0106). */
+            releaseNotes?: string;
             progress: components["schemas"]["MilestoneProgress"];
             /** Format: date-time */
             createdAt: string;
@@ -6522,9 +6524,13 @@ export interface components {
             /** Format: date */
             targetDate?: string;
             state?: components["schemas"]["MilestoneState"];
+            /** @description Release-notes introduction (Markdown). Omitted keeps the current one; empty clears it. */
+            releaseNotes?: string;
         };
         MilestoneRelease: {
             releaseName?: string;
+            /** @description Release-notes introduction (Markdown) to store with the release. Omitted keeps the current one. */
+            releaseNotes?: string;
         };
         ReleaseNotes: {
             markdown: string;
@@ -6692,8 +6698,8 @@ export interface components {
             results: components["schemas"]["IssueBulkItemResult"][];
         };
         /** @enum {string} */
-        CsvImportField: "title" | "description" | "type" | "status" | "priority" | "labels" | "assignees" | "startDate" | "dueDate" | "externalKey";
-        /** @description Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. */
+        CsvImportField: "title" | "description" | "type" | "status" | "priority" | "labels" | "assignees" | "startDate" | "dueDate" | "externalKey" | "parent" | "milestone";
+        /** @description Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105). */
         CsvImportMapping: {
             [key: string]: components["schemas"]["CsvImportField"];
         };
@@ -6723,13 +6729,18 @@ export interface components {
              * @enum {string}
              */
             statusFallback?: "initial";
+            /**
+             * @description The importer does not follow the created issues: as their creator they get no comment, status change or approval notifications for them (assignments, mentions and watching still notify; ADR 0105).
+             * @enum {string}
+             */
+            unfollow?: "true";
         };
         CsvRowError: {
             /** @description The mapped field */
             field: string;
-            /** @description `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row). */
+            /** @description `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, or `failed` (another rule refused the row). */
             code: string;
-            /** @description The cell's value, for `unknown_priority` and `unknown_type`, so a client can name it. */
+            /** @description The cell's value, for `unknown_priority`, `unknown_type`, `unknown_parent`, `ambiguous_parent` and `unknown_milestone`, so a client can name it. */
             value?: string;
         };
         CsvRowResult: {
@@ -6759,6 +6770,11 @@ export interface components {
         CsvImportResult: {
             /** @description True when the issues were created; always false for a preview. */
             committed: boolean;
+            /**
+             * Format: date-time
+             * @description Preview only: when the same file (by SHA-256) was last imported into this project, by anyone, so a client can warn before it is imported again (ADR 0105).
+             */
+            importedAt?: string;
             headers: string[];
             mapping: components["schemas"]["CsvImportMapping"];
             rows: components["schemas"]["CsvRowResult"][];
@@ -15684,7 +15700,10 @@ export interface operations {
     };
     exportSavedViewCsv: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description List assignees by email address instead of display name, so the file imports with its assignees. Workspace owners and administrators only. */
+                emails?: boolean;
+            };
             header?: never;
             path: {
                 workspace: components["parameters"]["WorkspaceID"];

@@ -24,7 +24,7 @@ func milestoneUpdate(update *api.NullableMilestoneUpdate) *tenancy.MilestoneChan
 
 func milestoneValue(m tenancy.Milestone) api.Milestone {
 	v := api.Milestone{Id: m.ID, ProjectId: m.ProjectID, Name: m.Name, Description: m.Description, State: api.MilestoneState(m.State),
-		ReleasedAt: m.ReleasedAt, ReleaseName: m.ReleaseName, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt, Version: m.Version,
+		ReleasedAt: m.ReleasedAt, ReleaseName: m.ReleaseName, ReleaseNotes: &m.ReleaseNotes, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt, Version: m.Version,
 		Progress: api.MilestoneProgress{Total: m.Total, Done: m.Done, Canceled: m.Canceled}}
 	if m.StartDate.Valid {
 		v.StartDate = &openapi.Date{Time: m.StartDate.Time}
@@ -104,7 +104,7 @@ func (h *handlers) DeleteMilestone(ctx context.Context, req api.DeleteMilestoneR
 
 func (h *handlers) ReleaseMilestone(ctx context.Context, req api.ReleaseMilestoneRequestObject) (api.ReleaseMilestoneResponseObject, error) {
 	return milestoneCall(h, ctx, func(user uuid.UUID) (api.ReleaseMilestoneResponseObject, error) {
-		m, err := h.tenancy.ReleaseMilestone(ctx, user, req.Workspace, req.Project, req.Milestone, tenancyMeta(ctx), req.Params.IfMatch, req.Body.ReleaseName)
+		m, err := h.tenancy.ReleaseMilestone(ctx, user, req.Workspace, req.Project, req.Milestone, tenancyMeta(ctx), req.Params.IfMatch, req.Body.ReleaseName, req.Body.ReleaseNotes)
 		return api.ReleaseMilestone200JSONResponse{Body: milestoneValue(m), Headers: api.ReleaseMilestone200ResponseHeaders{ETag: versionTag(m.Version)}}, err
 	}, func(c int, pb api.Problem) api.ReleaseMilestoneResponseObject {
 		return api.ReleaseMilestonedefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}

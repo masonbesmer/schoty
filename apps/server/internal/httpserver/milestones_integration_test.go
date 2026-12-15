@@ -98,7 +98,7 @@ func TestMilestones(t *testing.T) {
 	}
 	notes, _ := issueRequest(t, viewer, 200, "GET", m1Path+"/release-notes", nil, "", "")
 	md := notes["markdown"].(string)
-	if !strings.HasPrefix(md, "# v1.0.0 (1.0)") || !strings.Contains(md, `ENG-1 Ship \<b\>login\</b\> \*fast\*`) ||
+	if !strings.HasPrefix(md, "# v1.0.0 (1.0)") || !strings.Contains(md, `ENG-1 Ship \<b>login\</b> \*fast\*`) ||
 		!strings.Contains(md, "## Not included\n\n- ENG-2 Second") || strings.Contains(md, "OPS") {
 		t.Fatalf("release notes:\n%s", md)
 	}

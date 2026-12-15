@@ -87,7 +87,7 @@ func (s *Service) SetIssueApproval(ctx context.Context, actor, workspace, id uui
 				if err != nil {
 					return err
 				}
-				watchers, err := m.followers(ctx, id, p.ID, false)
+				watchers, err := m.followers(ctx, id, p.ID, false, nil)
 				if err != nil {
 					return err
 				}
