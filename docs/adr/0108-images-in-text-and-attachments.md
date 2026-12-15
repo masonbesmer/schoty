@@ -3,6 +3,7 @@
 - Status — Proposed
 - Date — 2026-12-14
 - Amends — ADR 0005 (sanitizing: how a stored image is shown), ADR 0086 (the insert row's Attach)
+- Amended by — ADR 0117 (another issue's image pasted into text becomes its file name)
 
 ## Context
 

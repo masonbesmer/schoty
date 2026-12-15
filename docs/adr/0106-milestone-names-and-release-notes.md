@@ -3,6 +3,7 @@
 - Status — Proposed
 - Date — 2026-12-14
 - Amends — ADR 0042 (milestones: name uniqueness, release notes)
+- Amended by — ADR 0118 (§7: release notes leave out a done issue whose sub-issues are listed done)
 
 ## Context
 

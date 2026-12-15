@@ -1,5 +1,5 @@
 # ADR 0005 — shared rich-text editor and native bridge
-Status: accepted (2026-11-29). Evidence: P0-6 in docs/STATUS.md; `packages/editor/test`, `apps/ios/Tests/EditorBridgeTests.swift`, `apps/ios/UITests`, docs/evidence/p0-6/.
+Status: accepted (2026-11-29). Evidence: P0-6 in docs/STATUS.md; `packages/editor/test`, `apps/ios/Tests/EditorBridgeTests.swift`, `apps/ios/UITests`, docs/evidence/p0-6/. Amended by ADR 0117: the server stores the canonical form on write.
 
 ## Decision
 - **Schema**: Tiptap 3.35.1 (StarterKit + TaskList/TaskItem + TableKit + Image + Mention + custom `issueRef`), `SCHEMA_VERSION = 1`, in `packages/editor`; the same module drives web and the iOS bundle.

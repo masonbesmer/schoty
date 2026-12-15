@@ -3,6 +3,7 @@
 - Status — Proposed
 - Date — 2026-12-14
 - Amends — ADR 0052 (publication PUT), ADR 0047 (MCP `tools/list`), ADR 0066 (an administrator's own factors), ADR 0054 (audit actor names), ADR 0023 (streams of a deleted workspace)
+- Amended by — ADR 0115 (§2: `tools/list` results are `cacheScope: "private"`)
 
 ## Context
 
