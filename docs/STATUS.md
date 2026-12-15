@@ -2519,3 +2519,11 @@ Fixes from the independent v2.1 review (operator approved all decisions). Web on
 - Fixed while integrating: G4 (A15-17, A15-18) and G5 (A15-19) each added a focus restore after an action, one in `Form`, one in `useAction`; every `Form` runs through `useAction`, so `Form`'s copy is removed. `qa3-g6` A06-1 pressed the second Alt+Arrow while the board was still refreshing (busy, so the move was ignored); it now waits for `aria-busy="false"`.
 - Tests: gofmt, `go vet` (with and without `-tags integration`, server and agent) clean; Go short tests 27 packages PASS; full Go integration suites, 28 packages, 409 top-level tests PASS; web typecheck, lint, unit 140 PASS; editor 130, SDK 20, design tokens 14, plugin SDK 81 PASS; Playwright (`--ignore-snapshots`) 161 of 161 PASS (141 + 20 `qa3`); test-plugin, test-oidc, test-upgrade (from 459784f, schema 85 → 96; from e0593e9, production's nightly, 63 → 96; from f4ac735, 66 → 96) and test-agent (38) PASS. The script's default start on this branch is `4022504`, a merge state with 00092 and 00096 but not 00086 that no release has; the upgrade check refuses it ("missing migration 86"), as designed.
 - Not done: macOS screenshot baselines not refreshed; Swift SDK, the iOS editor bundle and iOS not built (freeze).
+
+### v3.0.0 release (2026-12-15, Claude Code)
+
+- Operator, in chat: "Release develop as Schoty v3.0.0" (after merging PR #47). Branch `release/3.0.0` off `develop` `cd311dd`.
+- Versions 3.0.0 for server, Compose image and web (`8907a81`); iOS stays 2.0.0 (200) under the freeze. COMPATIBILITY "Schoty 3.0" replaces the unreleased "Schoty 2.1": `/api/v2` unchanged, the request tightenings since 2.0 that can break 2.0 clients, the 2.0.0 upgrade path. INSTALL and SUPPORT name 3.0.0.
+- `SCHOTY_UPGRADE_FROM=v2.0.0 ./deploy/upgrade-test.sh`: exit 0, schema 63 → 96 (Git Bash needed a `shasum` shim and `MSYS2_ARG_CONV_EXCL`; docs/evidence/v3.0/release-report.md).
+- Not done: upgrade matrix and rollback test not rerun; no iOS build; macOS board screenshot baselines still stale.
+
