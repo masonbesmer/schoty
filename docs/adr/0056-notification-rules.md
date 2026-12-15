@@ -1,6 +1,6 @@
 # ADR 0056 — Notification rules and issue watching
 
-- Status — Accepted
+- Status — Accepted; amended by ADR 0105: an issue's creator does not participate in it when an `issue_unfollows` row says so (CSV import's "Don't follow imported issues")
 - Date — 2026-12-04
 
 ## Context

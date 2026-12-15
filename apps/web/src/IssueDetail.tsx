@@ -246,7 +246,7 @@ export function IssueView({ reference }: { reference: string }) {
           <IssueAgentRuns issue={current} />
           <GitLinks issue={current} />
           <PluginLinks issue={current} />
-          <Activity issue={current} can={{ comment: project?.capabilities.comment ?? false, administer: project?.capabilities.administer ?? false }} />
+          <Activity issue={current} can={{ comment: project?.capabilities.comment ?? false, administer: project?.capabilities.administer ?? false, attach: editable }} />
           <Alert>{action.error}</Alert>
         </div>
       </div>

@@ -1,6 +1,6 @@
 # ADR 0042 — Milestones and releases
 
-- Status — Accepted
+- Status — Accepted; amended by ADR 0106: names unique in any letter case (migration 00072), a release-notes introduction (migration 00073), canceled issues listed in the release notes
 - Date — 2026-12-03
 
 ## Context

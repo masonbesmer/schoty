@@ -131,6 +131,26 @@ func TestAuditViewer(t *testing.T) {
 		if inst["actorDisplayName"] != "Owner" || inst["clientIp"] != "192.0.2.1" {
 			t.Fatalf("instance event: %v", inst)
 		}
+		// An instance administrator who acted in a workspace without being a member is named
+		// and marked (ADR 0098); members, instance administrators among them, are not marked.
+		adminEvent := insert(workspaceB, memberID, "check.project.deleted", "project", base)
+		memberEvent := insert(workspaceB, ownerID, "check.project.purged", "project", base.Add(time.Minute))
+		byID = map[string]map[string]any{}
+		for _, item := range list(owner, b+"/audit-events", url.Values{"action": {"check."}}, 200)["items"].([]any) {
+			byID[item.(map[string]any)["id"].(string)] = item.(map[string]any)
+		}
+		if e := byID[adminEvent]; e["actorDisplayName"] != "Invitee" || e["actorInstanceAdmin"] != true {
+			t.Fatalf("instance administrator's event: %v", e)
+		}
+		if e := byID[memberEvent]; e["actorDisplayName"] != "Owner" || e["actorInstanceAdmin"] != nil {
+			t.Fatalf("member's event: %v", e)
+		}
+		if e := byID[aEvent]; e["actorInstanceAdmin"] != nil {
+			t.Fatalf("member's event marked: %v", e)
+		}
+		if inst["actorInstanceAdmin"] != nil {
+			t.Fatalf("instance route marks the actor: %v", inst)
+		}
 	})
 
 	t.Run("filters", func(t *testing.T) {

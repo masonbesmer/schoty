@@ -251,6 +251,22 @@ func (h *handlers) ListIssueApprovals(ctx context.Context, req api.ListIssueAppr
 	return api.ListIssueApprovals200JSONResponse(result), nil
 }
 
+// ListIssuesAwaitingApproval lists the issues waiting for the caller's approval (ADR 0113).
+func (h *handlers) ListIssuesAwaitingApproval(ctx context.Context, req api.ListIssuesAwaitingApprovalRequestObject) (api.ListIssuesAwaitingApprovalResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.ListIssuesAwaitingApprovaldefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	page, err := h.tenancy.ListIssuesAwaitingApproval(ctx, p.UserID, req.Workspace, req.Params.Cursor, pageLimit(req.Params.Limit))
+	if status, problem := h.workflowProblem(ctx, err); status != 0 {
+		return api.ListIssuesAwaitingApprovaldefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	value, err := issuePageValue(page)
+	return api.ListIssuesAwaitingApproval200JSONResponse(value), err
+}
+
 func (h *handlers) ApproveIssue(ctx context.Context, req api.ApproveIssueRequestObject) (api.ApproveIssueResponseObject, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {

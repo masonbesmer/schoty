@@ -218,7 +218,8 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
             params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(version) } },
             body: { name: val(form, "name").trim(), scope, query: withFilter(view.query, joinFilter(rest, chips)),
               display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns,
-                ...(stored && { cardFields: stored }), ...(background && { background }) },
+                ...(stored && { cardFields: stored }), ...(background && { background }),
+                ...(view.display.hideClosedAfterDays && { hideClosedAfterDays: view.display.hideClosedAfterDays }) },
               ...(scope === "project" && typeof scopeId === "string" && { scopeId }) },
           }));
         } catch (error) {

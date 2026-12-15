@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -101,6 +102,9 @@ func TestAgentPlanApproval(t *testing.T) {
 	}
 	other, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Elsewhere"}, "", "e1")
 	cs := mcpConnect(t, owner.srv, token)
+	if names := mcpToolNames(t, cs); !slices.Equal(names, []string{"get_issue", "update_issue"}) {
+		t.Fatalf("run token's tools: %v", names) // only the plan's grants (ADR 0098)
+	}
 	got, _ := mcpCall(t, cs, "get_issue", map[string]any{"issue": issue["id"]}, false)
 	mcpCall(t, cs, "update_issue", map[string]any{"issue": issue["id"], "expectedVersion": got["version"], "title": "Tidy the backlog (triaged)"}, false)
 	if _, text := mcpCall(t, cs, "add_comment", map[string]any{"issue": issue["id"], "body": "x", "expectedVersion": 2}, true); !strings.Contains(text, "tool_not_granted") {

@@ -1,6 +1,7 @@
 import type { Me } from "./Auth.tsx";
 import { Workspaces } from "./Workspaces.tsx";
 import { Users } from "./admin/Users.tsx";
+import { Invitations } from "./admin/Invitations.tsx";
 
 /** /admin: instance administrators manage every workspace and every person. */
 export function InstanceAdmin({ user }: { user: Me }) {
@@ -10,6 +11,7 @@ export function InstanceAdmin({ user }: { user: Me }) {
     {user.isInstanceAdmin ? <>
       <Workspaces user={user} />
       <Users self={user.id} />
+      <Invitations />
     </> : <p className="notice">Only instance administrators can open this page.</p>}
   </main>;
 }

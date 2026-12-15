@@ -56,6 +56,8 @@ func (h *handlers) issueProblem(ctx context.Context, err error) (int, api.Proble
 		return 409, h.prob(ctx, 409, "issue_graph_cycle", "This change would create a cycle.")
 	case errors.Is(err, tenancy.ErrIssueHierarchy):
 		return 409, h.prob(ctx, 409, "issue_hierarchy_conflict", "Resolve the issue hierarchy before continuing.")
+	case errors.Is(err, tenancy.ErrIssueDuplicateInverse):
+		return 409, h.prob(ctx, 409, "issue_relation_exists", "These issues are already linked as duplicates the other way round.")
 	case errors.Is(err, tenancy.ErrIssueRelationExists):
 		return 409, h.prob(ctx, 409, "issue_relation_exists", "This relation already exists.")
 	case errors.Is(err, tenancy.ErrIssueWorkflow):

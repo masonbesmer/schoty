@@ -1,6 +1,6 @@
 # ADR 0023 — Real-time event stream and presence
 
-- Status — Accepted
+- Status — Accepted; amended by ADR 0098: deleting an organization wakes its subscribers, so their streams end at once
 - Date — 2026-12-01
 
 ## Transport
@@ -15,7 +15,7 @@ A new subscription starts from `Delivery.Head`, which reads the latest staged po
 
 ## Delivery and revocation
 
-Staging calls `Hub.Notify` after its transaction commits, which wakes local subscribers immediately. A heartbeat every 20 seconds also runs a delivery pass, so session expiry or logout is noticed without any new event. Each pass first compares an access fingerprint: the organization role plus the readable project set. If it changed, the server sends `resync_required` with `access_changed`, and the client resets every cached query for that organization. Then `Delivery.Deliver` re-verifies the membership and session under its locks and rechecks each event's resource policy at send time. A denial sends `permission_revoked` and closes the stream with 4403. The client then clears the organization's cache and stops reconnecting. Capability changes within a readable project, such as contributor to viewer, take effect at the next fetch, and the API enforces them regardless.
+Staging calls `Hub.Notify` after its transaction commits, which wakes local subscribers immediately. A soft-deleted organization cannot be scoped, so its events stay unstaged until it is restored; the dispatch still calls `Hub.Notify`, so its subscribers' next access check fails and their streams end with `permission_revoked` at once (ADR 0098). A heartbeat every 20 seconds also runs a delivery pass, so session expiry or logout is noticed without any new event. Each pass first compares an access fingerprint: the organization role plus the readable project set. If it changed, the server sends `resync_required` with `access_changed`, and the client resets every cached query for that organization. Then `Delivery.Deliver` re-verifies the membership and session under its locks and rechecks each event's resource policy at send time. A denial sends `permission_revoked` and closes the stream with 4403. The client then clears the organization's cache and stops reconnecting. Capability changes within a readable project, such as contributor to viewer, take effect at the next fetch, and the API enforces them regardless.
 
 Notification is in-process. That is enough for the single-binary deployment. A multi-process deployment would rely on the 20-second heartbeat until a PostgreSQL `LISTEN` wake-up is added.
 

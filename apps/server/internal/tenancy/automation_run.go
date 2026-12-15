@@ -674,7 +674,7 @@ func (s *Service) applyAction(ctx context.Context, m issueMutation, current Work
 		if a.Type == automation.ActionTransition && snap.Status == a.ToStatus {
 			return nil // already there
 		}
-		_, err := issueMutationIn(ctx, m.q, current, m.actor, m.workspace, meta, bulkAction(changes), "", false, [32]byte{},
+		_, err := issueMutationIn(ctx, m.q, current, m.actor, m.workspace, meta, bulkAction(changes), "", false, [32]byte{}, bulkActivity(changes),
 			bulkChange(ctx, BulkItem{ID: snap.Row.ID, Version: snap.Row.Version}, changes, meta))
 		return err
 	case automation.ActionComment:
@@ -693,7 +693,7 @@ func (s *Service) applyAction(ctx context.Context, m issueMutation, current Work
 			title := a.Text
 			in.Changes.Title = &title
 		}
-		_, err := issueMutationIn(ctx, m.q, current, m.actor, m.workspace, meta, "issue.created", "", false, [32]byte{}, createIssueChange(ctx, in))
+		_, err := issueMutationIn(ctx, m.q, current, m.actor, m.workspace, meta, "issue.created", "", false, [32]byte{}, nil, createIssueChange(ctx, in))
 		return err
 	case automation.ActionNotify:
 		message := a.Text

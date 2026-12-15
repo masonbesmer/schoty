@@ -11,18 +11,20 @@ import { lazyChunk } from "./chunk.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { copy, Menu, useMenuButton } from "./IssueMenu.tsx";
-import { statusName, textDoc, useKey, usePeople, useProjectTypes, useScope, useUnnamed, type Issue } from "./issues.ts";
+import { imageSource, useAttach, useIssueKeys } from "./IssueLinks.tsx";
+import { priorityLabel, statusName, textDoc, useKey, useMilestones, usePeople, useProjectTypes, useScope, useUnnamed, type Issue } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
-import { formatDateTime } from "./time.ts";
+import { formatDateTime, formatDay } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
 
 const CommentEditor = lazyChunk(() => import("./Editor.tsx"));
 type Comment = components["schemas"]["IssueComment"];
 type Entry = components["schemas"]["IssueActivity"];
 type ActivityPage = components["schemas"]["IssueActivityPage"];
-type Capabilities = { comment: boolean; administer: boolean };
+/** `attach`: the reader may change the issue, so the comment box offers Attach (A17-20). */
+type Capabilities = { comment: boolean; administer: boolean; attach?: boolean };
 type Filter = "all" | "comments" | "changes";
 
 /** What each audited issue event did, as a phrase after the actor's name. Unknown kinds show as they are. */
@@ -55,8 +57,10 @@ const align = (node: Node) => {
   return side === "center" || side === "right" ? { textAlign: side } as const : undefined;
 };
 
-export function RichText({ doc }: { doc: RichTextDoc }) {
+/** `issue`: whose attachments the document's images are (ADR 0108); without it they show as placeholders. */
+export function RichText({ doc, issue }: { doc: RichTextDoc; issue?: string }) {
   const { workspace } = useScope();
+  const source = issue ? imageSource(workspace, issue) : () => undefined;
   const route = useRoute();
   const render = (node: Node, at: number, code = false): ReactNode => {
     const children = node.content?.map((child, index) => render(child, index, code || node.type === "codeBlock"));
@@ -97,7 +101,15 @@ export function RichText({ doc }: { doc: RichTextDoc }) {
           <span className="issue-ref-key">{key}</span>{title && <> <span className="issue-ref-title">{title}</span></>}{status && <> <span className="issue-ref-status">{status}</span></>}
         </a>;
       }
-      case "image": return <span key={at} className="muted">[Image{text(node.attrs?.alt) ? `: ${text(node.attrs?.alt) ?? ""}` : ""}]</span>;
+      case "image": {
+        // As the editor draws it (ADR 0108): the issue's attachment image, an https image as a link that is not loaded (A05-11).
+        const src = text(node.attrs?.src);
+        const alt = text(node.attrs?.alt);
+        const url = src === undefined ? undefined : source(src);
+        if (url) return <img key={at} className="schoty-image" src={url} alt={alt ?? ""} />;
+        if (src && /^https:/iu.test(src)) return <span key={at} className="image-placeholder">External image (not loaded) <a href={src} target="_blank" rel="noopener noreferrer nofollow">{src}</a></span>;
+        return <span key={at} className="muted">[Image{alt ? `: ${alt}` : ""}]</span>;
+      }
       default: return children ? <Fragment key={at}>{children}</Fragment> : <span key={at} className="muted">[Unsupported content]</span>;
     }
   };
@@ -113,6 +125,7 @@ function rights(comment: Comment, user: string, can: Capabilities) {
 
 function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comment; onClose: () => void }) {
   const { workspace } = useScope();
+  const resolveIssueKey = useIssueKeys();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
@@ -136,7 +149,8 @@ function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comme
     }}>
       <div className="field"><span>Comment</span>
         <Suspense fallback={<p role="status">Loading editor…</p>}>
-          <CommentEditor doc={comment.body ?? textDoc("")} label="Comment" autoFocus onChange={setBody} />
+          <CommentEditor doc={comment.body ?? textDoc("")} label="Comment" autoFocus onChange={setBody} imageSource={imageSource(workspace, issue.id)}
+            resolveIssueKey={resolveIssueKey} />
         </Suspense>
       </div>
       <Alert>{action.error}</Alert>
@@ -157,7 +171,7 @@ function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Com
     <p>{comment.authorId === user ? "Delete your comment?" : `Delete this comment by ${comment.authorName ?? "another member"}?`} Its text is removed for everyone; replies stay.</p>
     <Alert>{action.error}</Alert>
     <div className="actions">
-      <button type="button" className="danger-fill" data-autofocus disabled={action.busy} onClick={() => void action.run(async () => {
+      <button type="button" className="danger-fill" disabled={action.busy} onClick={() => void action.run(async () => {
         const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}/comments/{comment}", {
           params: { path: { workspace, issue: issue.id, comment: comment.id }, header: { "If-Match": versionTag(comment.version) } },
         });
@@ -169,7 +183,8 @@ function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Com
         await client.invalidateQueries({ queryKey: key("issue", issue.id) });
         onClose();
       })}>Delete comment</button>
-      <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+      {/* Deleting cannot be undone, so the safe action has focus (A15-10, docs/06). */}
+      <button type="button" className="secondary" data-autofocus onClick={onClose}>Cancel</button>
     </div>
   </Dialog>;
 }
@@ -197,8 +212,12 @@ const lastLine = (paragraph: Element | null | undefined) => {
  * its own after Shift+Enter), Enter stays the editor's. `parent` makes it a reply; with `onDone`, Cancel and posting close
  * it, and so does Escape while it is empty. A failed post keeps the text, and so does leaving it unsent (`commentDrafts`).
  */
-function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; parent?: string; label: string; people: Option[]; onDone?: () => void }) {
+function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
+  issue: Issue; parent?: string; label: string; people: Option[]; attach?: boolean | undefined; onDone?: () => void;
+}) {
   const { workspace } = useScope();
+  const files = useAttach(issue);
+  const resolveIssueKey = useIssueKeys();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
@@ -215,6 +234,8 @@ function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; p
   return <form className="composer" onKeyDownCapture={(event) => {
     if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
     if (!(event.target as HTMLElement).classList.contains("ProseMirror")) return;
+    // Enter picks a person while "@" suggestions are listed (ADR 0109).
+    if ((event.target as HTMLElement).hasAttribute("data-suggesting")) return;
     const at = getSelection()?.anchorNode;
     const element = at instanceof Element ? at : at?.parentElement;
     if (element?.closest("li, pre, td, th")) return;
@@ -247,11 +268,13 @@ function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; p
       <div className="composer-box">
         <Suspense fallback={<p role="status" className="muted">Loading editor…</p>}>
           <CommentEditor key={round} doc={commentDrafts.get(draft) ?? textDoc("")} label={label} placeholder="Start typing…" insert people={people}
-            autoFocus={onDone !== undefined || round > 0} onChange={change} />
+            autoFocus={onDone !== undefined || round > 0} onChange={change} onAttach={attach ? files.attach : undefined}
+            imageSource={imageSource(workspace, issue.id)} resolveIssueKey={resolveIssueKey} />
         </Suspense>
         <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} {...tip("Send")}
           disabled={empty}><ActivityIcon name="send" /></button>
       </div>
+      <Alert>{files.error}</Alert>
       <Alert>{action.error}</Alert>
       {onDone && <div className="actions"><button type="button" className="secondary" onClick={() => { commentDrafts.delete(draft); onDone(); }}>Cancel</button></div>}
     </fieldset>
@@ -315,12 +338,12 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
     <Avatar name={name} />
     <div className="entry-main">
       <p className="entry-head"><strong>{author}</strong> <span className="muted">left a comment at {stamp(comment.createdAt)}{comment.version > 1 && !comment.deletedAt && " · edited"}</span></p>
-      {comment.deletedAt ? <p><em>Deleted comment</em></p> : comment.body && <Clamp><RichText doc={comment.body} /></Clamp>}
+      {comment.deletedAt ? <p><em>Deleted comment</em></p> : comment.body && <Clamp><RichText doc={comment.body} issue={issue.id} /></Clamp>}
       {thread.error && <Alert>{message(thread.error)}</Alert>}
       {replies && (thread.data?.length ?? 0) > 0 && <ol className="replies" aria-label={`Replies to ${author}`}>
         {thread.data?.map((item) => <CommentItem key={item.id} issue={issue} comment={item} can={can} people={people} onOpen={onOpen} replies={false} />)}
       </ol>}
-      {replying && <CommentForm issue={issue} parent={comment.id} label={`Reply to ${author}`} people={people}
+      {replying && <CommentForm issue={issue} parent={comment.id} label={`Reply to ${author}`} people={people} attach={can.attach}
         onDone={() => { flushSync(() => { setReplying(false); }); toggle.current?.focus(); }} />}
     </div>
     {/* Huly's hover toolbar (ADR 0092): Reply to thread, then More actions with Edit, Copy link and Delete. Reactions, Save for
@@ -345,9 +368,49 @@ const changeIcon = (kind: string): ActivityIconName => kind === "issue.created" 
   : kind.startsWith("attachment.") ? "attachment" : kind.startsWith("issue.git_") ? "git" : kind === "issue.trashed" ? "trash"
   : /transitioned|approv/u.test(kind) ? "status" : "edit";
 const sentence = (kind: string) => { const phrase = phrases[kind] ?? kind; return phrase.charAt(0).toUpperCase() + phrase.slice(1); };
-/** A status change whose values the server recorded (ADR 0093) reads "Status set to <name>" instead of the bare phrase. */
-const change = (entry: Entry, status: (id: string) => string): ReactNode => entry.toStatus && entry.kind === "issue.transitioned"
-  ? <>Status set to <strong>{status(entry.toStatus)}</strong></> : sentence(entry.kind);
+type Change = NonNullable<Entry["changes"]>[number];
+type Names = { status: (id: string) => string; milestone: (id: string) => string | undefined };
+const fieldLabel: Record<string, string> = {
+  title: "Title", description: "Description", priority: "Priority", startDate: "Start date", dueDate: "Due date",
+  assignees: "Assignees", labels: "Labels", customFields: "Custom fields", parent: "Parent", milestone: "Milestone",
+};
+
+/** The key of the issue an edit made the parent, from the cache the issue view shares; one the reader can't open stays unnamed. */
+function ParentKey({ id }: { id: string }) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const parent = useQuery({
+    queryKey: key("issue", id), retry: false,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: id } }, signal })),
+  });
+  return parent.data ? <strong>{parent.data.key}</strong> : <>another issue</>;
+}
+
+/** One changed field of an edit (ADR 0111): "Parent set to KEY", "Milestone set to v2", "Due date removed", "Title changed". */
+function fieldChange(change: Change, names: Names): ReactNode {
+  const label = fieldLabel[change.field];
+  if (!label) return undefined;
+  const to = change.to;
+  switch (change.field) {
+    case "priority": return <>Priority set to <strong>{priorityLabel[to ?? "none"] ?? to}</strong></>;
+    case "startDate": case "dueDate": return to ? <>{label} set to <strong>{formatDay(to)}</strong></> : `${label} removed`;
+    case "parent": return to ? <>Parent set to <ParentKey id={to} /></> : "Parent removed";
+    case "milestone": return to ? <>Milestone set to {names.milestone(to) ? <strong>{names.milestone(to)}</strong> : "a milestone"}</> : "Milestone removed";
+    case "description": return "Description edited";
+    default: return `${label} changed`;
+  }
+}
+
+/**
+ * A status change whose values the server recorded (ADR 0093) reads "Status set to <name>", an edit that recorded its fields
+ * (ADR 0111) names them; anything else is the bare phrase.
+ */
+const change = (entry: Entry, names: Names): ReactNode => {
+  if (entry.toStatus && entry.kind === "issue.transitioned") return <>Status set to <strong>{names.status(entry.toStatus)}</strong></>;
+  const parts = (entry.changes ?? []).map((item) => fieldChange(item, names)).filter((part) => part !== undefined);
+  if (parts.length === 0) return sentence(entry.kind);
+  return parts.map((part, at) => <Fragment key={at}>{at > 0 && ", "}{part}</Fragment>);
+};
 type Group = { id: string; at: string; actorId: string; entries: Entry[] };
 type Row = { comment: Comment; at: string; id: string } | { group: Group; at: string; id: string };
 const FIVE_MINUTES = 5 * 60_000;
@@ -383,7 +446,8 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const entries = history.data?.pages.flatMap((page) => page.items) ?? [];
   const authors = new Map((comments.data ?? []).filter((c) => c.authorId && c.authorName).map((c) => [c.authorId ?? "", c.authorName ?? ""]));
   const fullName = (actor: string) => people.get(actor) ?? authors.get(actor) ?? unnamed("Someone");
-  const statusLabel = (status: string) => statusName(types, { type: issue.type, status });
+  const milestones = useMilestones(issue.projectId).data;
+  const names: Names = { status: (status) => statusName(types, { type: issue.type, status }), milestone: (id) => milestones?.find((item) => item.id === id)?.name };
   // Oldest first as the server lists them (All also orders comments and changes by time), then turned newest first.
   const changes = filter === "all" ? entries.filter((entry) => !entry.kind.startsWith("comment.")) : filter === "changes" ? entries : [];
   const rows = [
@@ -418,7 +482,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
           onClick={() => { setFilter(item.id); menu.close(true); }}>{item.label}</button>)}
       </Menu>}
     </div>
-    {can.comment && <CommentForm key={issue.id} issue={issue} label="Add a comment" people={options} />}
+    {can.comment && <CommentForm key={issue.id} issue={issue} label="Add a comment" people={options} attach={can.attach} />}
     {error && <Alert>{message(error)}</Alert>}
     {(comments.isPending || history.isPending) && <p role="status" className="muted">Loading activity…</p>}
     <ol className="activity-list" aria-label={label}>
@@ -430,7 +494,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
             <p className="entry-head"><strong>{row.group.actorId === user ? "You" : fullName(row.group.actorId)}</strong> <span className="muted">at {stamp(row.at)}</span></p>
             <ul className="changes">
               {row.group.entries.map((entry) => <li key={entry.id} className="history" data-kind={entry.kind} data-version={entry.version} data-actor={entry.actorId}
-                data-at={entry.occurredAt}><ActivityIcon name={changeIcon(entry.kind)} />{change(entry, statusLabel)}</li>)}
+                data-at={entry.occurredAt}><ActivityIcon name={changeIcon(entry.kind)} />{change(entry, names)}</li>)}
             </ul>
           </div>
         </li>)}

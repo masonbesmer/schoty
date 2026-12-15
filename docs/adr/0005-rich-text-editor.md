@@ -18,4 +18,4 @@ Status: accepted (2026-11-29). Evidence: P0-6 in docs/STATUS.md; `packages/edito
 ## Known limitations
 - Taps in the first ~0.5 s after opening detail (before the bundled page reports `ready`) are lost. P4-3 must show a loading state until `ready`.
 - Folding with the keyboard up dismisses the keyboard (content kept). Restoring focus after a posture change is a P4-5 refinement.
-- Markdown/HTML import-export (documented lossy cases) is P2-5 scope.
+- Markdown/HTML import-export (documented lossy cases) is P2-5 scope. Amended by ADR 0109: pasted plain-text Markdown is converted in the editor. ADR 0108 says how the web shows images (attachment images from the issue, https images as a link that is not loaded).

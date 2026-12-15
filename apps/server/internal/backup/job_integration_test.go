@@ -128,7 +128,7 @@ func TestRunsNoteMissingArchives(t *testing.T) {
 	}
 	clock := time.Date(2026, 12, 14, 19, 0, 0, 0, time.UTC)
 	job := &backup.Job{Source: backup.Source{Owner: d.Owner, AttachmentRoot: t.TempDir(), MasterKey: make([]byte, 32), AppVersion: "test"},
-		Store: store, KeepDaily: 7, KeepWeekly: 4, Log: slog.New(slog.DiscardHandler),
+		Store: store, KeepDaily: 1, KeepWeekly: 1, Log: slog.New(slog.DiscardHandler),
 		Now: func() time.Time { clock = clock.Add(time.Minute); return clock }}
 	succeeded := func(archive string, finished string) {
 		t.Helper()
@@ -143,7 +143,10 @@ func TestRunsNoteMissingArchives(t *testing.T) {
 		t.Fatal(err)
 	}
 	succeeded(first, "1 hour")
-	second, _, err := job.Run(ctx) // same day: prunes first
+	clock = clock.Add(25 * time.Hour)
+	// A day later in the same ISO week: first is older than 24 h and neither the newest of
+	// the kept day nor of the week, so retention prunes it (ADR 0100).
+	second, _, err := job.Run(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

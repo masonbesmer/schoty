@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 
 	"schoty/internal/api"
@@ -14,6 +15,10 @@ import (
 )
 
 var ErrIssueRelationExists = errors.New("issue relation already exists")
+
+// ErrIssueDuplicateInverse is a duplicates edge whose inverse exists: duplicate edges are
+// antisymmetric (ADR 0099).
+var ErrIssueDuplicateInverse = fmt.Errorf("%w: the other issue already duplicates this one", ErrIssueRelationExists)
 
 const (
 	relationCreated = "issue_relation.created"
@@ -218,6 +223,15 @@ func (m issueMutation) linkIssue(ctx context.Context, anchor sqlcdb.Issue, input
 	case "blocks", "duplicates":
 	default:
 		return result, IssueFieldError{Field: "kind", Code: "invalid_relation_kind"}
+	}
+	if kind == "duplicates" {
+		inverse, err := m.q.IssueRelationExists(ctx, sqlcdb.IssueRelationExistsParams{WorkspaceID: m.workspace, Kind: kind, FromIssueID: to, ToIssueID: from})
+		if err != nil {
+			return result, err
+		}
+		if inverse {
+			return result, ErrIssueDuplicateInverse
+		}
 	}
 	if kind == "blocks" {
 		cycle, err := m.q.IssueBlockerCycle(ctx, sqlcdb.IssueBlockerCycleParams{WorkspaceID: m.workspace, SourceID: from, TargetID: to})

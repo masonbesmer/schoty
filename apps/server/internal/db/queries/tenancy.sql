@@ -125,8 +125,9 @@ SELECT id FROM users WHERE id = $1 AND email_normalized = $2 AND status = 'activ
 SELECT id FROM users WHERE id = $1 AND status = 'active' AND kind = 'person' FOR SHARE;
 
 -- name: ListAllWorkspaces :many
-SELECT o.id, o.slug, o.name, o.deleted_at, EXISTS (SELECT FROM workspace_memberships m WHERE m.workspace_id = o.id AND m.user_id = sqlc.arg(user_id)) AS is_member
-FROM workspaces o
+SELECT o.id, o.slug, o.name, o.deleted_at, EXISTS (SELECT FROM workspace_memberships m WHERE m.workspace_id = o.id AND m.user_id = sqlc.arg(user_id)) AS is_member,
+  o.deleted_by, d.display_name AS deleted_by_name
+FROM workspaces o LEFT JOIN users d ON d.id = o.deleted_by
 WHERE o.id > sqlc.arg(after_id)
 ORDER BY o.id
 LIMIT sqlc.arg(page_size);
@@ -135,10 +136,11 @@ LIMIT sqlc.arg(page_size);
 SELECT EXISTS (SELECT FROM workspace_memberships WHERE workspace_id = $1 AND user_id = $2);
 
 -- name: SoftDeleteWorkspace :one
-UPDATE workspaces SET deleted_at = statement_timestamp(), version = version + 1 WHERE id = $1 AND deleted_at IS NULL RETURNING version;
+UPDATE workspaces SET deleted_at = statement_timestamp(), deleted_by = sqlc.arg(deleted_by)::uuid, version = version + 1
+WHERE id = sqlc.arg(id) AND deleted_at IS NULL RETURNING version;
 
 -- name: RestoreWorkspace :one
-UPDATE workspaces SET deleted_at = NULL, version = version + 1 WHERE id = $1 AND deleted_at IS NOT NULL RETURNING version;
+UPDATE workspaces SET deleted_at = NULL, deleted_by = NULL, version = version + 1 WHERE id = $1 AND deleted_at IS NOT NULL RETURNING version;
 
 -- name: PurgeWorkspace :exec
 SELECT purge_workspace(sqlc.arg(id)::uuid);

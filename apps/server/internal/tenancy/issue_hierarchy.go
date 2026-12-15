@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"schoty/internal/access"
+	"schoty/internal/api"
 	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
@@ -82,7 +83,7 @@ func (m issueMutation) detachChildren(ctx context.Context, parent sqlcdb.Issue, 
 		return err
 	}
 	for _, child := range detached {
-		if err := record(ctx, m.q, m.actor, meta, m.workspace, "issue.updated", "issue", child.ID, child.Version); err != nil {
+		if err := recordIssueChanges(ctx, m.q, m.actor, meta, m.workspace, "issue.updated", child.ID, child.Version, []api.IssueActivityChange{{Field: "parent"}}); err != nil {
 			return err
 		}
 	}

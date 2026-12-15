@@ -230,6 +230,8 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 		return 403, h.prob(ctx, 403, "forbidden", "You don't have permission to do that.")
 	case errors.Is(err, identity.ErrRecentAuthRequired):
 		return 403, h.prob(ctx, 403, "recent_auth_required", "Confirm your password again to continue.")
+	case errors.Is(err, identity.ErrSecondFactorRequired):
+		return 403, h.prob(ctx, 403, "second_factor_required", "Sign out and sign in again with your passkey, or with your password and authenticator code, to change your sign-in methods.")
 	case errors.Is(err, identity.ErrInvalidToken):
 		return 400, h.prob(ctx, 400, "invalid_token", "This link is invalid, already used, or expired.")
 	case errors.Is(err, identity.ErrEmailTaken):

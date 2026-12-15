@@ -177,3 +177,34 @@ func (h *handlers) RevokeProjectGrant(ctx context.Context, req api.RevokeProject
 	}
 	return api.RevokeProjectGrant204Response{Headers: api.RevokeProjectGrant204ResponseHeaders{ETag: versionTag(version)}}, nil
 }
+
+func (h *handlers) UpdateProjectGrant(ctx context.Context, req api.UpdateProjectGrantRequestObject) (api.UpdateProjectGrantResponseObject, error) {
+	p, problem, status := h.recentlySignedIn(ctx)
+	if problem != nil {
+		return api.UpdateProjectGrantdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	row, version, err := h.tenancy.UpdateProjectGrant(ctx, p.UserID, req.Workspace, req.Project, req.Grant, string(req.Body.Role), tenancyMeta(ctx), req.Params.IfMatch)
+	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
+		return api.UpdateProjectGrantdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.UpdateProjectGrant200JSONResponse{
+		Body:    grantValue(row),
+		Headers: api.UpdateProjectGrant200ResponseHeaders{ETag: versionTag(version)},
+	}, nil
+}
+
+func (h *handlers) ListGrantableUsers(ctx context.Context, req api.ListGrantableUsersRequestObject) (api.ListGrantableUsersResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.ListGrantableUsersdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	page, err := h.tenancy.ListGrantableUsers(ctx, p.UserID, req.Workspace, req.Project, req.Params.Cursor, pageLimit(req.Params.Limit))
+	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
+		return api.ListGrantableUsersdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.ListGrantableUsers200JSONResponse(page), nil
+}

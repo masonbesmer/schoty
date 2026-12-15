@@ -392,6 +392,12 @@ func (s *Scheduler) claimRows(ctx context.Context, tx pgx.Tx, claimed **Run) err
 	if err != nil || !set.Enabled {
 		return err
 	}
+	// No scheduled backup before setup is completed (ADR 0100): a new installation, or a
+	// restore target waiting for its restore, holds nothing worth an archive yet.
+	var setUp bool
+	if err := tx.QueryRow(ctx, `SELECT setup_completed_at IS NOT NULL FROM instance_settings`).Scan(&setUp); err != nil || !setUp {
+		return err
+	}
 	d, err := set.daily()
 	if err != nil {
 		return err

@@ -1,6 +1,6 @@
 # ADR 0038 — Organization archive export and import
 
-- Status — Accepted
+- Status — Accepted; Markdown metadata amended by ADR 0099: milestone, parent and relations
 - Date — 2026-12-03
 
 ## Context
@@ -18,7 +18,7 @@ ADR 0031 created the NDJSON organization export and left import to v0.2. docs/09
   - **People.** Every account a row names through a foreign key to `users` must be one the archive lists as a member or former member; otherwise the archive is refused, so a crafted archive cannot add arbitrary existing accounts. Members are matched to existing accounts by normalized email and keep their role. Members without an account and `people` entries become disabled accounts with no credentials (former people get a placeholder `@import.invalid` address); they keep authorship and can be invited and reset later. The importing administrator becomes an owner.
   - **Left out on import.** Global issue types (the target instance has its own), Git repositories, project repository mappings, and Git links (their connections hold credentials and are not exported; reconnect GitHub afterwards). Recurrence rules arrive paused, so nothing runs until someone resumes them.
   - All rows load in one transaction scoped to the new organization with row-level security. Attachment files are written under their new IDs before the transaction commits and removed if it fails. Quota and per-file limits apply. The result reports row counts, matched members, and created accounts.
-- **Markdown.** `GET /orgs/{org}/issues/{issue}/markdown` returns the issue's key, title, metadata, description, and comments as CommonMark (lossy where documented in `richtext.Markdown`). Documents pass through the same reference redaction as every other read, so references to issues or people the reader cannot see are not shown.
+- **Markdown.** `GET /orgs/{org}/issues/{issue}/markdown` returns the issue's key, title, metadata (with milestone and parent, ADR 0099), relations to issues the reader can read, description, and comments as CommonMark (lossy where documented in `richtext.Markdown`). Documents pass through the same reference redaction as every other read, so references to issues or people the reader cannot see are not shown.
 
 ## Consequences
 

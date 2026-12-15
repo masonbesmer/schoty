@@ -1,6 +1,6 @@
 # ADR 0029 — Backup archives, consistency barrier, encryption, and restore
 
-- Status — Accepted
+- Status — Accepted; retention amended by ADR 0100: every archive younger than 24 hours is kept as well
 - Date — 2026-12-01
 
 ## Context
@@ -21,7 +21,7 @@ This replaces docs/09's proposed global maintenance barrier. Users do not see a 
 
 **Keys.** The archive contains neither the age identity nor the master key. `master_key_check` is an HMAC of a fixed label under the master key. Restore refuses a different master key, because sealed values (TOTP factors) would be unreadable. Operators must keep the master key and the age identity apart from the backups. Key rotation is not supported yet.
 
-**Targets and retention.** `Store` has two implementations: a local directory and an S3-compatible bucket (`minio-go` v7.4.1). Local publish writes `.<name>.partial` with mode 0600, fsyncs it, and hard-links it to the final name. A link never replaces an existing archive. S3 publish is a multipart upload that aborts when the writer fails. After publishing, the job reads the object back and compares its size and SHA-256 with what it wrote. Only then does retention run: it keeps the newest archive of each of the last `SCHOTY_BACKUP_KEEP_DAILY` days (7) and the last `SCHOTY_BACKUP_KEEP_WEEKLY` ISO weeks (4). It also keeps the archive just written, and never touches names it did not produce. Plain-HTTP S3 endpoints are accepted only for loopback.
+**Targets and retention.** `Store` has two implementations: a local directory and an S3-compatible bucket (`minio-go` v7.4.1). Local publish writes `.<name>.partial` with mode 0600, fsyncs it, and hard-links it to the final name. A link never replaces an existing archive. S3 publish is a multipart upload that aborts when the writer fails. After publishing, the job reads the object back and compares its size and SHA-256 with what it wrote. Only then does retention run: it keeps every archive younger than 24 hours (ADR 0100) and the newest archive of each of the last `SCHOTY_BACKUP_KEEP_DAILY` days (7) and the last `SCHOTY_BACKUP_KEEP_WEEKLY` ISO weeks (4). It also keeps the archive just written, and never touches names it did not produce. Plain-HTTP S3 endpoints are accepted only for loopback.
 
 **Schedule.** `SCHOTY_BACKUP_SCHEDULE=daily@HH:MM` (UTC, default `daily@02:00`) registers a River periodic job, so only the elected leader enqueues it. It runs on its own queue with one worker, a six-hour timeout, and three attempts. Scheduled backups require the owner role. Configuration validation fails at startup if it is missing. Compose stores archives on the `backup-data` volume. `schoty admin backup create` without `--output` runs the same job on demand.
 

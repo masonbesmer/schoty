@@ -1031,6 +1031,8 @@ const (
 	CsvImportFieldDueDate     CsvImportField = "dueDate"
 	CsvImportFieldExternalKey CsvImportField = "externalKey"
 	CsvImportFieldLabels      CsvImportField = "labels"
+	CsvImportFieldMilestone   CsvImportField = "milestone"
+	CsvImportFieldParent      CsvImportField = "parent"
 	CsvImportFieldPriority    CsvImportField = "priority"
 	CsvImportFieldStartDate   CsvImportField = "startDate"
 	CsvImportFieldStatus      CsvImportField = "status"
@@ -1050,6 +1052,10 @@ func (e CsvImportField) Valid() bool {
 	case CsvImportFieldExternalKey:
 		return true
 	case CsvImportFieldLabels:
+		return true
+	case CsvImportFieldMilestone:
+		return true
+	case CsvImportFieldParent:
 		return true
 	case CsvImportFieldPriority:
 		return true
@@ -1093,6 +1099,21 @@ const (
 func (e CsvImportFormStatusFallback) Valid() bool {
 	switch e {
 	case Initial:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CsvImportFormUnfollow.
+const (
+	CsvImportFormUnfollowTrue CsvImportFormUnfollow = "true"
+)
+
+// Valid indicates whether the value is a known member of the CsvImportFormUnfollow enum.
+func (e CsvImportFormUnfollow) Valid() bool {
+	switch e {
+	case CsvImportFormUnfollowTrue:
 		return true
 	default:
 		return false
@@ -3037,11 +3058,17 @@ type AdminUserUpdateStatus string
 // AdminWorkspacePage defines model for AdminWorkspacePage.
 type AdminWorkspacePage struct {
 	Items []struct {
-		DeletedAt *time.Time         `json:"deletedAt,omitempty"`
-		Id        openapi_types.UUID `json:"id"`
-		IsMember  bool               `json:"isMember"`
-		Name      string             `json:"name"`
-		Slug      string             `json:"slug"`
+		DeletedAt *time.Time `json:"deletedAt,omitempty"`
+
+		// DeletedById Who deleted the workspace (ADR 0104); absent when it is not deleted or that account is gone.
+		DeletedById *openapi_types.UUID `json:"deletedById,omitempty"`
+
+		// DeletedByName That person's display name.
+		DeletedByName *string            `json:"deletedByName,omitempty"`
+		Id            openapi_types.UUID `json:"id"`
+		IsMember      bool               `json:"isMember"`
+		Name          string             `json:"name"`
+		Slug          string             `json:"slug"`
 	} `json:"items"`
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
@@ -3552,9 +3579,12 @@ type AttachmentPage struct {
 type AuditEvent struct {
 	Action string `json:"action"`
 
-	// ActorDisplayName Present while the caller can see the actor.
+	// ActorDisplayName Present while the caller can see the actor: on the workspace route, while the actor is a member of the workspace or an instance administrator.
 	ActorDisplayName *string             `json:"actorDisplayName,omitempty"`
 	ActorId          *openapi_types.UUID `json:"actorId,omitempty"`
+
+	// ActorInstanceAdmin Workspace route only: true when the actor is named because they are an instance administrator who is not a member of the workspace (they acted without joining it). Absent otherwise.
+	ActorInstanceAdmin *bool `json:"actorInstanceAdmin,omitempty"`
 
 	// ClientIp Instance route only; the workspace route omits client addresses.
 	ClientIp   *string            `json:"clientIp,omitempty"`
@@ -4140,6 +4170,9 @@ type CsvImportForm struct {
 
 	// StatusFallback Import rows whose status cannot be reached at the workflow's initial status instead of failing them.
 	StatusFallback *CsvImportFormStatusFallback `json:"statusFallback,omitempty"`
+
+	// Unfollow The importer does not follow the created issues: as their creator they get no comment, status change or approval notifications for them (assignments, mentions and watching still notify; ADR 0105).
+	Unfollow *CsvImportFormUnfollow `json:"unfollow,omitempty"`
 }
 
 // CsvImportFormPreset Mapping from the tool's CSV export headers (ADR 0058).
@@ -4148,7 +4181,10 @@ type CsvImportFormPreset string
 // CsvImportFormStatusFallback Import rows whose status cannot be reached at the workflow's initial status instead of failing them.
 type CsvImportFormStatusFallback string
 
-// CsvImportMapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored.
+// CsvImportFormUnfollow The importer does not follow the created issues: as their creator they get no comment, status change or approval notifications for them (assignments, mentions and watching still notify; ADR 0105).
+type CsvImportFormUnfollow string
+
+// CsvImportMapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
 type CsvImportMapping map[string]CsvImportField
 
 // CsvImportResult defines model for CsvImportResult.
@@ -4157,20 +4193,23 @@ type CsvImportResult struct {
 	Committed bool     `json:"committed"`
 	Headers   []string `json:"headers"`
 
-	// Mapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored.
+	// ImportedAt Preview only: when the same file (by SHA-256) was last imported into this project, by anyone, so a client can warn before it is imported again (ADR 0105).
+	ImportedAt *time.Time `json:"importedAt,omitempty"`
+
+	// Mapping Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
 	Mapping CsvImportMapping `json:"mapping"`
 	Rows    []CsvRowResult   `json:"rows"`
 }
 
 // CsvRowError defines model for CsvRowError.
 type CsvRowError struct {
-	// Code `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
+	// Code `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, or `failed` (another rule refused the row).
 	Code string `json:"code"`
 
 	// Field The mapped field
 	Field string `json:"field"`
 
-	// Value The cell's value, for `unknown_priority` and `unknown_type`, so a client can name it.
+	// Value The cell's value, for `unknown_priority`, `unknown_type`, `unknown_parent`, `ambiguous_parent` and `unknown_milestone`, so a client can name it.
 	Value *string `json:"value,omitempty"`
 }
 
@@ -4353,13 +4392,17 @@ type FieldDefinition struct {
 
 // FieldDefinitionInput defines model for FieldDefinitionInput.
 type FieldDefinitionInput struct {
-	Active    bool           `json:"active"`
-	Kind      FieldKind      `json:"kind"`
-	MaxLength *int32         `json:"maxLength,omitempty"`
-	Maximum   *string        `json:"maximum,omitempty"`
-	Minimum   *string        `json:"minimum,omitempty"`
-	Name      string         `json:"name"`
-	Options   *[]FieldOption `json:"options,omitempty"`
+	Active    bool      `json:"active"`
+	Kind      FieldKind `json:"kind"`
+	MaxLength *int32    `json:"maxLength,omitempty"`
+
+	// Maximum Inclusive upper bound; the same kinds and forms as minimum.
+	Maximum *string `json:"maximum,omitempty"`
+
+	// Minimum Inclusive lower bound for integer, decimal, date (YYYY-MM-DD) and datetime (RFC 3339, stored in UTC) fields; other kinds take none.
+	Minimum *string        `json:"minimum,omitempty"`
+	Name    string         `json:"name"`
+	Options *[]FieldOption `json:"options,omitempty"`
 }
 
 // FieldDefinitionPage defines model for FieldDefinitionPage.
@@ -4605,6 +4648,19 @@ type GitRepositoryList struct {
 	Items []GitRepository `json:"items"`
 }
 
+// GrantableUser defines model for GrantableUser.
+type GrantableUser struct {
+	DisplayName string             `json:"displayName"`
+	Id          openapi_types.UUID `json:"id"`
+	Role        WorkspaceRole      `json:"role"`
+}
+
+// GrantableUserPage defines model for GrantableUserPage.
+type GrantableUserPage struct {
+	Items      []GrantableUser `json:"items"`
+	NextCursor *string         `json:"nextCursor,omitempty"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status  HealthStatus `json:"status"`
@@ -4695,6 +4751,9 @@ type Issue struct {
 type IssueActivity struct {
 	ActorId openapi_types.UUID `json:"actorId"`
 
+	// Changes On `issue.updated` entries written since ADR 0111, what the edit changed, in a fixed order. Absent on older entries and on other kinds.
+	Changes *[]IssueActivityChange `json:"changes,omitempty"`
+
 	// FromStatus When this entry changed the status, the status before it, if recorded (ADR 0093).
 	FromStatus *string            `json:"fromStatus,omitempty"`
 	Id         openapi_types.UUID `json:"id"`
@@ -4704,6 +4763,15 @@ type IssueActivity struct {
 	// ToStatus When this entry changed the status, the status after it (ADR 0093).
 	ToStatus *string `json:"toStatus,omitempty"`
 	Version  int64   `json:"version"`
+}
+
+// IssueActivityChange One field an issue edit changed (ADR 0111).
+type IssueActivityChange struct {
+	// Field `title`, `description`, `priority`, `startDate`, `dueDate`, `assignees`, `labels`, `customFields`, `parent` or `milestone`. Clients show a field they do not know as a plain edit.
+	Field string `json:"field"`
+
+	// To The new value where it is not content: the priority, the date (YYYY-MM-DD), the parent issue's id or the milestone's id. Absent when the field was cleared, and for title, description, assignees, labels and custom fields.
+	To *string `json:"to,omitempty"`
 }
 
 // IssueActivityPage defines model for IssueActivityPage.
@@ -5145,24 +5213,30 @@ type Milestone struct {
 	Name        string             `json:"name"`
 
 	// Progress Issues in the milestone that are not in the trash; done and canceled by their workflow status category.
-	Progress    MilestoneProgress   `json:"progress"`
-	ProjectId   openapi_types.UUID  `json:"projectId"`
-	ReleaseName *string             `json:"releaseName,omitempty"`
-	ReleasedAt  *time.Time          `json:"releasedAt,omitempty"`
-	StartDate   *openapi_types.Date `json:"startDate,omitempty"`
-	State       MilestoneState      `json:"state"`
-	TargetDate  *openapi_types.Date `json:"targetDate,omitempty"`
-	UpdatedAt   time.Time           `json:"updatedAt"`
-	Version     int64               `json:"version"`
+	Progress    MilestoneProgress  `json:"progress"`
+	ProjectId   openapi_types.UUID `json:"projectId"`
+	ReleaseName *string            `json:"releaseName,omitempty"`
+
+	// ReleaseNotes Markdown placed at the top of the release notes; empty when none (ADR 0106).
+	ReleaseNotes *string             `json:"releaseNotes,omitempty"`
+	ReleasedAt   *time.Time          `json:"releasedAt,omitempty"`
+	StartDate    *openapi_types.Date `json:"startDate,omitempty"`
+	State        MilestoneState      `json:"state"`
+	TargetDate   *openapi_types.Date `json:"targetDate,omitempty"`
+	UpdatedAt    time.Time           `json:"updatedAt"`
+	Version      int64               `json:"version"`
 }
 
 // MilestoneInput defines model for MilestoneInput.
 type MilestoneInput struct {
-	Description *string             `json:"description,omitempty"`
-	Name        string              `json:"name"`
-	StartDate   *openapi_types.Date `json:"startDate,omitempty"`
-	State       *MilestoneState     `json:"state,omitempty"`
-	TargetDate  *openapi_types.Date `json:"targetDate,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+
+	// ReleaseNotes Release-notes introduction (Markdown). Omitted keeps the current one; empty clears it.
+	ReleaseNotes *string             `json:"releaseNotes,omitempty"`
+	StartDate    *openapi_types.Date `json:"startDate,omitempty"`
+	State        *MilestoneState     `json:"state,omitempty"`
+	TargetDate   *openapi_types.Date `json:"targetDate,omitempty"`
 }
 
 // MilestoneList defines model for MilestoneList.
@@ -5180,6 +5254,9 @@ type MilestoneProgress struct {
 // MilestoneRelease defines model for MilestoneRelease.
 type MilestoneRelease struct {
 	ReleaseName *string `json:"releaseName,omitempty"`
+
+	// ReleaseNotes Release-notes introduction (Markdown) to store with the release. Omitted keeps the current one.
+	ReleaseNotes *string `json:"releaseNotes,omitempty"`
 }
 
 // MilestoneState defines model for MilestoneState.
@@ -5388,6 +5465,12 @@ type PasskeyRegistration struct {
 	// Credential PublicKeyCredential.toJSON() output.
 	Credential map[string]any `json:"credential"`
 	Name       *string        `json:"name,omitempty"`
+}
+
+// PasskeyRename defines model for PasskeyRename.
+type PasskeyRename struct {
+	// Name Trimmed; empty shows as "Passkey".
+	Name string `json:"name"`
 }
 
 // PasswordConfirmation defines model for PasswordConfirmation.
@@ -5793,6 +5876,11 @@ type ProjectGrantPage struct {
 // ProjectGrantRole defines model for ProjectGrantRole.
 type ProjectGrantRole string
 
+// ProjectGrantUpdate defines model for ProjectGrantUpdate.
+type ProjectGrantUpdate struct {
+	Role ProjectGrantRole `json:"role"`
+}
+
 // ProjectIssueType defines model for ProjectIssueType.
 type ProjectIssueType struct {
 	Active      bool                `json:"active"`
@@ -5927,6 +6015,26 @@ type PublicationPage struct {
 	NextCursor *string       `json:"nextCursor,omitempty"`
 }
 
+// PublicationUpdate A publication's new values; unlike on create, `active` must be sent.
+type PublicationUpdate struct {
+	// Active False revokes the public URLs.
+	Active *bool `json:"active"`
+
+	// Fields Shown besides the title. The `board` layout needs `status`.
+	Fields []PublicationField `json:"fields"`
+
+	// Indexable Allow search engines (no `X-Robots-Tag: noindex`).
+	Indexable *bool `json:"indexable,omitempty"`
+
+	// IssueIds Issues of this project, in display order.
+	IssueIds []openapi_types.UUID `json:"issueIds"`
+	Layout   PublicationLayout    `json:"layout"`
+	Name     string               `json:"name"`
+
+	// Slug Optional public slug, unique on the instance (`/p/s/{slug}`); absent or null clears it.
+	Slug nullable.Nullable[string] `json:"slug,omitempty"`
+}
+
 // PushTokenInput defines model for PushTokenInput.
 type PushTokenInput struct {
 	// Environment The APNs environment the app build uses.
@@ -5959,6 +6067,11 @@ type ReadinessCheck struct {
 
 // ReadinessCheckName defines model for ReadinessCheck.Name.
 type ReadinessCheckName string
+
+// RecoveryCodeStatus defines model for RecoveryCodeStatus.
+type RecoveryCodeStatus struct {
+	Remaining int32 `json:"remaining"`
+}
 
 // RecoveryCodes defines model for RecoveryCodes.
 type RecoveryCodes struct {
@@ -6122,6 +6235,11 @@ type RescheduleResult struct {
 type ResetPasswordRequest struct {
 	Password string `json:"password"`
 	Token    string `json:"token"`
+}
+
+// RevokedSessions defines model for RevokedSessions.
+type RevokedSessions struct {
+	Revoked int64 `json:"revoked"`
 }
 
 // RichTextDoc defines model for RichTextDoc.
@@ -6416,7 +6534,10 @@ type ViewDisplay struct {
 	// GroupFieldId Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
 	GroupFieldId *openapi_types.UUID `json:"groupFieldId,omitempty"`
 	Grouping     ViewDisplayGrouping `json:"grouping"`
-	Layout       ViewDisplayLayout   `json:"layout"`
+
+	// HideClosedAfterDays Boards only (ADR 0112): the board's cards and column counts leave out issues whose status is in the done or canceled category and that entered it more than this many days ago (the latest status change, or creation). Absent shows them all. Lists and public boards ignore it.
+	HideClosedAfterDays *int32            `json:"hideClosedAfterDays,omitempty"`
+	Layout              ViewDisplayLayout `json:"layout"`
 }
 
 // ViewDisplayCardFields defines model for ViewDisplay.CardFields.
@@ -7007,6 +7128,12 @@ type ListApprovalsParams struct {
 // ListApprovalsParamsState defines parameters for ListApprovals.
 type ListApprovalsParamsState string
 
+// ListIssuesAwaitingApprovalParams defines parameters for ListIssuesAwaitingApproval.
+type ListIssuesAwaitingApprovalParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListWorkspaceAuditEventsParams defines parameters for ListWorkspaceAuditEvents.
 type ListWorkspaceAuditEventsParams struct {
 	// Actor Only events by this user.
@@ -7141,6 +7268,9 @@ type QueryIssuesParams struct {
 
 	// ChildCounts With true, each issue carries childCounts (ADR 0083).
 	ChildCounts *bool `form:"childCounts,omitempty" json:"childCounts,omitempty"`
+
+	// HideClosedAfterDays A board's display option applied to this query (ADR 0112): leaves out issues whose status is in the done or canceled category and that entered it more than this many days ago. Clients pass the board's `ViewDisplay.hideClosedAfterDays` when they show the board with extra filters or a sort.
+	HideClosedAfterDays *int32 `form:"hideClosedAfterDays,omitempty" json:"hideClosedAfterDays,omitempty"`
 }
 
 // TrashIssueParams defines parameters for TrashIssue.
@@ -7487,6 +7617,12 @@ type ReorderBacklogParams struct {
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListGrantableUsersParams defines parameters for ListGrantableUsers.
+type ListGrantableUsersParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListProjectGrantsParams defines parameters for ListProjectGrants.
 type ListProjectGrantsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -7501,6 +7637,12 @@ type CreateProjectGrantParams struct {
 
 // RevokeProjectGrantParams defines parameters for RevokeProjectGrant.
 type RevokeProjectGrantParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdateProjectGrantParams defines parameters for UpdateProjectGrant.
+type UpdateProjectGrantParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
@@ -7727,6 +7869,12 @@ type DuplicateSavedViewParams struct {
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ExportSavedViewCsvParams defines parameters for ExportSavedViewCsv.
+type ExportSavedViewCsvParams struct {
+	// Emails List assignees by email address instead of display name, so the file imports with its assignees. Workspace owners and administrators only.
+	Emails *bool `form:"emails,omitempty" json:"emails,omitempty"`
+}
+
 // MoveBoardCardParams defines parameters for MoveBoardCard.
 type MoveBoardCardParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -7846,6 +7994,9 @@ type RedeemInviteJSONRequestBody = RedeemInviteRequest
 
 // RegisterPasskeyJSONRequestBody defines body for RegisterPasskey for application/json ContentType.
 type RegisterPasskeyJSONRequestBody = PasskeyRegistration
+
+// RenameMyPasskeyJSONRequestBody defines body for RenameMyPasskey for application/json ContentType.
+type RenameMyPasskeyJSONRequestBody = PasskeyRename
 
 // ChangeMyPasswordJSONRequestBody defines body for ChangeMyPassword for application/json ContentType.
 type ChangeMyPasswordJSONRequestBody ChangeMyPasswordJSONBody
@@ -8060,6 +8211,9 @@ type ReorderBacklogJSONRequestBody = BoardReorder
 // CreateProjectGrantJSONRequestBody defines body for CreateProjectGrant for application/json ContentType.
 type CreateProjectGrantJSONRequestBody = ProjectGrantCreate
 
+// UpdateProjectGrantJSONRequestBody defines body for UpdateProjectGrant for application/json ContentType.
+type UpdateProjectGrantJSONRequestBody = ProjectGrantUpdate
+
 // ImportCsvMultipartRequestBody defines body for ImportCsv for multipart/form-data ContentType.
 type ImportCsvMultipartRequestBody = CsvImportForm
 
@@ -8091,7 +8245,7 @@ type UpdatePipelineJSONRequestBody = PipelineDraft
 type CreatePublicationJSONRequestBody = PublicationInput
 
 // UpdatePublicationJSONRequestBody defines body for UpdatePublication for application/json ContentType.
-type UpdatePublicationJSONRequestBody = PublicationInput
+type UpdatePublicationJSONRequestBody = PublicationUpdate
 
 // CreateRecurrenceJSONRequestBody defines body for CreateRecurrence for application/json ContentType.
 type CreateRecurrenceJSONRequestBody = RecurrenceInput
@@ -8282,6 +8436,9 @@ type ServerInterface interface {
 	// (DELETE /me/passkeys/{passkey})
 	DeleteMyPasskey(w http.ResponseWriter, r *http.Request, passkey string)
 
+	// (PATCH /me/passkeys/{passkey})
+	RenameMyPasskey(w http.ResponseWriter, r *http.Request, passkey string)
+
 	// (PUT /me/password)
 	ChangeMyPassword(w http.ResponseWriter, r *http.Request)
 
@@ -8291,8 +8448,17 @@ type ServerInterface interface {
 	// (PATCH /me/preferences)
 	UpdateMyPreferences(w http.ResponseWriter, r *http.Request)
 
+	// (GET /me/recovery-codes)
+	GetMyRecoveryCodes(w http.ResponseWriter, r *http.Request)
+
+	// (POST /me/recovery-codes)
+	RegenerateMyRecoveryCodes(w http.ResponseWriter, r *http.Request)
+
 	// (GET /me/sessions)
 	ListMySessions(w http.ResponseWriter, r *http.Request)
+
+	// (POST /me/sessions/revoke-others)
+	RevokeMyOtherSessions(w http.ResponseWriter, r *http.Request)
 
 	// (DELETE /me/sessions/{session})
 	RevokeMySession(w http.ResponseWriter, r *http.Request, session openapi_types.UUID)
@@ -8404,6 +8570,9 @@ type ServerInterface interface {
 
 	// (GET /workspaces/{workspace}/approvals)
 	ListApprovals(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListApprovalsParams)
+
+	// (GET /workspaces/{workspace}/approvals/issues)
+	ListIssuesAwaitingApproval(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListIssuesAwaitingApprovalParams)
 
 	// (POST /workspaces/{workspace}/approvals/{approval}/approve)
 	ApproveApproval(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, approval ApprovalID)
@@ -8837,6 +9006,9 @@ type ServerInterface interface {
 	// (POST /workspaces/{workspace}/projects/{project}/backlog/reorder)
 	ReorderBacklog(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ReorderBacklogParams)
 
+	// (GET /workspaces/{workspace}/projects/{project}/grantable-users)
+	ListGrantableUsers(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListGrantableUsersParams)
+
 	// (GET /workspaces/{workspace}/projects/{project}/grants)
 	ListProjectGrants(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListProjectGrantsParams)
 
@@ -8845,6 +9017,9 @@ type ServerInterface interface {
 
 	// (DELETE /workspaces/{workspace}/projects/{project}/grants/{grant})
 	RevokeProjectGrant(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, grant GrantID, params RevokeProjectGrantParams)
+
+	// (PATCH /workspaces/{workspace}/projects/{project}/grants/{grant})
+	UpdateProjectGrant(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, grant GrantID, params UpdateProjectGrantParams)
 
 	// (POST /workspaces/{workspace}/projects/{project}/imports/csv)
 	ImportCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ImportCsvParams)
@@ -9039,7 +9214,7 @@ type ServerInterface interface {
 	DuplicateSavedView(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params DuplicateSavedViewParams)
 
 	// (GET /workspaces/{workspace}/views/{view}/export.csv)
-	ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID)
+	ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params ExportSavedViewCsvParams)
 
 	// (POST /workspaces/{workspace}/views/{view}/move-card)
 	MoveBoardCard(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params MoveBoardCardParams)
@@ -9286,6 +9461,11 @@ func (_ Unimplemented) DeleteMyPasskey(w http.ResponseWriter, r *http.Request, p
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (PATCH /me/passkeys/{passkey})
+func (_ Unimplemented) RenameMyPasskey(w http.ResponseWriter, r *http.Request, passkey string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (PUT /me/password)
 func (_ Unimplemented) ChangeMyPassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -9301,8 +9481,23 @@ func (_ Unimplemented) UpdateMyPreferences(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /me/recovery-codes)
+func (_ Unimplemented) GetMyRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /me/recovery-codes)
+func (_ Unimplemented) RegenerateMyRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /me/sessions)
 func (_ Unimplemented) ListMySessions(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /me/sessions/revoke-others)
+func (_ Unimplemented) RevokeMyOtherSessions(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9488,6 +9683,11 @@ func (_ Unimplemented) ReportAgentRunUsage(w http.ResponseWriter, r *http.Reques
 
 // (GET /workspaces/{workspace}/approvals)
 func (_ Unimplemented) ListApprovals(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListApprovalsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /workspaces/{workspace}/approvals/issues)
+func (_ Unimplemented) ListIssuesAwaitingApproval(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListIssuesAwaitingApprovalParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10211,6 +10411,11 @@ func (_ Unimplemented) ReorderBacklog(w http.ResponseWriter, r *http.Request, wo
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /workspaces/{workspace}/projects/{project}/grantable-users)
+func (_ Unimplemented) ListGrantableUsers(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListGrantableUsersParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /workspaces/{workspace}/projects/{project}/grants)
 func (_ Unimplemented) ListProjectGrants(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListProjectGrantsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -10223,6 +10428,11 @@ func (_ Unimplemented) CreateProjectGrant(w http.ResponseWriter, r *http.Request
 
 // (DELETE /workspaces/{workspace}/projects/{project}/grants/{grant})
 func (_ Unimplemented) RevokeProjectGrant(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, grant GrantID, params RevokeProjectGrantParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PATCH /workspaces/{workspace}/projects/{project}/grants/{grant})
+func (_ Unimplemented) UpdateProjectGrant(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, grant GrantID, params UpdateProjectGrantParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10547,7 +10757,7 @@ func (_ Unimplemented) DuplicateSavedView(w http.ResponseWriter, r *http.Request
 }
 
 // (GET /workspaces/{workspace}/views/{view}/export.csv)
-func (_ Unimplemented) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID) {
+func (_ Unimplemented) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params ExportSavedViewCsvParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -11647,6 +11857,32 @@ func (siw *ServerInterfaceWrapper) DeleteMyPasskey(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// RenameMyPasskey operation middleware
+func (siw *ServerInterfaceWrapper) RenameMyPasskey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "passkey" -------------
+	var passkey string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "passkey", chi.URLParam(r, "passkey"), &passkey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "passkey", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenameMyPasskey(w, r, passkey)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ChangeMyPassword operation middleware
 func (siw *ServerInterfaceWrapper) ChangeMyPassword(w http.ResponseWriter, r *http.Request) {
 
@@ -11689,11 +11925,53 @@ func (siw *ServerInterfaceWrapper) UpdateMyPreferences(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyRecoveryCodes operation middleware
+func (siw *ServerInterfaceWrapper) GetMyRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyRecoveryCodes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegenerateMyRecoveryCodes operation middleware
+func (siw *ServerInterfaceWrapper) RegenerateMyRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegenerateMyRecoveryCodes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMySessions operation middleware
 func (siw *ServerInterfaceWrapper) ListMySessions(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMySessions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeMyOtherSessions operation middleware
+func (siw *ServerInterfaceWrapper) RevokeMyOtherSessions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeMyOtherSessions(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12943,6 +13221,61 @@ func (siw *ServerInterfaceWrapper) ListApprovals(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListApprovals(w, r, workspace, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIssuesAwaitingApproval operation middleware
+func (siw *ServerInterfaceWrapper) ListIssuesAwaitingApproval(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIssuesAwaitingApprovalParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssuesAwaitingApproval(w, r, workspace, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14732,6 +15065,19 @@ func (siw *ServerInterfaceWrapper) QueryIssues(w http.ResponseWriter, r *http.Re
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "childCounts"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "childCounts", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hideClosedAfterDays" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hideClosedAfterDays", r.URL.Query(), &params.HideClosedAfterDays, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hideClosedAfterDays"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hideClosedAfterDays", Err: err})
 		}
 		return
 	}
@@ -19936,6 +20282,70 @@ func (siw *ServerInterfaceWrapper) ReorderBacklog(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListGrantableUsers operation middleware
+func (siw *ServerInterfaceWrapper) ListGrantableUsers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListGrantableUsersParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGrantableUsers(w, r, workspace, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjectGrants operation middleware
 func (siw *ServerInterfaceWrapper) ListProjectGrants(w http.ResponseWriter, r *http.Request) {
 
@@ -20118,6 +20528,74 @@ func (siw *ServerInterfaceWrapper) RevokeProjectGrant(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeProjectGrant(w, r, workspace, project, grant, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateProjectGrant operation middleware
+func (siw *ServerInterfaceWrapper) UpdateProjectGrant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "grant" -------------
+	var grant GrantID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "grant", chi.URLParam(r, "grant"), &grant, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "grant", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateProjectGrantParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateProjectGrant(w, r, workspace, project, grant, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -23504,8 +23982,24 @@ func (siw *ServerInterfaceWrapper) ExportSavedViewCsv(w http.ResponseWriter, r *
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportSavedViewCsvParams
+
+	// ------------- Optional query parameter "emails" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "emails", r.URL.Query(), &params.Emails, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "emails"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "emails", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ExportSavedViewCsv(w, r, workspace, view)
+		siw.Handler.ExportSavedViewCsv(w, r, workspace, view, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24461,6 +24955,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/me/sessions/{session}", wrapper.RevokeMySession)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/me/sessions/revoke-others", wrapper.RevokeMyOtherSessions)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/invites", wrapper.ListInvites)
 	})
 	r.Group(func(r chi.Router) {
@@ -24542,6 +25039,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/me/totp/confirm", wrapper.ConfirmTotp)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/recovery-codes", wrapper.GetMyRecoveryCodes)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/me/recovery-codes", wrapper.RegenerateMyRecoveryCodes)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/passkeys", wrapper.ListMyPasskeys)
 	})
 	r.Group(func(r chi.Router) {
@@ -24552,6 +25055,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/me/passkeys/{passkey}", wrapper.DeleteMyPasskey)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/me/passkeys/{passkey}", wrapper.RenameMyPasskey)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/passkey/options", wrapper.PasskeyLoginOptions)
@@ -24870,6 +25376,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspace}/projects/{project}/grants/{grant}", wrapper.RevokeProjectGrant)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/workspaces/{workspace}/projects/{project}/grants/{grant}", wrapper.UpdateProjectGrant)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspace}/projects/{project}/grantable-users", wrapper.ListGrantableUsers)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspace}/issues", wrapper.ListIssues)
@@ -25323,6 +25835,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspace}/views/{view}/reorder", wrapper.ReorderBoardCard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspace}/approvals/issues", wrapper.ListIssuesAwaitingApproval)
 	})
 
 	return r
@@ -26900,6 +27415,40 @@ func (response DeleteMyPasskeydefaultApplicationProblemPlusJSONResponse) VisitDe
 	return err
 }
 
+type RenameMyPasskeyRequestObject struct {
+	Passkey string `json:"passkey"`
+	Body    *RenameMyPasskeyJSONRequestBody
+}
+
+type RenameMyPasskeyResponseObject interface {
+	VisitRenameMyPasskeyResponse(w http.ResponseWriter) error
+}
+
+type RenameMyPasskey204Response struct {
+}
+
+func (response RenameMyPasskey204Response) VisitRenameMyPasskeyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RenameMyPasskeydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RenameMyPasskeydefaultApplicationProblemPlusJSONResponse) VisitRenameMyPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ChangeMyPasswordRequestObject struct {
 	Body *ChangeMyPasswordJSONRequestBody
 }
@@ -27010,6 +27559,82 @@ func (response UpdateMyPreferencesdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type GetMyRecoveryCodesRequestObject struct {
+}
+
+type GetMyRecoveryCodesResponseObject interface {
+	VisitGetMyRecoveryCodesResponse(w http.ResponseWriter) error
+}
+
+type GetMyRecoveryCodes200JSONResponse RecoveryCodeStatus
+
+func (response GetMyRecoveryCodes200JSONResponse) VisitGetMyRecoveryCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyRecoveryCodesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMyRecoveryCodesdefaultApplicationProblemPlusJSONResponse) VisitGetMyRecoveryCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegenerateMyRecoveryCodesRequestObject struct {
+}
+
+type RegenerateMyRecoveryCodesResponseObject interface {
+	VisitRegenerateMyRecoveryCodesResponse(w http.ResponseWriter) error
+}
+
+type RegenerateMyRecoveryCodes200JSONResponse RecoveryCodes
+
+func (response RegenerateMyRecoveryCodes200JSONResponse) VisitRegenerateMyRecoveryCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegenerateMyRecoveryCodesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RegenerateMyRecoveryCodesdefaultApplicationProblemPlusJSONResponse) VisitRegenerateMyRecoveryCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMySessionsRequestObject struct {
 }
 
@@ -27037,6 +27662,44 @@ type ListMySessionsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListMySessionsdefaultApplicationProblemPlusJSONResponse) VisitListMySessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyOtherSessionsRequestObject struct {
+}
+
+type RevokeMyOtherSessionsResponseObject interface {
+	VisitRevokeMyOtherSessionsResponse(w http.ResponseWriter) error
+}
+
+type RevokeMyOtherSessions200JSONResponse RevokedSessions
+
+func (response RevokeMyOtherSessions200JSONResponse) VisitRevokeMyOtherSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyOtherSessionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RevokeMyOtherSessionsdefaultApplicationProblemPlusJSONResponse) VisitRevokeMyOtherSessionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -28590,6 +29253,46 @@ type ListApprovalsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListApprovalsdefaultApplicationProblemPlusJSONResponse) VisitListApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssuesAwaitingApprovalRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Params    ListIssuesAwaitingApprovalParams
+}
+
+type ListIssuesAwaitingApprovalResponseObject interface {
+	VisitListIssuesAwaitingApprovalResponse(w http.ResponseWriter) error
+}
+
+type ListIssuesAwaitingApproval200JSONResponse IssuePage
+
+func (response ListIssuesAwaitingApproval200JSONResponse) VisitListIssuesAwaitingApprovalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssuesAwaitingApprovaldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssuesAwaitingApprovaldefaultApplicationProblemPlusJSONResponse) VisitListIssuesAwaitingApprovalResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -35339,6 +36042,47 @@ func (response ReorderBacklogdefaultApplicationProblemPlusJSONResponse) VisitReo
 	return err
 }
 
+type ListGrantableUsersRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Project   ProjectID   `json:"project"`
+	Params    ListGrantableUsersParams
+}
+
+type ListGrantableUsersResponseObject interface {
+	VisitListGrantableUsersResponse(w http.ResponseWriter) error
+}
+
+type ListGrantableUsers200JSONResponse GrantableUserPage
+
+func (response ListGrantableUsers200JSONResponse) VisitListGrantableUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGrantableUsersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListGrantableUsersdefaultApplicationProblemPlusJSONResponse) VisitListGrantableUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectGrantsRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Project   ProjectID   `json:"project"`
@@ -35493,6 +36237,65 @@ type RevokeProjectGrantdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeProjectGrantdefaultApplicationProblemPlusJSONResponse) VisitRevokeProjectGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProjectGrantRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Project   ProjectID   `json:"project"`
+	Grant     GrantID     `json:"grant"`
+	Params    UpdateProjectGrantParams
+	Body      *UpdateProjectGrantJSONRequestBody
+}
+
+type UpdateProjectGrantResponseObject interface {
+	VisitUpdateProjectGrantResponse(w http.ResponseWriter) error
+}
+
+type UpdateProjectGrant200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateProjectGrant200JSONResponse struct {
+	Body    ProjectGrant
+	Headers UpdateProjectGrant200ResponseHeaders
+}
+
+func (response UpdateProjectGrant200JSONResponse) VisitUpdateProjectGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProjectGrantdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateProjectGrantdefaultApplicationProblemPlusJSONResponse) VisitUpdateProjectGrantResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -38723,6 +39526,7 @@ func (response DuplicateSavedViewdefaultApplicationProblemPlusJSONResponse) Visi
 type ExportSavedViewCsvRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	View      ViewID      `json:"view"`
+	Params    ExportSavedViewCsvParams
 }
 
 type ExportSavedViewCsvResponseObject interface {
@@ -39541,6 +40345,9 @@ type StrictServerInterface interface {
 	// (DELETE /me/passkeys/{passkey})
 	DeleteMyPasskey(ctx context.Context, request DeleteMyPasskeyRequestObject) (DeleteMyPasskeyResponseObject, error)
 
+	// (PATCH /me/passkeys/{passkey})
+	RenameMyPasskey(ctx context.Context, request RenameMyPasskeyRequestObject) (RenameMyPasskeyResponseObject, error)
+
 	// (PUT /me/password)
 	ChangeMyPassword(ctx context.Context, request ChangeMyPasswordRequestObject) (ChangeMyPasswordResponseObject, error)
 
@@ -39550,8 +40357,17 @@ type StrictServerInterface interface {
 	// (PATCH /me/preferences)
 	UpdateMyPreferences(ctx context.Context, request UpdateMyPreferencesRequestObject) (UpdateMyPreferencesResponseObject, error)
 
+	// (GET /me/recovery-codes)
+	GetMyRecoveryCodes(ctx context.Context, request GetMyRecoveryCodesRequestObject) (GetMyRecoveryCodesResponseObject, error)
+
+	// (POST /me/recovery-codes)
+	RegenerateMyRecoveryCodes(ctx context.Context, request RegenerateMyRecoveryCodesRequestObject) (RegenerateMyRecoveryCodesResponseObject, error)
+
 	// (GET /me/sessions)
 	ListMySessions(ctx context.Context, request ListMySessionsRequestObject) (ListMySessionsResponseObject, error)
+
+	// (POST /me/sessions/revoke-others)
+	RevokeMyOtherSessions(ctx context.Context, request RevokeMyOtherSessionsRequestObject) (RevokeMyOtherSessionsResponseObject, error)
 
 	// (DELETE /me/sessions/{session})
 	RevokeMySession(ctx context.Context, request RevokeMySessionRequestObject) (RevokeMySessionResponseObject, error)
@@ -39663,6 +40479,9 @@ type StrictServerInterface interface {
 
 	// (GET /workspaces/{workspace}/approvals)
 	ListApprovals(ctx context.Context, request ListApprovalsRequestObject) (ListApprovalsResponseObject, error)
+
+	// (GET /workspaces/{workspace}/approvals/issues)
+	ListIssuesAwaitingApproval(ctx context.Context, request ListIssuesAwaitingApprovalRequestObject) (ListIssuesAwaitingApprovalResponseObject, error)
 
 	// (POST /workspaces/{workspace}/approvals/{approval}/approve)
 	ApproveApproval(ctx context.Context, request ApproveApprovalRequestObject) (ApproveApprovalResponseObject, error)
@@ -40096,6 +40915,9 @@ type StrictServerInterface interface {
 	// (POST /workspaces/{workspace}/projects/{project}/backlog/reorder)
 	ReorderBacklog(ctx context.Context, request ReorderBacklogRequestObject) (ReorderBacklogResponseObject, error)
 
+	// (GET /workspaces/{workspace}/projects/{project}/grantable-users)
+	ListGrantableUsers(ctx context.Context, request ListGrantableUsersRequestObject) (ListGrantableUsersResponseObject, error)
+
 	// (GET /workspaces/{workspace}/projects/{project}/grants)
 	ListProjectGrants(ctx context.Context, request ListProjectGrantsRequestObject) (ListProjectGrantsResponseObject, error)
 
@@ -40104,6 +40926,9 @@ type StrictServerInterface interface {
 
 	// (DELETE /workspaces/{workspace}/projects/{project}/grants/{grant})
 	RevokeProjectGrant(ctx context.Context, request RevokeProjectGrantRequestObject) (RevokeProjectGrantResponseObject, error)
+
+	// (PATCH /workspaces/{workspace}/projects/{project}/grants/{grant})
+	UpdateProjectGrant(ctx context.Context, request UpdateProjectGrantRequestObject) (UpdateProjectGrantResponseObject, error)
 
 	// (POST /workspaces/{workspace}/projects/{project}/imports/csv)
 	ImportCsv(ctx context.Context, request ImportCsvRequestObject) (ImportCsvResponseObject, error)
@@ -41497,6 +42322,39 @@ func (sh *strictHandler) DeleteMyPasskey(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// RenameMyPasskey operation middleware
+func (sh *strictHandler) RenameMyPasskey(w http.ResponseWriter, r *http.Request, passkey string) {
+	var request RenameMyPasskeyRequestObject
+
+	request.Passkey = passkey
+
+	var body RenameMyPasskeyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RenameMyPasskey(ctx, request.(RenameMyPasskeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenameMyPasskey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RenameMyPasskeyResponseObject); ok {
+		if err := validResponse.VisitRenameMyPasskeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ChangeMyPassword operation middleware
 func (sh *strictHandler) ChangeMyPassword(w http.ResponseWriter, r *http.Request) {
 	var request ChangeMyPasswordRequestObject
@@ -41583,6 +42441,54 @@ func (sh *strictHandler) UpdateMyPreferences(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// GetMyRecoveryCodes operation middleware
+func (sh *strictHandler) GetMyRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	var request GetMyRecoveryCodesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyRecoveryCodes(ctx, request.(GetMyRecoveryCodesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyRecoveryCodes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyRecoveryCodesResponseObject); ok {
+		if err := validResponse.VisitGetMyRecoveryCodesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegenerateMyRecoveryCodes operation middleware
+func (sh *strictHandler) RegenerateMyRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	var request RegenerateMyRecoveryCodesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegenerateMyRecoveryCodes(ctx, request.(RegenerateMyRecoveryCodesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegenerateMyRecoveryCodes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegenerateMyRecoveryCodesResponseObject); ok {
+		if err := validResponse.VisitRegenerateMyRecoveryCodesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListMySessions operation middleware
 func (sh *strictHandler) ListMySessions(w http.ResponseWriter, r *http.Request) {
 	var request ListMySessionsRequestObject
@@ -41600,6 +42506,30 @@ func (sh *strictHandler) ListMySessions(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMySessionsResponseObject); ok {
 		if err := validResponse.VisitListMySessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeMyOtherSessions operation middleware
+func (sh *strictHandler) RevokeMyOtherSessions(w http.ResponseWriter, r *http.Request) {
+	var request RevokeMyOtherSessionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeMyOtherSessions(ctx, request.(RevokeMyOtherSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeMyOtherSessions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeMyOtherSessionsResponseObject); ok {
+		if err := validResponse.VisitRevokeMyOtherSessionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -42659,6 +43589,33 @@ func (sh *strictHandler) ListApprovals(w http.ResponseWriter, r *http.Request, w
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListApprovalsResponseObject); ok {
 		if err := validResponse.VisitListApprovalsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIssuesAwaitingApproval operation middleware
+func (sh *strictHandler) ListIssuesAwaitingApproval(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListIssuesAwaitingApprovalParams) {
+	var request ListIssuesAwaitingApprovalRequestObject
+
+	request.Workspace = workspace
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIssuesAwaitingApproval(ctx, request.(ListIssuesAwaitingApprovalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssuesAwaitingApproval")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssuesAwaitingApprovalResponseObject); ok {
+		if err := validResponse.VisitListIssuesAwaitingApprovalResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -46987,6 +47944,34 @@ func (sh *strictHandler) ReorderBacklog(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ListGrantableUsers operation middleware
+func (sh *strictHandler) ListGrantableUsers(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListGrantableUsersParams) {
+	var request ListGrantableUsersRequestObject
+
+	request.Workspace = workspace
+	request.Project = project
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListGrantableUsers(ctx, request.(ListGrantableUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGrantableUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGrantableUsersResponseObject); ok {
+		if err := validResponse.VisitListGrantableUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListProjectGrants operation middleware
 func (sh *strictHandler) ListProjectGrants(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListProjectGrantsParams) {
 	var request ListProjectGrantsRequestObject
@@ -47072,6 +48057,42 @@ func (sh *strictHandler) RevokeProjectGrant(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeProjectGrantResponseObject); ok {
 		if err := validResponse.VisitRevokeProjectGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateProjectGrant operation middleware
+func (sh *strictHandler) UpdateProjectGrant(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, grant GrantID, params UpdateProjectGrantParams) {
+	var request UpdateProjectGrantRequestObject
+
+	request.Workspace = workspace
+	request.Project = project
+	request.Grant = grant
+	request.Params = params
+
+	var body UpdateProjectGrantJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateProjectGrant(ctx, request.(UpdateProjectGrantRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateProjectGrant")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateProjectGrantResponseObject); ok {
+		if err := validResponse.VisitUpdateProjectGrantResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -49030,11 +50051,12 @@ func (sh *strictHandler) DuplicateSavedView(w http.ResponseWriter, r *http.Reque
 }
 
 // ExportSavedViewCsv operation middleware
-func (sh *strictHandler) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID) {
+func (sh *strictHandler) ExportSavedViewCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, view ViewID, params ExportSavedViewCsvParams) {
 	var request ExportSavedViewCsvRequestObject
 
 	request.Workspace = workspace
 	request.View = view
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ExportSavedViewCsv(ctx, request.(ExportSavedViewCsvRequestObject))

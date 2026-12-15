@@ -88,6 +88,7 @@ export function AuditLog() {
       <tbody>{items.map((item) => <tr key={item.id}>
         <td><time dateTime={item.occurredAt}>{formatDateTime(item.occurredAt)}</time></td>
         <td>{item.actorDisplayName ?? (item.actorId ? <code>{item.actorId}</code> : "System")}
+          {item.actorInstanceAdmin && <><br /><span className="muted">Instance administrator</span></>}
           {item.actorId && !listed(item.actorId) && filters.actor !== item.actorId && <><br /><button type="button" className="quiet" onClick={() => {
             const id = item.actorId ?? "";
             setActor(id);

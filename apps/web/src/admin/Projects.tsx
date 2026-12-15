@@ -19,6 +19,7 @@ import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
 
 type ProjectType = components["schemas"]["ProjectIssueType"];
+type Grant = components["schemas"]["ProjectGrant"];
 
 function useAdminProjects() {
   const { workspace } = useScope();
@@ -106,13 +107,13 @@ function Grants({ project }: { project: Project }) {
   const { workspace, role, user } = useScope();
   const key = useKey();
   const admin = isWorkspaceAdmin(role);
-  // The member directory is for owners and admins (ADR 0010). A project manager sees the people who can already read the
-  // project, by name, from the assignable list (A03-1).
+  // The member directory (with emails) is for owners and admins (ADR 0010); a project manager gets the people they may
+  // grant, by name and workspace role, from grantable-users (A03-1, ADR 0103).
   const members = useMembers(admin);
-  const assignable = useQuery({
-    queryKey: key("admin", "assignable", project.id, project.version),
+  const grantable = useQuery({
+    queryKey: key("admin", "grantable", project.id, project.version),
     enabled: !admin,
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/assignable-users", {
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/grantable-users", {
       params: { path: { workspace, project: project.id }, query: cursor ? { cursor } : {} }, signal,
     }))),
   });
@@ -127,22 +128,43 @@ function Grants({ project }: { project: Project }) {
   const tag = versionTag(project.version);
   const people = admin
     ? (members.data ?? []).filter((member) => member.active).map((member) => ({ id: member.userId, name: member.displayName, role: member.role }))
-    : (assignable.data ?? []).map((person) => ({ id: person.id, name: person.displayName, role: undefined }));
-  const nameOf = (id: string) => (admin ? members.data?.map((member) => ({ id: member.userId, name: member.displayName })) : people)
-    ?.find((person) => person.id === id)?.name;
+    : (grantable.data ?? []).map((person) => ({ id: person.id, name: person.displayName, role: person.role }));
+  const personOf = (id: string) => (admin ? members.data?.map((member) => ({ id: member.userId, name: member.displayName, role: member.role })) : people)
+    ?.find((person) => person.id === id);
   const granted = new Set((grants.data ?? []).map((grant) => grant.userId));
-  // Owners and admins already manage every project; people with a grant are changed by revoking it first.
+  // Owners and admins already manage every project.
   const choices = people.filter((person) => !granted.has(person.id) && person.role !== "owner" && person.role !== "admin" && person.id !== user);
+
+  /** Changes a grant's role in one request (A03-10, ADR 0103); taking rights away asks first. */
+  function changeRole(grant: Grant, name: string, next: Grant["role"]) {
+    const apply = () => {
+      action.run(async () => {
+        data(await api.PATCH("/workspaces/{workspace}/projects/{project}/grants/{grant}", {
+          params: { path: { workspace, project: project.id, grant: grant.id }, header: { "If-Match": tag } }, body: { role: next },
+        }));
+        await refresh();
+      });
+    };
+    if ((grantRank[next] ?? 0) >= (grantRank[grant.role] ?? 0)) { apply(); return; }
+    ask({ title: `Change ${name}’s role on ${project.name} to ${roleLabel[next] ?? next}?`, detail: `They lose what a ${roleLabel[grant.role] ?? grant.role} can do in this project.`, action: `Change to ${roleLabel[next] ?? next}` }, apply);
+  }
+
   return <section className="panel" aria-labelledby="grants-title">
     {action.dialog}
     <h3 id="grants-title">Access grants</h3>
     {grants.error && <Alert>{message(grants.error)}</Alert>}
     <ul className="records">{(grants.data ?? []).map((grant) => {
-      const name = nameOf(grant.userId);
+      const person = personOf(grant.userId);
+      const name = person?.name;
+      const offered: Grant["role"][] = person?.role === "guest" ? grantRoles.filter((item) => item === "viewer" || item === "guest-commenter") : [...grantRoles];
       return <li key={grant.id} className="trash-row">
-        <span>{name ?? <span className="muted">Someone only owners and admins can name</span>} · {roleLabel[grant.role]}</span>
+        <span>{name ?? <span className="muted">Someone no longer active in the workspace</span>}</span>
+        <select className="grant-role" aria-label={`Project role for ${name ?? "this person"}`} value={grant.role} disabled={action.busy}
+          onChange={(event) => { changeRole(grant, name ?? "this person", event.target.value as Grant["role"]); }}>
+          {(offered.includes(grant.role) ? offered : [...offered, grant.role]).map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
+        </select>
         <button className="quiet danger" disabled={action.busy} onClick={() => {
-          ask({ title: `Revoke ${name ?? "this"} ${roleLabel[grant.role]?.toLowerCase() ?? ""} access?`, detail: `They lose this access to ${project.name} at once. To change a role, revoke the grant, then grant the new role.`, action: "Revoke" }, () => {
+          ask({ title: `Revoke ${name ?? "this"} ${roleLabel[grant.role]?.toLowerCase() ?? ""} access?`, detail: `They lose this access to ${project.name} at once.`, action: "Revoke" }, () => {
             action.run(async () => {
               check(await api.DELETE("/workspaces/{workspace}/projects/{project}/grants/{grant}", {
                 params: { path: { workspace, project: project.id, grant: grant.id }, header: { "If-Match": tag } },
@@ -172,13 +194,12 @@ function Grants({ project }: { project: Project }) {
         {grantRoles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
       </select></label>
       <button type="submit" disabled={action.busy}>Grant</button>
-    </form> : (admin ? members.data : assignable.data) && <p className="muted">{admin
-      ? "Everyone in the workspace who could get a grant already has one."
-      : "Only workspace owners and admins can see the member list. Ask one of them to give access to people who can’t see this project yet."}</p>}
-    {!admin && choices.length > 0 && <p className="muted">Listed are the people who can already see this project. Ask a workspace owner or admin to give access to anyone else.</p>}
+    </form> : (admin ? members.data : grantable.data) && <p className="muted">Everyone in the workspace who could get a grant already has one.</p>}
     <Alert>{action.error}</Alert>
   </section>;
 }
+
+const grantRank: Record<string, number> = { manager: 3, contributor: 2, "guest-commenter": 1, viewer: 0 };
 
 function TypeConfig({ project, config }: { project: Project; config: ProjectType }) {
   const { workspace, role } = useScope();

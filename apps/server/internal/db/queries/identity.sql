@@ -255,3 +255,12 @@ ORDER BY created_at, id;
 
 -- name: DismissUpgradeNotice :execrows
 UPDATE upgrade_notices SET dismissed_at = coalesce(dismissed_at, now()) WHERE id = $1 AND user_id = $2;
+
+-- name: CountUnusedRecoveryCodes :one
+SELECT count(*)::int AS remaining FROM recovery_codes WHERE user_id = $1 AND used_at IS NULL;
+
+-- name: RenamePasskey :execrows
+UPDATE passkey_credentials SET name = $3 WHERE credential_id = $1 AND user_id = $2;
+
+-- name: RevokeMyOtherSessions :execrows
+UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL;

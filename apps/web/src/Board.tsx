@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { flushSync } from "react-dom";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, Checklist, useAction } from "./forms.tsx";
@@ -9,7 +9,7 @@ import { blockedMessage } from "./rules.ts";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ViewMenu } from "./ViewList.tsx";
-import { CardProperties, ProjectHeader, ViewHead, ViewOptions, type ViewChrome } from "./ProjectHeader.tsx";
+import { CardProperties, HideClosed, ProjectHeader, ViewHead, ViewOptions, type ViewChrome } from "./ProjectHeader.tsx";
 import { CardAssignee, CardButtons } from "./CardButtons.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { SubIssuesIcon } from "./icons/board.tsx";
@@ -247,13 +247,15 @@ function useFilteredCards(view: SavedView, filter: IssueFilter | undefined, sort
   const { workspace } = useScope();
   const key = useKey();
   const query = view.query ?? {};
+  const hidden = view.display.hideClosedAfterDays;
   return useInfiniteQuery({
-    queryKey: key("board", view.id, "filtered", view.version, filter, sort),
+    queryKey: key("board", view.id, "filtered", view.version, filter, sort, hidden),
     enabled: Boolean((filter || sort) && view.query),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/workspaces/{workspace}/issues/query", {
-      params: { path: { workspace }, query: { limit: 100, ...(pageParam && { cursor: pageParam }) } }, signal,
+      // The board's own display option holds while it is filtered or sorted too (ADR 0112).
+      params: { path: { workspace }, query: { limit: 100, ...(pageParam && { cursor: pageParam }), ...(hidden && { hideClosedAfterDays: hidden }) } }, signal,
       body: { ...withFilter(query, combine(query.filter, filter)), ...(sort && { sort }) },
     })),
   });
@@ -307,7 +309,11 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
  * A board. On a project's Board page the tab names it (`labelledBy`), its filter bar offers the project's Epic chip and
  * its View options "Save as view…" (`project`, ADR 0084).
  */
-export function Board({ view, labelledBy, project, chrome }: { view: SavedView; labelledBy?: string | undefined; project?: string | undefined; chrome?: ViewChrome | undefined }) {
+export function Board({ view, labelledBy, project, chrome, notice }: {
+  view: SavedView; labelledBy?: string | undefined; project?: string | undefined; chrome?: ViewChrome | undefined;
+  /** Shown under the header (the project Board page's note about a new issue in the backlog, A17-17). */
+  notice?: ReactNode;
+}) {
   const { workspace } = useScope();
   const key = useKey();
   const refresh = useRefresh();
@@ -444,6 +450,7 @@ export function Board({ view, labelledBy, project, chrome }: { view: SavedView; 
           if (board) await copyColumns(workspace, board.columns, made);
           return made;
         }} />}
+        {view.canEdit && view.query && <HideClosed view={view} />}
       </ViewOptions>
       {view.canEdit && view.query && <CardProperties view={view} />}
   </>;
@@ -458,7 +465,9 @@ export function Board({ view, labelledBy, project, chrome }: { view: SavedView; 
       : <ViewHead top nav={chrome?.modes} tools={tools} actions={<>{chrome?.extra}{actions}</>} title={<h1 id="board-title" className="view-page-name">{view.name}</h1>}>{filters}</ViewHead>}
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
+    {notice}
     {note && <p className="muted view-note">{note}</p>}
+    {view.display.hideClosedAfterDays && <p className="muted view-note">Done and Canceled issues closed more than {view.display.hideClosedAfterDays} days ago are hidden.</p>}
     <Alert>{action.error}</Alert>
     {columns.error && <Alert>{message(columns.error)}</Alert>}
     {columns.isPending && <p role="status">Loading board…</p>}

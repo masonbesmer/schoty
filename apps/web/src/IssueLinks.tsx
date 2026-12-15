@@ -1,7 +1,8 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { flushSync } from "react-dom";
+import type { AttachedLink } from "./Editor.tsx";
 import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
 import { announce } from "./announce.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
@@ -28,6 +29,30 @@ export function fileSize(bytes: number) {
  * "\u202Egnp.exe" read as "exe.png" (A05-6). The server refuses them in new names; older names may still hold them.
  */
 export const fileName = (name: string) => name.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu, "");
+
+/** An attachment's content, on this origin: the session's cookie authenticates it (ADR 0108). */
+export const attachmentPath = (workspace: string, issue: string, attachment: string) => `/api/v2/workspaces/${workspace}/issues/${issue}/attachments/${attachment}/content`;
+/** The types the server serves inline once it has verified them, so they may be shown as images. */
+export const inlineImage = (media: string | undefined) => media === "image/png" || media === "image/jpeg" || media === "image/gif";
+const ATTACHMENT_SRC = /^schoty-attachment:([0-9a-f-]{36})$/u;
+
+/**
+ * Where an image in the issue's text or comments loads from (ADR 0108): a `schoty-attachment:<id>` image is the issue's
+ * attachment served inline; nothing else is fetched (undefined), so an https image shows as a link instead (A05-11).
+ */
+export const imageSource = (workspace: string, issue: string) => (src: string) => {
+  const id = ATTACHMENT_SRC.exec(src)?.[1];
+  return id ? `${attachmentPath(workspace, issue, id)}?inline=true` : undefined;
+};
+
+/** Finds a readable issue by key for the editor's typed keys (ADR 0109); undefined when there is none the reader may see. */
+export function useIssueKeys() {
+  const { workspace } = useScope();
+  return useCallback(async (issueKey: string) => {
+    const found = await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey } } });
+    return found.data ? { id: found.data.id, key: issueKey } : undefined;
+  }, [workspace]);
+}
 
 const hex = (buffer: ArrayBuffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
@@ -67,7 +92,10 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
     <h3 id={`${id}-title`}>Attachments</h3>
     {files.error && <Alert>{message(files.error)}</Alert>}
     <ul className="records">{items.map((item) => <li key={item.id} data-attachment={item.id}>
-      <a href={`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/${item.id}/content`} download={fileName(item.name)}>{fileName(item.name)}</a>
+      {/* A verified PNG, JPEG or GIF shows a thumbnail (A17-20); the name beside it is the link. */}
+      {item.state === "ready" && inlineImage(item.mediaType) && <img className="attachment-thumb" alt="" loading="lazy"
+        src={`${attachmentPath(workspace, issue.id, item.id)}?inline=true`} />}
+      <a href={attachmentPath(workspace, issue.id, item.id)} download={fileName(item.name)}>{fileName(item.name)}</a>
       <span className="muted"> · {fileSize(item.byteSize)} · <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time></span>
       {can.mutate && (item.uploaderId === user || can.administer) && <button type="button" className="quiet" onClick={() => { setRemoving(item); }}>
         Delete<span className="visually-hidden"> {fileName(item.name)}</span></button>}
@@ -105,12 +133,13 @@ export function useUpload(issue?: Pick<Issue, "id" | "version">) {
     }
     const reserved = data(initiated);
     let version = reserved.version;
+    let completed: Attachment;
     try {
       version = data(await api.PUT("/workspaces/{workspace}/issues/{issue}/attachments/{attachment}/content", {
         params: { path: path(reserved.id), header: { "If-Match": versionTag(version) } },
         body: file as unknown as string, bodySerializer: (body: unknown) => body as Blob, headers: { "Content-Type": "application/octet-stream" },
       })).version;
-      data(await api.POST("/workspaces/{workspace}/issues/{issue}/attachments/{attachment}/complete", {
+      completed = data(await api.POST("/workspaces/{workspace}/issues/{issue}/attachments/{attachment}/complete", {
         params: { path: path(reserved.id), header: { "If-Match": versionTag(version), "Idempotency-Key": requestKey() } },
       }));
     } catch (error) {
@@ -118,9 +147,39 @@ export function useUpload(issue?: Pick<Issue, "id" | "version">) {
       await api.DELETE("/workspaces/{workspace}/issues/{issue}/attachments/{attachment}", { params: { path: path(reserved.id), header: { "If-Match": versionTag(version) } } }).catch(() => undefined);
       throw error;
     }
-    return reserved;
+    return completed;
   };
   return { upload, limit };
+}
+
+/**
+ * The insert row's Attach (ADR 0086, ADR 0108), for the description and the comment box: the files join the issue's
+ * attachments, and each that uploaded is inserted at the cursor, a verified image as an image and anything else as a
+ * link. Failures are reported in `error`.
+ */
+export function useAttach(issue: Pick<Issue, "id" | "version">) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const { upload } = useUpload(issue);
+  const [error, setError] = useState("");
+  const attach = async (files: File[]) => {
+    setError("");
+    const links: AttachedLink[] = [];
+    const failed: string[] = [];
+    for (const file of files) {
+      try {
+        const done = await upload(file);
+        links.push({ name: fileName(file.name), href: new URL(attachmentPath(workspace, issue.id, done.id), location.origin).href,
+          image: inlineImage(done.mediaType) ? done.id : undefined });
+      } catch (problem) { failed.push(message(problem)); }
+    }
+    await client.invalidateQueries({ queryKey: key("issue", issue.id) });
+    if (links.length) announce(links.length === 1 ? "Attached 1 file." : `Attached ${String(links.length)} files.`);
+    setError(failed.join(" "));
+    return links;
+  };
+  return { attach, error };
 }
 
 /** The action row's "Attach files" form; closes once every chosen file is attached. */
@@ -166,7 +225,7 @@ function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attach
     <p>Delete <strong>{fileName(attachment.name)}</strong> ({fileSize(attachment.byteSize)})? It is removed for everyone and cannot be restored.</p>
     <Alert>{action.error}</Alert>
     <div className="actions">
-      <button type="button" className="danger-fill" data-autofocus disabled={action.busy} onClick={() => void action.run(async () => {
+      <button type="button" className="danger-fill" disabled={action.busy} onClick={() => void action.run(async () => {
         const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}/attachments/{attachment}", {
           params: { path: { workspace, issue: issue.id, attachment: attachment.id }, header: { "If-Match": versionTag(attachment.version) } },
         });
@@ -178,7 +237,8 @@ function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attach
         announce(`Deleted ${fileName(attachment.name)}.`);
         onClose(true);
       })}>Delete attachment</button>
-      <button type="button" className="secondary" onClick={() => { onClose(false); }}>Cancel</button>
+      {/* Deleting cannot be undone, so the safe action has focus (A15-10, docs/06). */}
+      <button type="button" className="secondary" data-autofocus onClick={() => { onClose(false); }}>Cancel</button>
     </div>
   </Dialog>;
 }

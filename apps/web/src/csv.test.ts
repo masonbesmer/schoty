@@ -26,7 +26,7 @@ describe("assignee columns of names (A08-2)", () => {
   it("does not guess a Schoty export's assignees column, which lists names", () => {
     const records = csvRecords(exported, 51);
     expect(nameColumns(records)).toEqual(["assignees"]);
-    expect(guessMapping(records[0] ?? [], nameColumns(records))).toEqual({ title: "title" });
+    expect(guessMapping(records[0] ?? [], nameColumns(records))).toEqual({ key: "externalKey", title: "title" });
   });
   it("still guesses a column of emails", () => {
     const records = csvRecords("Title,Assignees\nA,ann@example.com, bob@example.com\nB,\n", 51);
@@ -62,6 +62,21 @@ describe("mapping", () => {
   it("names an unknown priority and the accepted ones (A17-9)", () => {
     expect(rowError({ field: "priority", code: "unknown_priority", value: "Normal" })).toBe("Priority “Normal” is not a priority; use No priority, Urgent, High, Medium or Low");
     expect(rowError({ field: "priority", code: "unknown_priority" })).toBe("Priority names an unknown priority");
+  });
+});
+
+describe("round trip of a Schoty export (A08-1, A08-3)", () => {
+  it("maps key, parent, milestones and description", () => {
+    const headers = ["key", "title", "project", "type", "status", "priority", "assignees", "labels", "milestones", "parent", "startDate", "dueDate",
+      "createdAt", "updatedAt", "description"];
+    expect(guessMapping(headers, ["assignees"])).toEqual({ key: "externalKey", title: "title", type: "type", status: "status", priority: "priority",
+      labels: "labels", milestones: "milestone", parent: "parent", startDate: "startDate", dueDate: "dueDate", description: "description" });
+  });
+  it("names the parent or milestone the row refers to", () => {
+    expect(rowError({ field: "parent", code: "unknown_parent", value: "OLD-7" }))
+      .toBe("Parent (external or issue key) “OLD-7” is neither the external key of a row nor the key of an issue in this project");
+    expect(rowError({ field: "milestone", code: "unknown_milestone", value: "2.0" })).toBe("Milestone “2.0” is not a milestone of this project");
+    expect(rowError({ field: "parent", code: "parent_cycle" })).toBe("Parent (external or issue key) would make the issue its own ancestor");
   });
 });
 

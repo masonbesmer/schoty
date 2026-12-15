@@ -1,6 +1,6 @@
 # ADR 0058 — CSV import and export
 
-- Status — Accepted
+- Status — Accepted; amended by ADR 0105: `parent` and `milestone` import fields, a `description` export column, assignees by email for workspace administrators (`emails=true`), a same-file notice in the preview, no notifications for the import's initial transitions, and "Don't follow imported issues"
 - Date — 2026-12-04
 
 ## Context

@@ -552,6 +552,7 @@ type IssueActivity struct {
 	Kind        string
 	Version     int64
 	OccurredAt  time.Time
+	Changes     []byte
 }
 
 type IssueAlias struct {
@@ -695,6 +696,13 @@ type IssueType struct {
 	Name string
 }
 
+type IssueUnfollow struct {
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	UserID      uuid.UUID
+	CreatedAt   time.Time
+}
+
 type IssueWatcher struct {
 	WorkspaceID uuid.UUID
 	IssueID     uuid.UUID
@@ -710,20 +718,21 @@ type Label struct {
 }
 
 type Milestone struct {
-	WorkspaceID uuid.UUID
-	ID          uuid.UUID
-	ProjectID   uuid.UUID
-	Name        string
-	Description string
-	StartDate   pgtype.Date
-	TargetDate  pgtype.Date
-	State       string
-	ReleasedAt  *time.Time
-	ReleaseName *string
-	CreatedBy   *uuid.UUID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Version     int64
+	WorkspaceID  uuid.UUID
+	ID           uuid.UUID
+	ProjectID    uuid.UUID
+	Name         string
+	Description  string
+	StartDate    pgtype.Date
+	TargetDate   pgtype.Date
+	State        string
+	ReleasedAt   *time.Time
+	ReleaseName  *string
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	Version      int64
+	ReleaseNotes string
 }
 
 type ModelInvocation struct {
@@ -1176,6 +1185,7 @@ type Workspace struct {
 	PublicBoards     string
 	RequireTwoFactor bool
 	DeletedAt        *time.Time
+	DeletedBy        *uuid.UUID
 }
 
 type WorkspaceInvite struct {

@@ -604,7 +604,11 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(view).toBeVisible();
   await choose("Add relation…");
   // The issue search (A17-6): Enter picks the first match (the exact key), then Add relation.
+  // Wait for the search itself: the recent issues listed before it also hold this key, and Enter while the
+  // search is still loading has nothing to pick.
+  const searched = page.waitForResponse((response) => response.url().includes("/search?"));
   await relation.getByRole("combobox", { name: "Issue" }).fill(other.key);
+  await searched;
   await expect(relation.getByRole("listbox", { name: "Issue" }).getByRole("option").first()).toContainText(other.key);
   await relation.getByRole("combobox", { name: "Issue" }).press("Enter");
   await relation.getByRole("button", { name: "Add relation" }).click();

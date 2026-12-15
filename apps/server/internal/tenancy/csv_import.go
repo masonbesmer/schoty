@@ -24,6 +24,7 @@ type CSVImportInput struct {
 	Mapping        *string
 	Preset         *string
 	StatusFallback bool
+	Unfollow       bool // the importer does not follow the created issues (ADR 0105)
 }
 
 // errCSVRollback ends a preview, or an import with a failed row, without committing.
@@ -97,21 +98,25 @@ func (s *Service) runCSVImport(ctx context.Context, actor, workspace, project uu
 		if err := lookups.load(ctx, plan); err != nil {
 			return err
 		}
-		failed := false
+		ids := make([]uuid.UUID, len(plan.rows))
 		for i, row := range plan.rows {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			out, err := s.importCSVRow(ctx, q, current, meta, &lookups, row, in.StatusFallback, commit)
+			out, id, err := s.importCSVRow(ctx, q, current, meta, &lookups, row, in, commit)
 			if err != nil {
 				return err
 			}
 			out.Row = int32(i + 1)
-			failed = failed || out.Outcome == api.CsvRowResultOutcomeFailed
-			result.Rows[i] = out
+			result.Rows[i], ids[i] = out, id
 		}
+		// Parents are set once every row's issue exists, so a row may name a later one.
+		if err := linkCSVParents(ctx, q, current, meta, &lookups, plan, ids, result.Rows); err != nil {
+			return err
+		}
+		failed := slices.ContainsFunc(result.Rows, func(row api.CsvRowResult) bool { return row.Outcome == api.CsvRowResultOutcomeFailed })
 		if !commit {
-			if err := csvImportedBefore(ctx, q, workspace, project, plan, result.Rows); err != nil {
+			if err := csvImportedBefore(ctx, q, workspace, project, digest, plan, &result); err != nil {
 				return err
 			}
 			return errCSVRollback
@@ -179,8 +184,14 @@ func csvReplay(ctx context.Context, m issueMutation, project uuid.UUID, key stri
 }
 
 // csvImportedBefore marks preview rows whose external key an earlier committed import into
-// the project turned into an issue that is still there, so a repeated file is noticed.
-func csvImportedBefore(ctx context.Context, q *tenantTx, workspace, project uuid.UUID, plan csvPlan, rows []api.CsvRowResult) error {
+// the project turned into an issue that is still there, and reports when the same file (by
+// SHA-256) was last imported into the project (ADR 0105), so a repeated file is noticed.
+func csvImportedBefore(ctx context.Context, q *tenantTx, workspace, project uuid.UUID, digest [32]byte, plan csvPlan, result *api.CsvImportResult) error {
+	if err := q.tx.QueryRow(ctx, `SELECT max(created_at) FROM csv_imports WHERE workspace_id = $1 AND project_id = $2 AND file_sha256 = $3`,
+		workspace, project, digest[:]).Scan(&result.ImportedAt); err != nil {
+		return err
+	}
+	rows := result.Rows
 	var keys []string
 	for _, row := range plan.rows {
 		// A key with NUL is already a row error, and PostgreSQL text cannot hold it.
@@ -218,12 +229,18 @@ func csvImportedBefore(ctx context.Context, q *tenantTx, workspace, project uuid
 }
 
 type csvLookups struct {
-	m         issueMutation
-	project   Project
-	types     map[string]string // lower name or key -> key, active project types
-	labels    map[string]uuid.UUID
-	assignees map[string]uuid.UUID // normalized email -> assignable member
-	workflows map[string]api.WorkflowDefinition
+	m          issueMutation
+	project    Project
+	types      map[string]string // lower name or key -> key, active project types
+	labels     map[string]uuid.UUID
+	assignees  map[string]uuid.UUID // normalized email -> assignable member
+	workflows  map[string]api.WorkflowDefinition
+	milestones map[string]csvMilestone // lower name -> the project's milestone (names are unique in any case, ADR 0106)
+}
+
+type csvMilestone struct {
+	id   uuid.UUID
+	open bool
 }
 
 func (l *csvLookups) load(ctx context.Context, plan csvPlan) error {
@@ -249,6 +266,18 @@ func (l *csvLookups) load(ctx context.Context, plan csvPlan) error {
 	var id uuid.UUID
 	if _, err = pgx.ForEachRow(rows, []any{&id, &name}, func() error {
 		l.labels[strings.ToLower(name)] = id
+		return nil
+	}); err != nil {
+		return err
+	}
+	rows, err = l.m.q.tx.Query(ctx, `SELECT id, name, state = 'open' FROM milestones WHERE workspace_id = $1 AND project_id = $2`, l.m.workspace, l.project.ID)
+	if err != nil {
+		return err
+	}
+	l.milestones = map[string]csvMilestone{}
+	var open bool
+	if _, err = pgx.ForEachRow(rows, []any{&id, &name, &open}, func() error {
+		l.milestones[strings.ToLower(name)] = csvMilestone{id, open}
 		return nil
 	}); err != nil {
 		return err
@@ -309,10 +338,11 @@ func (l *csvLookups) workflow(ctx context.Context, typeKey string) (api.Workflow
 	return def, err
 }
 
-// importCSVRow resolves a row's names and creates its issue (and transition) under a
-// savepoint, through the same code as a person's create and transition.
-func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspace, meta AuditMeta, l *csvLookups, row csvRow, fallback, commit bool) (api.CsvRowResult, error) {
-	m := l.m
+// importCSVRow resolves a row's names and creates its issue (and transition) through the
+// same code as a person's create and transition. It returns the issue's id, also in a
+// preview, or uuid.Nil when the row failed.
+func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspace, meta AuditMeta, l *csvLookups, row csvRow, in CSVImportInput, commit bool) (api.CsvRowResult, uuid.UUID, error) {
+	m, fallback := l.m, in.StatusFallback
 	out := api.CsvRowResult{Errors: row.errors, Outcome: api.CsvRowResultOutcomeFailed}
 	if row.externalKey != "" {
 		out.ExternalKey = &row.externalKey
@@ -338,7 +368,7 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 		if errors.Is(err, ErrIssueWorkflow) {
 			fail(api.CsvImportFieldType, "unknown_type")
 		} else if err != nil {
-			return out, err
+			return out, uuid.Nil, err
 		}
 	}
 	target := def.InitialStatus
@@ -375,38 +405,50 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 			assignees = append(assignees, id)
 		}
 	}
+	var milestone *MilestoneChange
+	if row.milestone != "" {
+		value := row.milestone
+		switch found, ok := l.milestones[strings.ToLower(row.milestone)]; {
+		case !ok:
+			out.Errors = append(out.Errors, api.CsvRowError{Field: string(api.CsvImportFieldMilestone), Code: "unknown_milestone", Value: &value})
+		case !found.open:
+			fail(api.CsvImportFieldMilestone, "milestone_closed")
+		default:
+			milestone = &MilestoneChange{ID: &found.id}
+		}
+	}
 	if len(newLabels) > 0 {
 		out.NewLabels = &newLabels
 	}
 	if len(out.Errors) > 0 {
-		return out, nil
+		return out, uuid.Nil, nil
 	}
 	// Labels are created at transaction level so later rows reuse them; a failed row in an
 	// import rolls everything back anyway.
 	for _, name := range newLabels {
 		label, err := q.CreateIssueLabel(ctx, sqlcdb.CreateIssueLabelParams{WorkspaceID: m.workspace, ProjectID: &l.project.ID, Name: name})
 		if err != nil {
-			return out, err
+			return out, uuid.Nil, err
 		}
 		if err := record(ctx, q, m.actor, meta, m.workspace, "label.created", "label", label.ID, 1); err != nil {
-			return out, err
+			return out, uuid.Nil, err
 		}
 		l.labels[strings.ToLower(name)] = label.ID
 		labelIDs = append(labelIDs, label.ID)
 	}
 
-	issue, status, err := createCSVIssue(ctx, q, current, m.actor, meta, l.project, row, typeKey, target, labelIDs, assignees, fallback)
+	issue, status, err := createCSVIssue(ctx, q, current, m.actor, meta, l.project, row, typeKey, target, labelIDs, assignees, milestone, in)
 	var field IssueFieldError
 	switch {
 	case err == nil:
 	case errors.As(err, &field):
 		out.Errors = append(out.Errors, api.CsvRowError{Field: field.Field, Code: field.Code})
-		return out, nil
+		return out, uuid.Nil, nil
 	case errors.Is(err, ErrTransitionUnavailable), errors.Is(err, ErrTransitionValidator), errors.Is(err, ErrTransitionWarning):
 		fail(api.CsvImportFieldStatus, "status_unreachable")
-		return out, nil
+		return out, uuid.Nil, nil
 	default:
-		return out, err
+		return out, uuid.Nil, err
 	}
 	out.Errors = []api.CsvRowError{}
 	out.Status = &status
@@ -418,16 +460,111 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 	} else {
 		out.Outcome = api.CsvRowResultOutcomeValid
 	}
-	return out, nil
+	return out, issue.ID, nil
+}
+
+// linkCSVParents sets the parent of each row that names one, after every row's issue exists
+// (ADR 0105): the external key of another row of the file, else the key of a live issue of the
+// project, through the normal update (audit issue.updated, cycle check). A failure is the row's.
+func linkCSVParents(ctx context.Context, q *tenantTx, current Workspace, meta AuditMeta, l *csvLookups, plan csvPlan, ids []uuid.UUID, rows []api.CsvRowResult) error {
+	byKey := map[string][]int{}
+	for i, row := range plan.rows {
+		if row.externalKey != "" {
+			byKey[row.externalKey] = append(byKey[row.externalKey], i)
+		}
+	}
+	for i, row := range plan.rows {
+		if row.parent == "" || ids[i] == uuid.Nil {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		value := row.parent
+		fail := func(code string, withValue bool) {
+			e := api.CsvRowError{Field: string(api.CsvImportFieldParent), Code: code}
+			if withValue {
+				e.Value = &value
+			}
+			rows[i] = api.CsvRowResult{Row: rows[i].Row, Outcome: api.CsvRowResultOutcomeFailed, Errors: append(rows[i].Errors, e),
+				Title: rows[i].Title, ExternalKey: rows[i].ExternalKey, NewLabels: rows[i].NewLabels}
+		}
+		var parent uuid.UUID
+		switch same := byKey[row.parent]; {
+		case len(same) > 1:
+			fail("ambiguous_parent", true)
+			continue
+		case len(same) == 1:
+			// A parent row that failed has its own errors, and the import fails anyway.
+			if parent = ids[same[0]]; parent == uuid.Nil {
+				continue
+			}
+		default:
+			found, err := l.issueByKey(ctx, row.parent)
+			if err != nil {
+				return err
+			}
+			if found == uuid.Nil {
+				fail("unknown_parent", true)
+				continue
+			}
+			parent = found
+		}
+		if parent == ids[i] {
+			fail("parent_cycle", false)
+			continue
+		}
+		var version int64
+		if err := q.tx.QueryRow(ctx, `SELECT version FROM issues WHERE workspace_id = $1 AND id = $2`, current.ID, ids[i]).Scan(&version); err != nil {
+			return err
+		}
+		tag := `"` + strconv.FormatInt(version, 10) + `"`
+		parentChange := IssueChanges{ParentChange: &ParentChange{ID: &parent}}
+		_, err := issueMutationIn(ctx, q, current, l.m.actor, current.ID, meta, "issue.updated", "", false, [32]byte{},
+			activityChanges(parentChange), updateIssueChange(ctx, ids[i], &tag, parentChange))
+		var field IssueFieldError
+		switch {
+		case err == nil:
+		case errors.Is(err, ErrIssueGraphCycle):
+			fail("parent_cycle", false)
+		case errors.As(err, &field):
+			fail(field.Code, false)
+		default:
+			return err
+		}
+	}
+	return nil
+}
+
+// issueByKey finds a live issue of the project by its key or a former key (issue aliases), in
+// any letter case; uuid.Nil when there is none.
+func (l *csvLookups) issueByKey(ctx context.Context, key string) (uuid.UUID, error) {
+	parts := issueKeyPattern.FindStringSubmatch(strings.ToUpper(key))
+	if parts == nil {
+		return uuid.Nil, nil
+	}
+	number, err := strconv.ParseInt(parts[2], 10, 64)
+	if err != nil {
+		return uuid.Nil, nil
+	}
+	var id uuid.UUID
+	err = l.m.q.tx.QueryRow(ctx, `SELECT i.id FROM issue_aliases a JOIN issues i ON (i.workspace_id, i.id) = (a.workspace_id, a.issue_id)
+		WHERE a.workspace_id = $1 AND a.prefix = $2 AND a.number = $3 AND i.project_id = $4 AND i.deleted_at IS NULL`,
+		l.m.workspace, parts[1], number, l.project.ID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, nil
+	}
+	return id, err
 }
 
 // createCSVIssue creates the issue at the initial status and, when the row names another
 // status, applies the first transition from the initial status into it whose condition and
 // validator pass for the importer. With fallback the issue stays at the initial status.
 func createCSVIssue(ctx context.Context, q *tenantTx, current Workspace, actor uuid.UUID, meta AuditMeta, p Project, row csvRow,
-	typeKey, target string, labels, assignees []uuid.UUID, fallback bool,
+	typeKey, target string, labels, assignees []uuid.UUID, milestone *MilestoneChange, in CSVImportInput,
 ) (Issue, string, error) {
-	changes := IssueChanges{Title: &row.title, StartDate: row.start, DueDate: row.due,
+	fallback := in.StatusFallback
+	changes := IssueChanges{Title: &row.title, StartDate: row.start, DueDate: row.due, Milestone: milestone,
 		IssueReferences: IssueReferences{LabelIDs: &labels, AssigneeIDs: &assignees}}
 	if row.priority != "" {
 		changes.Priority = &row.priority
@@ -437,13 +574,18 @@ func createCSVIssue(ctx context.Context, q *tenantTx, current Workspace, actor u
 		changes.Description = &doc
 	}
 	workspace := current.ID
-	issue, err := issueMutationIn(ctx, q, current, actor, workspace, meta, "issue.created", "", false, [32]byte{},
+	issue, err := issueMutationIn(ctx, q, current, actor, workspace, meta, "issue.created", "", false, [32]byte{}, nil,
 		createIssueChange(ctx, IssueCreate{ProjectID: p.ID, TypeKey: &typeKey, Changes: changes}))
+	if err == nil && in.Unfollow {
+		_, err = q.tx.Exec(ctx, `INSERT INTO issue_unfollows (workspace_id, issue_id, user_id) VALUES ($1, $2, $3)`, workspace, issue.ID, actor)
+	}
 	if err != nil || issue.Status == target {
 		return issue, issue.Status, err
 	}
-	moved, err := issueMutationIn(ctx, q, current, actor, workspace, meta, "issue.transitioned", "", false, [32]byte{},
+	moved, err := issueMutationIn(ctx, q, current, actor, workspace, meta, "issue.transitioned", "", false, [32]byte{}, nil,
 		func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
+			// Reaching the file's status is part of creating the issue: nobody is notified (ADR 0105).
+			m.quiet = true
 			tag := `"` + strconv.FormatInt(issue.Version, 10) + `"`
 			row, p, err := m.issue(ctx, issue.ID, &tag, false)
 			if err != nil {

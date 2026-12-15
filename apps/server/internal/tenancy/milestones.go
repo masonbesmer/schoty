@@ -29,13 +29,14 @@ type Milestone struct {
 	StartDate, TargetDate    pgtype.Date
 	ReleasedAt               *time.Time
 	ReleaseName              *string
+	ReleaseNotes             string
 	Total, Done, Canceled    int64
 	CreatedAt, UpdatedAt     time.Time
 	Version                  int64
 }
 
 const milestoneColumns = `m.id, m.project_id, m.name, m.description, m.state, m.start_date, m.target_date, m.released_at, m.release_name,
-	m.created_at, m.updated_at, m.version`
+	m.release_notes, m.created_at, m.updated_at, m.version`
 
 // issueCategory is an issue's status category in its bound workflow ($1 workspace scope of i).
 const issueCategory = `COALESCE(s.category, CASE WHEN t.workflow_id IS NULL THEN i.status ELSE '' END)`
@@ -47,7 +48,7 @@ const categoryJoins = `JOIN project_type_configs t ON (t.workspace_id, t.project
 func scanMilestone(row pgx.Row) (Milestone, error) {
 	var m Milestone
 	err := row.Scan(&m.ID, &m.ProjectID, &m.Name, &m.Description, &m.State, &m.StartDate, &m.TargetDate, &m.ReleasedAt, &m.ReleaseName,
-		&m.CreatedAt, &m.UpdatedAt, &m.Version, &m.Total, &m.Done, &m.Canceled)
+		&m.ReleaseNotes, &m.CreatedAt, &m.UpdatedAt, &m.Version, &m.Total, &m.Done, &m.Canceled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, ErrNotFound
 	}
@@ -94,6 +95,22 @@ func milestoneEvent(ctx context.Context, q *tenantTx, actor uuid.UUID, meta Audi
 type milestoneValues struct {
 	name, description, state string
 	start, target            pgtype.Date
+	releaseNotes             *string // nil keeps the stored introduction
+}
+
+// releaseNotesMax bounds a milestone's release-notes introduction (ADR 0106).
+const releaseNotesMax = 10000
+
+// releaseNotesInput checks an introduction; nil means unchanged.
+func releaseNotesInput(notes *string) (*string, error) {
+	if notes == nil {
+		return nil, nil
+	}
+	n := strings.TrimSpace(*notes)
+	if utf8.RuneCountInString(n) > releaseNotesMax || strings.ContainsRune(n, 0) {
+		return nil, IssueFieldError{Field: "releaseNotes", Code: "invalid_release_notes"}
+	}
+	return &n, nil
 }
 
 func milestoneInput(in api.MilestoneInput) (milestoneValues, error) {
@@ -110,6 +127,10 @@ func milestoneInput(in api.MilestoneInput) (milestoneValues, error) {
 	if in.TargetDate != nil {
 		v.target = pgtype.Date{Time: in.TargetDate.Time, Valid: true}
 	}
+	var err error
+	if v.releaseNotes, err = releaseNotesInput(in.ReleaseNotes); err != nil {
+		return v, err
+	}
 	switch {
 	case v.name == "" || utf8.RuneCountInString(v.name) > 100 || strings.ContainsRune(v.name, 0):
 		return v, IssueFieldError{Field: "name", Code: "invalid_name"}
@@ -125,21 +146,7 @@ func milestoneInput(in api.MilestoneInput) (milestoneValues, error) {
 	return v, nil
 }
 
-// milestoneNameFree refuses a name another milestone of the project has in any letter case.
-// The unique index compares names exactly; milestone writes hold the workspace write lock,
-// so this check is not raced by another milestone write.
-func milestoneNameFree(ctx context.Context, m issueMutation, project, except uuid.UUID, name string) error {
-	var taken bool
-	if err := m.q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM milestones WHERE workspace_id = $1 AND project_id = $2 AND id <> $3 AND lower(name) = lower($4))`,
-		m.workspace, project, except, name).Scan(&taken); err != nil {
-		return err
-	}
-	if taken {
-		return ErrMilestoneName
-	}
-	return nil
-}
-
+// milestoneWriteError maps the unique index on the name in any letter case (ADR 0106).
 func milestoneWriteError(err error) error {
 	if isUniqueViolation(err) {
 		return ErrMilestoneName
@@ -178,12 +185,9 @@ func (s *Service) CreateMilestone(ctx context.Context, actor, workspace, project
 	}
 	var out Milestone
 	err = s.inMilestones(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
-		if err := milestoneNameFree(ctx, m, project, uuid.Nil, v.name); err != nil {
-			return err
-		}
 		var id uuid.UUID
-		if err := m.q.tx.QueryRow(ctx, `INSERT INTO milestones (workspace_id, project_id, name, description, state, start_date, target_date, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`, workspace, project, v.name, v.description, v.state, v.start, v.target, actor).Scan(&id); err != nil {
+		if err := m.q.tx.QueryRow(ctx, `INSERT INTO milestones (workspace_id, project_id, name, description, state, start_date, target_date, created_by, release_notes)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, '')) RETURNING id`, workspace, project, v.name, v.description, v.state, v.start, v.target, actor, v.releaseNotes).Scan(&id); err != nil {
 			return milestoneWriteError(err)
 		}
 		if out, err = m.milestone(ctx, project, id, false); err != nil {
@@ -208,17 +212,11 @@ func (s *Service) UpdateMilestone(ctx context.Context, actor, workspace, project
 		if err := checkVersion(tag, current.Version); err != nil {
 			return err
 		}
-		// Only a new name is checked, so editing one of two names that already differ only in case still works.
-		if v.name != current.Name {
-			if err := milestoneNameFree(ctx, m, project, id, v.name); err != nil {
-				return err
-			}
-		}
 		// Reopening clears the release; closing keeps it.
 		if _, err := m.q.tx.Exec(ctx, `UPDATE milestones SET name = $4, description = $5, state = $6, start_date = $7, target_date = $8,
 			released_at = CASE WHEN $6 = 'open' THEN NULL ELSE released_at END, release_name = CASE WHEN $6 = 'open' THEN NULL ELSE release_name END,
-			updated_at = now(), version = version + 1 WHERE workspace_id = $1 AND project_id = $2 AND id = $3`,
-			workspace, project, id, v.name, v.description, v.state, v.start, v.target); err != nil {
+			release_notes = COALESCE($9, release_notes), updated_at = now(), version = version + 1 WHERE workspace_id = $1 AND project_id = $2 AND id = $3`,
+			workspace, project, id, v.name, v.description, v.state, v.start, v.target, v.releaseNotes); err != nil {
 			return milestoneWriteError(err)
 		}
 		if out, err = m.milestone(ctx, project, id, false); err != nil {
@@ -229,8 +227,13 @@ func (s *Service) UpdateMilestone(ctx context.Context, actor, workspace, project
 	return out, err
 }
 
-// ReleaseMilestone closes the milestone and records the release.
-func (s *Service) ReleaseMilestone(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string, name *string) (Milestone, error) {
+// ReleaseMilestone closes the milestone and records the release; notes, when given, replace
+// the release-notes introduction.
+func (s *Service) ReleaseMilestone(ctx context.Context, actor, workspace, project, id uuid.UUID, meta AuditMeta, tag *string, name, notes *string) (Milestone, error) {
+	notes, err := releaseNotesInput(notes)
+	if err != nil {
+		return Milestone{}, err
+	}
 	if name != nil {
 		n := strings.TrimSpace(*name)
 		if n == "" || utf8.RuneCountInString(n) > 100 || strings.ContainsRune(n, 0) {
@@ -239,7 +242,7 @@ func (s *Service) ReleaseMilestone(ctx context.Context, actor, workspace, projec
 		name = &n
 	}
 	var out Milestone
-	err := s.inMilestones(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
+	err = s.inMilestones(ctx, actor, workspace, project, true, func(m issueMutation, _ Project) error {
 		current, err := m.milestone(ctx, project, id, true)
 		if err != nil {
 			return err
@@ -247,8 +250,8 @@ func (s *Service) ReleaseMilestone(ctx context.Context, actor, workspace, projec
 		if err := checkVersion(tag, current.Version); err != nil {
 			return err
 		}
-		if _, err := m.q.tx.Exec(ctx, `UPDATE milestones SET state = 'closed', released_at = now(), release_name = $4, updated_at = now(),
-			version = version + 1 WHERE workspace_id = $1 AND project_id = $2 AND id = $3`, workspace, project, id, name); err != nil {
+		if _, err := m.q.tx.Exec(ctx, `UPDATE milestones SET state = 'closed', released_at = now(), release_name = $4, release_notes = COALESCE($5, release_notes),
+			updated_at = now(), version = version + 1 WHERE workspace_id = $1 AND project_id = $2 AND id = $3`, workspace, project, id, name, notes); err != nil {
 			return err
 		}
 		if out, err = m.milestone(ctx, project, id, false); err != nil {
@@ -290,7 +293,7 @@ func (s *Service) DeleteMilestone(ctx context.Context, actor, workspace, project
 			return err
 		}
 		for _, c := range issues {
-			if err := record(ctx, m.q, actor, meta, workspace, "issue.updated", "issue", c.id, c.version); err != nil {
+			if err := recordIssueChanges(ctx, m.q, actor, meta, workspace, "issue.updated", c.id, c.version, []api.IssueActivityChange{{Field: "milestone"}}); err != nil {
 				return err
 			}
 		}
@@ -301,7 +304,8 @@ func (s *Service) DeleteMilestone(ctx context.Context, actor, workspace, project
 	})
 }
 
-// ReleaseNotes renders CommonMark: done issues by type, then open issues not included.
+// ReleaseNotes renders CommonMark: the introduction as written, then done issues by type, open
+// issues not included and canceled issues, each heading after a blank line (ADR 0106).
 func (s *Service) ReleaseNotes(ctx context.Context, actor, workspace, project, id uuid.UUID) (string, error) {
 	var b strings.Builder
 	err := s.inMilestones(ctx, actor, workspace, project, false, func(m issueMutation, p Project) error {
@@ -316,6 +320,9 @@ func (s *Service) ReleaseNotes(ctx context.Context, actor, workspace, project, i
 		b.WriteString("# " + mdText(title) + "\n\n")
 		if ms.ReleasedAt != nil {
 			b.WriteString("Released " + ms.ReleasedAt.UTC().Format("2006-01-02") + ".\n\n")
+		}
+		if ms.ReleaseNotes != "" {
+			b.WriteString(ms.ReleaseNotes + "\n\n")
 		}
 		if ms.Description != "" {
 			b.WriteString(mdText(ms.Description) + "\n\n")
@@ -342,16 +349,20 @@ func (s *Service) ReleaseNotes(ctx context.Context, actor, workspace, project, i
 			return err
 		}
 		item := func(l line) string { return fmt.Sprintf("- %s-%d %s\n", p.Key, l.number, mdText(l.title)) }
-		kind, open := "", []line{}
+		kind, open, canceled := "", []line{}, []line{}
 		for _, l := range lines {
 			switch l.cat {
 			case "done":
 				if l.kind != kind {
+					if kind != "" {
+						b.WriteString("\n")
+					}
 					kind = l.kind
 					b.WriteString("## " + mdText(kind) + "\n\n")
 				}
 				b.WriteString(item(l))
 			case "canceled":
+				canceled = append(canceled, l)
 			default:
 				open = append(open, l)
 			}
@@ -359,10 +370,15 @@ func (s *Service) ReleaseNotes(ctx context.Context, actor, workspace, project, i
 		if kind == "" {
 			b.WriteString("No completed issues.\n")
 		}
-		if len(open) > 0 {
-			b.WriteString("\n## Not included\n\n")
-			for _, l := range open {
-				b.WriteString(item(l))
+		for _, section := range []struct {
+			heading string
+			lines   []line
+		}{{"Not included", open}, {"Canceled", canceled}} {
+			if len(section.lines) > 0 {
+				b.WriteString("\n## " + section.heading + "\n\n")
+				for _, l := range section.lines {
+					b.WriteString(item(l))
+				}
 			}
 		}
 		return nil

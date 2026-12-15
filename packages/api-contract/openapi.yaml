@@ -277,6 +277,20 @@ paths:
       responses:
         "204": { description: Session revoked. }
         default: { $ref: "#/components/responses/Problem" }
+  /me/sessions/revoke-others:
+    post:
+      operationId: revokeMyOtherSessions
+      tags: [auth]
+      description: >-
+        Ends every session of the signed-in account except the calling one, browser and native, in one
+        transaction (ADR 0102). API tokens are not sessions and stay. Audited as auth.other_sessions_revoked.
+      responses:
+        "200":
+          description: How many sessions were ended.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RevokedSessions" }
+        default: { $ref: "#/components/responses/Problem" }
   /admin/invites:
     get:
       operationId: listInvites
@@ -355,7 +369,9 @@ paths:
     put:
       operationId: setUserPassword
       tags: [admin]
-      description: Sets a person's password without email and signs them out everywhere. Requires recent authentication.
+      description: >-
+        Sets a person's password without email and signs them out everywhere. Requires recent authentication. On your own
+        account that has a second factor, the session must have signed in with it (403 `second_factor_required`).
       parameters:
         - name: user
           in: path
@@ -390,7 +406,9 @@ paths:
     delete:
       operationId: resetUserTwoFactor
       tags: [admin]
-      description: Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication.
+      description: >-
+        Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication. On your own
+        account, the session must have signed in with a second factor when the account has one (403 `second_factor_required`).
       parameters:
         - name: user
           in: path
@@ -515,7 +533,9 @@ paths:
     get:
       operationId: listAllWorkspaces
       tags: [admin]
-      description: Every workspace on the instance, with whether the caller is a member. Instance administrators only; others get 403.
+      description: >-
+        Every workspace on the instance, with whether the caller is a member and, for a deleted one, when and by whom
+        (ADR 0104). Instance administrators only; others get 403.
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
@@ -668,6 +688,32 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/RecoveryCodes" }
         default: { $ref: "#/components/responses/Problem" }
+  /me/recovery-codes:
+    get:
+      operationId: getMyRecoveryCodes
+      tags: [auth]
+      description: How many of the account's recovery codes are unused (0 without an authenticator; ADR 0102).
+      responses:
+        "200":
+          description: Unused recovery codes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryCodeStatus" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: regenerateMyRecoveryCodes
+      tags: [auth]
+      description: >-
+        Replaces every recovery code with a new set (ADR 0102). Needs a confirmed authenticator (else 409
+        `totp_state`), recent authentication, and a session that signed in with a passkey or a TOTP or recovery
+        code (else 403 `second_factor_required`, ADR 0066). Audited as mfa.recovery_codes_regenerated.
+      responses:
+        "200":
+          description: The new codes, shown only in this response; the old ones stop working.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryCodes" }
+        default: { $ref: "#/components/responses/Problem" }
   /me/passkeys:
     get:
       operationId: listMyPasskeys
@@ -708,6 +754,24 @@ paths:
               schema: { $ref: "#/components/schemas/PasskeyCeremony" }
         default: { $ref: "#/components/responses/Problem" }
   /me/passkeys/{passkey}:
+    patch:
+      operationId: renameMyPasskey
+      tags: [auth]
+      description: Renames one of the account's passkeys (ADR 0102). Audited as passkey.renamed; no recent authentication needed.
+      parameters:
+        - name: passkey
+          in: path
+          required: true
+          description: Credential id, base64url.
+          schema: { type: string, maxLength: 1400 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasskeyRename" }
+      responses:
+        "204": { description: Renamed. }
+        default: { $ref: "#/components/responses/Problem" }
     delete:
       operationId: deleteMyPasskey
       tags: [auth]
@@ -2578,6 +2642,51 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updateProjectGrant
+      tags: [workspaces]
+      description: >-
+        Changes a grant's role in place (ADR 0103), for project managers, with the project ETag and recent sign-in.
+        The same role answers the grant unchanged; a guest takes only viewer or guest-commenter (422
+        `ineligible_member`), and a plugin identity's grants are its install's. Audited as project.grant_updated
+        with {userId, from, to}.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectGrantUpdate" }
+      responses:
+        "200":
+          description: The grant with its new role.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectGrant" }
+        default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/projects/{project}/grantable-users:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listGrantableUsers
+      tags: [projects]
+      description: >-
+        The people a project's managers may grant access (ADR 0103, narrowing ADR 0010's member directory): active
+        workspace members and guests, with id, display name and workspace role, never email; plugin identities are
+        left out. In id order. Callers who administer the project only (else 403, or 404 when it is hidden).
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GrantableUserPage" }
+        default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/issues:
     parameters:
       - { $ref: "#/components/parameters/WorkspaceID" }
@@ -3007,7 +3116,9 @@ paths:
     post:
       operationId: createIssueRelation
       tags: [issues]
-      description: Links two writable issues in the workspace. If-Match applies to the route issue.
+      description: >-
+        Links two writable issues in the workspace. If-Match applies to the route issue. A relation that exists, or a
+        `duplicates` link whose inverse exists (duplicate links are antisymmetric), is 409 `issue_relation_exists`.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
         - { $ref: "#/components/parameters/IssueIdempotencyKey" }
@@ -3150,14 +3261,15 @@ paths:
         may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to
         another project is removed from the list. The caller becomes the publisher. The token is unchanged.
         Reactivating (`active` false → true) or turning `indexable` on requires recent authentication
-        (403 `recent_auth_required`); revoking does not.
+        (403 `recent_auth_required`); revoking does not. `active` is required here (422 `invalid_publication` with an
+        `active` field error when it is missing), so a change that leaves it out cannot republish a revoked board.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/PublicationInput" }
+            schema: { $ref: "#/components/schemas/PublicationUpdate" }
       responses:
         "200":
           description: Operation completed.
@@ -3319,7 +3431,7 @@ paths:
     post:
       operationId: createMilestone
       tags: [milestones]
-      description: Project administrators create milestones. Names are unique per project.
+      description: Project administrators create milestones. Names are unique per project in any letter case (409 `milestone_name_taken`).
       requestBody:
         required: true
         content:
@@ -3354,7 +3466,7 @@ paths:
     put:
       operationId: updateMilestone
       tags: [milestones]
-      description: Replaces every value. Reopening a released milestone clears its release.
+      description: Replaces every value; an omitted `releaseNotes` keeps the current introduction. Reopening a released milestone clears its release.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -3389,7 +3501,7 @@ paths:
     post:
       operationId: releaseMilestone
       tags: [milestones]
-      description: Closes the milestone and records when it was released, with an optional release name (for example a version).
+      description: Closes the milestone and records when it was released, with an optional release name (for example a version) and, when given, a new release-notes introduction.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -3414,7 +3526,9 @@ paths:
     get:
       operationId: getMilestoneReleaseNotes
       tags: [milestones]
-      description: CommonMark release notes. Done issues are grouped by type; open issues are listed as not included; canceled issues are left out.
+      description: >-
+        CommonMark release notes: the milestone's release-notes introduction (verbatim), then done issues grouped by
+        type, open issues as not included and canceled issues as canceled (ADR 0106).
       responses:
         "200":
           description: Operation completed.
@@ -4291,7 +4405,7 @@ paths:
     get:
       operationId: exportIssueMarkdown
       tags: [issues]
-      description: The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
+      description: The issue's title, details (milestone and parent among them), relations to issues the caller can read, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
       responses:
         "200":
           description: Markdown document.
@@ -5113,6 +5227,14 @@ paths:
           required: false
           description: With true, each issue carries childCounts (ADR 0083).
           schema: { type: boolean }
+        - name: hideClosedAfterDays
+          in: query
+          required: false
+          description: >-
+            A board's display option applied to this query (ADR 0112): leaves out issues whose status is in the done or
+            canceled category and that entered it more than this many days ago. Clients pass the board's
+            `ViewDisplay.hideClosedAfterDays` when they show the board with extra filters or a sort.
+          schema: { type: integer, format: int32, minimum: 1, maximum: 365 }
       requestBody:
         required: true
         content:
@@ -5298,12 +5420,19 @@ paths:
       tags: [views]
       description: >-
         The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV
-        (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`.
+        (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description`.
         At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are
-        display names (no emails); lists are comma-separated. A cell starting with `=`, `+`,
+        display names, or emails with `emails=true` (workspace owners and administrators
+        only, others 403; ADR 0105); lists are comma-separated. The description is Markdown.
+        A cell starting with `=`, `+`,
         `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed
         with `'`; importing such a file keeps the `'`. At most 60 requests a minute per
         caller, then 429 `rate_limited`.
+      parameters:
+        - name: emails
+          in: query
+          description: List assignees by email address instead of display name, so the file imports with its assignees. Workspace owners and administrators only.
+          schema: { type: boolean, default: false }
       responses:
         "200":
           description: CSV file.
@@ -5478,6 +5607,28 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BoardMoveResult" }
+        default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/approvals/issues:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+    get:
+      operationId: listIssuesAwaitingApproval
+      tags: [workflows]
+      description: >-
+        Issues waiting for the caller's workflow approval (ADR 0113), by id: live issues in projects where the caller is a
+        contributor or manager, of a type whose bound workflow has a defined transition from the issue's status with an
+        `approvals` rule the caller's role counts for, that have fewer approvals than the rule needs and that the caller
+        has not approved. Approvers' roles are not weighed here; the transition evaluates the rule (ADR 0055). People
+        only: a service identity gets an empty list, and API tokens may not call it.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuePage" }
         default: { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
@@ -5791,7 +5942,16 @@ components:
         id: { type: string, format: uuid }
         occurredAt: { type: string, format: date-time }
         actorId: { type: string, format: uuid }
-        actorDisplayName: { type: string, description: Present while the caller can see the actor. }
+        actorDisplayName:
+          type: string
+          description: >-
+            Present while the caller can see the actor: on the workspace route, while the actor is a member of the
+            workspace or an instance administrator.
+        actorInstanceAdmin:
+          type: boolean
+          description: >-
+            Workspace route only: true when the actor is named because they are an instance administrator who is not a
+            member of the workspace (they acted without joining it). Absent otherwise.
         action: { type: string }
         targetType: { type: string }
         targetId: { type: string }
@@ -5920,6 +6080,14 @@ components:
           pattern: '^[a-z0-9-]{3,40}$'
         indexable: { type: boolean, default: false, description: "Allow search engines (no `X-Robots-Tag: noindex`)." }
         active: { type: boolean, default: true, description: "False revokes the public URLs." }
+    PublicationUpdate:
+      description: A publication's new values; unlike on create, `active` must be sent.
+      allOf:
+        - $ref: "#/components/schemas/PublicationInput"
+        - type: object
+          required: [active]
+          properties:
+            active: { type: boolean, description: "False revokes the public URLs.", x-go-type: "*bool" }
     Publication:
       type: object
       required: [id, projectId, name, layout, fields, issueIds, indexable, active, publisherId, version, createdAt, updatedAt]
@@ -5990,6 +6158,8 @@ components:
             required: [id, slug, name, isMember]
             properties:
               deletedAt: { type: string, format: date-time }
+              deletedById: { type: string, format: uuid, description: "Who deleted the workspace (ADR 0104); absent when it is not deleted or that account is gone." }
+              deletedByName: { type: string, description: That person's display name. }
               id: { type: string, format: uuid }
               slug: { type: string }
               name: { type: string }
@@ -6100,6 +6270,26 @@ components:
       properties:
         userId: { type: string, format: uuid }
         role: { $ref: "#/components/schemas/ProjectGrantRole" }
+    ProjectGrantUpdate:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: "#/components/schemas/ProjectGrantRole" }
+    GrantableUser:
+      type: object
+      required: [id, displayName, role]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        role: { $ref: "#/components/schemas/WorkspaceRole" }
+    GrantableUserPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/GrantableUser" }
+        nextCursor: { type: string }
     Health:
       type: object
       required: [status, version]
@@ -6883,6 +7073,21 @@ components:
         recoveryCodes:
           type: array
           items: { type: string }
+    RecoveryCodeStatus:
+      type: object
+      required: [remaining]
+      properties:
+        remaining: { type: integer, format: int32, minimum: 0 }
+    RevokedSessions:
+      type: object
+      required: [revoked]
+      properties:
+        revoked: { type: integer, format: int64, minimum: 0 }
+    PasskeyRename:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 100, description: Trimmed; empty shows as "Passkey". }
     PasskeyCeremony:
       type: object
       required: [ceremony, options]
@@ -7343,6 +7548,15 @@ components:
             blocked issues in list rows; lists otherwise follow `columns`. Absent means all of
             them; empty means none.
           items: { type: string, enum: [type, status, priority, assignees, labels, dates, blocked] }
+        hideClosedAfterDays:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 365
+          description: >-
+            Boards only (ADR 0112): the board's cards and column counts leave out issues whose status is in the done or
+            canceled category and that entered it more than this many days ago (the latest status change, or creation).
+            Absent shows them all. Lists and public boards ignore it.
         background: { $ref: "#/components/schemas/ViewBackground" }
         backgroundImage:
           type: string
@@ -7526,6 +7740,28 @@ components:
         toStatus:
           type: string
           description: When this entry changed the status, the status after it (ADR 0093).
+        changes:
+          type: array
+          maxItems: 20
+          description: >-
+            On `issue.updated` entries written since ADR 0111, what the edit changed, in a fixed order. Absent on
+            older entries and on other kinds.
+          items: { $ref: "#/components/schemas/IssueActivityChange" }
+    IssueActivityChange:
+      type: object
+      required: [field]
+      description: One field an issue edit changed (ADR 0111).
+      properties:
+        field:
+          type: string
+          description: >-
+            `title`, `description`, `priority`, `startDate`, `dueDate`, `assignees`, `labels`, `customFields`,
+            `parent` or `milestone`. Clients show a field they do not know as a plain edit.
+        to:
+          type: string
+          description: >-
+            The new value where it is not content: the priority, the date (YYYY-MM-DD), the parent issue's id or the
+            milestone's id. Absent when the field was cleared, and for title, description, assignees, labels and custom fields.
     IssueStatusPeriod:
       type: object
       required: [status, enteredAt]
@@ -7619,8 +7855,8 @@ components:
         kind: { $ref: "#/components/schemas/FieldKind" }
         active: { type: boolean }
         maxLength: { type: integer, format: int32, minimum: 1, maximum: 16000 }
-        minimum: { type: string }
-        maximum: { type: string }
+        minimum: { type: string, description: "Inclusive lower bound for integer, decimal, date (YYYY-MM-DD) and datetime (RFC 3339, stored in UTC) fields; other kinds take none." }
+        maximum: { type: string, description: Inclusive upper bound; the same kinds and forms as minimum. }
         options:
           type: array
           maxItems: 100
@@ -8120,6 +8356,7 @@ components:
         state: { $ref: "#/components/schemas/MilestoneState" }
         releasedAt: { type: string, format: date-time }
         releaseName: { type: string }
+        releaseNotes: { type: string, description: "Markdown placed at the top of the release notes; empty when none (ADR 0106)." }
         progress: { $ref: "#/components/schemas/MilestoneProgress" }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -8149,10 +8386,12 @@ components:
         startDate: { type: string, format: date }
         targetDate: { type: string, format: date }
         state: { $ref: "#/components/schemas/MilestoneState" }
+        releaseNotes: { type: string, maxLength: 10000, description: "Release-notes introduction (Markdown). Omitted keeps the current one; empty clears it." }
     MilestoneRelease:
       type: object
       properties:
         releaseName: { type: string, minLength: 1, maxLength: 100 }
+        releaseNotes: { type: string, maxLength: 10000, description: "Release-notes introduction (Markdown) to store with the release. Omitted keeps the current one." }
     ReleaseNotes:
       type: object
       required: [markdown]
@@ -8325,13 +8564,15 @@ components:
           items: { $ref: "#/components/schemas/IssueBulkItemResult" }
     CsvImportField:
       type: string
-      enum: [title, description, type, status, priority, labels, assignees, startDate, dueDate, externalKey]
+      enum: [title, description, type, status, priority, labels, assignees, startDate, dueDate, externalKey, parent, milestone]
     CsvImportMapping:
       type: object
       description: >-
         Column header to field. Every column with a mapped header is read (repeated
         headers, such as Jira's `Labels`, all count); only `labels` may come from several
-        columns. `title` is required; unmapped columns are ignored.
+        columns. `title` is required; unmapped columns are ignored. `parent` is the
+        external key of another row of the file, else the key of an issue in the project;
+        `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
       additionalProperties: { $ref: "#/components/schemas/CsvImportField" }
     BackgroundImageForm:
       type: object
@@ -8347,6 +8588,12 @@ components:
         mapping: { type: string, description: A JSON-encoded CsvImportMapping. }
         preset: { type: string, enum: [jira, linear], description: Mapping from the tool's CSV export headers (ADR 0058). }
         statusFallback: { type: string, enum: [initial], description: Import rows whose status cannot be reached at the workflow's initial status instead of failing them. }
+        unfollow:
+          type: string
+          enum: ["true"]
+          description: >-
+            The importer does not follow the created issues: as their creator they get no comment, status change or
+            approval notifications for them (assignments, mentions and watching still notify; ADR 0105).
     CsvRowError:
       type: object
       required: [field, code]
@@ -8357,9 +8604,10 @@ components:
           description: >-
             `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`,
             `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`,
-            `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another
-            rule refused the row).
-        value: { type: string, description: "The cell's value, for `unknown_priority` and `unknown_type`, so a client can name it." }
+            `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that
+            external key and no issue of the project that key), `ambiguous_parent` (several rows have that external
+            key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, or `failed` (another rule refused the row).
+        value: { type: string, description: "The cell's value, for `unknown_priority`, `unknown_type`, `unknown_parent`, `ambiguous_parent` and `unknown_milestone`, so a client can name it." }
     CsvRowResult:
       type: object
       required: [row, outcome, errors]
@@ -8389,6 +8637,12 @@ components:
       required: [committed, headers, mapping, rows]
       properties:
         committed: { type: boolean, description: True when the issues were created; always false for a preview. }
+        importedAt:
+          type: string
+          format: date-time
+          description: >-
+            Preview only: when the same file (by SHA-256) was last imported into this project, by anyone, so a
+            client can warn before it is imported again (ADR 0105).
         headers:
           type: array
           items: { type: string }

@@ -44,7 +44,7 @@ func (s *Service) DeleteWorkspace(ctx context.Context, user, workspace uuid.UUID
 		if err := authorizeDelete(ctx, q, user, workspace, func(r access.WorkspaceRole) bool { return r == access.Owner }); err != nil {
 			return err
 		}
-		version, err := q.SoftDeleteWorkspace(ctx, workspace)
+		version, err := q.SoftDeleteWorkspace(ctx, sqlcdb.SoftDeleteWorkspaceParams{ID: workspace, DeletedBy: user})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {

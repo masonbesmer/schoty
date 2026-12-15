@@ -1,8 +1,9 @@
 import type { components } from "@schoty/sdk";
 import { useCallback, useEffect, useState } from "react";
 import { api, check, data, message, pages } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { Alert, CopyButton, val } from "../forms.tsx";
 import { ask } from "../confirm.tsx";
+import { formatDateTime } from "../time.ts";
 import { useAdminAction } from "./common.tsx";
 
 type User = components["schemas"]["AdminUser"];
@@ -14,6 +15,8 @@ export function Users({ self }: { self: string }) {
   const [error, setError] = useState("");
   const [open, setOpen] = useState<string>();
   const [notice, setNotice] = useState("");
+  // A reset token is shown once, beside (never inside) the /reset link (A01-9).
+  const [reset, setReset] = useState<{ user: string; name: string; token: string; expiresAt: string }>();
   const [version, setVersion] = useState(0);
   const load = useCallback(() => { setVersion((v) => v + 1); return Promise.resolve(); }, []);
   useEffect(() => {
@@ -24,6 +27,7 @@ export function Users({ self }: { self: string }) {
   }, [version]);
   const act = (text: string, task: () => Promise<void>) => {
     setNotice("");
+    setReset(undefined);
     action.run(async () => { await task(); await load(); setNotice(text); });
   };
   const path = (user: string) => ({ params: { path: { user } } });
@@ -44,6 +48,17 @@ export function Users({ self }: { self: string }) {
     </table>}
     {users?.filter((u) => u.id === open).map((u) => <div key={u.id} className="panel" aria-label={`Manage ${u.displayName}`}>
       <h3>{u.displayName}</h3>
+      {reset?.user === u.id && <div className="notice" role="status">
+        <p>Send {reset.name} this link and the one-time recovery token below, privately. The token works once, until {formatDateTime(reset.expiresAt)}, and won’t be shown again.</p>
+        <code className="command">{resetLink()}</code>
+        <div className="actions"><CopyButton text={resetLink()}>Copy link</CopyButton></div>
+        <code className="one-time">{reset.token}</code>
+        <div className="actions">
+          <CopyButton text={reset.token}>Copy token</CopyButton>
+          <CopyButton text={`Choose a new password at ${resetLink()}\nRecovery token: ${reset.token}`}>Copy link and token</CopyButton>
+          <button className="secondary" onClick={() => { setReset(undefined); }}>Done</button>
+        </div>
+      </div>}
       <form onSubmit={(event) => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
@@ -80,6 +95,14 @@ export function Users({ self }: { self: string }) {
       </form>
       <div className="actions">
         <button className="secondary" disabled={action.busy} onClick={() => {
+          ask({ title: `Issue a reset link for ${u.displayName}?`, detail: "They choose a new password with a one-time token that works for 24 hours. Setting it signs them out everywhere.", action: "Issue reset link" }, () => {
+            act("", async () => {
+              const issued = data(await api.POST("/admin/users/{user}/password-reset", path(u.id)));
+              setReset({ user: u.id, name: u.displayName, ...issued });
+            });
+          });
+        }}>Issue reset link</button>
+        <button className="secondary" disabled={action.busy} onClick={() => {
           ask({ title: `Sign ${u.displayName} out everywhere?`, detail: "Ends every session and API token.", action: "Sign out" }, () => {
             act("Signed out everywhere.", async () => { check(await api.POST("/admin/users/{user}/sign-out", path(u.id))); });
           });
@@ -98,3 +121,6 @@ export function Users({ self }: { self: string }) {
     </div>)}
   </section>;
 }
+
+/** The page where a person enters a recovery token. The token never goes in the URL, not even its fragment (A01-9). */
+const resetLink = () => `${location.origin}/reset`;

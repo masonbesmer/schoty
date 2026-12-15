@@ -124,3 +124,28 @@ function StatusChoices({ issue, onPick, onClose }: { issue: Issue; onPick: (move
     <Alert>{action.error}</Alert>
   </div>;
 }
+
+/**
+ * One click that moves the issue to a done status of its workflow (QA A17-7): the defined transition into one, else a
+ * direct move (open transitions). Nothing when no done status is available to the caller; a refusal says why.
+ */
+export function MarkDone({ issue, onChanged }: { issue: Issue; onChanged: () => Promise<void> }) {
+  const { workspace } = useScope();
+  const action = useAction();
+  const transitions = useTransitions(issue);
+  if (!transitions.data) return null;
+  const { items, statuses, directStatuses = [], openTransitions = false } = transitions.data;
+  const done = statuses.filter((status) => status.category === "done" && status.id !== issue.status);
+  const edge = items.find((item) => done.some((status) => status.id === item.to));
+  const direct = done.find((status) => directStatuses.includes(status.id) || openTransitions);
+  const target = edge ? statuses.find((status) => status.id === edge.to) : direct;
+  if (!target) return null;
+  const move: Move = edge ? { transitionId: edge.id } : { toStatus: target.id };
+  return <div className="mark-done">
+    <button type="button" className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+      await transition(workspace, issue, move, false);
+      await onChanged();
+    })}>Move {issue.key} to {target.name}</button>
+    <Alert>{action.error}</Alert>
+  </div>;
+}

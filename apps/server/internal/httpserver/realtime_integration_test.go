@@ -283,3 +283,28 @@ func TestEventStreamPresence(t *testing.T) {
 		t.Fatalf("presence dropped only after %v", time.Since(moved))
 	}
 }
+
+// A03-14 (ADR 0098): deleting a workspace ends its members' open streams at once, as
+// removing a member does, not at the next heartbeat.
+func TestEventStreamEndsWhenWorkspaceDeleted(t *testing.T) {
+	hub := realtime.NewHub(time.Minute)
+	go hub.Run(t.Context())
+	d, owner, a, b, _ := bootServer(t, httpserver.Deps{Hub: hub, EventHeartbeat: 30 * time.Second})
+	member, _ := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	// An instance administrator who is not a member deletes it (ADR 0082).
+	admin, adminID := registerWorkspaceMember(t, owner, b, "admin@example.test", "member")
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE users SET is_instance_admin = true WHERE id = $1`, adminID); err != nil {
+		t.Fatal(err)
+	}
+	live := openStream(t, member, a)
+	time.Sleep(time.Second) // earlier events have been dispatched, so only the deletion can wake the stream
+	start := time.Now()
+	workspaceRequest(t, admin, 204, "DELETE", a, nil, sameOrigin)
+	m := live.next("permission_revoked")
+	if m["workspace"] != leafID(a) || time.Since(start) > 2*time.Second {
+		t.Fatalf("stream after %v: %v", time.Since(start), m)
+	}
+	if _, _, err := live.conn.Read(t.Context()); websocket.CloseStatus(err) != 4403 {
+		t.Fatalf("stream of a deleted workspace stayed open: %v", err)
+	}
+}

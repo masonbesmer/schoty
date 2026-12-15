@@ -1,6 +1,6 @@
 import { NavIcon, PriorityIcon, TypeIcon } from "@schoty/design-tokens";
 import type { RichTextDoc } from "@schoty/sdk";
-import { Suspense, useRef, useState, type ReactNode } from "react";
+import { Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { announce } from "./announce.tsx";
 import { api, data, message, requestKey } from "./api.ts";
@@ -10,7 +10,7 @@ import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { CalendarIcon, CloseIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
 import { ChevronIcon, FieldsIcon, PaperclipIcon, ParentIcon, TemplateIcon } from "./icons/new-issue.tsx";
-import { useUpload } from "./IssueLinks.tsx";
+import { useIssueKeys, useUpload } from "./IssueLinks.tsx";
 import { dateAfter, priorityLabel, textDoc, useAssignable, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { DuePopup, ParentPopup } from "./NewIssuePopups.tsx";
@@ -26,6 +26,13 @@ const DescriptionEditor = lazyChunk(() => import("./Editor.tsx"));
 type Draft = { project?: string; title?: string; description?: RichTextDoc };
 type Ref = { id: string; key: string };
 type ProjectTypes = NonNullable<ReturnType<typeof useProjectTypes>["data"]>;
+
+/** The issue last created from a project's Board page (A17-17): the Board page offers to move it out of the backlog. */
+export type Created = { id: string; key: string; project: string };
+let created: Created | undefined;
+const createdListeners = new Set<() => void>();
+export const setCreated = (next: Created | undefined) => { created = next; createdListeners.forEach((listener) => { listener(); }); };
+export const useCreated = () => useSyncExternalStore((listener) => { createdListeners.add(listener); return () => { createdListeners.delete(listener); }; }, () => created);
 
 /** True when a document has no text or other content: the editor's empty state is one empty paragraph. */
 const isEmpty = (doc: RichTextDoc | undefined) => !doc || doc.content.every((node) => node.type === "paragraph" && !node.content?.length);
@@ -79,6 +86,9 @@ export function CreateIssue({ project: fixed, parent, onClose }: { project?: Pro
     {project ? <IssueForm key={project.id} project={project} parent={parent} draft={draft} update={update} projectChip={projectChip} onClose={onClose} done={(issue) => {
       clear();
       onClose();
+      // From the project's Board page, which leaves the backlog out, the page then says where the issue went.
+      const fromBoard = !parent && !route.issue && !route.view && !route.trash && !route.csv && route.project === project.id && (route.tab ?? "board") === "board";
+      setCreated(fromBoard ? { id: issue.id, key: issue.key, project: project.id } : undefined);
       if (parent) announce(`Created ${issue.key} under ${parent.key}.`);
       else navigate({ workspace, project: project.id, issue: issue.key });
     }} /> : <>
@@ -107,6 +117,7 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
   const labels = (useProjectLabels(project.id).data ?? []).map((item) => ({ id: item.id, label: item.name }));
   const milestones = useMilestones(project.id).data?.filter((item) => item.state === "open") ?? [];
   const { upload } = useUpload();
+  const resolveIssueKey = useIssueKeys();
   const action = useAction();
   const files = useRef<HTMLInputElement>(null);
   const [typeKey, setTypeKey] = useState("");
@@ -115,7 +126,10 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
   const [priority, setPriority] = useState<Issue["priority"]>("none");
   const [assignees, setAssignees] = useState<string[]>([]);
   const [labelIds, setLabelIds] = useState<string[]>([]);
-  const [milestone, setMilestone] = useState("");
+  // A sub-issue starts in its parent's milestone while that milestone is open (QA A17-7); a pick, "No milestone" included, replaces it.
+  const [picked, setMilestone] = useState<string>();
+  const inherited = parent?.milestoneId && milestones.some((item) => item.id === parent.milestoneId) ? parent.milestoneId : "";
+  const milestone = picked ?? inherited;
   const [due, setDue] = useState("");
   const [parentRef, setParentRef] = useState<Ref>();
   const [staged, setStaged] = useState<File[]>([]);
@@ -188,7 +202,7 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
         <Suspense fallback={<p role="status">Loading editor…</p>}>
           {/* The editor reads its placeholder once, so a template change remounts it (the text is the draft's). */}
           <DescriptionEditor key={templateId} doc={draft.description ?? textDoc("")} people={people} onChange={(doc) => { update({ description: doc }); }}
-            placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : "Add description…"} />
+            resolveIssueKey={resolveIssueKey} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : "Add description…"} />
         </Suspense>
       </div>
     </fieldset>

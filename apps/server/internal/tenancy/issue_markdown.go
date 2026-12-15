@@ -2,9 +2,11 @@ package tenancy
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
+	"schoty/internal/api"
 	"schoty/internal/db/sqlcdb"
 	"schoty/internal/richtext"
 
@@ -69,6 +71,38 @@ func (s *Service) IssueMarkdown(ctx context.Context, actor, workspace, id uuid.U
 			return err
 		}
 		line("Labels", labels)
+		if issue.MilestoneID != nil {
+			milestone, err := names(`SELECT name FROM milestones WHERE workspace_id = $1 AND id = $2`, workspace, *issue.MilestoneID)
+			if err != nil {
+				return err
+			}
+			line("Milestone", milestone)
+		}
+		// A parent is in the same project (ADR 0016), so the reader can read it.
+		if issue.ParentID != nil {
+			parent, err := names(`SELECT $3::text || '-' || number || ': ' || title FROM issues WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL`,
+				workspace, *issue.ParentID, project.Key)
+			if err != nil {
+				return err
+			}
+			line("Parent", parent)
+		}
+		// Relations to issues the reader cannot read are left out, as in the relations list.
+		readable, prefixes, err := issueProjects(ctx, m.q, actor, workspace, m.policy, nil, false)
+		if err != nil {
+			return err
+		}
+		relations, err := m.q.ListVisibleIssueRelations(ctx, sqlcdb.ListVisibleIssueRelationsParams{WorkspaceID: workspace, IssueID: id,
+			ReadableProjectIds: readable, PageSize: markdownMaxRelations})
+		if err != nil {
+			return err
+		}
+		for i, r := range relations {
+			if i == 0 {
+				b.WriteString("\n## Relations\n\n")
+			}
+			b.WriteString("- " + relationLabels[relationKind(r.Kind, r.Inverse)] + " " + prefixes[r.ProjectID] + "-" + strconv.FormatInt(r.Number, 10) + ": " + mdText(r.Title) + "\n")
+		}
 		// readDocument hides references the reader cannot see, as every other read does.
 		doc, err := m.readDocument(ctx, issue, issue.Description)
 		if err != nil {
@@ -115,8 +149,19 @@ func (s *Service) IssueMarkdown(ctx context.Context, actor, workspace, id uuid.U
 	return key, b.String(), err
 }
 
+const markdownMaxRelations = 1000
+
+var relationLabels = map[api.IssueRelationKind]string{"blocks": "Blocks", "blocked-by": "Blocked by", "duplicates": "Duplicates",
+	"duplicated-by": "Duplicated by", "relates": "Related to"}
+
 // mdText escapes plain text for Markdown.
 func mdText(s string) string {
-	return strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", `\<`, ">", `\>`, "#", `\#`, "|", `\|`,
+	s = strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", `\<`, "#", `\#`, "|", `\|`,
 		"\n", " ", "\r", " ").Replace(s)
+	// With "<" escaped, ">" means something only where a line starts (a block quote); escaping it
+	// elsewhere shows "\>" in plain-text views such as "1.0 -> 2.0" (QA A17-8, ADR 0106).
+	if strings.HasPrefix(s, ">") {
+		s = `\` + s
+	}
+	return s
 }

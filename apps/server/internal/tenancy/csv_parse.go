@@ -58,6 +58,7 @@ var csvDateLayouts = []string{time.DateOnly, time.RFC3339, "02/Jan/06 3:04 PM", 
 
 type csvRow struct {
 	title, description, typ, status, priority, externalKey string
+	parent, milestone                                      string
 	labels, assignees                                      []string
 	start, due                                             *pgtype.Date
 	errors                                                 []api.CsvRowError
@@ -241,6 +242,7 @@ func csvRowOf(record []string, columns map[api.CsvImportField][]int) csvRow {
 		}
 	}
 	row.externalKey = cell(api.CsvImportFieldExternalKey)
+	row.parent, row.milestone = cell(api.CsvImportFieldParent), cell(api.CsvImportFieldMilestone)
 	switch {
 	case utf8.RuneCountInString(row.externalKey) > csvMaxKeyRunes:
 		fail(api.CsvImportFieldExternalKey, "too_long")

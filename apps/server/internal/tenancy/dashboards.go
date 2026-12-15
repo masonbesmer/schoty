@@ -408,7 +408,7 @@ func (s *Service) DashboardData(ctx context.Context, actor, workspace, id uuid.U
 				switch w.Kind {
 				case api.ViewList:
 					var page QueryIssuePage
-					if page, err = m.queryIssues(ctx, query, view.ID, view.Version, nil, nil, *w.Limit); err == nil {
+					if page, err = m.queryIssues(ctx, query, view.ID, view.Version, nil, 0, nil, *w.Limit); err == nil {
 						d.List = &page
 					}
 				case api.ViewCount:

@@ -49,6 +49,7 @@ function Input({ field, value, required, onChange, people }: {
       // Entered and shown in the display time zone (ADR 0095).
       const local = value?.dateTime ? toZonedInput(value.dateTime) : "";
       return <label className="field">{label}<input type="datetime-local" required={required} value={local}
+        min={minimum && toZonedInput(minimum)} max={maximum && toZonedInput(maximum)}
         onChange={(event) => { const at = fromZonedInput(event.target.value); onChange(at ? { dateTime: at } : null); }} /></label>;
     }
     case "boolean":

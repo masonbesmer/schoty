@@ -56,6 +56,26 @@ func newBoardScope(column *uuid.UUID, version int64) *boardScope {
 	return &boardScope{Column: column, Version: version}
 }
 
+// maxClosedDays bounds a board's hideClosedAfterDays (ADR 0112).
+const maxClosedDays = 365
+
+// closedDays is the view's hideClosedAfterDays for its board cards, or 0.
+func closedDays(row sqlcdb.SavedView) int32 {
+	if d := viewDisplay(row.ID, row.Display); d.Layout == api.ViewDisplayLayoutBoard && d.HideClosedAfterDays != nil {
+		return *d.HideClosedAfterDays
+	}
+	return 0
+}
+
+// recentlyClosed keeps an issue unless its status is in the done or canceled category and it
+// entered that status more than days ago (ADR 0112): the latest status change, or creation for
+// an issue that never changed status.
+func (b *issueQueryBuilder) recentlyClosed(days int32) string {
+	return "NOT (schoty_status_category(i.workspace_id,i.project_id,i.type_key,i.status) IN ('done','canceled') AND " +
+		"COALESCE((SELECT max(s.changed_at) FROM issue_status_changes s WHERE s.workspace_id=i.workspace_id AND s.issue_id=i.id),i.created_at)" +
+		"<statement_timestamp()-make_interval(days=>" + b.arg(days, "int") + "))"
+}
+
 func (b *issueQueryBuilder) columnCondition(view uuid.UUID, column *uuid.UUID) string {
 	mapped := "SELECT FROM column_status_mappings c WHERE c.workspace_id=i.workspace_id AND c.view_id=" + b.arg(view, "uuid") +
 		" AND c.project_id=i.project_id AND c.type_key=i.type_key AND c.status=i.status"
@@ -183,7 +203,7 @@ func (m issueMutation) boardColumns(ctx context.Context, row sqlcdb.SavedView, e
 		}
 		value.Columns = append(value.Columns, item)
 	}
-	unmapped, err := m.queryIssues(ctx, query, row.ID, row.Version, newBoardScope(nil, row.BoardVersion), nil, 1)
+	unmapped, err := m.queryIssues(ctx, query, row.ID, row.Version, newBoardScope(nil, row.BoardVersion), closedDays(row), nil, 1)
 	value.UnmappedCount = unmapped.Total
 	return value, err
 }
@@ -221,7 +241,7 @@ func (s *Service) ListBoardCards(ctx context.Context, actor, workspace, view uui
 			return err
 		}
 		version = row.BoardVersion
-		page, err = m.queryIssues(ctx, query, view, row.Version, newBoardScope(column, row.BoardVersion), cursor, limit)
+		page, err = m.queryIssues(ctx, query, view, row.Version, newBoardScope(column, row.BoardVersion), closedDays(row), cursor, limit)
 		return err
 	})
 	return page, version, err

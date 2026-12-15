@@ -44,7 +44,7 @@ func TestPruneKeepsDailyAndWeekly(t *testing.T) {
 	}
 	extra := ArchiveName(start.Add(-time.Hour), false) // earlier run on the newest day
 	names = append(names, extra, "notes.txt")
-	drop := prune(names, names[0], 7, 4)
+	drop := prune(names, names[0], 7, 4, start.Add(25*time.Hour)) // nothing is younger than 24 h
 	keep := map[string]bool{}
 	for _, n := range names {
 		if !slices.Contains(drop, n) {
@@ -61,8 +61,17 @@ func TestPruneKeepsDailyAndWeekly(t *testing.T) {
 			t.Fatalf("day %d pruned", d)
 		}
 	}
-	if slices.Contains(prune([]string{extra, names[0]}, extra, 1, 1), extra) {
+	if slices.Contains(prune([]string{extra, names[0]}, extra, 1, 1, start.Add(48*time.Hour)), extra) {
 		t.Fatal("the archive just published must never be pruned")
+	}
+	// A13-2 (ADR 0100): archives younger than 24 h stay besides the per-day rule, so a
+	// pre-upgrade backup survives a later backup the same day; older ones are pruned as before.
+	preUpgrade := ArchiveName(start.Add(-time.Hour), false)
+	scheduled := ArchiveName(start.Add(time.Hour), false)
+	older := ArchiveName(start.Add(-23*time.Hour-time.Second), false) // 24 h and a second before scheduled
+	drop = prune([]string{preUpgrade, scheduled, older, names[0]}, scheduled, 1, 1, start.Add(time.Hour))
+	if slices.Contains(drop, preUpgrade) || slices.Contains(drop, names[0]) || !slices.Contains(drop, older) {
+		t.Fatalf("recent archives: dropped %v", drop)
 	}
 }
 

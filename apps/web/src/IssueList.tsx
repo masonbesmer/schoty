@@ -8,16 +8,16 @@ import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import { ask } from "./confirm.tsx";
-import { CreateIssue } from "./CreateIssue.tsx";
+import { CreateIssue, setCreated, useCreated } from "./CreateIssue.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedMessage, blockedText } from "./rules.ts";
 import { APIError, api, data, message, problemCode, problemText, requestKey, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { TransitionChoice } from "./Board.tsx";
 import { Alert, useAction } from "./forms.tsx";
-import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue, type Project } from "./issues.ts";
+import { priorities, priorityLabel, statusName, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
 import { isDay } from "./dates.ts";
-import { navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
+import { follow, href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
 import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { IssueRows, type BacklogRows } from "./IssueRows.tsx";
 import { groupableFields } from "./grouping.ts";
@@ -45,7 +45,10 @@ function BulkDate({ label, onSet }: { label: string; onSet: (day: string) => voi
     onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commit(event.currentTarget); } }} /></label>;
 }
 
-/** Applies one change to the selected issues and reports each issue's result. */
+/**
+ * Changes the selected issues and reports each issue's result. With one issue selected, a pick applies at once; with more,
+ * picks are collected and "Apply to n issues" sends them together, so a mis-pick changes nothing (A17-19). Trash always asks.
+ */
 function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues: Issue[]; onAll?: (() => void) | undefined; onDone: (result?: BulkResult) => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
@@ -55,53 +58,81 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
   const milestones = useMilestones(project.id).data?.filter((m) => m.state === "open") ?? [];
   const people = useAssignable(project.id).data ?? [];
   const statuses = [...new Map((types ?? []).filter((t) => t.active).flatMap((t) => t.statuses ?? []).map((s) => [s.id, s.name])).entries()];
+  const [pending, setPending] = useState<BulkChanges>({});
+  const staged = issues.length > 1;
   function apply(changes: BulkChanges) {
     void action.run(async () => {
       const outcome = data(await api.POST("/workspaces/{workspace}/issues/bulk", {
         params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
         body: { items: issues.map((issue) => ({ id: issue.id, version: issue.version })), atomic: false, changes },
       }));
+      setPending({});
       await refresh();
       onDone(outcome);
     });
   }
+  const pick = (changes: BulkChanges) => { if (staged) setPending((current) => ({ ...current, ...changes })); else apply(changes); };
+  const name = (list: { id: string; name?: string; displayName?: string }[] | undefined, id: string | undefined) => {
+    const found = list?.find((item) => item.id === id);
+    return found?.name ?? found?.displayName ?? "";
+  };
+  const day = (value: string | null | undefined) => value ?? "cleared";
+  const summary = [
+    pending.priority && `Priority: ${priorityLabel[pending.priority] ?? pending.priority}`,
+    pending.status && `Status: ${statuses.find(([id]) => id === pending.status)?.[1] ?? pending.status}`,
+    pending.addLabelIds && `Add label: ${name(labels, pending.addLabelIds[0])}`,
+    pending.removeLabelIds && `Remove label: ${name(labels, pending.removeLabelIds[0])}`,
+    pending.milestoneId && `Milestone: ${pending.milestoneId.value === null ? "none" : name(milestones, pending.milestoneId.value)}`,
+    pending.addAssigneeIds && `Add assignee: ${name(people, pending.addAssigneeIds[0])}`,
+    pending.removeAssigneeIds && `Remove assignee: ${name(people, pending.removeAssigneeIds[0])}`,
+    pending.startDate && `Start date: ${day(pending.startDate.value)}`,
+    pending.dueDate && `Due date: ${day(pending.dueDate.value)}`,
+  ].filter((item): item is string => Boolean(item));
+  // A select shows the collected value while it waits for Apply; with one issue it resets after each pick.
+  const shown = (value: string | null | undefined) => staged ? value ?? "" : "";
   return <section className="bulk-bar" aria-label="Bulk edit">
     <p><strong>{issues.length} selected</strong>{onAll && <> <button type="button" className="link" onClick={onAll}>Select all loaded issues</button></>}</p>
     <fieldset disabled={action.busy || issues.length === 0} className="row">
-      <label className="field"><span>Set priority</span><select value="" onChange={(e) => { apply({ priority: e.target.value as Issue["priority"] }); }}>
+      <label className="field"><span>Set priority</span><select value={shown(pending.priority)} onChange={(e) => { pick({ priority: e.target.value as Issue["priority"] }); }}>
         <option value="" disabled>Choose…</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}
       </select></label>
-      <label className="field"><span>Move to status</span><select value="" onChange={(e) => { apply({ status: e.target.value }); }}>
+      <label className="field"><span>Move to status</span><select value={shown(pending.status)} onChange={(e) => { pick({ status: e.target.value }); }}>
         <option value="" disabled>Choose…</option>{statuses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select></label>
-      <label className="field"><span>Add label</span><select value="" onChange={(e) => { apply({ addLabelIds: [e.target.value] }); }}>
+      <label className="field"><span>Add label</span><select value={shown(pending.addLabelIds?.[0])} onChange={(e) => { pick({ addLabelIds: [e.target.value] }); }}>
         <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
       </select></label>
-      <label className="field"><span>Remove label</span><select value="" onChange={(e) => { apply({ removeLabelIds: [e.target.value] }); }}>
+      <label className="field"><span>Remove label</span><select value={shown(pending.removeLabelIds?.[0])} onChange={(e) => { pick({ removeLabelIds: [e.target.value] }); }}>
         <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
       </select></label>
-      {milestones.length > 0 && <label className="field"><span>Set milestone</span><select value="" onChange={(e) => {
-        apply({ milestoneId: { value: e.target.value === "none" ? null : e.target.value } });
+      {milestones.length > 0 && <label className="field"><span>Set milestone</span><select value={shown(pending.milestoneId && (pending.milestoneId.value ?? "none"))} onChange={(e) => {
+        pick({ milestoneId: { value: e.target.value === "none" ? null : e.target.value } });
       }}>
         <option value="" disabled>Choose…</option><option value="none">No milestone</option>
         {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
       </select></label>}
       {/* Assignees and start date, as bulk edit defines them (docs/14 V2-3, ADR 0036; A07-5). */}
-      {people.length > 0 && <label className="field"><span>Add assignee</span><select value="" onChange={(e) => { apply({ addAssigneeIds: [e.target.value] }); }}>
+      {people.length > 0 && <label className="field"><span>Add assignee</span><select value={shown(pending.addAssigneeIds?.[0])} onChange={(e) => { pick({ addAssigneeIds: [e.target.value] }); }}>
         <option value="" disabled>Choose…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
       </select></label>}
-      {people.length > 0 && <label className="field"><span>Remove assignee</span><select value="" onChange={(e) => { apply({ removeAssigneeIds: [e.target.value] }); }}>
+      {people.length > 0 && <label className="field"><span>Remove assignee</span><select value={shown(pending.removeAssigneeIds?.[0])} onChange={(e) => { pick({ removeAssigneeIds: [e.target.value] }); }}>
         <option value="" disabled>Choose…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
       </select></label>}
-      <BulkDate label="Set start date" onSet={(day) => { apply({ startDate: { value: day } }); }} />
-      <button type="button" className="secondary" onClick={() => { apply({ startDate: { value: null } }); }}>Clear start date</button>
-      <BulkDate label="Set due date" onSet={(day) => { apply({ dueDate: { value: day } }); }} />
-      <button type="button" className="secondary" onClick={() => { apply({ dueDate: { value: null } }); }}>Clear due date</button>
+      <BulkDate label="Set start date" onSet={(day) => { pick({ startDate: { value: day } }); }} />
+      <button type="button" className="secondary" onClick={() => { pick({ startDate: { value: null } }); }}>Clear start date</button>
+      <BulkDate label="Set due date" onSet={(day) => { pick({ dueDate: { value: day } }); }} />
+      <button type="button" className="secondary" onClick={() => { pick({ dueDate: { value: null } }); }}>Clear due date</button>
       <button type="button" className="secondary danger" onClick={() => {
         ask({ title: `Move ${String(issues.length)} issues to the trash?`, action: "Move to trash" }, () => { apply({ trash: true }); });
       }}>Move to trash</button>
-      <button type="button" className="secondary" onClick={() => { onDone(); }}>Clear selection</button>
+      <button type="button" className="secondary" onClick={() => { setPending({}); onDone(); }}>Clear selection</button>
     </fieldset>
+    {summary.length > 0 && <div className="bulk-pending">
+      <p id="bulk-pending">Not applied yet: {summary.join("; ")}.</p>
+      <button type="button" disabled={action.busy || issues.length === 0} aria-describedby="bulk-pending" onClick={() => { apply(pending); }}>
+        Apply to {issues.length === 1 ? "1 issue" : `${String(issues.length)} issues`}</button>
+      <button type="button" className="secondary" disabled={action.busy} onClick={() => { setPending({}); }}>Discard changes</button>
+    </div>}
     <Alert>{action.error}</Alert>
   </section>;
 }
@@ -169,7 +200,7 @@ export function ModeSwitch({ mode }: { mode: Mode }) {
 }
 
 /** Backlog rank and Move to board (ADR 0083): `reorder` puts an issue at a position of the loaded backlog. */
-function useBacklogActions(project: Project, items: Issue[]) {
+function useBacklogActions(project: Project, items: Issue[], onMoved?: () => void) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
@@ -216,6 +247,7 @@ function useBacklogActions(project: Project, items: Issue[]) {
         setAcknowledged(false);
         announce(`Moved ${next.issue.key} to the board.`);
         moved = true;
+        onMoved?.();
       } catch (error) {
         const code = problemCode(error);
         if (code === "transition_choice_required" && error instanceof APIError) {
@@ -253,6 +285,34 @@ function useBacklogActions(project: Project, items: Issue[]) {
   }}
     onChoose={(next) => { const warned = acknowledged || Boolean(pending.warning); setAcknowledged(warned); move(next, warned); }} />;
   return { reorder, move: (issue: Issue) => { move({ issue }, false); }, choice, error: action.error, busy: action.busy };
+}
+
+/**
+ * Under the project Board page's header after New issue created an issue there (A17-17): new issues start in the backlog,
+ * which the default board leaves out, so this says where it went and offers the backlog's Move to board. It goes once the
+ * issue leaves the backlog, is moved or dismissed, or another issue is created.
+ */
+export function CreatedNotice({ project }: { project: Project }) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const latest = useCreated();
+  const mine = latest?.project === project.id ? latest : undefined;
+  const types = useProjectTypes(project.id).data;
+  const issue = useQuery({
+    queryKey: key("issue", mine?.id ?? ""), enabled: Boolean(mine),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: mine?.id ?? "" } }, signal })),
+  });
+  const shown = mine && issue.data?.id === mine.id && workflowStatus(types, issue.data)?.category === "backlog" ? issue.data : undefined;
+  const actions = useBacklogActions(project, shown ? [shown] : [], () => { setCreated(undefined); });
+  if (!shown) return actions.error ? <Alert>{actions.error}</Alert> : null;
+  return <div className="notice created-notice">
+    <p role="status">Created <a href={href({ workspace, project: project.id, issue: shown.key })}
+      onClick={(event) => { follow(event, { workspace, project: project.id, issue: shown.key }); }}>{shown.key}</a> in {statusName(types, shown)}.</p>
+    {project.capabilities.mutateIssues && <button type="button" className="secondary" disabled={actions.busy} onClick={() => { actions.move(shown); }}>Move to board</button>}
+    <button type="button" className="quiet" aria-label={`Dismiss the note about ${shown.key}`} onClick={() => { setCreated(undefined); }}>×</button>
+    {actions.choice}
+    <Alert>{actions.error}</Alert>
+  </div>;
 }
 
 /**

@@ -372,7 +372,7 @@ func applyFieldMappings(ctx context.Context, q *tenantTx, actor, workspace uuid.
 		if err != nil {
 			return err
 		}
-		if err := record(ctx, q, actor, meta, workspace, "issue.updated", "issue", mapping.IssueId, version); err != nil {
+		if err := recordIssueChanges(ctx, q, actor, meta, workspace, "issue.updated", mapping.IssueId, version, []api.IssueActivityChange{{Field: "customFields"}}); err != nil {
 			return err
 		}
 	}
