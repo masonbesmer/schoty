@@ -168,7 +168,11 @@ func (s *Service) UpdateProject(ctx context.Context, actor, workspace, project u
 		}
 		result.Project = row
 		result.Policy.WorkspaceVisible = visibility == workspaceProject
-		return record(ctx, q, actor, meta, workspace, "project.updated", "project", project, row.Version)
+		details := map[string]any{"name": name != current.Name}
+		if visibility != current.Visibility {
+			details["visibility"] = map[string]string{"from": current.Visibility, "to": visibility}
+		}
+		return recordDetails(ctx, q, actor, meta, workspace, "project.updated", "project", project, &row.Version, details)
 	})
 	return result, err
 }
@@ -192,7 +196,7 @@ func (s *Service) SetProjectArchived(ctx context.Context, actor, workspace, proj
 			action = "project.archived"
 		}
 		result.Project, result.Policy.Archived = row, archive
-		return record(ctx, q, actor, meta, workspace, action, "project", project, row.Version)
+		return recordDetails(ctx, q, actor, meta, workspace, action, "project", project, &row.Version, map[string]any{"key": row.Key, "name": row.Name})
 	})
 	return result, err
 }

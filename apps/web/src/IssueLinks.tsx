@@ -2,12 +2,13 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { flushSync } from "react-dom";
+import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
 import { announce } from "./announce.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
-import { href, navigate, useRoute } from "./route.ts";
+import { href, useRoute, follow } from "./route.ts";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { IssueIcon } from "./icons/issue-view.tsx";
 import { formatDate } from "./time.ts";
@@ -21,6 +22,12 @@ export function fileSize(bytes: number) {
   const [unit, size] = bytes >= 1 << 20 ? ["MB", bytes / (1 << 20)] : bytes >= 1 << 10 ? ["KB", bytes / (1 << 10)] : ["bytes", bytes];
   return `${Number.isInteger(size) || unit === "bytes" ? String(Math.round(size)) : size.toFixed(1)} ${unit}`;
 }
+
+/**
+ * A file name as shown: without text-direction controls (U+202E and the rest of Bidi_Control), which would let
+ * "\u202Egnp.exe" read as "exe.png" (A05-6). The server refuses them in new names; older names may still hold them.
+ */
+export const fileName = (name: string) => name.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu, "");
 
 const hex = (buffer: ArrayBuffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
@@ -60,10 +67,10 @@ export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boole
     <h3 id={`${id}-title`}>Attachments</h3>
     {files.error && <Alert>{message(files.error)}</Alert>}
     <ul className="records">{items.map((item) => <li key={item.id} data-attachment={item.id}>
-      <a href={`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/${item.id}/content`} download={item.name}>{item.name}</a>
+      <a href={`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/${item.id}/content`} download={fileName(item.name)}>{fileName(item.name)}</a>
       <span className="muted"> · {fileSize(item.byteSize)} · <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time></span>
       {can.mutate && (item.uploaderId === user || can.administer) && <button type="button" className="quiet" onClick={() => { setRemoving(item); }}>
-        Delete<span className="visually-hidden"> {item.name}</span></button>}
+        Delete<span className="visually-hidden"> {fileName(item.name)}</span></button>}
     </li>)}</ul>
     {removing && <DeleteAttachment issue={issue} attachment={removing} onClose={close} />}
   </section>;
@@ -83,14 +90,19 @@ export function useUpload(issue?: Pick<Issue, "id" | "version">) {
   const upload = async (file: File, target: Pick<Issue, "id" | "version"> | undefined = issue) => {
     if (!target) throw new Error("There is no issue to attach the file to.");
     const path = (attachment: string) => ({ workspace, issue: target.id, attachment });
-    if (limit.data !== undefined && file.size > limit.data) throw new Error(`${file.name} is ${fileSize(file.size)}; files can be at most ${fileSize(limit.data)}.`);
-    if (file.size === 0) throw new Error(`${file.name} is empty.`);
+    const name = fileName(file.name);
+    if (limit.data !== undefined && file.size > limit.data) throw new Error(`${name} is ${fileSize(file.size)}; files can be at most ${fileSize(limit.data)}.`);
+    if (file.size === 0) throw new Error(`${name} is empty.`);
     const sha256 = hex(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
     const initiated = await api.POST("/workspaces/{workspace}/issues/{issue}/attachments/initiate", {
       params: { path: { workspace, issue: target.id }, header: { "If-Match": versionTag(target.version), "Idempotency-Key": requestKey() } },
       body: { name: file.name, byteSize: file.size, sha256 },
     });
     await stale(initiated, refresh);
+    // The server's name rule (A05-9), said like the size messages above instead of "Check the issue fields."
+    if (initiated.error?.fieldErrors?.some((item) => item.field === "name")) {
+      throw new Error(`${name} cannot be attached under this name: a file name may not contain / or \\, control or text-direction characters, or more than 255 characters.`);
+    }
     const reserved = data(initiated);
     let version = reserved.version;
     try {
@@ -119,7 +131,7 @@ export function AttachForm({ issue, onDone }: { issue: Issue; onDone: () => void
   const action = useAction();
   const [progress, setProgress] = useState("");
   const { upload: send, limit } = useUpload(issue);
-  const upload = (file: File) => { setProgress(`Uploading ${file.name}…`); return send(file); };
+  const upload = (file: File) => { setProgress(`Uploading ${fileName(file.name)}…`); return send(file); };
   return <div className="attach-form">
     <label className="field"><span>Choose files</span>
       <input type="file" multiple disabled={action.busy} autoFocus data-autofocus aria-describedby={`${id}-limit`} onChange={(event) => {
@@ -151,7 +163,7 @@ function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attach
   const client = useQueryClient();
   const action = useAction();
   return <Dialog title="Delete attachment" onClose={() => { onClose(false); }}>
-    <p>Delete <strong>{attachment.name}</strong> ({fileSize(attachment.byteSize)})? It is removed for everyone and cannot be restored.</p>
+    <p>Delete <strong>{fileName(attachment.name)}</strong> ({fileSize(attachment.byteSize)})? It is removed for everyone and cannot be restored.</p>
     <Alert>{action.error}</Alert>
     <div className="actions">
       <button type="button" className="danger-fill" data-autofocus disabled={action.busy} onClick={() => void action.run(async () => {
@@ -163,7 +175,7 @@ function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attach
           data(result);
         }
         await client.invalidateQueries({ queryKey: key("issue", issue.id) });
-        announce(`Deleted ${attachment.name}.`);
+        announce(`Deleted ${fileName(attachment.name)}.`);
         onClose(true);
       })}>Delete attachment</button>
       <button type="button" className="secondary" onClick={() => { onClose(false); }}>Cancel</button>
@@ -222,7 +234,7 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
       <span className="prop-label" id={`${id}-${kind.id}`}>{rowLabel(kind.id)}</span>
       <ul className="relation-list" aria-labelledby={`${id}-${kind.id}`}>{items.filter((item) => item.kind === kind.id).map((relation) => <li key={relation.id} data-relation={relation.id}>
         <a href={href({ ...route, issue: relation.issue.key })} data-tooltip={relation.issue.title}
-          onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: relation.issue.key }); }}>
+          onClick={(event) => { follow(event, { ...route, issue: relation.issue.key }); }}>
           <IssueIcon /><span>{relation.issue.key}</span><span className="visually-hidden"> {relation.issue.title}</span></a>
         {editable && writable(relation.issue.projectId) && <button type="button" className="quiet relation-remove" aria-disabled={action.busy} data-tooltip="Remove"
           onClick={() => { remove(relation); }}><CloseIcon /><span className="visually-hidden">Remove {kindLabel(relation.kind).toLowerCase()} {relation.issue.key}</span></button>}
@@ -238,30 +250,31 @@ export function RelationForm({ issue, onDone }: { issue: Issue; onDone: () => vo
   const refresh = useRefresh();
   const action = useAction();
   const [kind, setKind] = useState<RelationKind>("relates");
-  const [target, setTarget] = useState("");
-  return <form className="row relation-form" onSubmit={(event) => {
+  // The New issue dialog's issue search (A17-6): any readable issue, by title, key or number.
+  const [target, setTarget] = useState<IssueRef>();
+  return <form className="relation-form" onSubmit={(event) => {
     event.preventDefault();
+    if (!target) return;
     void action.run(async () => {
-      const wanted = target.trim().toUpperCase();
-      const other = await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: wanted } } });
-      if (other.response.status === 404) throw new Error(`No issue ${wanted} that you can read.`);
-      const found = data(other);
       const created = await api.POST("/workspaces/{workspace}/issues/{issue}/relations", {
-        params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } }, body: { kind, issueId: found.id },
+        params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } }, body: { kind, issueId: target.id },
       });
       await stale(created, refresh);
       data(created);
       await refresh();
-      announce(`Added “${kindLabel(kind)} ${found.key}”.`);
+      announce(`Added “${kindLabel(kind)} ${target.key}”.`);
       onDone();
     });
   }}>
     <label className="field"><span>Relation</span><select value={kind} autoFocus data-autofocus onChange={(event) => { setKind(event.target.value as RelationKind); }}>
       {kinds.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
     </select></label>
-    <label className="field"><span>Issue key</span><input value={target} required placeholder="For example ENG-12" onChange={(event) => { setTarget(event.target.value); }} /></label>
-    <button type="submit" disabled={action.busy}>Add relation</button>
-    <button type="button" className="secondary" onClick={onDone}>Cancel</button>
+    <p role="status">{target ? <>Issue: <strong>{target.key}</strong></> : "Choose the issue."}</p>
+    <IssueSearch project={issue.projectId} exclude={[issue.id]} label="Issue" search="Search issues by title, key or number…" value={target} onPick={setTarget} />
+    <div className="row">
+      <button type="submit" disabled={action.busy || !target}>Add relation</button>
+      <button type="button" className="secondary" onClick={onDone}>Cancel</button>
+    </div>
     <Alert>{action.error}</Alert>
   </form>;
 }

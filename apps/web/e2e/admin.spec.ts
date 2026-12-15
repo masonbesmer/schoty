@@ -67,7 +67,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
   const key = (await page.getByRole("listitem", { name: /Config card/u }).locator("code").innerText()).trim();
   await sidebarView(page, "Starter", "Journey board");
   await moveCard(page, key);
-  await page.getByLabel("Column").selectOption({ label: "To do" });
+  await page.getByRole("dialog").getByLabel("Column").selectOption({ label: "To do" });
   await page.getByRole("button", { name: "Move card" }).click();
   await expect(column(page, "To do").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
   // Columns load separately; wait until Backlog has refetched too.
@@ -75,7 +75,7 @@ test("admin configuration changes the board and is denied to members", async ({ 
 
   // Two transitions now lead into In progress, so the board asks which one.
   await moveCard(page, key);
-  await page.getByLabel("Column").selectOption({ label: "In progress" });
+  await page.getByRole("dialog").getByLabel("Column").selectOption({ label: "In progress" });
   await page.getByRole("button", { name: "Move card" }).click();
   await expect(page.getByRole("heading", { name: "Choose a transition" })).toBeVisible();
   const prompt = page.getByRole("dialog", { name: "Choose a transition" });

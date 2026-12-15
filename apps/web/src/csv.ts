@@ -8,38 +8,70 @@ export const fieldLabel: Record<CsvField, string> = {
   assignees: "Assignees (emails)", startDate: "Start date", dueDate: "Due date", externalKey: "External key",
 };
 
-/** Header names of a CSV file's first record (RFC 4180: quotes, doubled quotes, CRLF or LF, leading BOM). */
-export function csvHeaders(text: string): string[] {
-  const headers: string[] = [];
+/**
+ * The first `limit` records of CSV text (RFC 4180: quotes, doubled quotes, CRLF or LF, leading BOM). A
+ * record cut off at the end of the text comes back as far as it goes.
+ */
+export function csvRecords(text: string, limit: number): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
   let cell = "";
   let quoted = false;
-  for (let at = text.startsWith("﻿") ? 1 : 0; at < text.length; at++) {
+  for (let at = text.startsWith("\uFEFF") ? 1 : 0; at < text.length && records.length < limit; at++) {
     const char = text.charAt(at);
     if (quoted) {
       if (char === '"' && text.charAt(at + 1) === '"') { cell += '"'; at++; }
       else if (char === '"') quoted = false;
       else cell += char;
     } else if (char === '"') quoted = true;
-    else if (char === ",") { headers.push(cell); cell = ""; }
-    else if (char === "\n" || char === "\r") break;
-    else cell += char;
+    else if (char === ",") { record.push(cell); cell = ""; }
+    else if (char === "\n" || char === "\r") {
+      if (char === "\r" && text.charAt(at + 1) === "\n") at++;
+      record.push(cell);
+      records.push(record);
+      record = [];
+      cell = "";
+    } else cell += char;
   }
-  headers.push(cell);
-  return headers;
+  if (records.length < limit && (record.length > 0 || cell !== "" || records.length === 0)) records.push([...record, cell]);
+  return records;
 }
+
+/** Header names of a CSV file's first record. */
+export const csvHeaders = (text: string): string[] => csvRecords(text, 1)[0] ?? [""];
 
 /** Distinct headers in file order; a repeated header (Jira's Labels) is mapped once and reads every column. */
 export const distinctHeaders = (headers: string[]) => [...new Set(headers)];
 
-/** Maps headers that name a field (case-insensitive, by field id or label) to it; the first such header wins, except for labels. */
-export function guessMapping(headers: string[]): CsvMapping {
+/** The field a header names (case-insensitive, by field id or label), if any. */
+const fieldNamed = (header: string) => {
+  const name = header.trim().toLowerCase();
+  return (Object.keys(fieldLabel) as CsvField[]).find((item) => item.toLowerCase() === name || fieldLabel[item].toLowerCase() === name);
+};
+
+/**
+ * Maps headers that name a field to it; the first such header wins, except for labels. Headers in `skip`
+ * (columns of names, see nameColumns) are left unmapped.
+ */
+export function guessMapping(headers: string[], skip: string[] = []): CsvMapping {
   let mapping: CsvMapping = {};
   for (const header of distinctHeaders(headers)) {
-    const name = header.trim().toLowerCase();
-    const field = (Object.keys(fieldLabel) as CsvField[]).find((item) => item.toLowerCase() === name || fieldLabel[item].toLowerCase() === name);
-    if (field && (field === "labels" || !Object.values(mapping).includes(field))) mapping = assign(mapping, header, field);
+    const field = fieldNamed(header);
+    if (field && !skip.includes(header) && (field === "labels" || !Object.values(mapping).includes(field))) mapping = assign(mapping, header, field);
   }
   return mapping;
+}
+
+/**
+ * Headers that would be guessed as assignees but whose first rows list names, not emails. A Schoty export
+ * lists assignees by display name (ADR 0058 never exports emails) and the import matches emails only, so such
+ * a column would fail every assigned row.
+ */
+export function nameColumns(records: string[][]): string[] {
+  const [headers = [], ...rows] = records;
+  const names = (cell: string) => cell.split(",").some((item) => item.trim() !== "" && !item.includes("@"));
+  return distinctHeaders(headers).filter((header) => fieldNamed(header) === "assignees"
+    && rows.some((row) => headers.some((name, at) => name === header && names(row[at] ?? ""))));
 }
 
 /**
@@ -66,8 +98,25 @@ const codeText: Record<string, string> = {
   failed: "was refused",
 };
 
-/** A row error as a sentence: the field's label and what is wrong with it. */
-export function rowError(error: { field: string; code: string }): string {
+/** Priority names the import accepts, as the app shows them (the server also takes None, Highest and Lowest). */
+const priorityNames = "No priority, Urgent, High, Medium or Low";
+
+/** A row error as a sentence: the field's label and what is wrong with it, naming the cell's value when the server sends it. */
+export function rowError(error: { field: string; code: string; value?: string | undefined }): string {
   const field = Object.hasOwn(fieldLabel, error.field) ? fieldLabel[error.field as CsvField] : error.field;
+  if (error.value !== undefined && error.code === "unknown_priority") return `${field} “${error.value}” is not a priority; use ${priorityNames}`;
+  if (error.value !== undefined && error.code === "unknown_type") return `${field} “${error.value}” is not an issue type of this project`;
   return `${field} ${Object.hasOwn(codeText, error.code) ? codeText[error.code] ?? "" : `(${error.code})`}`;
+}
+
+/**
+ * The file name a Content-Disposition header gives: the RFC 2231 `filename*` (UTF-8, percent-encoded; the server sends it for
+ * names that are not ASCII) before the plain `filename`, else `fallback`.
+ */
+export function downloadName(header: string | null, fallback: string) {
+  const encoded = /filename\*=utf-8''([^;]+)/iu.exec(header ?? "")?.[1];
+  if (encoded) {
+    try { return decodeURIComponent(encoded); } catch { /* malformed: fall through */ }
+  }
+  return /filename="?([^";]+)"?/u.exec(header ?? "")?.[1] ?? fallback;
 }

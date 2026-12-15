@@ -1,21 +1,34 @@
 import type { components } from "@schoty/sdk";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { Dialog } from "./Dialog.tsx";
+import { api, data, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
 import { useRefresh, useScope, type SavedView } from "./issues.ts";
 import { navigate } from "./route.ts";
 
 export type ViewTarget = Pick<components["schemas"]["SavedViewInput"], "name" | "scope" | "scopeId">;
 
+/** Gives a new board `columns` with their status mappings (view create and duplicate do not copy columns). */
+export async function copyColumns(workspace: string, columns: components["schemas"]["BoardColumn"][], to: SavedView) {
+  if (columns.length === 0) return;
+  data(await api.PUT("/workspaces/{workspace}/views/{view}/columns", {
+    params: { path: { workspace, view: to.id }, header: { "If-Match": versionTag(to.version) } },
+    body: { columns: columns.map(({ name, mappings }) => ({ name, mappings })) },
+  }));
+}
+
 /**
  * "Save as view…" in View options (ADR 0084, V21-9): saves what the page shows as a saved view of the project, then
  * opens it. `save` makes the view from the page's own filter, sort and display.
  */
 export function SaveAsView({ project, save }: { project: string; save: (target: ViewTarget) => Promise<SavedView> }) {
-  const { workspace } = useScope();
+  const { workspace, projects } = useScope();
+  // Only the project's administrators may share a view with the project (the server refuses others), so only they are offered it.
+  const share = projects.find((item) => item.id === project)?.capabilities.administer ?? false;
   const refresh = useRefresh();
   const action = useAction();
+  const id = useId();
   const [open, setOpen] = useState(false);
   // The dialog replaces the View options popover, so closing it returns focus to the View options button. It renders in
   // the body: inside the hidden popover it would not be drawn.
@@ -41,9 +54,10 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
       }}>
         <fieldset disabled={action.busy}>
           <label className="field"><span>Name</span><input name="name" required maxLength={200} data-autofocus /></label>
-          <label className="field"><span>Visible to</span><select name="visibility" defaultValue="personal">
-            <option value="personal">Only me</option><option value="project">Everyone in the project</option>
+          <label className="field"><span>Visible to</span><select name="visibility" defaultValue="personal" aria-describedby={share ? undefined : `${id}-share`}>
+            <option value="personal">Only me</option>{share && <option value="project">Everyone in the project</option>}
           </select></label>
+          {!share && <p className="muted" id={`${id}-share`}>Only project administrators can share a view with everyone in the project.</p>}
           <Alert>{action.error}</Alert>
           <button type="submit">Save view</button>
         </fieldset>

@@ -95,8 +95,40 @@ func (s *Service) PublishWorkflow(ctx context.Context, actor, workspace, id uuid
 				return row, err
 			}
 		}
-		return q.FinishWorkflowPublication(ctx, sqlcdb.FinishWorkflowPublicationParams{WorkspaceID: workspace, ID: id, LatestVersion: version})
+		open, err := openAfterPublication(ctx, q, row)
+		if err != nil {
+			return row, err
+		}
+		if open != row.OpenTransitions {
+			if err := gitAudit(ctx, q, actor, meta, workspace, "workflow.settings_updated", "workflow", id,
+				map[string]any{"openTransitions": false, "reason": "rules_published"}); err != nil {
+				return row, err
+			}
+		}
+		return q.FinishWorkflowPublication(ctx, sqlcdb.FinishWorkflowPublicationParams{WorkspaceID: workspace, ID: id, LatestVersion: version,
+			OpenTransitions: open})
 	})
+}
+
+// openAfterPublication is the workflow's open-transitions setting once its draft is published (ADR 0097): a version
+// that brings the workflow's first rules turns open transitions off, since a rule guards only its own from→to pair.
+// When the previous version already had rules, the setting is the owner's explicit choice and is kept.
+func openAfterPublication(ctx context.Context, q *tenantTx, row sqlcdb.Workflow) (bool, error) {
+	if !row.OpenTransitions {
+		return false, nil
+	}
+	var draft api.WorkflowDefinition
+	if err := json.Unmarshal(row.Draft, &draft); err != nil {
+		return false, err
+	}
+	if !flow.HasRules(draft) {
+		return true, nil
+	}
+	if row.LatestVersion == 0 {
+		return false, nil
+	}
+	previous, err := loadWorkflowVersion(ctx, q, row.WorkspaceID, row.ID, row.LatestVersion)
+	return flow.HasRules(previous), err
 }
 
 func planWorkflowPublication(ctx context.Context, q *tenantTx, row sqlcdb.Workflow, mappings []api.WorkflowStatusMapping, disable *[]string) (workflowPublication, error) {

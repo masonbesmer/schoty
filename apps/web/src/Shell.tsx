@@ -9,7 +9,7 @@ import { EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
 import { IssueView } from "./IssueDetail.tsx";
 import { Announcer } from "./announce.tsx";
 import { ProjectIssues, ProjectTabs } from "./IssueList.tsx";
-import { ProjectMenu } from "./ProjectHeader.tsx";
+import { ProjectMenu, ViewHead } from "./ProjectHeader.tsx";
 import { Labels, WorkspaceIssues } from "./WorkspaceIssues.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Milestones } from "./Milestones.tsx";
@@ -34,7 +34,7 @@ import { APIError, api, check, data, message, pages } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useScope, useViews, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
-import { href, navigate, useRoute, type Route } from "./route.ts";
+import { href, navigate, useRoute, type Route, follow } from "./route.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
 import "./css/huly.css";
 import "./css/navigator.css";
@@ -48,7 +48,7 @@ function Link({ to, current, icon, label, children }: {
   to: Route; current: boolean; icon: NavIconName; label: string; children?: ReactNode;
 }) {
   return <a className="nav-row" href={href(to)} aria-current={current ? "page" : undefined} title={label}
-    onClick={(event) => { event.preventDefault(); navigate(to); }}><NavIcon name={icon} /><span className="nav-label">{label}</span>{children}</a>;
+    onClick={(event) => { follow(event, to); }}><NavIcon name={icon} /><span className="nav-label">{label}</span>{children}</a>;
 }
 
 /** An area on the rail (ADR 0086): an icon button named by its label and tooltip; `name` adds a count to the name. */
@@ -56,7 +56,7 @@ function RailLink({ to, current, icon, label, name = label, children }: {
   to: Route; current: boolean; icon: NavIconName; label: string; name?: string; children?: ReactNode;
 }) {
   return <a className="rail-button" href={href(to)} aria-current={current ? "page" : undefined} aria-label={name} title={label}
-    onClick={(event) => { event.preventDefault(); navigate(to); }}><NavIcon name={icon} />{children}</a>;
+    onClick={(event) => { follow(event, to); }}><NavIcon name={icon} />{children}</a>;
 }
 
 const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
@@ -231,7 +231,7 @@ function Sidebar({ title, open, collapsed, onCollapse, badge, account, onNewIssu
             <button type="button" id="nav-projects" className="nav-group-toggle" aria-expanded={projectsOpen} aria-controls="nav-projects-list"
               onClick={() => { setProjectsOpen(!projectsOpen); }}><NavIcon name="expand" /><span className="nav-pill">Your projects</span></button>
             {newProject && <a className="nav-tool" href={href(newProject)} aria-label="New project" title="New project"
-              onClick={(event) => { event.preventDefault(); navigate(newProject); }}><NavIcon name="plus" /></a>}
+              onClick={(event) => { follow(event, newProject); }}><NavIcon name="plus" /></a>}
           </div>
           {projectsOpen && <div id="nav-projects-list">
             {projects.length === 0 && <p className="muted nav-empty">No projects are available to this account.</p>}
@@ -272,15 +272,19 @@ function ViewPage({ id }: { id: string }) {
   if (view.error) return <Alert>{view.error instanceof APIError && view.error.status === 404 ? "This view is not available." : message(view.error)}</Alert>;
   if (!view.data) return <p role="status">Loading view…</p>;
   const modes = [{ as: undefined, label: view.data.display.layout === "list" ? "List" : "Board" }, { as: "calendar", label: "Calendar" }, { as: "timeline", label: "Timeline" }] as const;
-  return <>
-    <div className="view-bar">
-      <nav className="tabs" aria-label="Show view as">{modes.map((mode) => <a key={mode.label} href={href({ workspace, view: id, as: mode.as })} aria-current={route.as === mode.as ? "page" : undefined}
-        onClick={(event) => { event.preventDefault(); navigate({ workspace, view: id, as: mode.as }); }}>{mode.label}</a>)}</nav>
-      <ExportCsv view={view.data} />
-    </div>
-    {route.as === "calendar" ? <Calendar key={view.data.id} view={view.data} /> : route.as === "timeline" ? <Timeline key={view.data.id} view={view.data} /> :
-      view.data.display.layout === "list" ? <ViewList key={view.data.id} view={view.data} /> : <Board key={view.data.id} view={view.data} />}
-  </>;
+  // ADR 0091's header with the view's name (A06-7): the view's display modes where a project page has its switcher.
+  const chrome = {
+    modes: <nav className="view-switch text" aria-label="Show view as">{modes.map((mode) => <a key={mode.label} href={href({ workspace, view: id, as: mode.as })}
+      aria-current={route.as === mode.as ? "page" : undefined} onClick={(event) => { follow(event, { workspace, view: id, as: mode.as }); }}>{mode.label}</a>)}</nav>,
+    extra: <ExportCsv view={view.data} />,
+  };
+  if (route.as === "calendar" || route.as === "timeline") {
+    return <>
+      <ViewHead top nav={chrome.modes} title={<h1 className="view-page-name">{view.data.name}</h1>} actions={chrome.extra} />
+      {route.as === "calendar" ? <Calendar key={view.data.id} view={view.data} /> : <Timeline key={view.data.id} view={view.data} />}
+    </>;
+  }
+  return view.data.display.layout === "list" ? <ViewList key={view.data.id} view={view.data} chrome={chrome} /> : <Board key={view.data.id} view={view.data} chrome={chrome} />;
 }
 
 /**
@@ -327,7 +331,9 @@ function Main({ workspace }: { workspace: Workspace }) {
   const titled = project ?? viewProject;
   // Project pages and the workspace's issue and label pages name themselves in Huly's header (ADR 0091).
   const projectPage = Boolean(project && !route.settings && !route.page && !route.q && !route.view)
-    || route.page === "my-issues" || route.page === "issues" || route.page === "labels";
+    || route.page === "my-issues" || route.page === "issues" || route.page === "labels"
+    // A saved view names itself in the same header (ADR 0091 §3).
+    || Boolean(route.view && !route.settings && !route.page && !route.q);
   let content;
   if (route.settings) content = <Settings section={route.settings} />;
   else if (route.page === "home") content = <Home />;
@@ -346,7 +352,12 @@ function Main({ workspace }: { workspace: Workspace }) {
   else if (project) content = <ProjectBoard key={project.id} project={project} />;
   else content = <>
     <h2>Projects</h2>
-    {projects.length === 0 ? <p>No projects are available to this account.</p> :
+    {/* First run: say how to get a project (A01-7). */}
+    {projects.length === 0 ? (isWorkspaceAdmin(workspace.role)
+      ? <div className="panel"><p>This workspace has no projects yet. Create one to start tracking issues.</p>
+        <a className="button" href={href({ workspace: workspace.id, settings: "projects" })}
+          onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id, settings: "projects" }); }}>Create a project</a></div>
+      : <p>No projects are available to this account. Ask a workspace owner or admin to give you access.</p>) :
       <ul className="project-grid">{projects.map((item) => <li key={item.id}>
         <button className="project-card" onClick={() => { navigate({ workspace: workspace.id, project: item.id }); }}><code>{item.key}</code><strong>{item.name}</strong></button>
       </li>)}</ul>}
@@ -356,9 +367,9 @@ function Main({ workspace }: { workspace: Workspace }) {
       <Behind issue={route.issue}>
       {/* A project page names the project in its own header (ADR 0091). */}
       {titled && !projectPage && <nav className="crumbs" aria-label="Breadcrumb"><ol>
-        <li><a href={href({ workspace: workspace.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id }); }}>Projects</a></li>
+        <li><a href={href({ workspace: workspace.id })} onClick={(event) => { follow(event, { workspace: workspace.id }); }}>Projects</a></li>
         <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ workspace: workspace.id, project: titled.id })}
-          onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
+          onClick={(event) => { follow(event, { workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
       </ol></nav>}
       {!projectPage && <div className="page-title"><h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? workspace.name}</h1></div>}
       {content}
@@ -387,7 +398,7 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
   if (stream === "revoked") {
     return <article className="workspace-main" id="main-content">
       <h1>{workspace.name}</h1>
-      <p className="notice error" role="alert">Your access to this workspace changed or your session ended. Cached data was cleared.</p>
+      <p className="notice error" role="alert">Your access to this workspace changed, the workspace was deleted, or your session ended. Cached data was cleared.</p>
       <button onClick={() => { location.reload(); }}>Reload</button>
     </article>;
   }
@@ -459,7 +470,7 @@ function UpgradeNotice({ user, workspace }: { user: string; workspace: string | 
     <ul>
       <li>Organizations are now workspaces.</li>
       <li>Teams are gone. Team access became direct project grants{settings ? <>, shown in <a href={href(settings)}
-        onClick={(event) => { event.preventDefault(); navigate(settings); }}>Settings → Projects</a></> : ""}.</li>
+        onClick={(event) => { follow(event, settings); }}>Settings → Projects</a></> : ""}.</li>
       <li>API clients, plugins and agent adapters must move to <code>/api/v2</code>. Plugins must be enabled again after review.</li>
     </ul>
     <p><a href="https://github.com/masonbesmer/schoty/releases/tag/v2.0.0">Schoty 2.0 release notes</a></p>
@@ -477,6 +488,8 @@ export function Shell({ user }: { user: Me }) {
   const workspaceList = useQuery({
     queryKey: ["schoty", user.id, "workspaces"],
     queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces", { params: { query: cursor ? { cursor } : {} }, signal }))),
+    // A refused person has no event stream (ADR 0057): check now and then whether the owner lifted the requirement (A02-5).
+    refetchInterval: (query) => query.state.data?.some((item) => item.requireTwoFactor === true && item.callerCompliant === false) ? 15_000 : false,
   }, client);
   const workspaces = workspaceList.data;
   const error = workspaceList.error && !workspaces ? message(workspaceList.error) : "";
@@ -513,11 +526,25 @@ export function Shell({ user }: { user: Me }) {
     location.replace("/login");
   });
   const narrow = useNarrow();
+  // Escape closes the open narrow-screen menu, like every other layer, unless a dialog, popover or menu over it takes the
+  // key (A15-11); focus goes back to the Menu button.
+  const menuToggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!navOpen) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], :popover-open:not(.tooltip), [role='menu']")) return;
+      event.preventDefault();
+      setNavOpenAt(undefined);
+      menuToggle.current?.focus();
+    };
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("keydown", escape); };
+  }, [navOpen]);
   const account = <AccountMenu user={user} theme={theme} setTheme={setTheme} openPalette={workspace && !refused ? openPalette : undefined} signOut={signOut} busy={action.busy} beside={Boolean(workspace) && !refused && !narrow} />;
 
   const shell = <div className="shell">
     <header className="toolbar">
-      {workspace && <button className="quiet menu-toggle" aria-expanded={navOpen} aria-controls="workspace-nav"
+      {workspace && <button ref={menuToggle} className="quiet menu-toggle" aria-expanded={navOpen} aria-controls="workspace-nav"
         onClick={() => { setNavOpenAt(navOpen ? undefined : here); }}>Menu</button>}
       <a className="brand" href="/"><span className="mark" aria-hidden="true">S</span>Schoty</a>
       {/* Without a navigator (no workspace open, or two-step verification refused) the switcher stays in the top bar. */}

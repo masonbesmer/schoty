@@ -88,6 +88,8 @@ func (h *handlers) backupProblem(ctx context.Context, err error) (int, api.Probl
 		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", api.FieldError{Field: "settings", Code: "invalid", Message: &msg})
 	case errors.Is(err, backup.ErrUnavailable):
 		return 409, h.prob(ctx, 409, "backups_unavailable", "Backups are not configured on this server.")
+	case errors.Is(err, backup.ErrWorkerDown):
+		return 409, h.prob(ctx, 409, "backups_unavailable", "The backup worker is not running. Start it (the Compose backup service) and try again.")
 	case errors.Is(err, backup.ErrActive):
 		return 409, h.prob(ctx, 409, "backup_active", "A backup is already queued or running.")
 	}

@@ -1,4 +1,4 @@
-import { Mark, Node, textblockTypeInputRule, type Extensions, type JSONContent } from "@tiptap/core";
+import { Mark, Node, textblockTypeInputRule, type Editor, type Extensions, type JSONContent } from "@tiptap/core";
 import CodeBlock from "@tiptap/extension-code-block";
 import Highlight from "@tiptap/extension-highlight";
 import Image from "@tiptap/extension-image";
@@ -9,6 +9,8 @@ import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import { TableKit } from "@tiptap/extension-table";
 import TextAlign from "@tiptap/extension-text-align";
+import type { NodeType } from "@tiptap/pm/model";
+import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 import { normalizeLanguage } from "./languages.ts";
@@ -27,6 +29,17 @@ export function isSafeHref(href: unknown): href is string {
   } catch {
     return false;
   }
+}
+
+/**
+ * The address the format menu's link field applies: typed without a scheme (`example.com/b`) it gets https://; a scheme
+ * isSafeHref refuses (`javascript:`, `ftp:`) gives undefined, so the field can say so. A host and port (`host:8080`) is
+ * not a scheme.
+ */
+export function linkHref(input: string): string | undefined {
+  const value = input.trim();
+  const href = /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(value) ? value : `https://${value}`;
+  return isSafeHref(href) && (!href.startsWith("http") || new URL(href).hostname !== "") ? href : undefined;
 }
 
 /** Images: only Schoty attachments (served by the native/web shell with auth) or https. */
@@ -109,6 +122,68 @@ const SchotyCodeBlock = CodeBlock.extend({
       textblockTypeInputRule({ find: /^~~~([a-z0-9][a-z0-9+#._-]{0,39})?[\s\n]$/i, type: this.type, getAttributes }),
     ];
   },
+  addKeyboardShortcuts() {
+    const parent = this.parent?.() ?? {};
+    return { ...parent, Enter: (props) => fenceAfterBreak(props.editor, this.type) || (parent["Enter"]?.(props) ?? false) };
+  },
+});
+
+/** A whole line that is a code fence: ```lang or ~~~lang. */
+export const FENCE = /^(?:```|~~~)([a-z0-9][a-z0-9+#._-]{0,39})?$/i;
+
+/**
+ * Enter at the end of a fence typed on its own line after a line break (Shift+Enter) starts a code block below the
+ * text before it, as the ```lang shortcut does at the start of a paragraph (ADR 0094). The text before stays as it is.
+ */
+function fenceAfterBreak(editor: Editor, type: NodeType): boolean {
+  const { state } = editor;
+  const { $from, empty } = state.selection;
+  const paragraph = $from.parent;
+  if (!empty || paragraph.type.name !== "paragraph" || $from.parentOffset !== paragraph.content.size) return false;
+  let lineStart = -1;
+  let textOnly = true;
+  paragraph.forEach((child, offset) => {
+    if (child.type.name === "hardBreak") { lineStart = offset; textOnly = true; } else if (!child.isText) textOnly = false;
+  });
+  if (lineStart < 0 || !textOnly) return false;
+  const match = FENCE.exec(paragraph.textBetween(lineStart + 1, paragraph.content.size));
+  if (!match) return false;
+  const start = $from.start();
+  const tr = state.tr.delete(start + lineStart, start + paragraph.content.size);
+  const after = tr.mapping.map($from.after());
+  tr.insert(after, type.create({ language: normalizeLanguage(match[1]) }));
+  tr.setSelection(TextSelection.create(tr.doc, after + 1));
+  editor.view.dispatch(tr.scrollIntoView());
+  return true;
+}
+
+/**
+ * Images whose address the server refuses (ADR 0005: only `schoty-attachment:<uuid>` or https) never enter the document:
+ * pasted or dropped HTML skips them, and any other insertion (commands, JSON content) has them removed in the same
+ * step, so one pasted image cannot make every later save fail. An image without an address (a stored one the editor
+ * neutralized on load) is left alone until it is edited, like the rest of loaded content.
+ */
+const SafeImage = Image.extend({
+  parseHTML() {
+    return [{ tag: "img[src]", getAttrs: (element) => isSafeImageSrc(element.getAttribute("src")) ? null : false }];
+  },
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      key: new PluginKey("schotySafeImage"),
+      appendTransaction: (transactions, _, state) => {
+        if (!transactions.some((tr) => tr.docChanged)) return null;
+        const unsafe: { from: number; to: number }[] = [];
+        state.doc.descendants((node, pos) => {
+          if (node.type.name === "image" && node.attrs["src"] !== null && !isSafeImageSrc(node.attrs["src"])) unsafe.push({ from: pos, to: pos + node.nodeSize });
+          return !node.isTextblock;
+        });
+        if (!unsafe.length) return null;
+        const tr = state.tr;
+        for (const range of unsafe.reverse()) tr.delete(range.from, range.to);
+        return tr;
+      },
+    })];
+  },
 });
 
 export function schotyExtensions(): Extensions {
@@ -127,7 +202,7 @@ export function schotyExtensions(): Extensions {
     TaskList,
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: false } }),
-    Image.configure({ allowBase64: false, inline: false }),
+    SafeImage.configure({ allowBase64: false, inline: false }),
     Mention.configure({ HTMLAttributes: { class: "mention" } }),
     // ADR 0085: the formats Huly's editor offers beyond StarterKit.
     Highlight,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { Component, useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { isTouch, takesTyping } from "./touch.ts";
 
 /** How a popover sits by its anchor: `gap` pixels under it, or (`over`) on the top edge of the anchor's dialog or issue view, centred on it. */
@@ -13,10 +13,28 @@ function place(popover: HTMLElement, anchor: HTMLElement | null, clamp: boolean,
   popover.style.inset = "auto";
   popover.style.top = `${String(top)}px`;
   popover.style.left = `${String(Math.max(8, clamp ? Math.min(left, innerWidth - popover.offsetWidth - 8) : left))}px`;
-  // Too tall to fit below: above the anchor, else as low as it fits.
-  if (clamp && top + popover.offsetHeight > innerHeight - 8) {
+  if (!clamp) return;
+  // Too tall to fit below: above the anchor, else as low as it fits. Never above the window's top edge: the
+  // dialog or issue view it sits over may have scrolled up out of view (stacked issue view on a phone, A15-1),
+  // and a popover taller than the window starts at the top and scrolls inside (its max-height).
+  let y = top;
+  if (y + popover.offsetHeight > innerHeight - 8) {
     const above = over ? innerHeight - 8 - popover.offsetHeight : rect.top - gap - popover.offsetHeight;
-    popover.style.top = `${String(above >= 8 ? above : Math.max(8, innerHeight - popover.offsetHeight - 8))}px`;
+    y = above >= 8 ? above : innerHeight - popover.offsetHeight - 8;
+  }
+  popover.style.top = `${String(Math.max(8, y))}px`;
+}
+
+/**
+ * Keeps a fault in one popover or dialog to itself (A04-1): without it a render error anywhere unmounts the whole app.
+ * The fallback says so in place; a popover tries again when it is next opened (`reset`), a dialog when reopened.
+ */
+export class Contained extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  reset() { if (this.state.failed) this.setState({ failed: false }); }
+  override render() {
+    return this.state.failed ? <p className="notice error" role="alert">This could not be shown. Close it and try again, or reload the page.</p> : this.props.children;
   }
 }
 
@@ -27,6 +45,7 @@ export function Popover({ id, anchor, label, open, onClosed, children, className
   const where = useRef(placement);
   useEffect(() => { where.current = placement; });
   const ref = useRef<HTMLDivElement>(null);
+  const contained = useRef<Contained>(null);
   const closed = useRef(onClosed);
   useEffect(() => { closed.current = onClosed; });
   useEffect(() => {
@@ -48,6 +67,7 @@ export function Popover({ id, anchor, label, open, onClosed, children, className
         // A popover opened from a chip that was just replaced has no invoker to return focus to.
         if (!document.activeElement || document.activeElement === document.body) anchor.current?.focus();
         closed.current?.();
+        contained.current?.reset();
       }
     };
     popover.addEventListener("beforetoggle", before);
@@ -55,5 +75,5 @@ export function Popover({ id, anchor, label, open, onClosed, children, className
     return () => { popover.removeEventListener("beforetoggle", before); popover.removeEventListener("toggle", toggle); };
   }, [anchor]);
   useEffect(() => { if (open && !ref.current?.matches(":popover-open")) ref.current?.showPopover(); }, [open]);
-  return <div ref={ref} id={id} popover="auto" className={className ? `popover ${className}` : "popover"} role="dialog" aria-label={label}>{children}</div>;
+  return <div ref={ref} id={id} popover="auto" className={className ? `popover ${className}` : "popover"} role="dialog" aria-label={label}><Contained ref={contained}>{children}</Contained></div>;
 }

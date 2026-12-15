@@ -1,5 +1,5 @@
 import "katex/dist/katex.min.css";
-import { createSchotyEditor, TEXT_COLORS, type RichTextDoc as EditorDoc } from "@schoty/editor";
+import { createSchotyEditor, insertCodeBlock, linkHref, TEXT_COLORS, type RichTextDoc as EditorDoc } from "@schoty/editor";
 import { CodeBlockChrome } from "@schoty/editor/code-block";
 import type { RichTextDoc } from "@schoty/sdk";
 import type { Editor as Tiptap } from "@tiptap/core";
@@ -8,6 +8,7 @@ import { Placeholder } from "@tiptap/extensions";
 import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import "./css/code.css";
+import "./css/editor.css";
 import "./css/insert-row.css";
 import { EmojiPicker } from "./EmojiPicker.tsx";
 import { AttachIcon, EmojiIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
@@ -57,6 +58,17 @@ export default function DescriptionEditor({ doc, onChange, onBlur, editable = tr
     e.view.dom.setAttribute("aria-label", label);
     e.view.dom.setAttribute("role", "textbox");
     e.view.dom.setAttribute("aria-multiline", "true");
+    // A dialog that opens with this editor focuses it, not its Close button (Dialog's data-autofocus).
+    if (autoFocus) e.view.dom.setAttribute("data-autofocus", "");
+    // A text field matches :focus-visible on a click too; the borderless description marks focus that came from the
+    // keyboard only, so a click does not draw a ring around the text (A15-7).
+    let pointer = false;
+    const press = () => { pointer = true; };
+    const focus = () => { if (!pointer) e.view.dom.setAttribute("data-keyboard-focus", ""); pointer = false; };
+    const leave = () => { e.view.dom.removeAttribute("data-keyboard-focus"); pointer = false; };
+    e.view.dom.addEventListener("pointerdown", press);
+    e.view.dom.addEventListener("focus", focus);
+    e.view.dom.addEventListener("blur", leave);
     e.on("transaction", render);
     e.on("blur", ({ event }) => {
       if (menuElement.contains(event.relatedTarget as Node | null)) return;
@@ -77,7 +89,15 @@ export default function DescriptionEditor({ doc, onChange, onBlur, editable = tr
     e.view.dom.addEventListener("click", edit);
     setEditor(e);
     if (autoFocus) e.commands.focus("end");
-    return () => { e.view.dom.removeEventListener("click", edit); menuElement.removeEventListener("keydown", escape); e.destroy(); menuElement.remove(); };
+    return () => {
+      e.view.dom.removeEventListener("click", edit);
+      e.view.dom.removeEventListener("pointerdown", press);
+      e.view.dom.removeEventListener("focus", focus);
+      e.view.dom.removeEventListener("blur", leave);
+      menuElement.removeEventListener("keydown", escape);
+      e.destroy();
+      menuElement.remove();
+    };
     // The editor owns its state after mount; a new document remounts it through the parent's key.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="rich-editor">
@@ -101,20 +121,27 @@ function Button({ name, active, onPress, children }: { name: string; active?: bo
 function FormatMenu({ editor }: { editor: Tiptap }) {
   const [mode, setMode] = useState<Mode>("format");
   const [href, setHref] = useState("");
+  const [refused, setRefused] = useState(false);
+  const errorId = useId();
   const run = (command: (c: ReturnType<Tiptap["chain"]>) => ReturnType<Tiptap["chain"]>) => { command(editor.chain().focus()).run(); };
   const math = (block: boolean) => {
     const { from, to } = editor.state.selection;
     const latex = editor.state.doc.textBetween(from, to, " ");
     run((c) => block ? c.deleteSelection().insertBlockMath({ latex }) : c.deleteSelection().insertInlineMath({ latex }));
   };
+  // An address without a scheme gets https://; a scheme links may not have is refused with a reason (A05-4).
   if (mode === "link") return <form className="format-link" onSubmit={(event) => {
     event.preventDefault();
-    run((c) => href.trim() ? c.extendMarkRange("link").setLink({ href: href.trim() }) : c.extendMarkRange("link").unsetLink());
+    const address = href.trim() ? linkHref(href) : "";
+    if (address === undefined) { setRefused(true); return; }
+    run((c) => address ? c.extendMarkRange("link").setLink({ href: address }) : c.extendMarkRange("link").unsetLink());
     setMode("format");
   }}>
-    <input aria-label="Link address" placeholder="https://" value={href} autoFocus onChange={(event) => { setHref(event.target.value); }} />
+    <input aria-label="Link address" placeholder="https://" value={href} autoFocus aria-invalid={refused} aria-describedby={refused ? errorId : undefined}
+      onChange={(event) => { setHref(event.target.value); setRefused(false); }} />
     <button type="submit">Apply</button>
-    <button type="button" className="secondary" onClick={() => { setMode("format"); editor.commands.focus(); }}>Cancel</button>
+    <button type="button" className="secondary" onClick={() => { setMode("format"); setRefused(false); editor.commands.focus(); }}>Cancel</button>
+    {refused && <p id={errorId} className="format-link-error" role="alert">Links can be https, http or mailto addresses.</p>}
   </form>;
   if (mode === "color") return <>
     {TEXT_COLORS.map((color) => <Button key={color} name={`Text color ${color}`} active={editor.isActive("textStyle", { color })}
@@ -182,7 +209,8 @@ function InsertRow({ editor, people, onAttach }: { editor: Tiptap; people: Optio
     }, () => undefined).finally(() => { setUploading(false); });
   };
   const inserts: { label: string; run: () => void }[] = [
-    { label: "Code block", run: () => { editor.chain().focus().toggleCodeBlock().run(); } },
+    // Below the line being typed, so its text and mentions stay (A17-1).
+    { label: "Code block", run: () => { insertCodeBlock(editor); } },
     { label: "Math block", run: () => {
       const { from, to } = editor.state.selection;
       const latex = prompt("LaTeX", editor.state.doc.textBetween(from, to, " "));

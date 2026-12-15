@@ -35,6 +35,11 @@ function starter(): Definition {
   };
 }
 
+/** A transition with a condition or validator: it guards only its own from→to pair (ADR 0097). */
+function hasRules(def: Definition | undefined): boolean {
+  return def?.transitions.some((edge) => edge.condition !== undefined || edge.validator !== undefined) ?? false;
+}
+
 /** Roles allowed by a condition, or undefined when the rule is not a plain role list. */
 function conditionRoles(rule: Rule | undefined): Role[] | undefined {
   if (!rule) return [];
@@ -209,7 +214,7 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
   </form>;
 }
 
-function Publication({ workflow, statuses }: { workflow: Workflow; statuses: Status[] }) {
+function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; statuses: Status[]; onPublished: (published: Workflow) => void }) {
   const { workspace } = useScope();
   const action = useAdminAction();
   const client = useQueryClient();
@@ -259,11 +264,12 @@ function Publication({ workflow, statuses }: { workflow: Workflow; statuses: Sta
       {preview.changedRequiredFields.length > 0 && <p className="muted">{preview.changedRequiredFields.length} required-field rules change.</p>}
       <button disabled={action.busy || blocked} onClick={() => {
         action.run(async () => {
-          data(await api.POST("/workspaces/{workspace}/workflows/{workflow}/publish", {
+          const published = data(await api.POST("/workspaces/{workspace}/workflows/{workflow}/publish", {
             params: { path: { workspace, workflow: workflow.id }, header: { "If-Match": tag, "Idempotency-Key": requestKey() } },
             body: { ...body(), previewToken: preview.previewToken },
           }));
           setPreview(undefined);
+          onPublished(published);
           await client.invalidateQueries({ queryKey: ["schoty", user, workspace] });
         });
       }}>Publish version {workflow.latestVersion + 1}</button>
@@ -277,14 +283,24 @@ function WorkflowDetail({ id }: { id: string }) {
   const key = useKey();
   const client = useQueryClient();
   const action = useAdminAction();
+  const [closedByPublication, setClosedByPublication] = useState(false);
   const workflow = useQuery({
     queryKey: key("admin", "workflow", id),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/workflows/{workflow}", { params: { path: { workspace, workflow: id } }, signal })),
+  });
+  const latest = workflow.data?.latestVersion ?? 0;
+  const published = useQuery({
+    queryKey: key("admin", "workflow", id, "version", latest),
+    enabled: latest > 0,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/workflows/{workflow}/versions", {
+      params: { path: { workspace, workflow: id }, query: { afterVersion: latest - 1, limit: 1 } }, signal,
+    })).items[0]?.definition,
   });
   const refresh = () => client.invalidateQueries({ queryKey: key("admin") });
   if (workflow.error) return <Alert>{message(workflow.error)}</Alert>;
   const current = workflow.data;
   if (!current) return <p role="status">Loading workflow…</p>;
+  const publishedRules = hasRules(published.data);
   return <section aria-labelledby="workflow-title">
     {action.dialog}
     <h2 id="workflow-title">{current.name}</h2>
@@ -292,6 +308,7 @@ function WorkflowDetail({ id }: { id: string }) {
     {/* ADR 0093: applies at once to every project and type bound to any version, so it is not part of the draft. */}
     <label className="check"><input type="checkbox" checked={current.openTransitions} disabled={action.busy} onChange={(event) => {
       const openTransitions = event.target.checked;
+      setClosedByPublication(false);
       action.run(async () => {
         data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/settings", {
           params: { path: { workspace, workflow: current.id }, header: { "If-Match": versionTag(current.revision) } }, body: { openTransitions },
@@ -299,9 +316,19 @@ function WorkflowDetail({ id }: { id: string }) {
         await refresh();
       });
     }} /> Open transitions: issues can move from any status to any other status. Where a transition below joins two statuses, its rules still apply.</label>
+    {closedByPublication && <p className="notice" role="status">Open transitions were turned off: this version’s transitions have
+      rules, and a rule guards only its own from→to move. Turn them on again if issues may still move between any statuses.</p>}
+    {current.openTransitions && publishedRules && <p className="notice" role="note">
+      This workflow has rules and open transitions. A rule guards only its own from→to move: an issue can still reach the
+      same status from another status, or through another status, without meeting it. Turn open transitions off to make the rules hold.
+    </p>}
+    {current.openTransitions && !publishedRules && hasRules(current.draft) && <p className="muted">
+      This draft adds rules. Publishing it turns open transitions off, since a rule guards only its own from→to move; you can turn them on again afterwards.
+    </p>}
     {current.draft
       ? <><DraftEditor key={current.revision} workflow={current} draft={current.draft} onSaved={refresh} />
-        <Publication key={`p${String(current.revision)}`} workflow={current} statuses={current.draft.statuses} /></>
+        <Publication key={`p${String(current.revision)}`} workflow={current} statuses={current.draft.statuses}
+          onPublished={(published) => { setClosedByPublication(current.openTransitions && !published.openTransitions); }} /></>
       : <button disabled={action.busy} onClick={() => {
         action.run(async () => {
           data(await api.POST("/workspaces/{workspace}/workflows/{workflow}/draft", {
@@ -325,6 +352,9 @@ export function Workflows() {
   return <>
     <section className="panel" aria-labelledby="workflows-title">
       <h2 id="workflows-title">Workflows</h2>
+      <p className="instruction">Issue types without a workflow of their own use the built-in workflow (Backlog, To do, In progress, Done,
+        Canceled), where issues can move between any statuses; it cannot be restricted. To restrict moves, create and publish a
+        workflow here, choose it for each issue type in Settings › Projects, and turn off its open transitions.</p>
       {workflows.error && <Alert>{message(workflows.error)}</Alert>}
       <nav className="chips" aria-label="Workflows">{(workflows.data ?? []).map((flow) =>
         <button key={flow.id} className="secondary" aria-current={flow.id === route.item ? "true" : undefined}

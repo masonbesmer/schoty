@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,7 +27,11 @@ const backupUsage = `usage:
   schoty admin backup list
   schoty admin backup verify  (--input FILE | --from-target NAME) [--identity FILE] [--allow-unauthenticated-archive]
   schoty admin backup restore (--input FILE | --from-target NAME) [--identity FILE] [--keep-sessions] [--allow-unauthenticated-archive]
-Without --output, create publishes to SCHOTY_BACKUP_TARGET and applies retention.
+Without --output, create publishes to SCHOTY_BACKUP_TARGET and applies retention, which keeps
+only the newest archive of each day. With --output it writes FILE (never replacing one) and
+applies no retention; FILE is not listed and not pruned unless it is in the target and named
+like the target's archives. --no-encrypt skips SCHOTY_BACKUP_AGE_RECIPIENTS.
+Pass --identity only for an encrypted (.age) archive.
 Restore runs offline into an installation that was never set up; see docs/INSTALL.md.`
 
 func ownerPool(ctx context.Context, cfg *config.Config) (*pgxpool.Pool, error) {
@@ -132,6 +137,7 @@ func backupWorker(ctx context.Context, cfg *config.Config, log *slog.Logger) err
 	if err := backup.WorkerSeen(ctx, owner); err != nil {
 		return err
 	}
+	tidyBackups(ctx, a.Job, log)
 	go func() {
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
@@ -165,40 +171,87 @@ func backupWorker(ctx context.Context, cfg *config.Config, log *slog.Logger) err
 	}
 }
 
-func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, args []string) error {
-	if len(args) == 0 {
-		return errors.New(backupUsage)
+// tidyBackups removes what interrupted backups left in the target and notes runs whose
+// archive is gone (A12-2, A13-3). Problems are logged: they must not stop the runner.
+func tidyBackups(ctx context.Context, job *backup.Job, log *slog.Logger) {
+	job.Sweep()
+	if err := job.NoteMissing(ctx); err != nil && ctx.Err() == nil {
+		log.Warn("backup history", "err", err)
 	}
-	fs := flag.NewFlagSet("schoty admin backup "+args[0], flag.ContinueOnError)
-	output := fs.String("output", "", "write the archive to this file instead of the configured target")
-	noEncrypt := fs.Bool("no-encrypt", false, "do not encrypt even if SCHOTY_BACKUP_AGE_RECIPIENTS is set")
-	input := fs.String("input", "", "archive file")
-	fromTarget := fs.String("from-target", "", "archive name in SCHOTY_BACKUP_TARGET")
-	identity := fs.String("identity", "", "age identity file for an encrypted archive")
-	keepSessions := fs.Bool("keep-sessions", false, "keep restored sign-in sessions (default: everyone signs in again)")
-	allowUnauth := fs.Bool("allow-unauthenticated-archive", false, "accept an archive made before manifest authentication (2026-12-02)")
-	if err := fs.Parse(args[1:]); err != nil {
-		return err
+}
+
+// backupArgs are the parsed arguments of `schoty admin backup`.
+type backupArgs struct {
+	sub, output, input, fromTarget, identity string
+	noEncrypt, keepSessions, allowUnauth     bool
+}
+
+// parseBackupArgs parses a subcommand and only the flags it takes. Help is written to out
+// and returns flag.ErrHelp; anything else wrong returns an error with the usage.
+func parseBackupArgs(args []string, out io.Writer) (*backupArgs, error) {
+	if len(args) > 0 && isHelp(args[0]) {
+		fmt.Fprintln(out, backupUsage)
+		return nil, flag.ErrHelp
 	}
-	if fs.NArg() > 0 {
-		return errors.New(backupUsage)
+	if len(args) == 0 || !slices.Contains([]string{"create", "list", "verify", "restore"}, args[0]) {
+		return nil, errors.New(backupUsage)
 	}
+	a := &backupArgs{sub: args[0]}
+	fs := flag.NewFlagSet("schoty admin backup "+a.sub, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	switch a.sub {
+	case "create":
+		fs.StringVar(&a.output, "output", "", "write the archive to this file instead of the configured target, outside retention")
+		fs.BoolVar(&a.noEncrypt, "no-encrypt", false, "do not encrypt even if SCHOTY_BACKUP_AGE_RECIPIENTS is set")
+	case "verify", "restore":
+		fs.StringVar(&a.input, "input", "", "archive file")
+		fs.StringVar(&a.fromTarget, "from-target", "", "archive name in SCHOTY_BACKUP_TARGET")
+		fs.StringVar(&a.identity, "identity", "", "age identity file, only for an encrypted (.age) archive")
+		fs.BoolVar(&a.allowUnauth, "allow-unauthenticated-archive", false, "accept an archive made before manifest authentication (2026-12-02)")
+		if a.sub == "restore" {
+			fs.BoolVar(&a.keepSessions, "keep-sessions", false, "keep restored sign-in sessions (default: everyone signs in again)")
+		}
+	}
+	usage := func(w io.Writer) {
+		line := backupUsage[strings.Index(backupUsage, "schoty admin backup "+a.sub):]
+		fmt.Fprintf(w, "usage:\n  %s\n", line[:strings.Index(line, "\n")])
+		fs.SetOutput(w)
+		fs.PrintDefaults()
+		fs.SetOutput(io.Discard)
+	}
+	err := fs.Parse(args[1:])
+	if errors.Is(err, flag.ErrHelp) {
+		usage(out)
+		return nil, err
+	}
+	if err == nil && fs.NArg() > 0 {
+		err = fmt.Errorf("unexpected argument %q", fs.Arg(0))
+	}
+	if err != nil {
+		var b strings.Builder
+		usage(&b)
+		return nil, fmt.Errorf("%w\n%s", err, strings.TrimSpace(b.String()))
+	}
+	return a, nil
+}
+
+func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, a *backupArgs) error {
 	out := json.NewEncoder(os.Stdout)
 	out.SetIndent("", "  ")
 
-	switch args[0] {
+	switch a.sub {
 	case "create":
 		owner, err := ownerPool(ctx, cfg)
 		if err != nil {
 			return err
 		}
 		defer owner.Close()
-		if *output == "" {
+		if a.output == "" {
 			job, err := backupJob(cfg, owner, log)
 			if err != nil {
 				return err
 			}
-			if *noEncrypt {
+			if a.noEncrypt {
 				job.Source.Recipients = nil
 			}
 			name, res, err := job.Run(ctx)
@@ -207,7 +260,7 @@ func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, ar
 			}
 			return out.Encode(summary(name, res))
 		}
-		path, err := filepath.Abs(*output)
+		path, err := filepath.Abs(a.output)
 		if err != nil {
 			return err
 		}
@@ -217,7 +270,7 @@ func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, ar
 		}
 		src := backup.Source{Owner: owner, AttachmentRoot: cfg.AttachmentRoot, MasterKey: cfg.MasterKey, AppVersion: version,
 			Recipients: cfg.Backup.Recipients, TempDir: filepath.Dir(path)}
-		if *noEncrypt {
+		if a.noEncrypt {
 			src.Recipients = nil
 		}
 		var res *backup.Result
@@ -241,15 +294,15 @@ func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, ar
 		return out.Encode(names)
 
 	case "verify", "restore":
-		open, err := archiveOpener(ctx, cfg, *input, *fromTarget)
+		open, err := archiveOpener(ctx, cfg, a.input, a.fromTarget)
 		if err != nil {
 			return err
 		}
-		ids, err := readIdentities(*identity)
+		ids, err := readIdentities(a.identity)
 		if err != nil {
 			return err
 		}
-		if args[0] == "verify" {
+		if a.sub == "verify" {
 			m, err := backup.Verify(open, ids)
 			if err != nil {
 				return err
@@ -263,7 +316,7 @@ func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, ar
 			if err := out.Encode(s); err != nil {
 				return err
 			}
-			if errors.Is(authErr, backup.ErrUnauthenticated) && *allowUnauth {
+			if errors.Is(authErr, backup.ErrUnauthenticated) && a.allowUnauth {
 				return nil
 			}
 			return authErr
@@ -274,7 +327,7 @@ func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, ar
 		}
 		defer owner.Close()
 		m, err := backup.Restore(ctx, open, backup.Target{Owner: owner, AppRole: cfg.DB.AppUser, AttachmentRoot: cfg.AttachmentRoot,
-			MasterKey: cfg.MasterKey, Identities: ids, KeepSessions: *keepSessions, AllowUnauthenticated: *allowUnauth})
+			MasterKey: cfg.MasterKey, Identities: ids, KeepSessions: a.keepSessions, AllowUnauthenticated: a.allowUnauth})
 		if err != nil {
 			return err
 		}
@@ -283,7 +336,7 @@ func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, ar
 		}
 		s := manifestSummary(m)
 		s["restored"] = true
-		s["sessions_revoked"] = !*keepSessions
+		s["sessions_revoked"] = !a.keepSessions
 		return out.Encode(s)
 	}
 	return errors.New(backupUsage)

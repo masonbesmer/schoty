@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { Contained } from "./Popover.tsx";
 import { isTouch, takesTyping } from "./touch.ts";
 
 /**
@@ -30,6 +31,6 @@ export function Dialog({ title, children, onClose, className, bare = false }: {
       <h2 id={heading}>{title}</h2>
       <button type="button" className="quiet" onClick={onClose} aria-label="Close">×</button>
     </header>}
-    {children}
+    <Contained>{children}</Contained>
   </dialog>;
 }

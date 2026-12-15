@@ -69,15 +69,19 @@ function unwrap(node: JSONContent): JSONContent {
   if (unknownTypes.has(node.type ?? "")) return node.attrs?.["raw"] as JSONContent;
   const out: JSONContent = node.type === undefined ? {} : { type: node.type };
   const attrs = canonicalAttrs(node.attrs, schema.nodes[node.type ?? ""]?.spec.attrs);
-  if (attrs) out.attrs = attrs;
+  // Left is how text reads without an alignment (the read-only view treats it so too); stored, it is noise.
+  if (attrs?.["textAlign"] === "left") delete attrs["textAlign"];
+  if (attrs && Object.keys(attrs).length) out.attrs = attrs;
   if (node.marks?.length) {
-    out.marks = node.marks.map((m) => {
+    const marks = node.marks.map((m) => {
       if (m.type === "schotyUnknownMark") return m.attrs?.["raw"] as { type: string };
       const a = canonicalAttrs(m.attrs, schema.marks[m.type]?.spec.attrs);
       // Pasted HTML can carry rgb() or named colors; the server takes only #rrggbb (ADR 0085).
       if (m.type === "textStyle" && a && !HEX.test(String(a["color"]))) delete a["color"];
       return a && Object.keys(a).length ? { type: m.type, attrs: a } : { type: m.type };
     }).filter((m) => m.type !== "textStyle" || "attrs" in m);
+    // A pasted style with nothing the schema keeps leaves no marks; an empty list is not canonical.
+    if (marks.length) out.marks = marks;
   }
   if (node.text !== undefined) out.text = node.text;
   if (node.content) out.content = node.content.map(unwrap);

@@ -16,6 +16,7 @@ import (
 	"schoty/internal/backup"
 	"schoty/internal/db/dbtest"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
@@ -113,4 +114,55 @@ func TestScheduledJobS3Retention(t *testing.T) {
 		t.Fatal(err)
 	}
 	runRetention(t, store)
+}
+
+// A13-3 / A12-4: a run whose archive retention pruned, or that names an archive this
+// target never held (restored from another installation), is noted and no longer counts
+// as the last successful backup.
+func TestRunsNoteMissingArchives(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	store, err := backup.OpenStore(backup.StoreConfig{Target: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := time.Date(2026, 12, 14, 19, 0, 0, 0, time.UTC)
+	job := &backup.Job{Source: backup.Source{Owner: d.Owner, AttachmentRoot: t.TempDir(), MasterKey: make([]byte, 32), AppVersion: "test"},
+		Store: store, KeepDaily: 7, KeepWeekly: 4, Log: slog.New(slog.DiscardHandler),
+		Now: func() time.Time { clock = clock.Add(time.Minute); return clock }}
+	succeeded := func(archive string, finished string) {
+		t.Helper()
+		if _, err := d.Owner.Exec(ctx, `INSERT INTO backup_runs (trigger, state, archive, created_at, finished_at)
+			VALUES ('manual', 'succeeded', $1, now() - $2::interval, now() - $2::interval)`, archive, finished); err != nil {
+			t.Fatal(err)
+		}
+	}
+	succeeded("schoty-backup-20261101T020000Z.tar.gz", "2 hours") // another installation's
+	first, _, err := job.Run(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	succeeded(first, "1 hour")
+	second, _, err := job.Run(ctx) // same day: prunes first
+	if err != nil {
+		t.Fatal(err)
+	}
+	succeeded(second, "0 seconds")
+	if err := job.NoteMissing(ctx); err != nil {
+		t.Fatal(err)
+	}
+	notes := map[string]string{}
+	rows, _ := d.Owner.Query(ctx, `SELECT archive, COALESCE(error, '') FROM backup_runs`)
+	var archive, note string
+	if _, err := pgx.ForEachRow(rows, []any{&archive, &note}, func() error { notes[archive] = note; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if notes["schoty-backup-20261101T020000Z.tar.gz"] != "The archive is no longer in the backup target." ||
+		notes[first] != "Removed by retention." || notes[second] != "" {
+		t.Fatalf("notes: %v", notes)
+	}
+	adm := &backup.Admin{Pool: d.App, Job: job, Defaults: backup.Settings{Time: "02:00", KeepDaily: 7, KeepWeekly: 4}}
+	if st, err := adm.Status(ctx); err != nil || st.LastSuccess == nil || *st.LastSuccess.Archive != second {
+		t.Fatalf("last success: %+v %v", st.LastSuccess, err)
+	}
 }

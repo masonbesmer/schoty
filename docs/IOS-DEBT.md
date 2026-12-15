@@ -4,6 +4,27 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-14 — QA fixes, batch 2 (server core)
+
+- **Server now:** while the database is unreachable, a signed-in request (session, native token or API token) is answered 503 `service_unavailable` with `Retry-After: 5` instead of 401 `unauthenticated`; a request whose client went away is recorded as 499. Undeleting a project is audited and announced as `project.undeleted` (was `project.restored`, which stays unarchiving). Marking notifications read sends `notification.read_changed` (resource the notification) and `notification.all_read` (resource the recipient) to the recipient's streams. Disabling the only active owner of a workspace is refused with 409 `last_owner`. A wrong password in change-password and re-authentication says "Your current password is incorrect." / "Incorrect password." (code unchanged).
+- **iOS today:** a 503 is shown as a generic error; if the app treats only 401 as "signed out", nothing breaks and it no longer signs people out during a database restart. Unknown event types are ignored or invalidate by resource type; the inbox badge on iOS updates on its own refresh as before.
+- **iOS needs:** show a "temporarily unavailable, retrying" state for 503 (honour `Retry-After`) rather than an error; refresh the inbox and badge on `notification.read_changed` and `notification.all_read`; refresh the project list on `project.undeleted`.
+## 2026-12-14 — QA fixes A08-4, A17-9 (ADR 0058): CSV preview fields
+
+- **Server/web now:** `CsvRowResult.importedAs` (preview only: the key of an issue an earlier import made from the same external key) and `CsvRowError.value` (the cell of an `unknown_priority` or `unknown_type` error) are new optional fields. The Go server and TypeScript SDK were regenerated.
+- **iOS today:** the Swift SDK in `packages/sdk-swift` was not regenerated (freeze), so it lacks both fields. The app has no CSV import; decoding ignores unknown fields.
+- **iOS needs:** regenerate the Swift SDK with the next contract change; no app change needed.
+## 2026-12-14 — QA fixes in the shared editor and attachment names (batch B4)
+
+- **Web/server now:** `packages/editor` drops images whose address the server refuses (not https or `schoty-attachment:`) when pasted or inserted, stores no empty `marks` list and no `textAlign: "left"`, and turns a ```` ```lang ```` line typed after a line break into a code block on Enter. The server refuses Unicode bidi control characters (U+202A–U+202E, U+2066–U+2069, LRM/RLM, ALM) in new attachment names with the existing 422 `invalid_filename`; the web shows names without them.
+- **iOS today:** its bundled editor (not rebuilt) can still keep a pasted http or relative image, which the server refuses with 422 `invalid_document` when the description is saved; it may store `"marks":[]` and `textAlign: "left"` (accepted, only not canonical). An upload whose name holds a bidi control now gets 422 `invalid_filename`, and older stored names show as stored.
+- **iOS needs:** rebuild the editor bundle (`pnpm --filter @schoty/editor build`) to pick up the image and canonical-form rules; show the 422 `invalid_filename` reason on upload; strip bidi controls when displaying attachment names.
+## 2026-12-14 — QA fix batch B7: setup description and invitation links
+
+- **Web/contract now:** `completeSetup`'s OpenAPI description says setup creates only the administrator (plus a starter workspace with `SCHOTY_SEED_STARTER=true`). The Swift SDK in `packages/sdk-swift` was not regenerated (frozen), so its doc comment still has the old text and `check-generated` on a Mac shows that one-line diff until it is. The web shares workspace invitations as `/invite?workspace=<id>` plus a separate token.
+- **iOS today:** unaffected; no request or response shape changed.
+- **iOS needs:** regenerate the Swift SDK; optionally accept an invitation link's workspace ID if the app ever redeems invitations.
+
 ## 2026-12-14 — ADR 0094: code block languages, highlighting and Discord-like code styling
 
 - **Web now:** code blocks carry a `language` (canonical ids such as `typescript`, `bash`, `cpp`; unknown names kept as typed), set from a picker in the block's top-right corner or by ```` ```lang ```` / `~~~lang` + space or Enter (aliases normalised, `c++` allowed). Blocks are highlighted with highlight.js grammars (lowlight), auto-detected when no language is set; read-only views show the language name. Inline code is a tinted chip; code blocks are a darker bordered panel. The schema is unchanged (`language` already existed); the server and Markdown export needed no change.

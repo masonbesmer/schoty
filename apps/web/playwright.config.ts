@@ -34,7 +34,10 @@ export default defineConfig({
     { name: "v12", testMatch: "v12.spec.ts", dependencies: ["v08"] },
     { name: "v20", testMatch: "v20.spec.ts", dependencies: ["v12"] },
     { name: "v21", testMatch: "v21.spec.ts", dependencies: ["v20"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["v21"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["v21"] },
+    // Journeys for the 2026-12-14 QA fixes.
+    { name: "issue-ui", testMatch: "issue-ui.spec.ts", dependencies: ["v21"] },
+    { name: "admin-qa", testMatch: "admin-qa.spec.ts", dependencies: ["issue-ui"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["admin-qa"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["admin-qa"] },
   ],
 });

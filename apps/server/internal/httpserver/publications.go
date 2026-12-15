@@ -216,7 +216,7 @@ func (h *handlers) servePublicPage(w http.ResponseWriter, r *http.Request, limit
 	if token, slug, ok := publicPagePath(r.URL.Path); ok && h.PublicBoards {
 		indexable, err := h.tenancy.PublicBoardIndexable(r.Context(), token, slug)
 		if err != nil && !errors.Is(err, tenancy.ErrNotFound) {
-			h.Log.Error("public page lookup", "err", err, "request_id", RequestID(r.Context()))
+			h.Log.Log(r.Context(), failureLevel(r.Context(), err), "public page lookup", "err", err, "request_id", RequestID(r.Context()))
 		} else if indexable {
 			header.Del("X-Robots-Tag")
 		}

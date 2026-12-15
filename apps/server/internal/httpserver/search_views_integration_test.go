@@ -82,6 +82,17 @@ func TestAuthorizedSearchCountsSnippetsAndPagination(t *testing.T) {
 	if got := search(reader, first["key"].(string), "issue", "50", 200); !slices.Equal(itemIDs(got), []string{first["id"].(string)}) {
 		t.Fatal("issue key search did not return the canonical issue")
 	}
+	// A bare number finds that issue number in readable projects only (A17-13): VIS-1 is trashed and
+	// SECRETKEY-1 is in a project the reader cannot see, so "1" finds nothing.
+	number := strings.TrimPrefix(first["key"].(string), "VIS-")
+	for _, term := range []string{number, "#" + number} {
+		if got := search(reader, term, "issue", "50", 200); len(itemIDs(got)) == 0 || itemIDs(got)[0] != first["id"].(string) {
+			t.Fatalf("number search %q did not put the issue first: %v", term, got)
+		}
+	}
+	if got := search(reader, "1", "issue", "50", 200); got["total"] != float64(0) {
+		t.Fatalf("number search found a trashed or unreadable issue: %v", got)
+	}
 	for _, tc := range []struct{ kind, id string }{{"project", leafID(project)}, {"label", visibleLabel["id"].(string)}, {"user", visibleUser}} {
 		got := search(reader, "quartz", tc.kind, "50", 200)
 		if got["total"] != float64(1) || !slices.Equal(itemIDs(got), []string{tc.id}) {

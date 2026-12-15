@@ -67,8 +67,9 @@ const setup = await fetch(base + "/api/v2/setup", {
 assert.equal(setup.status, 201, "setup");
 cookie = setup.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 const workspace = ((await api("GET", "/workspaces")).json.items as { id: string }[])[0]?.id;
-const project = ((await api("GET", `/workspaces/${String(workspace)}/projects`)).json.items as { id: string }[])[0]?.id;
-assert.ok(workspace && project, "workspace and project from setup");
+assert.ok(workspace, "workspace from setup (the server needs SCHOTY_SEED_STARTER=true)");
+const project = ((await api("GET", `/workspaces/${workspace}/projects`)).json.items as { id: string }[])[0]?.id;
+assert.ok(project, "project from setup");
 
 step("fetch, validate, review and install the manifest");
 const served = await plugin("GET", "/manifest.json");

@@ -35,7 +35,9 @@ func TestAdminActionsAndResetHardening(t *testing.T) {
 	}
 	anon := &client{t: t, srv: owner.srv}
 	workspaceRequest(t, anon, 204, "POST", "/api/v2/auth/password-reset", map[string]string{"token": first["token"].(string), "password": "a brand new long password"}, sameOrigin)
-	workspaceRequest(t, anon, 400, "POST", "/api/v2/auth/password-reset", map[string]string{"token": second["token"].(string), "password": "attacker chosen password"}, sameOrigin)
+	if out, _ := workspaceRequest(t, anon, 400, "POST", "/api/v2/auth/password-reset", map[string]string{"token": second["token"].(string), "password": "attacker chosen password"}, sameOrigin); out["title"] != "This recovery token is invalid, already used, or expired." {
+		t.Fatalf("used recovery token: %v", out)
+	}
 	var links int
 	if err := d.Owner.QueryRow(t.Context(), `SELECT count(*) FROM oidc_identities WHERE user_id = $1`, memberID).Scan(&links); err != nil || links != 0 {
 		t.Fatalf("SSO links after reset: %d %v", links, err)

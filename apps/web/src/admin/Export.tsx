@@ -101,7 +101,7 @@ export function Import() {
     <Alert>{action.error}</Alert>
     {result && <div role="status" className="notice">
       <p>Imported <a href={`/?workspace=${result.workspace.id}`}>{result.workspace.name}</a>: {Object.values(result.rows).reduce((a, b) => a + b, 0)} records,
-        {" "}{result.matchedMembers} members matched to existing accounts.</p>
+        {" "}{result.matchedMembers} {result.matchedMembers === 1 ? "member" : "members"} matched to existing accounts.</p>
       {result.createdAccounts.length > 0 && <>
         <p>Disabled accounts were created for these people. Invite or reset them to give access:</p>
         <ul>{result.createdAccounts.map((a) => <li key={a.email}>{a.displayName} ({a.email})</li>)}</ul>

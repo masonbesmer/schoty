@@ -198,6 +198,17 @@ export function useAssignable(project: string) {
   return useQuery(assignableQuery(workspace, useKey(), project));
 }
 
+/**
+ * What to call a person whose name is not in the project's people list (A03-5): `meant` ("Former member", "Person
+ * without access") for contributors and managers, who get the whole list (ADR 0059), so such a person has left or
+ * lost access. Viewers and guests get at most themselves, so for them it only means the name is not shown to them.
+ */
+export function useUnnamed(project: string): (meant: string) => string {
+  const { projects } = useScope();
+  const everyone = projects.find((item) => item.id === project)?.capabilities.mutateIssues ?? false;
+  return (meant) => everyone ? meant : "Name not shown";
+}
+
 /** Display names of the assignable people of several projects, by user id. */
 export function usePeople(projects: string[]): Map<string, string> {
   const { workspace } = useScope();
