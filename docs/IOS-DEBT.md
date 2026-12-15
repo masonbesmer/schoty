@@ -4,6 +4,11 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-14 — QA fixes, batch 2 (server core)
+
+- **Server now:** while the database is unreachable, a signed-in request (session, native token or API token) is answered 503 `service_unavailable` with `Retry-After: 5` instead of 401 `unauthenticated`; a request whose client went away is recorded as 499. Undeleting a project is audited and announced as `project.undeleted` (was `project.restored`, which stays unarchiving). Marking notifications read sends `notification.read_changed` (resource the notification) and `notification.all_read` (resource the recipient) to the recipient's streams. Disabling the only active owner of a workspace is refused with 409 `last_owner`. A wrong password in change-password and re-authentication says "Your current password is incorrect." / "Incorrect password." (code unchanged).
+- **iOS today:** a 503 is shown as a generic error; if the app treats only 401 as "signed out", nothing breaks and it no longer signs people out during a database restart. Unknown event types are ignored or invalidate by resource type; the inbox badge on iOS updates on its own refresh as before.
+- **iOS needs:** show a "temporarily unavailable, retrying" state for 503 (honour `Retry-After`) rather than an error; refresh the inbox and badge on `notification.read_changed` and `notification.all_read`; refresh the project list on `project.undeleted`.
 ## 2026-12-14 — ADR 0094: code block languages, highlighting and Discord-like code styling
 
 - **Web now:** code blocks carry a `language` (canonical ids such as `typescript`, `bash`, `cpp`; unknown names kept as typed), set from a picker in the block's top-right corner or by ```` ```lang ```` / `~~~lang` + space or Enter (aliases normalised, `c++` allowed). Blocks are highlighted with highlight.js grammars (lowlight), auto-detected when no language is set; read-only views show the language name. Inline code is a tinted chip; code blocks are a darker bordered panel. The schema is unchanged (`language` already existed); the server and Markdown export needed no change.
