@@ -19,6 +19,11 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Web/server now:** `packages/editor` drops images whose address the server refuses (not https or `schoty-attachment:`) when pasted or inserted, stores no empty `marks` list and no `textAlign: "left"`, and turns a ```` ```lang ```` line typed after a line break into a code block on Enter. The server refuses Unicode bidi control characters (U+202A–U+202E, U+2066–U+2069, LRM/RLM, ALM) in new attachment names with the existing 422 `invalid_filename`; the web shows names without them.
 - **iOS today:** its bundled editor (not rebuilt) can still keep a pasted http or relative image, which the server refuses with 422 `invalid_document` when the description is saved; it may store `"marks":[]` and `textAlign: "left"` (accepted, only not canonical). An upload whose name holds a bidi control now gets 422 `invalid_filename`, and older stored names show as stored.
 - **iOS needs:** rebuild the editor bundle (`pnpm --filter @schoty/editor build`) to pick up the image and canonical-form rules; show the 422 `invalid_filename` reason on upload; strip bidi controls when displaying attachment names.
+## 2026-12-14 — QA fix batch B7: setup description and invitation links
+
+- **Web/contract now:** `completeSetup`'s OpenAPI description says setup creates only the administrator (plus a starter workspace with `SCHOTY_SEED_STARTER=true`). The Swift SDK in `packages/sdk-swift` was not regenerated (frozen), so its doc comment still has the old text and `check-generated` on a Mac shows that one-line diff until it is. The web shares workspace invitations as `/invite?workspace=<id>` plus a separate token.
+- **iOS today:** unaffected; no request or response shape changed.
+- **iOS needs:** regenerate the Swift SDK; optionally accept an invitation link's workspace ID if the app ever redeems invitations.
 
 ## 2026-12-14 — ADR 0094: code block languages, highlighting and Discord-like code styling
 

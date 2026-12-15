@@ -99,7 +99,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Creates the first instance administrator, workspace, and private project with a one-time token from `schoty admin setup-token`. */
+        /** @description Creates the first instance administrator with a one-time token from `schoty admin setup-token`. It creates no workspace or project, except that an instance configured with `SCHOTY_SEED_STARTER=true` also gets a starter workspace with a private project. */
         post: operations["completeSetup"];
         delete?: never;
         options?: never;

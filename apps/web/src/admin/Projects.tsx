@@ -1,11 +1,13 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { Alert, useSuggested, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
 import { useMembers } from "./Access.tsx";
-import { grantRoles, roleLabel, slugify, useAdminAction } from "./common.tsx";
+import { grantRoles, roleLabel, useAdminAction } from "./common.tsx";
+import { slugify, slugPattern, slugRule, suggestKey } from "../naming.ts";
 import { useFields, useWorkflows } from "./Config.tsx";
 import { Recurrences } from "./Recurrences.tsx";
 import { Milestones } from "../Milestones.tsx";
@@ -94,15 +96,26 @@ function ProjectSettings({ project }: { project: Project }) {
 }
 
 function VisibilityField({ defaultValue }: { defaultValue: Project["visibility"] }) {
+  // Workspace visibility makes members viewers (ADR 0083): editing needs a project grant (A17-3).
   return <label className="field"><span>Visibility</span><select name="visibility" defaultValue={defaultValue}>
-    <option value="private">Private to people with access</option><option value="workspace">Everyone in the workspace</option>
+    <option value="private">Private to people with access</option><option value="workspace">Everyone in the workspace can view</option>
   </select></label>;
 }
 
 function Grants({ project }: { project: Project }) {
-  const { workspace, role } = useScope();
+  const { workspace, role, user } = useScope();
   const key = useKey();
-  const members = useMembers(isWorkspaceAdmin(role));
+  const admin = isWorkspaceAdmin(role);
+  // The member directory is for owners and admins (ADR 0010). A project manager sees the people who can already read the
+  // project, by name, from the assignable list (A03-1).
+  const members = useMembers(admin);
+  const assignable = useQuery({
+    queryKey: key("admin", "assignable", project.id, project.version),
+    enabled: !admin,
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/projects/{project}/assignable-users", {
+      params: { path: { workspace, project: project.id }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
   const grants = useQuery({
@@ -112,25 +125,36 @@ function Grants({ project }: { project: Project }) {
     }))),
   });
   const tag = versionTag(project.version);
-  const name = (grant: components["schemas"]["ProjectGrant"]) =>
-    members.data?.find((member) => member.userId === grant.userId)?.displayName ?? "Person";
+  const people = admin
+    ? (members.data ?? []).filter((member) => member.active).map((member) => ({ id: member.userId, name: member.displayName, role: member.role }))
+    : (assignable.data ?? []).map((person) => ({ id: person.id, name: person.displayName, role: undefined }));
+  const nameOf = (id: string) => (admin ? members.data?.map((member) => ({ id: member.userId, name: member.displayName })) : people)
+    ?.find((person) => person.id === id)?.name;
+  const granted = new Set((grants.data ?? []).map((grant) => grant.userId));
+  // Owners and admins already manage every project; people with a grant are changed by revoking it first.
+  const choices = people.filter((person) => !granted.has(person.id) && person.role !== "owner" && person.role !== "admin" && person.id !== user);
   return <section className="panel" aria-labelledby="grants-title">
     {action.dialog}
     <h3 id="grants-title">Access grants</h3>
     {grants.error && <Alert>{message(grants.error)}</Alert>}
-    <ul className="records">{(grants.data ?? []).map((grant) => <li key={grant.id} className="trash-row">
-      <span>{name(grant)} · {roleLabel[grant.role]}</span>
-      <button className="quiet danger" disabled={action.busy} onClick={() => {
-        action.run(async () => {
-          check(await api.DELETE("/workspaces/{workspace}/projects/{project}/grants/{grant}", {
-            params: { path: { workspace, project: project.id, grant: grant.id }, header: { "If-Match": tag } },
-          }));
-          await refresh();
-        });
-      }}>Revoke</button>
-    </li>)}</ul>
+    <ul className="records">{(grants.data ?? []).map((grant) => {
+      const name = nameOf(grant.userId);
+      return <li key={grant.id} className="trash-row">
+        <span>{name ?? <span className="muted">Someone only owners and admins can name</span>} · {roleLabel[grant.role]}</span>
+        <button className="quiet danger" disabled={action.busy} onClick={() => {
+          ask({ title: `Revoke ${name ?? "this"} ${roleLabel[grant.role]?.toLowerCase() ?? ""} access?`, detail: `They lose this access to ${project.name} at once. To change a role, revoke the grant, then grant the new role.`, action: "Revoke" }, () => {
+            action.run(async () => {
+              check(await api.DELETE("/workspaces/{workspace}/projects/{project}/grants/{grant}", {
+                params: { path: { workspace, project: project.id, grant: grant.id }, header: { "If-Match": tag } },
+              }));
+              await refresh();
+            });
+          });
+        }}>Revoke<span className="visually-hidden"> {name ?? "grant"}</span></button>
+      </li>;
+    })}</ul>
     {grants.data?.length === 0 && <p className="muted">Only workspace owners and admins have access{project.visibility === "workspace" && ", and everyone in the workspace can view it"}.</p>}
-    <form className="inline-form" onSubmit={(event) => {
+    {choices.length > 0 ? <form className="inline-form" onSubmit={(event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       action.run(async () => {
@@ -142,14 +166,16 @@ function Grants({ project }: { project: Project }) {
       });
     }}>
       <label className="field"><span>Grant access to</span><select name="target" required>
-        {(members.data ?? []).filter((member) => member.active).map((member) =>
-          <option key={member.userId} value={member.userId}>{member.displayName}</option>)}
+        {choices.map((person) => <option key={person.id} value={person.id}>{person.name}{person.role === "guest" && " (guest: viewer or guest commenter only)"}</option>)}
       </select></label>
       <label className="field"><span>Project role</span><select name="role" defaultValue="contributor">
         {grantRoles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
       </select></label>
       <button type="submit" disabled={action.busy}>Grant</button>
-    </form>
+    </form> : (admin ? members.data : assignable.data) && <p className="muted">{admin
+      ? "Everyone in the workspace who could get a grant already has one."
+      : "Only workspace owners and admins can see the member list. Ask one of them to give access to people who can’t see this project yet."}</p>}
+    {!admin && choices.length > 0 && <p className="muted">Listed are the people who can already see this project. Ask a workspace owner or admin to give access to anyone else.</p>}
     <Alert>{action.error}</Alert>
   </section>;
 }
@@ -224,13 +250,25 @@ function TypeConfig({ project, config }: { project: Project; config: ProjectType
 function ProjectTypes({ project }: { project: Project }) {
   const { workspace } = useScope();
   const key = useKey();
+  const refresh = useEverythingRefresh();
+  const action = useAdminAction();
   const types = useQuery({
     queryKey: key("project-types", project.id, "admin", project.version),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/issue-types", {
       params: { path: { workspace, project: project.id } }, signal,
     })).items,
   });
+  // Types added under Types and fields after the project was made have no project setting yet (A07-3).
+  const all = useQuery({
+    queryKey: key("admin", "issue-types"),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/issue-types", {
+      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
+  const configured = new Set((types.data ?? []).map((config) => config.type.key));
+  const unused = types.data ? (all.data ?? []).filter((type) => !configured.has(type.key)) : [];
   return <section className="panel" aria-labelledby="types-title">
+    {action.dialog}
     <h3 id="types-title">Issue types, fields, and workflows</h3>
     <p className="instruction">A workflow change keeps existing statuses only when the new workflow has them in the same category. Use workflow publication to rename or remove statuses.
       The built-in default lets issues move between any statuses and cannot be restricted; to restrict moves, choose a published
@@ -238,6 +276,23 @@ function ProjectTypes({ project }: { project: Project }) {
     {types.error && <Alert>{message(types.error)}</Alert>}
     <ul className="records">{(types.data ?? []).map((config) =>
       <TypeConfig key={`${config.type.key}:${String(project.version)}`} project={project} config={config} />)}</ul>
+    {unused.length > 0 && <>
+      <h4>Other issue types in this workspace</h4>
+      <p className="muted">Not used in {project.name} yet. Adding one lets people create issues of that type here; you can turn it off again above.</p>
+      <ul className="records">{unused.map((type) => <li key={type.key} className="trash-row">
+        <span><strong>{type.settings.name}</strong> <code>{type.key}</code></span>
+        <button type="button" className="secondary" disabled={action.busy || Boolean(project.archivedAt)} onClick={() => {
+          action.run(async () => {
+            data(await api.PUT("/workspaces/{workspace}/projects/{project}/issue-types/{typeId}", {
+              params: { path: { workspace, project: project.id, typeId: type.key }, header: { "If-Match": versionTag(project.version) } },
+              body: { active: true, fields: [] },
+            }));
+            await refresh();
+          });
+        }}>Add {type.settings.name} to {project.name}</button>
+      </li>)}</ul>
+    </>}
+    <Alert>{action.error}</Alert>
   </section>;
 }
 
@@ -245,7 +300,6 @@ export function Projects() {
   const { workspace, role, instanceAdmin } = useScope();
   const route = useRoute();
   const projects = useAdminProjects();
-  const refresh = useEverythingRefresh();
   const action = useAdminAction();
   const manageable = (projects.data ?? []).filter((project) => project.capabilities.administer);
   const selected = manageable.find((project) => project.id === route.item);
@@ -259,24 +313,7 @@ export function Projects() {
           onClick={() => { navigate({ workspace, settings: "projects", item: project.id }); }}>
           <code>{project.key}</code> {project.name}{project.archivedAt && " (archived)"}
         </button>)}</nav>
-      {isWorkspaceAdmin(role) && <form className="inline-form" onSubmit={(event) => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
-        action.run(async () => {
-          const name = val(fields, "name").trim();
-          const project = data(await api.POST("/workspaces/{workspace}/projects", {
-            params: { path: { workspace } },
-            body: { name, slug: slugify(name), key: val(fields, "key").toUpperCase(), visibility: val(fields, "visibility") as Project["visibility"] },
-          }));
-          await refresh();
-          navigate({ workspace, settings: "projects", item: project.id });
-        });
-      }}>
-        <label className="field"><span>New project name</span><input name="name" required maxLength={200} /></label>
-        <label className="field"><span>Key</span><input name="key" required pattern="[A-Za-z][A-Za-z0-9]{1,9}" title="2 to 10 letters or digits, starting with a letter" /></label>
-        <VisibilityField defaultValue="private" />
-        <button type="submit" disabled={action.busy}>Create project</button>
-      </form>}
+      {isWorkspaceAdmin(role) && <NewProject run={action.run} busy={action.busy} />}
       <Alert>{action.error}</Alert>
       {action.dialog}
     </section>
@@ -295,6 +332,40 @@ export function Projects() {
     {/* Keyed by project only: a project refetch must not drop a public URL shown once. */}
     {selected && <Publications key={selected.id} project={selected} />}
   </>;
+}
+
+/**
+ * Settings › Projects › New project: name, key and slug. Key and slug follow the name until edited (A17-14); the slug falls back
+ * to the key for names without Latin letters, and must differ from every project's, deleted and purged ones included (A03-6).
+ */
+function NewProject({ run, busy }: { run: (task: () => Promise<void>) => void; busy: boolean }) {
+  const { workspace } = useScope();
+  const refresh = useEverythingRefresh();
+  const [name, setName] = useState("");
+  const key = useSuggested(suggestKey(name));
+  const slug = useSuggested(slugify(name) || slugify(key.value));
+  return <form className="inline-form" onSubmit={(event) => {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    run(async () => {
+      const result = await api.POST("/workspaces/{workspace}/projects", {
+        params: { path: { workspace } },
+        body: { name: name.trim(), slug: val(fields, "slug"), key: val(fields, "key").toUpperCase(), visibility: val(fields, "visibility") as Project["visibility"] },
+      });
+      if (result.error?.code === "slug_taken") throw new Error("Another project uses this slug, or used it before it was deleted. Choose another slug.");
+      if (result.error?.code === "project_key_taken") throw new Error("Another project uses this key, or used it before it was deleted. Choose another key.");
+      const project = data(result);
+      await refresh();
+      navigate({ workspace, settings: "projects", item: project.id });
+    });
+  }}>
+    <label className="field"><span>New project name</span><input name="name" required maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} /></label>
+    <label className="field"><span>Key</span><input name="key" required pattern="[A-Za-z][A-Za-z0-9]{1,9}" maxLength={10} title="2 to 10 letters or digits, starting with a letter" {...key} /></label>
+    <label className="field"><span>Slug</span><input name="slug" required pattern={slugPattern} maxLength={63} title={`Use ${slugRule}.`} aria-describedby="project-slug-rule" {...slug} /></label>
+    <VisibilityField defaultValue="private" />
+    <button type="submit" disabled={busy}>Create project</button>
+    <p id="project-slug-rule" className="muted">Key and slug must be unique in the workspace. The slug uses {slugRule}.</p>
+  </form>;
 }
 
 /** Soft-deleted projects (ADR 0081), restorable by workspace owners and admins;

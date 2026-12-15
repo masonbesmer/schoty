@@ -23,7 +23,7 @@ test("guarded setup, workspace switch, and password sign-in", async ({ page }) =
   await page.getByLabel("Display name").fill("Workspace Owner");
   await page.getByLabel("Email").fill(ownerEmail);
   await page.getByLabel("Password", { exact: true }).fill(ownerPassword);
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create administrator" }).click();
   await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
   await expect(page.getByRole("button", { name: "START Starter" }).first()).toBeVisible();
   const secondWorkspace = await (await post(page, "/workspaces", { slug: "east", name: "East" })).json() as { id: string };

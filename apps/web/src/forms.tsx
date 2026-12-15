@@ -26,6 +26,27 @@ export function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement>
   return <label className="field"><span>{label}</span><input required {...props} /></label>;
 }
 
+/**
+ * A field that follows a suggestion (a slug or key from the name) until the person edits it; clearing it follows again.
+ * Spread the result on the input.
+ */
+export function useSuggested(suggestion: string) {
+  const [own, setOwn] = useState<string>();
+  return { value: own ?? suggestion, onChange: (event: { target: { value: string } }) => { setOwn(event.target.value || undefined); } };
+}
+
+/** Copies `text` and says so beside the button; the clipboard API exists only on secure origins (https or localhost). */
+export function CopyButton({ text, quiet = false, children }: { text: string; quiet?: boolean; children: ReactNode }) {
+  const [status, setStatus] = useState("");
+  return <>
+    <button type="button" className={quiet ? "quiet" : "secondary"} onClick={() => {
+      if (typeof navigator.clipboard === "undefined") { setStatus("Copying needs a secure (https) connection. Select the text and copy it."); return; }
+      navigator.clipboard.writeText(text).then(() => { setStatus("Copied."); }, () => { setStatus("Could not copy. Select the text and copy it."); });
+    }}>{children}</button>
+    <span aria-live="polite" className="muted">{status}</span>
+  </>;
+}
+
 export function val(fields: FormData, key: string) {
   const value = fields.get(key);
   return typeof value === "string" ? value : "";

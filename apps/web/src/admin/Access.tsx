@@ -2,11 +2,14 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { Alert, CopyButton, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, invitedRoles, workspaceRoles, roleLabel, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDate } from "../time.ts";
+import { inviteLink } from "../Auth.tsx";
+
+const rank: Record<string, number> = { owner: 3, admin: 2, member: 1, guest: 0 };
 
 type Member = components["schemas"]["WorkspaceMember"];
 
@@ -54,14 +57,30 @@ export function Members() {
   if (!isWorkspaceAdmin(role)) return <Forbidden />;
   const tag = workspaceQuery.data ? versionTag(workspaceQuery.data.version) : undefined;
 
+  // Admins manage members and guests only; owners and admins are the owners' (ADR 0010, A03-8).
+  const owner = role === "owner";
+  const manageable = (member: Member) => owner || (member.role !== "owner" && member.role !== "admin");
+  const offered = owner ? workspaceRoles : workspaceRoles.filter((item) => item === "member" || item === "guest");
+
   function changeRole(member: Member, next: string) {
-    action.run(async () => {
-      if (!tag) return;
-      data(await api.PATCH("/workspaces/{workspace}/members/{user}", {
-        params: { path: { workspace, user: member.userId }, header: { "If-Match": tag } }, body: { role: next as Member["role"] },
-      }));
-      await refresh();
-    });
+    const apply = () => {
+      action.run(async () => {
+        if (!tag) return;
+        data(await api.PATCH("/workspaces/{workspace}/members/{user}", {
+          params: { path: { workspace, user: member.userId }, header: { "If-Match": tag } }, body: { role: next as Member["role"] },
+        }));
+        await refresh();
+      });
+    };
+    // A demotion takes access away, and a move to guest drops manager and contributor grants (ADR 0010): ask first (A03-10).
+    if ((rank[next] ?? 0) >= (rank[member.role] ?? 0)) { apply(); return; }
+    ask({
+      title: `Make ${member.displayName} ${roleLabel[next] ?? next}?`,
+      detail: next === "guest"
+        ? "Guests see only projects they are granted. Their manager and contributor project grants are removed; viewer and guest commenter grants stay."
+        : `They lose what a ${roleLabel[member.role] ?? member.role} can do in this workspace.`,
+      action: `Make ${roleLabel[next] ?? next}`,
+    }, apply);
   }
 
   return <>
@@ -75,11 +94,12 @@ export function Members() {
         <tbody>{(members.data ?? []).map((member) => <tr key={member.userId}>
           <td>{member.displayName}{member.kind === "service" && <span className="muted"> (service identity)</span>}{!member.active && <span className="muted"> (inactive)</span>}</td>
           <td>{member.email}</td>
-          <td><select aria-label={`Role for ${member.displayName}`} value={member.role} disabled={action.busy || member.userId === user || member.kind === "service"}
+          <td><select aria-label={`Role for ${member.displayName}`} value={member.role} disabled={action.busy || member.userId === user || member.kind === "service" || !manageable(member)}
+            title={manageable(member) ? undefined : "Only owners change owners and admins."}
             onChange={(event) => { changeRole(member, event.target.value); }}>
-            {workspaceRoles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
+            {(manageable(member) ? offered : workspaceRoles).map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
           </select></td>
-          <td>{member.userId !== user && member.kind !== "service" && <button className="quiet danger" disabled={action.busy} onClick={() => {
+          <td>{member.userId !== user && member.kind !== "service" && manageable(member) && <button className="quiet danger" disabled={action.busy} onClick={() => {
             if (!tag) return;
             ask({ title: `Remove ${member.displayName} from the workspace?`, action: "Remove" }, () => {
               action.run(async () => {
@@ -90,6 +110,7 @@ export function Members() {
           }}>Remove</button>}</td>
         </tr>)}</tbody>
       </table>
+      {!owner && <p className="muted">Only owners change or remove owners and admins, and invite or appoint admins.</p>}
     </section>
     <section className="panel" aria-labelledby="invites-title">
       <h2 id="invites-title">Invitations</h2>
@@ -108,15 +129,23 @@ export function Members() {
       }}>
         <label className="field"><span>Email</span><input name="email" type="email" required maxLength={320} /></label>
         <label className="field"><span>Role</span><select name="role" defaultValue="member">
-          {invitedRoles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
+          {invitedRoles.filter((item) => owner || item !== "admin").map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
         </select></label>
         <button type="submit" disabled={action.busy}>Invite</button>
       </form>
+      {/* The link names the workspace; the token goes separately, never in a URL (A03-2). */}
       {token && <div className="notice" role="status">
-        <p>Send this one-time invitation code to {token.email} privately. It won’t be shown again.</p>
+        <p>Send {token.email} this link and the one-time invitation token below, privately. The token won’t be shown again.</p>
+        <code className="command">{inviteLink(workspace)}</code>
+        <div className="actions"><CopyButton text={inviteLink(workspace)}>Copy link</CopyButton></div>
         <code className="one-time">{token.token}</code>
-        <button className="secondary" onClick={() => { setToken(undefined); }}>Done</button>
+        <div className="actions">
+          <CopyButton text={token.token}>Copy token</CopyButton>
+          <CopyButton text={`Join the workspace at ${inviteLink(workspace)}\nInvitation token: ${token.token}`}>Copy link and token</CopyButton>
+          <button className="secondary" onClick={() => { setToken(undefined); }}>Done</button>
+        </div>
       </div>}
+      <p className="muted">Workspace ID <code>{workspace}</code> <CopyButton text={workspace} quiet>Copy ID</CopyButton></p>
       <ul className="records">{(invites.data ?? []).map((invite) => <li key={invite.id} className="trash-row">
         <span>{invite.email} · {roleLabel[invite.role]} · expires <time dateTime={invite.expiresAt}>{formatDate(invite.expiresAt)}</time></span>
         <button className="quiet danger" disabled={action.busy} onClick={() => {
