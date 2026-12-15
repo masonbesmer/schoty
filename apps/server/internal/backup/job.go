@@ -110,7 +110,7 @@ func (j *Job) Run(ctx context.Context) (string, *Result, error) {
 	if err != nil {
 		return name, res, fmt.Errorf("list for retention: %w", err)
 	}
-	drop := prune(names, name, j.KeepDaily, j.KeepWeekly)
+	drop := prune(names, name, j.KeepDaily, j.KeepWeekly, j.now())
 	for _, old := range drop {
 		if err := j.Store.Delete(ctx, old); err != nil {
 			return name, res, fmt.Errorf("retention delete %s: %w", old, err)
@@ -146,9 +146,15 @@ func (j *Job) checkPublished(ctx context.Context, name string, res *Result) erro
 	return nil
 }
 
-// prune keeps the newest archive of each of the last keepDaily days and of each of the
-// last keepWeekly ISO weeks, plus current (just verified). Unrecognized names are kept.
-func prune(names []string, current string, keepDaily, keepWeekly int) []string {
+// keepRecent: every archive younger than this is kept besides the per-day and per-week
+// rule, so a second backup on the same day (an upgrade's pre-upgrade backup followed by
+// the scheduled one) does not prune the first (ADR 0100).
+const keepRecent = 24 * time.Hour
+
+// prune keeps every archive younger than keepRecent at now, the newest archive of each of
+// the last keepDaily days and of each of the last keepWeekly ISO weeks, plus current (just
+// verified). Unrecognized names are kept.
+func prune(names []string, current string, keepDaily, keepWeekly int, now time.Time) []string {
 	type archive struct {
 		name string
 		at   time.Time
@@ -163,6 +169,9 @@ func prune(names []string, current string, keepDaily, keepWeekly int) []string {
 	keep := map[string]bool{current: true}
 	days, weeks := map[string]bool{}, map[string]bool{}
 	for _, a := range all {
+		if a.at.After(now.Add(-keepRecent)) {
+			keep[a.name] = true
+		}
 		day := a.at.Format("2006-01-02")
 		y, w := a.at.ISOWeek()
 		week := fmt.Sprint(y, "-", w)

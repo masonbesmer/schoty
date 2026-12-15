@@ -28,7 +28,7 @@ const backupUsage = `usage:
   schoty admin backup verify  (--input FILE | --from-target NAME) [--identity FILE] [--allow-unauthenticated-archive]
   schoty admin backup restore (--input FILE | --from-target NAME) [--identity FILE] [--keep-sessions] [--allow-unauthenticated-archive]
 Without --output, create publishes to SCHOTY_BACKUP_TARGET and applies retention, which keeps
-only the newest archive of each day. With --output it writes FILE (never replacing one) and
+every archive of the last 24 hours and, older, only the newest of each day. With --output it writes FILE (never replacing one) and
 applies no retention; FILE is not listed and not pruned unless it is in the target and named
 like the target's archives. --no-encrypt skips SCHOTY_BACKUP_AGE_RECIPIENTS.
 Pass --identity only for an encrypted (.age) archive.
