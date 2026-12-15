@@ -149,7 +149,11 @@ export function FilterBar({ chips, onChange, base, projects, epics, unavailable,
   chips: Chip[]; onChange: (chips: Chip[]) => void; base: IssueFilter | undefined; projects: string[]; epics?: string | undefined;
   unavailable?: string | undefined; children?: ReactNode;
 }) {
-  const specs = useSpecs(projects, epics);
+  // Options are loaded once filters are wanted (the Filter button is pointed at, focused or used, or chips are shown), not
+  // on every page load: across many projects that is four requests a project (A14-4).
+  const [wanted, setWanted] = useState(false);
+  const want = () => { setWanted(true); };
+  const specs = useSpecs(wanted || chips.length > 0 ? projects : [], epics);
   const id = useId();
   const add = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState<Chip>();
@@ -185,7 +189,7 @@ export function FilterBar({ chips, onChange, base, projects, epics, unavailable,
         }}
         onRemove={() => { setDraft(undefined); add.current?.focus(); }} />}
     </ul>
-    <button ref={add} type="button" className="filter-add" popoverTarget={`${id}-fields`} disabled={full || chips.length >= MAX_VALUES}><FilterIcon />Filter</button>
+    <button ref={add} type="button" className="filter-add" popoverTarget={`${id}-fields`} onPointerEnter={want} onFocus={want} onClick={want} disabled={full || chips.length >= MAX_VALUES}><FilterIcon />Filter</button>
     <Popover id={`${id}-fields`} anchor={add} label="Add a filter">
       <div ref={menu} className="filter-fields">
         {specs.filter((spec) => spec.field !== "epic" || !chips.some((chip) => chip.field === "epic")).map((spec) => <button key={`${spec.field}:${spec.id ?? ""}`} type="button" className="quiet"

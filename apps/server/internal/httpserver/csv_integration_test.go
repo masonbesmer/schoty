@@ -244,6 +244,21 @@ func TestCSVImport(t *testing.T) {
 		t.Fatalf("replay after move: %v", again)
 	}
 
+	// A preview of the same file names the issues an earlier import made from its external keys, in
+	// this project only (A08-4); the stored import result does not change.
+	out = csvImport(t, writer, 200, preview, "", jira, fallback)
+	var importedAs []string
+	for _, r := range out["rows"].([]any) {
+		key, _ := r.(map[string]any)["importedAs"].(string)
+		importedAs = append(importedAs, key)
+	}
+	if !slices.Equal(importedAs, []string{"ENG-1", "ENG-2", ""}) {
+		t.Fatalf("imported before: %v", importedAs)
+	}
+	if again = csvImport(t, lead, 200, imports, "lead-1", jira, fallback); strings.Contains(fmt.Sprint(again), "importedAs") {
+		t.Fatalf("replay gained importedAs: %v", again)
+	}
+
 	// One import or preview per workspace at a time (review F3).
 	held, err := d.Owner.Begin(context.Background())
 	if err != nil {
@@ -271,6 +286,13 @@ func TestCSVImport(t *testing.T) {
 		if r, _ := json.Marshal(out["rows"].([]any)[i]); !slices.Equal(errs[i], []string{"assignees:unknown_assignee"}) || strings.Contains(string(r), "member") {
 			t.Fatalf("assignee row %d reveals more: %s", i+1, r)
 		}
+	}
+
+	// An unknown priority or type names the cell's value (A17-9).
+	out = csvImport(t, writer, 200, preview, "", "Title,Priority,Type\r\nA,Normal,Chore\r\n", map[string]string{"mapping": `{"Title":"title","Priority":"priority","Type":"type"}`})
+	if r, _ := json.Marshal(out["rows"].([]any)[0].(map[string]any)["errors"]); !strings.Contains(string(r), `{"code":"unknown_priority","field":"priority","value":"Normal"}`) ||
+		!strings.Contains(string(r), `{"code":"unknown_type","field":"type","value":"Chore"}`) {
+		t.Fatalf("value of unknown cells: %s", r)
 	}
 
 	// File and mapping errors.

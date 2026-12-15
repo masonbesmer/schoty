@@ -8,6 +8,7 @@ import { useKey, useRefresh, useScope, useTemplates, type Project } from "../iss
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime, timeZone, today } from "../time.ts";
+import { MAX_DAY, withFieldErrors } from "../fieldErrors.ts";
 
 type Recurrence = components["schemas"]["Recurrence"];
 type Weekday = components["schemas"]["Weekday"];
@@ -38,6 +39,18 @@ function useRecurrences(project: string) {
   });
 }
 
+const fieldCodes: Record<string, string> = {
+  unknown_template: "is not a template of this project", invalid_time: "is not a time (HH:MM)",
+  invalid_time_zone: "is not a time zone name this server knows, such as Europe/Berlin or UTC", invalid_date: "must be a date from 2000 to 9999",
+};
+
+/** The server reports a rule that cannot repeat (such as day 0 of a month) on `frequency`; the form says which part it means. */
+const fieldText = (frequency: Recurrence["frequency"]) => ({
+  labels: { templateId: "Template", byDay: "On", time: "Time", timeZone: "Time zone", startDate: "Starts", interval: "Every",
+    frequency: frequency === "monthly" ? "Days of the month" : "Repeats" },
+  codes: { ...fieldCodes, invalid_rule: frequency === "monthly" ? "must each be 1 to 31, or -1 for the last day" : "does not make a schedule that repeats" },
+});
+
 function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurrence | undefined; onClose: () => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
@@ -59,12 +72,17 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
           ...(frequency === "monthly" && monthDays.length > 0 && { byMonthDay: monthDays }),
         };
         const path = { workspace, project: project.id };
-        if (rule) {
-          data(await api.PUT("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}", {
-            params: { path: { ...path, recurrence: rule.id }, header: { "If-Match": versionTag(rule.version) } }, body,
-          }));
-        } else {
-          data(await api.POST("/workspaces/{workspace}/projects/{project}/recurrences", { params: { path }, body }));
+        try {
+          if (rule) {
+            data(await api.PUT("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}", {
+              params: { path: { ...path, recurrence: rule.id }, header: { "If-Match": versionTag(rule.version) } }, body,
+            }));
+          } else {
+            data(await api.POST("/workspaces/{workspace}/projects/{project}/recurrences", { params: { path }, body }));
+          }
+        } catch (error) {
+          const { labels, codes } = fieldText(frequency);
+          throw withFieldErrors(error, labels, codes);
         }
         await refresh();
         onClose();
@@ -86,7 +104,7 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
         {frequency === "monthly" && <label className="field"><span>Days of the month (comma separated, -1 is the last day)</span>
           <input name="byMonthDay" pattern="\s*-?\d+(\s*,\s*-?\d+)*\s*" defaultValue={rule?.byMonthDay.join(", ")} /></label>}
         <div className="row">
-          <label className="field"><span>Starts</span><input name="startDate" type="date" required defaultValue={rule?.startDate ?? startDay} /></label>
+          <label className="field"><span>Starts</span><input name="startDate" type="date" required min="2000-01-01" max={MAX_DAY} defaultValue={rule?.startDate ?? startDay} /></label>
           <label className="field"><span>Time</span><input name="time" type="time" required defaultValue={rule?.time ?? "09:00"} /></label>
           <label className="field"><span>Time zone</span><input name="timeZone" required maxLength={64} defaultValue={rule?.timeZone ?? timeZone()} /></label>
         </div>

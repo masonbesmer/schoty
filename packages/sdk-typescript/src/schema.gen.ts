@@ -6722,6 +6722,8 @@ export interface components {
             field: string;
             /** @description `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row). */
             code: string;
+            /** @description The cell's value, for `unknown_priority` and `unknown_type`, so a client can name it. */
+            value?: string;
         };
         CsvRowResult: {
             /**
@@ -6744,6 +6746,8 @@ export interface components {
             issueId?: string;
             /** @description The created issue's key. */
             key?: string;
+            /** @description Preview only: the current key of an issue in this project that an earlier CSV import created from a row with the same external key, so importing again would duplicate it. */
+            importedAs?: string;
         };
         CsvImportResult: {
             /** @description True when the issues were created; always false for a preview. */
