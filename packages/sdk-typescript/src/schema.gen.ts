@@ -3472,7 +3472,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express. */
+        /** @description The issue's title, details (milestone and parent among them), relations to issues the caller can read, description and comments as CommonMark. Lossy for formatting Markdown cannot express. */
         get: operations["exportIssueMarkdown"];
         put?: never;
         post?: never;

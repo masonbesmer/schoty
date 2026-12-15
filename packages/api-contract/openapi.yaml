@@ -4294,7 +4294,7 @@ paths:
     get:
       operationId: exportIssueMarkdown
       tags: [issues]
-      description: The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
+      description: The issue's title, details (milestone and parent among them), relations to issues the caller can read, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
       responses:
         "200":
           description: Markdown document.

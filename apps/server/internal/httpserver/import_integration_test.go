@@ -425,4 +425,28 @@ func TestImportLimitsAndMarkdownRedaction(t *testing.T) {
 	if code, md := rawRequest(t, member, "GET", path, "", nil); code != 200 || strings.Contains(string(md), "SEC") {
 		t.Fatalf("member markdown leaks the hidden reference: %d %s", code, md)
 	}
+
+	// Milestone, parent and relations (ADR 0099); a relation to an unreadable issue is left out.
+	ms, _ := issueRequest(t, owner, 201, "POST", openProject+"/milestones", fieldObject{"name": "Release 1.0"}, "", "")
+	parent, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(openProject), "title": "Epic *one*"}, "", "p")
+	blocker, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(openProject), "title": "Blocker"}, "", "b")
+	child, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(openProject), "title": "Child",
+		"parentId": parent["id"], "milestoneId": ms["id"]}, "", "c")
+	childPath := a + "/issues/" + child["id"].(string)
+	for i, rel := range []fieldObject{{"issueId": blocker["id"], "kind": "blocked-by"}, {"issueId": visible["id"], "kind": "relates"}, {"issueId": hidden["id"], "kind": "duplicates"}} {
+		issueRequest(t, owner, 201, "POST", childPath+"/relations", rel, workspaceVersion(t, owner, childPath), "rel-"+strconv.Itoa(i))
+	}
+	code, md := rawRequest(t, member, "GET", childPath+"/markdown", "", nil)
+	for _, want := range []string{"- **Milestone:** Release 1.0\n", "- **Parent:** OPN-2: Epic \\*one\\*\n", "\n## Relations\n\n",
+		"- Blocked by OPN-3: Blocker\n", "- Related to OPN-1: Visible\n"} {
+		if code != 200 || !strings.Contains(string(md), want) {
+			t.Fatalf("member markdown lacks %q: %d %s", want, code, md)
+		}
+	}
+	if strings.Contains(string(md), "SEC") || strings.Contains(string(md), "Hidden") || strings.Contains(string(md), "Duplicates") {
+		t.Fatalf("member markdown shows a relation to an unreadable issue: %s", md)
+	}
+	if _, md := rawRequest(t, owner, "GET", childPath+"/markdown", "", nil); !strings.Contains(string(md), "- Duplicates SEC-1: Hidden\n") {
+		t.Fatalf("owner markdown lacks the relation: %s", md)
+	}
 }
