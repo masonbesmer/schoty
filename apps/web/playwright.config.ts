@@ -1,7 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
 // One disposable instance is shared, so the specs run in a fixed order:
-// auth performs setup, issues, admin, realtime, ux, backups, visual and v02 use the owner's password, totp then enables two-step verification.
+// auth performs setup, issues, admin, realtime, ux, backups, visual and v02 use the owner's password, totp then enables two-step verification
+// (last, after the qa2-* journeys, which need the owner without a second factor).
 export default defineConfig({
   testDir: "./e2e",
   workers: 1,
@@ -42,7 +43,16 @@ export default defineConfig({
     { name: "prop-p3", testMatch: "prop-p3.spec.ts", dependencies: ["prop-p2"] },
     { name: "prop-p4", testMatch: "prop-p4.spec.ts", dependencies: ["prop-p3"] },
     { name: "prop-p5", testMatch: "prop-p5.spec.ts", dependencies: ["prop-p4"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["prop-p5"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["prop-p5"] },
+    // Journeys for the 2026-12-15 QA fixes (fix run 2, batches F1–F7). qa2-f7 needs the owner without a second factor,
+    // so it runs before totp.
+    { name: "qa2-f1", testMatch: "qa2-f1.spec.ts", dependencies: ["prop-p5"] },
+    { name: "qa2-f2", testMatch: "qa2-f2.spec.ts", dependencies: ["qa2-f1"] },
+    { name: "qa2-f3", testMatch: "qa2-f3.spec.ts", dependencies: ["qa2-f2"] },
+    { name: "qa2-f4", testMatch: "qa2-f4.spec.ts", dependencies: ["qa2-f3"] },
+    { name: "qa2-f5", testMatch: "qa2-f5.spec.ts", dependencies: ["qa2-f4"] },
+    { name: "qa2-f6", testMatch: "qa2-f6.spec.ts", dependencies: ["qa2-f5"] },
+    { name: "qa2-f7", testMatch: "qa2-f7.spec.ts", dependencies: ["qa2-f6"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa2-f7"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa2-f7"] },
   ],
 });
