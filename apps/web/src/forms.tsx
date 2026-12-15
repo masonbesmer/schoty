@@ -4,7 +4,8 @@ import { message } from "./api.ts";
 /**
  * A running action: busy while it runs (callers disable their fieldset), and its error. A control disabled while busy
  * loses keyboard focus to the page body; when the action ends, focus goes back to it if it is still on the page and
- * enabled and nothing else took focus meanwhile (QA A15-19).
+ * enabled and nothing else took focus meanwhile (QA A15-17, A15-18, A15-19). Every `Form` submits through `run`, so
+ * this also returns focus to the field or button a form was submitted from.
  */
 export function useAction() {
   const [busy, setBusy] = useState(false);
@@ -29,19 +30,10 @@ export function useAction() {
   return { busy, error, run };
 }
 
+/** A form whose fieldset is disabled while `busy`; `submit` runs the action through `useAction().run`, which restores focus. */
 export function Form({ children, busy, submit }: { children: ReactNode; busy: boolean; submit: (fields: FormData) => void }) {
-  // The fieldset is disabled while the action runs, which drops focus to the page body. Once it has finished, focus
-  // goes back to the field or button it was on, unless something else took it or that control is gone (A15-17, A15-18).
-  const origin = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const element = origin.current;
-    if (busy || !element) return;
-    origin.current = null;
-    if (element.isConnected && (document.activeElement === null || document.activeElement === document.body)) element.focus();
-  }, [busy]);
   function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    origin.current = document.activeElement instanceof HTMLElement && event.currentTarget.contains(document.activeElement) ? document.activeElement : null;
     submit(new FormData(event.currentTarget));
   }
   return <form onSubmit={onSubmit}><fieldset disabled={busy}>{children}</fieldset></form>;
