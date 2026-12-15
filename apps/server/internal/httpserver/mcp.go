@@ -113,6 +113,7 @@ func (m *mcpSessions) closeToken(key string) {
 type mcpTools struct {
 	h             *handlers
 	calls, writes *ratelimit.Limiter
+	scopes        map[string]string // tool name → the REST scope it needs
 }
 
 func mcpHandler(h *handlers) http.Handler {
@@ -276,14 +277,48 @@ func (t *mcpTools) fail(ctx context.Context, err error, mapping func(context.Con
 	return errMCPInternal
 }
 
-// begin rate-limits the call, checks the token's REST scope and returns a context that
-// carries the token principal and request metadata as REST handlers see them.
-func (t *mcpTools) begin(ctx context.Context, req *mcp.CallToolRequest, scope string, write bool) (context.Context, identity.Principal, error) {
-	var c mcpCaller
-	ok := false
-	if req.Extra != nil && req.Extra.TokenInfo != nil {
-		c, ok = req.Extra.TokenInfo.Extra["caller"].(mcpCaller)
+// callerOf returns the token principal the bearer check attached to the request.
+func callerOf(req mcp.Request) (mcpCaller, bool) {
+	extra := req.GetExtra()
+	if extra == nil || extra.TokenInfo == nil {
+		return mcpCaller{}, false
 	}
+	c, ok := extra.TokenInfo.Extra["caller"].(mcpCaller)
+	return c, ok
+}
+
+// refusal says why the token may not call the tool, or is nil when it may: the tool's
+// REST scope, and for a run token the tools its approved plan grants (ADR 0078).
+func (t *mcpTools) refusal(p identity.Principal, tool string) error {
+	if scope := t.scopes[tool]; !slices.Contains(p.Scopes, scope) {
+		return fmt.Errorf("This token lacks the %s scope. (insufficient_scope, 403)", scope)
+	}
+	if p.RunID != uuid.Nil && !slices.Contains(p.RunTools, "*") && !slices.Contains(p.RunTools, tool) {
+		return fmt.Errorf("The approved plan does not grant %s. (tool_not_granted, 403)", tool)
+	}
+	return nil
+}
+
+// listCallable narrows tools/list to the tools the token may call (ADR 0098). The
+// call-time checks in begin stay; a token's scopes and grants never change, so a
+// session's list stays correct.
+func (t *mcpTools) listCallable(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		res, err := next(ctx, method, req)
+		list, ok := res.(*mcp.ListToolsResult)
+		if method != "tools/list" || err != nil || !ok {
+			return res, err
+		}
+		c, ok := callerOf(req)
+		list.Tools = slices.DeleteFunc(list.Tools, func(tool *mcp.Tool) bool { return !ok || t.refusal(c.p, tool.Name) != nil })
+		return list, nil
+	}
+}
+
+// begin rate-limits the call, checks the token's REST scope and run grants and returns a
+// context that carries the token principal and request metadata as REST handlers see them.
+func (t *mcpTools) begin(ctx context.Context, req *mcp.CallToolRequest, write bool) (context.Context, identity.Principal, error) {
+	c, ok := callerOf(req)
 	if !ok {
 		return ctx, c.p, errors.New("Sign in required (unauthenticated, 401)")
 	}
@@ -291,12 +326,8 @@ func (t *mcpTools) begin(ctx context.Context, req *mcp.CallToolRequest, scope st
 	if !t.calls.Allow(key) || write && !t.writes.Allow(key) {
 		return ctx, c.p, errors.New("Too many tool calls. Try again in a minute. (rate_limited, 429)")
 	}
-	if !slices.Contains(c.p.Scopes, scope) {
-		return ctx, c.p, fmt.Errorf("This token lacks the %s scope. (insufficient_scope, 403)", scope)
-	}
-	// A run token calls only the tools its approved plan grants (ADR 0078).
-	if c.p.RunID != uuid.Nil && !slices.Contains(c.p.RunTools, "*") && !slices.Contains(c.p.RunTools, req.Params.Name) {
-		return ctx, c.p, fmt.Errorf("The approved plan does not grant %s. (tool_not_granted, 403)", req.Params.Name)
+	if err := t.refusal(c.p, req.Params.Name); err != nil {
+		return ctx, c.p, err
 	}
 	ctx = context.WithValue(ctx, metaKey{}, c.meta)
 	ctx = context.WithValue(ctx, ctxKey{}, c.meta.RequestID)
@@ -336,13 +367,14 @@ func pattern(p string) func(*jsonschema.Schema) {
 	return func(s *jsonschema.Schema) { s.Pattern = p }
 }
 
-// mcpRegistry adds tools to a server and notes each tool's UUID arguments.
+// mcpRegistry adds tools to a server and notes each tool's UUID arguments and scope.
 type mcpRegistry struct {
 	*mcp.Server
 	uuidArgs map[string][]string // tool name → top-level arguments that are UUIDs or lists of them
+	scopes   map[string]string   // tool name → REST scope
 }
 
-func addTool[In, Out any](s mcpRegistry, tool *mcp.Tool, patch map[string]func(*jsonschema.Schema), h mcp.ToolHandlerFor[In, Out]) {
+func addTool[In, Out any](s mcpRegistry, scope string, tool *mcp.Tool, patch map[string]func(*jsonschema.Schema), h mcp.ToolHandlerFor[In, Out]) {
 	input := schemaFor[In](func(props map[string]*jsonschema.Schema) {
 		for name, fn := range patch {
 			fn(props[name])
@@ -353,6 +385,7 @@ func addTool[In, Out any](s mcpRegistry, tool *mcp.Tool, patch map[string]func(*
 			s.uuidArgs[tool.Name] = append(s.uuidArgs[tool.Name], name)
 		}
 	}
+	s.scopes[tool.Name] = scope
 	tool.InputSchema = input
 	tool.OutputSchema = schemaFor[Out](nil)
 	mcp.AddTool(s.Server, tool, h)
@@ -675,13 +708,14 @@ func limitOr20(n int32) int32 {
 }
 
 func (t *mcpTools) register(server *mcp.Server) {
-	s := mcpRegistry{Server: server, uuidArgs: map[string][]string{}}
-	defer server.AddReceivingMiddleware(checkUUIDs(s.uuidArgs))
-	addTool(s, &mcp.Tool{Name: "list_projects", Title: "List projects", Annotations: hints(true, false, true),
+	s := mcpRegistry{Server: server, uuidArgs: map[string][]string{}, scopes: map[string]string{}}
+	t.scopes = s.scopes
+	defer server.AddReceivingMiddleware(checkUUIDs(s.uuidArgs), t.listCallable)
+	addTool(s, tenancy.ScopeIssuesRead, &mcp.Tool{Name: "list_projects", Title: "List projects", Annotations: hints(true, false, true),
 		Description: "Lists the projects the token's user can read. Needs the issues:read scope."},
 		nil, func(ctx context.Context, req *mcp.CallToolRequest, in listProjectsIn) (*mcp.CallToolResult, listProjectsOut, error) {
 			out := listProjectsOut{Projects: []mcpProject{}}
-			ctx, p, err := t.begin(ctx, req, tenancy.ScopeIssuesRead, false)
+			ctx, p, err := t.begin(ctx, req, false)
 			if err != nil {
 				return nil, out, err
 			}
@@ -704,12 +738,12 @@ func (t *mcpTools) register(server *mcp.Server) {
 			return nil, out, nil
 		})
 
-	addTool(s, &mcp.Tool{Name: "search_issues", Title: "Search issues", Annotations: hints(true, false, true),
+	addTool(s, tenancy.ScopeIssuesRead, &mcp.Tool{Name: "search_issues", Title: "Search issues", Annotations: hints(true, false, true),
 		Description: "Finds issues the token's user can read by text and typed filters. Needs the issues:read scope." + mcpUntrusted},
 		map[string]func(*jsonschema.Schema){"limit": between(1, 50)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in searchIssuesIn) (*mcp.CallToolResult, issuesOut, error) {
 			out := issuesOut{Issues: []mcpIssue{}}
-			ctx, p, err := t.begin(ctx, req, tenancy.ScopeIssuesRead, false)
+			ctx, p, err := t.begin(ctx, req, false)
 			if err != nil {
 				return nil, out, err
 			}
@@ -790,11 +824,11 @@ func (t *mcpTools) register(server *mcp.Server) {
 			return nil, out, nil
 		})
 
-	addTool(s, &mcp.Tool{Name: "get_issue", Title: "Get issue", Annotations: hints(true, false, true),
+	addTool(s, tenancy.ScopeIssuesRead, &mcp.Tool{Name: "get_issue", Title: "Get issue", Annotations: hints(true, false, true),
 		Description: "Reads one issue with its description as Markdown and its recent comments. Needs the issues:read scope." + mcpUntrusted},
 		nil, func(ctx context.Context, req *mcp.CallToolRequest, in getIssueIn) (*mcp.CallToolResult, getIssueOut, error) {
 			var out getIssueOut
-			ctx, p, err := t.begin(ctx, req, tenancy.ScopeIssuesRead, false)
+			ctx, p, err := t.begin(ctx, req, false)
 			if err != nil {
 				return nil, out, err
 			}
@@ -819,11 +853,11 @@ func (t *mcpTools) register(server *mcp.Server) {
 			return nil, out, nil
 		})
 
-	addTool(s, &mcp.Tool{Name: "create_issue", Title: "Create issue", Annotations: hints(false, false, true),
+	addTool(s, tenancy.ScopeIssuesWrite, &mcp.Tool{Name: "create_issue", Title: "Create issue", Annotations: hints(false, false, true),
 		Description: "Creates an issue in a project through the project's workflow. Retrying with the same idempotencyKey and input returns the original issue. Needs the issues:write scope."},
 		map[string]func(*jsonschema.Schema){"priority": enum(priorities...), "idempotencyKey": pattern(keyPattern), "dueDate": pattern(datePattern)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in createIssueIn) (*mcp.CallToolResult, mcpIssue, error) {
-			ctx, p, err := t.begin(ctx, req, tenancy.ScopeIssuesWrite, true)
+			ctx, p, err := t.begin(ctx, req, true)
 			if err != nil {
 				return nil, mcpIssue{}, err
 			}
@@ -859,11 +893,11 @@ func (t *mcpTools) register(server *mcp.Server) {
 			return nil, issueOut(row), nil
 		})
 
-	addTool(s, &mcp.Tool{Name: "update_issue", Title: "Update issue", Annotations: hints(false, true, true),
+	addTool(s, tenancy.ScopeIssuesWrite, &mcp.Tool{Name: "update_issue", Title: "Update issue", Annotations: hints(false, true, true),
 		Description: "Changes an issue's title, description, priority, labels, assignees or due date. Overwrites the given fields (destructive); refused when expectedVersion is stale. Needs the issues:write scope."},
 		map[string]func(*jsonschema.Schema){"priority": enum(priorities...), "expectedVersion": between(1, 1<<53)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in updateIssueIn) (*mcp.CallToolResult, mcpIssue, error) {
-			ctx, p, err := t.begin(ctx, req, tenancy.ScopeIssuesWrite, true)
+			ctx, p, err := t.begin(ctx, req, true)
 			if err != nil {
 				return nil, mcpIssue{}, err
 			}
@@ -889,11 +923,11 @@ func (t *mcpTools) register(server *mcp.Server) {
 			return nil, issueOut(row), nil
 		})
 
-	addTool(s, &mcp.Tool{Name: "transition_issue", Title: "Transition issue", Annotations: hints(false, true, false),
+	addTool(s, tenancy.ScopeIssuesWrite, &mcp.Tool{Name: "transition_issue", Title: "Transition issue", Annotations: hints(false, true, false),
 		Description: "Moves an issue to another status through an available workflow transition, whose conditions and validators apply, or directly when the workflow has open transitions and no transition leads there. Needs the issues:write scope."},
 		map[string]func(*jsonschema.Schema){"idempotencyKey": pattern(keyPattern), "expectedVersion": between(1, 1<<53)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in transitionIssueIn) (*mcp.CallToolResult, mcpIssue, error) {
-			ctx, p, err := t.begin(ctx, req, tenancy.ScopeIssuesWrite, true)
+			ctx, p, err := t.begin(ctx, req, true)
 			if err != nil {
 				return nil, mcpIssue{}, err
 			}
@@ -933,11 +967,11 @@ func (t *mcpTools) register(server *mcp.Server) {
 			return nil, issueOut(row), nil
 		})
 
-	addTool(s, &mcp.Tool{Name: "add_comment", Title: "Add comment", Annotations: hints(false, false, false),
+	addTool(s, tenancy.ScopeIssuesWrite, &mcp.Tool{Name: "add_comment", Title: "Add comment", Annotations: hints(false, false, false),
 		Description: "Adds a comment to an issue as the token's user. Needs the issues:write scope."},
 		map[string]func(*jsonschema.Schema){"idempotencyKey": pattern(keyPattern), "expectedVersion": between(1, 1<<53)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in addCommentIn) (*mcp.CallToolResult, addCommentOut, error) {
-			ctx, p, err := t.begin(ctx, req, tenancy.ScopeIssuesWrite, true)
+			ctx, p, err := t.begin(ctx, req, true)
 			if err != nil {
 				return nil, addCommentOut{}, err
 			}
@@ -954,11 +988,11 @@ func (t *mcpTools) register(server *mcp.Server) {
 		})
 
 	runStates := []string{"queued", "ready", "leased", "running", "waiting_approval", "cancel_requested", "succeeded", "failed", "canceled", "unknown"}
-	addTool(s, &mcp.Tool{Name: "list_agent_runs", Title: "List agent runs", Annotations: hints(true, false, true),
+	addTool(s, tenancy.ScopeAgent, &mcp.Tool{Name: "list_agent_runs", Title: "List agent runs", Annotations: hints(true, false, true),
 		Description: "Lists the runs of the token's agent profile, newest first; state=ready lists runs to claim. Needs the agent scope (an agent profile's service identity token)." + mcpUntrusted},
 		map[string]func(*jsonschema.Schema){"state": enum(runStates...), "limit": between(1, 50)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in listAgentRunsIn) (*mcp.CallToolResult, listAgentRunsOut, error) {
-			ctx, _, err := t.begin(ctx, req, tenancy.ScopeAgent, false)
+			ctx, _, err := t.begin(ctx, req, false)
 			if err != nil {
 				return nil, listAgentRunsOut{}, err
 			}
@@ -978,10 +1012,10 @@ func (t *mcpTools) register(server *mcp.Server) {
 			return nil, out, err
 		})
 
-	addTool(s, &mcp.Tool{Name: "claim_agent_run", Title: "Claim agent run", Annotations: hints(false, false, false),
+	addTool(s, tenancy.ScopeAgent, &mcp.Tool{Name: "claim_agent_run", Title: "Claim agent run", Annotations: hints(false, false, false),
 		Description: "Claims a ready run for the token's agent and returns a lease (fence and secret) for reporting. Needs the agent scope."},
 		nil, func(ctx context.Context, req *mcp.CallToolRequest, in runIn) (*mcp.CallToolResult, leaseOut, error) {
-			ctx, p, err := t.begin(ctx, req, tenancy.ScopeAgent, true)
+			ctx, p, err := t.begin(ctx, req, true)
 			if err != nil {
 				return nil, leaseOut{}, err
 			}
@@ -993,11 +1027,11 @@ func (t *mcpTools) register(server *mcp.Server) {
 			return nil, out, err
 		})
 
-	addTool(s, &mcp.Tool{Name: "heartbeat_agent_run", Title: "Heartbeat agent run", Annotations: hints(false, false, true),
+	addTool(s, tenancy.ScopeAgent, &mcp.Tool{Name: "heartbeat_agent_run", Title: "Heartbeat agent run", Annotations: hints(false, false, true),
 		Description: "Extends the lease of a claimed run and reports its state; call it every heartbeatIntervalSeconds while working. When cancelRequested is true, stop and complete the run as canceled. Needs the agent scope."},
 		nil,
 		func(ctx context.Context, req *mcp.CallToolRequest, in leaseProofIn) (*mcp.CallToolResult, heartbeatOut, error) {
-			ctx, p, err := t.begin(ctx, req, tenancy.ScopeAgent, false)
+			ctx, p, err := t.begin(ctx, req, false)
 			if err != nil {
 				return nil, heartbeatOut{}, err
 			}
@@ -1012,11 +1046,11 @@ func (t *mcpTools) register(server *mcp.Server) {
 			return nil, out, err
 		})
 
-	addTool(s, &mcp.Tool{Name: "report_agent_run", Title: "Report agent run event", Annotations: hints(false, false, true),
+	addTool(s, tenancy.ScopeAgent, &mcp.Tool{Name: "report_agent_run", Title: "Report agent run event", Annotations: hints(false, false, true),
 		Description: "Reports progress on a claimed run: a message, a stage state change, artifacts or a pull request. Events are numbered; resending the same seq and content is idempotent. Needs the agent scope."},
 		map[string]func(*jsonschema.Schema){"stageState": enum("running", "succeeded", "failed", "canceled")},
 		func(ctx context.Context, req *mcp.CallToolRequest, in reportAgentRunIn) (*mcp.CallToolResult, reportAgentRunOut, error) {
-			ctx, p, err := t.begin(ctx, req, tenancy.ScopeAgent, true)
+			ctx, p, err := t.begin(ctx, req, true)
 			if err != nil {
 				return nil, reportAgentRunOut{}, err
 			}
@@ -1051,11 +1085,11 @@ func (t *mcpTools) register(server *mcp.Server) {
 			return nil, out, err
 		})
 
-	addTool(s, &mcp.Tool{Name: "complete_agent_run", Title: "Complete agent run", Annotations: hints(false, true, false),
+	addTool(s, tenancy.ScopeAgent, &mcp.Tool{Name: "complete_agent_run", Title: "Complete agent run", Annotations: hints(false, true, false),
 		Description: "Finishes a claimed run as succeeded, failed or canceled and releases the lease; this cannot be undone. Needs the agent scope."},
 		map[string]func(*jsonschema.Schema){"outcome": enum("succeeded", "failed", "canceled")},
 		func(ctx context.Context, req *mcp.CallToolRequest, in completeAgentRunIn) (*mcp.CallToolResult, mcpAgentRun, error) {
-			ctx, p, err := t.begin(ctx, req, tenancy.ScopeAgent, true)
+			ctx, p, err := t.begin(ctx, req, true)
 			if err != nil {
 				return nil, mcpAgentRun{}, err
 			}

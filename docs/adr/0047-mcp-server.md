@@ -1,6 +1,6 @@
 # ADR 0047 — MCP server
 
-- Status — Accepted
+- Status — Accepted; amended by ADR 0098: `tools/list` shows only the tools the token's scopes and run grants allow
 - Date — 2026-12-03
 
 ## Context
@@ -32,7 +32,7 @@ docs/16 V4-4 and docs/08 ("MCP later") call for a Model Context Protocol endpoin
 
 Text written through tools becomes paragraphs and hard breaks, kept verbatim (no Markdown parsing). Transitions and comments take an optional idempotency key and use a random one otherwise.
 
-**Authorization.** A tool needs the token's REST scope for its operation in addition to `mcp` (a token with only `mcp` reaches nothing). It then calls the tenancy service with the token's user, organization and request metadata exactly as the REST handler does, so project grants, workflow validation, optimistic versions, idempotency receipts, audit records (with `tokenId`) and outbox events are the same code. Agent tools go through the same `agentCall` path as the REST agent protocol. Errors are tool errors (`isError`) whose text is the REST problem's safe title, code, status, field codes and current version (for example `Not found. (not_found, 404)`); internal errors are logged and reported as `Internal error.`.
+**Authorization.** A tool needs the token's REST scope for its operation in addition to `mcp` (a token with only `mcp` reaches nothing). `tools/list` lists only the tools the token may call: those whose scope it holds and, for a run token, those its approved plan grants (ADR 0098); the call-time checks stay. It then calls the tenancy service with the token's user, organization and request metadata exactly as the REST handler does, so project grants, workflow validation, optimistic versions, idempotency receipts, audit records (with `tokenId`) and outbox events are the same code. Agent tools go through the same `agentCall` path as the REST agent protocol. Errors are tool errors (`isError`) whose text is the REST problem's safe title, code, status, field codes and current version (for example `Not found. (not_found, 404)`); internal errors are logged and reported as `Internal error.`.
 
 **Rate limits.** Per token, in process: 120 tool calls per minute, and 30 writes per minute (create, update, transition, comment, claim, report, complete). Over the limit a call is a tool error `rate_limited`. `get_issue` reads only the 10 latest top-level comments (one query, newest first); a text search reads at most 3 × limit hits issue by issue.
 

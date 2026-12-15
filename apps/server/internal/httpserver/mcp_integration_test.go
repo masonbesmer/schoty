@@ -37,6 +37,21 @@ func mcpConnect(t *testing.T, srv *httptest.Server, token string) *mcp.ClientSes
 	return cs
 }
 
+// mcpToolNames lists the session's tools, sorted.
+func mcpToolNames(t *testing.T, cs *mcp.ClientSession) []string {
+	t.Helper()
+	tools, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, tool := range tools.Tools {
+		names = append(names, tool.Name)
+	}
+	slices.Sort(names)
+	return names
+}
+
 // mcpCall calls a tool and returns its structured result, or the error text when the
 // tool failed and wantErr is true.
 func mcpCall(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any, wantErr bool) (map[string]any, string) {
@@ -165,8 +180,8 @@ func TestMCPServer(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"add_comment", "claim_agent_run", "complete_agent_run", "create_issue", "get_issue", "heartbeat_agent_run", "list_agent_runs", "list_projects",
-		"report_agent_run", "search_issues", "transition_issue", "update_issue"}
+	// tools/list shows only the tools the token's scopes allow (ADR 0098): no agent tools here.
+	want := []string{"add_comment", "create_issue", "get_issue", "list_projects", "search_issues", "transition_issue", "update_issue"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools: %v", names)
 	}
@@ -262,6 +277,9 @@ func TestMCPServer(t *testing.T) {
 
 	// Scopes: read-only tokens cannot write, mcp-only tokens cannot read issues, issue tokens cannot use agent tools.
 	reader := mcpConnect(t, srv, ro)
+	if names := mcpToolNames(t, reader); !slices.Equal(names, []string{"get_issue", "list_projects", "search_issues"}) {
+		t.Fatalf("read-only token's tools: %v", names)
+	}
 	mcpCall(t, reader, "get_issue", map[string]any{"issue": "ENG-1"}, false)
 	for name, args := range map[string]map[string]any{
 		"create_issue":     {"projectId": leafID(eng), "title": "No", "idempotencyKey": "ro-1"},
@@ -274,6 +292,9 @@ func TestMCPServer(t *testing.T) {
 		}
 	}
 	bare := mcpConnect(t, srv, mcpOnly)
+	if names := mcpToolNames(t, bare); len(names) != 0 {
+		t.Fatalf("mcp-only token's tools: %v", names)
+	}
 	if _, msg := mcpCall(t, bare, "get_issue", map[string]any{"issue": "ENG-1"}, true); !strings.Contains(msg, "issues:read") {
 		t.Fatalf("mcp-only read: %s", msg)
 	}
@@ -337,6 +358,9 @@ func TestMCPAgentProtocol(t *testing.T) {
 	runID := run["id"].(string)
 
 	cs := mcpConnect(t, owner.srv, token)
+	if names := mcpToolNames(t, cs); !slices.Equal(names, []string{"claim_agent_run", "complete_agent_run", "heartbeat_agent_run", "list_agent_runs", "report_agent_run"}) {
+		t.Fatalf("agent token's tools: %v", names)
+	}
 	ready, _ := mcpCall(t, cs, "list_agent_runs", map[string]any{"state": "ready"}, false)
 	if runs := ready["runs"].([]any); len(runs) != 1 || runs[0].(map[string]any)["id"] != runID {
 		t.Fatalf("ready runs: %v", ready)
