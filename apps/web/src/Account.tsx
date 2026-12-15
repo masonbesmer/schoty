@@ -9,6 +9,7 @@ import { Password } from "./Password.tsx";
 import { Tokens, type TokenInput } from "./Tokens.tsx";
 import { accents, showAccent, type Accent } from "./accent.ts";
 import { Picker } from "./Picker.tsx";
+import { QrCode } from "./QrCode.tsx";
 import { describeClient, signInMethod } from "./sessions.ts";
 import { deviceTimeZone, formatDate, formatDateTime, setTimeZonePreference, timeZones, zoneAliases, zoneLabel } from "./time.ts";
 
@@ -38,7 +39,7 @@ function PasswordField({ label = "Current password" }: { label?: string }) {
 export function Account({ instance, user }: { instance: Instance; user: Me }) {
   const [security, setSecurity] = useState<Security>();
   const [loadError, setLoadError] = useState("");
-  const [enrollment, setEnrollment] = useState<string>();
+  const [enrollment, setEnrollment] = useState<{ secret: string; uri: string }>();
   const [recovery, setRecovery] = useState<string[]>([]);
   const [notice, setNotice] = useState(() =>
     new URLSearchParams(location.search).get("sso") === "linked" ? `${instance.oidcProvider ?? "Single sign-on"} is linked. You can now sign in with it.` : "");
@@ -68,9 +69,10 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         <h2>Two-step verification</h2>
         <p>{security.enabled ? "Authenticator enabled" : "Authenticator is off"}</p>
         {enrollment ? <>
-          <p>Enter this setup key in your authenticator app, then verify a code.</p>
-          <code className="one-time">{enrollment}</code>
-          <div className="actions"><CopyButton text={enrollment}>Copy setup key</CopyButton></div>
+          <p>Scan this code with your authenticator app, or enter the setup key below, then verify a code.</p>
+          <QrCode text={enrollment.uri} label="QR code for your authenticator app" />
+          <code className="one-time">{enrollment.secret}</code>
+          <div className="actions"><CopyButton text={enrollment.secret}>Copy setup key</CopyButton></div>
           <Form busy={action.busy} submit={(fields) => void action.run(async () => {
             const codes = data(await api.POST("/me/totp/confirm", { body: { code: val(fields, "code") } }));
             setEnrollment(undefined);
@@ -89,7 +91,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
             await refresh();
           } else {
             const next = data(await api.POST("/me/totp"));
-            setEnrollment(next.secret);
+            setEnrollment({ secret: next.secret, uri: next.otpauthUri });
           }
         })}>
           <PasswordField label="Password for two-step verification" />
