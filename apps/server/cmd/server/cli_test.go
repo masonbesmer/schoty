@@ -3,8 +3,14 @@ package main
 import (
 	"errors"
 	"flag"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"schoty/internal/config"
 )
 
 // A01-6: help never runs a command, and unknown commands, flags and arguments are refused,
@@ -65,5 +71,28 @@ func TestParseBackupArgs(t *testing.T) {
 	a, err := parseBackupArgs([]string{"create", "--output", "/tmp/x.tar.gz", "--no-encrypt"}, &out)
 	if err != nil || a.sub != "create" || a.output != "/tmp/x.tar.gz" || !a.noEncrypt {
 		t.Fatalf("create: %+v %v", a, err)
+	}
+}
+
+// A12-3, A12-4: an empty target lists as [], and --output refuses an existing file before
+// it connects to the database or writes anything.
+func TestBackupCommandListAndExistingOutput(t *testing.T) {
+	dir := t.TempDir()
+	cfg := &config.Config{}
+	cfg.Backup.Target = dir
+	var out strings.Builder
+	if err := backupCommand(t.Context(), cfg, slog.New(slog.DiscardHandler), &backupArgs{sub: "list"}, &out); err != nil || strings.TrimSpace(out.String()) != "[]" {
+		t.Fatalf("list of an empty target: %q %v", out.String(), err)
+	}
+	existing := filepath.Join(dir, "pre-upgrade.tar.gz")
+	if err := os.WriteFile(existing, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := backupCommand(t.Context(), cfg, slog.New(slog.DiscardHandler), &backupArgs{sub: "create", output: existing}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "pre-upgrade.tar.gz already exists; choose another file name") {
+		t.Fatalf("existing --output: %v", err)
+	}
+	if data, _ := os.ReadFile(existing); string(data) != "old" {
+		t.Fatal("the existing file changed")
 	}
 }

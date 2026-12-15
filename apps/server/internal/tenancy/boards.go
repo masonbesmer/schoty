@@ -59,12 +59,24 @@ func newBoardScope(column *uuid.UUID, version int64) *boardScope {
 // maxClosedDays bounds a board's hideClosedAfterDays (ADR 0112).
 const maxClosedDays = 365
 
-// closedDays is the view's hideClosedAfterDays for its board cards, or 0.
-func closedDays(row sqlcdb.SavedView) int32 {
-	if d := viewDisplay(row.ID, row.Display); d.Layout == api.ViewDisplayLayoutBoard && d.HideClosedAfterDays != nil {
-		return *d.HideClosedAfterDays
+// ClosedHiding is a board's display rule for issues in the done or canceled category: those that
+// entered their status more than Days days ago (0: none; ADR 0112), and with Released those whose
+// milestone is released (ADR 0119).
+type ClosedHiding struct {
+	Days     int32
+	Released bool
+}
+
+// closedHiding is the view's hideClosedAfterDays and hideReleased for its board cards.
+func closedHiding(row sqlcdb.SavedView) ClosedHiding {
+	var hide ClosedHiding
+	if d := viewDisplay(row.ID, row.Display); d.Layout == api.ViewDisplayLayoutBoard {
+		if d.HideClosedAfterDays != nil {
+			hide.Days = *d.HideClosedAfterDays
+		}
+		hide.Released = d.HideReleased != nil && *d.HideReleased
 	}
-	return 0
+	return hide
 }
 
 // recentlyClosed keeps an issue unless its status is in the done or canceled category and it
@@ -74,6 +86,13 @@ func (b *issueQueryBuilder) recentlyClosed(days int32) string {
 	return "NOT (schoty_status_category(i.workspace_id,i.project_id,i.type_key,i.status) IN ('done','canceled') AND " +
 		"COALESCE((SELECT max(s.changed_at) FROM issue_status_changes s WHERE s.workspace_id=i.workspace_id AND s.issue_id=i.id),i.created_at)" +
 		"<statement_timestamp()-make_interval(days=>" + b.arg(days, "int") + "))"
+}
+
+// unreleasedOrOpen keeps an issue unless its status is in the done or canceled category and its
+// milestone is released (ADR 0119).
+func (b *issueQueryBuilder) unreleasedOrOpen() string {
+	return "NOT (schoty_status_category(i.workspace_id,i.project_id,i.type_key,i.status) IN ('done','canceled') AND " +
+		"EXISTS (SELECT FROM milestones m WHERE m.workspace_id=i.workspace_id AND m.id=i.milestone_id AND m.released_at IS NOT NULL))"
 }
 
 func (b *issueQueryBuilder) columnCondition(view uuid.UUID, column *uuid.UUID) string {
@@ -203,7 +222,7 @@ func (m issueMutation) boardColumns(ctx context.Context, row sqlcdb.SavedView, e
 		}
 		value.Columns = append(value.Columns, item)
 	}
-	unmapped, err := m.queryIssues(ctx, query, row.ID, row.Version, newBoardScope(nil, row.BoardVersion), closedDays(row), nil, 1)
+	unmapped, err := m.queryIssues(ctx, query, row.ID, row.Version, newBoardScope(nil, row.BoardVersion), closedHiding(row), nil, 1)
 	value.UnmappedCount = unmapped.Total
 	return value, err
 }
@@ -241,7 +260,7 @@ func (s *Service) ListBoardCards(ctx context.Context, actor, workspace, view uui
 			return err
 		}
 		version = row.BoardVersion
-		page, err = m.queryIssues(ctx, query, view, row.Version, newBoardScope(column, row.BoardVersion), closedDays(row), cursor, limit)
+		page, err = m.queryIssues(ctx, query, view, row.Version, newBoardScope(column, row.BoardVersion), closedHiding(row), cursor, limit)
 		return err
 	})
 	return page, version, err

@@ -567,10 +567,12 @@ func TestCSVImportParentsMilestonesAndFollowing(t *testing.T) {
 		"Child of twins,S-6,S-5,,,\n" +
 		"Closed milestone,S-7,,old,,\n" +
 		"Unknown milestone,S-8,,Nope,,\n" +
-		"Other project,S-9,OPS-1,,,\n"
+		"Other project,S-9,OPS-1,,,\n" +
+		"Two errors,S-10,NOPE-2,old,,\n"
 	out := csvImport(t, owner, 200, preview, "", bad, mapping)
 	outcomes, errs := csvRows(t, out)
-	if !slices.Equal(outcomes, []string{"failed", "failed", "valid", "failed", "valid", "valid", "failed", "failed", "failed", "failed"}) ||
+	if !slices.Equal(outcomes, []string{"failed", "failed", "valid", "failed", "valid", "valid", "failed", "failed", "failed", "failed", "failed"}) ||
+		!slices.Equal(errs[10], []string{"milestone:milestone_closed", "parent:unknown_parent"}) ||
 		!slices.Equal(errs[0], []string{"parent:parent_cycle"}) || !slices.Equal(errs[1], []string{"parent:unknown_parent"}) ||
 		!slices.Equal(errs[3], []string{"parent:parent_cycle"}) || !slices.Equal(errs[6], []string{"parent:ambiguous_parent"}) ||
 		!slices.Equal(errs[7], []string{"milestone:milestone_closed"}) || !slices.Equal(errs[8], []string{"milestone:unknown_milestone"}) ||
@@ -652,5 +654,60 @@ func TestCSVImportParentsMilestonesAndFollowing(t *testing.T) {
 		fmt.Sprintf(`"%v"`, issue["version"]), "comment-3")
 	if n := countRows(t, d, `SELECT count(*) FROM notifications WHERE recipient_id = $1 AND kind = 'commented' AND issue_id = $2`, ownerID, plain["id"]); n != 1 {
 		t.Fatalf("watcher of an unfollowed issue: %d comment notifications", n)
+	}
+}
+
+// A08-1 (ADR 0118): a description survives export and import as the same text, with no backslashes added, and a second
+// round trip changes nothing. A hand-written plain-text file keeps importing as before.
+func TestCSVDescriptionRoundTrip(t *testing.T) {
+	_, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
+	from := createProjectFixture(t, owner, a, "src", "SRC", "Source")
+	to := createProjectFixture(t, owner, a, "dst", "DST", "Destination")
+	bold := fieldObject{"type": "text", "text": "bold", "marks": []any{fieldObject{"type": "bold"}}}
+	item := func(s string) fieldObject {
+		return fieldObject{"type": "listItem", "content": []any{paragraph(richText(s))}}
+	}
+	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(from), "title": "Round trip", "description": document(
+		paragraph(richText(`Set my_var_name to [1,2] when a > b, see C:\temp\x and 2*3=6 -> #1 | !`), fieldObject{"type": "hardBreak"}, bold),
+		fieldObject{"type": "bulletList", "content": []any{item("one"), item("two")}},
+		fieldObject{"type": "codeBlock", "content": []any{richText("a_b *c*")}})}, "", "r")
+	view, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "All", "scope": "workspace", "query": fieldObject{}}, "", "v")
+	export := func() string {
+		records, _ := csvExport(t, owner, 200, a+"/views/"+view["id"].(string)+"/export.csv")
+		for _, r := range records[1:] {
+			if r[1] == "Round trip" {
+				return r[14]
+			}
+		}
+		t.Fatal("exported issue missing")
+		return ""
+	}
+	want := "Set my_var_name to [1,2] when a > b, see C:\\temp\\x and 2*3=6 -> #1 | !\nbold\n\n- one\n- two\n\na_b *c*"
+	if got := export(); got != want {
+		t.Fatalf("export %q, want %q", got, want)
+	}
+	mapping := map[string]string{"mapping": `{"Title":"title","Description":"description"}`}
+	for i := 1; i <= 2; i++ {
+		var file bytes.Buffer
+		w := csv.NewWriter(&file)
+		_ = w.Write([]string{"Title", "Description"})
+		_ = w.Write([]string{"Round trip", want})
+		w.Flush()
+		if out := csvImport(t, owner, 200, to+"/imports/csv", fmt.Sprintf("rt-%d", i), file.String(), mapping); out["committed"] != true {
+			t.Fatalf("import %d: %v", i, out)
+		}
+	}
+	records, _ := csvExport(t, owner, 200, a+"/views/"+view["id"].(string)+"/export.csv")
+	copies := 0
+	for _, r := range records[1:] {
+		if strings.HasPrefix(r[0], "DST-") {
+			copies++
+			if r[14] != want {
+				t.Fatalf("after import %q, want %q", r[14], want)
+			}
+		}
+	}
+	if copies != 2 {
+		t.Fatalf("%d copies", copies)
 	}
 }

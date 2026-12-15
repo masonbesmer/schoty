@@ -3,6 +3,7 @@
 - Status — Proposed
 - Date — 2026-12-14
 - Amends — ADR 0005 (Markdown import was left to P2-5), ADR 0086 (the insert row's Mention is no longer the only way to mention)
+- Amended by — ADR 0117 (a pasted Markdown link whose address the editor refuses stays as typed)
 
 ## Context
 

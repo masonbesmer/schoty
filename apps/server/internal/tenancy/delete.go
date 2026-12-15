@@ -75,6 +75,15 @@ func (s *Service) RestoreWorkspace(ctx context.Context, admin, workspace uuid.UU
 		} else if err != nil {
 			return err
 		}
+		// Dispatch jobs of a deleted workspace finish without staging its events (QA A13-2);
+		// the restore stages them, in order, under the workspace row's lock as dispatch does.
+		if _, err := tx.Exec(ctx, `INSERT INTO outbox_dispatches (workspace_id, event_seq)
+			SELECT e.workspace_id, e.seq FROM outbox_events e WHERE e.workspace_id = $1
+				AND NOT EXISTS (SELECT FROM outbox_dispatches d WHERE d.workspace_id = e.workspace_id AND d.event_seq = e.seq)
+			ORDER BY e.seq
+			ON CONFLICT ON CONSTRAINT outbox_dispatches_pkey DO NOTHING`, workspace); err != nil {
+			return err
+		}
 		return record(ctx, q, admin, meta, workspace, "workspace.restored", "workspace", workspace, version)
 	})
 }

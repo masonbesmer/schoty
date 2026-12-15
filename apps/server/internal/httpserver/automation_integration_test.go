@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -25,6 +26,19 @@ import (
 
 	"github.com/google/uuid"
 )
+
+// roundTripFunc is an http.RoundTripper made of a function.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// orEmpty is the string p points to, or "".
+func orEmpty(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
 
 // drain executes queued and running runs (and due delays) the way the River worker does.
 func drain(t *testing.T, d *dbtest.DB, svc *tenancy.Service) {
@@ -368,6 +382,54 @@ func TestAutomation(t *testing.T) {
 		WHERE r.id = $1 AND s.node_id = 'out' AND s.status = 'failed'`, run).Scan(&status, &message, &stepError); err != nil ||
 		status != "failed" || !strings.Contains(message, "Step out failed: webhook failed: the destination is a private") || !strings.Contains(stepError, "rules may not call") {
 		t.Fatalf("private webhook: %s %q %q %v", status, message, stepError, err)
+	}
+
+	// A destination that cannot be reached is retried; meanwhile the run history shows the attempt and its error
+	// (QA A10-7). A later attempt that gets through finishes the step and the run; the last attempt fails them.
+	unreachable := tenancy.New(d.App)
+	down := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("dial tcp: no such host") })}
+	unreachable.EnableGit(tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: receiver.Client(), WebhookHTTP: down})
+	webhookStep := func(run uuid.UUID) (string, string, string, int) {
+		t.Helper()
+		var status, step string
+		var message, stepError *string
+		var attempts int
+		if err := d.Owner.QueryRow(t.Context(), `SELECT r.status, r.error, s.status, s.error, s.attempts FROM automation_runs r
+			JOIN automation_steps s ON (s.workspace_id, s.run_id) = (r.workspace_id, r.id) WHERE r.id = $1 AND s.node_id = 'out'`, run).Scan(&status, &message, &step, &stepError, &attempts); err != nil {
+			t.Fatal(err)
+		}
+		return status + "/" + step, orEmpty(message), orEmpty(stepError), attempts
+	}
+	for i, final := range []bool{false, true} {
+		deliver(body, fmt.Sprint("delivery-1000", i), secret)
+		if err := d.Owner.QueryRow(t.Context(), `SELECT id FROM automation_runs WHERE rule_id = $1 AND status = 'queued'`, hook["id"]).Scan(&run); err != nil {
+			t.Fatal(err)
+		}
+		for attempt := 1; attempt <= 2; attempt++ {
+			if err := unreachable.ExecuteAutomationRun(t.Context(), workspaceID, run, false); err == nil {
+				t.Fatal("an unreachable webhook was not retried")
+			}
+			if state, message, stepError, n := webhookStep(run); state != "running/waiting" || n != attempt ||
+				message != fmt.Sprintf("Step out, attempt %d of 5: webhook failed: the destination could not be reached; retrying.", attempt) ||
+				stepError != "webhook failed: the destination could not be reached." {
+				t.Fatalf("retrying webhook, attempt %d: %s %q %q %d", attempt, state, message, stepError, n)
+			}
+		}
+		if final {
+			if err := unreachable.ExecuteAutomationRun(t.Context(), workspaceID, run, true); err != nil {
+				t.Fatal(err)
+			}
+			if state, message, _, n := webhookStep(run); state != "failed/failed" || n != 3 || message != "Step out failed: webhook failed: the destination could not be reached." {
+				t.Fatalf("webhook's last attempt: %s %q %d", state, message, n)
+			}
+			continue
+		}
+		if err := svc.ExecuteAutomationRun(t.Context(), workspaceID, run, false); err != nil {
+			t.Fatal(err)
+		}
+		if state, message, stepError, n := webhookStep(run); state != "succeeded/succeeded" || message != "" || stepError != "" || n != 3 {
+			t.Fatalf("webhook delivered on a later attempt: %s %q %q %d", state, message, stepError, n)
+		}
 	}
 
 	// Literal private, loopback and this server's own addresses are refused before publication.

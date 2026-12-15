@@ -174,10 +174,14 @@ func (w *dispatchWorker) Work(ctx context.Context, job *river.Job[dispatchArgs])
 		return q.StageOutboxDispatch(ctx, sqlcdb.StageOutboxDispatchParams{WorkspaceID: job.Args.WorkspaceID, Seq: job.Args.Seq})
 	})
 	// A soft-deleted workspace cannot be scoped, so its events (workspace.deleted among them)
-	// stay unstaged until it is restored. Its subscribers are woken all the same: their next
-	// access check fails and their streams end at once, not at the next heartbeat (ADR 0098).
+	// stay unstaged; restoring the workspace stages them (tenancy.RestoreWorkspace). Its
+	// subscribers are woken all the same: their next access check fails and their streams end
+	// at once, not at the next heartbeat (ADR 0098).
 	if (err == nil || errors.Is(err, db.ErrWorkspaceDeleted)) && w.staged != nil {
 		w.staged(job.Args.WorkspaceID)
+	}
+	if errors.Is(err, db.ErrWorkspaceDeleted) {
+		return nil // retrying cannot help while the workspace is deleted (QA A13-2)
 	}
 	return err
 }

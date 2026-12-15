@@ -40,6 +40,12 @@ function hasRules(def: Definition | undefined): boolean {
   return def?.transitions.some((edge) => edge.condition !== undefined || edge.validator !== undefined) ?? false;
 }
 
+/** Some status has no defined transition to some other status: the transitions restrict moves only while open transitions are off. */
+function restricts(def: Definition | undefined): boolean {
+  return def?.statuses.some((from) => def.statuses.some((to) => to.id !== from.id
+    && !def.transitions.some((edge) => edge.from === from.id && edge.to === to.id))) ?? false;
+}
+
 /** Roles allowed by a condition, or undefined when the rule is not a plain role list. */
 function conditionRoles(rule: Rule | undefined): Role[] | undefined {
   if (!rule) return [];
@@ -321,6 +327,11 @@ function WorkflowDetail({ id }: { id: string }) {
     {current.openTransitions && publishedRules && <p className="notice" role="note">
       This workflow has rules and open transitions. A rule guards only its own from→to move: an issue can still reach the
       same status from another status, or through another status, without meeting it. Turn open transitions off to make the rules hold.
+    </p>}
+    {/* A13-1: migration 00064 opened rule-free workflows, and 00067 closed only those with rules (ADR 0097). */}
+    {current.openTransitions && !publishedRules && restricts(published.data) && <p className="notice" role="note">
+      Open transitions are on, so issues can also move between statuses that no transition below joins. Turn open transitions
+      off if issues may only move along these transitions.
     </p>}
     {current.openTransitions && !publishedRules && hasRules(current.draft) && <p className="muted">
       This draft adds rules. Publishing it turns open transitions off, since a rule guards only its own from→to move; you can turn them on again afterwards.

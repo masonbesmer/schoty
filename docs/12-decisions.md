@@ -12,7 +12,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | Multi-value group drag | Add target label/assignee, only explicit remove origin | Before board UX |
 | Project key rename | Reserve aliases and prior prefixes, never reuse | Before key schema |
 | LAN TLS | Trusted hostname/cert and explicit base URL; no raw HTTP production passkeys | Phase 0 auth POC; requires admin network setup |
-| Rich text | Versioned ProseMirror JSON, bundled local WebView in native; lossy Markdown export documented | Phase 0 editor proof |
+| Rich text | Versioned ProseMirror JSON, bundled local WebView in native; lossy Markdown export documented | Phase 0 editor proof. ADR 0117 (2026-12-15): the editor saves no pasted content the server refuses, refusals say why, the server stores canonical form |
 | Database policy | Composite FK + explicit policy; prefer RLS if pool/transaction POC succeeds | Phase 0 security ADR |
 | Queue and rank | Evaluate River and fractional keys; pin compatible version/license | Phase 0 POC |
 | Resource/perf targets | 1 GB minimum target, 2 GB recommended; 10k issue fixture and 10 concurrent users | Measure, not guaranteed |
@@ -22,6 +22,8 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | Agent protocol | Versioned DAG interpreted externally; prove one external adapter; no hard external spend/merge guarantees | Before AI phase; external harness compliance required |
 | GitHub private hosts | GitHub App per instance and PAT fallback, verify GHES compatibility; provider account needed | Phase 0/MVP integration; no real credentials available here |
 | App Store | Distribution goal, not confirmed approval; future review policies checked at submission | Before stable release |
+| Project move into a closed workflow | Keep the status only where the destination workflow's rules would let the mover reach it from the initial status, else 422 `move_status_unreachable` naming the rules; audit both projects and keys | Decided in ADR 0114 (2026-12-15, QA A07-1, A07-2, A07-3, A13-1) |
+| Board hides released closed issues | ADR 0119 (amends ADR 0112): optional `hideReleased` board display option and `issues/query` parameter; age choices from 1 day; explicit `hideClosedAfterDays` outside 1–365 is 422 `invalid_hide_closed_after_days` | Proposed 2026-12-15 (QA A17-7, A06-2); pending operator review |
 
 ## Critical proofs of concept (do not treat as done)
 1. Shared OpenAPI schema generates and compiles Go/TypeScript/Swift without manual fixes; 3.1 subset documented or ADR for 3.0.3.

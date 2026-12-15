@@ -447,3 +447,62 @@ func Rewrite(doc *api.RichTextDoc, resolve func(Reference) (map[string]any, bool
 	}
 	return nil
 }
+
+// defaults are the editor schema's attribute defaults (packages/editor), which the canonical form leaves out (ADR 0005).
+// textAlign "left" is how text reads without an alignment, so it is left out too.
+var defaults = map[string]map[string]any{
+	"paragraph":   {"textAlign": "left"},
+	"heading":     {"textAlign": "left", "level": float64(1)},
+	"orderedList": {"start": float64(1)},
+	"taskItem":    {"checked": false},
+	"tableCell":   {"colspan": float64(1), "rowspan": float64(1)},
+	"tableHeader": {"colspan": float64(1), "rowspan": float64(1)},
+	"mention":     {"mentionSuggestionChar": "@"},
+	"inlineMath":  {"latex": ""},
+	"blockMath":   {"latex": ""},
+	"link":        {"rel": "noopener noreferrer nofollow"},
+}
+
+// Canonicalize puts a valid document in the canonical stored form the editor writes (ADR 0005, A05-19): attributes
+// that are null or equal to the schema default, empty attribute and mark lists and empty content are left out, so a
+// document an API client sends is stored as the editor would have stored it.
+func Canonicalize(doc *api.RichTextDoc) {
+	attrs := func(kind string, raw *map[string]any) *map[string]any {
+		if raw == nil {
+			return nil
+		}
+		for key, value := range *raw {
+			if fallback, ok := defaults[kind][key]; value == nil || ok && value == fallback {
+				delete(*raw, key)
+			}
+		}
+		if len(*raw) == 0 {
+			return nil
+		}
+		return raw
+	}
+	var walk func(*api.RichTextNode)
+	walk = func(node *api.RichTextNode) {
+		node.Attrs = attrs(node.Type, node.Attrs)
+		if node.Marks != nil {
+			for i := range *node.Marks {
+				mark := &(*node.Marks)[i]
+				mark.Attrs = attrs(mark.Type, mark.Attrs)
+			}
+			if len(*node.Marks) == 0 {
+				node.Marks = nil
+			}
+		}
+		if node.Content != nil {
+			for i := range *node.Content {
+				walk(&(*node.Content)[i])
+			}
+			if len(*node.Content) == 0 {
+				node.Content = nil
+			}
+		}
+	}
+	for i := range doc.Content {
+		walk(&doc.Content[i])
+	}
+}

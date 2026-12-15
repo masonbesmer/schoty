@@ -1,6 +1,6 @@
 # ADR 0055 — Workflow conditions from Git links and approvals
 
-- Status — Accepted
+- Status — Accepted; §Reset amended by ADR 0114: a move into a closed workflow keeps the status only where that workflow's rules would let the mover reach it
 - Date — 2026-12-04
 
 ## Context

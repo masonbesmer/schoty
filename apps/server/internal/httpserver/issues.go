@@ -46,7 +46,11 @@ func (h *handlers) issueProblem(ctx context.Context, err error) (int, api.Proble
 	switch {
 	case errors.As(err, &invalid):
 		status := http.StatusUnprocessableEntity
-		return status, h.prob(ctx, status, "validation_failed", "Check the issue fields.", api.FieldError{Field: invalid.Field, Code: invalid.Code})
+		field := api.FieldError{Field: invalid.Field, Code: invalid.Code}
+		if invalid.Message != "" {
+			field.Message = &invalid.Message
+		}
+		return status, h.prob(ctx, status, "validation_failed", "Check the issue fields.", field)
 	case errors.As(err, &stale):
 		status := http.StatusPreconditionFailed
 		p := h.prob(ctx, status, "stale_version", "The issue changed. Fetch it again before editing.")
@@ -60,6 +64,9 @@ func (h *handlers) issueProblem(ctx context.Context, err error) (int, api.Proble
 		return 409, h.prob(ctx, 409, "issue_relation_exists", "These issues are already linked as duplicates the other way round.")
 	case errors.Is(err, tenancy.ErrIssueRelationExists):
 		return 409, h.prob(ctx, 409, "issue_relation_exists", "This relation already exists.")
+	case errors.Is(err, tenancy.ErrMoveStatusUnreachable):
+		return 422, failedRules(err, h.prob(ctx, 422, "move_status_unreachable",
+			"The destination workflow's rules don't let the issue arrive in its current status. Change its status first, for example to the status new issues start in there."))
 	case errors.Is(err, tenancy.ErrIssueWorkflow):
 		status := http.StatusUnprocessableEntity
 		return status, h.prob(ctx, status, "invalid_issue_workflow", "The project does not support this issue type or status.")

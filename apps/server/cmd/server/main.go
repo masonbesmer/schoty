@@ -168,7 +168,7 @@ func main() {
 	case "admin setup-token":
 		err = setupToken(ctx, cfg)
 	case "admin backup":
-		err = backupCommand(ctx, cfg, log, backupArgs)
+		err = backupCommand(ctx, cfg, log, backupArgs, os.Stdout)
 	case "admin migrate-atlas":
 		err = migrateAtlas(ctx, cfg)
 	case "admin upgrade check":
@@ -259,6 +259,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		defer backups.Job.Source.Owner.Close()
 		tidyBackups(ctx, backups.Job, log)
 	}
+	warnOIDCUnconfigured(ctx, cfg, pool, log)
 	var gitConfig *tenancy.GitConfig
 	if len(cfg.MasterKey) == 32 {
 		gitConfig = &tenancy.GitConfig{MasterKey: cfg.MasterKey, HTTP: git.HTTPClient(cfg.GitPrivateHosts, cfg.GitRoots),
@@ -451,4 +452,20 @@ func splitHostPort(addr string) (string, string, error) {
 		}
 	}
 	return addr, "", nil
+}
+
+// warnOIDCUnconfigured logs when accounts are linked to an identity provider but single
+// sign-on is not configured, as after moving to a compose.yaml without the OIDC settings
+// (A13-3): those people cannot use **Continue with** until the settings are back.
+func warnOIDCUnconfigured(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger) {
+	if cfg.OIDC.Enabled() {
+		return
+	}
+	var linked int64
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM oidc_identities`).Scan(&linked); err != nil || linked == 0 {
+		return
+	}
+	log.Warn("single sign-on is not configured (SCHOTY_OIDC_ISSUER is unset), but accounts are linked to an identity provider; "+
+		"they can sign in only with a password or passkey until the SCHOTY_OIDC_* settings are restored (docs/INSTALL.md, Upgrades)",
+		"linked_accounts", linked)
 }

@@ -1,6 +1,6 @@
 # ADR 0066 — The two-factor policy counts how a session signed in; bounded password work
 
-- Status — Accepted; interim lost-passkey procedure signed by the operator 2026-12-06 (docs/evidence/v1.0/operator-signoff.md item 2.1); amended by ADR 0098: an instance administrator's own second-factor reset and password set follow the factor-change rule
+- Status — Accepted; interim lost-passkey procedure signed by the operator 2026-12-06 (docs/evidence/v1.0/operator-signoff.md item 2.1); amended by ADR 0098: an instance administrator's own second-factor reset and password set follow the factor-change rule; amended by ADR 0120: turning on a first second factor, or an administrator's reset, ends the person's other sessions
 - Date — 2026-12-05
 
 ## Context

@@ -115,3 +115,27 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now (ADR 0113):** `GET /workspaces/{workspace}/approvals/issues` (`listIssuesAwaitingApproval`) pages the issues waiting for the caller's workflow approval; the web lists them on the Approvals page.
 - **iOS today:** approvals are given from issue detail only; nothing lists waiting issues.
 - **iOS needs:** optionally a "Waiting for your approval" list from the new endpoint (additive; nothing breaks without it).
+
+## 2026-12-15 — ADR 0114: project moves follow a closed workflow's rules
+
+- **Server/web now:** `POST /issues/{issue}/move` into a type whose workflow has open transitions off is 422 `move_status_unreachable` (with `failedRules`) when the destination's rules would not let the mover reach the issue's status, unless both projects use the same workflow version. The web's Move to project dialog explains the refusal. The `moveIssue` and `Problem.failedRules` descriptions changed; no schema changed. `issue.moved` and manual `workflow.settings_updated` audit records now have details.
+- **iOS today:** if the app moves issues between projects, it shows the problem's title ("The destination workflow's rules don't let the issue arrive in its current status. …"), which is readable. Nothing breaks.
+- **iOS needs:** regenerate the Swift SDK (descriptions only); optionally phrase `move_status_unreachable` with `failedRules` as the web does.
+## 2026-12-15 — ADR 0118: CSV description column is plain text (QA run 2, batch F5)
+
+- **Server/web now:** the `description` column of the saved-view CSV export is plain text (no Markdown escaping or markup) so an export imports back unchanged; no contract change. The release notes of a milestone leave out a done issue whose sub-issues are listed as done.
+- **iOS today:** the app has no CSV import or export; its release-notes view shows the server's text.
+- **iOS needs:** nothing.
+## QA fix run 2, batch F7 (2026-12-15): session methods, sessions end on factor changes (ADR 0120)
+
+- **Server/web now:** `GET /me/sessions` leaves out sessions waiting for their second step and its `authMethod` can now also be `totp`, `recovery_code`, `invite` and `setup` (the web names each). Turning on a person's first second factor (authenticator or passkey) ends their other sessions, browser and native; an administrator's second-factor reset ends all of the person's sessions. A password of white space only is refused with 422 and field error code `blank`; `PUT /me/password` names its error field `newPassword`; `PATCH /me/passkeys/{id}` without a name, or with one over 100 characters, is refused with 422 instead of clearing or cutting it; `POST /admin/invites` for an address with an open invitation is 409 `invite_exists`.
+- **iOS today:** the app (frozen) shows unknown `authMethod` values as text or not at all, and a native session can be ended by the new rules, which it already handles as any other revoked session (401, sign in again). Nothing breaks.
+- **iOS needs:** show the new `authMethod` values; read the `newPassword` field name and the `blank` code if the app sets passwords; send a passkey name on rename.
+## 2026-12-15 — ADR 0117: pasted content the server takes, refusal reasons, canonical form (QA fix run 2, batch F4)
+
+- **Server/web now:** a 422 `invalid_document` field error carries `message` with the reason (another issue's image, a mention or issue reference the writer may not use, more than 100 references, over 1 MB, or unstorable content). The server stores descriptions, comments and template descriptions in canonical form (no null or default attributes, no `textAlign: "left"`, no empty `marks`/`attrs`/`content`). `packages/editor` turns another issue's pasted attachment image into its file name (host option `ownsAttachment`), saves only attributes and addresses the server takes, reads a copied issue reference's id back, and keeps Markdown links with other schemes as typed.
+- **iOS today:** nothing breaks: the contract is unchanged and the reason is an optional field. The frozen editor bundle still keeps a pasted attachment image of another issue and the attributes listed in ADR 0117, so such a paste is refused on save as before, now with a reason the app shows only if it reads `message`.
+- **iOS needs:** rebuild the editor bundle (`pnpm --filter @schoty/editor build`) and pass `ownsAttachment` with the issue's ready image attachments; show `FieldError.message` for `invalid_document`.
+- **Server/web now (ADR 0119):** `ViewDisplay.hideReleased` (optional boolean): a board's cards and counts also leave out Done and Canceled issues of released milestones; `POST /issues/query` takes the optional `hideReleased` query parameter, and an explicit `hideClosedAfterDays` outside 1–365 (0 included) is now 422 `invalid_hide_closed_after_days`. The web offers it in a board's View options, and "Closed more than 1 day ago".
+- **iOS today:** the board cards endpoint already applies it; the app does not show or keep the option, and saving a view's display from iOS drops it (as for `hideClosedAfterDays`). iOS never sends `hideClosedAfterDays=0`.
+- **iOS needs:** decode and send back `hideReleased` when saving a view; optionally offer the option and the "hidden" note.

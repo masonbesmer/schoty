@@ -7,6 +7,7 @@ import (
 
 	"schoty/internal/db/sqlcdb"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -72,4 +73,23 @@ func (s *Service) RevokeOtherSessions(ctx context.Context, m Meta, p Principal) 
 		return s.audit(ctx, q, m, &p.UserID, "auth.other_sessions_revoked", "user", p.UserID.String(), map[string]any{"count": n})
 	})
 	return n, err
+}
+
+// endOtherSessions ends every session of target but keep (uuid.Nil keeps none), browser and native, when
+// the account's second factor changes under them: a session opened before it keeps the strength it had
+// (ADR 0120). It is audited, with the number ended, when any was. API tokens are not sessions and stay.
+func (s *Service) endOtherSessions(ctx context.Context, q *sqlcdb.Queries, m Meta, actor, target, keep uuid.UUID, reason string) error {
+	n, err := q.RevokeMyOtherSessions(ctx, sqlcdb.RevokeMyOtherSessionsParams{UserID: target, ID: keep})
+	if err != nil {
+		return err
+	}
+	if keep == uuid.Nil {
+		if err := q.DeleteUserAuthCodes(ctx, target); err != nil {
+			return err
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	return s.audit(ctx, q, m, &actor, "auth.other_sessions_revoked", "user", target.String(), map[string]any{"count": n, "reason": reason})
 }

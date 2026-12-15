@@ -403,13 +403,18 @@ func (s *Scheduler) claimRows(ctx context.Context, tx pgx.Tx, claimed **Run) err
 		return err
 	}
 	// The latest scheduled moment at or before now; a missed slot (server down)
-	// runs on the next tick. Up to three attempts per slot, 15 minutes apart.
+	// runs on the next tick. Up to three attempts per slot, 15 minutes apart. A run whose
+	// archive is not in the target (restored from another installation's archive, or
+	// deleted by hand) does not fill the slot, and a run the restore closed is not an
+	// attempt, so a restored installation takes its own backup of the day within a minute
+	// (A12-2, ADR 0116).
 	slot := d.Next(a.now()).AddDate(0, 0, -1)
 	var done, failed int
 	var lastFail *time.Time
-	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state NOT IN ('failed', 'interrupted')),
-			count(*) FILTER (WHERE state IN ('failed', 'interrupted')), max(finished_at) FILTER (WHERE state IN ('failed', 'interrupted'))
-			FROM backup_runs WHERE trigger = 'scheduled' AND created_at >= $1`, slot).Scan(&done, &failed, &lastFail); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state NOT IN ('failed', 'interrupted') AND error IS DISTINCT FROM $2),
+			count(*) FILTER (WHERE state IN ('failed', 'interrupted') AND error IS DISTINCT FROM $3),
+			max(finished_at) FILTER (WHERE state IN ('failed', 'interrupted') AND error IS DISTINCT FROM $3)
+			FROM backup_runs WHERE trigger = 'scheduled' AND created_at >= $1`, slot, archiveMissing, restoredActive).Scan(&done, &failed, &lastFail); err != nil {
 		return err
 	}
 	if done > 0 || failed >= 3 || (lastFail != nil && a.now().Sub(*lastFail) < 15*time.Minute) {

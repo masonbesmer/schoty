@@ -2486,7 +2486,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination. */
+        /** @description Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination. The issue keeps its status. When the destination type's workflow has open transitions off, that status must be its initial status or one the caller could reach from it through defined transitions whose condition and validator pass (the destination project's role, the issue's fields including `customFields` given here, no approvals, since the move clears them), unless both projects use the same workflow version; otherwise 422 `move_status_unreachable` with `failedRules` (ADR 0114). */
         post: operations["moveIssue"];
         delete?: never;
         options?: never;
@@ -5529,7 +5529,7 @@ export interface components {
             revoked: number;
         };
         PasskeyRename: {
-            /** @description Trimmed; empty shows as "Passkey". */
+            /** @description Trimmed; empty shows as "Passkey". A missing or null name, or one over 100 characters, is refused with 422. */
             name: string;
         };
         PasskeyCeremony: {
@@ -5630,7 +5630,7 @@ export interface components {
             warnings?: string[];
             fieldErrors?: components["schemas"]["FieldError"][];
             transitions?: components["schemas"]["AvailableTransition"][];
-            /** @description With transition_unavailable and transition_validation_failed, the kinds of the workflow rules that decided the failure. */
+            /** @description With transition_unavailable, transition_validation_failed and move_status_unreachable, the kinds of the workflow rules that decided the failure. */
             failedRules?: string[];
         };
         FieldError: {
@@ -5868,6 +5868,8 @@ export interface components {
              * @description Boards only (ADR 0112): the board's cards and column counts leave out issues whose status is in the done or canceled category and that entered it more than this many days ago (the latest status change, or creation). Absent shows them all. Lists and public boards ignore it.
              */
             hideClosedAfterDays?: number;
+            /** @description Boards only (ADR 0119): with true, the board's cards and column counts also leave out issues whose status is in the done or canceled category and whose milestone is released, at once, whatever `hideClosedAfterDays` says. Absent or false shows them. Lists and public boards ignore it. */
+            hideReleased?: boolean;
             background?: components["schemas"]["ViewBackground"];
             /**
              * Format: uuid
@@ -15692,8 +15694,10 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 /** @description With true, each issue carries childCounts (ADR 0083). */
                 childCounts?: boolean;
-                /** @description A board's display option applied to this query (ADR 0112): leaves out issues whose status is in the done or canceled category and that entered it more than this many days ago. Clients pass the board's `ViewDisplay.hideClosedAfterDays` when they show the board with extra filters or a sort. */
+                /** @description A board's display option applied to this query (ADR 0112): leaves out issues whose status is in the done or canceled category and that entered it more than this many days ago. Clients pass the board's `ViewDisplay.hideClosedAfterDays` when they show the board with extra filters or a sort. Outside 1–365 is 422 `invalid_hide_closed_after_days`. */
                 hideClosedAfterDays?: number;
+                /** @description A board's display option applied to this query (ADR 0119): with true, leaves out issues whose status is in the done or canceled category and whose milestone is released. Clients pass the board's `ViewDisplay.hideReleased` when they show the board with extra filters or a sort. */
+                hideReleased?: boolean;
             };
             header?: never;
             path: {

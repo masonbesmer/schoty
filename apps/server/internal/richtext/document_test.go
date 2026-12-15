@@ -231,3 +231,60 @@ func TestHulyFormats(t *testing.T) {
 		}
 	}
 }
+
+// Every document the editor saves from pasted HTML whose attributes the server refuses (packages/editor
+// test/server-rules.test.ts) is valid here, so the editor's rules and Validate cannot drift apart (A05-14).
+func TestEditorPasteFixtureIsValid(t *testing.T) {
+	raw, err := os.ReadFile("../../../../packages/editor/fixtures/pasted.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name string          `json:"name"`
+		Doc  api.RichTextDoc `json:"doc"`
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) < 10 {
+		t.Fatalf("fixture has %d cases", len(cases))
+	}
+	for _, c := range cases {
+		if err := Validate(c.Doc); err != nil {
+			t.Errorf("%s: %v", c.Name, err)
+		}
+	}
+}
+
+func TestCanonicalize(t *testing.T) {
+	var doc api.RichTextDoc
+	if err := json.Unmarshal([]byte(`{"type":"doc","schemaVersion":1,"content":[
+		{"type":"paragraph","attrs":{"textAlign":"left"},"content":[{"type":"text","text":"a","marks":[]},{"type":"text","text":"b","marks":[{"type":"link","attrs":{"href":"https://a.example","rel":"noopener noreferrer nofollow","target":null}}]}]},
+		{"type":"paragraph","attrs":{"textAlign":"center"},"content":[]},
+		{"type":"heading","attrs":{"level":1}},{"type":"heading","attrs":{"level":2}},
+		{"type":"orderedList","attrs":{"start":1},"content":[{"type":"listItem","content":[{"type":"paragraph"}]}]},
+		{"type":"taskList","content":[{"type":"taskItem","attrs":{"checked":false},"content":[{"type":"paragraph"}]},{"type":"taskItem","attrs":{"checked":true},"content":[{"type":"paragraph"}]}]},
+		{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell","attrs":{"colspan":1,"rowspan":2,"colwidth":[100]},"content":[{"type":"paragraph","content":[{"type":"mention","attrs":{"id":"0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11","mentionSuggestionChar":"@"}}]}]}]}]}
+	]}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(doc); err != nil {
+		t.Fatal(err)
+	}
+	Canonicalize(&doc)
+	raw, _ := json.Marshal(doc)
+	want := `{"content":[` +
+		`{"content":[{"text":"a","type":"text"},{"marks":[{"attrs":{"href":"https://a.example"},"type":"link"}],"text":"b","type":"text"}],"type":"paragraph"},` +
+		`{"attrs":{"textAlign":"center"},"type":"paragraph"},` +
+		`{"type":"heading"},{"attrs":{"level":2},"type":"heading"},` +
+		`{"content":[{"content":[{"type":"paragraph"}],"type":"listItem"}],"type":"orderedList"},` +
+		`{"content":[{"content":[{"type":"paragraph"}],"type":"taskItem"},{"attrs":{"checked":true},"content":[{"type":"paragraph"}],"type":"taskItem"}],"type":"taskList"},` +
+		`{"content":[{"content":[{"attrs":{"colwidth":[100],"rowspan":2},"content":[{"content":[{"attrs":{"id":"0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11"},"type":"mention"}],"type":"paragraph"}],"type":"tableCell"}],"type":"tableRow"}],"type":"table"}` +
+		`],"schemaVersion":1,"type":"doc"}`
+	if string(raw) != want {
+		t.Fatalf("canonical form\n got %s\nwant %s", raw, want)
+	}
+	if err := Validate(doc); err != nil {
+		t.Fatal(err)
+	}
+}

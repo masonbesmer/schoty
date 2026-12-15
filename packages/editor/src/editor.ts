@@ -16,7 +16,7 @@ export interface SchotyEditorOptions extends SchotyBehaviour {
 export function createSchotyEditor(opts: SchotyEditorOptions = {}): Editor {
   const editor = new Editor({
     ...(opts.element ? { element: opts.element } : {}),
-    extensions: [...schotyExtensions({ imageSource: opts.imageSource, mentionSuggestion: opts.mentionSuggestion, resolveIssueKey: opts.resolveIssueKey }), ...(opts.extensions ?? [])],
+    extensions: [...schotyExtensions({ imageSource: opts.imageSource, ownsAttachment: opts.ownsAttachment, mentionSuggestion: opts.mentionSuggestion, resolveIssueKey: opts.resolveIssueKey }), ...(opts.extensions ?? [])],
     content: opts.doc ? toEditorContent(opts.doc) : { type: "doc", content: [{ type: "paragraph" }] },
     editable: opts.editable ?? true,
     onUpdate: ({ editor: e }) => opts.onChange?.(fromEditorContent(e.getJSON())),

@@ -16,20 +16,55 @@ const viewKeys = new Set(["views", "view", "board", "schedule", "dashboard"]);
 const notificationKeys = new Set(["notifications", "home"]);
 const agentRunKeys = new Set(["agent-runs", "approvals"]);
 
-const loadingMore = (query: Query) => query.state.fetchStatus === "fetching" && query.state.fetchMeta?.fetchMore !== undefined;
+const fetching = (query: Query) => query.state.fetchStatus === "fetching";
+/** Queries already set to refetch once their fetch in flight lands. */
+const deferred = new WeakSet<Query>();
 
 /**
- * Refetches the queries under `scope` (only the given key segments, if any). A refetch
- * cancels a fetch in flight, so a "Load more" in flight is refetched after it lands
- * instead; otherwise the requested page would be dropped.
+ * Refetches the queries under `scope` (only the given key segments, if any). A query already fetching is neither cancelled
+ * nor restarted: it is refetched once after it lands, so a "Load more" in flight keeps its page, and a burst of events keeps
+ * at most one request in flight and one waiting per query (A08-2).
  */
 export function invalidateScope(client: QueryClient, scope: QueryKey, segments?: Set<string>) {
   const matches = (query: Query) => !segments || segments.has(String(query.queryKey[3]));
-  for (const query of client.getQueryCache().findAll({ queryKey: scope, predicate: (query) => matches(query) && loadingMore(query) })) {
-    const refetch = () => client.invalidateQueries({ queryKey: query.queryKey, exact: true });
+  for (const query of client.getQueryCache().findAll({ queryKey: scope, predicate: (query) => matches(query) && fetching(query) })) {
+    if (deferred.has(query)) continue;
+    deferred.add(query);
+    const refetch = () => {
+      deferred.delete(query);
+      void client.invalidateQueries({ queryKey: query.queryKey, exact: true }, { cancelRefetch: false });
+    };
     void query.promise?.then(refetch, refetch);
   }
-  void client.invalidateQueries({ queryKey: scope, predicate: (query) => matches(query) && !loadingMore(query) });
+  void client.invalidateQueries({ queryKey: scope, predicate: (query) => matches(query) && !fetching(query) }, { cancelRefetch: false });
+}
+
+/** How often, at most, events refetch what is on screen (A08-2). */
+export const COALESCE_MS = 1_000;
+
+/**
+ * Collects the key segments events ask to refetch (undefined: everything) and runs `flush` with them: the first event after a
+ * quiet spell at once (on the next task, so events of one message batch share it), later ones together at most every `every`
+ * milliseconds, always with a trailing run, so a 1,000-row import costs a few refetches instead of thousands.
+ */
+export function coalescer(flush: (segments: Set<string> | undefined) => void, every = COALESCE_MS) {
+  let pending: Set<string> | "all" | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let last = -Infinity;
+  const run = () => {
+    timer = undefined;
+    last = Date.now();
+    const segments = pending;
+    pending = undefined;
+    if (segments) flush(segments === "all" ? undefined : segments);
+  };
+  return {
+    add(segments: Set<string> | undefined) {
+      pending = !segments || pending === "all" ? "all" : new Set([...pending ?? [], ...segments]);
+      timer ??= setTimeout(run, Math.max(0, last + every - Date.now()));
+    },
+    cancel() { clearTimeout(timer); timer = undefined; pending = undefined; },
+  };
 }
 
 /**
@@ -52,6 +87,7 @@ class Stream {
   private presenceTimer: ReturnType<typeof setInterval> | undefined;
   private presenceEvery = 20_000;
   private listeners = new Set<() => void>();
+  private refetches = coalescer((segments) => { invalidateScope(this.client, this.key(), segments); });
 
   constructor(private readonly client: QueryClient, private readonly user: string, private readonly workspace: string) {}
 
@@ -102,7 +138,7 @@ class Stream {
   private key(...parts: unknown[]): QueryKey { return ["schoty", this.user, this.workspace, ...parts]; }
 
   private invalidate(segments?: Set<string>) {
-    invalidateScope(this.client, this.key(), segments);
+    this.refetches.add(segments);
   }
 
   /** The workspace list carries the caller's role and two-factor state; Workspace reads them from it. */
@@ -187,6 +223,7 @@ class Stream {
   close() {
     this.closed = true;
     clearTimeout(this.timer);
+    this.refetches.cancel();
     clearInterval(this.presenceTimer);
     const socket = this.socket;
     this.socket = undefined;

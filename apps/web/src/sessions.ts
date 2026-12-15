@@ -25,4 +25,5 @@ export function describeClient(userAgent: string): string {
 /** How the session signed in, in words. */
 export const signInMethod: Record<string, string> = {
   password: "password", passkey: "passkey", totp: "password and authenticator code", recovery_code: "recovery code", oidc: "single sign-on",
+  invite: "an invitation", setup: "the setup token",
 };

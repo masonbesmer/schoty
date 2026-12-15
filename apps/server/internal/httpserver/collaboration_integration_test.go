@@ -282,13 +282,24 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 		t.Fatal("verified raster was not available inline")
 	}
 	imageDoc := document(fieldObject{"type": "image", "attrs": fieldObject{"src": "schoty-attachment:" + imageRow["id"].(string), "alt": "preview"}})
-	issueRequest(t, owner, 422, "PATCH", other, fieldObject{"description": imageDoc}, `"1"`, "")
+	// Another issue's image is refused, and the refusal says so (A05-14).
+	refusal, _ := issueRequest(t, owner, 422, "PATCH", other, fieldObject{"description": imageDoc}, `"1"`, "")
+	if fields, _ := refusal["fieldErrors"].([]any); len(fields) != 1 || !strings.Contains(fmt.Sprint(fields[0].(map[string]any)["message"]), "not attached to this issue") {
+		t.Fatalf("refusal of another issue's image = %v", refusal)
+	}
 	issueRequest(t, owner, 200, "PATCH", path, fieldObject{"description": imageDoc}, `"1"`, "")
 	issueRequest(t, owner, 204, "DELETE", imageAsset, nil, `"3"`, "")
 	projected, _ := issueRequest(t, owner, 200, "GET", path, nil, "", "")
 	projectedRaw, _ := json.Marshal(projected)
 	if strings.Contains(string(projectedRaw), imageRow["id"].(string)) {
 		t.Fatal("deleted image still projected its attachment ID")
+	}
+	// An API client's non-canonical attributes are stored canonical (A05-19, ADR 0005).
+	sent := document(fieldObject{"type": "paragraph", "attrs": fieldObject{"textAlign": "left"}, "content": []fieldObject{{"type": "text", "text": "left", "marks": []fieldObject{}}}},
+		fieldObject{"type": "heading", "attrs": fieldObject{"level": 1, "textAlign": nil}, "content": []fieldObject{}})
+	canonical, _ := issueRequest(t, owner, 200, "PATCH", path, fieldObject{"description": sent}, fmt.Sprintf(`"%v"`, projected["version"]), "")
+	if raw, _ := json.Marshal(canonical["description"]); string(raw) != `{"content":[{"content":[{"text":"left","type":"text"}],"type":"paragraph"},{"type":"heading"}],"schemaVersion":1,"type":"doc"}` {
+		t.Fatalf("stored description is not canonical: %s", raw)
 	}
 }
 

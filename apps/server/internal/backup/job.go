@@ -58,6 +58,9 @@ func (j *Job) Sweep() {
 const (
 	archivePruned  = "Removed by retention."
 	archiveMissing = "The archive is no longer in the backup target."
+	// restoredActive closes the runs a restored archive was written during. It is not a
+	// failure of this installation, so it does not hold back the day's scheduled run.
+	restoredActive = "Active when the restored archive was written; the archive itself is the result."
 )
 
 // NoteMissing notes succeeded runs whose archive is not in the store: deleted by hand, or

@@ -272,5 +272,7 @@ func TestAdminSelfFactorChangeNeedsSecondFactor(t *testing.T) {
 	// A session that signed in with the passkey may reset its own factor; without a factor, a
 	// password session may then set its own password.
 	workspaceRequest(t, signInWithPasskey(), 204, "DELETE", self+"/two-factor", nil, sameOrigin)
-	workspaceRequest(t, password, 204, "PUT", self+"/password", map[string]string{"password": "a-new-password-1234"}, sameOrigin)
+	// The reset ended the administrator's other sessions, the password one included (ADR 0120); a new one sets the password.
+	workspaceRequest(t, password, 401, "GET", "/api/v2/me", nil, nil)
+	workspaceRequest(t, loginAs(t, owner, "second-admin@example.test"), 204, "PUT", self+"/password", map[string]string{"password": "a-new-password-1234"}, sameOrigin)
 }

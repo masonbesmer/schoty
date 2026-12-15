@@ -568,3 +568,8 @@ img.schoty-image { display: block; max-width: 100%; max-height: 32rem; height: a
 .bulk-bar .bulk-pending p { margin: 0; }
 .created-notice { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .5rem 1rem; }
 .created-notice p { margin: 0; }
+
+/* The bulk-edit bar (A15-12): on a phone, a short window or at 200% zoom it would cover most of the page and the focused row,
+   so there it scrolls with the list; elsewhere it stays at the top and the page scrolls focus clear of it. */
+@media (max-width: 650px), (max-height: 600px) { .bulk-bar { position: static; } }
+@media (min-width: 651px) and (min-height: 601px) { html:has(.bulk-bar) { scroll-padding-block-start: calc(var(--bulk-bar-size, 0px) + .75rem); } }

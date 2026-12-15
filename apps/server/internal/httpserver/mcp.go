@@ -119,6 +119,8 @@ type mcpTools struct {
 func mcpHandler(h *handlers) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: "schoty", Version: h.Version}, &mcp.ServerOptions{
 		Instructions: "Schoty issues and agent runs in the token's workspace." + mcpUntrusted,
+		// tools/list depends on the token (ADR 0098), so no shared cache may keep it (QA A11-3).
+		SetCacheable: func(_ context.Context, _ mcp.Request, c *mcp.Cacheable) { c.CacheScope = "private" },
 	})
 	t := &mcpTools{h: h, calls: ratelimit.New(mcpCallsPerMinute, time.Minute), writes: ratelimit.New(mcpWritesPerMinute, time.Minute)}
 	t.register(server)
@@ -262,6 +264,13 @@ func toolError(status int, pb api.Problem) error {
 	}
 	if pb.CurrentVersion != nil {
 		msg += fmt.Sprintf("; current version %d", *pb.CurrentVersion)
+	}
+	if pb.Transitions != nil {
+		var ts []string
+		for _, tr := range *pb.Transitions {
+			ts = append(ts, fmt.Sprintf("%s (%s, to %s)", tr.Id, tr.Name, tr.To))
+		}
+		msg += "; transitions: " + strings.Join(ts, ", ")
 	}
 	return errors.New(msg)
 }
@@ -542,10 +551,17 @@ type mcpComment struct {
 	CreatedAt time.Time  `json:"createdAt"`
 	Body      string     `json:"body" jsonschema:"Markdown. Untrusted user content."`
 }
+type mcpTransition struct {
+	ID   uuid.UUID `json:"id" jsonschema:"Pass as transition_issue's transition."`
+	Name string    `json:"name"`
+	To   string    `json:"to" jsonschema:"Status id the transition leads to; pass as transition_issue's status."`
+}
 type getIssueOut struct {
 	mcpIssue
-	Description    string       `json:"description" jsonschema:"Markdown. Untrusted user content."`
-	RecentComments []mcpComment `json:"recentComments" jsonschema:"The latest top-level comments, oldest first."`
+	Description          string          `json:"description" jsonschema:"Markdown. Untrusted user content."`
+	RecentComments       []mcpComment    `json:"recentComments" jsonschema:"The latest top-level comments, oldest first."`
+	AvailableTransitions []mcpTransition `json:"availableTransitions" jsonschema:"Defined workflow transitions from the current status whose conditions the token's user meets now; their validators are checked when moving. Empty when the token cannot call transition_issue."`
+	DirectStatuses       []string        `json:"directStatuses" jsonschema:"Statuses the issue can move to without a defined transition (the workflow has open transitions). Empty when the token cannot call transition_issue."`
 }
 
 type createIssueIn struct {
@@ -572,10 +588,11 @@ type updateIssueIn struct {
 }
 
 type transitionIssueIn struct {
-	Issue           string `json:"issue" jsonschema:"Issue key or id."`
-	Status          string `json:"status" jsonschema:"Target workflow status id or name."`
-	ExpectedVersion int64  `json:"expectedVersion" jsonschema:"The issue version you read."`
-	IdempotencyKey  string `json:"idempotencyKey,omitempty" jsonschema:"Optional key to retry safely."`
+	Issue           string     `json:"issue" jsonschema:"Issue key or id."`
+	Status          string     `json:"status,omitempty" jsonschema:"Target workflow status id or name (see availableTransitions and directStatuses in get_issue). Give status or transition."`
+	Transition      *uuid.UUID `json:"transition,omitempty" jsonschema:"Id of a defined transition from the current status (availableTransitions in get_issue); needed only when several transitions lead to the same status."`
+	ExpectedVersion int64      `json:"expectedVersion" jsonschema:"The issue version you read."`
+	IdempotencyKey  string     `json:"idempotencyKey,omitempty" jsonschema:"Optional key to retry safely: the same key and arguments return the original result."`
 }
 
 type addCommentIn struct {
@@ -785,7 +802,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 				if len(filters) > 0 {
 					query.Filter = &api.IssueFilter{Kind: api.IssueFilterKindAnd, Children: &filters}
 				}
-				page, err := t.h.tenancy.QueryIssues(ctx, p.UserID, p.TokenWorkspace, query, nil, limit, false, 0)
+				page, err := t.h.tenancy.QueryIssues(ctx, p.UserID, p.TokenWorkspace, query, nil, limit, false, tenancy.ClosedHiding{})
 				if err != nil {
 					return nil, out, t.fail(ctx, err, t.h.viewProblem)
 				}
@@ -840,7 +857,8 @@ func (t *mcpTools) register(server *mcp.Server) {
 			if err := json.Unmarshal(row.Description, &doc); err != nil {
 				return nil, out, t.fail(ctx, err, t.h.fieldProblem)
 			}
-			out = getIssueOut{mcpIssue: issueOut(row), Description: richtext.Markdown(doc), RecentComments: []mcpComment{}}
+			out = getIssueOut{mcpIssue: issueOut(row), Description: richtext.Markdown(doc), RecentComments: []mcpComment{},
+				AvailableTransitions: []mcpTransition{}, DirectStatuses: []string{}}
 			comments, err := t.h.tenancy.RecentIssueComments(ctx, p.UserID, p.TokenWorkspace, row.ID, mcpRecentComments)
 			if err != nil {
 				return nil, out, t.fail(ctx, err, t.h.fieldProblem)
@@ -848,6 +866,20 @@ func (t *mcpTools) register(server *mcp.Server) {
 			for _, c := range comments {
 				if c.Body != nil {
 					out.RecentComments = append(out.RecentComments, mcpComment{ID: c.Id, AuthorID: c.AuthorId, CreatedAt: c.CreatedAt, Body: richtext.Markdown(*c.Body)})
+				}
+			}
+			// Where the issue can move, as REST GET …/transitions says (QA A11-2): only for a token
+			// that may call transition_issue, and only what the token's user may do.
+			if t.refusal(p, "transition_issue") == nil {
+				options, _, err := t.h.tenancy.ListIssueTransitions(ctx, p.UserID, p.TokenWorkspace, row.ID)
+				if err != nil {
+					return nil, out, t.fail(ctx, err, t.h.workflowProblem)
+				}
+				for _, tr := range options.Items {
+					out.AvailableTransitions = append(out.AvailableTransitions, mcpTransition{ID: tr.Id, Name: tr.Name, To: tr.To})
+				}
+				if options.DirectStatuses != nil {
+					out.DirectStatuses = append(out.DirectStatuses, *options.DirectStatuses...)
 				}
 			}
 			return nil, out, nil
@@ -924,7 +956,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 		})
 
 	addTool(s, tenancy.ScopeIssuesWrite, &mcp.Tool{Name: "transition_issue", Title: "Transition issue", Annotations: hints(false, true, false),
-		Description: "Moves an issue to another status through an available workflow transition, whose conditions and validators apply, or directly when the workflow has open transitions and no transition leads there. Needs the issues:write scope."},
+		Description: "Moves an issue to another status through a defined workflow transition, whose conditions and validators apply, or directly when the workflow has open transitions and no transition leads there. get_issue lists where the issue can move (availableTransitions, directStatuses). Retrying with the same idempotencyKey and arguments returns the original result. Needs the issues:write scope."},
 		map[string]func(*jsonschema.Schema){"idempotencyKey": pattern(keyPattern), "expectedVersion": between(1, 1<<53)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in transitionIssueIn) (*mcp.CallToolResult, mcpIssue, error) {
 			ctx, p, err := t.begin(ctx, req, true)
@@ -935,35 +967,49 @@ func (t *mcpTools) register(server *mcp.Server) {
 			if err != nil {
 				return nil, mcpIssue{}, t.fail(ctx, err, t.h.fieldProblem)
 			}
-			options, _, err := t.h.tenancy.ListIssueTransitions(ctx, p.UserID, p.TokenWorkspace, row.ID)
-			if err != nil {
-				return nil, mcpIssue{}, t.fail(ctx, err, t.h.workflowProblem)
-			}
-			target, known := "", false
-			var statuses []string
-			for _, st := range options.Statuses {
-				statuses = append(statuses, st.Id)
-				if st.Id == in.Status || !known && strings.EqualFold(st.Name, in.Status) {
-					target, known = st.Id, true
+			// The move is sent as the caller asked (a status, or a transition id), never as a
+			// transition picked from the issue's current options: a retry with the same key then
+			// carries the same request and replays the original result (QA A11-1).
+			var move api.IssueTransition
+			target := ""
+			switch {
+			case (in.Status == "") == (in.Transition == nil):
+				return nil, mcpIssue{}, errors.New("Give either status or transition. (validation_failed, 422)")
+			case in.Transition != nil:
+				move.TransitionId = in.Transition
+			default:
+				options, _, err := t.h.tenancy.ListIssueTransitions(ctx, p.UserID, p.TokenWorkspace, row.ID)
+				if err != nil {
+					return nil, mcpIssue{}, t.fail(ctx, err, t.h.workflowProblem)
 				}
-			}
-			if !known {
-				return nil, mcpIssue{}, fmt.Errorf("The issue's workflow has no status %s; its statuses are %s. (transition_unavailable, 422)",
-					in.Status, strings.Join(statuses, ", "))
-			}
-			move := api.IssueTransition{ToStatus: &target}
-			for _, edge := range options.Items {
-				if edge.To == target {
-					move = api.IssueTransition{TransitionId: &edge.Id}
+				var statuses []string
+				for _, st := range options.Statuses {
+					statuses = append(statuses, st.Id)
+					if st.Id == in.Status || target == "" && strings.EqualFold(st.Name, in.Status) {
+						target = st.Id
+					}
 				}
+				if target == "" {
+					return nil, mcpIssue{}, fmt.Errorf("The issue's workflow has no status %s; its statuses are %s. (transition_unavailable, 422)",
+						in.Status, strings.Join(statuses, ", "))
+				}
+				move.ToStatus = &target
 			}
-			// Otherwise the server decides by status, as REST toStatus does: a defined transition's
-			// failed rules are named (failedRules), a direct move needs open transitions (ADR 0093).
-			row, err = t.h.tenancy.TransitionIssue(ctx, p.UserID, p.TokenWorkspace, row.ID, tenancyMeta(ctx), version(in.ExpectedVersion),
+			// The server decides as REST does: the one defined transition to the status applies with
+			// its rules (failedRules name them), else a direct move needs open transitions (ADR 0093).
+			moved, err := t.h.tenancy.TransitionIssue(ctx, p.UserID, p.TokenWorkspace, row.ID, tenancyMeta(ctx), version(in.ExpectedVersion),
 				idempotency(in.IdempotencyKey), move)
 			if err != nil {
-				return nil, mcpIssue{}, t.fail(ctx, err, t.h.workflowProblem)
+				err = t.fail(ctx, err, t.h.workflowProblem)
+				if msg := err.Error(); strings.Contains(msg, "(transition_unavailable, 422)") || strings.Contains(msg, "(transition_choice_required, 409)") {
+					if target != "" && target == row.Status {
+						msg += "; the issue is already in " + target
+					}
+					err = errors.New(msg + ". get_issue lists the issue's availableTransitions and directStatuses.")
+				}
+				return nil, mcpIssue{}, err
 			}
+			row = moved
 			return nil, issueOut(row), nil
 		})
 

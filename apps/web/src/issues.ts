@@ -216,3 +216,6 @@ export function usePeople(projects: string[]): Map<string, string> {
   const lists = useQueries({ queries: projects.map((project) => assignableQuery(workspace, key, project)) });
   return new Map(lists.flatMap((list) => list.data ?? []).map((person) => [person.id, person.displayName]));
 }
+
+/** Said where a project viewer sees issues read-only (A17-3), in the words of the server's 403 for a viewer's change. */
+export const viewOnly = "You can view this project. Ask a project manager for access to change issues.";

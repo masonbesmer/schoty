@@ -241,6 +241,10 @@ func (s *Service) ConfirmTOTP(ctx context.Context, m Meta, p Principal, code str
 			if err := q.MarkSessionSecondFactor(ctx, p.SessionID); err != nil {
 				return err
 			}
+			// Turning two-step verification on ends the other sessions, which signed in without it (ADR 0120).
+			if err := s.endOtherSessions(ctx, q, m, p.UserID, p.UserID, p.SessionID, "second_factor_enabled"); err != nil {
+				return err
+			}
 		}
 		if codes, err = s.replaceRecoveryCodes(ctx, q, p); err != nil {
 			return err
@@ -333,7 +337,7 @@ func (s *Service) VerifySecondFactor(ctx context.Context, m Meta, p Principal, t
 		}
 		secret, hash := NewSecret()
 		now := s.now()
-		n, err := q.CompleteMFA(ctx, sqlcdb.CompleteMFAParams{ID: p.SessionID, NewSecretHash: hash, IdleExpiresAt: now.Add(SessionIdle), AbsoluteExpiresAt: now.Add(SessionAbsolute)})
+		n, err := q.CompleteMFA(ctx, sqlcdb.CompleteMFAParams{ID: p.SessionID, AuthMethod: method, NewSecretHash: hash, IdleExpiresAt: now.Add(SessionIdle), AbsoluteExpiresAt: now.Add(SessionAbsolute)})
 		if err != nil {
 			return err
 		}

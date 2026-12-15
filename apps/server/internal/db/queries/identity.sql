@@ -47,7 +47,8 @@ WHERE id = $1 AND revoked_at IS NULL;
 
 -- name: CompleteMFA :execrows
 -- Elevates an MFA-pending session: new secret (anti-fixation), full lifetime, second factor.
-UPDATE sessions SET mfa_pending = false, second_factor = true, recent_auth_at = now(), secret_hash = @new_secret_hash,
+-- auth_method becomes the second step used (totp or recovery_code, ADR 0120).
+UPDATE sessions SET mfa_pending = false, second_factor = true, auth_method = @auth_method, recent_auth_at = now(), secret_hash = @new_secret_hash,
   idle_expires_at = @idle_expires_at, absolute_expires_at = @absolute_expires_at
 WHERE id = @id AND mfa_pending AND revoked_at IS NULL;
 
@@ -76,7 +77,7 @@ DELETE FROM auth_codes WHERE user_id = $1;
 
 -- name: ListUserSessions :many
 SELECT id, kind, auth_method, client_label, created_at, last_seen_at, absolute_expires_at
-FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND absolute_expires_at > now() AND idle_expires_at > now()
+FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND NOT mfa_pending AND absolute_expires_at > now() AND idle_expires_at > now()
 ORDER BY last_seen_at DESC LIMIT 100;
 
 -- name: InsertAudit :exec
@@ -87,7 +88,17 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 INSERT INTO invites (token_hash, email_normalized, created_by, expires_at) VALUES ($1, $2, $3, $4) RETURNING *;
 
 -- name: ListOpenInvites :many
-SELECT * FROM invites WHERE redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 200;
+-- An invitation whose email already has an account cannot be redeemed (email_taken), so it is not offered as open (A03-16).
+SELECT * FROM invites WHERE redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now()
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email_normalized = invites.email_normalized)
+ORDER BY created_at DESC LIMIT 200;
+
+-- name: HasOpenInvite :one
+SELECT EXISTS (SELECT 1 FROM invites WHERE email_normalized = $1 AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now())::boolean;
+
+-- name: LockInviteEmail :exec
+-- Serializes concurrent invitations for one address until the transaction ends.
+SELECT pg_advisory_xact_lock(hashtextextended('instance_invite:' || @email_normalized::text, 0));
 
 -- name: RevokeInvite :execrows
 UPDATE invites SET revoked_at = now() WHERE id = $1 AND redeemed_at IS NULL AND revoked_at IS NULL;

@@ -172,6 +172,10 @@ func TestMCPServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The list depends on the token, so no shared cache may keep it (QA A11-3).
+	if tools.CacheScope != "private" {
+		t.Fatalf("tools/list cacheScope: %q", tools.CacheScope)
+	}
 	var names []string
 	for _, tool := range tools.Tools {
 		names = append(names, tool.Name)
@@ -254,9 +258,26 @@ func TestMCPServer(t *testing.T) {
 	if _, msg := mcpCall(t, cs, "transition_issue", map[string]any{"issue": "ENG-1", "status": "nowhere", "expectedVersion": got["version"]}, true); !strings.Contains(msg, "transition_unavailable") {
 		t.Fatalf("invalid transition: %s", msg)
 	}
-	moved, _ := mcpCall(t, cs, "transition_issue", map[string]any{"issue": "ENG-1", "status": next, "expectedVersion": got["version"]}, false)
+	// get_issue says where the issue can move, as REST does (QA A11-2).
+	if got["availableTransitions"] == nil || len(got["availableTransitions"].([]any)) != len(options["items"].([]any)) ||
+		len(got["directStatuses"].([]any)) != len(options["directStatuses"].([]any)) {
+		t.Fatalf("get_issue transitions: %v vs %v", got, options)
+	}
+	if _, msg := mcpCall(t, cs, "transition_issue", map[string]any{"issue": "ENG-1", "status": got["status"], "expectedVersion": got["version"]}, true); !strings.Contains(msg, "transition_unavailable") ||
+		!strings.Contains(msg, "already in "+got["status"].(string)) || !strings.Contains(msg, "get_issue lists") {
+		t.Fatalf("move to the current status: %s", msg)
+	}
+	if _, msg := mcpCall(t, cs, "transition_issue", map[string]any{"issue": "ENG-1", "expectedVersion": got["version"]}, true); !strings.Contains(msg, "status or transition") {
+		t.Fatalf("no target: %s", msg)
+	}
+	// A retry with the same key replays the move through a defined transition (QA A11-1).
+	move := map[string]any{"issue": "ENG-1", "status": next, "expectedVersion": got["version"], "idempotencyKey": "mcp-move-1"}
+	moved, _ := mcpCall(t, cs, "transition_issue", move, false)
 	if moved["status"] != next {
 		t.Fatalf("transition: %v", moved)
+	}
+	if again, _ := mcpCall(t, cs, "transition_issue", move, false); again["status"] != next || again["version"] != moved["version"] {
+		t.Fatalf("transition replay: %v", again)
 	}
 
 	// Writes are audited as the service identity with the token, as REST does.
@@ -280,7 +301,9 @@ func TestMCPServer(t *testing.T) {
 	if names := mcpToolNames(t, reader); !slices.Equal(names, []string{"get_issue", "list_projects", "search_issues"}) {
 		t.Fatalf("read-only token's tools: %v", names)
 	}
-	mcpCall(t, reader, "get_issue", map[string]any{"issue": "ENG-1"}, false)
+	if read, _ := mcpCall(t, reader, "get_issue", map[string]any{"issue": "ENG-1"}, false); len(read["availableTransitions"].([]any)) != 0 || len(read["directStatuses"].([]any)) != 0 {
+		t.Fatalf("read-only token sees transitions: %v", read)
+	}
 	for name, args := range map[string]map[string]any{
 		"create_issue":     {"projectId": leafID(eng), "title": "No", "idempotencyKey": "ro-1"},
 		"update_issue":     {"issue": "ENG-1", "expectedVersion": 1, "title": "No"},

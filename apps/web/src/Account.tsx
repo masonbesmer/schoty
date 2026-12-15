@@ -1,5 +1,5 @@
 import type { components } from "@schoty/sdk";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Instance, Me } from "./Auth.tsx";
 import { api, check, data, message, pages, safeNext } from "./api.ts";
 import { Alert, CopyButton, Field, Form, useAction, val } from "./forms.tsx";
@@ -48,6 +48,18 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
   // A new action clears the last one's notice, so an old "Passkey added." never sits beside a new error (A02-1).
   const action = { ...account, run: (task: () => Promise<void>) => { setNotice(""); return account.run(task); } };
   const refresh = async () => { setSecurity(await loadSecurity()); };
+  // The button that was pressed is replaced by the next step, so focus follows it (A15-14): into the code field
+  // when enrollment starts, back to "Set up authenticator" when it is cancelled. The fields are disabled while the
+  // action runs, so focus moves once it has finished.
+  const refocus = useRef<"totp-code" | "totp-setup" | undefined>(undefined);
+  useEffect(() => {
+    if (account.busy || !refocus.current) return;
+    const target = document.getElementById(refocus.current);
+    if (target) {
+      refocus.current = undefined;
+      target.focus();
+    }
+  }, [enrollment, account.busy]);
   useEffect(() => {
     const request = new AbortController();
     void loadSecurity(request.signal).then(setSecurity, (error: unknown) => {
@@ -94,10 +106,10 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
             setRecovery(codes.recoveryCodes);
             await refresh();
           })}>
-            <Field name="code" label="Verify authenticator code" autoComplete="one-time-code" inputMode="numeric" />
+            <Field id="totp-code" name="code" label="Verify authenticator code" autoComplete="one-time-code" inputMode="numeric" />
             <button>Verify and enable</button>
           </Form>
-          <button className="quiet" disabled={action.busy} onClick={() => { setEnrollment(undefined); }}>Cancel enrollment</button>
+          <button className="quiet" disabled={action.busy} onClick={() => { refocus.current = "totp-setup"; setEnrollment(undefined); }}>Cancel enrollment</button>
         </> : recovery.length === 0 && <Form busy={action.busy} submit={(fields) => void action.run(async () => {
           await confirmPassword(fields);
           if (security.enabled) {
@@ -106,11 +118,13 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
             await refresh();
           } else {
             const next = data(await api.POST("/me/totp"));
+            refocus.current = "totp-code";
             setEnrollment({ secret: next.secret, uri: next.otpauthUri });
           }
         })}>
           <PasswordField label="Password for two-step verification" />
-          <button className="secondary">{security.enabled ? "Disable authenticator" : "Set up authenticator"}</button>
+          <button id="totp-setup" className="secondary">{security.enabled ? "Disable authenticator" : "Set up authenticator"}</button>
+          {!security.enabled && <p className="muted">Turning it on signs you out of your other sessions.</p>}
         </Form>}
         {recovery.length > 0 && <div className="notice">
           <h3>Recovery codes</h3>

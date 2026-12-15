@@ -1,7 +1,7 @@
 import type { components, RichTextDoc } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
-import { Fragment, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, Suspense, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import "./css/activity.css";
 import "./css/code.css";
 import { CodeBlock } from "./CodeBlock.tsx";
@@ -11,7 +11,7 @@ import { lazyChunk } from "./chunk.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { copy, Menu, useMenuButton } from "./IssueMenu.tsx";
-import { imageSource, useAttach, useIssueKeys } from "./IssueLinks.tsx";
+import { imageSource, settledVersion, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
 import { priorityLabel, statusName, textDoc, useKey, useMilestones, usePeople, useProjectTypes, useScope, useUnnamed, type Issue } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { href, useRoute, follow } from "./route.ts";
@@ -92,6 +92,7 @@ export function RichText({ doc, issue }: { doc: RichTextDoc; issue?: string }) {
       case "blockquote": return <blockquote key={at}>{children}</blockquote>;
       case "codeBlock": return <CodeBlock key={at} code={(node.content ?? []).map((child) => child.text ?? "").join("")} language={node.attrs?.language} />;
       case "hardBreak": return <br key={at} />;
+      case "horizontalRule": return <hr key={at} />;
       case "mention": return <span key={at} className="mention">@{text(node.attrs?.label) ?? "someone"}</span>;
       case "issueRef": {
         const key = text(node.attrs?.key) ?? "";
@@ -126,17 +127,18 @@ function rights(comment: Comment, user: string, can: Capabilities) {
 function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comment; onClose: () => void }) {
   const { workspace } = useScope();
   const resolveIssueKey = useIssueKeys();
+  const ownsAttachment = useOwnImages(issue.id);
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
   const [body, setBody] = useState<RichTextDoc>();
   return <Dialog title="Edit comment" onClose={onClose}>
-    <form onSubmit={(event) => {
+    <form onKeyDownCapture={enterSends} onSubmit={(event) => {
       event.preventDefault();
       void action.run(async () => {
         if (!body) { onClose(); return; }
         const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}/comments/{comment}", {
-          params: { path: { workspace, issue: issue.id, comment: comment.id }, header: { "If-Match": versionTag(comment.version) } }, body: { body },
+          params: { path: { workspace, issue: issue.id, comment: comment.id }, header: { "If-Match": versionTag(comment.version) } }, body: { body: trimmed(body) },
         });
         if (result.response.status === 412) {
           await client.invalidateQueries({ queryKey: key("issue", issue.id, "comments") });
@@ -150,7 +152,7 @@ function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comme
       <div className="field"><span>Comment</span>
         <Suspense fallback={<p role="status">Loading editor…</p>}>
           <CommentEditor doc={comment.body ?? textDoc("")} label="Comment" autoFocus onChange={setBody} imageSource={imageSource(workspace, issue.id)}
-            resolveIssueKey={resolveIssueKey} />
+            ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey} />
         </Suspense>
       </div>
       <Alert>{action.error}</Alert>
@@ -207,9 +209,38 @@ const lastLine = (paragraph: Element | null | undefined) => {
 };
 
 /**
+ * Enter sends the form and Shift+Enter breaks the line (docs/06), in the comment box, a reply and Edit comment alike
+ * (A17-4). In a list, code block or table of the text, or after a ```lang fence (also on a line of its own after
+ * Shift+Enter), Enter stays the editor's.
+ */
+function enterSends(event: KeyboardEvent<HTMLFormElement>) {
+  if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+  const text = event.target as HTMLElement;
+  if (!text.classList.contains("ProseMirror")) return;
+  // Enter picks a person while "@" suggestions are listed (ADR 0109).
+  if (text.hasAttribute("data-suggesting")) return;
+  const at = getSelection()?.anchorNode;
+  const element = at instanceof Element ? at : at?.parentElement;
+  // Only a list, code block or table inside the text: a reply box itself sits in an item of the activity list (A05-17).
+  const block = element?.closest("li, pre, td, th");
+  if (block && text.contains(block)) return;
+  // ```lang + Enter starts a code block (ADR 0094): a line that is only a fence is not sent.
+  if (/^(?:```|~~~)[a-z0-9+#._-]*$/iu.test(lastLine(element?.closest("p")))) return;
+  event.preventDefault();
+  event.stopPropagation();
+  event.currentTarget.requestSubmit();
+}
+
+/** The document without the empty paragraphs at its end, which only Enter left there (A17-4). */
+const trimmed = (doc: RichTextDoc): RichTextDoc => {
+  const content = [...doc.content] as Node[];
+  while (content.length > 0 && content.at(-1)?.type === "paragraph" && (content.at(-1)?.content ?? []).every((node) => node.type === "hardBreak")) content.pop();
+  return { ...doc, content: content as RichTextDoc["content"] };
+};
+
+/**
  * The comment box (ADR 0086): the description editor with its insert row and a send button in one bordered box.
- * Enter sends and Shift+Enter breaks the line; in a list, code block or table, or after a ```lang fence (also on a line of
- * its own after Shift+Enter), Enter stays the editor's. `parent` makes it a reply; with `onDone`, Cancel and posting close
+ * Enter sends and Shift+Enter breaks the line (`enterSends`). `parent` makes it a reply; with `onDone`, Cancel and posting close
  * it, and so does Escape while it is empty. A failed post keeps the text, and so does leaving it unsent (`commentDrafts`).
  */
 function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
@@ -217,6 +248,7 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
 }) {
   const { workspace } = useScope();
   const files = useAttach(issue);
+  const ownsAttachment = useOwnImages(issue.id);
   const resolveIssueKey = useIssueKeys();
   const key = useKey();
   const client = useQueryClient();
@@ -231,20 +263,7 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
     if (blank(doc)) commentDrafts.delete(draft);
     else commentDrafts.set(draft, doc);
   };
-  return <form className="composer" onKeyDownCapture={(event) => {
-    if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
-    if (!(event.target as HTMLElement).classList.contains("ProseMirror")) return;
-    // Enter picks a person while "@" suggestions are listed (ADR 0109).
-    if ((event.target as HTMLElement).hasAttribute("data-suggesting")) return;
-    const at = getSelection()?.anchorNode;
-    const element = at instanceof Element ? at : at?.parentElement;
-    if (element?.closest("li, pre, td, th")) return;
-    // ```lang + Enter starts a code block (ADR 0094): a line that is only a fence is not sent.
-    if (/^(?:```|~~~)[a-z0-9+#._-]*$/iu.test(lastLine(element?.closest("p")))) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.currentTarget.requestSubmit();
-  }} onKeyDown={(event) => {
+  return <form className="composer" onKeyDownCapture={enterSends} onKeyDown={(event) => {
     // Escape closes an empty reply box; with text it does nothing, so typed text is never lost. An IME composition keeps its Escape.
     if (event.key !== "Escape" || !onDone || !empty || event.nativeEvent.isComposing || document.querySelector(":popover-open:not(.tooltip)")) return;
     event.preventDefault();
@@ -254,8 +273,8 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
     if (empty) return;
     void action.run(async () => {
       data(await api.POST("/workspaces/{workspace}/issues/{issue}/comments", {
-        params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
-        body: { body, ...(parent && { parentId: parent }) },
+        params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(await settledVersion(issue)), "Idempotency-Key": requestKey() } },
+        body: { body: trimmed(body), ...(parent && { parentId: parent }) },
       }));
       commentDrafts.delete(draft);
       setBody(undefined);
@@ -269,7 +288,7 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
         <Suspense fallback={<p role="status" className="muted">Loading editor…</p>}>
           <CommentEditor key={round} doc={commentDrafts.get(draft) ?? textDoc("")} label={label} placeholder="Start typing…" insert people={people}
             autoFocus={onDone !== undefined || round > 0} onChange={change} onAttach={attach ? files.attach : undefined}
-            imageSource={imageSource(workspace, issue.id)} resolveIssueKey={resolveIssueKey} />
+            imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey} />
         </Suspense>
         <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} {...tip("Send")}
           disabled={empty}><ActivityIcon name="send" /></button>
@@ -494,7 +513,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
             <p className="entry-head"><strong>{row.group.actorId === user ? "You" : fullName(row.group.actorId)}</strong> <span className="muted">at {stamp(row.at)}</span></p>
             <ul className="changes">
               {row.group.entries.map((entry) => <li key={entry.id} className="history" data-kind={entry.kind} data-version={entry.version} data-actor={entry.actorId}
-                data-at={entry.occurredAt}><ActivityIcon name={changeIcon(entry.kind)} />{change(entry, names)}</li>)}
+                data-at={entry.occurredAt}><ActivityIcon name={changeIcon(entry.kind)} /><span className="change-text">{change(entry, names)}</span></li>)}
             </ul>
           </div>
         </li>)}

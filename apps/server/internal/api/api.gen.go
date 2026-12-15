@@ -5469,8 +5469,8 @@ type PasskeyRegistration struct {
 
 // PasskeyRename defines model for PasskeyRename.
 type PasskeyRename struct {
-	// Name Trimmed; empty shows as "Passkey".
-	Name string `json:"name"`
+	// Name Trimmed; empty shows as "Passkey". A missing or null name, or one over 100 characters, is refused with 422.
+	Name *string `json:"name"`
 }
 
 // PasswordConfirmation defines model for PasswordConfirmation.
@@ -5816,7 +5816,7 @@ type Problem struct {
 	// ExpectedSeq With event_sequence_gap: the sequence number the server expects next.
 	ExpectedSeq *int64 `json:"expectedSeq,omitempty"`
 
-	// FailedRules With transition_unavailable and transition_validation_failed, the kinds of the workflow rules that decided the failure.
+	// FailedRules With transition_unavailable, transition_validation_failed and move_status_unreachable, the kinds of the workflow rules that decided the failure.
 	FailedRules *[]string              `json:"failedRules,omitempty"`
 	FieldErrors *[]FieldError          `json:"fieldErrors,omitempty"`
 	RequestId   string                 `json:"requestId"`
@@ -6536,8 +6536,11 @@ type ViewDisplay struct {
 	Grouping     ViewDisplayGrouping `json:"grouping"`
 
 	// HideClosedAfterDays Boards only (ADR 0112): the board's cards and column counts leave out issues whose status is in the done or canceled category and that entered it more than this many days ago (the latest status change, or creation). Absent shows them all. Lists and public boards ignore it.
-	HideClosedAfterDays *int32            `json:"hideClosedAfterDays,omitempty"`
-	Layout              ViewDisplayLayout `json:"layout"`
+	HideClosedAfterDays *int32 `json:"hideClosedAfterDays,omitempty"`
+
+	// HideReleased Boards only (ADR 0119): with true, the board's cards and column counts also leave out issues whose status is in the done or canceled category and whose milestone is released, at once, whatever `hideClosedAfterDays` says. Absent or false shows them. Lists and public boards ignore it.
+	HideReleased *bool             `json:"hideReleased,omitempty"`
+	Layout       ViewDisplayLayout `json:"layout"`
 }
 
 // ViewDisplayCardFields defines model for ViewDisplay.CardFields.
@@ -7269,8 +7272,11 @@ type QueryIssuesParams struct {
 	// ChildCounts With true, each issue carries childCounts (ADR 0083).
 	ChildCounts *bool `form:"childCounts,omitempty" json:"childCounts,omitempty"`
 
-	// HideClosedAfterDays A board's display option applied to this query (ADR 0112): leaves out issues whose status is in the done or canceled category and that entered it more than this many days ago. Clients pass the board's `ViewDisplay.hideClosedAfterDays` when they show the board with extra filters or a sort.
+	// HideClosedAfterDays A board's display option applied to this query (ADR 0112): leaves out issues whose status is in the done or canceled category and that entered it more than this many days ago. Clients pass the board's `ViewDisplay.hideClosedAfterDays` when they show the board with extra filters or a sort. Outside 1–365 is 422 `invalid_hide_closed_after_days`.
 	HideClosedAfterDays *int32 `form:"hideClosedAfterDays,omitempty" json:"hideClosedAfterDays,omitempty"`
+
+	// HideReleased A board's display option applied to this query (ADR 0119): with true, leaves out issues whose status is in the done or canceled category and whose milestone is released. Clients pass the board's `ViewDisplay.hideReleased` when they show the board with extra filters or a sort.
+	HideReleased *bool `form:"hideReleased,omitempty" json:"hideReleased,omitempty"`
 }
 
 // TrashIssueParams defines parameters for TrashIssue.
@@ -15078,6 +15084,19 @@ func (siw *ServerInterfaceWrapper) QueryIssues(w http.ResponseWriter, r *http.Re
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hideClosedAfterDays"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hideClosedAfterDays", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hideReleased" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hideReleased", r.URL.Query(), &params.HideReleased, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hideReleased"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hideReleased", Err: err})
 		}
 		return
 	}

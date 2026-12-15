@@ -2,6 +2,7 @@
 
 - Status — Proposed
 - Date — 2026-12-12
+- Amended by — ADR 0117 (Enter in reply boxes and Edit comment)
 
 ## Context
 

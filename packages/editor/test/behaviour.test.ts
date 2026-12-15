@@ -74,7 +74,15 @@ describe("pasted Markdown (ADR 0109, A05-13)", () => {
   });
 
   it("keeps unsafe links and snake_case as text, and plain text unconverted", () => {
-    expect(markdownToContent("[x](javascript:alert(1)) **b**")?.[0]?.content?.[0]).toEqual({ type: "text", text: "x" });
+    // A05-18: a link the editor does not take stays as typed, address included, with no stray ")".
+    const typed = (markdown: string) => markdownToContent(markdown)?.[0]?.content;
+    expect(typed("Click [here](javascript:alert(1)) please **b**")?.slice(0, -1).map((node) => node.marks ? "marked" : node.text).join(""))
+      .toBe("Click [here](javascript:alert(1)) please ");
+    expect(typed("Get it from [the mirror](ftp://files.example.com/a.tgz) today **b**")?.slice(0, -1).map((node) => node.marks ? "marked" : node.text).join(""))
+      .toBe("Get it from [the mirror](ftp://files.example.com/a.tgz) today ");
+    // An address with balanced parentheses is one link.
+    expect(markdownToContent("[Foo](https://en.wikipedia.org/wiki/Foo_(bar)) after")?.[0]?.content).toEqual([
+      { type: "text", text: "Foo", marks: [{ type: "link", attrs: { href: "https://en.wikipedia.org/wiki/Foo_(bar)" } }] }, { type: "text", text: " after" }]);
     expect(markdownToContent("a snake_case_name **b**")?.[0]?.content?.[0]).toEqual({ type: "text", text: "a snake_case_name " });
     expect(markdownToContent("Just a sentence.\nAnd https://example.test")).toBeUndefined();
   });

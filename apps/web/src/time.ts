@@ -138,6 +138,9 @@ export function toZonedInput(value: Instant, zone = timeZone()): string {
   return `${dayOf(w)}T${pad(w.hour)}:${pad(w.minute)}`;
 }
 
+/** An instant as "YYYY-MM-DD HH:mm" in the display zone: the planning screens' date style (QA A08-6). */
+export const formatStamp = (value: Instant, zone = timeZone()): string => toZonedInput(value, zone).replace("T", " ");
+
 /**
  * The instant a datetime-local value ("YYYY-MM-DDTHH:mm") names in the display zone, as an ISO
  * string; undefined for an empty or malformed value. A time skipped by a DST change moves forward
