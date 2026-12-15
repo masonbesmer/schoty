@@ -171,7 +171,7 @@ function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Com
     <p>{comment.authorId === user ? "Delete your comment?" : `Delete this comment by ${comment.authorName ?? "another member"}?`} Its text is removed for everyone; replies stay.</p>
     <Alert>{action.error}</Alert>
     <div className="actions">
-      <button type="button" className="danger-fill" data-autofocus disabled={action.busy} onClick={() => void action.run(async () => {
+      <button type="button" className="danger-fill" disabled={action.busy} onClick={() => void action.run(async () => {
         const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}/comments/{comment}", {
           params: { path: { workspace, issue: issue.id, comment: comment.id }, header: { "If-Match": versionTag(comment.version) } },
         });
@@ -183,7 +183,8 @@ function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Com
         await client.invalidateQueries({ queryKey: key("issue", issue.id) });
         onClose();
       })}>Delete comment</button>
-      <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+      {/* Deleting cannot be undone, so the safe action has focus (A15-10, docs/06). */}
+      <button type="button" className="secondary" data-autofocus onClick={onClose}>Cancel</button>
     </div>
   </Dialog>;
 }

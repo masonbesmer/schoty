@@ -225,7 +225,7 @@ function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attach
     <p>Delete <strong>{fileName(attachment.name)}</strong> ({fileSize(attachment.byteSize)})? It is removed for everyone and cannot be restored.</p>
     <Alert>{action.error}</Alert>
     <div className="actions">
-      <button type="button" className="danger-fill" data-autofocus disabled={action.busy} onClick={() => void action.run(async () => {
+      <button type="button" className="danger-fill" disabled={action.busy} onClick={() => void action.run(async () => {
         const result = await api.DELETE("/workspaces/{workspace}/issues/{issue}/attachments/{attachment}", {
           params: { path: { workspace, issue: issue.id, attachment: attachment.id }, header: { "If-Match": versionTag(attachment.version) } },
         });
@@ -237,7 +237,8 @@ function DeleteAttachment({ issue, attachment, onClose }: { issue: Issue; attach
         announce(`Deleted ${fileName(attachment.name)}.`);
         onClose(true);
       })}>Delete attachment</button>
-      <button type="button" className="secondary" onClick={() => { onClose(false); }}>Cancel</button>
+      {/* Deleting cannot be undone, so the safe action has focus (A15-10, docs/06). */}
+      <button type="button" className="secondary" data-autofocus onClick={() => { onClose(false); }}>Cancel</button>
     </div>
   </Dialog>;
 }
