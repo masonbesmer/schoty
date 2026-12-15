@@ -127,7 +127,7 @@ func (s *Service) changeWorkspaceMember(ctx context.Context, actor, workspace, u
 				return err
 			}
 		}
-		action := "workspace.member_removed"
+		action, details := "workspace.member_removed", map[string]any{"role": target.Role}
 		if next == nil {
 			if err := q.DeleteWorkspaceMember(ctx, sqlcdb.DeleteWorkspaceMemberParams{WorkspaceID: workspace, UserID: user}); err != nil {
 				return err
@@ -136,11 +136,11 @@ func (s *Service) changeWorkspaceMember(ctx context.Context, actor, workspace, u
 			if err := setMemberRole(ctx, q, workspace, user, *next); err != nil {
 				return err
 			}
+			action, details = "workspace.member_role_changed", map[string]any{"from": target.Role, "to": string(*next)}
 			target.Role = string(*next)
-			action = "workspace.member_role_changed"
 		}
 		member = Member(target)
-		version, err = recordMembershipChange(ctx, q, actor, meta, workspace, user, action)
+		version, err = recordMembershipChange(ctx, q, actor, meta, workspace, user, action, details)
 		return err
 	})
 	return member, version, err
@@ -155,12 +155,12 @@ func setMemberRole(ctx context.Context, q *tenantTx, workspace, user uuid.UUID, 
 	return q.UpdateWorkspaceMemberRole(ctx, sqlcdb.UpdateWorkspaceMemberRoleParams{WorkspaceID: workspace, UserID: user, Role: string(role)})
 }
 
-func recordMembershipChange(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace, user uuid.UUID, action string) (int64, error) {
+func recordMembershipChange(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace, user uuid.UUID, action string, details map[string]any) (int64, error) {
 	version, err := q.BumpWorkspaceVersion(ctx, workspace)
 	if err != nil {
 		return 0, err
 	}
-	return version, record(ctx, q, actor, meta, workspace, action, "workspace_membership", user, version)
+	return version, recordDetails(ctx, q, actor, meta, workspace, action, "workspace_membership", user, &version, details)
 }
 
 // ListAssignableUsers lists the people who may be assigned issues of a readable project,

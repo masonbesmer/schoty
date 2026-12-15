@@ -3,17 +3,19 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { announce } from "./announce.tsx";
+import { isDay, notADay } from "./dates.ts";
 import { Dialog } from "./Dialog.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
+import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
 import { AttachForm, RelationForm } from "./IssueLinks.tsx";
 import { Picker } from "./Picker.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { Transitions } from "./Transitions.tsx";
 
-type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "due" | "parent" | "relation" | "files" | "move" | "trash";
+type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "start" | "due" | "parent" | "relation" | "files" | "move" | "trash";
 /** `checked` makes the item a menuitemcheckbox (Watch issue). */
 export type Item = { label: string; kind?: Kind; run?: () => void; href?: string; checked?: boolean };
 type Opened = { x: number; y: number; origin: HTMLElement | null };
@@ -184,7 +186,8 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
     { label: "Open in new tab", href: link },
     ...(editable ? ([
       { label: "Change status…", kind: "status" }, { label: "Priority…", kind: "priority" }, { label: "Assignees…", kind: "assignees" },
-      { label: "Labels…", kind: "labels" }, { label: "Milestone…", kind: "milestone" }, { label: "Due date…", kind: "due" },
+      { label: "Labels…", kind: "labels" }, { label: "Milestone…", kind: "milestone" },
+      { label: "Start date…", kind: "start" }, { label: "Due date…", kind: "due" },
     ] satisfies Item[]) : []),
     ...extra,
     { label: "Copy key", run: () => { copy(issue.key, `Copied ${issue.key}.`); } },
@@ -269,7 +272,7 @@ export function Menu({ label, at, trigger, onClose, children }: {
 
 const titles: Record<Kind, string> = {
   status: "Change status", priority: "Priority", assignees: "Assignees", labels: "Labels", milestone: "Milestone",
-  due: "Due date", parent: "Parent", relation: "Add relation", files: "Attach files", move: "Move to project", trash: "Move to trash",
+  start: "Start date", due: "Due date", parent: "Parent", relation: "Add relation", files: "Attach files", move: "Move to project", trash: "Move to trash",
 };
 
 type Done = (text: string) => Promise<void>;
@@ -290,7 +293,8 @@ function ActionDialog({ issue, kind, onClose }: { issue: Issue; kind: Kind; onCl
     {kind === "assignees" && <AssigneesForm issue={issue} onDone={done} />}
     {kind === "labels" && <LabelsForm issue={issue} onDone={done} />}
     {kind === "milestone" && <MilestoneForm issue={issue} onDone={done} />}
-    {kind === "due" && <DueForm issue={issue} onDone={done} />}
+    {kind === "start" && <DateForm issue={issue} field="startDate" onDone={done} />}
+    {kind === "due" && <DateForm issue={issue} field="dueDate" onDone={done} />}
     {kind === "parent" && <ParentForm issue={issue} onDone={done} />}
     {kind === "relation" && <RelationForm issue={issue} onDone={() => void done("")} />}
     {kind === "files" && <AttachForm issue={issue} onDone={() => void done("")} />}
@@ -368,38 +372,38 @@ function MilestoneForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   </FieldForm>;
 }
 
-function DueForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
-  const [due, setDue] = useState(issue.dueDate ?? "");
-  return <FieldForm issue={issue} onDone={onDone} change={() => Promise.resolve(due === (issue.dueDate ?? "") ? undefined
-    : [{ dueDate: { value: due || null } }, due ? `Set the due date of ${issue.key}.` : `Cleared the due date of ${issue.key}.`])}>
-    <label className="field"><span>Due date</span><input type="date" value={due} data-autofocus onChange={(event) => { setDue(event.target.value); }} /></label>
+/** Start date… and Due date… (a plain date field, the route that works on any screen size, A15-1). */
+function DateForm({ issue, field, onDone }: { issue: Issue; field: "startDate" | "dueDate"; onDone: Done }) {
+  const [day, setDay] = useState(issue[field] ?? "");
+  const name = field === "startDate" ? "start date" : "due date";
+  return <FieldForm issue={issue} onDone={onDone} change={() => day && !isDay(day) ? Promise.reject(new Error(notADay)) : Promise.resolve(day === (issue[field] ?? "") ? undefined
+    : [{ [field]: { value: day || null } }, day ? `Set the ${name} of ${issue.key}.` : `Cleared the ${name} of ${issue.key}.`])}>
+    <label className="field"><span>{field === "startDate" ? "Start date" : "Due date"}</span><input type="date" value={day} max="9999-12-31" data-autofocus onChange={(event) => { setDay(event.target.value); }} /></label>
   </FieldForm>;
 }
 
+/**
+ * Set or change the parent with the New issue dialog's issue search (A17-6): the project's issues, searchable by
+ * title, key or number. "No parent" makes the issue top-level.
+ */
 function ParentForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const { workspace } = useScope();
   const key = useKey();
-  // Starts from the current parent's key, so Enter alone changes nothing.
   const current = useQuery({
     queryKey: key("issue", issue.parentId ?? "", "parent-key"), enabled: Boolean(issue.parentId),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: issue.parentId ?? "" } }, signal })).key,
   });
-  const [typed, setTyped] = useState<string>();
-  const parent = typed ?? current.data ?? "";
-  const wanted = parent.trim().toUpperCase();
-  // Until the current parent's key arrives, an empty field would read as "Clear parent". The field takes focus
-  // when it appears (autoFocus), since the dialog focused before it existed.
-  if (issue.parentId && current.data === undefined) return current.error ? <Alert>{message(current.error)}</Alert> : <p role="status">Loading the parent…</p>;
-  return <FieldForm issue={issue} onDone={onDone} submit={wanted ? "Save" : "Clear parent"} change={async () => {
-    if (!wanted) return issue.parentId ? [{ parentId: { value: null } }, `Cleared the parent of ${issue.key}.`] : undefined;
-    const found = await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: wanted } } });
-    if (found.response.status === 404) throw new Error(`There is no issue ${wanted} that you can read.`);
-    const target = data(found);
-    return target.id === issue.parentId ? undefined : [{ parentId: { value: target.id } }, `Set the parent of ${issue.key} to ${target.key}.`];
+  // undefined: unchanged; null: no parent.
+  const [picked, setPicked] = useState<IssueRef | null>();
+  const shown = picked === undefined ? issue.parentId && current.data ? { id: issue.parentId, key: current.data } : undefined : picked ?? undefined;
+  return <FieldForm issue={issue} onDone={onDone} submit={picked === null ? "Clear parent" : "Save"} change={() => {
+    if (picked === undefined || (picked?.id ?? null) === (issue.parentId ?? null)) return Promise.resolve(undefined);
+    return Promise.resolve(picked === null ? [{ parentId: { value: null } }, `Cleared the parent of ${issue.key}.`]
+      : [{ parentId: { value: picked.id } }, `Set the parent of ${issue.key} to ${picked.key}.`]);
   }}>
-    <label className="field"><span>Parent issue key</span><input value={parent} data-autofocus autoFocus placeholder="For example ENG-12"
-      onChange={(event) => { setTyped(event.target.value); }} /></label>
-    <p className="hint">Leave it empty to make {issue.key} a top-level issue.</p>
+    <p role="status">{shown ? <>Parent: <strong>{shown.key}</strong></> : picked === null || !issue.parentId ? `${issue.key} is a top-level issue.` : "Loading the parent…"}</p>
+    <IssueSearch project={issue.projectId} sameProject exclude={[issue.id]} label="Parent issue" search="Search this project's issues…" value={shown}
+      clear={issue.parentId || picked ? "No parent" : undefined} onPick={(value) => { setPicked(value ?? null); }} />
   </FieldForm>;
 }
 

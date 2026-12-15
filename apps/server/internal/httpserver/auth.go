@@ -3,6 +3,7 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -133,11 +134,14 @@ func isGitWebhook(r *http.Request) bool {
 		len(parts) == 8 && parts[5] == "automations" && parts[7] == "webhook"
 }
 
+// probeRoutes answer without a caller, so a failed credential lookup does not refuse them.
+var probeRoutes = map[string]bool{"/api/v2/health": true, "/api/v2/ready": true}
+
 // authenticate attaches request metadata and, for API calls, the session principal.
 // Unsafe requests that are not bearer-authenticated must carry this instance's Origin:
 // this blocks cross-site form/fetch CSRF (including login CSRF) in every browser that
 // sends Origin, which all supported browsers do for non-GET requests.
-func authenticate(sec Security, ids *identity.Service) func(http.Handler) http.Handler {
+func authenticate(log *slog.Logger, sec Security, ids *identity.Service) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := context.WithValue(r.Context(), metaKey{}, identity.Meta{
@@ -163,19 +167,31 @@ func authenticate(sec Security, ids *identity.Service) func(http.Handler) http.H
 				return
 			}
 			token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+			var err error
 			if bearer && ids != nil && strings.HasPrefix(token, tenancy.TokenPrefix) {
 				// API tokens are admitted per operation by admitToken (ADR 0044).
-				if p, err := ids.AuthenticateAPIToken(ctx, token); err == nil {
+				var p identity.Principal
+				if p, err = ids.AuthenticateAPIToken(ctx, token); err == nil {
 					ctx = context.WithValue(ctx, tokenKey{}, p)
 				}
 			} else if bearer && ids != nil {
-				if p, err := ids.AuthenticateBearer(ctx, token); err == nil {
+				var p identity.Principal
+				if p, err = ids.AuthenticateBearer(ctx, token); err == nil {
 					ctx = context.WithValue(ctx, principalKey{}, p)
 				}
-			} else if c, err := r.Cookie(sec.cookieName()); err == nil && ids != nil {
-				if p, err := ids.Authenticate(ctx, c.Value); err == nil {
+			} else if c, cerr := r.Cookie(sec.cookieName()); cerr == nil && ids != nil {
+				var p identity.Principal
+				if p, err = ids.Authenticate(ctx, c.Value); err == nil {
 					ctx = context.WithValue(ctx, principalKey{}, p)
 				}
+			}
+			// Only an unknown, revoked or expired credential leaves the request anonymous (and so
+			// 401). A lookup that failed, such as while the database is unreachable, says nothing
+			// about the credential: answer 503 rather than tell the client to sign in again.
+			// Liveness and readiness do not need the caller and still answer.
+			if err != nil && !errors.Is(err, identity.ErrUnauthenticated) && !probeRoutes[r.URL.Path] {
+				serverError(log, w, r.WithContext(ctx), "credential lookup", err)
+				return
 			}
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
@@ -226,6 +242,13 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 		return 422, h.prob(ctx, 422, "last_admin", "Keep at least one active instance administrator.")
 	case errors.Is(err, identity.ErrSelfManagement):
 		return 422, h.prob(ctx, 422, "self_management", "You can't disable yourself or remove your own administrator rights.")
+	case errors.Is(err, identity.ErrSoleOwner):
+		title := "This person is the only active owner of a workspace. Make another member an owner there first."
+		var sole *identity.SoleOwnerError
+		if errors.As(err, &sole) && len(sole.Workspaces) > 0 {
+			title = "This person is the only active owner of " + strings.Join(sole.Workspaces, ", ") + ". Make another member an owner there first."
+		}
+		return 409, h.prob(ctx, 409, "last_owner", title)
 	case errors.Is(err, identity.ErrInvalidStatus):
 		return 422, h.prob(ctx, 422, "validation_failed", "Status must be active or disabled.")
 	default:

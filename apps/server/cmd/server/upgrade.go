@@ -41,15 +41,23 @@ func migrateAtlas(ctx context.Context, cfg *config.Config) error {
 // upgradeCheck reports, in a read-only transaction, whether this binary can upgrade the
 // database, and the backup state an operator should confirm first. It fails when the
 // upgrade is refused.
-func upgradeCheck(ctx context.Context, cfg *config.Config, args []string) error {
-	if len(args) != 1 || args[0] != "check" {
-		return errors.New("usage: schoty admin upgrade check")
-	}
+func upgradeCheck(ctx context.Context, cfg *config.Config) error {
 	owner, err := ownerPool(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer owner.Close()
+	// Archives in the target, including ones `backup create` made outside the scheduler.
+	var names []string
+	listed := false
+	var listErr error
+	if cfg.Backup.Target != "" {
+		store, err := backupStore(cfg)
+		if err == nil {
+			names, err = store.List(ctx)
+		}
+		listed, listErr = err == nil, err
+	}
 	known := db.Known()
 	r := map[string]any{"target_schema": known[len(known)-1], "binary_version": version, "backup_target": cfg.Backup.Target}
 	var refusal error
@@ -69,25 +77,26 @@ func upgradeCheck(ctx context.Context, cfg *config.Config, args []string) error 
 		if refusal != nil {
 			r["reason"] = refusal.Error()
 		}
-		// Runs the backup job recorded as succeeded were published and read back intact.
+		// Runs the backup job recorded as succeeded were published and read back intact. Only
+		// one whose archive is still in the target counts (A13-3): retention may have pruned
+		// it, and after a restore the runs are another installation's.
 		r["last_verified_backup"] = nil
 		var runs bool
-		if err := tx.QueryRow(ctx, `SELECT to_regclass('backup_runs') IS NOT NULL`).Scan(&runs); err != nil || !runs {
+		if err := tx.QueryRow(ctx, `SELECT to_regclass('backup_runs') IS NOT NULL`).Scan(&runs); err != nil || !runs || !listed {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT archive, finished_at FROM backup_runs
+		  WHERE state = 'succeeded' AND archive = ANY($1) AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1`, append([]string{}, names...))
+		if err != nil {
 			return err
 		}
 		var archive string
 		var finished time.Time
-		err = tx.QueryRow(ctx, `SELECT archive, finished_at FROM backup_runs
-		  WHERE state = 'succeeded' AND archive IS NOT NULL AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1`).
-			Scan(&archive, &finished)
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-		case err != nil:
-			return err
-		default:
+		_, err = pgx.ForEachRow(rows, []any{&archive, &finished}, func() error {
 			r["last_verified_backup"] = map[string]any{"archive": archive, "finished_at": finished, "age_hours": int(time.Since(finished).Hours())}
-		}
-		return nil
+			return nil
+		})
+		return err
 	})
 	if err != nil {
 		return err
@@ -95,6 +104,9 @@ func upgradeCheck(ctx context.Context, cfg *config.Config, args []string) error 
 	// Backup target problems are reported, not fatal: the check is still useful without them.
 	r["backup_free_bytes"], r["newest_archive"] = nil, nil
 	var problems []string
+	if listErr != nil {
+		problems = append(problems, "list backup target: "+listErr.Error())
+	}
 	if t := cfg.Backup.Target; t == "" {
 		problems = append(problems, "no backup target is configured (SCHOTY_BACKUP_TARGET)")
 	} else if !strings.HasPrefix(t, "s3://") {
@@ -103,17 +115,6 @@ func upgradeCheck(ctx context.Context, cfg *config.Config, args []string) error 
 			problems = append(problems, "backup target: "+err.Error())
 		} else {
 			r["backup_free_bytes"] = uint64(st.Bavail) * uint64(st.Bsize)
-		}
-	}
-	var names []string
-	if cfg.Backup.Target != "" {
-		// Archives in the target, including ones `backup create` made outside the scheduler.
-		store, err := backupStore(cfg)
-		if err == nil {
-			names, err = store.List(ctx)
-		}
-		if err != nil {
-			problems = append(problems, "list backup target: "+err.Error())
 		}
 	}
 	if len(problems) > 0 {

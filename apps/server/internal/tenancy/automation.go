@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"schoty/internal/api"
 	"schoty/internal/automation"
 	"schoty/internal/db/sqlcdb"
 
@@ -406,6 +407,11 @@ func (s *Service) PublishAutomation(ctx context.Context, actor, workspace, proje
 		if len(current.DraftProblems) > 0 {
 			return current.DraftProblems
 		}
+		for _, node := range current.Draft.Nodes {
+			if node.Action != nil && node.Action.Type == automation.ActionWebhook && s.selfWebhook(node.Action.URL) {
+				return automation.Problems{{NodeID: node.ID, Message: "a rule cannot send webhooks to this server"}}
+			}
+		}
 		if needsSecret(current.Draft) && s.git == nil {
 			return ErrAutomationSecrets
 		}
@@ -674,11 +680,24 @@ func (s *Service) DryRunAutomation(ctx context.Context, actor, workspace, projec
 	return problems, steps, err
 }
 
+// unexpectedFailure is describeFailure's text for an error it does not know; the caller logs the error.
+const unexpectedFailure = "unexpected error."
+
+// describeFailure says why a step failed, in words fit for the run history: never the facts a workflow rule read.
 func describeFailure(err error) string {
 	var field IssueFieldError
+	var rules TransitionRuleError
 	switch {
 	case errors.As(err, &field):
 		return "invalid " + field.Field + " (" + field.Code + ")."
+	case errors.As(err, &rules) && len(rules.Rules) > 0 && errors.Is(err, ErrTransitionValidator):
+		return "the issue does not meet the transition's rules (" + ruleKinds(rules.Rules) + ")."
+	case errors.As(err, &rules) && len(rules.Rules) > 0:
+		return "the transition's condition is not met (" + ruleKinds(rules.Rules) + ")."
+	case errors.Is(err, ErrTransitionValidator):
+		return "the issue does not meet the transition's rules."
+	case errors.Is(err, ErrTransitionWarning):
+		return "the issue has open blockers, which a rule cannot acknowledge."
 	case errors.Is(err, ErrTransitionUnavailable):
 		return "no transition leads there from the current status."
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrForbidden):
@@ -690,5 +709,13 @@ func describeFailure(err error) string {
 	case errors.Is(err, ErrBudgetCurrency):
 		return "a budget that applies is in another currency than the run."
 	}
-	return "unexpected error."
+	return unexpectedFailure
+}
+
+func ruleKinds(kinds []api.WorkflowRuleKind) string {
+	names := make([]string, len(kinds))
+	for i, kind := range kinds {
+		names[i] = string(kind)
+	}
+	return strings.Join(names, ", ")
 }

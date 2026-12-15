@@ -1,0 +1,128 @@
+import { expect, test, type Page } from "@playwright/test";
+import { base, login, ownerEmail } from "./helpers.ts";
+
+// QA fixes for setup, sign-in, Settings and instance administration (2026-12-14 run, batch B7).
+test.describe.configure({ mode: "serial", timeout: 120_000 });
+
+const run = Date.now().toString(36).slice(-6);
+
+async function call<T>(page: Page, method: "GET" | "POST" | "PUT", path: string, body?: object, headers: Record<string, string> = {}, status = 200): Promise<T> {
+  const response = await page.request.fetch(`/api/v2${path}`, { method, headers: { Origin: base, ...headers }, ...(body && { data: body }) });
+  expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(status);
+  return await response.json() as T;
+}
+
+async function setup(page: Page) {
+  await page.goto("/login");
+  await login(page);
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
+  const workspaces = (await call<{ items: { id: string; slug: string }[] }>(page, "GET", "/workspaces")).items;
+  return workspaces.find((item) => item.slug === "workspace")?.id ?? workspaces[0]?.id ?? "";
+}
+
+test("A01-5: a deep link to /admin survives sign-in", async ({ page }) => {
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin$/u);
+  await login(page);
+  await expect(page).toHaveURL(/\/admin$/u);
+  await expect(page.getByRole("heading", { name: "Instance administration" })).toBeVisible();
+});
+
+test("A03-6, A03-11, A17-14: the new project form suggests key and slug, and works for names without Latin letters", async ({ page }) => {
+  const workspace = await setup(page);
+  await page.goto(`/?workspace=${workspace}&settings=projects`);
+  const form = page.locator("form", { has: page.getByRole("button", { name: "Create project" }) });
+  await form.getByLabel("New project name").fill("Ünïcödé Team");
+  await expect(form.getByLabel("Key")).toHaveValue("UT");
+  await expect(form.getByLabel("Slug")).toHaveValue("unicode-team");
+
+  // A Cyrillic name: the slug follows the key the person types.
+  await form.getByLabel("New project name").fill("Проект");
+  await expect(form.getByLabel("Key")).toHaveValue("");
+  const key = `R${run.toUpperCase()}`;
+  await form.getByLabel("Key").fill(key);
+  await expect(form.getByLabel("Slug")).toHaveValue(key.toLowerCase());
+  await form.getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("heading", { name: `${key} Проект` })).toBeVisible();
+
+  // The same slug again names the slug field in the message.
+  await form.getByLabel("New project name").fill(`Again ${run}`);
+  await form.getByLabel("Key").fill(`S${run.toUpperCase()}`);
+  await form.getByLabel("Slug").fill(key.toLowerCase());
+  await form.getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Choose another slug." })).toBeVisible();
+});
+
+test("A07-3: a custom issue type can be added to a project from its settings", async ({ page }) => {
+  const workspace = await setup(page);
+  const typeKey = `incident-${run}`;
+  await call(page, "POST", `/workspaces/${workspace}/issue-types`, { key: typeKey, settings: { name: `Incident ${run}`, icon: "incident" } }, {}, 201);
+  const project = await call<{ id: string; name: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `types-${run}`, key: `Y${run.toUpperCase()}`, name: `Types ${run}`, visibility: "private" }, {}, 201);
+  await page.goto(`/?workspace=${workspace}&settings=projects&item=${project.id}`);
+  const types = page.locator("section[aria-labelledby=types-title]");
+  await types.getByRole("button", { name: `Add Incident ${run} to Types ${run}` }).click();
+  await expect(types.getByRole("group", { name: `Incident ${run} settings` })).toBeVisible();
+  await expect(types.getByRole("button", { name: `Add Incident ${run} to Types ${run}` })).toHaveCount(0);
+  const configured = await call<{ items: { type: { key: string }; active: boolean }[] }>(page, "GET", `/workspaces/${workspace}/projects/${project.id}/issue-types`);
+  expect(configured.items.find((item) => item.type.key === typeKey)?.active).toBe(true);
+  await call(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project.id, title: "Typed", type: typeKey }, { "Idempotency-Key": crypto.randomUUID() }, 201);
+});
+
+test("A03-2: the invitation gives a link that fills in the workspace", async ({ page, browser, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const workspace = await setup(page);
+  await page.goto(`/?workspace=${workspace}&settings=members`);
+  await expect(page.getByText(`Workspace ID ${workspace}`)).toBeVisible();
+  await page.getByLabel("Email").fill(`linked-${run}@example.test`);
+  await page.getByRole("button", { name: "Invite" }).click();
+  const link = (await page.locator(".notice code.command").innerText()).trim();
+  expect(link).toBe(`${base}/invite?workspace=${workspace}`);
+  const token = (await page.locator("code.one-time").innerText()).trim();
+  expect(link).not.toContain(token);
+  await page.getByRole("button", { name: "Copy link and token" }).click();
+  expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/gu, "\n")).toBe(`Join the workspace at ${link}\nInvitation token: ${token}`);
+
+  const invitee = await browser.newPage({ baseURL: base });
+  try {
+    await invitee.goto(link);
+    await expect(invitee.getByLabel("Workspace invitation")).toBeChecked();
+    await expect(invitee.getByLabel("Workspace ID")).toHaveValue(workspace);
+    await invitee.getByLabel("Invitation token").fill(token);
+    await invitee.getByLabel("Display name").fill(`Linked ${run}`);
+    await invitee.getByLabel("Password", { exact: true }).fill("linked member fixture password only");
+    await invitee.getByRole("button", { name: "Accept invitation" }).click();
+    await expect(invitee.getByRole("button", { name: `Account: Linked ${run}` })).toBeVisible();
+  } finally {
+    await invitee.close();
+  }
+});
+
+test("A01-7, A07-4, A15-8: first-run hints, no date bounds, normal radio buttons", async ({ page }) => {
+  await setup(page);
+  // An owner's empty workspace offers to create a project.
+  const created = await call<{ id: string }>(page, "POST", "/workspaces", { slug: `empty-${run}`, name: `Empty ${run}` }, {}, 201);
+  await page.goto(`/?workspace=${created.id}`);
+  await page.getByRole("link", { name: "Create a project" }).click();
+  await expect(page.getByRole("button", { name: "Create project" })).toBeVisible();
+
+  await page.goto(`/?workspace=${created.id}&settings=fields`);
+  await page.getByRole("button", { name: "New field" }).click();
+  const dialog = page.getByRole("dialog", { name: "New field" });
+  await dialog.getByLabel("Kind").selectOption("integer");
+  await expect(dialog.getByLabel("Minimum")).toBeVisible();
+  await dialog.getByLabel("Kind").selectOption("date");
+  await expect(dialog.getByLabel("Minimum")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.goto(`/?workspace=${created.id}&settings=github`);
+  for (const name of ["Fine-grained access token", "GitHub App installation"]) {
+    const box = await page.getByRole("radio", { name }).boundingBox();
+    expect(box?.width ?? 0, name).toBeLessThan(24);
+  }
+
+  // The account page names its own session (A01-8).
+  await page.goto("/account");
+  await expect(page.getByText("This session")).toBeVisible();
+  await expect(page.getByText(ownerEmail).first()).toBeVisible();
+});

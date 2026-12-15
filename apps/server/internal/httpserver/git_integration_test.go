@@ -316,7 +316,13 @@ func TestGitHubIntegration(t *testing.T) {
 	fake.mu.Unlock()
 	issueRequest(t, viewer, 403, "POST", eng2Path+"/git-links", fieldObject{"repositoryId": repoID, "pullRequest": 9}, "", "")
 	issueRequest(t, owner, 422, "POST", sec1Path+"/git-links", fieldObject{"repositoryId": repoID, "pullRequest": 9}, "", "")
-	issueRequest(t, owner, 422, "POST", eng2Path+"/git-links", fieldObject{"repositoryId": repoID, "pullRequest": 9, "commit": otherSHA}, "", "")
+	// Both or neither: the problem names the link fields, not the connection settings (QA A11-4).
+	for _, body := range []fieldObject{{"repositoryId": repoID, "pullRequest": 9, "commit": otherSHA}, {"repositoryId": repoID}} {
+		out, _ := issueRequest(t, owner, 422, "POST", eng2Path+"/git-links", body, "", "")
+		if fields, _ := out["fieldErrors"].([]any); out["title"] != "Give exactly one of pullRequest and commit." || len(fields) != 2 {
+			t.Fatalf("link with %v: %v", body, out)
+		}
+	}
 	explicit, _ := issueRequest(t, owner, 201, "POST", eng2Path+"/git-links", fieldObject{"repositoryId": repoID, "pullRequest": 9}, "", "")
 	if explicit["source"] != "explicit" || explicit["ciStatus"] != "success" || explicit["repositoryName"] != "acme/widgets" {
 		t.Fatalf("explicit link: %v", explicit)

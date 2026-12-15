@@ -35,6 +35,9 @@ func (h *handlers) Reauthenticate(ctx context.Context, req api.ReauthenticateReq
 	}
 	err := h.Identity.Reauthenticate(ctx, metaFrom(ctx), p, req.Body.Password)
 	if code, pb := h.mfaProblem(ctx, err); code != 0 {
+		if pb.Code == "invalid_credentials" { // the prompt asks for no email (QA A01-4)
+			pb.Title = "Incorrect password."
+		}
 		return api.ReauthenticatedefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: pb}, nil
 	} else if err != nil {
 		return nil, err

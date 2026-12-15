@@ -10,7 +10,7 @@ import { groupIssues, type Grouping } from "./grouping.ts";
 import { rowColumns, type Column } from "./display.ts";
 import { priorityLabel, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { usePreference } from "./prefs.ts";
-import { href, navigate, useRoute } from "./route.ts";
+import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
 
 type Names = ReturnType<typeof useNames>;
@@ -78,7 +78,7 @@ function Row({ issue, index, names, properties, blocked, grouped, parents, selec
     {has("status") && (grouped && status ? <StatusMark status={status} /> : <IssueStatus types={types} issue={issue} />)}
     {has("type") && issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}
     <span className="row-title">
-      <a href={href(target)} onClick={(event) => { event.preventDefault(); navigate(target); }} onKeyDown={keyboard}
+      <a href={href(target)} onClick={(event) => { follow(event, target); }} onKeyDown={keyboard}
         aria-describedby={reorder ? "backlog-help" : undefined} aria-keyshortcuts={reorder ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>{issue.title}</a>
       {blocked && issue.blocked && <BlockedBadge />}
       {parent && <span className="row-parent" {...tip("Parent issue")}><span className="visually-hidden">Parent: </span>{parent}</span>}

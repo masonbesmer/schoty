@@ -13,7 +13,7 @@ import { Attachments } from "./IssueLinks.tsx";
 import { isUUID, useKey, useProjectTypes, useScope, workflowStatus, type Issue } from "./issues.ts";
 import { DescriptionField, PropertiesAside, TitleField, useSave } from "./IssueProperties.tsx";
 import { usePreference } from "./prefs.ts";
-import { href, navigate, samePlace, useRoute, type Route } from "./route.ts";
+import { href, navigate, samePlace, useRoute, type Route, follow } from "./route.ts";
 import { usePresence } from "./realtime.tsx";
 import { copy, useFollowItems, useIssueMenu } from "./IssueMenu.tsx";
 import { AsideIcon, CloseIcon, LinkIcon } from "./icons/issue-chrome.tsx";
@@ -106,7 +106,7 @@ function ParentCrumb({ issue }: { issue: Issue }) {
   const parent = useParent(issue);
   if (!issue.parentId) return null;
   return <li className="crumb-parent"><a className="parent-chip" href={href({ ...route, issue: parent.data?.key ?? issue.parentId })} data-tooltip={parent.data?.title}
-    onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: parent.data?.key ?? issue.parentId ?? "" }); }}>{parent.data?.key ?? "Parent"}</a></li>;
+    onClick={(event) => { follow(event, { ...route, issue: parent.data?.key ?? issue.parentId ?? "" }); }}>{parent.data?.key ?? "Parent"}</a></li>;
 }
 
 /**
@@ -145,7 +145,7 @@ function ParentCard({ issue }: { issue: Issue }) {
   };
   return <div className="parent-card" role="group" aria-label="Parent issue">
     <a className="parent-card-issue" data-tooltip="Open parent issue" href={href({ ...route, issue: parent.data?.key ?? parentId })}
-      onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: parent.data?.key ?? parentId }); }}>
+      onClick={(event) => { follow(event, { ...route, issue: parent.data?.key ?? parentId }); }}>
       {status && <span className={`row-status status-${status.category}`} data-tooltip={status.name}><StatusIcon category={status.category} /></span>}
       <span className="parent-card-key">{parent.data?.key ?? "Parent"}</span>
       <span className="parent-card-title">{parent.data?.title}</span>
@@ -217,7 +217,7 @@ export function IssueView({ reference }: { reference: string }) {
     <header className="issue-head" {...menu.contextProps}>
       <button type="button" className="quiet icon-button" onClick={close} aria-label="Close issue" data-tooltip="Close (Escape)" aria-keyshortcuts="Escape"><CloseIcon /></button>
       <nav className="crumbs" aria-label="Issue path"><ol>
-        {project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, project: project.id }); }}>
+        {project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>
           <NavIcon name="boards" />{project.name}</a></li>}
         {current && <ParentCrumb issue={current} />}
         <li aria-current="page"><span className="crumb-key">{current?.key ?? reference}</span>{current && <CrumbType issue={current} />}</li>

@@ -45,16 +45,18 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .parent-card .siblings { display: flex; align-items: center; gap: calc(2 * var(--px)); padding: 0 calc(6 * var(--px)); border-inline-start: 1px solid var(--line); color: var(--ink); }
 .parent-card .siblings button { display: inline-grid; place-items: center; inline-size: calc(24 * var(--px)); min-width: 0; min-height: calc(24 * var(--px)); padding: 0; border-radius: calc(4 * var(--px)); }
 
-/* Title: a borderless 20px field, 27px tall, as Huly's; a focus ring only for the keyboard. */
-.issue-view .title-field input.title-input { height: calc(27 * var(--px)); min-height: 0; margin: 0; padding: 0; font-size: calc(20 * var(--px)); font-weight: 400;
-  border: 0; border-radius: 2px; background: transparent; }
-.issue-view .title-field input.title-input:focus { outline: 0; }
-.issue-view .title-field input.title-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+/* Title: a borderless 20px field, 27px a line, as Huly's; a focus ring only for the keyboard. A long title wraps onto
+   more lines (A17-18): the field grows with its text. */
+.issue-view .title-field .title-input { display: block; width: 100%; height: auto; min-height: calc(27 * var(--px)); margin: 0; padding: 0; font-size: calc(20 * var(--px));
+  font-weight: 400; line-height: calc(27 * var(--px)); border: 0; border-radius: 2px; background: transparent; resize: none; overflow: hidden; field-sizing: content;
+  overflow-wrap: anywhere; }
+.issue-view .title-field .title-input:focus { outline: 0; }
+.issue-view .title-field .title-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
 /* Description: 14px with a 21px line. */
 .issue-view .description-field .editor .ProseMirror { font-size: calc(14 * var(--px)); line-height: calc(21 * var(--px)); }
 /* Title and description in Huly's colours (ADR 0092): the title in the caption colour (black/white), the description in the
    content colour (80%), so the title reads as the heading over the text. */
-.issue-view .title-field input.title-input { color: var(--h-caption); }
+.issue-view .title-field .title-input { color: var(--h-caption); }
 .issue-view .description-field .editor .ProseMirror { color: var(--h-content); }
 
 /* "+ Add sub-issue": a 32px quiet button, 13px, the 16px icon 6px from the text. */
@@ -99,9 +101,12 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 /* Labels with none set: Huly's rounded "Add label" button (14px, 16px radius, sized to its text). */
 .issue-view .issue-aside .prop.pill .prop-value { justify-self: start; padding: 0 calc(10 * var(--px)) 0 calc(8 * var(--px)); font-size: calc(14 * var(--px)); border-radius: calc(16 * var(--px)); }
 
-/* Narrow: the panel stacks under the main column and the page scrolls as one. */
+/* Narrow: the panel stacks under the main column and the page scrolls as one. A narrow view in a wide window (the
+   navigator open at 1024px) has one scroll area too, the body, not a strip each for the column and the panel (A17-2). */
 @container (max-width: 720px) {
-  .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); }
+  .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
+  .issue-main, .issue-view .issue-aside { overflow: visible; }
+  .issue-view .issue-aside { border-inline-start: 0; border-block-start: 1px solid var(--divider); }
 }
 @media (max-width: 720px) {
   .issue-view { height: auto; overflow: visible; }

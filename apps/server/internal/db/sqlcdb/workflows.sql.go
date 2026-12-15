@@ -12,17 +12,24 @@ import (
 )
 
 const createWorkflow = `-- name: CreateWorkflow :one
-INSERT INTO workflows (workspace_id,name,draft) VALUES ($1,$2,$3) RETURNING workspace_id, id, name, revision, latest_version, draft, open_transitions
+INSERT INTO workflows (workspace_id,name,draft,open_transitions) VALUES ($1,$2,$3,$4) RETURNING workspace_id, id, name, revision, latest_version, draft, open_transitions
 `
 
 type CreateWorkflowParams struct {
-	WorkspaceID uuid.UUID
-	Name        string
-	Draft       []byte
+	WorkspaceID     uuid.UUID
+	Name            string
+	Draft           []byte
+	OpenTransitions bool
 }
 
+// A workflow whose first draft has rules starts with open transitions off (ADR 0097).
 func (q *Queries) CreateWorkflow(ctx context.Context, arg CreateWorkflowParams) (Workflow, error) {
-	row := q.db.QueryRow(ctx, createWorkflow, arg.WorkspaceID, arg.Name, arg.Draft)
+	row := q.db.QueryRow(ctx, createWorkflow,
+		arg.WorkspaceID,
+		arg.Name,
+		arg.Draft,
+		arg.OpenTransitions,
+	)
 	var i Workflow
 	err := row.Scan(
 		&i.WorkspaceID,
@@ -89,17 +96,24 @@ func (q *Queries) FindWorkflowReceipt(ctx context.Context, arg FindWorkflowRecei
 }
 
 const finishWorkflowPublication = `-- name: FinishWorkflowPublication :one
-UPDATE workflows SET latest_version=$3, draft=NULL, revision=revision+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, revision, latest_version, draft, open_transitions
+UPDATE workflows SET latest_version=$3, draft=NULL, open_transitions=$4, revision=revision+1 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, name, revision, latest_version, draft, open_transitions
 `
 
 type FinishWorkflowPublicationParams struct {
-	WorkspaceID   uuid.UUID
-	ID            uuid.UUID
-	LatestVersion int64
+	WorkspaceID     uuid.UUID
+	ID              uuid.UUID
+	LatestVersion   int64
+	OpenTransitions bool
 }
 
+// open_transitions is turned off when the published version brings the workflow's first rules (ADR 0097).
 func (q *Queries) FinishWorkflowPublication(ctx context.Context, arg FinishWorkflowPublicationParams) (Workflow, error) {
-	row := q.db.QueryRow(ctx, finishWorkflowPublication, arg.WorkspaceID, arg.ID, arg.LatestVersion)
+	row := q.db.QueryRow(ctx, finishWorkflowPublication,
+		arg.WorkspaceID,
+		arg.ID,
+		arg.LatestVersion,
+		arg.OpenTransitions,
+	)
 	var i Workflow
 	err := row.Scan(
 		&i.WorkspaceID,

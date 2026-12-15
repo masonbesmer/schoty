@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { api, data } from "./api.ts";
-import { addDays, addMonths, dateAfter } from "./dates.ts";
+import { addDays, addMonths, dateAfter, isDay } from "./dates.ts";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { SelectPopup } from "./SelectPopup.tsx";
@@ -33,6 +33,8 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
   const [focus, setFocus] = useState(value || today);
   const [shownMonth, setShownMonth] = useState(firstOf(value || today));
   const [typed, setTyped] = useState(value);
+  // A date field hands over a five-digit year as typed (A04-1): the months follow, and Save takes, only a real date.
+  const valid = isDay(typed);
   const grid = useRef<HTMLDivElement>(null);
   const months = [shownMonth, addMonths(shownMonth, 1)];
   const pick = (day: string) => { onPick(day); close(); };
@@ -59,8 +61,9 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
     </div>
     <div className="due-body">
       <label className="due-label"><span>{caption}</span>
-        <input type="date" className="due-input" value={typed} onChange={(event) => { setTyped(event.target.value); if (event.target.value) setShownMonth(firstOf(event.target.value)); }}
-          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); pick(typed); } }} />
+        <input type="date" className="due-input" value={typed} max="9999-12-31" aria-invalid={typed !== "" && !valid}
+          onChange={(event) => { setTyped(event.target.value); if (isDay(event.target.value)) setShownMonth(firstOf(event.target.value)); }}
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (valid) pick(typed); } }} />
       </label>
       <div className="due-months" ref={grid} onKeyDown={keys}>
         {months.map((month, at) => <div key={month} className="due-month">
@@ -86,17 +89,23 @@ export function DuePopup({ value, onPick, close, title = "Due date", caption = "
     </div>
     <div className="due-foot">
       {value && <button type="button" className="secondary" onClick={() => { pick(""); }}>Clear</button>}
-      <button type="button" disabled={!typed} onClick={() => { pick(typed); }}>Save</button>
+      <button type="button" disabled={!valid} onClick={() => { pick(typed); }}>Save</button>
     </div>
   </div>;
 }
 
+/** An issue picked by key; `undefined` for none. */
+export type IssueRef = { id: string; key: string };
+
 /**
- * "Set parent issue…", laid out like Huly's (ADR 0088): a 640px list over the dialog with a search field; it lists the
- * project's issues, or the workspace's issues matching the search (only those the user can read), as key and title.
+ * A searchable list of issues: the recent issues of `project` until the user types, then the workspace's matching
+ * issues (only those the user can read), as key and title. With `sameProject` only `project`'s issues are offered,
+ * as a parent must be in the same project (ADR 0016; A04-3). `exclude` leaves out issues that cannot be picked (the
+ * issue itself). With `clear`, a first row picks nothing ("No parent").
  */
-export function ParentPopup({ project, value, onPick, close }: {
-  project: string; value: { id: string; key: string } | undefined; onPick: (value: { id: string; key: string } | undefined) => void; close: () => void;
+export function IssueSearch({ project, sameProject = false, exclude = [], label, search, value, clear, onPick }: {
+  project: string; sameProject?: boolean; exclude?: string[]; label: string; search: string; value: IssueRef | undefined; clear?: string | undefined;
+  onPick: (value: IssueRef | undefined) => void;
 }) {
   const { workspace } = useScope();
   const key = useKey();
@@ -109,22 +118,33 @@ export function ParentPopup({ project, value, onPick, close }: {
       params: { path: { workspace }, query: { limit: 50 } }, signal, body: { filter: { kind: "project", id: project } },
     })).items,
   });
+  // Up to 50 matches, so other projects' issues seldom crowd the project's out of a same-project list.
   const found = useQuery({
-    queryKey: key("search", q, 20, "issue"),
+    queryKey: key("search", q, 50, "issue"),
     enabled: q.length > 0 && q.length <= 200,
     staleTime: 10_000,
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/search", { params: { path: { workspace }, query: { q, kind: "issue", limit: 20 } }, signal })).items,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/search", { params: { path: { workspace }, query: { q, kind: "issue", limit: 50 } }, signal })).items,
   });
-  const items = q
-    ? (found.data ?? []).map((item) => ({ id: item.id, detail: item.key ?? "", label: item.name }))
-    : (recent.data ?? []).map((item) => ({ id: item.id, detail: item.key, label: item.title }));
+  const items = (q
+    ? (found.data ?? []).filter((item) => !sameProject || item.projectId === project).map((item) => ({ id: item.id, detail: item.key ?? "", label: item.name }))
+    : (recent.data ?? []).map((item) => ({ id: item.id, detail: item.key, label: item.title }))).filter((item) => !exclude.includes(item.id));
   const loading = q ? found.isFetching : recent.isFetching;
-  return <SelectPopup label="Parent issue" search="Set parent issue…" wide onQuery={setQuery} selected={value ? [value.id] : []}
-    empty={loading ? "Searching…" : "No issues"}
-    items={[...(value ? [{ id: "", label: "No parent" }] : []), ...items]}
+  return <SelectPopup label={label} search={search} wide onQuery={setQuery} selected={value ? [value.id] : []}
+    empty={loading ? "Searching…" : sameProject && q ? "No issues in this project" : "No issues"}
+    items={[...(value && clear ? [{ id: "", label: clear }] : []), ...items]}
     onPick={(id) => {
       const item = items.find((entry) => entry.id === id);
       onPick(item ? { id: item.id, key: item.detail } : undefined);
-      close();
     }} />;
+}
+
+/**
+ * "Set parent issue…", laid out like Huly's (ADR 0088): a 640px list over the dialog with a search field; it lists the
+ * project's issues, or the project's issues matching the search.
+ */
+export function ParentPopup({ project, value, onPick, close }: {
+  project: string; value: IssueRef | undefined; onPick: (value: IssueRef | undefined) => void; close: () => void;
+}) {
+  return <IssueSearch project={project} sameProject label="Parent issue" search="Set parent issue…" value={value} clear="No parent"
+    onPick={(picked) => { onPick(picked); close(); }} />;
 }

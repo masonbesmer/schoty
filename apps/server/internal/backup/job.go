@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"slices"
 	"time"
 )
@@ -28,8 +29,65 @@ func (j *Job) now() time.Time {
 	return time.Now()
 }
 
+// leftoverAge is how long a temporary file must be unchanged before a sweep may remove it.
+const leftoverAge = time.Minute
+
+// Sweep removes the temporary files of backups that a crash interrupted from the target
+// directory and the spool directory, keeping those of backups still running (A12-2).
+func (j *Job) Sweep() {
+	dirs := []string{j.Source.TempDir}
+	if dirs[0] == "" {
+		dirs[0] = os.TempDir()
+	}
+	if d, ok := j.Store.(localStore); ok && string(d) != dirs[0] {
+		dirs = append(dirs, string(d))
+	}
+	for _, dir := range dirs {
+		removed, err := sweepLeftovers(dir, time.Now().Add(-leftoverAge))
+		if err != nil {
+			j.Log.Warn("backup leftovers", "dir", dir, "err", err)
+		}
+		for _, name := range removed {
+			j.Log.Info("backup leftover removed", "file", name)
+		}
+	}
+}
+
+// Missing archives are noted in backup_runs.error of their succeeded run, so the admin
+// page, the metrics and `admin upgrade check` stop offering them (A13-3).
+const (
+	archivePruned  = "Removed by retention."
+	archiveMissing = "The archive is no longer in the backup target."
+)
+
+// NoteMissing notes succeeded runs whose archive is not in the store: deleted by hand, or
+// runs restored from another installation's archive.
+func (j *Job) NoteMissing(ctx context.Context) error {
+	var listed time.Time // on the database clock, which wrote finished_at
+	if err := j.Source.Owner.QueryRow(ctx, `SELECT now()`).Scan(&listed); err != nil {
+		return err
+	}
+	names, err := j.Store.List(ctx)
+	if err != nil {
+		return err
+	}
+	return j.noteMissing(ctx, names, listed)
+}
+
+// noteMissing notes succeeded runs that finished before names was listed at listed and
+// whose archive is not among names.
+func (j *Job) noteMissing(ctx context.Context, names []string, listed time.Time) error {
+	if names == nil {
+		names = []string{} // ANY(NULL) would match nothing
+	}
+	_, err := j.Source.Owner.Exec(ctx, `UPDATE backup_runs SET error = $3 WHERE state = 'succeeded' AND error IS NULL
+		AND archive IS NOT NULL AND finished_at < $2 AND NOT archive = ANY($1)`, names, listed, archiveMissing)
+	return err
+}
+
 // Run creates and publishes one archive and returns its name.
 func (j *Job) Run(ctx context.Context) (string, *Result, error) {
+	j.Sweep()
 	started := j.now()
 	name := ArchiveName(started, len(j.Source.Recipients) > 0)
 	var res *Result
@@ -46,15 +104,25 @@ func (j *Job) Run(ctx context.Context) (string, *Result, error) {
 	}
 	j.Log.Info("backup published", "archive", name, "bytes", res.Bytes, "tables", len(res.Manifest.Tables),
 		"attachments", len(res.Manifest.Files), "seconds", int(j.now().Sub(started).Seconds()))
+	var listed time.Time // for noteMissing; zero (nothing noted) if unreadable
+	_ = j.Source.Owner.QueryRow(ctx, `SELECT now()`).Scan(&listed)
 	names, err := j.Store.List(ctx)
 	if err != nil {
 		return name, res, fmt.Errorf("list for retention: %w", err)
 	}
-	for _, old := range prune(names, name, j.KeepDaily, j.KeepWeekly) {
+	drop := prune(names, name, j.KeepDaily, j.KeepWeekly)
+	for _, old := range drop {
 		if err := j.Store.Delete(ctx, old); err != nil {
 			return name, res, fmt.Errorf("retention delete %s: %w", old, err)
 		}
 		j.Log.Info("backup pruned", "archive", old)
+	}
+	// The archive is safe; history notes are best effort.
+	if _, err := j.Source.Owner.Exec(ctx, `UPDATE backup_runs SET error = $2 WHERE state = 'succeeded' AND error IS NULL
+		AND archive = ANY($1)`, append([]string{}, drop...), archivePruned); err != nil {
+		j.Log.Warn("backup history", "err", err)
+	} else if err := j.noteMissing(ctx, slices.DeleteFunc(names, func(n string) bool { return slices.Contains(drop, n) }), listed); err != nil {
+		j.Log.Warn("backup history", "err", err)
 	}
 	return name, res, nil
 }

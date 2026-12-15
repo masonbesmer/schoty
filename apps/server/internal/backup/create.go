@@ -200,6 +200,9 @@ func Create(ctx context.Context, src Source, out io.Writer) (*Result, error) {
 	}
 	defer os.Remove(spool.Name())
 	defer spool.Close()
+	if err := lockFile(spool); err != nil { // kept by sweepLeftovers while this runs
+		return nil, err
+	}
 	for i := range m.Tables {
 		t := &m.Tables[i]
 		if err := spool.Truncate(0); err != nil {

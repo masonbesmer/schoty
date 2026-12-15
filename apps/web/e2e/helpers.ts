@@ -13,7 +13,20 @@ export const ownerPassword = "owner keyboard fixture only";
 export async function login(page: Page, email = ownerEmail, password = ownerPassword) {
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const submit = page.getByRole("button", { name: "Sign in", exact: true });
+  await submit.click();
+  // Sign-ins are limited to 20 a minute per address, and the suite signs in from one address. When it runs
+  // fast enough to meet the limit, wait it out rather than fail the journey.
+  const limited = page.getByText("Too many attempts.");
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    await Promise.race([
+      page.waitForURL((url) => url.pathname !== "/login", { timeout: 2_000 }),
+      page.getByRole("alert").first().waitFor({ timeout: 2_000 }),
+    ]).catch(() => undefined);
+    if (!await limited.isVisible()) return;
+    await page.waitForTimeout(20_000);
+    await submit.click();
+  }
 }
 
 /** Opens the account menu on the person's initials, at the bottom of the rail or in the top bar on narrow screens (ADR 0086). */

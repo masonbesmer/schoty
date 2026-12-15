@@ -22,6 +22,7 @@
 /* Header: 76px, 0 24px; 28px chips 8px apart, then "›" and "New issue" (14px) and the type chip; a 28px close button. */
 .new-issue-head { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--px)); min-height: calc(76 * var(--px)); padding: calc(8 * var(--px)) calc(24 * var(--px)); }
 .new-issue-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-width: 0; }
+.new-issue-project { display: contents; }
 .new-issue-head .prop-value { min-height: calc(28 * var(--px)); }
 .new-issue-head h2 { margin: 0; font-size: calc(14 * var(--px)); font-weight: 400; line-height: 1.5; color: var(--ink); white-space: nowrap; }
 .new-issue-chevron { display: inline-grid; color: var(--muted); }
@@ -72,3 +73,11 @@
 /* Header chips (28px) and the type chip's caret. */
 .new-issue .prop.small .prop-value { min-height: calc(28 * var(--px)); }
 .new-issue .prop.caret .prop-value .icon:last-child { color: var(--muted); }
+
+/* A short window (phone landscape, 200% zoom): the body cannot shrink below its content (a fieldset), so the whole form
+   scrolls as one instead and nothing lies over the chips (A15-6). */
+@media (max-height: 34rem) {
+  .dialog.new-issue { max-height: calc(100svh - 16px); margin-block-start: 8px; }
+  .new-issue-form { max-height: calc(100svh - 16px); overflow-y: auto; }
+  .new-issue .new-issue-body { flex: none; overflow: visible; }
+}

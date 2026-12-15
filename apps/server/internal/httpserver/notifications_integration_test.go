@@ -105,6 +105,15 @@ func TestNotifications(t *testing.T) {
 	if read["readAt"] == nil {
 		t.Fatal("not marked read")
 	}
+	// The recipient's other tabs hear of read changes (QA A09-3).
+	// (Skip the events of its creation that may still be queued.)
+	ev := memberStream.event(items[0]["id"].(string))
+	for ev["eventType"] == "notification.created" {
+		ev = memberStream.event(items[0]["id"].(string))
+	}
+	if ev["eventType"] != "notification.read_changed" || ev["resourceType"] != "notification" {
+		t.Fatalf("read change event: %v", ev)
+	}
 	issueRequest(t, second, 404, "PUT", n, map[string]any{"read": true}, "", "")
 	issueRequest(t, outsider, 404, "PUT", b+"/notifications/"+items[0]["id"].(string), map[string]any{"read": true}, "", "")
 	issueRequest(t, outsider, 404, "GET", a+"/notifications", nil, "", "")
@@ -114,6 +123,9 @@ func TestNotifications(t *testing.T) {
 	all, _ := issueRequest(t, member, 200, "POST", a+"/notifications/read-all", nil, "", "")
 	if all["updated"] != float64(2) {
 		t.Fatalf("read-all: %v", all)
+	}
+	if ev := memberStream.event(memberID); ev["eventType"] != "notification.all_read" || ev["resourceType"] != "notification" {
+		t.Fatalf("read-all event: %v", ev)
 	}
 	// Paging.
 	page, _ := issueRequest(t, second, 200, "GET", a+"/notifications?limit=2", nil, "", "")
@@ -136,7 +148,7 @@ func TestNotifications(t *testing.T) {
 	// Nobody else received notification events (read a couple of heartbeats to drain).
 	bystanderStream.next("heartbeat")
 	bystanderStream.next("heartbeat")
-	if bystanderStream.leaked("notification.created") {
+	if bystanderStream.leaked("notification.created", "notification.read_changed", "notification.all_read") {
 		t.Fatal("bystander received a notification event")
 	}
 }

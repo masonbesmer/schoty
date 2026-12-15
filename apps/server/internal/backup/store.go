@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/minio/minio-go/v7"
@@ -95,17 +96,18 @@ func (d localStore) Put(ctx context.Context, name string, write func(io.Writer) 
 	}
 	defer func() {
 		if err != nil {
-			f.Close()
 			os.Remove(tmp)
+			f.Close()
 		}
 	}()
+	// Locked until published, so sweepLeftovers keeps it.
+	if err = lockFile(f); err != nil {
+		return err
+	}
 	if err = write(f); err != nil {
 		return err
 	}
 	if err = f.Sync(); err != nil {
-		return err
-	}
-	if err = f.Close(); err != nil {
 		return err
 	}
 	// A hard link publishes atomically and never replaces an existing archive.
@@ -113,6 +115,9 @@ func (d localStore) Put(ctx context.Context, name string, write func(io.Writer) 
 		return err
 	}
 	_ = os.Remove(tmp)
+	if err = f.Close(); err != nil {
+		return err
+	}
 	dir, err := os.Open(string(d))
 	if err != nil {
 		return err
@@ -147,6 +152,45 @@ func (d localStore) Delete(_ context.Context, name string) error {
 		return fmt.Errorf("not an archive name: %q", name)
 	}
 	return os.Remove(filepath.Join(string(d), name))
+}
+
+// leftover matches the temporary files of a backup: the unpublished archive in a local
+// target (localStore.Put) and the table spool (Create).
+var leftover = regexp.MustCompile(`^(\.schoty-backup-\d{8}T\d{6}Z\.tar\.gz(\.age)?\.partial|schoty-backup-\d+\.copy)$`)
+
+// lockFile takes an exclusive lock on f without waiting. A backup holds it on its
+// temporary files while it runs; the kernel releases it when the process ends.
+func lockFile(f *os.File) error {
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+}
+
+// sweepLeftovers removes temporary files in dir that a backup killed mid-run left behind
+// (A12-2). A file a running backup holds locked is kept, and so is one changed after
+// olderThan, which covers the moment between creating a file and locking it.
+func sweepLeftovers(dir string, olderThan time.Time) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var removed []string
+	for _, e := range entries {
+		if !e.Type().IsRegular() || !leftover.MatchString(e.Name()) {
+			continue
+		}
+		if info, err := e.Info(); err != nil || info.ModTime().After(olderThan) {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		if lockFile(f) == nil && os.Remove(path) == nil {
+			removed = append(removed, e.Name())
+		}
+		f.Close()
+	}
+	return removed, nil
 }
 
 type s3Store struct {

@@ -123,7 +123,7 @@ func bulkChange(ctx context.Context, item BulkItem, c BulkChanges, meta AuditMet
 			return row, p, p.ID, err
 		}
 		if c.Trash {
-			if err := m.detachChildren(ctx, row, false, meta); err != nil {
+			if err := m.detachChildren(ctx, row, false, true, meta); err != nil {
 				return row, p, p.ID, err
 			}
 			row, err = m.q.SetIssueTrashed(ctx, sqlcdb.SetIssueTrashedParams{WorkspaceID: m.workspace, ID: row.ID, Trashed: true})

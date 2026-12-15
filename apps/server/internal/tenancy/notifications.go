@@ -296,7 +296,12 @@ func (s *Service) MarkNotification(ctx context.Context, actor, workspace, id uui
 		}
 		err = q.tx.QueryRow(ctx, `UPDATE notifications SET read_at = CASE WHEN $3 THEN statement_timestamp() END
 			WHERE workspace_id = $1 AND id = $2 RETURNING read_at`, workspace, id, read).Scan(&n.ReadAt)
-		return err
+		if err != nil {
+			return err
+		}
+		// The recipient's other tabs and devices update their inbox and badge (QA A09-3).
+		return q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{WorkspaceID: workspace, Type: "notification.read_changed",
+			ResourceType: "notification", ResourceID: id})
 	})
 	return n, err
 }
@@ -307,8 +312,12 @@ func (s *Service) MarkAllNotificationsRead(ctx context.Context, actor, workspace
 	err := s.inInbox(ctx, actor, workspace, true, func(q *tenantTx, projects []uuid.UUID) error {
 		tag, err := q.tx.Exec(ctx, `UPDATE notifications SET read_at = statement_timestamp() WHERE workspace_id = $1 AND id IN (
 			SELECT n.id `+notificationVisible+` AND n.read_at IS NULL)`, workspace, actor, projects)
-		n = tag.RowsAffected()
-		return err
+		if n = tag.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		// One event for the whole inbox, about the recipient (QA A09-3).
+		return q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{WorkspaceID: workspace, Type: "notification.all_read",
+			ResourceType: "notification", ResourceID: actor})
 	})
 	return n, err
 }

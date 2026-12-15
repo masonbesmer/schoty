@@ -164,6 +164,9 @@ test("workflow editor: a transition is blocked until two others approve", async 
   await owner.getByRole("button", { name: "Preview changes" }).click();
   await owner.getByRole("button", { name: "Publish version 1" }).click();
   await reauthIfAsked(owner, owner.getByText("Published version 1"));
+  // Publishing the first rules turns open transitions off and says so (ADR 0097).
+  await expect(owner.getByRole("status").filter({ hasText: "Open transitions were turned off" })).toBeVisible();
+  await expect(owner.getByRole("checkbox", { name: /^Open transitions/u })).not.toBeChecked();
   await api(owner, "PUT", `/workspaces/${workspace}/projects/${project}/issue-types/task/workflow`, { workflowId: workflow.id, version: 1 },
     { "If-Match": await etag(owner, `/workspaces/${workspace}/projects/${project}`) });
 
@@ -405,6 +408,13 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
     { filter: { kind: "project", id: project } });
   expect(after.total).toBe(before.total + 2);
 
+  // Choosing the same file again warns before every issue is created a second time (QA A08-4).
+  await owner.getByLabel("CSV file").setInputFiles({ name: "jira.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await owner.getByLabel("Columns from").selectOption("jira");
+  await owner.getByRole("button", { name: "Preview" }).click();
+  await expect(owner.getByRole("status").filter({ hasText: "2 rows have the external key of an issue an earlier import" })).toBeVisible();
+  await expect(preview.getByRole("row", { name: new RegExp(`Imported alpha ${run}`, "u") })).toContainText("Already imported as");
+
   // A view of the project exported as CSV holds the imported rows.
   const view = await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/views`, {
     name: `Export ${run}`, scope: "personal", query: { filter: { kind: "project", id: project }, sort: { field: "title", direction: "asc" } },
@@ -413,7 +423,8 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
   await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
   await settled(owner);
   const [download] = await Promise.all([owner.waitForEvent("download"), owner.getByRole("button", { name: "Export CSV" }).click()]);
-  expect(download.suggestedFilename()).toMatch(/\.csv$/u);
+  // A08-8: the file is named after the view.
+  expect(download.suggestedFilename()).toBe(`Export ${run}.csv`);
   const file = await readFile(await download.path(), "utf8");
   const lines = file.split("\r\n");
   expect(lines[0]).toBe("key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt");

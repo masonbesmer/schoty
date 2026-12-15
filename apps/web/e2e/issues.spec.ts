@@ -43,7 +43,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await page.keyboard.press("Alt+ArrowRight");
   await expect(column(page, "In progress").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
   await moveCard(page, key);
-  await page.getByLabel("Column").selectOption({ label: "Done" });
+  await page.getByRole("dialog").getByLabel("Column").selectOption({ label: "Done" });
   await page.getByRole("button", { name: "Move card" }).click();
   await expect(column(page, "Done").getByRole("link", { name: new RegExp(key, "u") })).toBeVisible();
   await expect(column(page, "In progress")).toHaveAccessibleName("In progress 0 cards");

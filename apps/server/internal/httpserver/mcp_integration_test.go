@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"schoty/internal/api"
 	"schoty/internal/httpserver"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -82,6 +83,26 @@ func mcpPost(t *testing.T, srv *httptest.Server, token string, hdr map[string]st
 	return resp
 }
 
+// mcpProblem sends an initialize that is expected to be refused and returns the problem body.
+func mcpProblem(t *testing.T, srv *httptest.Server, token string) api.Problem {
+	t.Helper()
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"raw","version":"1"}}}`
+	req, _ := http.NewRequest("POST", srv.URL+"/mcp", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var pb api.Problem
+	if err := json.NewDecoder(resp.Body).Decode(&pb); err != nil || resp.Header.Get("Content-Type") != "application/problem+json" {
+		t.Fatalf("%d %s: %v", resp.StatusCode, resp.Header.Get("Content-Type"), err)
+	}
+	return pb
+}
+
 // serviceToken creates a token for an existing service identity and returns its id and secret.
 func serviceToken(t *testing.T, owner *client, workspace, bot string, scopes []string) (string, string) {
 	t.Helper()
@@ -148,6 +169,22 @@ func TestMCPServer(t *testing.T) {
 		"report_agent_run", "search_issues", "transition_issue", "update_issue"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools: %v", names)
+	}
+
+	// A malformed UUID argument is named, not reported in the parser's words.
+	for _, call := range []struct {
+		tool string
+		args map[string]any
+		arg  string
+	}{
+		{"create_issue", map[string]any{"projectId": "not-uuid", "title": "x", "idempotencyKey": "k1"}, "projectId"},
+		{"search_issues", map[string]any{"projectId": "bad"}, "projectId"},
+		{"create_issue", map[string]any{"projectId": leafID(eng), "title": "x", "idempotencyKey": "k2", "assigneeIds": []string{"nobody"}}, "assigneeIds"},
+		{"update_issue", map[string]any{"issue": "ENG-1", "expectedVersion": 1, "labelIds": []string{"x"}}, "labelIds"},
+	} {
+		if _, msg := mcpCall(t, cs, call.tool, call.args, true); !strings.HasPrefix(msg, call.arg+" must be a UUID") || !strings.Contains(msg, "(validation_failed, 422)") {
+			t.Fatalf("%s with a malformed %s: %s", call.tool, call.arg, msg)
+		}
 	}
 
 	// Reads and writes with the read-write token.
@@ -326,6 +363,15 @@ func TestMCPAgentProtocol(t *testing.T) {
 	}
 	mcpCall(t, cs, "report_agent_run", report(1, "running"), false)
 	mcpCall(t, cs, "report_agent_run", report(1, "running"), false) // idempotent replay
+	// A question asked over REST and answered by a person: heartbeat_agent_run returns the
+	// answer as REST heartbeat does (ADR 0047, ADR 0077).
+	rest := &client{t: t, srv: owner.srv, bearer: token}
+	asked, _ := issueRequest(t, rest, 201, "POST", workspace+"/agent-runs/"+runID+"/approval-requests", fieldObject{"fence": l["fence"], "leaseSecret": l["leaseSecret"],
+		"kind": "question", "stageId": "triage", "summary": "Which region?", "payload": fieldObject{"question": "Which region?"}}, "", "")
+	issueRequest(t, owner, 200, "POST", workspace+"/approvals/"+asked["id"].(string)+"/approve", fieldObject{"answer": "Use eu-west"}, "", "")
+	if beat, _ := mcpCall(t, cs, "heartbeat_agent_run", proof, false); beat["approval"].(map[string]any)["answer"] != "Use eu-west" {
+		t.Fatalf("heartbeat after an answered question: %v", beat)
+	}
 	if _, msg := mcpCall(t, cs, "report_agent_run", report(3, "succeeded"), true); !strings.Contains(msg, "event_sequence_gap") {
 		t.Fatalf("gap: %s", msg)
 	}
@@ -358,12 +404,21 @@ func TestMCPSessionLimits(t *testing.T) {
 
 	// At most five open sessions per token.
 	for i := range 5 {
-		if resp := mcpPost(t, srv, capped, nil); resp.StatusCode != 200 {
+		resp := mcpPost(t, srv, capped, nil)
+		if resp.StatusCode != 200 {
 			t.Fatalf("session %d: %d", i, resp.StatusCode)
 		}
+		// ADR 0047: no-store, also on the SDK's event-stream responses.
+		if cc := resp.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") || strings.Contains(cc, "no-cache") {
+			t.Fatalf("session %d: Cache-Control %q (%s)", i, cc, resp.Header.Get("Content-Type"))
+		}
 	}
-	if resp := mcpPost(t, srv, capped, nil); resp.StatusCode != 429 {
-		t.Fatalf("sixth open session: %d", resp.StatusCode)
+	// A slot frees when a session is closed or has been idle for 10 minutes, and the refusal says so.
+	if resp := mcpPost(t, srv, capped, nil); resp.StatusCode != 429 || resp.Header.Get("Retry-After") != "600" {
+		t.Fatalf("sixth open session: %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
+	}
+	if pb := mcpProblem(t, srv, capped); !strings.Contains(pb.Title, "idle for 10 minutes") || pb.Code != "rate_limited" {
+		t.Fatalf("sixth open session: %+v", pb)
 	}
 	// At most ten new sessions per token and minute, even when each is closed.
 	for i := range 10 {
@@ -375,8 +430,11 @@ func TestMCPSessionLimits(t *testing.T) {
 		}
 		_ = cs.Close()
 	}
-	if resp := mcpPost(t, srv, churn, nil); resp.StatusCode != 429 {
-		t.Fatalf("eleventh session in a minute: %d", resp.StatusCode)
+	if resp := mcpPost(t, srv, churn, nil); resp.StatusCode != 429 || resp.Header.Get("Retry-After") != "60" {
+		t.Fatalf("eleventh session in a minute: %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
+	}
+	if pb := mcpProblem(t, srv, churn); !strings.Contains(pb.Title, "in the last minute") {
+		t.Fatalf("eleventh session in a minute: %+v", pb)
 	}
 
 	// A reverse proxy on the same host forwards the public Host to loopback.

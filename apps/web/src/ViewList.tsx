@@ -3,12 +3,14 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ViewSharing } from "./BoardSettings.tsx";
-import { api, data, message, requestKey } from "./api.ts";
+import { api, check, data, message, requestKey, versionTag } from "./api.ts";
+import { ask } from "./confirm.tsx";
 import { usePageCommands } from "./CommandPalette.tsx";
 import { Alert, useAction } from "./forms.tsx";
-import { useKey, useScope, type SavedView } from "./issues.ts";
+import { projectOfView, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
+import { copyColumns } from "./SaveView.tsx";
 import { href, navigate, useRoute } from "./route.ts";
-import { ViewOptions } from "./ProjectHeader.tsx";
+import { ViewHead, ViewOptions, type ViewChrome } from "./ProjectHeader.tsx";
 import { IssueRows } from "./IssueRows.tsx";
 import { Menu, copy, useMenuButton } from "./IssueMenu.tsx";
 import { IssueTable } from "./IssueTable.tsx";
@@ -20,7 +22,8 @@ type Page = components["schemas"]["IssueQueryPage"];
 
 /**
  * A board's or list view's "…" menu (ADR 0084): Edit columns and View settings for its editors, Duplicate (into a
- * personal view, then opened) and Copy link. New views come from View options → Save as view… (V21-9).
+ * personal view with the board's columns, then opened), Copy link, and Delete for those who may edit the view (not a
+ * project's default board, which its project's Board page shows). New views come from View options → Save as view… (V21-9).
  */
 export function ViewMenu({ view, editColumns = false, onEdit }: {
   view: SavedView; editColumns?: boolean | undefined; onEdit: (what: "columns" | "view") => void;
@@ -28,7 +31,9 @@ export function ViewMenu({ view, editColumns = false, onEdit }: {
   const { workspace } = useScope();
   const menu = useMenuButton();
   const action = useAction();
+  const refresh = useRefresh();
   const board = view.display.layout !== "list";
+  const what = board ? "board" : "view";
   const name = board ? "Board actions" : "View actions";
   const items: { label: string; run: () => void; unavailable?: string | undefined }[] = [
     ...(editColumns ? [{ label: "Edit columns", run: () => { onEdit("columns"); } }] : []),
@@ -37,10 +42,25 @@ export function ViewMenu({ view, editColumns = false, onEdit }: {
       const copied = data(await api.POST("/workspaces/{workspace}/views/{view}/duplicate", {
         params: { path: { workspace, view: view.id }, header: { "Idempotency-Key": requestKey() } },
       }));
+      // The duplicate endpoint does not copy a board's columns; copy them as Save as view… does (A06-5).
+      if (board) {
+        const source = data(await api.GET("/workspaces/{workspace}/views/{view}/columns", { params: { path: { workspace, view: view.id } } }));
+        await copyColumns(workspace, source.columns, copied);
+      }
+      await refresh();
       navigate({ workspace, view: copied.id });
     }) },
     { label: board ? "Copy link to this board" : "Copy link to this view",
       run: () => { copy(new URL(href({ workspace, view: view.id }), location.origin).href, `Copied the link to ${view.name}.`); } },
+    ...(view.canEdit && !view.projectDefault ? [{ label: board ? "Delete board" : "Delete view", run: () => {
+      ask({ title: `Delete ${view.name}?`, detail: `The issues stay as they are; only this ${what} is removed. It can’t be restored from the app.`, action: "Delete" },
+        () => void action.run(async () => {
+          check(await api.DELETE("/workspaces/{workspace}/views/{view}", { params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } } }));
+          const project = projectOfView(view);
+          navigate(project ? { workspace, project } : { workspace });
+          await refresh();
+        }));
+    } }] : []),
   ];
   usePageCommands(items.filter((item) => !item.unavailable).map((item) => ({ id: `page:${item.label}`, group: board ? "This board" : "This view", label: item.label, run: item.run })));
   return <>
@@ -54,7 +74,7 @@ export function ViewMenu({ view, editColumns = false, onEdit }: {
 }
 
 /** A saved view shown as a list, grouped and with the columns the view stores. */
-export function ViewList({ view }: { view: SavedView }) {
+export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrome | undefined }) {
   const { workspace } = useScope();
   const key = useKey();
   const [editing, setEditing] = useState(false);
@@ -81,23 +101,23 @@ export function ViewList({ view }: { view: SavedView }) {
   const blocked = cardFieldsOf(view.display).includes("blocked");
   // Rows by default; `display=table` keeps the 2.0 table (ADR 0084). It is a URL choice, since the view's stored display has no such field.
   const route = useRoute();
+  // ADR 0091's header (A06-7): View options beside the name, the view's actions on the right, the filter bar and count below.
   return <section aria-labelledby="view-title">
-    <h2 id="view-title">{view.name}</h2>
-    <div className="view-toolbar">
-      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects}
-        unavailable={view.query ? undefined : "This view refers to things you can’t see, so it can’t be filtered."}>
-        <SaveToView view={view} chips={chips} />
-      </FilterBar>
-      {results.data && <span className="muted">{results.data.pages[0]?.total ?? 0} issues</span>}
-      <ViewOptions>
+    <ViewHead top nav={chrome?.modes} title={<h1 id="view-title" className="view-page-name">{view.name}</h1>}
+      tools={<ViewOptions>
         <fieldset className="choices"><legend>Display</legend>
           {([[undefined, "List"], ["table", "Table"]] as const).map(([value, label]) => <label key={label}>
             <input type="radio" name={`display-${view.id}`} checked={route.display === value} onChange={() => { navigate({ ...route, display: value }, true); }} /> {label}
           </label>)}
         </fieldset>
-      </ViewOptions>
-      <ViewMenu view={view} onEdit={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setEditing(true); }} />
-    </div>
+      </ViewOptions>}
+      actions={<>{chrome?.extra}<ViewMenu view={view} onEdit={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setEditing(true); }} /></>}>
+      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects}
+        unavailable={view.query ? undefined : "This view refers to things you can’t see, so it can’t be filtered."}>
+        <SaveToView view={view} chips={chips} />
+      </FilterBar>
+      {results.data && <span className="muted view-count">{results.data.pages[0]?.total ?? 0} issues</span>}
+    </ViewHead>
     {results.error && <Alert>{message(results.error)}</Alert>}
     {results.isPending && <p role="status">Loading view…</p>}
     {results.data && items.length === 0 && <p>{filter ? "No issues match these filters." : "No issues match this view."}</p>}

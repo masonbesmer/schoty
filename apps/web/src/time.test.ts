@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dateAfter, shortDate } from "./dates.ts";
 import {
-  dayIn, deviceTimeZone, formatDate, formatDateTime, formatDay, fromZonedInput, isTimeZone, preferredTimeZone,
-  setTimeZonePreference, timeZone, timeZones, toZonedInput, today, zoneLabel,
+  currentZone, dayIn, deviceTimeZone, formatDate, formatDateTime, formatDay, fromZonedInput, isTimeZone, preferredTimeZone,
+  setTimeZonePreference, timeZone, timeZones, toZonedInput, today, zoneAliases, zoneLabel,
 } from "./time.ts";
 
 // `pnpm test` runs with TZ=Europe/Berlin: the "device" zone in these tests.
@@ -80,6 +80,17 @@ describe("display time zone", () => {
     expect(fromZonedInput("2026-07-01T12:00", "Europe/Berlin")).toBe("2026-07-01T10:00:00.000Z");
     // 02:30 does not exist in Berlin on 2026-03-29; it moves forward to 03:30 CEST.
     expect(fromZonedInput("2026-03-29T02:30", "Europe/Berlin")).toBe("2026-03-29T01:30:00.000Z");
+    // West of UTC too (A02-2): 02:30 does not exist in New York on 2027-03-14; 03:30 EDT is 07:30Z.
+    expect(fromZonedInput("2027-03-14T02:30", "America/New_York")).toBe("2027-03-14T07:30:00.000Z");
+    expect(fromZonedInput("2027-03-14T02:30", "America/Los_Angeles")).toBe("2027-03-14T10:30:00.000Z");
+    // East of UTC, southern hemisphere: Sydney skips 02:00-03:00 on 2026-10-04 (AEST +10 to AEDT +11).
+    expect(fromZonedInput("2026-10-04T02:30", "Australia/Sydney")).toBe("2026-10-03T16:30:00.000Z");
+    // Times either side of the gap are unchanged.
+    expect(fromZonedInput("2027-03-14T01:59", "America/New_York")).toBe("2027-03-14T06:59:00.000Z");
+    expect(fromZonedInput("2027-03-14T03:00", "America/New_York")).toBe("2027-03-14T07:00:00.000Z");
+    // 01:30 happens twice in New York on 2026-11-01; the first (EDT) is taken.
+    expect(fromZonedInput("2026-11-01T01:30", "America/New_York")).toBe("2026-11-01T05:30:00.000Z");
+    expect(fromZonedInput("2026-10-25T02:30", "Europe/Berlin")).toBe("2026-10-25T00:30:00.000Z");
     expect(fromZonedInput("", "UTC")).toBeUndefined();
     expect(fromZonedInput("yesterday", "UTC")).toBeUndefined();
   });
@@ -90,5 +101,12 @@ describe("display time zone", () => {
     expect(zones).toContain("America/New_York");
     expect(zones).toContain(deviceTimeZone());
     expect(zoneLabel("America/New_York", new Date(at))).toBe("America/New York (GMT-5)");
+    // Current names, not the old ones browsers still list (A02-3); the old name stays searchable.
+    expect(zones).toContain("Asia/Kolkata");
+    expect(zones).toContain("Europe/Kyiv");
+    expect(zones).not.toContain("Asia/Calcutta");
+    expect(currentZone("Asia/Saigon")).toBe("Asia/Ho_Chi_Minh");
+    expect(currentZone("Europe/Berlin")).toBe("Europe/Berlin");
+    expect(zoneAliases("Asia/Kolkata")).toEqual(["Asia/Calcutta"]);
   });
 });

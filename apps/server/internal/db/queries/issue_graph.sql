@@ -13,13 +13,16 @@ WHERE workspace_id = $1 AND project_id = $2 AND parent_id = sqlc.arg(parent_id) 
   AND id > sqlc.arg(after_id)
 ORDER BY id LIMIT sqlc.arg(page_size);
 
+-- live_only leaves out children in the trash, which keep their parent link (trashing the parent, ADR 0016).
 -- name: ListDirectIssueChildrenForDetach :many
 SELECT id, type_key, status FROM issues WHERE workspace_id = $1 AND project_id = $2 AND parent_id = sqlc.arg(parent_id)
+  AND (NOT sqlc.arg(live_only)::boolean OR deleted_at IS NULL)
 ORDER BY id LIMIT 1001;
 
 -- name: DetachIssueChildren :many
 UPDATE issues SET parent_id = NULL, updated_at = statement_timestamp(), version = version + 1
 WHERE workspace_id = $1 AND project_id = $2 AND parent_id = sqlc.arg(parent_id)
+  AND (NOT sqlc.arg(live_only)::boolean OR deleted_at IS NULL)
 RETURNING id, version;
 
 -- name: IssueBlockerCycle :one

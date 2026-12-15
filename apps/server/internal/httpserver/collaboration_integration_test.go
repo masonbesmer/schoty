@@ -175,6 +175,8 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 	input := attachmentInput("active.html", file)
 	initiate := path + "/attachments/initiate"
 	issueRequest(t, owner, 422, "POST", initiate, attachmentInput("../escape", file), `"1"`, "invalid")
+	// A text-direction override would show "\u202Egnp.exe" as "exe.png" (A05-6).
+	issueRequest(t, owner, 422, "POST", initiate, attachmentInput("\u202Egnp.exe", file), `"1"`, "bidi")
 	issueRequest(t, viewer, 403, "POST", initiate, input, `"1"`, "viewer")
 	type reservation struct {
 		code int
