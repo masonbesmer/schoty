@@ -72,6 +72,10 @@
 .board { --px: calc(1rem / 14); display: flex; align-items: flex-start; gap: 0; margin-inline: calc(-12 * var(--px)); padding-block: calc(10 * var(--px)) calc(8 * var(--px)); overflow-x: auto; }
 .board:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (min-width: 651px) {
+  /* The ring sits just outside the area: inside, the sticky column heads would paint over its top edge (A15-15). */
+  .board:focus-visible { outline-offset: 0; }
+}
+@media (min-width: 651px) {
   /* The content card is the window less the top bar and its margin (4rem); its padding (3rem) and edge leave the rest. */
   .board-wrap { block-size: calc(100dvh - 7rem - 2px); min-block-size: 24rem; }
   .board { flex: 1 1 auto; min-block-size: 0; overflow: auto; overscroll-behavior: contain; }
@@ -79,6 +83,8 @@
   .board .column-head { position: sticky; inset-block-start: 0; z-index: 2; background-color: var(--panel); }
   /* Panel-coloured bands over the gaps above (the area's padding) and below (the head's margin), so no card shows there. */
   .board:not([data-image], [data-background]) .column-head { box-shadow: 0 calc(-10 * var(--px)) 0 0 var(--panel), 0 calc(8 * var(--px)) 0 0 var(--panel); }
+  /* Every column is a full-height lane, so a card dropped anywhere under a short or empty column lands in it (A06-1). */
+  .board > section.column { min-block-size: 100%; }
 }
 .board .column { display: flex; flex-direction: column; flex: none; inline-size: calc(320 * var(--px)); min-height: 8rem; padding: 0; border: 1px solid transparent; border-radius: calc(4 * var(--px)); background: transparent; }
 .board .column > :is(.instruction, .secondary, [role="alert"]) { margin-inline: calc(12 * var(--px)); }
@@ -161,6 +167,11 @@ button.card-button:hover { filter: none; background: var(--h-link-button-hover);
   padding: calc(12 * var(--px)) calc(16 * var(--px)); border-radius: 0 0 calc(3 * var(--px)) calc(3 * var(--px)); background: var(--h-card-footer); color: var(--h-dark); font-size: calc(13 * var(--px)); }
 .board .card-labels + .card-foot, .board .card-buttons + .card-foot, .board .card-title + .card-foot { margin-block-start: calc(16 * var(--px)); }
 .board .card-foot .checklist { position: relative; z-index: 1; }
+/* Without a checklist the footer holds only the "…": no fill and no 52px band that looks like a drop zone (A17-5). The card
+   ends after its last row, and the "…" sits at the end of that row, which keeps room for it. */
+.board .card:has(> .card-foot:not(:has(.checklist))) { padding-block-end: calc(12 * var(--px)); }
+.board .card > .card-foot:not(:has(.checklist)) { position: absolute; inset: auto calc(6 * var(--px)) calc(6 * var(--px)) auto; min-height: 0; margin: 0; padding: 0; background: transparent; }
+.board .card > :has(+ .card-foot:not(:has(.checklist))) { padding-inline-end: calc(28 * var(--px)); }
 .board .card-actions { position: relative; inset: auto; z-index: 1; display: flex; margin-inline-start: auto; }
 .board .card-actions .menu-button { display: grid; place-items: center; inline-size: max(calc(28 * var(--px)), var(--target)); block-size: max(calc(28 * var(--px)), var(--target));
   min-height: 0; padding: 0; border-radius: calc(6 * var(--px)); color: var(--h-dark); }

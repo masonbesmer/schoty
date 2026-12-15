@@ -33,6 +33,8 @@
 .entry-head strong { margin-inline-end: 4px; font-size: 14px; font-weight: 500; }
 .activity-list .changes li { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 .activity-list .changes .icon { flex: none; color: var(--muted); }
+/* An edit's changes read as one sentence that wraps like text, beside the icon (A04-1). */
+.activity-list .changes .change-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .activity-list .replies { margin-block-start: 8px; margin-inline-start: -16px; }
 
 /* Huly's hover toolbar (ADR 0092): 12px above the entry's top edge, 12px from its right; a 2px-padded box on the

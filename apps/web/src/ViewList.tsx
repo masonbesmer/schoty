@@ -59,6 +59,11 @@ export function ViewMenu({ view, editColumns = false, onEdit }: {
           const project = projectOfView(view);
           navigate(project ? { workspace, project } : { workspace });
           await refresh();
+          // The menu that asked is gone with the view: focus goes to the heading of the page shown next (A06-3).
+          if (!document.activeElement || document.activeElement === document.body) {
+            const heading = document.querySelector<HTMLElement>("#main-content h1");
+            if (heading) { heading.tabIndex = -1; heading.focus(); }
+          }
         }));
     } }] : []),
   ];
