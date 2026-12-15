@@ -81,7 +81,7 @@ test("A03-2: the invitation gives a link that fills in the workspace", async ({ 
   const token = (await page.locator("code.one-time").innerText()).trim();
   expect(link).not.toContain(token);
   await page.getByRole("button", { name: "Copy link and token" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`Join the workspace at ${link}\nInvitation token: ${token}`);
+  expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/gu, "\n")).toBe(`Join the workspace at ${link}\nInvitation token: ${token}`);
 
   const invitee = await browser.newPage({ baseURL: base });
   try {

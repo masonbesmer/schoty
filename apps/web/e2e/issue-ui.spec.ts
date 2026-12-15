@@ -42,11 +42,14 @@ test("A15-1: the start and due date pickers open on screen at 375px, in a short 
         await chip.click();
         const popover = small.locator(".popover:popover-open");
         await expect(popover).toBeVisible();
-        const box = await popover.boundingBox();
-        expect(box, `${field} at ${String(size.width)}×${String(size.height)}`).not.toBeNull();
-        // Fully inside the window; a taller card scrolls inside itself.
-        expect(box?.y ?? -1, `${field} top at ${String(size.width)}×${String(size.height)}`).toBeGreaterThanOrEqual(0);
-        expect((box?.y ?? 0) + (box?.height ?? 0), `${field} bottom at ${String(size.width)}×${String(size.height)}`).toBeLessThanOrEqual(size.height);
+        // The card is placed when it opens and clamped to the window just after (the toggle event), so settle first.
+        await expect(async () => {
+          const box = await popover.boundingBox();
+          expect(box, `${field} at ${String(size.width)}×${String(size.height)}`).not.toBeNull();
+          // Fully inside the window; a taller card scrolls inside itself.
+          expect(box?.y ?? -1, `${field} top at ${String(size.width)}×${String(size.height)}`).toBeGreaterThanOrEqual(0);
+          expect((box?.y ?? 0) + (box?.height ?? 0), `${field} bottom at ${String(size.width)}×${String(size.height)}`).toBeLessThanOrEqual(size.height);
+        }).toPass({ timeout: 3_000 });
         await expect(popover.getByRole("grid").first()).toBeVisible();
         await small.keyboard.press("Escape");
         await expect(popover).toHaveCount(0);

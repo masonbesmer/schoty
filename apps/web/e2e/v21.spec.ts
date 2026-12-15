@@ -605,7 +605,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await choose("Add relation…");
   // The issue search (A17-6): Enter picks the first match (the exact key), then Add relation.
   await relation.getByRole("combobox", { name: "Issue" }).fill(other.key);
-  await expect(relation.getByRole("option").first()).toContainText(other.key);
+  await expect(relation.getByRole("listbox", { name: "Issue" }).getByRole("option").first()).toContainText(other.key);
   await relation.getByRole("combobox", { name: "Issue" }).press("Enter");
   await relation.getByRole("button", { name: "Add relation" }).click();
   await expect(relation).toHaveCount(0);
@@ -830,7 +830,7 @@ test("V21-9: Save as view from Issues makes a list view listed under its project
 test("V21-10: QA fixes in the editor, comments and attachments (A05, A14-2, A15-7, A17)", async ({ page, context }) => {
   const workspace = await setup(page);
   const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
-    { slug: `qa-ed-${run}`, key: `E${run.toUpperCase()}`, name: `Editor fixes ${run}`, visibility: "private" }, {}, 201)).id;
+    { slug: `qa-ed-${run}`, key: `Q${run.toUpperCase()}`, name: `Editor fixes ${run}`, visibility: "private" }, {}, 201)).id;
   type Issue = { id: string; key: string; version: number; description: unknown };
   type Doc = { content: { type: string; attrs?: Record<string, unknown>; content?: { type: string; attrs?: Record<string, unknown>; text?: string }[] }[] };
   const create = (title: string) => call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title }, once(), 201);

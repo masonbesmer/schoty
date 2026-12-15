@@ -1112,7 +1112,7 @@ test("attachments, relations and children: each works for permitted users only, 
   await expect(children.getByRole("listitem")).toHaveCount(2);
   await open(owner, blocker);
   await parentItem("Change or clear parent…");
-  await expect(owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("status")).toHaveText(`Parent: ${issue.key}`);
+  await expect(owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("status").filter({ hasText: "Parent:" })).toHaveText(`Parent: ${issue.key}`);
   await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("option", { name: "No parent" }).click();
   await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("button", { name: "Clear parent" }).click();
   await expect(view(owner, blocker).locator(".parent-chip")).toHaveCount(0);
@@ -1204,8 +1204,15 @@ test("attachments, relations and children: each works for permitted users only, 
   await expect(read.getByRole("button", { name: /^(Delete|Remove|Add sub-issue|Set parent|Edit description|Add a description)/u })).toHaveCount(0);
 
   // Dana cannot relate an issue she cannot read; the owner, as manager, may delete Dana's file.
-  const danaRelations = await addRelation(dana, undefined, issues.ops?.key ?? "");
-  await expect(danaRelations.getByRole("alert")).toContainText(`No issue ${issues.ops?.key ?? ""} that you can read.`);
+  // The issue search (A17-6) offers only issues she can read, so that key finds nothing to pick.
+  await more(dana).click();
+  await dana.getByRole("menuitem", { name: "Add relation…" }).click();
+  const danaRelations = dana.getByRole("dialog", { name: `Add relation: ${issue.key}` }).locator("form.relation-form");
+  const searched = dana.waitForResponse((response) => response.url().includes("/search?") && response.url().includes(encodeURIComponent(issues.ops?.key ?? "")));
+  await danaRelations.getByRole("combobox", { name: "Issue" }).fill(issues.ops?.key ?? "");
+  await searched;
+  await expect(danaRelations.getByText("Searching…")).toHaveCount(0);
+  await expect(danaRelations.getByRole("option").filter({ hasText: issues.ops?.key ?? "" })).toHaveCount(0);
   await danaRelations.getByRole("button", { name: "Cancel" }).click();
   await expect(more(dana)).toBeFocused();
   await open(owner, issue);
