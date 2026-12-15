@@ -168,10 +168,14 @@ button.card-button:hover { filter: none; background: var(--h-link-button-hover);
 .board .card-labels + .card-foot, .board .card-buttons + .card-foot, .board .card-title + .card-foot { margin-block-start: calc(16 * var(--px)); }
 .board .card-foot .checklist { position: relative; z-index: 1; }
 /* Without a checklist the footer holds only the "…": no fill and no 52px band that looks like a drop zone (A17-5). The card
-   ends after its last row, and the "…" sits at the end of that row, which keeps room for it. */
-.board .card:has(> .card-foot:not(:has(.checklist))) { padding-block-end: calc(12 * var(--px)); }
+   ends after its last row, and the "…" sits at the end of that row, which keeps room for it. (:has() cannot hold another
+   :has(), so "a footer without a checklist" is written as :not(:has(> .card-foot .checklist)) on the card.) */
+.board .card:has(> .card-foot):not(:has(> .card-foot .checklist)) { padding-block-end: calc(12 * var(--px)); }
 .board .card > .card-foot:not(:has(.checklist)) { position: absolute; inset: auto calc(6 * var(--px)) calc(6 * var(--px)) auto; min-height: 0; margin: 0; padding: 0; background: transparent; }
-.board .card > :has(+ .card-foot:not(:has(.checklist))) { padding-inline-end: calc(28 * var(--px)); }
+.board .card:not(:has(> .card-foot .checklist)) > :has(+ .card-foot) { padding-inline-end: calc(28 * var(--px)); }
+/* A touch screen's "…" is a 44px target, taller than a card row: the card keeps room for it below the last row, so it never
+   covers the title (V12). */
+@media (pointer: coarse) { .board .card:has(> .card-foot):not(:has(> .card-foot .checklist)) { padding-block-end: calc(var(--target) + 12 * var(--px)); } }
 .board .card-actions { position: relative; inset: auto; z-index: 1; display: flex; margin-inline-start: auto; }
 .board .card-actions .menu-button { display: grid; place-items: center; inline-size: max(calc(28 * var(--px)), var(--target)); block-size: max(calc(28 * var(--px)), var(--target));
   min-height: 0; padding: 0; border-radius: calc(6 * var(--px)); color: var(--h-dark); }
