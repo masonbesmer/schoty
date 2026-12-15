@@ -10,7 +10,7 @@ v3.0.0 is the first release after v2.0.0. v2.1.0 was prepared (docs/evidence/v2.
 
 ## Scope
 
-ADRs 0084–0131 (0101, 0107, 0124, 0126, 0128 and 0130 are not used), merged into `develop` since v2.0.0 (38 commits, the last PR #47): the quiet layout and the board, issue view, New issue dialog and navigator redesigns (0084–0092); open transitions, status history, code blocks, display time zone, the Canceled column (0093–0097); and the fixes and proposals of the three QA runs of 2026-12-14 and 2026-12-15 (0098–0131). docs/STATUS.md holds each slice's evidence; docs/IOS-DEBT.md lists every server change the frozen iOS app has not caught up with.
+ADRs 0084–0131 (0101, 0107, 0124, 0126, 0128 and 0130 are not used), merged into `develop` since v2.0.0 (39 commits, the last PR #47): the quiet layout and the board, issue view, New issue dialog and navigator redesigns (0084–0092); open transitions, status history, code blocks, display time zone, the Canceled column (0093–0097); and the fixes and proposals of the three QA runs of 2026-12-14 and 2026-12-15 (0098–0131). docs/STATUS.md holds each slice's evidence; docs/IOS-DEBT.md lists every server change the frozen iOS app has not caught up with.
 
 ## Build identity
 
