@@ -1,6 +1,6 @@
 # ADR 0118 — CSV descriptions as plain text, header guesses, and release notes without duplicated epics
 
-- Status — Proposed
+- Status — Proposed; §1 and §5 amended by ADR 0129: the importer drops the formula guard, links keep their address, "Next:" names the rule's zone
 - Date — 2026-12-15
 - Amends — ADR 0105 §2 (the export's `description` column is Markdown), ADR 0058 (importer's column guesses, row errors), ADR 0106 §3 (release notes), ADR 0042
 

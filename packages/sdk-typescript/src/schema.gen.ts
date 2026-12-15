@@ -6866,7 +6866,7 @@ export interface components {
             field: string;
             /** @description `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, or `failed` (another rule refused the row). */
             code: string;
-            /** @description The cell's value, for `unknown_priority`, `unknown_type`, `unknown_parent`, `ambiguous_parent` and `unknown_milestone`, so a client can name it. */
+            /** @description The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone` and `milestone_closed`, so a client can name it. */
             value?: string;
         };
         CsvRowResult: {

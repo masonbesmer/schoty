@@ -155,6 +155,10 @@ func TestCSVImport(t *testing.T) {
 		t.Fatalf("contributor preview: %v %v", outcomes, errs)
 	}
 	rows := out["rows"].([]any)
+	// A08-6: the row error names the label.
+	if e := rows[0].(map[string]any)["errors"].([]any)[0].(map[string]any); e["value"] != "reports" {
+		t.Fatalf("unknown_label names no label: %v", e)
+	}
 	if r := rows[1].(map[string]any); r["statusFallback"] != true || r["status"] != "backlog" || r["title"] != "Login page crashes on empty password" || r["key"] != nil {
 		t.Fatalf("fallback row: %v", r)
 	}
@@ -475,6 +479,40 @@ func TestCSVExport(t *testing.T) {
 	}
 	csvExport(t, outsider, 404, path)
 	csvExport(t, owner, 404, strings.Replace(path, a, b, 1))
+
+	// ADR 0129 (A08-1, A08-2): the export imports back unchanged despite the formula guard, and a link keeps its address.
+	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "-1 day",
+		"description": fieldObject{"type": "doc", "schemaVersion": 1, "content": []any{
+			fieldObject{"type": "bulletList", "content": []any{fieldObject{"type": "listItem", "content": []any{paragraph(richText("one"))}}}},
+			paragraph(richText("See "), fieldObject{"type": "text", "text": "the docs", "marks": []any{fieldObject{"type": "link", "attrs": fieldObject{"href": "https://example.com/docs"}}}}),
+		}}}, "", "g")
+	records, _ = csvExport(t, owner, 200, path)
+	var file bytes.Buffer
+	if err := csv.NewWriter(&file).WriteAll(records); err != nil {
+		t.Fatal(err)
+	}
+	copyTo := createProjectFixture(t, owner, a, "copy", "CPY", "Copy")
+	csvImport(t, owner, 200, copyTo+"/imports/csv", "round-trip", file.String(),
+		map[string]string{"mapping": `{"title":"title","description":"description","key":"externalKey"}`})
+	// The copies export exactly as the originals: title and description cells, guard included.
+	again, _ := csvExport(t, owner, 200, path)
+	cells := func(records [][]string, copies bool) []string {
+		var out []string
+		for _, r := range records[1:] {
+			if (r[2] == "Copy") == copies {
+				out = append(out, r[1]+"|"+r[14])
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	original, copied := cells(again, false), cells(again, true)
+	if len(original) != 4 || !slices.Equal(original, copied) {
+		t.Fatalf("round trip changed cells:\n%q\n%q", original, copied)
+	}
+	if !slices.Contains(original, "'-1 day|'- one\n\nSee the docs (https://example.com/docs)") {
+		t.Fatalf("export cells %q", original)
+	}
 
 	// The export stops at 10,000 issues and says so.
 	ctx := context.Background()

@@ -139,3 +139,9 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now (ADR 0119):** `ViewDisplay.hideReleased` (optional boolean): a board's cards and counts also leave out Done and Canceled issues of released milestones; `POST /issues/query` takes the optional `hideReleased` query parameter, and an explicit `hideClosedAfterDays` outside 1–365 (0 included) is now 422 `invalid_hide_closed_after_days`. The web offers it in a board's View options, and "Closed more than 1 day ago".
 - **iOS today:** the board cards endpoint already applies it; the app does not show or keep the option, and saving a view's display from iOS drops it (as for `hideClosedAfterDays`). iOS never sends `hideClosedAfterDays=0`.
 - **iOS needs:** decode and send back `hideReleased` when saving a view; optionally offer the option and the "hidden" note.
+
+## 2026-12-15 — ADR 0129: CSV guard read back, link addresses, named row errors (QA fix run 3, batch G5)
+
+- **Server/web now:** the CSV importer drops the formula guard's leading `'` (the export guards `'`-prefixed formula cells once more), the description column writes links as `text (address)`, and `CsvRowError.value` is also sent for `invalid_date`, `unknown_label`, `unknown_assignee`, `status_unreachable` and `milestone_closed` (description change only; Go and TypeScript regenerated, Swift not). The recurring rule's "Next:" names the rule's zone in the web.
+- **iOS today:** the app has no CSV import or export, so nothing changes for it; it shows a rule's next run as before.
+- **iOS needs:** nothing for CSV; optionally name the rule's zone beside its next run.

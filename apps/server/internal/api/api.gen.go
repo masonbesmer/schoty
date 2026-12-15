@@ -4209,7 +4209,7 @@ type CsvRowError struct {
 	// Field The mapped field
 	Field string `json:"field"`
 
-	// Value The cell's value, for `unknown_priority`, `unknown_type`, `unknown_parent`, `ambiguous_parent` and `unknown_milestone`, so a client can name it.
+	// Value The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone` and `milestone_closed`, so a client can name it.
 	Value *string `json:"value,omitempty"`
 }
 

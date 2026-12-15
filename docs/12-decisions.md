@@ -24,6 +24,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | App Store | Distribution goal, not confirmed approval; future review policies checked at submission | Before stable release |
 | Project move into a closed workflow | Keep the status only where the destination workflow's rules would let the mover reach it from the initial status, else 422 `move_status_unreachable` naming the rules; audit both projects and keys | Decided in ADR 0114 (2026-12-15, QA A07-1, A07-2, A07-3, A13-1) |
 | Board hides released closed issues | ADR 0119 (amends ADR 0112): optional `hideReleased` board display option and `issues/query` parameter; age choices from 1 day; explicit `hideClosedAfterDays` outside 1–365 is 422 `invalid_hide_closed_after_days` | Proposed 2026-12-15 (QA A17-7, A06-2); pending operator review |
+| CSV round trip and the formula guard | ADR 0129 (amends ADR 0118, 0105, 0058): the importer drops the guard's `'`, the export keeps it; links export as `text (address)`, mentions and references stay text; row errors name their value; recurring "Next:" names the rule's zone; workspace labels by default for administrators; Issues page points to Export CSV on a saved view | Proposed 2026-12-15 (QA A08-1–A08-6, A15-19, A17-3, A17-4); pending operator review |
 
 ## Critical proofs of concept (do not treat as done)
 1. Shared OpenAPI schema generates and compiles Go/TypeScript/Swift without manual fixes; 3.1 subset documented or ADR for 3.0.3.
