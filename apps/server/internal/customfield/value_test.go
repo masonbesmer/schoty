@@ -82,3 +82,68 @@ func TestInvalidCustomFieldValues(t *testing.T) {
 		}
 	}
 }
+
+// Date and date-time fields take bounds like numbers (A07-4); a bound must be a valid day or instant.
+func TestDateBounds(t *testing.T) {
+	day := func(s string) api.FieldValue {
+		d, err := time.Parse(time.DateOnly, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return api.FieldValue{Date: &openapi.Date{Time: d}}
+	}
+	def, err := Definition(api.FieldDefinitionInput{Name: "Due", Kind: "date", Active: true, Minimum: pointer("2026-01-01"), Maximum: pointer("2027-12-31")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for value, ok := range map[string]bool{"2026-01-01": true, "2027-12-31": true, "2026-07-15": true, "2025-12-31": false, "2028-01-01": false} {
+		if _, err := Value(def, day(value), nil); (err == nil) != ok {
+			t.Errorf("date %s: accepted %v, want %v", value, err == nil, ok)
+		}
+	}
+	at := func(s string) api.FieldValue {
+		v, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return api.FieldValue{DateTime: &v}
+	}
+	def, err = Definition(api.FieldDefinitionInput{Name: "Window", Kind: "datetime", Active: true, Minimum: pointer("2026-03-01T10:00:00+01:00")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *def.Minimum != "2026-03-01T09:00:00Z" {
+		t.Fatalf("date-time bound not stored in UTC: %q", *def.Minimum)
+	}
+	if _, err := Value(def, at("2026-03-01T09:00:00Z"), nil); err != nil {
+		t.Errorf("the bound itself was refused: %v", err)
+	}
+	if _, err := Value(def, at("2026-03-01T08:59:59Z"), nil); err == nil {
+		t.Error("an instant before the minimum was accepted")
+	}
+	for _, bad := range []api.FieldDefinitionInput{
+		{Name: "D", Kind: "date", Active: true, Minimum: pointer("2026-1-1")},
+		{Name: "D", Kind: "date", Active: true, Minimum: pointer("2026-02-30")},
+		{Name: "D", Kind: "date", Active: true, Minimum: pointer("2026-01-01T00:00:00Z")},
+		{Name: "D", Kind: "date", Active: true, Minimum: pointer("2027-01-01"), Maximum: pointer("2026-01-01")},
+		{Name: "T", Kind: "datetime", Active: true, Maximum: pointer("2026-01-01")},
+		{Name: "T", Kind: "datetime", Active: true, Maximum: pointer("2026-01-01T00:00:00.0000001Z")},
+		{Name: "B", Kind: "boolean", Active: true, Minimum: pointer("1")},
+	} {
+		if _, err := Definition(bad); err == nil {
+			t.Errorf("bound accepted: %+v %v %v", bad.Kind, deref(bad.Minimum), deref(bad.Maximum))
+		}
+	}
+	// Filters may still ask about days outside the bounds.
+	def, _ = Definition(api.FieldDefinitionInput{Name: "Due", Kind: "date", Active: true, Minimum: pointer("2026-01-01")})
+	if _, err := Filter(def, "lt", "2020-01-01"); err != nil {
+		t.Errorf("filter outside bounds refused: %v", err)
+	}
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}

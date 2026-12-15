@@ -98,7 +98,7 @@ test("A03-2: the invitation gives a link that fills in the workspace", async ({ 
   }
 });
 
-test("A01-7, A07-4, A15-8: first-run hints, no date bounds, normal radio buttons", async ({ page }) => {
+test("A01-7, A07-4, A15-8: first-run hints, date bounds, normal radio buttons", async ({ page }) => {
   await setup(page);
   // An owner's empty workspace offers to create a project.
   const created = await call<{ id: string }>(page, "POST", "/workspaces", { slug: `empty-${run}`, name: `Empty ${run}` }, {}, 201);
@@ -111,7 +111,10 @@ test("A01-7, A07-4, A15-8: first-run hints, no date bounds, normal radio buttons
   const dialog = page.getByRole("dialog", { name: "New field" });
   await dialog.getByLabel("Kind").selectOption("integer");
   await expect(dialog.getByLabel("Minimum")).toBeVisible();
+  // Dates and date-times take bounds (A07-4); kinds without an order do not.
   await dialog.getByLabel("Kind").selectOption("date");
+  await expect(dialog.getByLabel("Minimum")).toHaveAttribute("type", "date");
+  await dialog.getByLabel("Kind").selectOption("boolean");
   await expect(dialog.getByLabel("Minimum")).toHaveCount(0);
   await page.keyboard.press("Escape");
 

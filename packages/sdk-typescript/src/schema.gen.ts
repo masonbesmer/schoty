@@ -5992,7 +5992,9 @@ export interface components {
             active: boolean;
             /** Format: int32 */
             maxLength?: number;
+            /** @description Inclusive lower bound for integer, decimal, date (YYYY-MM-DD) and datetime (RFC 3339, stored in UTC) fields; other kinds take none. */
             minimum?: string;
+            /** @description Inclusive upper bound; the same kinds and forms as minimum. */
             maximum?: string;
             options?: components["schemas"]["FieldOption"][];
         };

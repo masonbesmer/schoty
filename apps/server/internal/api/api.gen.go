@@ -4386,13 +4386,17 @@ type FieldDefinition struct {
 
 // FieldDefinitionInput defines model for FieldDefinitionInput.
 type FieldDefinitionInput struct {
-	Active    bool           `json:"active"`
-	Kind      FieldKind      `json:"kind"`
-	MaxLength *int32         `json:"maxLength,omitempty"`
-	Maximum   *string        `json:"maximum,omitempty"`
-	Minimum   *string        `json:"minimum,omitempty"`
-	Name      string         `json:"name"`
-	Options   *[]FieldOption `json:"options,omitempty"`
+	Active    bool      `json:"active"`
+	Kind      FieldKind `json:"kind"`
+	MaxLength *int32    `json:"maxLength,omitempty"`
+
+	// Maximum Inclusive upper bound; the same kinds and forms as minimum.
+	Maximum *string `json:"maximum,omitempty"`
+
+	// Minimum Inclusive lower bound for integer, decimal, date (YYYY-MM-DD) and datetime (RFC 3339, stored in UTC) fields; other kinds take none.
+	Minimum *string        `json:"minimum,omitempty"`
+	Name    string         `json:"name"`
+	Options *[]FieldOption `json:"options,omitempty"`
 }
 
 // FieldDefinitionPage defines model for FieldDefinitionPage.

@@ -7652,8 +7652,8 @@ components:
         kind: { $ref: "#/components/schemas/FieldKind" }
         active: { type: boolean }
         maxLength: { type: integer, format: int32, minimum: 1, maximum: 16000 }
-        minimum: { type: string }
-        maximum: { type: string }
+        minimum: { type: string, description: "Inclusive lower bound for integer, decimal, date (YYYY-MM-DD) and datetime (RFC 3339, stored in UTC) fields; other kinds take none." }
+        maximum: { type: string, description: Inclusive upper bound; the same kinds and forms as minimum. }
         options:
           type: array
           maxItems: 100

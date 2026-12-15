@@ -5,6 +5,7 @@ import { Dialog } from "../Dialog.tsx";
 import { api, data, message, pages, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
+import { fromZonedInput, toZonedInput } from "../time.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 
 type Field = components["schemas"]["FieldDefinition"];
@@ -133,6 +134,9 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
     onClose();
   }
 
+  const bound = (raw: string) => kind === "datetime" && raw ? fromZonedInput(raw) : raw;
+  const shownBound = (stored: string | undefined) => kind === "datetime" && stored && field?.definition.kind === "datetime" ? toZonedInput(stored)
+    : field?.definition.kind === kind ? stored : undefined;
   return <Dialog title={field ? `Edit ${field.definition.name}` : "New field"} onClose={onClose}>
     {pending ? <div>
       <p role="alert">{changeSummary(pending.preview.issueIds.length, pending.preview.incompatibleDefaults.length)}{" "}
@@ -148,11 +152,12 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const maxLength = val(fields, "maxLength");
+      const minimum = bound(val(fields, "minimum")), maximum = bound(val(fields, "maximum"));
       const input: FieldInput = {
         name: val(fields, "name").trim(), kind, active: fields.get("active") === "on",
         ...(maxLength && { maxLength: Number(maxLength) }),
-        ...(val(fields, "minimum") && { minimum: val(fields, "minimum") }),
-        ...(val(fields, "maximum") && { maximum: val(fields, "maximum") }),
+        ...(minimum && { minimum }),
+        ...(maximum && { maximum }),
         ...(isSelect(kind) && { options: options.filter((item) => item.name.trim()).map((item) => ({ ...item, name: item.name.trim() })) }),
       };
       action.run(() => apply(input));
@@ -164,10 +169,10 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
         </select></label>
         {(kind === "short-text" || kind === "long-text") && <label className="field"><span>Maximum length</span>
           <input name="maxLength" type="number" min={1} max={16000} defaultValue={field?.definition.maxLength} /></label>}
-        {/* Only numbers take bounds; the server refuses them on dates (A07-4). */}
-        {(kind === "integer" || kind === "decimal") && <div className="row">
-          <label className="field"><span>Minimum</span><input name="minimum" defaultValue={field?.definition.minimum} /></label>
-          <label className="field"><span>Maximum</span><input name="maximum" defaultValue={field?.definition.maximum} /></label>
+        {/* Numbers, days and date-times take bounds (A07-4); a date-time bound is entered in the display time zone. */}
+        {bounded.includes(kind) && <div className="row" key={kind}>
+          <label className="field"><span>Minimum</span><input name="minimum" type={boundInput[kind]} defaultValue={shownBound(field?.definition.minimum)} /></label>
+          <label className="field"><span>Maximum</span><input name="maximum" type={boundInput[kind]} defaultValue={shownBound(field?.definition.maximum)} /></label>
         </div>}
         {isSelect(kind) && <fieldset className="options" aria-label="Choices">
           <legend>Choices</legend>
@@ -187,6 +192,9 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
     {action.dialog}
   </Dialog>;
 }
+
+const bounded: string[] = ["integer", "decimal", "date", "datetime"];
+const boundInput: Record<string, string> = { integer: "text", decimal: "text", date: "date", datetime: "datetime-local" };
 
 const shownIssues = 20;
 const count = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
