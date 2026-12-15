@@ -257,6 +257,9 @@ func toolError(status int, pb api.Problem) error {
 	if pb.FieldErrors != nil {
 		for _, f := range *pb.FieldErrors {
 			msg += "; " + f.Field + ": " + f.Code
+			if f.Message != nil {
+				msg += " (" + *f.Message + ")"
+			}
 		}
 	}
 	if pb.FailedRules != nil {
