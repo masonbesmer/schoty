@@ -6,7 +6,11 @@ export type CsvMapping = components["schemas"]["CsvImportMapping"];
 export const fieldLabel: Record<CsvField, string> = {
   title: "Title", description: "Description", type: "Type", status: "Status", priority: "Priority", labels: "Labels",
   assignees: "Assignees (emails)", startDate: "Start date", dueDate: "Due date", externalKey: "External key",
+  parent: "Parent (external or issue key)", milestone: "Milestone",
 };
+
+/** Other headers that name a field: a Schoty export's `key` and `milestones` columns (ADR 0105). */
+const fieldAliases: Record<string, CsvField> = { key: "externalKey", milestones: "milestone" };
 
 /**
  * The first `limit` records of CSV text (RFC 4180: quotes, doubled quotes, CRLF or LF, leading BOM). A
@@ -46,7 +50,8 @@ export const distinctHeaders = (headers: string[]) => [...new Set(headers)];
 /** The field a header names (case-insensitive, by field id or label), if any. */
 const fieldNamed = (header: string) => {
   const name = header.trim().toLowerCase();
-  return (Object.keys(fieldLabel) as CsvField[]).find((item) => item.toLowerCase() === name || fieldLabel[item].toLowerCase() === name);
+  return (Object.keys(fieldLabel) as CsvField[]).find((item) => item.toLowerCase() === name || fieldLabel[item].toLowerCase() === name)
+    ?? (Object.hasOwn(fieldAliases, name) ? fieldAliases[name] : undefined);
 };
 
 /**
@@ -95,6 +100,8 @@ const codeText: Record<string, string> = {
   before_start_date: "is before the start date", unknown_type: "names an unknown type", unknown_priority: "names an unknown priority",
   unknown_label: "names a label that does not exist (only project managers create labels)", unknown_assignee: "is not an email of a member who can be assigned here",
   too_many: "has more than 50 values", status_unreachable: "names a status that can’t be reached from the initial status", invalid_document: "is not valid text",
+  unknown_parent: "is neither the external key of a row nor the key of an issue in this project", ambiguous_parent: "is the external key of several rows",
+  parent_cycle: "would make the issue its own ancestor", unknown_milestone: "is not a milestone of this project", milestone_closed: "is a closed milestone",
   failed: "was refused",
 };
 
@@ -106,6 +113,7 @@ export function rowError(error: { field: string; code: string; value?: string | 
   const field = Object.hasOwn(fieldLabel, error.field) ? fieldLabel[error.field as CsvField] : error.field;
   if (error.value !== undefined && error.code === "unknown_priority") return `${field} “${error.value}” is not a priority; use ${priorityNames}`;
   if (error.value !== undefined && error.code === "unknown_type") return `${field} “${error.value}” is not an issue type of this project`;
+  if (error.value !== undefined && ["unknown_parent", "ambiguous_parent", "unknown_milestone"].includes(error.code)) return `${field} “${error.value}” ${codeText[error.code] ?? ""}`;
   return `${field} ${Object.hasOwn(codeText, error.code) ? codeText[error.code] ?? "" : `(${error.code})`}`;
 }
 

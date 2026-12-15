@@ -10,7 +10,7 @@ import { shortDate } from "./dates.ts";
 import { Alert } from "./forms.tsx";
 import { StatusMark } from "./IssueRows.tsx";
 import { useNames } from "./IssueTable.tsx";
-import { priorityLabel, typeName, useKey, useMilestones, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
+import { priorityLabel, typeName, useKey, useMilestones, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
 import { Popover } from "./Popover.tsx";
 import { usePreference } from "./prefs.ts";
 import { href, useRoute, type Route, follow } from "./route.ts";
@@ -19,6 +19,7 @@ import {
   type Info, type SubGroup, type SubGrouping, type SubOrder, type SubProp,
 } from "./subissues.ts";
 import { tip } from "./tooltip.ts";
+import { MarkDone } from "./Transitions.tsx";
 import { PropertiesIcon, ViewOptionsIcon } from "./icons/board.tsx";
 import { GroupChevron, OpenListIcon, PersonIcon } from "./icons/subissues.tsx";
 import "./css/huly.css";
@@ -119,6 +120,8 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
   const items = children.data ?? [];
   const names = useNames(items);
   const milestones = useMilestones(issue.projectId).data ?? [];
+  const own = workflowStatus(useProjectTypes(issue.projectId).data, issue);
+  const refresh = useRefresh();
   const dialog = creating && project && <CreateIssue project={project} parent={issue} onClose={() => {
     flushSync(() => { setCreating(false); });
     add.current?.focus();
@@ -136,6 +139,9 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
     typeName: (child) => typeName(names.typesOf(child.projectId), child.type),
   };
   const groups = groupChildren(sortChildren(items, order, info), grouping, info);
+  // Every sub-issue is done while the issue itself is still open (QA A17-7): editors can finish it in one click.
+  const finished = own !== undefined && own.category !== "done" && own.category !== "canceled"
+    && items.every((child) => info.status(child)?.category === "done");
   const shown = new Set(props);
   // Huly opens the sub-issues as a list; Schoty's Issues page filters to an epic's issues (ADR 0084), not to any parent's.
   const list: Route | undefined = issue.type === "epic" ? { workspace, project: issue.projectId, tab: "issues", epic: issue.id } : undefined;
@@ -179,6 +185,10 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
           onClick={() => { setCreating(true); }}><NavIcon name="plus" /></button>}
       </div>
     </div>
+    {finished && project && <div className="notice subissues-done" role="status">
+      <p>All sub-issues are done; {issue.key} is still {own.name}.</p>
+      <MarkDone issue={issue} onChanged={refresh} />
+    </div>}
     {open && <div id={id} className="subissue-list">
       {groups.map((group) => {
         const rows = `${id}-${group.key}`;

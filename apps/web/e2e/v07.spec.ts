@@ -427,7 +427,7 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
   expect(download.suggestedFilename()).toBe(`Export ${run}.csv`);
   const file = await readFile(await download.path(), "utf8");
   const lines = file.split("\r\n");
-  expect(lines[0]).toBe("key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt");
+  expect(lines[0]).toBe("key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description");
   const alpha = lines.find((line) => line.includes(`Imported alpha ${run}`));
   expect(alpha).toContain(`Release ${run}`);
   expect(alpha).toContain("To do");

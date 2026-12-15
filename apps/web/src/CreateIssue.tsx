@@ -115,7 +115,10 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
   const [priority, setPriority] = useState<Issue["priority"]>("none");
   const [assignees, setAssignees] = useState<string[]>([]);
   const [labelIds, setLabelIds] = useState<string[]>([]);
-  const [milestone, setMilestone] = useState("");
+  // A sub-issue starts in its parent's milestone while that milestone is open (QA A17-7); a pick, "No milestone" included, replaces it.
+  const [picked, setMilestone] = useState<string>();
+  const inherited = parent?.milestoneId && milestones.some((item) => item.id === parent.milestoneId) ? parent.milestoneId : "";
+  const milestone = picked ?? inherited;
   const [due, setDue] = useState("");
   const [parentRef, setParentRef] = useState<Ref>();
   const [staged, setStaged] = useState<File[]>([]);

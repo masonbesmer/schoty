@@ -3,8 +3,9 @@ import { useState } from "react";
 import { api, data, requestKey } from "./api.ts";
 import { assign, csvRecords, distinctHeaders, downloadName, fieldLabel, guessMapping, mappingProblem, nameColumns, rowError, type CsvField, type CsvMapping } from "./csv.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { useProjectTypes, useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
+import { isWorkspaceAdmin, useProjectTypes, useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
 import { href, follow } from "./route.ts";
+import { formatDateTime } from "./time.ts";
 
 type Result = components["schemas"]["CsvImportResult"];
 type Preset = "jira" | "linear";
@@ -25,6 +26,7 @@ export function CsvImport({ project }: { project: Project }) {
   const [preset, setPreset] = useState<Preset | "">("");
   const [mapping, setMapping] = useState<CsvMapping>({});
   const [fallback, setFallback] = useState(false);
+  const [unfollow, setUnfollow] = useState(false);
   const [preview, setPreview] = useState<Result>();
   const [result, setResult] = useState<Result>();
   // One key per import attempt of the same file and settings; a retry repeats it, a change starts over.
@@ -37,6 +39,7 @@ export function CsvImport({ project }: { project: Project }) {
     body.set("file", file);
     if (preset) body.set("preset", preset); else body.set("mapping", JSON.stringify(mapping));
     if (fallback) body.set("statusFallback", "initial");
+    if (unfollow) body.set("unfollow", "true");
     return body;
   };
   const fields = { file: "" };
@@ -106,6 +109,8 @@ export function CsvImport({ project }: { project: Project }) {
       </table>}
       <label className="check"><input type="checkbox" checked={fallback} onChange={(event) => { setFallback(event.target.checked); changed(); }} />
         Import rows whose status can’t be reached at the workflow’s first status</label>
+      <label className="check"><input type="checkbox" checked={unfollow} onChange={(event) => { setUnfollow(event.target.checked); }} />
+        Don’t follow imported issues (no notifications of their comments and status changes as their creator)</label>
       {problem && source && <p className="muted">{problem}</p>}
       <div className="actions">
         <button type="button" className="secondary" disabled={!source || Boolean(problem)} onClick={() => { if (source) runPreview(source.file); }}>Preview</button>
@@ -115,6 +120,8 @@ export function CsvImport({ project }: { project: Project }) {
     </fieldset>
     <Alert>{action.error}</Alert>
     {preview && !ready && !result && <p className="notice error" role="alert">Fix the rows with errors in the file or the mapping, then preview again.</p>}
+    {preview?.importedAt && !result && <p className="notice" role="status">
+      This file was already imported into {project.name} on {formatDateTime(preview.importedAt)}. Importing it again creates its issues again.</p>}
     {repeated > 0 && !result && <p className="notice" role="status">
       {repeated === 1 ? "1 row has" : `${String(repeated)} rows have`} the external key of an issue an earlier import into {project.name} created. Importing creates {repeated === 1 ? "it" : "them"} again; remove {repeated === 1 ? "that row" : "those rows"} from the file to avoid duplicates.</p>}
     {result?.committed === false && <p className="notice error" role="alert">Nothing was imported: some rows have errors.</p>}
@@ -146,12 +153,17 @@ export function CsvImport({ project }: { project: Project }) {
 
 /** Downloads a saved view as CSV (up to 10,000 issues; X-Truncated says when more match). */
 export function ExportCsv({ view }: { view: SavedView }) {
-  const { workspace } = useScope();
+  const { workspace, role } = useScope();
   const action = useAction();
   const [truncated, setTruncated] = useState(false);
+  // Owners and administrators see members' emails, so they may export assignees by email and import the file back (ADR 0105).
+  const [emails, setEmails] = useState(false);
   return <>
+    {isWorkspaceAdmin(role) && <label className="check"><input type="checkbox" checked={emails} onChange={(event) => { setEmails(event.target.checked); }} />
+      Assignees as emails</label>}
     <button type="button" className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-      const result = await api.GET("/workspaces/{workspace}/views/{view}/export.csv", { params: { path: { workspace, view: view.id } }, parseAs: "blob" });
+      const result = await api.GET("/workspaces/{workspace}/views/{view}/export.csv", {
+        params: { path: { workspace, view: view.id }, query: emails ? { emails: true } : {} }, parseAs: "blob" });
       const blob = data(result);
       setTruncated(result.response.headers.get("X-Truncated") === "true");
       const name = downloadName(result.response.headers.get("Content-Disposition"), "view.csv");

@@ -2,13 +2,14 @@ import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "../Dialog.tsx";
-import { api, check, data, pages, versionTag } from "../api.ts";
+import { api, check, data, message, pages, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { useKey, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime, timeZone, today } from "../time.ts";
 import { MAX_DAY, withFieldErrors } from "../fieldErrors.ts";
+import { follow, href } from "../route.ts";
 
 type Recurrence = components["schemas"]["Recurrence"];
 type Weekday = components["schemas"]["Weekday"];
@@ -116,6 +117,40 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
   </Dialog>;
 }
 
+const historyLimit = 50;
+
+/**
+ * A rule's occurrences, newest first (QA A08-11): the day, whether an issue was created (with a link to it) or the
+ * occurrence was skipped. Loaded when the disclosure opens; the latest 50.
+ */
+function History({ project, rule }: { project: Project; rule: Recurrence }) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const [open, setOpen] = useState(false);
+  const occurrences = useQuery({
+    queryKey: key("recurrences", project.id, rule.id, "occurrences", rule.version),
+    enabled: open,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/occurrences", {
+      params: { path: { workspace, project: project.id, recurrence: rule.id }, query: { limit: historyLimit } }, signal,
+    })),
+  });
+  const items = occurrences.data?.items;
+  return <details className="occurrences" onToggle={(event) => { setOpen(event.currentTarget.open); }}>
+    <summary>History</summary>
+    {occurrences.error ? <Alert>{message(occurrences.error)}</Alert>
+      : !items ? open && <p role="status">Loading…</p>
+      : items.length === 0 ? <p className="muted">No occurrences yet.</p>
+      : <>
+        <ul className="plain" aria-label="Occurrences">{items.map((o) => {
+          const target = o.issueId && { workspace, project: project.id, issue: o.issueId };
+          return <li key={o.occursAt}>{o.date}: {o.state === "created" ? "created" : "skipped"}
+            {target && <> · <a href={href(target)} onClick={(event) => { follow(event, target); }}>Open issue<span className="visually-hidden"> of {o.date}</span></a></>}</li>;
+        })}</ul>
+        {occurrences.data?.nextCursor && <p className="muted">The latest {historyLimit} occurrences.</p>}
+      </>}
+  </details>;
+}
+
 export function Recurrences({ project }: { project: Project }) {
   const { workspace } = useScope();
   const rules = useRecurrences(project.id);
@@ -132,6 +167,7 @@ export function Recurrences({ project }: { project: Project }) {
       <p><strong>{templates?.find((t) => t.id === r.templateId)?.name}</strong> — {describeRule(r)}</p>
       <p className="muted">{r.state === "active" && r.nextOccurrenceAt ? `Next: ${formatDateTime(r.nextOccurrenceAt)}` : reasons[r.pauseReason ?? "manual"]}
         {r.lastOccurrenceDate && ` · Last: ${r.lastOccurrenceDate}`}{(r.skippedCount ?? 0) > 0 && ` · ${String(r.skippedCount)} skipped`}</p>
+      <History project={project} rule={r} />
       <div className="actions">
         <button className="secondary" onClick={() => { setEditing(r); }}>Edit</button>
         <button className="secondary" disabled={action.busy} onClick={() => {
