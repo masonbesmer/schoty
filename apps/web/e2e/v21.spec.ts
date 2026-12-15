@@ -518,11 +518,12 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   for (const name of ["Assignees Add assignee", "Labels Add label", "Start date Add date", "Due date Add date"]) await expect(button(name)).toBeVisible();
   for (const region of ["Child issues", "Attachments"]) await expect(view.getByRole("region", { name: region })).toHaveCount(0);
   await expect(view.getByRole("group", { name: "Relations" })).toHaveCount(0);
-  // Status is the first property (ADR 0086); Approve and Watch issue live in the "…" menu.
+  // Status is the first property (ADR 0086); Watch issue lives in the "…" menu, and Approve too where a transition from
+  // the current status needs approvals, which the built-in workflow never does (ADR 0122, A07b-6).
   await expect(view.getByRole("complementary", { name: "Properties" }).getByRole("button").first()).toHaveAccessibleName("Status Backlog");
   await button(`Actions for ${issue.key}`).click();
-  await expect(page.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitem", { name: "Approve" })).toBeVisible();
   await expect(page.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitemcheckbox", { name: "Watch issue" })).toBeVisible();
+  await expect(page.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitem", { name: "Approve" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await axe(page, "issue view at rest");
 

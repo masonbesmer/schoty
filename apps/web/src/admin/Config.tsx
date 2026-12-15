@@ -184,7 +184,8 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
           </div>)}
           <button type="button" className="secondary" onClick={() => { setOptions([...options, { id: crypto.randomUUID(), name: "", active: true }]); }}>Add choice</button>
         </fieldset>}
-        <label className="check"><input type="checkbox" name="active" defaultChecked={field?.definition.active ?? true} /> Active</label>
+        <label className="check"><input type="checkbox" name="active" defaultChecked={field?.definition.active ?? true} /> Active
+          <span className="muted"> (an inactive field takes no new values and leaves filters and grouping; issues keep its values)</span></label>
         <Alert>{action.error}</Alert>
         <button type="submit">{field ? "Review and save" : "Create field"}</button>
       </fieldset>
@@ -219,6 +220,10 @@ function Fields() {
   const [editing, setEditing] = useState<Field | "new">();
   return <section className="panel" aria-labelledby="fields-admin">
     <h2 id="fields-admin">Custom fields</h2>
+    {/* ADR 0015 keeps fields and their values (A07b-5); names are unique in any letter case (ADR 0122, A07b-2). */}
+    <p className="instruction">Field names are unique, in any letter case. A field can’t be deleted, since issues keep its values:
+      turn off Active to hide it from new values, filters, grouping and defaults. Issues still show a value they have, and it can be cleared.
+      Rename an inactive field to use its name again.</p>
     {fields.error && <Alert>{message(fields.error)}</Alert>}
     <table className="issues">
       <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">State</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>

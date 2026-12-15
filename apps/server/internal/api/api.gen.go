@@ -6697,6 +6697,9 @@ type WorkflowTransition struct {
 
 // WorkflowTransitionPage defines model for WorkflowTransitionPage.
 type WorkflowTransitionPage struct {
+	// ApprovalsNeeded A defined transition from the issue's current status has an approvals rule (ADR 0055), so approving the current status can count for someone's move. Clients offer Approve only then (ADR 0122).
+	ApprovalsNeeded *bool `json:"approvalsNeeded,omitempty"`
+
 	// DirectStatuses Statuses the caller can move the issue to directly (toStatus): with open transitions, every other status that no defined transition from the current status leads to. Empty for read-only callers.
 	DirectStatuses *[]string             `json:"directStatuses,omitempty"`
 	Items          []AvailableTransition `json:"items"`

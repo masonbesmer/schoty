@@ -9,12 +9,13 @@ import { SelectPopup } from "./SelectPopup.tsx";
 import { blockedMessage } from "./rules.ts";
 
 /** The issue's valid workflow transitions: only those the server offers, and whether open blockers need acknowledging. */
-function useTransitions(issue: Issue) {
+export function useTransitions(issue: Issue | undefined) {
   const { workspace } = useScope();
   const key = useKey();
+  const id = issue?.id ?? "";
   return useQuery({
-    queryKey: key("issue", issue.id, "transitions", issue.version),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/transitions", { params: { path: { workspace, issue: issue.id } }, signal })),
+    queryKey: key("issue", id, "transitions", issue?.version ?? 0), enabled: Boolean(issue),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/transitions", { params: { path: { workspace, issue: id } }, signal })),
   });
 }
 

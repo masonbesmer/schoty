@@ -222,6 +222,14 @@ func (s *Service) ListIssueTransitions(ctx context.Context, actor, workspace, id
 		}
 		page.Statuses = def.Statuses
 		page.OpenTransitions = &open
+		needed := slices.ContainsFunc(def.Transitions, func(edge api.WorkflowTransition) bool {
+			found := false
+			for _, rule := range []*api.WorkflowRule{edge.Condition, edge.Validator} {
+				flow.Visit(rule, func(r *api.WorkflowRule) { found = found || r.Kind == "approvals" })
+			}
+			return edge.From == row.Status && found
+		})
+		page.ApprovalsNeeded = &needed
 		direct := []string{}
 		page.DirectStatuses = &direct
 		if !p.Policy.CanMutateIssues() {

@@ -4474,6 +4474,7 @@ paths:
     post:
       operationId: createFieldDefinition
       tags: [issue-configuration]
+      description: Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
       requestBody:
         required: true
         content:
@@ -4507,6 +4508,7 @@ paths:
     put:
       operationId: updateFieldDefinition
       tags: [issue-configuration]
+      description: Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
@@ -7455,6 +7457,11 @@ components:
             Statuses the caller can move the issue to directly (toStatus): with open transitions, every other
             status that no defined transition from the current status leads to. Empty for read-only callers.
           items: { type: string }
+        approvalsNeeded:
+          type: boolean
+          description: >-
+            A defined transition from the issue's current status has an approvals rule (ADR 0055), so approving the
+            current status can count for someone's move. Clients offer Approve only then (ADR 0122).
     SearchResultKind:
       type: string
       enum: [issue, project, label, user]

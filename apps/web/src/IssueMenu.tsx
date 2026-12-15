@@ -14,7 +14,7 @@ import { AttachForm, RelationForm } from "./IssueLinks.tsx";
 import { Picker } from "./Picker.tsx";
 import { href, navigate, useRoute } from "./route.ts";
 import { ruleReasons } from "./rules.ts";
-import { Transitions } from "./Transitions.tsx";
+import { Transitions, useTransitions } from "./Transitions.tsx";
 
 type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "start" | "due" | "parent" | "relation" | "files" | "move" | "trash";
 /** `checked` makes the item a menuitemcheckbox (Watch issue). */
@@ -117,6 +117,8 @@ export function useFollowItems(issue: Issue | undefined, canApprove: boolean): I
   const client = useQueryClient();
   const refresh = useRefresh();
   const approvals = useApprovals(issue);
+  // Approve only where a transition from the current status needs approvals (ADR 0122, A07b-6).
+  const needed = useTransitions(issue).data?.approvalsNeeded ?? false;
   const id = issue?.id ?? "";
   const watch = useQuery({
     queryKey: key("issue", id, "watch"), enabled: Boolean(issue),
@@ -143,7 +145,7 @@ export function useFollowItems(issue: Issue | undefined, canApprove: boolean): I
   const mine = approvals.data?.some((item) => item.userId === user) ?? false;
   const watching = watch.data;
   return [
-    ...(approvals.data && (mine || canApprove) ? [{ label: mine ? "Withdraw approval" : "Approve", run: () => { void approve(!mine).catch(fail); } }] : []),
+    ...(approvals.data && (mine || canApprove && needed) ? [{ label: mine ? "Withdraw approval" : "Approve", run: () => { void approve(!mine).catch(fail); } }] : []),
     ...(watching === undefined ? [] : [{ label: "Watch issue", checked: watching, run: () => { void toggleWatch(watching).catch(fail); } }]),
   ];
 }

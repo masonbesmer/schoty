@@ -29,6 +29,8 @@ describe("refusals name the field (A04-4)", () => {
   it("uses the server's own words, and names unknown codes", () => {
     expect(message(refused([{ field: "agentProfileId", code: "x", message: "Pick a profile" }]))).toBe("Agent profile: Pick a profile.");
     expect(message(refused([{ field: "expiresAt", code: "brand_new" }]))).toBe("Expiry date was refused (brand_new).");
+    expect(message(refused([{ field: "customFields.01a27b68-e71c-7503-af40-709bca66c75b", code: "not_applicable" }])))
+      .toBe("A custom field is not used on this issue's type or is inactive.");
   });
   it("falls back to the detail or title without field errors", () => {
     expect(message(refused(undefined, "Malformed request."))).toBe("Malformed request.");
