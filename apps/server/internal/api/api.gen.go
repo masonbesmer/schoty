@@ -4642,6 +4642,19 @@ type GitRepositoryList struct {
 	Items []GitRepository `json:"items"`
 }
 
+// GrantableUser defines model for GrantableUser.
+type GrantableUser struct {
+	DisplayName string             `json:"displayName"`
+	Id          openapi_types.UUID `json:"id"`
+	Role        WorkspaceRole      `json:"role"`
+}
+
+// GrantableUserPage defines model for GrantableUserPage.
+type GrantableUserPage struct {
+	Items      []GrantableUser `json:"items"`
+	NextCursor *string         `json:"nextCursor,omitempty"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status  HealthStatus `json:"status"`
@@ -5844,6 +5857,11 @@ type ProjectGrantPage struct {
 
 // ProjectGrantRole defines model for ProjectGrantRole.
 type ProjectGrantRole string
+
+// ProjectGrantUpdate defines model for ProjectGrantUpdate.
+type ProjectGrantUpdate struct {
+	Role ProjectGrantRole `json:"role"`
+}
 
 // ProjectIssueType defines model for ProjectIssueType.
 type ProjectIssueType struct {
@@ -7569,6 +7587,12 @@ type ReorderBacklogParams struct {
 	IdempotencyKey IssueIdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListGrantableUsersParams defines parameters for ListGrantableUsers.
+type ListGrantableUsersParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListProjectGrantsParams defines parameters for ListProjectGrants.
 type ListProjectGrantsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -7583,6 +7607,12 @@ type CreateProjectGrantParams struct {
 
 // RevokeProjectGrantParams defines parameters for RevokeProjectGrant.
 type RevokeProjectGrantParams struct {
+	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
+	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// UpdateProjectGrantParams defines parameters for UpdateProjectGrant.
+type UpdateProjectGrantParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
@@ -8150,6 +8180,9 @@ type ReorderBacklogJSONRequestBody = BoardReorder
 
 // CreateProjectGrantJSONRequestBody defines body for CreateProjectGrant for application/json ContentType.
 type CreateProjectGrantJSONRequestBody = ProjectGrantCreate
+
+// UpdateProjectGrantJSONRequestBody defines body for UpdateProjectGrant for application/json ContentType.
+type UpdateProjectGrantJSONRequestBody = ProjectGrantUpdate
 
 // ImportCsvMultipartRequestBody defines body for ImportCsv for multipart/form-data ContentType.
 type ImportCsvMultipartRequestBody = CsvImportForm
@@ -8940,6 +8973,9 @@ type ServerInterface interface {
 	// (POST /workspaces/{workspace}/projects/{project}/backlog/reorder)
 	ReorderBacklog(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ReorderBacklogParams)
 
+	// (GET /workspaces/{workspace}/projects/{project}/grantable-users)
+	ListGrantableUsers(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListGrantableUsersParams)
+
 	// (GET /workspaces/{workspace}/projects/{project}/grants)
 	ListProjectGrants(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListProjectGrantsParams)
 
@@ -8948,6 +8984,9 @@ type ServerInterface interface {
 
 	// (DELETE /workspaces/{workspace}/projects/{project}/grants/{grant})
 	RevokeProjectGrant(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, grant GrantID, params RevokeProjectGrantParams)
+
+	// (PATCH /workspaces/{workspace}/projects/{project}/grants/{grant})
+	UpdateProjectGrant(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, grant GrantID, params UpdateProjectGrantParams)
 
 	// (POST /workspaces/{workspace}/projects/{project}/imports/csv)
 	ImportCsv(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ImportCsvParams)
@@ -10334,6 +10373,11 @@ func (_ Unimplemented) ReorderBacklog(w http.ResponseWriter, r *http.Request, wo
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /workspaces/{workspace}/projects/{project}/grantable-users)
+func (_ Unimplemented) ListGrantableUsers(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListGrantableUsersParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /workspaces/{workspace}/projects/{project}/grants)
 func (_ Unimplemented) ListProjectGrants(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListProjectGrantsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -10346,6 +10390,11 @@ func (_ Unimplemented) CreateProjectGrant(w http.ResponseWriter, r *http.Request
 
 // (DELETE /workspaces/{workspace}/projects/{project}/grants/{grant})
 func (_ Unimplemented) RevokeProjectGrant(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, grant GrantID, params RevokeProjectGrantParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PATCH /workspaces/{workspace}/projects/{project}/grants/{grant})
+func (_ Unimplemented) UpdateProjectGrant(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, grant GrantID, params UpdateProjectGrantParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -20127,6 +20176,70 @@ func (siw *ServerInterfaceWrapper) ReorderBacklog(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListGrantableUsers operation middleware
+func (siw *ServerInterfaceWrapper) ListGrantableUsers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListGrantableUsersParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGrantableUsers(w, r, workspace, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjectGrants operation middleware
 func (siw *ServerInterfaceWrapper) ListProjectGrants(w http.ResponseWriter, r *http.Request) {
 
@@ -20309,6 +20422,74 @@ func (siw *ServerInterfaceWrapper) RevokeProjectGrant(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeProjectGrant(w, r, workspace, project, grant, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateProjectGrant operation middleware
+func (siw *ServerInterfaceWrapper) UpdateProjectGrant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "project" -------------
+	var project ProjectID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", chi.URLParam(r, "project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "grant" -------------
+	var grant GrantID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "grant", chi.URLParam(r, "grant"), &grant, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "grant", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateProjectGrantParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch VersionPrecondition
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateProjectGrant(w, r, workspace, project, grant, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25089,6 +25270,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspace}/projects/{project}/grants/{grant}", wrapper.RevokeProjectGrant)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/workspaces/{workspace}/projects/{project}/grants/{grant}", wrapper.UpdateProjectGrant)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspace}/projects/{project}/grantable-users", wrapper.ListGrantableUsers)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspace}/issues", wrapper.ListIssues)
@@ -35706,6 +35893,47 @@ func (response ReorderBacklogdefaultApplicationProblemPlusJSONResponse) VisitReo
 	return err
 }
 
+type ListGrantableUsersRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Project   ProjectID   `json:"project"`
+	Params    ListGrantableUsersParams
+}
+
+type ListGrantableUsersResponseObject interface {
+	VisitListGrantableUsersResponse(w http.ResponseWriter) error
+}
+
+type ListGrantableUsers200JSONResponse GrantableUserPage
+
+func (response ListGrantableUsers200JSONResponse) VisitListGrantableUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGrantableUsersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListGrantableUsersdefaultApplicationProblemPlusJSONResponse) VisitListGrantableUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectGrantsRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Project   ProjectID   `json:"project"`
@@ -35860,6 +36088,65 @@ type RevokeProjectGrantdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeProjectGrantdefaultApplicationProblemPlusJSONResponse) VisitRevokeProjectGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProjectGrantRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Project   ProjectID   `json:"project"`
+	Grant     GrantID     `json:"grant"`
+	Params    UpdateProjectGrantParams
+	Body      *UpdateProjectGrantJSONRequestBody
+}
+
+type UpdateProjectGrantResponseObject interface {
+	VisitUpdateProjectGrantResponse(w http.ResponseWriter) error
+}
+
+type UpdateProjectGrant200ResponseHeaders struct {
+	ETag *string
+}
+
+type UpdateProjectGrant200JSONResponse struct {
+	Body    ProjectGrant
+	Headers UpdateProjectGrant200ResponseHeaders
+}
+
+func (response UpdateProjectGrant200JSONResponse) VisitUpdateProjectGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProjectGrantdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateProjectGrantdefaultApplicationProblemPlusJSONResponse) VisitUpdateProjectGrantResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -40476,6 +40763,9 @@ type StrictServerInterface interface {
 	// (POST /workspaces/{workspace}/projects/{project}/backlog/reorder)
 	ReorderBacklog(ctx context.Context, request ReorderBacklogRequestObject) (ReorderBacklogResponseObject, error)
 
+	// (GET /workspaces/{workspace}/projects/{project}/grantable-users)
+	ListGrantableUsers(ctx context.Context, request ListGrantableUsersRequestObject) (ListGrantableUsersResponseObject, error)
+
 	// (GET /workspaces/{workspace}/projects/{project}/grants)
 	ListProjectGrants(ctx context.Context, request ListProjectGrantsRequestObject) (ListProjectGrantsResponseObject, error)
 
@@ -40484,6 +40774,9 @@ type StrictServerInterface interface {
 
 	// (DELETE /workspaces/{workspace}/projects/{project}/grants/{grant})
 	RevokeProjectGrant(ctx context.Context, request RevokeProjectGrantRequestObject) (RevokeProjectGrantResponseObject, error)
+
+	// (PATCH /workspaces/{workspace}/projects/{project}/grants/{grant})
+	UpdateProjectGrant(ctx context.Context, request UpdateProjectGrantRequestObject) (UpdateProjectGrantResponseObject, error)
 
 	// (POST /workspaces/{workspace}/projects/{project}/imports/csv)
 	ImportCsv(ctx context.Context, request ImportCsvRequestObject) (ImportCsvResponseObject, error)
@@ -47472,6 +47765,34 @@ func (sh *strictHandler) ReorderBacklog(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ListGrantableUsers operation middleware
+func (sh *strictHandler) ListGrantableUsers(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListGrantableUsersParams) {
+	var request ListGrantableUsersRequestObject
+
+	request.Workspace = workspace
+	request.Project = project
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListGrantableUsers(ctx, request.(ListGrantableUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGrantableUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGrantableUsersResponseObject); ok {
+		if err := validResponse.VisitListGrantableUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListProjectGrants operation middleware
 func (sh *strictHandler) ListProjectGrants(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, params ListProjectGrantsParams) {
 	var request ListProjectGrantsRequestObject
@@ -47557,6 +47878,42 @@ func (sh *strictHandler) RevokeProjectGrant(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeProjectGrantResponseObject); ok {
 		if err := validResponse.VisitRevokeProjectGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateProjectGrant operation middleware
+func (sh *strictHandler) UpdateProjectGrant(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, grant GrantID, params UpdateProjectGrantParams) {
+	var request UpdateProjectGrantRequestObject
+
+	request.Workspace = workspace
+	request.Project = project
+	request.Grant = grant
+	request.Params = params
+
+	var body UpdateProjectGrantJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateProjectGrant(ctx, request.(UpdateProjectGrantRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateProjectGrant")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateProjectGrantResponseObject); ok {
+		if err := validResponse.VisitUpdateProjectGrantResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -2640,6 +2640,51 @@ paths:
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
         default: { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: updateProjectGrant
+      tags: [workspaces]
+      description: >-
+        Changes a grant's role in place (ADR 0103), for project managers, with the project ETag and recent sign-in.
+        The same role answers the grant unchanged; a guest takes only viewer or guest-commenter (422
+        `ineligible_member`), and a plugin identity's grants are its install's. Audited as project.grant_updated
+        with {userId, from, to}.
+      parameters:
+        - { $ref: "#/components/parameters/VersionPrecondition" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectGrantUpdate" }
+      responses:
+        "200":
+          description: The grant with its new role.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectGrant" }
+        default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/projects/{project}/grantable-users:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+      - { $ref: "#/components/parameters/ProjectID" }
+    get:
+      operationId: listGrantableUsers
+      tags: [projects]
+      description: >-
+        The people a project's managers may grant access (ADR 0103, narrowing ADR 0010's member directory): active
+        workspace members and guests, with id, display name and workspace role, never email; plugin identities are
+        left out. In id order. Callers who administer the project only (else 403, or 404 when it is hidden).
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GrantableUserPage" }
+        default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/issues:
     parameters:
       - { $ref: "#/components/parameters/WorkspaceID" }
@@ -6191,6 +6236,26 @@ components:
       properties:
         userId: { type: string, format: uuid }
         role: { $ref: "#/components/schemas/ProjectGrantRole" }
+    ProjectGrantUpdate:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: "#/components/schemas/ProjectGrantRole" }
+    GrantableUser:
+      type: object
+      required: [id, displayName, role]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        role: { $ref: "#/components/schemas/WorkspaceRole" }
+    GrantableUserPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/GrantableUser" }
+        nextCursor: { type: string }
     Health:
       type: object
       required: [status, version]

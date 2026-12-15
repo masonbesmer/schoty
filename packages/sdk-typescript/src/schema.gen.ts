@@ -2254,6 +2254,27 @@ export interface paths {
         delete: operations["revokeProjectGrant"];
         options?: never;
         head?: never;
+        /** @description Changes a grant's role in place (ADR 0103), for project managers, with the project ETag and recent sign-in. The same role answers the grant unchanged; a guest takes only viewer or guest-commenter (422 `ineligible_member`), and a plugin identity's grants are its install's. Audited as project.grant_updated with {userId, from, to}. */
+        patch: operations["updateProjectGrant"];
+        trace?: never;
+    };
+    "/workspaces/{workspace}/projects/{project}/grantable-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        /** @description The people a project's managers may grant access (ADR 0103, narrowing ADR 0010's member directory): active workspace members and guests, with id, display name and workspace role, never email; plugin identities are left out. In id order. Callers who administer the project only (else 403, or 404 when it is hidden). */
+        get: operations["listGrantableUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -4637,6 +4658,19 @@ export interface components {
             /** Format: uuid */
             userId: string;
             role: components["schemas"]["ProjectGrantRole"];
+        };
+        ProjectGrantUpdate: {
+            role: components["schemas"]["ProjectGrantRole"];
+        };
+        GrantableUser: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+            role: components["schemas"]["WorkspaceRole"];
+        };
+        GrantableUserPage: {
+            items: components["schemas"]["GrantableUser"][];
+            nextCursor?: string;
         };
         Health: {
             /** @enum {string} */
@@ -11797,6 +11831,66 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateProjectGrant: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required strong version ETag. Omit to receive 428 Precondition Required. */
+                "If-Match"?: components["parameters"]["VersionPrecondition"];
+            };
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+                grant: components["parameters"]["GrantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectGrantUpdate"];
+            };
+        };
+        responses: {
+            /** @description The grant with its new role. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectGrant"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listGrantableUsers: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+                project: components["parameters"]["ProjectID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrantableUserPage"];
+                };
             };
             default: components["responses"]["Problem"];
         };

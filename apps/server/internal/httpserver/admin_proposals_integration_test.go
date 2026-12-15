@@ -134,3 +134,78 @@ func TestAccountSecuritySelfService(t *testing.T) {
 	}
 	workspaceRequest(t, &client{t: t, srv: owner.srv}, 401, "POST", "/api/v2/me/sessions/revoke-others", nil, sameOrigin)
 }
+
+// ADR 0103 (A03-1, A03-10): a project manager who is not a workspace owner or admin sees whom they
+// may grant (no email), and changes a grant's role in place with the project version.
+func TestProjectGrantRoleInPlaceAndGrantableUsers(t *testing.T) {
+	d, owner, a, _, ownerID := bootMembershipServer(t)
+	ctx := t.Context()
+	manager, managerID := registerWorkspaceMember(t, owner, a, "manager@example.com", "member")
+	viewer, viewerID := registerWorkspaceMember(t, owner, a, "viewer@example.com", "member")
+	outsider, _ := registerWorkspaceMember(t, owner, a, "outsider@example.com", "member")
+	_, guestID := registerWorkspaceMember(t, owner, a, "guest@example.com", "guest")
+	project := createProjectFixture(t, owner, a, "private", "PRIV", "Private")
+	grantFixture(t, owner, project, managerID, "manager")
+
+	// The directory for managers: id, name and workspace role of every active member and guest.
+	out, _ := workspaceRequest(t, manager, 200, "GET", project+"/grantable-users", nil, nil)
+	roles := map[string]any{}
+	for _, row := range out["items"].([]any) {
+		person := row.(map[string]any)
+		if _, ok := person["email"]; ok {
+			t.Fatal("grantable users carry an email")
+		}
+		roles[person["id"].(string)] = person["role"]
+	}
+	if len(roles) != 5 || roles[guestID] != "guest" || roles[ownerID] != "owner" || roles[viewerID] != "member" {
+		t.Fatalf("grantable users: %v", out["items"])
+	}
+	page, _ := workspaceRequest(t, manager, 200, "GET", project+"/grantable-users?limit=2", nil, nil)
+	if len(page["items"].([]any)) != 2 || page["nextCursor"] == nil {
+		t.Fatalf("first page: %v", page)
+	}
+	workspaceRequest(t, outsider, 404, "GET", project+"/grantable-users", nil, nil) // cannot see the project
+	viewerGrant := grantFixture(t, manager, project, viewerID, "viewer")
+	workspaceRequest(t, viewer, 403, "GET", project+"/grantable-users", nil, nil) // can see it, cannot manage it
+
+	// Role change in place: version-checked, audited, and the person keeps access throughout.
+	stale := workspaceVersion(t, manager, project)
+	grant := func(c *client, want int, id, role, tag string) (map[string]any, string) {
+		t.Helper()
+		body, res := workspaceRequest(t, c, want, "PATCH", project+"/grants/"+id, map[string]string{"role": role}, workspacePrecondition(tag))
+		return body, res.Header.Get("ETag")
+	}
+	changed, tag := grant(manager, 200, viewerGrant, "contributor", stale)
+	if changed["role"] != "contributor" || changed["userId"] != viewerID || changed["id"] != viewerGrant || tag == stale || tag != workspaceVersion(t, manager, project) {
+		t.Fatalf("changed grant: %v %s", changed, tag)
+	}
+	var details string
+	if err := d.Owner.QueryRow(ctx, `SELECT details::text FROM audit_events WHERE action = 'project.grant_updated' AND target_id = $1`, leafID(project)).Scan(&details); err != nil ||
+		details != `{"to": "contributor", "from": "viewer", "userId": "`+viewerID+`"}` {
+		t.Fatalf("audit: %s %v", details, err)
+	}
+	body, _ := workspaceRequest(t, viewer, 200, "GET", project, nil, nil)
+	if body["capabilities"].(map[string]any)["mutateIssues"] != true {
+		t.Fatal("the new role did not apply")
+	}
+	if same, again := grant(manager, 200, viewerGrant, "contributor", tag); same["role"] != "contributor" || again != tag {
+		t.Fatalf("same role changed the version: %s → %s", tag, again)
+	}
+	grant(manager, 412, viewerGrant, "viewer", stale)
+	workspaceRequest(t, manager, 428, "PATCH", project+"/grants/"+viewerGrant, map[string]string{"role": "viewer"}, sameOrigin)
+	grant(manager, 422, viewerGrant, "owner", tag)
+	grant(manager, 404, leafID(project), "viewer", tag)
+	grant(viewer, 403, viewerGrant, "manager", tag)
+	guestGrant := grantFixture(t, manager, project, guestID, "viewer")
+	tag = workspaceVersion(t, manager, project)
+	if out, _ := grant(manager, 422, guestGrant, "contributor", tag); out["code"] != "ineligible_member" {
+		t.Fatalf("guest promoted: %v", out)
+	}
+	grant(manager, 200, guestGrant, "guest-commenter", tag)
+	if _, err := d.Owner.Exec(ctx, "UPDATE sessions SET recent_auth_at = now() - interval '1 hour' WHERE user_id = $1", managerID); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := grant(manager, 403, viewerGrant, "viewer", workspaceVersion(t, manager, project)); out["code"] != "recent_auth_required" {
+		t.Fatalf("without a recent sign-in: %v", out)
+	}
+}

@@ -207,6 +207,49 @@ func (q *Queries) ListDeletedProjects(ctx context.Context, workspaceID uuid.UUID
 	return items, nil
 }
 
+const listGrantableUsers = `-- name: ListGrantableUsers :many
+SELECT m.user_id, u.display_name, m.role
+FROM workspace_memberships m
+JOIN users u ON u.id = m.user_id AND u.status = 'active'
+WHERE m.workspace_id = $1 AND m.user_id > $2
+  AND NOT EXISTS (SELECT FROM plugin_installs pi WHERE pi.workspace_id = m.workspace_id AND pi.user_id = m.user_id)
+ORDER BY m.user_id LIMIT $3
+`
+
+type ListGrantableUsersParams struct {
+	WorkspaceID uuid.UUID
+	AfterID     uuid.UUID
+	PageSize    int32
+}
+
+type ListGrantableUsersRow struct {
+	UserID      uuid.UUID
+	DisplayName string
+	Role        string
+}
+
+// The people a project manager may grant access (ADR 0103): active members and guests of the
+// workspace, without email, and not plugin identities (their grants are their install's, ADR 0053).
+func (q *Queries) ListGrantableUsers(ctx context.Context, arg ListGrantableUsersParams) ([]ListGrantableUsersRow, error) {
+	rows, err := q.db.Query(ctx, listGrantableUsers, arg.WorkspaceID, arg.AfterID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGrantableUsersRow
+	for rows.Next() {
+		var i ListGrantableUsersRow
+		if err := rows.Scan(&i.UserID, &i.DisplayName, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNotificationRecipients = `-- name: ListNotificationRecipients :many
 SELECT m.user_id, m.role, u.status = 'active' AS active, u.kind = 'person' AS person, p.workspace_id, p.id, p.key, p.name, p.created_at, p.slug, p.visibility, p.archived_at, p.version, p.deleted_at, p.purged_at,
   COALESCE(direct.role, '') AS user_grant,
@@ -502,6 +545,38 @@ func (q *Queries) SoftDeleteProject(ctx context.Context, arg SoftDeleteProjectPa
 	var version int64
 	err := row.Scan(&version)
 	return version, err
+}
+
+const updateProjectGrantRole = `-- name: UpdateProjectGrantRole :one
+UPDATE project_grants SET role = $1
+WHERE workspace_id = $2 AND project_id = $3 AND id = $4
+RETURNING workspace_id, id, project_id, user_id, role, created_at
+`
+
+type UpdateProjectGrantRoleParams struct {
+	Role        string
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	ID          uuid.UUID
+}
+
+func (q *Queries) UpdateProjectGrantRole(ctx context.Context, arg UpdateProjectGrantRoleParams) (ProjectGrant, error) {
+	row := q.db.QueryRow(ctx, updateProjectGrantRole,
+		arg.Role,
+		arg.WorkspaceID,
+		arg.ProjectID,
+		arg.ID,
+	)
+	var i ProjectGrant
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.ID,
+		&i.ProjectID,
+		&i.UserID,
+		&i.Role,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const updateProjectSettings = `-- name: UpdateProjectSettings :one
