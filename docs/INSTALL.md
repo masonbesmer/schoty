@@ -116,6 +116,8 @@ Migrations only move forward. An older image refuses a database a newer release 
 3. `docker compose up -d --wait db`, then `docker compose run --rm --no-deps -v "$PWD/restore:/restore:ro" backup admin backup restore --input /restore/<archive>` (add `--identity` only for an encrypted archive), then `docker compose up -d --wait`. See "Restore onto a clean installation" for what restore does and requires. A rollback copy that has already been started, migrated and not set up is fine.
 4. Check the copy at `http://localhost:8081`. To cut over, point the proxy at it and run `docker compose stop` in the upgraded directory.
 
+**Workflows after an upgrade past ADR 0097.** Migration 00067 closes workflows with conditions or validators. A workflow without rules whose transitions only limit which moves exist stays open, so issues can move between any of its statuses (since ADR 0093 and migration 00064). Open each one in Settings › Workflows: a note says when its transitions do not join every pair of statuses. Untick "Open transitions" on any whose transition list must hold.
+
 ### Which layout do you run?
 
 Not rehearsed end to end: the QA run reproduced the two layouts below on a test stack and read what the current `compose.yaml` changes, but did not migrate a real installation from them. Take and verify a backup first.
@@ -351,7 +353,7 @@ Other clients take the same URL and header. Avoid `claude mcp add --header "Auth
 
 ## Workflow conditions and approvals
 
-Workflow transitions can require, besides the earlier rules, a linked pull or merge request that is open or merged, CI passing on every open or merged linked request (the stored status; Schoty does not call the provider while checking), or a number of approvals from contributors or managers of the project. People approve the issue's current status on the issue; their own approval does not count when they make the transition, nor do approvals from the people behind an agent or automation that makes it, from people who no longer hold the role, or from people the workspace's two-factor requirement refuses. Any status change or move to another project clears the approvals. ADR 0055 has the details.
+Workflow transitions can require, besides the earlier rules, a linked pull or merge request that is open or merged, CI passing on every open or merged linked request (the stored status; Schoty does not call the provider while checking), or a number of approvals from contributors or managers of the project. People approve the issue's current status on the issue; their own approval does not count when they make the transition, nor do approvals from the people behind an agent or automation that makes it, from people who no longer hold the role, or from people the workspace's two-factor requirement refuses. Any status change or move to another project clears the approvals. ADR 0055 has the details. A move into a project whose workflow has open transitions off keeps the issue's status only if that workflow's rules would let the mover reach it there, so a status behind an approval is never reached by a move (ADR 0114).
 
 ## Two-factor requirement
 
