@@ -155,3 +155,8 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now:** the CSV importer drops the formula guard's leading `'` (the export guards `'`-prefixed formula cells once more), the description column writes links as `text (address)`, and `CsvRowError.value` is also sent for `invalid_date`, `unknown_label`, `unknown_assignee`, `status_unreachable` and `milestone_closed` (description change only; Go and TypeScript regenerated, Swift not). The recurring rule's "Next:" names the rule's zone in the web.
 - **iOS today:** the app has no CSV import or export, so nothing changes for it; it shows a rule's next run as before.
 - **iOS needs:** nothing for CSV; optionally name the rule's zone beside its next run.
+## 2026-12-15 — ADR 0125: pasted colours, table spans and size limits (QA fix run 3, batch G3)
+
+- **Server/web now:** `invalid_document` field errors name the limit a document is over (nesting, more than 10,000 nodes, over 1 MB). `packages/editor` saves pasted rgb() and named colours as #rrggbb, reads pasted table spans over 100 as 1, and refuses a paste or drop that would put the text over the server's limits (host option `onPasteRefused`).
+- **iOS today:** nothing breaks: the contract is unchanged. The frozen editor bundle still drops pasted rgb() colours, widens tables for an oversized span and takes an oversized paste, which the server refuses on save as before, now with a message naming the limit.
+- **iOS needs:** rebuild the editor bundle (`pnpm --filter @schoty/editor build`), pass `onPasteRefused` and say why a paste was not applied; show `FieldError.message`.

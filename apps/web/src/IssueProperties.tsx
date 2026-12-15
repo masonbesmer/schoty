@@ -258,7 +258,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
   }, []);
   return <div className="description-field">
     <Suspense fallback={<p role="status">Loading editor…</p>}>
-      <DescriptionEditor key={editorKey} doc={draft ?? base.description} editable={editable} insert people={people} onAttach={attach}
+      <DescriptionEditor revision={editorKey} doc={draft ?? base.description} editable={editable} insert people={people} onAttach={attach}
         imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey}
         placeholder={editable ? "Add a description…" : undefined}
         onBlur={() => { if (now.current.draft && !now.current.problem) commit(); }}

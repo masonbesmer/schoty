@@ -407,5 +407,93 @@
         }
       ]
     }
+  },
+  {
+    "name": "colour as the browser copies it",
+    "html": "<p><span style=\"color: rgb(0, 144, 255);\">blue</span> <span style=\"color: rgba(1, 2, 3, 0.5)\">faint</span></p>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "textStyle",
+                  "attrs": {
+                    "color": "#0090ff"
+                  }
+                }
+              ],
+              "text": "blue"
+            },
+            {
+              "type": "text",
+              "text": " "
+            },
+            {
+              "type": "text",
+              "text": "faint"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "cell spanning 200 columns above another row",
+    "html": "<table><tr><td colspan=\"200\">wide cell</td></tr><tr><td>r</td></tr></table>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "table",
+          "content": [
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableCell",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "wide cell"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableCell",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "r"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
   }
 ]

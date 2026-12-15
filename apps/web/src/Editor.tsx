@@ -1,5 +1,5 @@
 import "katex/dist/katex.min.css";
-import { createSchotyEditor, insertCodeBlock, linkHref, TEXT_COLORS, type ImageSource, type OwnsAttachment, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
+import { createSchotyEditor, insertCodeBlock, linkHref, TEXT_COLORS, toEditorContent, type DocumentLimit, type ImageSource, type OwnsAttachment, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
 import { CodeBlockChrome } from "@schoty/editor/code-block";
 import type { RichTextDoc } from "@schoty/sdk";
 import type { JSONContent, Editor as Tiptap } from "@tiptap/core";
@@ -10,11 +10,19 @@ import { createPortal } from "react-dom";
 import "./css/code.css";
 import "./css/editor.css";
 import "./css/insert-row.css";
+import { announce } from "./announce.tsx";
 import { EmojiPicker } from "./EmojiPicker.tsx";
 import { AttachIcon, EmojiIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Picker, type Option } from "./Picker.tsx";
 import { Popover } from "./Popover.tsx";
+
+/** Why a paste was not applied: the text would be over a limit of the server's (ADR 0125, A05-22). */
+const pasteRefusal: Record<DocumentLimit, string> = {
+  depth: "Not pasted: it is nested more deeply than Schoty can store (lists or quotes more than about 30 levels inside each other).",
+  nodes: "Not pasted: the text would have more than 10,000 parts (paragraphs, list items, table cells and runs of text), more than Schoty can store. Paste less at a time, or attach it as a file.",
+  bytes: "Not pasted: the text would be larger than 1 MB, more than Schoty can store. Paste less at a time, or attach it as a file.",
+};
 
 /** The people whose name contains what was typed after "@", at most eight. */
 const matching = (people: Option[], query: string) => people.filter((person) => person.label.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 8);
@@ -26,10 +34,11 @@ type Suggesting = { items: Option[]; command: (person: Option) => void; rect: DO
  * is given (see InsertRow). Typing "@" suggests `people` at the caret (ADR 0109); `imageSource` says where images load
  * from (ADR 0108) and `resolveIssueKey` turns typed issue keys into references (ADR 0109). `ownsAttachment` names the
  * edited issue's own images, the only attachment images pasted text keeps; without it (the New issue dialog) none is kept (A05-14).
+ * Each new `revision` replaces the text with `doc` in place, keeping focus and the caret where they were (A17-1).
  */
-export default function DescriptionEditor({ doc, onChange, onBlur, editable = true, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach,
+export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur, editable = true, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach,
   imageSource, ownsAttachment, resolveIssueKey }: {
-  doc: RichTextDoc; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; label?: string; autoFocus?: boolean;
+  doc: RichTextDoc; revision?: number; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; label?: string; autoFocus?: boolean;
   placeholder?: string | undefined; insert?: boolean; people?: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined;
   imageSource?: ImageSource | undefined; ownsAttachment?: OwnsAttachment | undefined; resolveIssueKey?: ResolveIssueKey | undefined;
 }) {
@@ -63,6 +72,7 @@ export default function DescriptionEditor({ doc, onChange, onBlur, editable = tr
       // Without a source no image is fetched: each shows as a placeholder (an https one as a link, ADR 0108).
       imageSource: imageSource ?? (() => undefined),
       ownsAttachment: (id) => owns.current?.(id) ?? false,
+      onPasteRefused: (limit) => { announce(pasteRefusal[limit]); },
       mentionSuggestion: {
         items: ({ query }) => matching(known.current, query),
         render: () => ({ onStart: show, onUpdate: show, onExit: () => { setSuggesting(undefined); }, onKeyDown: ({ event }) => suggestKey.current(event) }),
@@ -126,6 +136,18 @@ export default function DescriptionEditor({ doc, onChange, onBlur, editable = tr
     };
     // The editor owns its state after mount; a new document remounts it through the parent's key.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Someone else's newer text replaces the shown one in place: the editor keeps focus and the caret, so typing goes on
+  // landing in it (A17-1). Not an edit: no change event and no undo step.
+  const shown = useRef(revision);
+  useEffect(() => {
+    if (!editor || shown.current === revision) return;
+    shown.current = revision;
+    const { from, to } = editor.state.selection;
+    editor.chain().command(({ tr }) => { tr.setMeta("addToHistory", false); return true; })
+      .setContent(toEditorContent(doc), { emitUpdate: false }).run();
+    const end = editor.state.doc.content.size;
+    editor.commands.setTextSelection({ from: Math.min(from, end), to: Math.min(to, end) });
+  }, [editor, revision, doc]);
   const listId = useId();
   const current = suggesting?.items[Math.min(active, suggesting.items.length - 1)];
   useEffect(() => {

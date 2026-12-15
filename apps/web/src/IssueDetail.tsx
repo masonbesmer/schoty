@@ -160,6 +160,10 @@ function ParentCard({ issue }: { issue: Issue }) {
   </div>;
 }
 
+/** Why an issue of an archived project cannot be changed (ADR 0009, A03-19). */
+const archivedNote = (name: string) =>
+  `${name} is archived: its issues can be read but not changed or commented on. A project manager can restore it in Settings › Projects.`;
+
 /**
  * The issue as a full view over the content area (docs/26, V12-6; ADR 0073, ADR 0086). The header bar holds close,
  * the breadcrumb and icon buttons for actions, copy link and the properties toggle; the title and description edit
@@ -178,8 +182,16 @@ export function IssueView({ reference }: { reference: string }) {
   });
   const current = issue.data;
   const viewers = usePresence(current?.id, user);
-  const project = projects.find((item) => item.id === current?.projectId);
-  const editable = project?.capabilities.mutateIssues ?? false;
+  const listed = projects.find((item) => item.id === current?.projectId);
+  // The workspace's project list leaves archived projects out; the issue's own project is read when it is not listed, so
+  // an issue of an archived project still names it and says why it cannot be changed (A03-19).
+  const unlisted = useQuery({
+    queryKey: key("project", current?.projectId ?? ""), enabled: Boolean(current) && !listed,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}", { params: { path: { workspace, project: current?.projectId ?? "" } }, signal })),
+  });
+  const project = listed ?? unlisted.data;
+  const archived = Boolean(project?.archivedAt);
+  const editable = !archived && (project?.capabilities.mutateIssues ?? false);
   const [aside, setAside] = usePreference("issue-aside", "shown");
   const menu = useIssueMenu(current, useFollowItems(current, editable));
   const ref = useRef<HTMLElement>(null);
@@ -217,8 +229,9 @@ export function IssueView({ reference }: { reference: string }) {
     <header className="issue-head" {...menu.contextProps}>
       <button type="button" className="quiet icon-button" onClick={close} aria-label="Close issue" data-tooltip="Close (Escape)" aria-keyshortcuts="Escape"><CloseIcon /></button>
       <nav className="crumbs" aria-label="Issue path"><ol>
-        {project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>
-          <NavIcon name="boards" />{project.name}</a></li>}
+        {project && <li>{archived ? <span><NavIcon name="boards" />{project.name}</span>
+          : <a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>
+            <NavIcon name="boards" />{project.name}</a>}</li>}
         {current && <ParentCrumb issue={current} />}
         <li aria-current="page"><span className="crumb-key">{current?.key ?? reference}</span>{current && <CrumbType issue={current} />}</li>
       </ol></nav>
@@ -237,22 +250,22 @@ export function IssueView({ reference }: { reference: string }) {
         <div className="issue-column">
           {viewers.length > 0 && <p className="presence" role="status">Also viewing: {viewers.map((viewer) => viewer.displayName).join(", ")}</p>}
           {/* A viewer sees the issue as text; this says why and what to ask for (A17-3). */}
-          {project && !editable && <p className="presence">{viewOnly}</p>}
+          {archived ? <p className="presence">{archivedNote(project?.name ?? "")}</p> : project && !editable && <p className="presence">{viewOnly}</p>}
           <ParentCard issue={current} />
           <TitleField key={`title-${current.id}`} issue={current} save={save} editable={editable} />
           <DescriptionField key={`description-${current.id}`} issue={current} save={save} editable={editable} />
           <SubIssues issue={current} project={editable ? project : undefined} />
-          <Attachments issue={current} can={{ mutate: editable, administer: project?.capabilities.administer ?? false }} />
+          <Attachments issue={current} can={{ mutate: editable, administer: !archived && (project?.capabilities.administer ?? false) }} />
           <ReferencedBy issue={current} />
           <Assist issue={current} />
           <IssueAgentRuns issue={current} />
           <GitLinks issue={current} />
           <PluginLinks issue={current} />
-          <Activity issue={current} can={{ comment: project?.capabilities.comment ?? false, administer: project?.capabilities.administer ?? false, attach: editable }} />
+          <Activity issue={current} can={{ comment: !archived && (project?.capabilities.comment ?? false), administer: !archived && (project?.capabilities.administer ?? false), attach: editable }} />
           <Alert>{action.error}</Alert>
         </div>
       </div>
-      {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project?.name ?? "—"} />}
+      {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project ? `${project.name}${archived ? " (archived)" : ""}` : "—"} />}
     </div> : <div className="issue-column">
       {issue.error && <Alert>{problemCode(issue.error) === "not_found" ? "This issue is not available." : message(issue.error)}</Alert>}
       {issue.isPending && <p role="status">Loading issue…</p>}

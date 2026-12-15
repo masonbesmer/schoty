@@ -2,6 +2,7 @@ package richtext
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -286,5 +287,56 @@ func TestCanonicalize(t *testing.T) {
 	}
 	if err := Validate(doc); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A document over a limit says which, and is still an ErrDocument (A05-22, ADR 0125).
+func TestValidateNamesTheLimit(t *testing.T) {
+	text := func(value string) api.RichTextNode { return api.RichTextNode{Type: "text", Text: &value} }
+	paragraph := func(children ...api.RichTextNode) api.RichTextNode {
+		return api.RichTextNode{Type: "paragraph", Content: &children}
+	}
+	nested := func(levels int) api.RichTextNode {
+		node := api.RichTextNode{Type: "bulletList", Content: &[]api.RichTextNode{{Type: "listItem", Content: &[]api.RichTextNode{paragraph(text("deepest"))}}}}
+		for range levels - 1 {
+			node = api.RichTextNode{Type: "bulletList", Content: &[]api.RichTextNode{{Type: "listItem", Content: &[]api.RichTextNode{paragraph(text("level")), node}}}}
+		}
+		return node
+	}
+	many := func(count int) []api.RichTextNode {
+		out := make([]api.RichTextNode, count)
+		for i := range out {
+			out[i] = paragraph(text("p"))
+		}
+		return out
+	}
+	doc := func(content ...api.RichTextNode) api.RichTextDoc {
+		return api.RichTextDoc{Type: "doc", SchemaVersion: 1, Content: content}
+	}
+	for _, c := range []struct {
+		name string
+		doc  api.RichTextDoc
+		want error
+	}{
+		{"a list 20 deep", doc(nested(20)), nil},
+		{"a list 35 deep", doc(nested(35)), ErrTooDeep},
+		{"5000 paragraphs", doc(many(5000)...), nil},
+		{"5001 paragraphs", doc(many(5001)...), ErrTooManyNodes},
+		{"over 1 MB", doc(paragraph(text(strings.Repeat("x", 1_000_001)))), ErrTooLarge},
+		{"a list without items", doc(api.RichTextNode{Type: "bulletList"}), ErrDocument},
+	} {
+		err := Validate(c.doc)
+		if c.want == nil {
+			if err != nil {
+				t.Errorf("%s: %v", c.name, err)
+			}
+			continue
+		}
+		if !errors.Is(err, c.want) || !errors.Is(err, ErrDocument) {
+			t.Errorf("%s: got %v, want %v", c.name, err, c.want)
+		}
+		if c.want == ErrDocument && (errors.Is(err, ErrTooDeep) || errors.Is(err, ErrTooManyNodes) || errors.Is(err, ErrTooLarge)) {
+			t.Errorf("%s: names a limit it is not over: %v", c.name, err)
+		}
 	}
 }

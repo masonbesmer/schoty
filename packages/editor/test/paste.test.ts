@@ -76,6 +76,27 @@ describe("canonical form (A05-10, ADR 0005)", () => {
     paste(e, '<p><span style="color:#e5484d">red</span></p>');
     expect(JSON.stringify(saved(e))).toContain('"color":"#e5484d"');
   });
+  it.each([
+    ["rgb()", "rgb(0, 144, 255)", "#0090ff"],
+    ["rgb() without commas", "rgb(229 72 77)", "#e5484d"],
+    ["opaque rgba()", "rgba(70, 167, 88, 1)", "#46a758"],
+    ["#rgb", "#F00", "#ff0000"],
+  ])("a pasted %s colour is kept as #rrggbb (A05-21)", (_, css, hex) => {
+    const e = mount();
+    paste(e, `<p><span style="color: ${css};">blue words</span> after</p>`);
+    expect(saved(e).content[0]?.content?.[0]).toEqual({ type: "text", marks: [{ type: "textStyle", attrs: { color: hex } }], text: "blue words" });
+  });
+  it("copied coloured text keeps its colour when pasted back, as the browser puts it on the clipboard (A05-21)", () => {
+    const e = mount({ type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", marks: [{ type: "textStyle", attrs: { color: "#0090ff" } }], text: "blue words" }] }] });
+    // Chrome's clipboard HTML for that paragraph.
+    paste(e, '<p><span style="color: rgb(0, 144, 255);">blue words</span></p>');
+    expect(saved(e).content[0]?.content).toEqual([{ type: "text", marks: [{ type: "textStyle", attrs: { color: "#0090ff" } }], text: "blue wordsblue words" }]);
+  });
+  it("a translucent colour, which has no #rrggbb, is left out", () => {
+    const e = mount();
+    paste(e, '<p><span style="color: rgba(0, 144, 255, 0.5)">faint</span></p>');
+    expect(JSON.stringify(saved(e))).not.toContain("color");
+  });
   it("align left is stored as no alignment; center and right are kept", () => {
     const e = mount({ type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text: "a" }] }] });
     e.chain().selectAll().setTextAlign("left").run();
@@ -134,5 +155,66 @@ describe("link field (A05-4)", () => {
   ])("%s links to %s", (input, href) => { expect(linkHref(input)).toBe(href); });
   it.each(["javascript:alert(1)", "data:text/html,x", "ftp://example.com", "", "https://"])("%s is refused", (input) => {
     expect(linkHref(input)).toBeUndefined();
+  });
+});
+
+describe("pasted table spans (A05-23, ADR 0117)", () => {
+  it("a cell with colspan over 100 is an ordinary cell and the table keeps its pasted size", () => {
+    const e = mount();
+    paste(e, '<table><tr><td colspan="200">wide cell</td></tr><tr><td>r</td></tr></table>');
+    const table = saved(e).content.find((node) => node.type === "table");
+    const rows = table?.content?.map((row) => row.content?.length);
+    expect(rows).toEqual([1, 1]);
+    expect(JSON.stringify(table)).not.toMatch(/colspan|rowspan|colwidth/u);
+  });
+  it("a rowspan over 100 is dropped too, and a span the server takes is kept", () => {
+    const e = mount();
+    paste(e, '<table><tr><td rowspan="500">tall</td><td>b</td></tr><tr><td colspan="2">two</td></tr></table>');
+    const table = JSON.stringify(saved(e).content.find((node) => node.type === "table"));
+    expect(table).not.toContain("rowspan");
+    expect(table).toContain('"colspan":2');
+  });
+});
+
+describe("pastes over the server's limits (A05-22, ADR 0125)", () => {
+  const mountWith = (onPasteRefused: (limit: string) => void) => {
+    const element = document.createElement("div");
+    document.body.append(element);
+    editor = createSchotyEditor({ element, onPasteRefused, doc: { type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text: "Keep this text." }] }] } });
+    return editor;
+  };
+  const nested = (levels: number) => `${"<ul><li><p>level</p>".repeat(levels)}${"</li></ul>".repeat(levels)}`;
+  const table = (rows: number, columns: number) => `<table>${`<tr>${"<td>cell</td>".repeat(columns)}</tr>`.repeat(rows)}</table>`;
+
+  it.each([
+    ["a list nested 35 levels", nested(35), "depth"],
+    ["a 400 × 8 table", table(400, 8), "nodes"],
+  ])("%s is not pasted, the text stays saveable and the host hears why", (_, html, limit) => {
+    const refused: string[] = [];
+    const e = mountWith((reason) => refused.push(reason));
+    const before = saved(e);
+    paste(e, html);
+    expect(refused).toEqual([limit]);
+    expect(saved(e)).toEqual(before);
+    e.commands.insertContent(" typed after");
+    expect(JSON.stringify(saved(e))).toContain("typed after");
+  });
+
+  it("deeply indented Markdown is refused the same way", () => {
+    const refused: string[] = [];
+    const e = mountWith((reason) => refused.push(reason));
+    const markdown = Array.from({ length: 40 }, (_, level) => `${"  ".repeat(level)}- level ${String(level)}`).join("\n");
+    const data = { getData: (type: string) => type === "text/plain" ? markdown : "" };
+    e.view.someProp("handlePaste", (handle) => handle(e.view, Object.assign(new Event("paste"), { clipboardData: data }) as unknown as ClipboardEvent, e.state.doc.slice(0, 0)));
+    expect(refused).toEqual(["depth"]);
+    expect(JSON.stringify(saved(e))).not.toContain("level 0");
+  });
+
+  it("content within the limits is pasted as before", () => {
+    const refused: string[] = [];
+    const e = mountWith((reason) => refused.push(reason));
+    paste(e, `${nested(20)}${table(40, 8)}`);
+    expect(refused).toEqual([]);
+    expect(JSON.stringify(saved(e))).toContain("cell");
   });
 });

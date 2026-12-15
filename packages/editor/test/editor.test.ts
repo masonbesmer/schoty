@@ -170,10 +170,13 @@ describe("Huly formats (ADR 0085)", () => {
     expect(fromEditorContent(editor.getJSON())).toEqual(huly);
   });
 
-  it("drops a pasted color the server would refuse", () => {
+  it("stores an rgb() color as #rrggbb (A05-21) and drops one the server would refuse", () => {
     editor = createSchotyEditor({ doc: { type: "doc", schemaVersion: 1, content: [
       { type: "paragraph", content: [{ type: "text", marks: [{ type: "bold" }, { type: "textStyle", attrs: { color: "rgb(1, 2, 3)" } }], text: "x" }] },
+      { type: "paragraph", content: [{ type: "text", marks: [{ type: "bold" }, { type: "textStyle", attrs: { color: "var(--x)" } }], text: "y" }] },
     ] } });
-    expect(fromEditorContent(editor.getJSON()).content[0]?.content?.[0]?.marks).toEqual([{ type: "bold" }]);
+    const saved = fromEditorContent(editor.getJSON()).content;
+    expect(saved[0]?.content?.[0]?.marks).toEqual([{ type: "textStyle", attrs: { color: "#010203" } }, { type: "bold" }]);
+    expect(saved[1]?.content?.[0]?.marks).toEqual([{ type: "bold" }]);
   });
 });

@@ -1,5 +1,5 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
-import { byteLength, schotyExtensions, isSafeHref, isSafeImageSrc, SCHEMA_VERSION, UNAVAILABLE_REFERENCE, UUID } from "./schema.ts";
+import { byteLength, hexColor, schotyExtensions, isSafeHref, isSafeImageSrc, MAX_DEPTH, MAX_DOC_BYTES, SCHEMA_VERSION, UNAVAILABLE_REFERENCE, UUID } from "./schema.ts";
 
 /** Wire shape of RichTextDoc in the API contract. */
 export interface RichTextDoc {
@@ -8,8 +8,7 @@ export interface RichTextDoc {
   content: JSONContent[];
 }
 
-export const MAX_DOC_BYTES = 1_000_000;
-const MAX_DEPTH = 64;
+export { MAX_DOC_BYTES };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 const schema = getSchema(schotyExtensions());
@@ -82,9 +81,10 @@ function unwrap(node: JSONContent): JSONContent[] {
   if (node.marks?.length) {
     const marks = node.marks.map((m) => {
       if (m.type === "schotyUnknownMark") return m.attrs?.["raw"] as { type: string };
-      const a = storable(m.type, canonicalAttrs(m.attrs, schema.marks[m.type]?.spec.attrs));
-      // Pasted HTML can carry rgb() or named colors; the server takes only #rrggbb (ADR 0085).
-      if (m.type === "textStyle" && a && !HEX.test(String(a["color"]))) delete a["color"];
+      // Pasted HTML can carry rgb() or named colors; the server takes only #rrggbb (ADR 0085), so they are turned into
+      // it (A05-21), and a colour without one (translucent, unknown) is left out by the server's rules below.
+      const attrs = m.type === "textStyle" && m.attrs?.["color"] ? { ...m.attrs, color: hexColor(m.attrs["color"]) ?? m.attrs["color"] } : m.attrs;
+      const a = storable(m.type, canonicalAttrs(attrs, schema.marks[m.type]?.spec.attrs));
       return a && Object.keys(a).length ? { type: m.type, attrs: a } : { type: m.type };
     }).filter((m) => m.type === "link" ? "attrs" in m && isSafeHref(m.attrs["href"]) : m.type !== "textStyle" || "attrs" in m);
     // A pasted style with nothing the schema keeps leaves no marks; an empty list is not canonical.
