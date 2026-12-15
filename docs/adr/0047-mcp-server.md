@@ -1,6 +1,6 @@
 # ADR 0047 — MCP server
 
-- Status — Accepted; amended by ADR 0098: `tools/list` shows only the tools the token's scopes and run grants allow
+- Status — Accepted; amended by ADR 0098: `tools/list` shows only the tools the token's scopes and run grants allow; by ADR 0115: `get_issue` lists where the issue can move, `transition_issue` sends the move as asked (replayable) and takes an optional `transition`, `tools/list` is `cacheScope: "private"`
 - Date — 2026-12-03
 
 ## Context
@@ -19,10 +19,10 @@ docs/16 V4-4 and docs/08 ("MCP later") call for a Model Context Protocol endpoin
 | --- | --- | --- | --- |
 | `list_projects` | issues:read | read-only | `ListProjects` (all pages) |
 | `search_issues` | issues:read | read-only | `QueryIssues` with typed project/status/assignee filters; with `text`, `SearchOrganization` (kind issue, top 100 hits) narrowed by the same filters through `GetIssue` |
-| `get_issue` | issues:read | read-only | `GetIssue`/`GetIssueByKey`, description as Markdown (`richtext.Markdown`), the latest 10 top-level comments (`ListIssueComments`) |
+| `get_issue` | issues:read | read-only | `GetIssue`/`GetIssueByKey`, description as Markdown (`richtext.Markdown`), the latest 10 top-level comments (`ListIssueComments`), and for a token that may call `transition_issue` its `availableTransitions` and `directStatuses` (`ListIssueTransitions`, ADR 0115) |
 | `create_issue` | issues:write | idempotent | `CreateIssue` with the caller's required `idempotencyKey` |
 | `update_issue` | issues:write | destructive, idempotent | `UpdateIssue` with `expectedVersion` as the strong ETag |
-| `transition_issue` | issues:write | destructive | `ListIssueTransitions` to find the transition to the target status (id or name), then `TransitionIssue` (conditions, validators, version) |
+| `transition_issue` | issues:write | destructive | `TransitionIssue` with `toStatus` (the target status id, or its name resolved against the workflow) or with the optional `transition` id (ADR 0115); conditions, validators, version |
 | `add_comment` | issues:write | — | `CreateIssueComment` with `expectedVersion` (as REST's `If-Match`) |
 | `list_agent_runs` | agent | read-only | `ListAgentRuns` (own profile only) |
 | `claim_agent_run` | agent | — | `ClaimAgentRun` |
