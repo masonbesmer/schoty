@@ -18,7 +18,7 @@ import { projectOfView, useKey, useLabelsOf, usePeople, useProjectTypes, useRefr
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
-import { href, navigate, useRoute } from "./route.ts";
+import { href, navigate, useRoute, follow } from "./route.ts";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter, type IssueFilter } from "./filters.ts";
@@ -114,7 +114,7 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
       {show("type") && issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}
       {/* The key is the card's link; its name reads the title too. */}
       <a className="card-link" href={href({ workspace, issue: issue.key })} onKeyDown={keyboard}
-        {...movable && { "aria-keyshortcuts": "Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown", "aria-describedby": "board-help" }} draggable={false} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
+        {...movable && { "aria-keyshortcuts": "Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown", "aria-describedby": "board-help" }} draggable={false} onClick={(event) => { follow(event, { ...route, issue: issue.key }); }}>
         <span className="card-key">{issue.key}</span><span className="visually-hidden"> {issue.title}</span>
       </a>
       {parent && <span className="card-parent" {...tip(`${parent.key} ${parent.title}`)}><span className="visually-hidden">Parent: </span>{parent.title}</span>}

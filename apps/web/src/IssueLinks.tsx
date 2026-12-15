@@ -2,12 +2,13 @@ import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { flushSync } from "react-dom";
+import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
 import { announce } from "./announce.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
-import { href, navigate, useRoute } from "./route.ts";
+import { href, useRoute, follow } from "./route.ts";
 import { CloseIcon } from "./icons/issue-chrome.tsx";
 import { IssueIcon } from "./icons/issue-view.tsx";
 import { formatDate } from "./time.ts";
@@ -233,7 +234,7 @@ export function Relations({ issue, editable }: { issue: Issue; editable: boolean
       <span className="prop-label" id={`${id}-${kind.id}`}>{rowLabel(kind.id)}</span>
       <ul className="relation-list" aria-labelledby={`${id}-${kind.id}`}>{items.filter((item) => item.kind === kind.id).map((relation) => <li key={relation.id} data-relation={relation.id}>
         <a href={href({ ...route, issue: relation.issue.key })} data-tooltip={relation.issue.title}
-          onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: relation.issue.key }); }}>
+          onClick={(event) => { follow(event, { ...route, issue: relation.issue.key }); }}>
           <IssueIcon /><span>{relation.issue.key}</span><span className="visually-hidden"> {relation.issue.title}</span></a>
         {editable && writable(relation.issue.projectId) && <button type="button" className="quiet relation-remove" aria-disabled={action.busy} data-tooltip="Remove"
           onClick={() => { remove(relation); }}><CloseIcon /><span className="visually-hidden">Remove {kindLabel(relation.kind).toLowerCase()} {relation.issue.key}</span></button>}
@@ -249,30 +250,31 @@ export function RelationForm({ issue, onDone }: { issue: Issue; onDone: () => vo
   const refresh = useRefresh();
   const action = useAction();
   const [kind, setKind] = useState<RelationKind>("relates");
-  const [target, setTarget] = useState("");
-  return <form className="row relation-form" onSubmit={(event) => {
+  // The New issue dialog's issue search (A17-6): any readable issue, by title, key or number.
+  const [target, setTarget] = useState<IssueRef>();
+  return <form className="relation-form" onSubmit={(event) => {
     event.preventDefault();
+    if (!target) return;
     void action.run(async () => {
-      const wanted = target.trim().toUpperCase();
-      const other = await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: wanted } } });
-      if (other.response.status === 404) throw new Error(`No issue ${wanted} that you can read.`);
-      const found = data(other);
       const created = await api.POST("/workspaces/{workspace}/issues/{issue}/relations", {
-        params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } }, body: { kind, issueId: found.id },
+        params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } }, body: { kind, issueId: target.id },
       });
       await stale(created, refresh);
       data(created);
       await refresh();
-      announce(`Added “${kindLabel(kind)} ${found.key}”.`);
+      announce(`Added “${kindLabel(kind)} ${target.key}”.`);
       onDone();
     });
   }}>
     <label className="field"><span>Relation</span><select value={kind} autoFocus data-autofocus onChange={(event) => { setKind(event.target.value as RelationKind); }}>
       {kinds.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
     </select></label>
-    <label className="field"><span>Issue key</span><input value={target} required placeholder="For example ENG-12" onChange={(event) => { setTarget(event.target.value); }} /></label>
-    <button type="submit" disabled={action.busy}>Add relation</button>
-    <button type="button" className="secondary" onClick={onDone}>Cancel</button>
+    <p role="status">{target ? <>Issue: <strong>{target.key}</strong></> : "Choose the issue."}</p>
+    <IssueSearch project={issue.projectId} exclude={[issue.id]} label="Issue" search="Search issues by title, key or number…" value={target} onPick={setTarget} />
+    <div className="row">
+      <button type="submit" disabled={action.busy || !target}>Add relation</button>
+      <button type="button" className="secondary" onClick={onDone}>Cancel</button>
+    </div>
     <Alert>{action.error}</Alert>
   </form>;
 }

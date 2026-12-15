@@ -9,7 +9,7 @@ import { Password } from "./Password.tsx";
 import { Tokens, type TokenInput } from "./Tokens.tsx";
 import { accents, showAccent, type Accent } from "./accent.ts";
 import { Picker } from "./Picker.tsx";
-import { deviceTimeZone, formatDate, formatDateTime, setTimeZonePreference, timeZones, zoneLabel } from "./time.ts";
+import { deviceTimeZone, formatDate, formatDateTime, setTimeZonePreference, timeZones, zoneAliases, zoneLabel } from "./time.ts";
 
 type Security = {
   enabled: boolean;
@@ -222,7 +222,7 @@ type Preferences = components["schemas"]["UserPreferences"];
 function TimeZoneSetting({ value, disabled, onChange }: { value: string | null; disabled: boolean; onChange: (zone: string | null) => void }) {
   const device = deviceTimeZone();
   const [choosing, setChoosing] = useState(value !== null);
-  const options = useMemo(() => timeZones().map((zone) => ({ id: zone, label: zoneLabel(zone) })), []);
+  const options = useMemo(() => timeZones().map((zone) => ({ id: zone, label: zoneLabel(zone), keywords: zoneAliases(zone).join(" ") })), []);
   return <fieldset className="time-zone" disabled={disabled}>
     <legend>Time zone</legend>
     <p className="muted">Dates and times are shown in this zone. Due and start dates stay on their day.</p>

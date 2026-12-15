@@ -520,7 +520,7 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await owner.keyboard.press("ArrowUp");
   await expect(menu.getByRole("menuitem", { name: "Move to trash…" })).toBeFocused();
   expect(await menu.getByRole("menuitem").allTextContents()).toEqual(["Open", "Open in new tab", "Change status…", "Priority…", "Assignees…", "Labels…",
-    "Milestone…", "Due date…", "Copy key", "Copy link", "Download as Markdown", "Set parent…", "Add relation…", "Attach files…", "Move to project…", "Move to trash…"]);
+    "Milestone…", "Start date…", "Due date…", "Copy key", "Copy link", "Download as Markdown", "Set parent…", "Add relation…", "Attach files…", "Move to project…", "Move to trash…"]);
   await noViolations(owner, "row action menu");
   await owner.keyboard.press("Escape");
   await expect(menu).toBeHidden();
@@ -543,13 +543,15 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await expect(title).toBeFocused();
   await expect.poll(async () => (await api<{ status: string }>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).status).toBe("todo");
 
-  // Set the parent by typing its key; Enter saves.
+  // Set the parent by searching its key (A17-6): Enter picks the match, then Save.
   await owner.keyboard.press("Shift+F10");
   await toItem(owner, "Set parent…");
   await owner.keyboard.press("Enter");
-  await expect(owner.getByRole("textbox", { name: "Parent issue key" })).toBeFocused();
+  await expect(owner.getByRole("combobox", { name: "Parent issue" })).toBeFocused();
   await owner.keyboard.type(parent.key);
+  await expect(owner.getByRole("dialog", { name: `Parent: ${issue.key}` }).getByRole("option").first()).toContainText(parent.key);
   await owner.keyboard.press("Enter");
+  await owner.getByRole("dialog", { name: `Parent: ${issue.key}` }).getByRole("button", { name: "Save" }).click();
   await expect(owner.getByRole("dialog", { name: `Parent: ${issue.key}` })).toBeHidden();
   await expect(title).toBeFocused();
   await expect.poll(async () => (await api<{ parentId?: string }>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).parentId).toBe(parent.id);
@@ -1054,7 +1056,9 @@ test("attachments, relations and children: each works for permitted users only, 
     const form = page.getByRole("dialog", { name: `Add relation: ${issue.key}` }).locator("form.relation-form");
     await expect(form.getByLabel("Relation")).toBeFocused();
     if (kind) await form.getByLabel("Relation").selectOption({ label: kind });
-    await form.getByLabel("Issue key").fill(other);
+    // The issue search (A17-6): the exact key is the first match.
+    await form.getByRole("combobox", { name: "Issue" }).fill(other);
+    await form.getByRole("option").filter({ has: page.locator(".select-detail", { hasText: new RegExp(`^${other}$`, "iu") }) }).click();
     await form.getByRole("button", { name: "Add relation" }).click();
     return form;
   };
@@ -1099,7 +1103,8 @@ test("attachments, relations and children: each works for permitted users only, 
   };
   await open(owner, blocker);
   await parentItem("Set parent…");
-  await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByLabel("Parent issue key").fill(issue.key);
+  await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("combobox", { name: "Parent issue" }).fill(issue.key);
+  await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("option").filter({ hasText: issue.key }).first().click();
   await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("button", { name: "Save" }).click();
   await expect(view(owner, blocker).locator(".parent-chip")).toHaveText(issue.key);
   expect((await api<{ parentId?: string }>(owner, "GET", path(blocker))).parentId).toBe(issue.id);
@@ -1107,8 +1112,8 @@ test("attachments, relations and children: each works for permitted users only, 
   await expect(children.getByRole("listitem")).toHaveCount(2);
   await open(owner, blocker);
   await parentItem("Change or clear parent…");
-  await expect(owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByLabel("Parent issue key")).toHaveValue(issue.key);
-  await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByLabel("Parent issue key").fill("");
+  await expect(owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("status")).toHaveText(`Parent: ${issue.key}`);
+  await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("option", { name: "No parent" }).click();
   await owner.getByRole("dialog", { name: `Parent: ${blocker.key}` }).getByRole("button", { name: "Clear parent" }).click();
   await expect(view(owner, blocker).locator(".parent-chip")).toHaveCount(0);
   expect((await api<{ parentId?: string }>(owner, "GET", path(blocker))).parentId).toBeUndefined();
@@ -1262,6 +1267,10 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.waitForTimeout(1600);
   await owner.keyboard.press("m");
   await expect(heading(`Filter core ${run}`)).toBeVisible();
+  // Right after characters typed into no field, C is more typing, not New issue (A17-11).
+  await owner.keyboard.press("c");
+  await expect(owner.getByRole("dialog", { name: "New issue" })).toHaveCount(0);
+  await owner.waitForTimeout(1100);
 
   // C opens New issue with only the projects the owner may create issues in; the draft outlives the dialog.
   await owner.keyboard.press("c");

@@ -1,14 +1,10 @@
 import type { components } from "@schoty/sdk";
 import { useState } from "react";
 import { api, data, requestKey } from "./api.ts";
-<<<<<<< HEAD
-import { assign, csvRecords, distinctHeaders, fieldLabel, guessMapping, mappingProblem, nameColumns, rowError, type CsvField, type CsvMapping } from "./csv.ts";
-=======
-import { assign, csvHeaders, distinctHeaders, downloadName, fieldLabel, guessMapping, mappingProblem, rowError, type CsvField, type CsvMapping } from "./csv.ts";
->>>>>>> fix/qa-b5-board
+import { assign, csvRecords, distinctHeaders, downloadName, fieldLabel, guessMapping, mappingProblem, nameColumns, rowError, type CsvField, type CsvMapping } from "./csv.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useProjectTypes, useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
-import { href, navigate } from "./route.ts";
+import { href, follow } from "./route.ts";
 
 type Result = components["schemas"]["CsvImportResult"];
 type Preset = "jira" | "linear";
@@ -125,10 +121,7 @@ export function CsvImport({ project }: { project: Project }) {
     {result?.committed && <div className="notice" role="status">
       <p>Imported {result.rows.length} issues.</p>
       <ul className="records" aria-label="Imported issues">{result.rows.map((row) => row.key && <li key={row.row}>
-        <a href={href({ workspace, project: project.id, issue: row.key })} onClick={(event) => {
-          event.preventDefault();
-          navigate({ workspace, project: project.id, issue: row.key });
-        }}><code>{row.key}</code></a>{row.externalKey && <span className="muted"> from {row.externalKey}</span>}
+        <a href={href({ workspace, project: project.id, issue: row.key })} onClick={(event) => { follow(event, { workspace, project: project.id, issue: row.key }); }}><code>{row.key}</code></a>{row.externalKey && <span className="muted"> from {row.externalKey}</span>}
       </li>)}</ul>
     </div>}
     {shown && !result?.committed && <table className="issues import-table">

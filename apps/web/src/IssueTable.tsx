@@ -5,7 +5,7 @@ import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, PriorityLabel
 import { groupIssues, groupableFields, type FieldDefinition, type Grouping, type Names } from "./grouping.ts";
 import { cardFieldLabel, columnLabel, defaultColumns, type CardField, type Column } from "./display.ts";
 import { statusName, useLabelsOf, usePeople, useScope, useTypesOf, type Issue, type ProjectIssueType } from "./issues.ts";
-import { href, navigate, useRoute } from "./route.ts";
+import { href, useRoute, follow } from "./route.ts";
 
 /** Display names for the issues' projects, types, labels and people, and the fields they can be grouped by. */
 export function useNames(issues: Issue[]) {
@@ -36,10 +36,7 @@ function Cell({ column, issue, names, blocked, extra }: { column: Column; issue:
       // The issue opens over the page it is listed on (a project list, view, My work…), keeping its filter, sort,
       // grouping and columns, so closing it comes back there (V12-10).
       const target = { ...route, issue: issue.key };
-      return <td><a href={href(target)} onClick={(event) => {
-        event.preventDefault();
-        navigate(target);
-      }}>{issue.title}</a> {blocked && issue.blocked && <BlockedBadge />} <Checklist checklist={issue.checklist} />{extra}</td>;
+      return <td><a href={href(target)} onClick={(event) => { follow(event, target); }}>{issue.title}</a> {blocked && issue.blocked && <BlockedBadge />} <Checklist checklist={issue.checklist} />{extra}</td>;
     }
     case "type": return <td><TypeLabel types={names.typesOf(issue.projectId)} type={issue.type} />{extra}</td>;
     case "status": return <td><IssueStatus types={names.typesOf(issue.projectId)} issue={issue} />{extra}</td>;

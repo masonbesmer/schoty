@@ -7,7 +7,7 @@ import { APIError, api, check, data, message, pages, problemCode, versionTag } f
 import { adjust, freeSpot, type Box } from "./grid.ts";
 import { Alert, useAction, val } from "./forms.tsx";
 import { isWorkspaceAdmin, priorityLabel, useKey, useRefresh, useScope, useViews } from "./issues.ts";
-import { href, navigate, useRoute } from "./route.ts";
+import { href, navigate, useRoute, follow } from "./route.ts";
 import { useTimeZone } from "./time.ts";
 
 type Dashboard = components["schemas"]["Dashboard"];
@@ -68,7 +68,7 @@ function DashboardList() {
     {list.isPending && <p role="status">Loading dashboards…</p>}
     {list.data?.length === 0 && <p>No dashboards yet.</p>}
     {list.data && list.data.length > 0 && <ul className="records" aria-label="Dashboards">{list.data.map((d) => <li key={d.id}>
-      <a href={href({ workspace, page: "dashboards", item: d.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, page: "dashboards", item: d.id }); }}>{d.name}</a>
+      <a href={href({ workspace, page: "dashboards", item: d.id })} onClick={(event) => { follow(event, { workspace, page: "dashboards", item: d.id }); }}>{d.name}</a>
       {" "}<span className="muted">{scopeLabel[d.scope]}</span>
     </li>)}</ul>}
     <section className="panel" aria-labelledby="new-dashboard">
@@ -121,7 +121,7 @@ function DashboardPage({ id }: { id: string }) {
     if (behind === "dashboard") void dashboard.refetch();
     else if (behind === "data") void result.refetch();
   }, [behind]); // eslint-disable-line react-hooks/exhaustive-deps
-  const back = <a href={href({ workspace, page: "dashboards" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, page: "dashboards" }); }}>All dashboards</a>;
+  const back = <a href={href({ workspace, page: "dashboards" })} onClick={(event) => { follow(event, { workspace, page: "dashboards" }); }}>All dashboards</a>;
   if (dashboard.error) {
     return <>{back}<Alert>{dashboard.error instanceof APIError && dashboard.error.status === 404 ? "This dashboard is not available." : message(dashboard.error)}</Alert></>;
   }
@@ -182,7 +182,7 @@ function DeleteDashboard({ dashboard, onClose }: { dashboard: Dashboard; onClose
 function IssueLinks({ items }: { items: { id: string; key: string; title: string; dueDate?: string | null | undefined }[] }) {
   const route = useRoute();
   return <ul className="widget-issues">{items.map((issue) => <li key={issue.id}>
-    <a className="key-title" href={href({ ...route, issue: issue.key })} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); }}>
+    <a className="key-title" href={href({ ...route, issue: issue.key })} onClick={(event) => { follow(event, { ...route, issue: issue.key }); }}>
       <code>{issue.key}</code> {issue.title}</a>{issue.dueDate && <span className="muted"> · {issue.dueDate}</span>}
   </li>)}</ul>;
 }

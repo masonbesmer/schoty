@@ -8,8 +8,28 @@ import { readPreference, writePreference } from "./prefs.ts";
  * no zone and are formatted in UTC so they never move to the previous or next day.
  */
 
-/** The device's system time zone, e.g. Europe/Berlin. */
-export const deviceTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+/**
+ * Zones that browsers (CLDR) still list and report under an old name, with their current IANA names (A02-3): people
+ * search for "Kolkata" or "Kyiv", not "Calcutta" or "Kiev". Both names stay valid zones.
+ */
+const renamed: Record<string, string> = {
+  "Asia/Calcutta": "Asia/Kolkata", "Europe/Kiev": "Europe/Kyiv", "Asia/Saigon": "Asia/Ho_Chi_Minh", "Asia/Katmandu": "Asia/Kathmandu",
+  "Asia/Rangoon": "Asia/Yangon", "America/Godthab": "America/Nuuk", "Atlantic/Faeroe": "Atlantic/Faroe", "Pacific/Truk": "Pacific/Chuuk",
+  "Pacific/Ponape": "Pacific/Pohnpei", "Pacific/Enderbury": "Pacific/Kanton", "Europe/Uzhgorod": "Europe/Kyiv", "Europe/Zaporozhye": "Europe/Kyiv",
+  "America/Buenos_Aires": "America/Argentina/Buenos_Aires", "America/Indianapolis": "America/Indiana/Indianapolis", "America/Louisville": "America/Kentucky/Louisville",
+};
+
+/** A zone's current IANA name, when the browser knows it by that name too. */
+export const currentZone = (zone: string): string => {
+  const next = renamed[zone];
+  return next && isTimeZone(next) ? next : zone;
+};
+
+/** The old names a zone is also known by, for searching a list of zones. */
+export const zoneAliases = (zone: string): string[] => Object.keys(renamed).filter((old) => renamed[old] === zone);
+
+/** The device's system time zone, e.g. Europe/Berlin (by its current name). */
+export const deviceTimeZone = (): string => currentZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
 
 /** True when the browser knows `zone` as an IANA time zone. */
 export function isTimeZone(zone: string): boolean {
@@ -51,9 +71,9 @@ function subscribe(listener: () => void) {
 /** The zone in effect; the component re-renders when the preference changes. */
 export const useTimeZone = (): string => useSyncExternalStore(subscribe, timeZone, timeZone);
 
-/** Every IANA zone the browser knows, with UTC, sorted. */
+/** Every IANA zone the browser knows, by its current name, with UTC, sorted. */
 export function timeZones(): string[] {
-  const zones = new Set(typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : []);
+  const zones = new Set((typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : []).map(currentZone));
   zones.add("UTC");
   zones.add(deviceTimeZone());
   return [...zones].sort();
@@ -82,7 +102,9 @@ export function formatDate(value: Instant, options: Intl.DateTimeFormatOptions =
 
 /** A calendar date (YYYY-MM-DD) as is: formatted in UTC, so no zone moves it to another day. */
 export function formatDay(day: string, options: Intl.DateTimeFormatOptions = { dateStyle: "medium" }): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { ...options, timeZone: "UTC" });
+  const date = new Date(`${day}T00:00:00Z`);
+  // Not a date (a typed five-digit year, A04-1): shown as typed rather than "Invalid Date".
+  return Number.isNaN(date.getTime()) ? day : date.toLocaleDateString(undefined, { ...options, timeZone: "UTC" });
 }
 
 type Wall = { year: number; month: number; day: number; hour: number; minute: number; second: number };
@@ -118,13 +140,18 @@ export function toZonedInput(value: Instant, zone = timeZone()): string {
 
 /**
  * The instant a datetime-local value ("YYYY-MM-DDTHH:mm") names in the display zone, as an ISO
- * string; undefined for an empty or malformed value. A time skipped by a DST change moves forward.
+ * string; undefined for an empty or malformed value. A time skipped by a DST change moves forward
+ * (ADR 0095): it is read with the offset in force before the change, east or west of UTC (A02-2).
+ * A time that occurs twice (the clocks go back) is the first of the two.
  */
 export function fromZonedInput(local: string, zone = timeZone()): string | undefined {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(local);
   if (!match) return undefined;
   const [year, month, day, hour, minute, second] = match.slice(1).map((part) => part ? Number(part) : 0) as [number, number, number, number, number, number];
   const guess = Date.UTC(year, month - 1, day, hour, minute, second);
-  const estimate = guess - offset(guess, zone);
-  return new Date(guess - offset(estimate, zone)).toISOString();
+  // The offsets a day either side cover any one change; a candidate is right when it shows the typed wall time.
+  const before = offset(guess - 86_400_000, zone);
+  const after = offset(guess + 86_400_000, zone);
+  const fits = [guess - before, guess - after].filter((at) => offset(at, zone) === guess - at).sort((a, b) => a - b);
+  return new Date(fits[0] ?? guess - before).toISOString();
 }

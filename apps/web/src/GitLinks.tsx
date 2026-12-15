@@ -146,7 +146,7 @@ function BranchForm({ issue, repositories, repository, onRepository, onDone }: {
       {suggestion.data && !enabled && <p className="muted">An administrator has not turned on branch creation for this repository's connection.</p>}
       {suggestion.data && enabled && <label className="field"><span>Branch name</span>
         <input name="branch" key={suggestion.data.name} defaultValue={suggestion.data.name} required maxLength={100}
-          pattern="[A-Za-z0-9._/\-]+" autoComplete="off" spellCheck={false} data-autofocus /></label>}
+          pattern="[A-Za-z0-9._\/\-]+" title="Letters, digits, dots, underscores, slashes and hyphens" autoComplete="off" spellCheck={false} data-autofocus /></label>}
       <Alert>{action.error}</Alert>
       {enabled && <button type="submit">Create</button>}{" "}
       <button type="button" className="secondary" onClick={() => { void onDone(false); }}>Cancel</button>

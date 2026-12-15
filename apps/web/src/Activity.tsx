@@ -11,9 +11,9 @@ import { lazyChunk } from "./chunk.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { copy, Menu, useMenuButton } from "./IssueMenu.tsx";
-import { statusName, textDoc, useKey, usePeople, useProjectTypes, useScope, type Issue } from "./issues.ts";
+import { statusName, textDoc, useKey, usePeople, useProjectTypes, useScope, useUnnamed, type Issue } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
-import { href, navigate, useRoute } from "./route.ts";
+import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
 import { formatDateTime } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
@@ -93,7 +93,7 @@ export function RichText({ doc }: { doc: RichTextDoc }) {
         const key = text(node.attrs?.key) ?? "";
         const title = text(node.attrs?.title);
         const status = text(node.attrs?.statusName);
-        return <a key={at} className="issue-ref" href={href({ workspace, issue: key })} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: key }); }}>
+        return <a key={at} className="issue-ref" href={href({ workspace, issue: key })} onClick={(event) => { follow(event, { ...route, issue: key }); }}>
           <span className="issue-ref-key">{key}</span>{title && <> <span className="issue-ref-title">{title}</span></>}{status && <> <span className="issue-ref-status">{status}</span></>}
         </a>;
       }
@@ -365,6 +365,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const [open, setOpen] = useState<Open>();
   const menu = useMenuButton();
   const people = usePeople([issue.projectId]);
+  const unnamed = useUnnamed(issue.projectId);
   const types = useProjectTypes(issue.projectId).data;
   const options = [...people].map(([person, label]) => ({ id: person, label }));
   const comments = useQuery({
@@ -381,7 +382,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   });
   const entries = history.data?.pages.flatMap((page) => page.items) ?? [];
   const authors = new Map((comments.data ?? []).filter((c) => c.authorId && c.authorName).map((c) => [c.authorId ?? "", c.authorName ?? ""]));
-  const fullName = (actor: string) => people.get(actor) ?? authors.get(actor) ?? "Someone";
+  const fullName = (actor: string) => people.get(actor) ?? authors.get(actor) ?? unnamed("Someone");
   const statusLabel = (status: string) => statusName(types, { type: issue.type, status });
   // Oldest first as the server lists them (All also orders comments and changes by time), then turned newest first.
   const changes = filter === "all" ? entries.filter((entry) => !entry.kind.startsWith("comment.")) : filter === "changes" ? entries : [];

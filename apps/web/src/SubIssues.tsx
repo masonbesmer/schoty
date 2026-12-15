@@ -13,7 +13,7 @@ import { useNames } from "./IssueTable.tsx";
 import { priorityLabel, typeName, useKey, useMilestones, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
 import { Popover } from "./Popover.tsx";
 import { usePreference } from "./prefs.ts";
-import { href, navigate, useRoute, type Route } from "./route.ts";
+import { href, useRoute, type Route, follow } from "./route.ts";
 import {
   allProps, groupChildren, groupingLabel, orderLabel, parseGrouping, parseOrder, parseProps, propLabel, propsParam, sortChildren,
   type Info, type SubGroup, type SubGrouping, type SubOrder, type SubProp,
@@ -51,7 +51,7 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
     {props.has("status") && (status ? <StatusMark status={status} />
       : <span className="row-status" {...tip(names.status(child))}><span className="visually-hidden">{names.status(child)}</span></span>)}
     {props.has("type") && child.type !== "task" && <TypeLabel types={types} type={child.type} iconOnly />}
-    <a className="subissue-title" href={href(target)} {...tip(child.title)} onClick={(event) => { event.preventDefault(); navigate(target); }}>{child.title}</a>
+    <a className="subissue-title" href={href(target)} {...tip(child.title)} onClick={(event) => { follow(event, target); }}>{child.title}</a>
     <span className="subissue-props">
       {props.has("labels") && child.labelIds.slice(0, 2).map((label) => <span key={label} className="subissue-pill subissue-label" {...tip(names.label(label))}>
         <span className="visually-hidden">Label: </span>{names.label(label)}</span>)}
@@ -174,7 +174,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
           </div>
         </ToolPopover>
         {list && <a className="subissues-tool" href={href(list)} aria-label="Open sub-issues as a list" {...tip("Open sub-issues")}
-          onClick={(event) => { event.preventDefault(); navigate(list); }}><OpenListIcon /></a>}
+          onClick={(event) => { follow(event, list); }}><OpenListIcon /></a>}
         {project && <button ref={add} type="button" className="quiet subissues-tool" aria-label="Add sub-issue" {...tip("Add sub-issue")}
           onClick={() => { setCreating(true); }}><NavIcon name="plus" /></button>}
       </div>

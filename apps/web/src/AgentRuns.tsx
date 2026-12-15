@@ -6,7 +6,7 @@ import { api, data, message } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useStreamStatus } from "./realtime.tsx";
-import { href, navigate } from "./route.ts";
+import { href, follow } from "./route.ts";
 import { formatDateTime } from "./time.ts";
 
 const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" || s === "waiting_approval";
@@ -33,7 +33,7 @@ export function IssueAgentRuns({ issue }: { issue: Issue }) {
       <span><strong>{run.agentName}</strong> · {run.pipelineName} v{run.pipelineVersion}: <RunState run={run} />
         {isHttps(run.pullRequestUrl) && <> · <a href={run.pullRequestUrl} target="_blank" rel="noreferrer">Pull request #{run.pullRequestNumber}</a></>}
         {run.error && <span className="muted"> — {run.error}</span>}
-        {" · "}<a href={href({ workspace, page: "agents", item: run.id })} onClick={(e) => { e.preventDefault(); navigate({ workspace, page: "agents", item: run.id }); }}>
+        {" · "}<a href={href({ workspace, page: "agents", item: run.id })} onClick={(e) => { follow(e, { workspace, page: "agents", item: run.id }); }}>
           Details<span className="visually-hidden"> of the run of {run.pipelineName}</span></a></span>
       {canRun && <RunControls run={run} />}
     </li>)}</ul>}

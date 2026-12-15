@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-<<<<<<< HEAD
-import { assign, csvHeaders, csvRecords, distinctHeaders, guessMapping, mappingProblem, nameColumns, rowError } from "./csv.ts";
-=======
-import { assign, csvHeaders, distinctHeaders, downloadName, guessMapping, mappingProblem, rowError } from "./csv.ts";
->>>>>>> fix/qa-b5-board
+import { assign, csvHeaders, csvRecords, distinctHeaders, downloadName, guessMapping, mappingProblem, nameColumns, rowError } from "./csv.ts";
 
 describe("csvHeaders", () => {
   it("reads the first record only", () => {

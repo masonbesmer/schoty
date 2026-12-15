@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { shortDate } from "./dates.ts";
+import { isDay, shortDate } from "./dates.ts";
+import { formatDay } from "./time.ts";
 
 describe("shortDate", () => {
   const now = new Date(2026, 11, 7, 12);
@@ -26,5 +27,17 @@ describe("shortDate", () => {
     } finally {
       process.env.TZ = zone;
     }
+  });
+});
+
+describe("typed dates (A04-1)", () => {
+  it("accepts only real dates with a four-digit year", () => {
+    expect(isDay("2027-02-03")).toBe(true);
+    expect(isDay("20270-02-03")).toBe(false);
+    expect(isDay("2027-02-30")).toBe(false);
+    expect(isDay("")).toBe(false);
+  });
+  it("formats a value that is not a date without throwing", () => {
+    expect(formatDay("20270-0-01", { month: "long", year: "numeric" })).toBe("20270-0-01");
   });
 });

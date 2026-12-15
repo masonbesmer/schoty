@@ -11,11 +11,12 @@ import { ask } from "./confirm.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedMessage, blockedText } from "./rules.ts";
-import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
+import { APIError, api, data, message, problemCode, problemText, requestKey, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { TransitionChoice } from "./Board.tsx";
 import { Alert, useAction } from "./forms.tsx";
-import { priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue, type Project } from "./issues.ts";
+import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue, type Project } from "./issues.ts";
+import { isDay } from "./dates.ts";
 import { navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
 import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { IssueRows, type BacklogRows } from "./IssueRows.tsx";
@@ -29,6 +30,21 @@ type Pending = { issue: Issue; transitions?: Transition[] | undefined; warning?:
 type BulkChanges = components["schemas"]["IssueBulkChanges"];
 type BulkResult = components["schemas"]["IssueBulkResult"];
 
+/**
+ * A bulk date, applied when the field is left or Enter is pressed, not on each change: typing a year passes through
+ * 0002, 0020 and 0202, and each would have been sent to every selected issue. A value that is not a date is ignored.
+ */
+function BulkDate({ label, onSet }: { label: string; onSet: (day: string) => void }) {
+  const commit = (input: HTMLInputElement) => {
+    const day = input.value;
+    if (!isDay(day)) return;
+    input.value = "";
+    onSet(day);
+  };
+  return <label className="field"><span>{label}</span><input type="date" max="9999-12-31" onBlur={(event) => { commit(event.currentTarget); }}
+    onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commit(event.currentTarget); } }} /></label>;
+}
+
 /** Applies one change to the selected issues and reports each issue's result. */
 function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues: Issue[]; onAll?: (() => void) | undefined; onDone: (result?: BulkResult) => void }) {
   const { workspace } = useScope();
@@ -37,6 +53,7 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
   const types = useProjectTypes(project.id).data;
   const labels = useProjectLabels(project.id).data;
   const milestones = useMilestones(project.id).data?.filter((m) => m.state === "open") ?? [];
+  const people = useAssignable(project.id).data ?? [];
   const statuses = [...new Map((types ?? []).filter((t) => t.active).flatMap((t) => t.statuses ?? []).map((s) => [s.id, s.name])).entries()];
   function apply(changes: BulkChanges) {
     void action.run(async () => {
@@ -69,7 +86,16 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
         <option value="" disabled>Choose…</option><option value="none">No milestone</option>
         {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
       </select></label>}
-      <label className="field"><span>Set due date</span><input type="date" onChange={(e) => { if (e.target.value) apply({ dueDate: { value: e.target.value } }); }} /></label>
+      {/* Assignees and start date, as bulk edit defines them (docs/14 V2-3, ADR 0036; A07-5). */}
+      {people.length > 0 && <label className="field"><span>Add assignee</span><select value="" onChange={(e) => { apply({ addAssigneeIds: [e.target.value] }); }}>
+        <option value="" disabled>Choose…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+      </select></label>}
+      {people.length > 0 && <label className="field"><span>Remove assignee</span><select value="" onChange={(e) => { apply({ removeAssigneeIds: [e.target.value] }); }}>
+        <option value="" disabled>Choose…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+      </select></label>}
+      <BulkDate label="Set start date" onSet={(day) => { apply({ startDate: { value: day } }); }} />
+      <button type="button" className="secondary" onClick={() => { apply({ startDate: { value: null } }); }}>Clear start date</button>
+      <BulkDate label="Set due date" onSet={(day) => { apply({ dueDate: { value: day } }); }} />
       <button type="button" className="secondary" onClick={() => { apply({ dueDate: { value: null } }); }}>Clear due date</button>
       <button type="button" className="secondary danger" onClick={() => {
         ask({ title: `Move ${String(issues.length)} issues to the trash?`, action: "Move to trash" }, () => { apply({ trash: true }); });
@@ -85,7 +111,7 @@ function BulkSummary({ result, keys }: { result: BulkResult; keys: Map<string, s
   const failed = result.results.filter((r) => r.outcome === "failed");
   return <div role="status" className="notice">
     <p>Updated {result.results.filter((r) => r.outcome === "updated").length} of {result.results.length}.</p>
-    {failed.length > 0 && <ul>{failed.map((r) => <li key={r.id}><code>{keys.get(r.id) ?? r.id}</code>: {blockedText(r.problem) ?? r.problem?.title ?? "Not updated"}</li>)}</ul>}
+    {failed.length > 0 && <ul>{failed.map((r) => <li key={r.id}><code>{keys.get(r.id) ?? r.id}</code>: {blockedText(r.problem) ?? problemText(r.problem) ?? "Not updated"}</li>)}</ul>}
   </div>;
 }
 

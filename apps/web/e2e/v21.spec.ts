@@ -603,8 +603,11 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(more).toBeFocused();
   await expect(view).toBeVisible();
   await choose("Add relation…");
-  await relation.getByLabel("Issue key").fill(other.key);
-  await relation.getByLabel("Issue key").press("Enter");
+  // The issue search (A17-6): Enter picks the first match (the exact key), then Add relation.
+  await relation.getByRole("combobox", { name: "Issue" }).fill(other.key);
+  await expect(relation.getByRole("option").first()).toContainText(other.key);
+  await relation.getByRole("combobox", { name: "Issue" }).press("Enter");
+  await relation.getByRole("button", { name: "Add relation" }).click();
   await expect(relation).toHaveCount(0);
   await expect(more).toBeFocused();
   // Relations are rows of the properties panel: "Related" (ADR 0089).

@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { api, data, message, problemCode } from "./api.ts";
 import { addDays, addMonths, calendarRange, dayList, daysBetween, resize, shift, span, step, timelineRange, weekStart,
@@ -8,7 +8,7 @@ import { addDays, addMonths, calendarRange, dayList, daysBetween, resize, shift,
 import { Alert, useAction, val } from "./forms.tsx";
 import { dateAfter, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { usePreference } from "./prefs.ts";
-import { href, navigate, useRoute } from "./route.ts";
+import { href, navigate, useRoute, follow } from "./route.ts";
 import { formatDay } from "./time.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 
@@ -58,7 +58,7 @@ function useOpen() {
   const route = useRoute();
   return (issue: { key: string }) => ({
     href: href({ ...route, issue: issue.key }),
-    onClick: (event: { preventDefault: () => void }) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); },
+    onClick: (event: MouseEvent) => { follow(event, { ...route, issue: issue.key }); },
   });
 }
 

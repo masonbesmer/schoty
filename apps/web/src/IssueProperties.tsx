@@ -12,7 +12,7 @@ import { Alert } from "./forms.tsx";
 import { announce } from "./announce.tsx";
 import { lazyChunk } from "./chunk.tsx";
 import { fileName, Relations, useUpload } from "./IssueLinks.tsx";
-import { priorityLabel, useAssignable, useKey, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
+import { priorityLabel, useAssignable, useKey, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { Popover } from "./Popover.tsx";
 import { CalendarIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
@@ -142,7 +142,12 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
   const stale = issue.version > base.version;
   const commit = (version = base.version) => {
     const title = draft.trim();
-    if (!title || title === base.title || busy) return;
+    // An emptied title is not saved; the saved one comes back, and the reason is said (A04-7).
+    if (!title) {
+      if (draft !== base.title) { setDraft(base.title); announce("An issue needs a title. The saved title is back."); }
+      return;
+    }
+    if (title === base.title || busy) return;
     setBusy(true);
     setProblem(undefined);
     save({ title }, version).then((outcome) => {
@@ -151,9 +156,10 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
     }, (error: unknown) => { setProblem({ error: message(error) }); }).finally(() => { setBusy(false); });
   };
   return <div className="title-field">
-    <input className="title-input" aria-label="Title" value={draft} required maxLength={500} readOnly={!editable} aria-busy={busy}
+    {/* A text area, so a long title wraps (A17-18); it stays one paragraph: Enter saves and line breaks become spaces. */}
+    <textarea className="title-input" aria-label="Title" value={draft} required maxLength={500} readOnly={!editable} aria-busy={busy} rows={1}
       data-dirty={draft !== base.title}
-      onChange={(event) => { setDraft(event.target.value); }}
+      onChange={(event) => { setDraft(event.target.value.replace(/[\r\n]+/gu, " ")); }}
       onKeyDown={(event) => {
         if (event.key === "Enter") { event.preventDefault(); commit(); }
         if (event.key === "Escape" && draft !== base.title) { event.preventDefault(); event.stopPropagation(); setDraft(base.title); setProblem(undefined); }
@@ -386,6 +392,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const { user } = useScope();
   const types = useProjectTypes(issue.projectId).data;
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
+  const unnamed = useUnnamed(issue.projectId);
   const labels = (useProjectLabels(issue.projectId).data ?? []).map((item) => ({ id: item.id, label: item.name }));
   const milestones = useMilestones(issue.projectId).data?.filter((m) => m.state === "open" || m.id === issue.milestoneId) ?? [];
   const priority = useProperty<Issue["priority"]>(save, (value) => ({ priority: value }));
@@ -426,7 +433,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     </Row>
     <CreatedBy issue={issue} />
     <Row>
-      <Chip label="Assignees" text={names(shownAssignees, people, "Person without access")} placeholder={editable ? "Add assignee" : ""} disabled={!editable} icon={<PersonIcon />}
+      <Chip label="Assignees" text={names(shownAssignees, people, unnamed("Person without access"))} placeholder={editable ? "Add assignee" : ""} disabled={!editable} icon={<PersonIcon />}
         popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={shownAssignees} empty="No people"
           onPick={(value) => { assignees.send(toggle(shownAssignees, value)); }} />} />
       {assignees.trouble("assignees")}
@@ -473,7 +480,8 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
 /** Who created the issue, any type, epics included (ADR 0093): avatar and name. */
 function CreatedBy({ issue }: { issue: Issue }) {
   const people = usePeople([issue.projectId]);
+  const unnamed = useUnnamed(issue.projectId);
   if (!issue.creatorId) return null;
-  const name = people.get(issue.creatorId) ?? "Former member";
+  const name = people.get(issue.creatorId) ?? unnamed("Former member");
   return <Static label="Created by"><Avatar name={name} />{name}</Static>;
 }
