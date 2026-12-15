@@ -519,8 +519,9 @@ func linkCSVParents(ctx context.Context, q *tenantTx, current Workspace, meta Au
 			return err
 		}
 		tag := `"` + strconv.FormatInt(version, 10) + `"`
+		parentChange := IssueChanges{ParentChange: &ParentChange{ID: &parent}}
 		_, err := issueMutationIn(ctx, q, current, l.m.actor, current.ID, meta, "issue.updated", "", false, [32]byte{},
-			updateIssueChange(ctx, ids[i], &tag, IssueChanges{ParentChange: &ParentChange{ID: &parent}}))
+			activityChanges(parentChange), updateIssueChange(ctx, ids[i], &tag, parentChange))
 		var field IssueFieldError
 		switch {
 		case err == nil:

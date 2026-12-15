@@ -37,7 +37,12 @@ export default defineConfig({
     // Journeys for the 2026-12-14 QA fixes.
     { name: "issue-ui", testMatch: "issue-ui.spec.ts", dependencies: ["v21"] },
     { name: "admin-qa", testMatch: "admin-qa.spec.ts", dependencies: ["issue-ui"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["admin-qa"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["admin-qa"] },
+    { name: "prop-p1", testMatch: "prop-p1.spec.ts", dependencies: ["admin-qa"] },
+    { name: "prop-p2", testMatch: "prop-p2.spec.ts", dependencies: ["prop-p1"] },
+    { name: "prop-p3", testMatch: "prop-p3.spec.ts", dependencies: ["prop-p2"] },
+    { name: "prop-p4", testMatch: "prop-p4.spec.ts", dependencies: ["prop-p3"] },
+    { name: "prop-p5", testMatch: "prop-p5.spec.ts", dependencies: ["prop-p4"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["prop-p5"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["prop-p5"] },
   ],
 });
