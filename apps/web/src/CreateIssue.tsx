@@ -1,8 +1,9 @@
 import { NavIcon, PriorityIcon, TypeIcon } from "@schoty/design-tokens";
 import type { RichTextDoc } from "@schoty/sdk";
-import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { Suspense, useRef, useState, type ReactNode } from "react";
 import { announce } from "./announce.tsx";
 import { api, data, message, requestKey } from "./api.ts";
+import { lazyChunk } from "./chunk.tsx";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
@@ -19,7 +20,7 @@ import { SelectPopup } from "./SelectPopup.tsx";
 import "./css/new-issue.css";
 import { formatDay } from "./time.ts";
 
-const DescriptionEditor = lazy(() => import("./Editor.tsx"));
+const DescriptionEditor = lazyChunk(() => import("./Editor.tsx"));
 
 type Draft = { project?: string; title?: string; description?: RichTextDoc };
 type Ref = { id: string; key: string };

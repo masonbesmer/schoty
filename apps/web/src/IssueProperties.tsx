@@ -1,15 +1,17 @@
 import { NavIcon, PriorityIcon } from "@schoty/design-tokens";
 import type { IssuePatch, RichTextDoc } from "@schoty/sdk";
 import { useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { api, data, message, versionTag } from "./api.ts";
+import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { RichText } from "./Activity.tsx";
+import { api, APIError, data, message, versionTag } from "./api.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { FieldInputs, fieldChanges, fieldText, type FieldValues } from "./CustomFields.tsx";
 import { Value } from "./DatePicker.tsx";
 import type { AttachedLink } from "./Editor.tsx";
 import { Alert } from "./forms.tsx";
 import { announce } from "./announce.tsx";
-import { Relations, useUpload } from "./IssueLinks.tsx";
+import { lazyChunk } from "./chunk.tsx";
+import { fileName, Relations, useUpload } from "./IssueLinks.tsx";
 import { priorityLabel, useAssignable, useKey, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { Popover } from "./Popover.tsx";
@@ -21,15 +23,16 @@ import { SelectPopup } from "./SelectPopup.tsx";
 import { StatusHistory } from "./StatusHistory.tsx";
 import { StatusProperty } from "./Transitions.tsx";
 import { formatDateTime, formatDay } from "./time.ts";
+import { holdUnsaved } from "./unsaved.ts";
 
 /** A date as Huly's chips show it ("Dec 12, 2026"), or nothing. */
 const shortDay = (day: string) => day ? formatDay(day) : "";
 
-const DescriptionEditor = lazy(() => import("./Editor.tsx"));
+const DescriptionEditor = lazyChunk(() => import("./Editor.tsx"));
 
 /** The result of one save: done, or a 412 with the version the server holds now. */
 type Outcome = { saved: Issue } | { conflict: number };
-export type Save = (patch: IssuePatch, version?: number) => Promise<Outcome>;
+export type Save = (patch: IssuePatch, version?: number, keepalive?: boolean) => Promise<Outcome>;
 
 /**
  * Saves one field at a time with If-Match (docs/26, V12-6). Saves run one after another, and each uses
@@ -45,7 +48,8 @@ export function useSave(issue: Issue | undefined, reference: string): Save {
   const refresh = useRefresh();
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const own = useRef(new Set<number>());
-  return (patch, version) => {
+  // `keepalive` lets a save started as the page goes away finish after it (the description's flush on hide).
+  return (patch, version, keepalive = false) => {
     const run = queue.current.catch(() => undefined).then(async (): Promise<Outcome> => {
       const cached = client.getQueryData<Issue>(key("issue", reference)) ?? issue;
       if (!cached) throw new Error("The issue is still loading.");
@@ -53,7 +57,7 @@ export function useSave(issue: Issue | undefined, reference: string): Save {
       let sent = version ?? latest;
       while (sent < latest && own.current.has(sent + 1)) sent += 1;
       const result = await api.PATCH("/workspaces/{workspace}/issues/{issue}", {
-        params: { path: { workspace, issue: cached.id }, header: { "If-Match": versionTag(sent) } }, body: patch,
+        params: { path: { workspace, issue: cached.id }, header: { "If-Match": versionTag(sent) } }, body: patch, ...(keepalive && { keepalive }),
       });
       if (result.response.status === 412) {
         // Load the newer version, so the conflict choice can be reviewed against it.
@@ -74,17 +78,23 @@ export function useSave(issue: Issue | undefined, reference: string): Save {
 
 type Problem = { conflict: number } | { error: string };
 
-/** The existing conflict choice, for one field: keep the user's edit over the newer version, or drop it. */
-function Trouble({ problem, field, onRetry, onDiscard }: { problem: Problem; field: string; onRetry: (version?: number) => void; onDiscard: () => void }) {
+/**
+ * The existing conflict choice, for one field: keep the user's edit over the newer version, or drop it. `kept` replaces
+ * "Your <field> edit is still here."; `children` go under the text.
+ */
+function Trouble({ problem, field, kept = `Your ${field} edit is still here.`, onRetry, onDiscard, children }: {
+  problem: Problem; field: string; kept?: string; onRetry: (version?: number) => void; onDiscard: () => void; children?: ReactNode;
+}) {
   if ("error" in problem) return <div className="notice error" role="alert">
-    <p>{problem.error} Your {field} edit is still here.</p>
+    <p>{problem.error} {kept}</p>
     <div className="actions">
       <button type="button" onClick={() => { onRetry(); }}>Try again</button>
       <button type="button" className="secondary" onClick={onDiscard}>Discard my edits</button>
     </div>
   </div>;
   return <div className="notice error" role="alert">
-    <p>Someone else changed this issue. Your {field} edit is still here. Review the latest version, then save again or discard your edit.</p>
+    <p>Someone else changed this issue. {kept} Review the latest version, then save again or discard your edit.</p>
+    {children}
     <div className="actions">
       <button type="button" onClick={() => { onRetry(problem.conflict); }}>Save my edits over theirs</button>
       <button type="button" className="secondary" onClick={onDiscard}>Discard my edits</button>
@@ -159,6 +169,13 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
 
 /** Unsaved descriptions by issue, with the version each started from, so closing the view loses no text. */
 const drafts = new Map<string, { doc: RichTextDoc; base: Issue }>();
+// They live in this tab only: leaving the page while any is held asks first (A05-2).
+holdUnsaved(() => drafts.size > 0);
+
+/** The server's reason when the description itself is refused (422 invalid_document), said in words (A05-1). */
+const saveError = (error: unknown) => error instanceof APIError && error.problem?.fieldErrors?.some((item) => item.field === "description" && item.code === "invalid_document")
+  ? "The description contains something Schoty cannot store, such as a pasted image whose address is not https. Remove it and the description saves again."
+  : message(error);
 
 const blank = (doc: RichTextDoc) => (doc.content as { type?: string; content?: unknown[] }[]).every((node) => node.type === "paragraph" && !node.content?.length);
 
@@ -183,7 +200,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
     for (const file of files) {
       try {
         const { id } = await upload(file);
-        links.push({ name: file.name, href: new URL(`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/${id}/content`, location.origin).href });
+        links.push({ name: fileName(file.name), href: new URL(`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/${id}/content`, location.origin).href });
       } catch (error) { failed.push(message(error)); }
     }
     await client.invalidateQueries({ queryKey: key("issue", issue.id) });
@@ -204,13 +221,16 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
   // Timers and the unmount flush read the latest state, not the render they were made in.
   const now = useRef({ draft, base, problem });
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const commit = (version?: number) => {
+  // An autosave is waiting for its second; hiding the page sends it at once.
+  const scheduled = useRef(false);
+  const commit = (version?: number, keepalive = false) => {
     clearTimeout(timer.current);
+    scheduled.current = false;
     const { draft: doc, base: from } = now.current;
     if (!doc) return;
     setSaving("saving");
     setProblem(undefined);
-    save({ description: doc }, version ?? from.version).then((outcome) => {
+    save({ description: doc }, version ?? from.version, keepalive).then((outcome) => {
       if ("conflict" in outcome) { setProblem({ conflict: outcome.conflict }); setSaving(undefined); return; }
       setBase(outcome.saved);
       setSaving("saved");
@@ -218,14 +238,28 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
       const latest = now.current.draft;
       if (!latest || same(latest, outcome.saved.description)) { drafts.delete(issue.id); setDraft(undefined); }
       else drafts.set(issue.id, { doc: latest, base: outcome.saved });
-    }, (error: unknown) => { setProblem({ error: message(error) }); setSaving(undefined); });
+    }, (error: unknown) => { setProblem({ error: saveError(error) }); setSaving(undefined); });
   };
   const flush = useRef(commit);
   useEffect(() => { now.current = { draft, base, problem }; flush.current = commit; });
+  const schedule = () => {
+    clearTimeout(timer.current);
+    scheduled.current = true;
+    timer.current = setTimeout(() => { flush.current(); }, 1000);
+  };
   useEffect(() => {
     // A draft kept from an earlier visit saves again; closing the view saves what is pending.
-    if (now.current.draft) timer.current = setTimeout(() => { flush.current(); }, 1000);
-    return () => { if (now.current.draft && !now.current.problem) flush.current(); };
+    if (now.current.draft) schedule();
+    // Hiding the tab, closing it or reloading sends a waiting autosave at once, so the last second of typing is not lost (A05-2).
+    const hide = () => { if (scheduled.current && !now.current.problem && (document.visibilityState === "hidden")) flush.current(undefined, true); };
+    const leave = () => { if (scheduled.current && !now.current.problem) flush.current(undefined, true); };
+    document.addEventListener("visibilitychange", hide);
+    addEventListener("pagehide", leave);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      removeEventListener("pagehide", leave);
+      if (now.current.draft && !now.current.problem) flush.current();
+    };
   }, []);
   return <div className="description-field">
     <Suspense fallback={<p role="status">Loading editor…</p>}>
@@ -238,20 +272,32 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
             drafts.delete(issue.id);
             setDraft(undefined);
             clearTimeout(timer.current);
+            scheduled.current = false;
+            // Back at the saved text there is nothing left to retry; a conflict still needs its choice.
+            if (now.current.problem && "error" in now.current.problem) setProblem(undefined);
             return;
           }
           drafts.set(issue.id, { doc: description, base });
           setDraft(description);
           setSaving(undefined);
-          clearTimeout(timer.current);
-          if (!now.current.problem) timer.current = setTimeout(() => { flush.current(); }, 1000);
+          // A conflict pauses autosave until its choice is made (ADR 0085); after a failed save, editing tries again, so
+          // removing what the server refused saves by itself (A05-1).
+          if (!now.current.problem || "error" in now.current.problem) schedule();
         }} />
     </Suspense>
     <Alert>{attachError}</Alert>
     {editable && saving && !problem && <p className="save-state muted" role="status">{saving === "saving" ? "Saving…" : "Saved"}</p>}
-    {problem && <Trouble problem={problem} field="description" onRetry={commit} onDiscard={() => {
-      drafts.delete(issue.id); setProblem(undefined); setDraft(undefined); setBase(issue); setEditorKey((key) => key + 1);
-    }} />}
+    {problem && <Trouble problem={problem} field="description"
+      kept={`Your description edit is still here, in this tab only: reloading or closing the page loses it.${"error" in problem ? " Editing it tries again." : ""}`}
+      onRetry={(version) => { commit(version); }} onDiscard={() => {
+        drafts.delete(issue.id); setProblem(undefined); setDraft(undefined); setBase(issue); setEditorKey((key) => key + 1);
+      }}>
+      {/* The conflict asks to review the latest version: it is shown here, read-only, once loaded (A17-15). */}
+      {"conflict" in problem && issue.version > base.version && <details className="conflict-latest">
+        <summary>Show the latest version</summary>
+        <RichText doc={issue.description} />
+      </details>}
+    </Trouble>}
   </div>;
 }
 

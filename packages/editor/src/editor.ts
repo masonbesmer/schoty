@@ -43,6 +43,18 @@ export function applyFormat(editor: Editor, format: Format): void {
 }
 
 /**
+ * Inserts an empty code block below the line being typed and puts the cursor in it, so the line keeps its text,
+ * mentions and references. A selection, an empty line or a code block toggles instead, as the format menu does.
+ */
+export function insertCodeBlock(editor: Editor): boolean {
+  const { $from, empty } = editor.state.selection;
+  const line = $from.parent;
+  if (!empty || !line.isTextblock || line.content.size === 0 || line.type.name === "codeBlock") return editor.chain().focus().toggleCodeBlock().run();
+  const at = $from.after();
+  return editor.chain().focus().insertContentAt(at, { type: "codeBlock" }).setTextSelection(at + 1).run();
+}
+
+/**
  * Handles one bridge request string and returns the response string. Pure with respect
  * to the bridge transport, so it is unit-tested without WebKit.
  */

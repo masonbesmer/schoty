@@ -805,3 +805,201 @@ test("V21-9: Save as view from Issues makes a list view listed under its project
   const views = (await call<{ items: { name: string; scope: string; scopeId?: string; display: { layout: string; grouping: string } }[] }>(page, "GET", `/workspaces/${workspace}/views?limit=100`)).items;
   expect(views.find((view) => view.name === `Hot ${run}`)).toMatchObject({ scope: "project", scopeId: project, display: { layout: "list", grouping: "none" } });
 });
+
+test("V21-10: QA fixes in the editor, comments and attachments (A05, A14-2, A15-7, A17)", async ({ page, context }) => {
+  const workspace = await setup(page);
+  const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
+    { slug: `qa-ed-${run}`, key: `E${run.toUpperCase()}`, name: `Editor fixes ${run}`, visibility: "private" }, {}, 201)).id;
+  type Issue = { id: string; key: string; version: number; description: unknown };
+  type Doc = { content: { type: string; attrs?: Record<string, unknown>; content?: { type: string; attrs?: Record<string, unknown>; text?: string }[] }[] };
+  const create = (title: string) => call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title }, once(), 201);
+  const issue = await create(`Editor ${run}`);
+  const other = await create(`Other ${run}`);
+  const read = (id = issue.id) => call<Issue>(page, "GET", `/workspaces/${workspace}/issues/${id}`);
+  const comments = async () => (await call<{ items: { body?: Doc }[] }>(page, "GET", `/workspaces/${workspace}/issues/${issue.id}/comments?limit=100`)).items;
+  const open = async (target: Issue) => {
+    await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${target.key}`);
+    return page.getByRole("region", { name: `${target.key} ${target.key === issue.key ? `Editor ${run}` : `Other ${run}`}` });
+  };
+  const paste = (editor: ReturnType<Page["locator"]>, html: string) => editor.evaluate((element, value) => {
+    const data = new DataTransfer();
+    data.setData("text/html", value);
+    data.setData("text/plain", "pasted");
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, html);
+  let view = await open(issue);
+  const editor = view.getByRole("textbox", { name: "Description" });
+  const saved = view.getByRole("status").filter({ hasText: /^Saved$/u });
+
+  // A15-7: tabbing from the title into the description shows a focus ring; a click does not.
+  await view.getByLabel("Title").focus();
+  await page.keyboard.press("Tab");
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveAttribute("data-keyboard-focus", "");
+  expect(await editor.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
+  await view.getByLabel("Title").focus();
+  await editor.click();
+  await expect(editor).not.toHaveAttribute("data-keyboard-focus");
+
+  // A05-1: a pasted image with an http:// or relative address is dropped, so typing after it still saves.
+  await page.keyboard.type(`Notes ${run}.`);
+  await expect(saved).toBeVisible();
+  await paste(editor, '<p>Copied from a web page</p><img src="http://example.test/logo.png" alt="logo"><img src="/images/logo.png"><p>more text</p>');
+  await page.keyboard.type(` After paste ${run}`);
+  await expect.poll(async () => JSON.stringify((await read()).description)).toContain(`After paste ${run}`);
+  expect(JSON.stringify((await read()).description)).not.toContain('"image"');
+  await expect(view.getByRole("alert")).toHaveCount(0);
+
+  // A05-1: if the server still refuses the document, the alert says why, and the next edit saves by itself.
+  await page.route("**/api/v2/workspaces/*/issues/*", (route) => route.request().method() === "PATCH"
+    ? route.fulfill({ status: 422, contentType: "application/problem+json",
+      body: JSON.stringify({ title: "Check the issue fields.", status: 422, code: "validation_failed", fieldErrors: [{ field: "description", code: "invalid_document" }] }) })
+    : route.continue());
+  await page.keyboard.type(" refused");
+  const refused = view.getByRole("alert").filter({ hasText: "cannot store" });
+  await expect(refused).toContainText("Your description edit is still here, in this tab only");
+  await page.unroute("**/api/v2/workspaces/*/issues/*");
+  await page.keyboard.type(` resumed ${run}`);
+  await expect(refused).toHaveCount(0);
+  await expect.poll(async () => JSON.stringify((await read()).description)).toContain(`resumed ${run}`);
+
+  // A05-4: an address without a scheme gets https://; javascript: is refused with a reason.
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("linked");
+  for (let i = 0; i < "linked".length; i++) await page.keyboard.press("Shift+ArrowLeft");
+  const menu = page.getByRole("toolbar", { name: "Formatting" });
+  await menu.getByRole("button", { name: "Link" }).click();
+  await page.getByRole("textbox", { name: "Link address" }).fill("javascript:alert(1)");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: "Links can be https, http or mailto addresses." })).toBeVisible();
+  await page.getByRole("textbox", { name: "Link address" }).fill("example.com/b");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => JSON.stringify((await read()).description)).toContain('"href":"https://example.com/b"');
+
+  // A05-5: a checklist item is one line without a bullet; a quote has its bar.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("[ ] task one");
+  const task = editor.locator('ul[data-type="taskList"] > li').first();
+  await expect(task).toHaveCSS("display", "flex");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("> quoted");
+  await expect(editor.locator("blockquote")).toHaveCSS("border-inline-start-width", "3px");
+  await expect(saved).toBeVisible();
+
+  // A05-2: leaving the page with a description edit not saved yet asks first; the waiting autosave is sent as the page goes.
+  await page.keyboard.type(` last second ${run}`);
+  const asked = new Promise<string>((resolve) => { page.once("dialog", (dialog) => { resolve(dialog.type()); void dialog.accept(); }); });
+  await page.reload();
+  expect(await asked).toBe("beforeunload");
+  await expect.poll(async () => JSON.stringify((await read()).description)).toContain(`last second ${run}`);
+
+  // A17-15: after a conflict the latest version can be read in the alert before choosing.
+  view = page.getByRole("region", { name: `${issue.key} Editor ${run}` });
+  await expect(editor).toContainText(`last second ${run}`);
+  const current = await read();
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(` mine ${run}`);
+  const theirs = await page.request.fetch(`/api/v2/workspaces/${workspace}/issues/${issue.id}`, {
+    method: "PATCH", headers: { Origin: base, "If-Match": `"${String(current.version)}"` },
+    data: { description: { type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text: `Theirs ${run}` }] }] } },
+  });
+  expect(theirs.status()).toBe(200);
+  const conflict = view.getByRole("alert").filter({ hasText: "Someone else changed this issue" });
+  await conflict.getByText("Show the latest version").click();
+  await expect(conflict).toContainText(`Theirs ${run}`);
+  await expect(editor).toContainText(`mine ${run}`);
+  await conflict.getByRole("button", { name: "Discard my edits" }).click();
+  await expect(editor).toContainText(`Theirs ${run}`);
+
+  // A05-3: an unsent comment survives closing the view and switching issues in the session.
+  const comment = view.getByRole("textbox", { name: "Add a comment" });
+  await comment.click();
+  await page.keyboard.type(`Unsent ${run}`);
+  await view.getByRole("button", { name: "Close issue" }).click();
+  // Backlog starts collapsed on the Issues page (docs/06).
+  const backlog = page.getByRole("button", { name: /^Backlog \d/u });
+  if (await backlog.getAttribute("aria-expanded") !== "true") await backlog.click();
+  await page.getByRole("link", { name: `Other ${run}`, exact: true }).click();
+  const second = page.getByRole("region", { name: `${other.key} Other ${run}` });
+  await expect(second.getByRole("textbox", { name: "Add a comment" })).not.toContainText(`Unsent ${run}`);
+  await second.getByRole("button", { name: "Close issue" }).click();
+  await page.getByRole("link", { name: `Editor ${run}`, exact: true }).click();
+  await expect(comment).toContainText(`Unsent ${run}`);
+  await comment.click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.press("Delete");
+
+  // A17-1: More inserts › Code block goes below the line and keeps its mention.
+  await page.keyboard.type("Ping ");
+  const insert = view.locator(".composer").getByRole("toolbar", { name: "Insert" });
+  await insert.getByRole("button", { name: "Mention" }).click();
+  await page.getByRole("combobox", { name: "Mention" }).fill("Workspace Owner");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("see:");
+  await insert.getByRole("button", { name: "More inserts" }).click();
+  await page.getByRole("menuitem", { name: "Code block" }).click();
+  // Tiptap focuses the text on the next animation frame.
+  await expect(comment).toBeFocused();
+  await page.keyboard.type("x := 1");
+  await view.getByRole("button", { name: "Send comment" }).click();
+  await expect.poll(async () => (await comments()).length).toBe(1);
+  const first = (await comments())[0]?.body?.content ?? [];
+  expect(first[0]?.content?.some((node) => node.type === "mention")).toBe(true);
+  expect(first[1]).toMatchObject({ type: "codeBlock", content: [{ text: "x := 1" }] });
+
+  // A17-4: a ```lang fence on its own line after Shift+Enter starts a code block; Enter in it is a new line, not a send.
+  await comment.click();
+  await page.keyboard.type("can you review?");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("```go");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("func main() {");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("}");
+  await view.getByRole("button", { name: "Send comment" }).click();
+  await expect.poll(async () => (await comments()).length).toBe(2);
+  const fenced = (await comments()).map((item) => item.body?.content ?? []).find((content) => content.some((node) => node.type === "codeBlock" && node.attrs?.["language"] === "go"));
+  expect(fenced?.[0]).toMatchObject({ type: "paragraph", content: [{ text: "can you review?" }] });
+  expect(fenced?.[1]?.content?.[0]?.text).toBe("func main() {\n}");
+
+  // A17-5: Edit comment opens with the text focused.
+  const entry = view.locator(".entry.comment").filter({ hasText: "can you review?" });
+  await entry.hover();
+  await entry.getByRole("button", { name: /^More actions/u }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const editing = page.getByRole("dialog", { name: "Edit comment" });
+  await expect(editing.getByRole("textbox", { name: "Comment" })).toBeFocused();
+  await editing.getByRole("button", { name: "Cancel" }).click();
+  await expect(editing).toHaveCount(0);
+
+  // A05-9: a file name the server refuses says why.
+  await page.route("**/attachments/initiate", (route) => route.fulfill({ status: 422, contentType: "application/problem+json",
+    body: JSON.stringify({ title: "Check the issue fields.", status: 422, code: "validation_failed", fieldErrors: [{ field: "name", code: "invalid_filename" }] }) }));
+  const chooser = page.waitForEvent("filechooser");
+  await view.locator(".description-field").getByRole("button", { name: "Attach files" }).click();
+  await (await chooser).setFiles({ name: "odd.txt", mimeType: "text/plain", buffer: Buffer.from("odd") });
+  await expect(view.locator(".description-field")).toContainText("odd.txt cannot be attached under this name");
+  await page.unroute("**/attachments/initiate");
+  // A05-6: the server refuses a text-direction override in a new name.
+  const bidi = await page.request.fetch(`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/initiate`, {
+    method: "POST", headers: { Origin: base, "If-Match": `"${String((await read()).version)}"`, ...once() },
+    data: { name: "‮gnp.exe", byteSize: 3, sha256: "a".repeat(64) },
+  });
+  expect(bidi.status()).toBe(422);
+
+  // A14-2: an editor chunk that is gone after an upgrade (404) or answered with a page (wrong MIME type) shows a reload
+  // message in place of the editor; the rest of the view stays.
+  for (const answer of [{ status: 404, body: "not found", contentType: "text/plain" }, { status: 200, body: "<!doctype html><title>Schoty</title>", contentType: "text/html" }]) {
+    const stale = await context.newPage();
+    await stale.route(/\/assets\/Editor-[^/]+\.js$/u, (route) => route.fulfill(answer));
+    await stale.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issue.key}`);
+    const staleView = stale.getByRole("region", { name: `${issue.key} Editor ${run}` });
+    await expect(staleView.getByRole("alert").filter({ hasText: "Schoty was updated" }).first()).toBeVisible();
+    await expect(staleView.getByRole("button", { name: "Reload" }).first()).toBeVisible();
+    await expect(staleView.getByLabel("Title")).toHaveValue(`Editor ${run}`);
+    await stale.close();
+  }
+});
