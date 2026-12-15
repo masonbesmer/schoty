@@ -1,11 +1,26 @@
 import { useEffect, useRef, useState, type SubmitEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { message } from "./api.ts";
 
+/**
+ * A running action: busy while it runs (callers disable their fieldset), and its error. A control disabled while busy
+ * loses keyboard focus to the page body; when the action ends, focus goes back to it if it is still on the page and
+ * enabled and nothing else took focus meanwhile (QA A15-19).
+ */
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const focused = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const element = focused.current;
+    if (busy || !element) return;
+    focused.current = null;
+    if (element.isConnected && !element.matches(":disabled") && (!document.activeElement || document.activeElement === document.body)) {
+      element.focus({ preventScroll: true });
+    }
+  }, [busy]);
   async function run(action: () => Promise<void>) {
     if (busy) return;
+    focused.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     setBusy(true);
     setError("");
     try { await action(); } catch (reason) { setError(message(reason)); }

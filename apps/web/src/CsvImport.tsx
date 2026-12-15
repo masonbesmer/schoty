@@ -1,5 +1,5 @@
 import type { components } from "@schoty/sdk";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, data, requestKey } from "./api.ts";
 import { assign, csvRecords, distinctHeaders, downloadName, fieldLabel, guessMapping, mappingProblem, nameColumns, rowError, type CsvField, type CsvMapping } from "./csv.ts";
 import { Alert, useAction } from "./forms.tsx";
@@ -31,6 +31,9 @@ export function CsvImport({ project }: { project: Project }) {
   const [result, setResult] = useState<Result>();
   // One key per import attempt of the same file and settings; a retry repeats it, a change starts over.
   const [importKey, setImportKey] = useState<string>();
+  // After an import the Import button is disabled, so focus goes to the result instead of the page body (A15-19).
+  const imported = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (result?.committed) imported.current?.focus({ preventScroll: true }); }, [result]);
   const changed = () => { setPreview(undefined); setResult(undefined); setImportKey(undefined); };
   const problem = preset ? undefined : mappingProblem(mapping);
 
@@ -51,6 +54,9 @@ export function CsvImport({ project }: { project: Project }) {
     setMapping(next.mapping);
     setPreset("");
     setPreview(next);
+    // A new preview replaces the last import's result (A08-3): the same file again shows its preview and can be imported.
+    setResult(undefined);
+    setImportKey(undefined);
   });
   const runImport = (file: File) => void action.run(async () => {
     const key = importKey ?? requestKey();
@@ -125,7 +131,7 @@ export function CsvImport({ project }: { project: Project }) {
     {repeated > 0 && !result && <p className="notice" role="status">
       {repeated === 1 ? "1 row has" : `${String(repeated)} rows have`} the external key of an issue an earlier import into {project.name} created. Importing creates {repeated === 1 ? "it" : "them"} again; remove {repeated === 1 ? "that row" : "those rows"} from the file to avoid duplicates.</p>}
     {result?.committed === false && <p className="notice error" role="alert">Nothing was imported: some rows have errors.</p>}
-    {result?.committed && <div className="notice" role="status">
+    {result?.committed && <div className="notice" role="status" tabIndex={-1} ref={imported}>
       <p>Imported {result.rows.length} {result.rows.length === 1 ? "issue" : "issues"}.</p>
       <ul className="records" aria-label="Imported issues">{result.rows.map((row) => row.key && <li key={row.row}>
         <a href={href({ workspace, project: project.id, issue: row.key })} onClick={(event) => { follow(event, { workspace, project: project.id, issue: row.key }); }}><code>{row.key}</code></a>{row.externalKey && <span className="muted"> from {row.externalKey}</span>}

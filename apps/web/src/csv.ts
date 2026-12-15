@@ -117,7 +117,9 @@ export function rowError(error: { field: string; code: string; value?: string | 
   const field = Object.hasOwn(fieldLabel, error.field) ? fieldLabel[error.field as CsvField] : error.field;
   if (error.value !== undefined && error.code === "unknown_priority") return `${field} “${error.value}” is not a priority; use ${priorityNames}`;
   if (error.value !== undefined && error.code === "unknown_type") return `${field} “${error.value}” is not an issue type of this project`;
-  if (error.value !== undefined && ["unknown_parent", "ambiguous_parent", "unknown_milestone"].includes(error.code)) return `${field} “${error.value}” ${codeText[error.code] ?? ""}`;
+  if (error.value !== undefined && error.code === "unknown_label") return `Label “${error.value}” does not exist (only project managers create labels)`;
+  if (error.value !== undefined && error.code === "unknown_assignee") return `Assignee “${error.value}” is not an email of a member who can be assigned here`;
+  if (error.value !== undefined && Object.hasOwn(codeText, error.code)) return `${field} “${error.value}” ${codeText[error.code] ?? ""}`;
   return `${field} ${Object.hasOwn(codeText, error.code) ? codeText[error.code] ?? "" : `(${error.code})`}`;
 }
 

@@ -171,10 +171,34 @@ func TestCSVFormulaGuard(t *testing.T) {
 		"=SUM(A1)": "'=SUM(A1)", "+1": "'+1", "-2": "'-2", "@cmd": "'@cmd", "\tx": "'\tx", "\rx": "'\rx",
 		"\nx": "'\nx", "＝1": "'＝1", "＋1": "'＋1", "－1": "'－1", "＠x": "'＠x",
 		"plain": "plain", "": "", "a=b": "a=b", " =x": " =x", "éa": "éa",
+		"'=x": "''=x", "''-1": "'''-1", "'quoted'": "'quoted'", "- one\r\n- two": "'- one\r\n- two",
 	} {
 		if got := csvCell(in); got != want {
 			t.Errorf("csvCell(%q) = %q, want %q", in, got, want)
 		}
+		if got := csvUncell(csvCell(in)); got != in {
+			t.Errorf("csvUncell(csvCell(%q)) = %q, want the cell back", in, got)
+		}
+	}
+	// A "'" the guard did not add stays.
+	for _, in := range []string{"'quoted'", "'", "''", "' =x", "it's"} {
+		if got := csvUncell(in); got != in {
+			t.Errorf("csvUncell(%q) = %q, want it unchanged", in, got)
+		}
+	}
+	// The importer reads every mapped cell without the guard (A08-1).
+	file := "Title,Description,Labels,Milestone\n'=title,\"'- one\r\n- two\",\"'-x,y\",'@m\n'quoted',it's,a,\n"
+	mapping := `{"Title":"title","Description":"description","Labels":"labels","Milestone":"milestone"}`
+	plan, err := planCSV(context.Background(), []byte(file), &mapping, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := plan.rows[0]
+	if r.title != "=title" || r.description != "- one\n- two" || !slices.Equal(r.labels, []string{"-x", "y"}) || r.milestone != "@m" {
+		t.Fatalf("row 1 %q %q %q %q", r.title, r.description, r.labels, r.milestone)
+	}
+	if r = plan.rows[1]; r.title != "'quoted'" || r.description != "it's" {
+		t.Fatalf("row 2 %q %q", r.title, r.description)
 	}
 }
 

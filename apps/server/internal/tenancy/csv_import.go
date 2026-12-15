@@ -350,6 +350,10 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 	if !commit {
 		out.Title = &row.title
 	}
+	// failOn is a row error that names the cell's value (A08-6).
+	failOn := func(field api.CsvImportField, code, value string) {
+		out.Errors = append(out.Errors, api.CsvRowError{Field: string(field), Code: code, Value: &value})
+	}
 	fail := func(field api.CsvImportField, code string) {
 		out.Errors = append(out.Errors, api.CsvRowError{Field: string(field), Code: code})
 	}
@@ -357,7 +361,7 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 	if row.typ != "" {
 		key, ok := l.types[strings.ToLower(row.typ)]
 		if !ok {
-			out.Errors = append(out.Errors, api.CsvRowError{Field: string(api.CsvImportFieldType), Code: "unknown_type", Value: &row.typ})
+			failOn(api.CsvImportFieldType, "unknown_type", row.typ)
 		}
 		typeKey = key
 	}
@@ -382,7 +386,7 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 		case fallback:
 			out.StatusFallback = ptr(true)
 		default:
-			fail(api.CsvImportFieldStatus, "status_unreachable")
+			failOn(api.CsvImportFieldStatus, "status_unreachable", row.status)
 		}
 	}
 	labelIDs := []uuid.UUID{}
@@ -393,26 +397,25 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 		} else if l.project.Policy.CanAdminister() {
 			newLabels = append(newLabels, name)
 		} else {
-			fail(api.CsvImportFieldLabels, "unknown_label")
+			failOn(api.CsvImportFieldLabels, "unknown_label", name)
 		}
 	}
 	assignees := []uuid.UUID{}
 	for _, email := range row.assignees {
 		_, normalized, _ := emailaddr.Normalize(email)
 		if id, ok := l.assignees[normalized]; !ok {
-			fail(api.CsvImportFieldAssignees, "unknown_assignee")
+			failOn(api.CsvImportFieldAssignees, "unknown_assignee", email)
 		} else if !slices.Contains(assignees, id) {
 			assignees = append(assignees, id)
 		}
 	}
 	var milestone *MilestoneChange
 	if row.milestone != "" {
-		value := row.milestone
 		switch found, ok := l.milestones[strings.ToLower(row.milestone)]; {
 		case !ok:
-			out.Errors = append(out.Errors, api.CsvRowError{Field: string(api.CsvImportFieldMilestone), Code: "unknown_milestone", Value: &value})
+			failOn(api.CsvImportFieldMilestone, "unknown_milestone", row.milestone)
 		case !found.open:
-			fail(api.CsvImportFieldMilestone, "milestone_closed")
+			failOn(api.CsvImportFieldMilestone, "milestone_closed", row.milestone)
 		default:
 			milestone = &MilestoneChange{ID: &found.id}
 		}
@@ -445,7 +448,7 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 		out.Errors = append(out.Errors, api.CsvRowError{Field: field.Field, Code: field.Code})
 		return out, uuid.Nil, nil
 	case errors.Is(err, ErrTransitionUnavailable), errors.Is(err, ErrTransitionValidator), errors.Is(err, ErrTransitionWarning):
-		fail(api.CsvImportFieldStatus, "status_unreachable")
+		failOn(api.CsvImportFieldStatus, "status_unreachable", row.status)
 		return out, uuid.Nil, nil
 	default:
 		return out, uuid.Nil, err

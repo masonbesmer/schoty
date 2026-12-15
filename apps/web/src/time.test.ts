@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dateAfter, shortDate } from "./dates.ts";
 import {
-  currentZone, dayIn, deviceTimeZone, formatDate, formatDateTime, formatDay, fromZonedInput, isTimeZone, preferredTimeZone,
+  currentZone, dayIn, deviceTimeZone, formatDate, formatDateTime, formatDay, formatStampIn, fromZonedInput, isTimeZone, preferredTimeZone,
   setTimeZonePreference, timeZone, timeZones, toZonedInput, today, zoneAliases, zoneLabel,
 } from "./time.ts";
 
@@ -108,5 +108,13 @@ describe("display time zone", () => {
     expect(currentZone("Asia/Saigon")).toBe("Asia/Ho_Chi_Minh");
     expect(currentZone("Europe/Berlin")).toBe("Europe/Berlin");
     expect(zoneAliases("Asia/Kolkata")).toEqual(["Asia/Calcutta"]);
+  });
+});
+
+describe("formatStampIn", () => {
+  it("names the rule's zone and adds the display zone when it reads differently (A08-5)", () => {
+    expect(formatStampIn("2026-12-16T07:00:00Z", "Europe/Berlin", "America/Chicago")).toBe("2026-12-16 08:00 Europe/Berlin (2026-12-16 01:00 America/Chicago)");
+    expect(formatStampIn("2026-12-16T07:00:00Z", "Europe/Berlin", "Europe/Berlin")).toBe("2026-12-16 08:00 Europe/Berlin");
+    expect(formatStampIn("2026-12-16T07:00:00Z", "Europe/Berlin", "Europe/Paris")).toBe("2026-12-16 08:00 Europe/Berlin");
   });
 });

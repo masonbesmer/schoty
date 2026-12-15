@@ -149,3 +149,9 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now:** `AutomationStep.status` can also be `canceled` (a step a finished run no longer waits on). Only 429, 5xx and transport errors of an automation webhook are retried; `X-Schoty-Delivery` is derived from run and node. Agent, automation and service identity requests refused for a field now have the titles "Check the fields of the agent request.", "Check the automation fields." and "Check the service identity fields." instead of "Check the issue fields." (same code `validation_failed`).
 - **iOS today:** the app does not show automation runs, so the new step status reaches it nowhere; it shows problem titles as text. Nothing breaks.
 - **iOS needs:** accept `canceled` if it ever decodes automation run steps (regenerate the Swift SDK).
+
+## 2026-12-15 — ADR 0129: CSV guard read back, link addresses, named row errors (QA fix run 3, batch G5)
+
+- **Server/web now:** the CSV importer drops the formula guard's leading `'` (the export guards `'`-prefixed formula cells once more), the description column writes links as `text (address)`, and `CsvRowError.value` is also sent for `invalid_date`, `unknown_label`, `unknown_assignee`, `status_unreachable` and `milestone_closed` (description change only; Go and TypeScript regenerated, Swift not). The recurring rule's "Next:" names the rule's zone in the web.
+- **iOS today:** the app has no CSV import or export, so nothing changes for it; it shows a rule's next run as before.
+- **iOS needs:** nothing for CSV; optionally name the rule's zone beside its next run.
