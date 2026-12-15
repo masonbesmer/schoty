@@ -1,6 +1,6 @@
 # ADR 0091 — Board view and navigator laid out and coloured like Huly's
 
-- Status — Proposed
+- Status — Proposed; §9 (Labels page) amended by ADR 0129: administrators' new labels default to the workspace, others are not offered it
 - Date — 2026-12-13
 
 ## Context
