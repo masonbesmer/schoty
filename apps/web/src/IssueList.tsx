@@ -8,16 +8,16 @@ import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import { ask } from "./confirm.tsx";
-import { CreateIssue } from "./CreateIssue.tsx";
+import { CreateIssue, setCreated, useCreated } from "./CreateIssue.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedMessage, blockedText } from "./rules.ts";
 import { APIError, api, data, message, problemCode, problemText, requestKey, versionTag } from "./api.ts";
 import { announce } from "./announce.tsx";
 import { TransitionChoice } from "./Board.tsx";
 import { Alert, useAction } from "./forms.tsx";
-import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue, type Project } from "./issues.ts";
+import { priorities, priorityLabel, statusName, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, workflowStatus, type Issue, type Project } from "./issues.ts";
 import { isDay } from "./dates.ts";
-import { navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
+import { follow, href, navigate, useRoute, type ProjectTab, type Route } from "./route.ts";
 import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { IssueRows, type BacklogRows } from "./IssueRows.tsx";
 import { groupableFields } from "./grouping.ts";
@@ -200,7 +200,7 @@ export function ModeSwitch({ mode }: { mode: Mode }) {
 }
 
 /** Backlog rank and Move to board (ADR 0083): `reorder` puts an issue at a position of the loaded backlog. */
-function useBacklogActions(project: Project, items: Issue[]) {
+function useBacklogActions(project: Project, items: Issue[], onMoved?: () => void) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
@@ -247,6 +247,7 @@ function useBacklogActions(project: Project, items: Issue[]) {
         setAcknowledged(false);
         announce(`Moved ${next.issue.key} to the board.`);
         moved = true;
+        onMoved?.();
       } catch (error) {
         const code = problemCode(error);
         if (code === "transition_choice_required" && error instanceof APIError) {
@@ -284,6 +285,34 @@ function useBacklogActions(project: Project, items: Issue[]) {
   }}
     onChoose={(next) => { const warned = acknowledged || Boolean(pending.warning); setAcknowledged(warned); move(next, warned); }} />;
   return { reorder, move: (issue: Issue) => { move({ issue }, false); }, choice, error: action.error, busy: action.busy };
+}
+
+/**
+ * Under the project Board page's header after New issue created an issue there (A17-17): new issues start in the backlog,
+ * which the default board leaves out, so this says where it went and offers the backlog's Move to board. It goes once the
+ * issue leaves the backlog, is moved or dismissed, or another issue is created.
+ */
+export function CreatedNotice({ project }: { project: Project }) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const latest = useCreated();
+  const mine = latest?.project === project.id ? latest : undefined;
+  const types = useProjectTypes(project.id).data;
+  const issue = useQuery({
+    queryKey: key("issue", mine?.id ?? ""), enabled: Boolean(mine),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: mine?.id ?? "" } }, signal })),
+  });
+  const shown = mine && issue.data?.id === mine.id && workflowStatus(types, issue.data)?.category === "backlog" ? issue.data : undefined;
+  const actions = useBacklogActions(project, shown ? [shown] : [], () => { setCreated(undefined); });
+  if (!shown) return actions.error ? <Alert>{actions.error}</Alert> : null;
+  return <div className="notice created-notice">
+    <p role="status">Created <a href={href({ workspace, project: project.id, issue: shown.key })}
+      onClick={(event) => { follow(event, { workspace, project: project.id, issue: shown.key }); }}>{shown.key}</a> in {statusName(types, shown)}.</p>
+    {project.capabilities.mutateIssues && <button type="button" className="secondary" disabled={actions.busy} onClick={() => { actions.move(shown); }}>Move to board</button>}
+    <button type="button" className="quiet" aria-label={`Dismiss the note about ${shown.key}`} onClick={() => { setCreated(undefined); }}>×</button>
+    {actions.choice}
+    <Alert>{actions.error}</Alert>
+  </div>;
 }
 
 /**

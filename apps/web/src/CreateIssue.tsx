@@ -1,6 +1,6 @@
 import { NavIcon, PriorityIcon, TypeIcon } from "@schoty/design-tokens";
 import type { RichTextDoc } from "@schoty/sdk";
-import { Suspense, useRef, useState, type ReactNode } from "react";
+import { Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { announce } from "./announce.tsx";
 import { api, data, message, requestKey } from "./api.ts";
@@ -26,6 +26,13 @@ const DescriptionEditor = lazyChunk(() => import("./Editor.tsx"));
 type Draft = { project?: string; title?: string; description?: RichTextDoc };
 type Ref = { id: string; key: string };
 type ProjectTypes = NonNullable<ReturnType<typeof useProjectTypes>["data"]>;
+
+/** The issue last created from a project's Board page (A17-17): the Board page offers to move it out of the backlog. */
+export type Created = { id: string; key: string; project: string };
+let created: Created | undefined;
+const createdListeners = new Set<() => void>();
+export const setCreated = (next: Created | undefined) => { created = next; createdListeners.forEach((listener) => { listener(); }); };
+export const useCreated = () => useSyncExternalStore((listener) => { createdListeners.add(listener); return () => { createdListeners.delete(listener); }; }, () => created);
 
 /** True when a document has no text or other content: the editor's empty state is one empty paragraph. */
 const isEmpty = (doc: RichTextDoc | undefined) => !doc || doc.content.every((node) => node.type === "paragraph" && !node.content?.length);
@@ -79,6 +86,9 @@ export function CreateIssue({ project: fixed, parent, onClose }: { project?: Pro
     {project ? <IssueForm key={project.id} project={project} parent={parent} draft={draft} update={update} projectChip={projectChip} onClose={onClose} done={(issue) => {
       clear();
       onClose();
+      // From the project's Board page, which leaves the backlog out, the page then says where the issue went.
+      const fromBoard = !parent && !route.issue && !route.view && !route.trash && !route.csv && route.project === project.id && (route.tab ?? "board") === "board";
+      setCreated(fromBoard ? { id: issue.id, key: issue.key, project: project.id } : undefined);
       if (parent) announce(`Created ${issue.key} under ${parent.key}.`);
       else navigate({ workspace, project: project.id, issue: issue.key });
     }} /> : <>

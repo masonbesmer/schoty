@@ -4,7 +4,7 @@ import { Alert } from "./forms.tsx";
 import { Board } from "./Board.tsx";
 import { DateText, IssueStatus } from "./Badges.tsx";
 import { NavIcon } from "@schoty/design-tokens";
-import { ProjectTabs } from "./IssueList.tsx";
+import { CreatedNotice, ProjectTabs } from "./IssueList.tsx";
 import { IssueRows, StatusMark } from "./IssueRows.tsx";
 import { projectOfView, workflowStatus, useEpics, useKey, useProjectTypes, useScope, useViews, type Issue, type Project } from "./issues.ts";
 import { href, useRoute, follow } from "./route.ts";
@@ -24,7 +24,7 @@ export function ProjectBoard({ project }: { project: Project }) {
   const views = useViews();
   const main = views.data?.find((view) => projectOfView(view) === project.id && view.projectDefault);
   // The board draws the project's header itself, with its tools (ADR 0091); until then the header stands alone.
-  if (main) return <Board key={main.id} view={main} labelledBy="tab-board" project={project.id} />;
+  if (main) return <Board key={main.id} view={main} labelledBy="tab-board" project={project.id} notice={<CreatedNotice project={project} />} />;
   return <>
     <ProjectTabs project={project} current="board" />
     {views.error && <Alert>{message(views.error)}</Alert>}

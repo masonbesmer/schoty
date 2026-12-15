@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { flushSync } from "react-dom";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { APIError, api, data, message, problemCode, requestKey, versionTag } from "./api.ts";
 import { Alert, Checklist, useAction } from "./forms.tsx";
@@ -307,7 +307,11 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
  * A board. On a project's Board page the tab names it (`labelledBy`), its filter bar offers the project's Epic chip and
  * its View options "Save as view…" (`project`, ADR 0084).
  */
-export function Board({ view, labelledBy, project, chrome }: { view: SavedView; labelledBy?: string | undefined; project?: string | undefined; chrome?: ViewChrome | undefined }) {
+export function Board({ view, labelledBy, project, chrome, notice }: {
+  view: SavedView; labelledBy?: string | undefined; project?: string | undefined; chrome?: ViewChrome | undefined;
+  /** Shown under the header (the project Board page's note about a new issue in the backlog, A17-17). */
+  notice?: ReactNode;
+}) {
   const { workspace } = useScope();
   const key = useKey();
   const refresh = useRefresh();
@@ -458,6 +462,7 @@ export function Board({ view, labelledBy, project, chrome }: { view: SavedView; 
       : <ViewHead top nav={chrome?.modes} tools={tools} actions={<>{chrome?.extra}{actions}</>} title={<h1 id="board-title" className="view-page-name">{view.name}</h1>}>{filters}</ViewHead>}
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
+    {notice}
     {note && <p className="muted view-note">{note}</p>}
     <Alert>{action.error}</Alert>
     {columns.error && <Alert>{message(columns.error)}</Alert>}

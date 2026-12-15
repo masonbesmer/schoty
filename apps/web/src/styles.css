@@ -566,3 +566,5 @@ img.schoty-image { display: block; max-width: 100%; max-height: 32rem; height: a
 .attachments .attachment-thumb { display: block; width: 6rem; height: 4rem; object-fit: cover; margin-block-end: .25rem; border-radius: 4px; border: 1px solid var(--divider); }
 .bulk-bar .bulk-pending { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .75rem; }
 .bulk-bar .bulk-pending p { margin: 0; }
+.created-notice { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .5rem 1rem; }
+.created-notice p { margin: 0; }
