@@ -41,6 +41,7 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
       popover?.hidePopover();
       setOpen(true);
     }}>Save as view…</button>
+    <p className="hint">To export these issues as CSV, save them as a view: a saved view’s page has Export CSV.</p>
     {open && createPortal(<Dialog title="Save as view" onClose={close}>
       <form onSubmit={(event) => {
         event.preventDefault();
@@ -58,6 +59,7 @@ export function SaveAsView({ project, save }: { project: string; save: (target: 
             <option value="personal">Only me</option>{share && <option value="project">Everyone in the project</option>}
           </select></label>
           {!share && <p className="muted" id={`${id}-share`}>Only project administrators can share a view with everyone in the project.</p>}
+          <p className="muted">The saved view opens next; its page has Export CSV.</p>
           <Alert>{action.error}</Alert>
           <button type="submit">Save view</button>
         </fieldset>

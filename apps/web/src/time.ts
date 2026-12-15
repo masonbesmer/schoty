@@ -142,6 +142,16 @@ export function toZonedInput(value: Instant, zone = timeZone()): string {
 export const formatStamp = (value: Instant, zone = timeZone()): string => toZonedInput(value, zone).replace("T", " ");
 
 /**
+ * An instant as a stamp in a zone it belongs to (a recurring rule's), named, followed by the same instant in the display
+ * zone when that reads differently (QA A08-5): "2026-12-16 08:00 Europe/Berlin (2026-12-16 01:00 America/Chicago)".
+ */
+export function formatStampIn(value: Instant, zone: string, display = timeZone()): string {
+  const own = formatStamp(value, zone);
+  const shown = formatStamp(value, display);
+  return own === shown ? `${own} ${zone}` : `${own} ${zone} (${shown} ${display})`;
+}
+
+/**
  * The instant a datetime-local value ("YYYY-MM-DDTHH:mm") names in the display zone, as an ISO
  * string; undefined for an empty or malformed value. A time skipped by a DST change moves forward
  * (ADR 0095): it is read with the offset in force before the change, east or west of UTC (A02-2).

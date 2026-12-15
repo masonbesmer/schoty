@@ -6,7 +6,7 @@ import { combine, type IssueFilter } from "./filters.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { ModeSwitch, modeFilter, type Mode } from "./IssueList.tsx";
 import { IssueRows } from "./IssueRows.tsx";
-import { useKey, useScope, type Issue } from "./issues.ts";
+import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
 import { ViewHead, ViewOptions } from "./ProjectHeader.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { navigate, useRoute } from "./route.ts";
@@ -66,10 +66,13 @@ type Label = { id: string; name: string; projectId?: string | undefined };
 
 /** Labels (ADR 0091, Huly's Labels page): the workspace's labels and each project's, with a form to add one. */
 export function Labels() {
-  const { workspace, projects } = useScope();
+  const { workspace, projects, role } = useScope();
   const key = useKey();
   const client = useQueryClient();
-  const scopes = [{ id: "", name: "Workspace (every project)" }, ...projects.map((item) => ({ id: item.id, name: item.name }))];
+  // Workspace owners and administrators add workspace labels, offered in every project, and that is their default (QA A17-3);
+  // others may add labels only to projects they manage.
+  const admin = isWorkspaceAdmin(role);
+  const scopes = [...(admin ? [{ id: "", name: "Workspace (every project)" }] : []), ...projects.map((item) => ({ id: item.id, name: item.name }))];
   const lists = useQueries({ queries: projects.map((project) => ({
     queryKey: key("labels", project.id),
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
@@ -89,7 +92,7 @@ export function Labels() {
   const groups = [{ id: "", name: "Workspace", labels: shared },
     ...projects.map((project, at) => ({ id: project.id, name: project.name, labels: (lists[at]?.data ?? []).filter((label) => label.projectId === project.id) }))];
   const [name, setName] = useState("");
-  const [scope, setScope] = useState(projects[0]?.id ?? "");
+  const [scope, setScope] = useState(admin ? "" : projects[0]?.id ?? "");
   const action = useAction();
   return <section aria-labelledby="labels-title">
     <ViewHead top title={<h1 id="labels-title" className="view-project">Labels</h1>} />
@@ -108,6 +111,7 @@ export function Labels() {
       </select></label>
       <button type="submit" disabled={action.busy || !name.trim()}>Add label</button>
     </form>
+    <p className="muted">{scope ? "A project’s label is offered only in that project." : "A workspace label is offered in every project, also to CSV imports."}</p>
     <Alert>{action.error}</Alert>
     {lists.some((list) => list.isPending) && <p role="status">Loading labels…</p>}
     {groups.filter((group) => group.labels.length > 0).map((group) => <section key={group.id || "workspace"} className="labels-group" aria-label={group.name}>

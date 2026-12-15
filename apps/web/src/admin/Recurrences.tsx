@@ -7,7 +7,7 @@ import { Alert, val } from "../forms.tsx";
 import { useKey, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
-import { formatStamp, timeZone, today } from "../time.ts";
+import { formatStampIn, timeZone, today } from "../time.ts";
 import { MAX_DAY, withFieldErrors } from "../fieldErrors.ts";
 import { follow, href } from "../route.ts";
 
@@ -165,7 +165,7 @@ export function Recurrences({ project }: { project: Project }) {
     {rules.data?.length === 0 && <p>No recurring issues. Each rule creates an issue from a template on a schedule.</p>}
     <ul className="plain">{(rules.data ?? []).map((r) => <li key={r.id} aria-label={templates?.find((t) => t.id === r.templateId)?.name ?? "Recurring issue"}>
       <p><strong>{templates?.find((t) => t.id === r.templateId)?.name}</strong> — {describeRule(r)}</p>
-      <p className="muted">{r.state === "active" && r.nextOccurrenceAt ? `Next: ${formatStamp(r.nextOccurrenceAt)}` : reasons[r.pauseReason ?? "manual"]}
+      <p className="muted">{r.state === "active" && r.nextOccurrenceAt ? `Next: ${formatStampIn(r.nextOccurrenceAt, r.timeZone)}` : reasons[r.pauseReason ?? "manual"]}
         {r.lastOccurrenceDate && ` · Last: ${r.lastOccurrenceDate}`}{(r.skippedCount ?? 0) > 0 && ` · ${String(r.skippedCount)} skipped`}</p>
       <History project={project} rule={r} />
       <div className="actions">
