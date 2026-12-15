@@ -267,9 +267,11 @@ button.link:hover { text-decoration: underline; filter: none; }
 .release-notes { white-space: pre-wrap; max-height: 50vh; overflow: auto; padding: var(--space-2); border: 1px solid var(--divider); border-radius: var(--radius-lg); }
 details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
 
-.automation-editor { display: grid; gap: .75rem; margin-top: 1rem; }
+/* minmax(0, …): a long step name in a select or a wide run table never widens the page on a phone (A15-20). */
+.automation-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-top: 1rem; }
 .automation-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: .75rem; }
-@media (max-width: 900px) { .automation-layout { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .automation-layout { grid-template-columns: minmax(0, 1fr); } }
+.automation-panel select { max-width: 100%; }
 .automation-canvas { height: 28rem; border: 1px solid var(--divider); border-radius: var(--radius-lg); }
 .automation-panel { display: grid; gap: .5rem; align-content: start; }
 .automation-test { align-items: end; }
@@ -285,7 +287,8 @@ details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
 .badge.warn { margin-inline-start: 0; background: var(--danger); color: var(--panel); }
 .run-state { font-weight: 600; }
 .filters { flex-wrap: wrap; gap: 1rem; }
-.table-scroll { overflow-x: auto; max-width: 100%; }
+/* relative: a visually hidden header label inside is clipped with the table instead of widening the page (A15-20). */
+.table-scroll { overflow-x: auto; max-width: 100%; position: relative; }
 /* Long ids and archive names wrap instead of widening the page (A15-3). */
 .table-scroll table.issues code { overflow-wrap: anywhere; }
 table.runs, table.events { width: 100%; border-collapse: collapse; }

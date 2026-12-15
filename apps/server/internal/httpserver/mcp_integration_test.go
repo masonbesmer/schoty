@@ -410,6 +410,12 @@ func TestMCPAgentProtocol(t *testing.T) {
 	}
 	mcpCall(t, cs, "report_agent_run", report(1, "running"), false)
 	mcpCall(t, cs, "report_agent_run", report(1, "running"), false) // idempotent replay
+	// An unknown stage is named as such, not as an issue field (QA A11-1).
+	unknown := report(2, "running")
+	unknown["stageId"] = "nope"
+	if _, msg := mcpCall(t, cs, "report_agent_run", unknown, true); msg != "Check the fields of the agent request. (validation_failed, 422); stageId: not_found (The run's pipeline has no stage nope.)" {
+		t.Fatalf("unknown stage: %s", msg)
+	}
 	// A question asked over REST and answered by a person: heartbeat_agent_run returns the
 	// answer as REST heartbeat does (ADR 0047, ADR 0077).
 	rest := &client{t: t, srv: owner.srv, bearer: token}

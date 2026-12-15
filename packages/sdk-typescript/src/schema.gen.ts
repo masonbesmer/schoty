@@ -6564,8 +6564,11 @@ export interface components {
         };
         AutomationStep: {
             nodeId: string;
-            /** @enum {string} */
-            status: "succeeded" | "failed" | "waiting";
+            /**
+             * @description canceled (ADR 0131): the run finished while the step was waiting (a delay, or a webhook between attempts).
+             * @enum {string}
+             */
+            status: "succeeded" | "failed" | "waiting" | "canceled";
             outcome?: string;
             /** Format: int32 */
             attempts: number;

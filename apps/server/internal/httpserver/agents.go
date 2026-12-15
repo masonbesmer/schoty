@@ -104,7 +104,7 @@ func agentCall[T any](h *handlers, ctx context.Context, who int, fn func(uuid.UU
 	case errors.Is(err, tenancy.ErrPushSession):
 		return fail(403, h.prob(ctx, 403, "session_required", "Register push tokens from a signed-in app or browser session.")), nil
 	}
-	if code, pb := h.fieldProblem(ctx, err); code != 0 {
+	if code, pb := h.fieldsProblem(ctx, err, "Check the fields of the agent request."); code != 0 {
 		return fail(code, pb), nil
 	}
 	var zero T

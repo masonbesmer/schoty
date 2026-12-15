@@ -28,7 +28,7 @@ func tokenCall[T any](h *handlers, ctx context.Context, recent bool, fn func(uui
 	if errors.Is(err, tenancy.ErrServiceIdentityDisabled) {
 		return fail(409, h.prob(ctx, 409, "service_identity_disabled", "Enable the service identity before creating tokens.")), nil
 	}
-	if code, pb := h.fieldProblem(ctx, err); code != 0 {
+	if code, pb := h.fieldsProblem(ctx, err, "Check the service identity fields."); code != 0 {
 		return fail(code, pb), nil
 	}
 	var zero T

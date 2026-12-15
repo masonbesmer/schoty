@@ -801,6 +801,7 @@ func (e AutomationScheduleFrequency) Valid() bool {
 
 // Defines values for AutomationStepStatus.
 const (
+	AutomationStepStatusCanceled  AutomationStepStatus = "canceled"
 	AutomationStepStatusFailed    AutomationStepStatus = "failed"
 	AutomationStepStatusSucceeded AutomationStepStatus = "succeeded"
 	AutomationStepStatusWaiting   AutomationStepStatus = "waiting"
@@ -809,6 +810,8 @@ const (
 // Valid indicates whether the value is a known member of the AutomationStepStatus enum.
 func (e AutomationStepStatus) Valid() bool {
 	switch e {
+	case AutomationStepStatusCanceled:
+		return true
 	case AutomationStepStatusFailed:
 		return true
 	case AutomationStepStatusSucceeded:
@@ -3869,16 +3872,18 @@ type AutomationStateInput struct {
 
 // AutomationStep defines model for AutomationStep.
 type AutomationStep struct {
-	Attempts    int32                `json:"attempts"`
-	Error       *string              `json:"error,omitempty"`
-	FinishedAt  *time.Time           `json:"finishedAt,omitempty"`
-	NodeId      string               `json:"nodeId"`
-	Outcome     *string              `json:"outcome,omitempty"`
-	ScheduledAt *time.Time           `json:"scheduledAt,omitempty"`
-	Status      AutomationStepStatus `json:"status"`
+	Attempts    int32      `json:"attempts"`
+	Error       *string    `json:"error,omitempty"`
+	FinishedAt  *time.Time `json:"finishedAt,omitempty"`
+	NodeId      string     `json:"nodeId"`
+	Outcome     *string    `json:"outcome,omitempty"`
+	ScheduledAt *time.Time `json:"scheduledAt,omitempty"`
+
+	// Status canceled (ADR 0131): the run finished while the step was waiting (a delay, or a webhook between attempts).
+	Status AutomationStepStatus `json:"status"`
 }
 
-// AutomationStepStatus defines model for AutomationStep.Status.
+// AutomationStepStatus canceled (ADR 0131): the run finished while the step was waiting (a delay, or a webhook between attempts).
 type AutomationStepStatus string
 
 // AutomationTrigger defines model for AutomationTrigger.

@@ -397,7 +397,7 @@ func (s *Service) ReportAgentRunEvent(ctx context.Context, actor, workspace, id 
 func moveStage(ctx context.Context, q *tenantTx, workspace uuid.UUID, r *agentRun, stageID, to string) error {
 	stage, ok := r.Def.Stage(stageID)
 	if !ok {
-		return IssueFieldError{Field: "stageId", Code: "not_found"}
+		return IssueFieldError{Field: "stageId", Code: "not_found", Message: "The run's pipeline has no stage " + stageID + "."}
 	}
 	var from string
 	var attempts int
@@ -579,7 +579,7 @@ func (s *Service) RequestAgentApproval(ctx context.Context, actor, workspace, id
 		}
 		if in.StageId != nil {
 			if _, ok := r.Def.Stage(*in.StageId); !ok {
-				return IssueFieldError{Field: "stageId", Code: "not_found"}
+				return IssueFieldError{Field: "stageId", Code: "not_found", Message: "The run's pipeline has no stage " + *in.StageId + "."}
 			}
 		}
 		if !agentrun.CanTransition(r.State, agentrun.WaitingApproval) {

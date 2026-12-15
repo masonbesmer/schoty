@@ -8337,7 +8337,7 @@ components:
       required: [nodeId, status, attempts]
       properties:
         nodeId: { type: string }
-        status: { type: string, enum: [succeeded, failed, waiting] }
+        status: { type: string, enum: [succeeded, failed, waiting, canceled], description: "canceled (ADR 0131): the run finished while the step was waiting (a delay, or a webhook between attempts)." }
         outcome: { type: string }
         attempts: { type: integer, format: int32 }
         error: { type: string }
