@@ -17,6 +17,7 @@ import { Publications } from "./Publications.tsx";
 import { Templates } from "./Templates.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
+import { ruleReasons } from "../rules.ts";
 
 type ProjectType = components["schemas"]["ProjectIssueType"];
 type Grant = components["schemas"]["ProjectGrant"];
@@ -248,10 +249,16 @@ function TypeConfig({ project, config }: { project: Project; config: ProjectType
           const [workflowId, version] = event.target.value.split(":");
           if (!workflowId || !version) return;
           action.run(async () => {
-            data(await api.PUT("/workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow", {
+            const result = await api.PUT("/workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow", {
               params: { path: { workspace, project: project.id, typeId: config.type.key }, header: { "If-Match": tag } },
               body: { workflowId, version: Number(version) },
-            }));
+            });
+            // A closed workflow takes the type only with issues in statuses the binder could put them in (ADR 0121).
+            if (result.error?.code === "binding_status_unreachable") {
+              const reasons = ruleReasons(result.error, { approvals: "a transition on the way there needs approvals, which this workflow has not given" });
+              throw new Error(`${result.error.detail ?? result.error.title}${reasons ? ` Its rules stop you: ${reasons}.` : ""}`);
+            }
+            data(result);
             await refresh();
           });
         }}>

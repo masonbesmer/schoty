@@ -3,6 +3,8 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	"schoty/internal/api"
 	"schoty/internal/tenancy"
@@ -11,7 +13,19 @@ import (
 
 func (h *handlers) workflowProblem(ctx context.Context, err error) (int, api.Problem) {
 	var choice tenancy.TransitionChoiceError
+	var stranded tenancy.BindingStatusError
 	switch {
+	case errors.As(err, &stranded):
+		result := h.prob(ctx, 409, "binding_status_unreachable",
+			"This workflow's rules would not let you put some of the type's issues in the status they are in.")
+		keys := stranded.Issues
+		if len(keys) > 10 {
+			keys = append(keys[:10:10], fmt.Sprintf("%d more", len(stranded.Issues)-10))
+		}
+		detail := fmt.Sprintf("This workflow's rules would not let you put %s in the status they are in. Change their status first, "+
+			"or ask a workspace owner or admin to choose this workflow.", strings.Join(keys, ", "))
+		result.Detail = &detail
+		return 409, failedRules(tenancy.TransitionRuleError{Rules: stranded.Rules}, result)
 	case errors.As(err, &choice):
 		result := h.prob(ctx, 409, "transition_choice_required", "Choose one of the available transitions.")
 		result.Transitions = &choice.Transitions

@@ -2486,7 +2486,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination. The issue keeps its status. When the destination type's workflow has open transitions off, that status must be its initial status or one the caller could reach from it through defined transitions whose condition and validator pass (the destination project's role, the issue's fields including `customFields` given here, no approvals, since the move clears them), unless both projects use the same workflow version; otherwise 422 `move_status_unreachable` with `failedRules` (ADR 0114). */
+        /** @description Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination. The issue keeps its status. When the destination type's workflow has open transitions off, that status must be its initial status or one the caller could reach from it through defined transitions whose condition and validator pass (the destination project's role, the issue's fields including `customFields` given here, no approvals, since the move clears them, except that approvals count as given when both projects use the same workflow version); otherwise 422 `move_status_unreachable` with `failedRules` (ADR 0114, ADR 0121). */
         post: operations["moveIssue"];
         delete?: never;
         options?: never;
@@ -3569,6 +3569,7 @@ export interface paths {
         };
         get: operations["listFieldDefinitions"];
         put?: never;
+        /** @description Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122). */
         post: operations["createFieldDefinition"];
         delete?: never;
         options?: never;
@@ -3587,6 +3588,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getFieldDefinition"];
+        /** @description Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122). */
         put: operations["updateFieldDefinition"];
         post?: never;
         delete?: never;
@@ -3835,6 +3837,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description Binds the project's issue type to a published workflow version. Every issue of the type keeps its status, which the version must have in the same category (409 `incompatible_workflow_binding`). When the workflow has open transitions off and the caller is not a workspace owner or admin, each issue's status must also be one the caller could put it in there: the initial status, or one reached from it through defined transitions whose rules pass (the caller's role in the project, the issue's fields and links, no approvals); otherwise 409 `binding_status_unreachable` naming the issues in `detail`, with `failedRules` (ADR 0121). Rebinding the same version is not checked. */
         put: operations["bindProjectWorkflow"];
         post?: never;
         delete?: never;
@@ -5630,7 +5633,7 @@ export interface components {
             warnings?: string[];
             fieldErrors?: components["schemas"]["FieldError"][];
             transitions?: components["schemas"]["AvailableTransition"][];
-            /** @description With transition_unavailable, transition_validation_failed and move_status_unreachable, the kinds of the workflow rules that decided the failure. */
+            /** @description With transition_unavailable, transition_validation_failed, move_status_unreachable and binding_status_unreachable, the kinds of the workflow rules that decided the failure. */
             failedRules?: string[];
         };
         FieldError: {
@@ -5786,6 +5789,8 @@ export interface components {
             openTransitions?: boolean;
             /** @description Statuses the caller can move the issue to directly (toStatus): with open transitions, every other status that no defined transition from the current status leads to. Empty for read-only callers. */
             directStatuses?: string[];
+            /** @description A defined transition from the issue's current status has an approvals rule (ADR 0055), so approving the current status can count for someone's move. Clients offer Approve only then (ADR 0122). */
+            approvalsNeeded?: boolean;
         };
         /** @enum {string} */
         SearchResultKind: "issue" | "project" | "label" | "user";

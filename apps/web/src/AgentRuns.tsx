@@ -157,7 +157,8 @@ function IssuesAwaitingApproval() {
   };
   return <section aria-labelledby="issue-approvals-title">
     <h2 id="issue-approvals-title">Issues waiting for your approval</h2>
-    <p className="muted">Workflow steps that need approvals you can give. Approving counts for the issue's current status only.</p>
+    <p className="muted">Workflow steps that need approvals you can give. Approving counts for the issue's current status only,
+      and only for someone else's move: an issue you move yourself needs approvals from other people.</p>
     {list.error && <Alert>{message(list.error)}</Alert>}
     {list.isPending && <p role="status">Loading issues…</p>}
     {list.data && items.length === 0 && <p className="muted">No issue waits for your approval.</p>}

@@ -19,7 +19,17 @@ var (
 	ErrFieldMigration = errors.New("field change requires a current migration preview")
 	ErrFieldMappings  = errors.New("field migration requires explicit compatible mappings")
 	ErrFieldOptions   = errors.New("existing option IDs must be preserved")
+	// ErrFieldName: field names are unique per workspace in any letter case (ADR 0122).
+	ErrFieldName = errors.New("custom field: name already used in this workspace")
 )
+
+// fieldWriteError maps the unique index on the name in any letter case (ADR 0122).
+func fieldWriteError(err error) error {
+	if isUniqueViolation(err) {
+		return ErrFieldName
+	}
+	return err
+}
 
 const fieldMigrationLimit = 1000
 
@@ -93,7 +103,7 @@ func (s *Service) CreateFieldDefinition(ctx context.Context, actor, workspace uu
 		}
 		row, err := q.CreateFieldDefinition(ctx, sqlcdb.CreateFieldDefinitionParams{WorkspaceID: workspace, Kind: string(input.Kind), Definition: encoded})
 		if err != nil {
-			return err
+			return fieldWriteError(err)
 		}
 		if err := reserveFieldOptions(ctx, q, workspace, row.ID, input); err != nil {
 			return err
@@ -282,7 +292,7 @@ func (s *Service) UpdateFieldDefinition(ctx context.Context, actor, workspace, i
 		}
 		row, err := q.UpdateFieldDefinition(ctx, sqlcdb.UpdateFieldDefinitionParams{WorkspaceID: workspace, ID: id, Kind: string(proposal.Kind), Definition: encoded})
 		if err != nil {
-			return err
+			return fieldWriteError(err)
 		}
 		if err := q.BumpProjectsForFieldDefinition(ctx, sqlcdb.BumpProjectsForFieldDefinitionParams{WorkspaceID: workspace, FieldID: id}); err != nil {
 			return err

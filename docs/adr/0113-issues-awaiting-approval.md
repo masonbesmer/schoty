@@ -1,6 +1,6 @@
 # ADR 0113 — Issues waiting for the caller's workflow approval
 
-- Status — Proposed
+- Status — Proposed; what the Approvals page and the issue menu say amended by ADR 0122
 - Date — 2026-12-14
 - Amends — ADR 0055 (approval conditions)
 

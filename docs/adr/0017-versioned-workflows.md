@@ -1,6 +1,6 @@
 # ADR 0017 — Versioned workflows
 
-Status: accepted (2026-11-30)
+Status: accepted (2026-11-30); binding a closed workflow by a project manager amended by ADR 0121
 
 ## Definitions and bindings
 

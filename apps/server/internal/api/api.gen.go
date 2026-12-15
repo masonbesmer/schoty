@@ -5821,7 +5821,7 @@ type Problem struct {
 	// ExpectedSeq With event_sequence_gap: the sequence number the server expects next.
 	ExpectedSeq *int64 `json:"expectedSeq,omitempty"`
 
-	// FailedRules With transition_unavailable, transition_validation_failed and move_status_unreachable, the kinds of the workflow rules that decided the failure.
+	// FailedRules With transition_unavailable, transition_validation_failed, move_status_unreachable and binding_status_unreachable, the kinds of the workflow rules that decided the failure.
 	FailedRules *[]string              `json:"failedRules,omitempty"`
 	FieldErrors *[]FieldError          `json:"fieldErrors,omitempty"`
 	RequestId   string                 `json:"requestId"`
@@ -6702,6 +6702,9 @@ type WorkflowTransition struct {
 
 // WorkflowTransitionPage defines model for WorkflowTransitionPage.
 type WorkflowTransitionPage struct {
+	// ApprovalsNeeded A defined transition from the issue's current status has an approvals rule (ADR 0055), so approving the current status can count for someone's move. Clients offer Approve only then (ADR 0122).
+	ApprovalsNeeded *bool `json:"approvalsNeeded,omitempty"`
+
 	// DirectStatuses Statuses the caller can move the issue to directly (toStatus): with open transitions, every other status that no defined transition from the current status leads to. Empty for read-only callers.
 	DirectStatuses *[]string             `json:"directStatuses,omitempty"`
 	Items          []AvailableTransition `json:"items"`
