@@ -5436,6 +5436,12 @@ type PasskeyRegistration struct {
 	Name       *string        `json:"name,omitempty"`
 }
 
+// PasskeyRename defines model for PasskeyRename.
+type PasskeyRename struct {
+	// Name Trimmed; empty shows as "Passkey".
+	Name string `json:"name"`
+}
+
 // PasswordConfirmation defines model for PasswordConfirmation.
 type PasswordConfirmation struct {
 	Password string `json:"password"`
@@ -6026,6 +6032,11 @@ type ReadinessCheck struct {
 // ReadinessCheckName defines model for ReadinessCheck.Name.
 type ReadinessCheckName string
 
+// RecoveryCodeStatus defines model for RecoveryCodeStatus.
+type RecoveryCodeStatus struct {
+	Remaining int32 `json:"remaining"`
+}
+
 // RecoveryCodes defines model for RecoveryCodes.
 type RecoveryCodes struct {
 	RecoveryCodes []string `json:"recoveryCodes"`
@@ -6188,6 +6199,11 @@ type RescheduleResult struct {
 type ResetPasswordRequest struct {
 	Password string `json:"password"`
 	Token    string `json:"token"`
+}
+
+// RevokedSessions defines model for RevokedSessions.
+type RevokedSessions struct {
+	Revoked int64 `json:"revoked"`
 }
 
 // RichTextDoc defines model for RichTextDoc.
@@ -7919,6 +7935,9 @@ type RedeemInviteJSONRequestBody = RedeemInviteRequest
 // RegisterPasskeyJSONRequestBody defines body for RegisterPasskey for application/json ContentType.
 type RegisterPasskeyJSONRequestBody = PasskeyRegistration
 
+// RenameMyPasskeyJSONRequestBody defines body for RenameMyPasskey for application/json ContentType.
+type RenameMyPasskeyJSONRequestBody = PasskeyRename
+
 // ChangeMyPasswordJSONRequestBody defines body for ChangeMyPassword for application/json ContentType.
 type ChangeMyPasswordJSONRequestBody ChangeMyPasswordJSONBody
 
@@ -8354,6 +8373,9 @@ type ServerInterface interface {
 	// (DELETE /me/passkeys/{passkey})
 	DeleteMyPasskey(w http.ResponseWriter, r *http.Request, passkey string)
 
+	// (PATCH /me/passkeys/{passkey})
+	RenameMyPasskey(w http.ResponseWriter, r *http.Request, passkey string)
+
 	// (PUT /me/password)
 	ChangeMyPassword(w http.ResponseWriter, r *http.Request)
 
@@ -8363,8 +8385,17 @@ type ServerInterface interface {
 	// (PATCH /me/preferences)
 	UpdateMyPreferences(w http.ResponseWriter, r *http.Request)
 
+	// (GET /me/recovery-codes)
+	GetMyRecoveryCodes(w http.ResponseWriter, r *http.Request)
+
+	// (POST /me/recovery-codes)
+	RegenerateMyRecoveryCodes(w http.ResponseWriter, r *http.Request)
+
 	// (GET /me/sessions)
 	ListMySessions(w http.ResponseWriter, r *http.Request)
+
+	// (POST /me/sessions/revoke-others)
+	RevokeMyOtherSessions(w http.ResponseWriter, r *http.Request)
 
 	// (DELETE /me/sessions/{session})
 	RevokeMySession(w http.ResponseWriter, r *http.Request, session openapi_types.UUID)
@@ -9358,6 +9389,11 @@ func (_ Unimplemented) DeleteMyPasskey(w http.ResponseWriter, r *http.Request, p
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (PATCH /me/passkeys/{passkey})
+func (_ Unimplemented) RenameMyPasskey(w http.ResponseWriter, r *http.Request, passkey string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (PUT /me/password)
 func (_ Unimplemented) ChangeMyPassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -9373,8 +9409,23 @@ func (_ Unimplemented) UpdateMyPreferences(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /me/recovery-codes)
+func (_ Unimplemented) GetMyRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /me/recovery-codes)
+func (_ Unimplemented) RegenerateMyRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /me/sessions)
 func (_ Unimplemented) ListMySessions(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /me/sessions/revoke-others)
+func (_ Unimplemented) RevokeMyOtherSessions(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -11719,6 +11770,32 @@ func (siw *ServerInterfaceWrapper) DeleteMyPasskey(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// RenameMyPasskey operation middleware
+func (siw *ServerInterfaceWrapper) RenameMyPasskey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "passkey" -------------
+	var passkey string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "passkey", chi.URLParam(r, "passkey"), &passkey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "passkey", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenameMyPasskey(w, r, passkey)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ChangeMyPassword operation middleware
 func (siw *ServerInterfaceWrapper) ChangeMyPassword(w http.ResponseWriter, r *http.Request) {
 
@@ -11761,11 +11838,53 @@ func (siw *ServerInterfaceWrapper) UpdateMyPreferences(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyRecoveryCodes operation middleware
+func (siw *ServerInterfaceWrapper) GetMyRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyRecoveryCodes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegenerateMyRecoveryCodes operation middleware
+func (siw *ServerInterfaceWrapper) RegenerateMyRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegenerateMyRecoveryCodes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMySessions operation middleware
 func (siw *ServerInterfaceWrapper) ListMySessions(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMySessions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeMyOtherSessions operation middleware
+func (siw *ServerInterfaceWrapper) RevokeMyOtherSessions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeMyOtherSessions(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24549,6 +24668,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/me/sessions/{session}", wrapper.RevokeMySession)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/me/sessions/revoke-others", wrapper.RevokeMyOtherSessions)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/admin/invites", wrapper.ListInvites)
 	})
 	r.Group(func(r chi.Router) {
@@ -24630,6 +24752,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/me/totp/confirm", wrapper.ConfirmTotp)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/recovery-codes", wrapper.GetMyRecoveryCodes)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/me/recovery-codes", wrapper.RegenerateMyRecoveryCodes)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/passkeys", wrapper.ListMyPasskeys)
 	})
 	r.Group(func(r chi.Router) {
@@ -24640,6 +24768,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/me/passkeys/{passkey}", wrapper.DeleteMyPasskey)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/me/passkeys/{passkey}", wrapper.RenameMyPasskey)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/passkey/options", wrapper.PasskeyLoginOptions)
@@ -26988,6 +27119,40 @@ func (response DeleteMyPasskeydefaultApplicationProblemPlusJSONResponse) VisitDe
 	return err
 }
 
+type RenameMyPasskeyRequestObject struct {
+	Passkey string `json:"passkey"`
+	Body    *RenameMyPasskeyJSONRequestBody
+}
+
+type RenameMyPasskeyResponseObject interface {
+	VisitRenameMyPasskeyResponse(w http.ResponseWriter) error
+}
+
+type RenameMyPasskey204Response struct {
+}
+
+func (response RenameMyPasskey204Response) VisitRenameMyPasskeyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RenameMyPasskeydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RenameMyPasskeydefaultApplicationProblemPlusJSONResponse) VisitRenameMyPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ChangeMyPasswordRequestObject struct {
 	Body *ChangeMyPasswordJSONRequestBody
 }
@@ -27098,6 +27263,82 @@ func (response UpdateMyPreferencesdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type GetMyRecoveryCodesRequestObject struct {
+}
+
+type GetMyRecoveryCodesResponseObject interface {
+	VisitGetMyRecoveryCodesResponse(w http.ResponseWriter) error
+}
+
+type GetMyRecoveryCodes200JSONResponse RecoveryCodeStatus
+
+func (response GetMyRecoveryCodes200JSONResponse) VisitGetMyRecoveryCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyRecoveryCodesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMyRecoveryCodesdefaultApplicationProblemPlusJSONResponse) VisitGetMyRecoveryCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegenerateMyRecoveryCodesRequestObject struct {
+}
+
+type RegenerateMyRecoveryCodesResponseObject interface {
+	VisitRegenerateMyRecoveryCodesResponse(w http.ResponseWriter) error
+}
+
+type RegenerateMyRecoveryCodes200JSONResponse RecoveryCodes
+
+func (response RegenerateMyRecoveryCodes200JSONResponse) VisitRegenerateMyRecoveryCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegenerateMyRecoveryCodesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RegenerateMyRecoveryCodesdefaultApplicationProblemPlusJSONResponse) VisitRegenerateMyRecoveryCodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMySessionsRequestObject struct {
 }
 
@@ -27125,6 +27366,44 @@ type ListMySessionsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListMySessionsdefaultApplicationProblemPlusJSONResponse) VisitListMySessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyOtherSessionsRequestObject struct {
+}
+
+type RevokeMyOtherSessionsResponseObject interface {
+	VisitRevokeMyOtherSessionsResponse(w http.ResponseWriter) error
+}
+
+type RevokeMyOtherSessions200JSONResponse RevokedSessions
+
+func (response RevokeMyOtherSessions200JSONResponse) VisitRevokeMyOtherSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyOtherSessionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RevokeMyOtherSessionsdefaultApplicationProblemPlusJSONResponse) VisitRevokeMyOtherSessionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -39630,6 +39909,9 @@ type StrictServerInterface interface {
 	// (DELETE /me/passkeys/{passkey})
 	DeleteMyPasskey(ctx context.Context, request DeleteMyPasskeyRequestObject) (DeleteMyPasskeyResponseObject, error)
 
+	// (PATCH /me/passkeys/{passkey})
+	RenameMyPasskey(ctx context.Context, request RenameMyPasskeyRequestObject) (RenameMyPasskeyResponseObject, error)
+
 	// (PUT /me/password)
 	ChangeMyPassword(ctx context.Context, request ChangeMyPasswordRequestObject) (ChangeMyPasswordResponseObject, error)
 
@@ -39639,8 +39921,17 @@ type StrictServerInterface interface {
 	// (PATCH /me/preferences)
 	UpdateMyPreferences(ctx context.Context, request UpdateMyPreferencesRequestObject) (UpdateMyPreferencesResponseObject, error)
 
+	// (GET /me/recovery-codes)
+	GetMyRecoveryCodes(ctx context.Context, request GetMyRecoveryCodesRequestObject) (GetMyRecoveryCodesResponseObject, error)
+
+	// (POST /me/recovery-codes)
+	RegenerateMyRecoveryCodes(ctx context.Context, request RegenerateMyRecoveryCodesRequestObject) (RegenerateMyRecoveryCodesResponseObject, error)
+
 	// (GET /me/sessions)
 	ListMySessions(ctx context.Context, request ListMySessionsRequestObject) (ListMySessionsResponseObject, error)
+
+	// (POST /me/sessions/revoke-others)
+	RevokeMyOtherSessions(ctx context.Context, request RevokeMyOtherSessionsRequestObject) (RevokeMyOtherSessionsResponseObject, error)
 
 	// (DELETE /me/sessions/{session})
 	RevokeMySession(ctx context.Context, request RevokeMySessionRequestObject) (RevokeMySessionResponseObject, error)
@@ -41586,6 +41877,39 @@ func (sh *strictHandler) DeleteMyPasskey(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// RenameMyPasskey operation middleware
+func (sh *strictHandler) RenameMyPasskey(w http.ResponseWriter, r *http.Request, passkey string) {
+	var request RenameMyPasskeyRequestObject
+
+	request.Passkey = passkey
+
+	var body RenameMyPasskeyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RenameMyPasskey(ctx, request.(RenameMyPasskeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenameMyPasskey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RenameMyPasskeyResponseObject); ok {
+		if err := validResponse.VisitRenameMyPasskeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ChangeMyPassword operation middleware
 func (sh *strictHandler) ChangeMyPassword(w http.ResponseWriter, r *http.Request) {
 	var request ChangeMyPasswordRequestObject
@@ -41672,6 +41996,54 @@ func (sh *strictHandler) UpdateMyPreferences(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// GetMyRecoveryCodes operation middleware
+func (sh *strictHandler) GetMyRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	var request GetMyRecoveryCodesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyRecoveryCodes(ctx, request.(GetMyRecoveryCodesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyRecoveryCodes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyRecoveryCodesResponseObject); ok {
+		if err := validResponse.VisitGetMyRecoveryCodesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegenerateMyRecoveryCodes operation middleware
+func (sh *strictHandler) RegenerateMyRecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	var request RegenerateMyRecoveryCodesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegenerateMyRecoveryCodes(ctx, request.(RegenerateMyRecoveryCodesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegenerateMyRecoveryCodes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegenerateMyRecoveryCodesResponseObject); ok {
+		if err := validResponse.VisitRegenerateMyRecoveryCodesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListMySessions operation middleware
 func (sh *strictHandler) ListMySessions(w http.ResponseWriter, r *http.Request) {
 	var request ListMySessionsRequestObject
@@ -41689,6 +42061,30 @@ func (sh *strictHandler) ListMySessions(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMySessionsResponseObject); ok {
 		if err := validResponse.VisitListMySessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeMyOtherSessions operation middleware
+func (sh *strictHandler) RevokeMyOtherSessions(w http.ResponseWriter, r *http.Request) {
+	var request RevokeMyOtherSessionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeMyOtherSessions(ctx, request.(RevokeMyOtherSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeMyOtherSessions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeMyOtherSessionsResponseObject); ok {
+		if err := validResponse.VisitRevokeMyOtherSessionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

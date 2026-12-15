@@ -3,6 +3,8 @@
 package httpserver_test
 
 import (
+	"encoding/base32"
+	"strings"
 	"testing"
 )
 
@@ -35,4 +37,100 @@ func TestViewOnlyProjectAnswer(t *testing.T) {
 	if body["title"] == title {
 		t.Fatal("a workspace-level refusal used the project text")
 	}
+}
+
+// ADR 0102 (A02-7, A01-8): counting and replacing recovery codes, renaming a passkey and signing
+// out every other session, with their refusals.
+func TestAccountSecuritySelfService(t *testing.T) {
+	d, owner, a, _, ownerID := bootMembershipServer(t)
+	member, _ := registerWorkspaceMember(t, owner, a, "member@example.com", "member")
+	ctx := t.Context()
+	remaining := func(c *client) float64 {
+		out, _ := workspaceRequest(t, c, 200, "GET", "/api/v2/me/recovery-codes", nil, nil)
+		return out["remaining"].(float64)
+	}
+	if remaining(owner) != 0 {
+		t.Fatal("codes counted without an authenticator")
+	}
+	if out, _ := workspaceRequest(t, owner, 409, "POST", "/api/v2/me/recovery-codes", nil, sameOrigin); out["code"] != "totp_state" {
+		t.Fatalf("regenerate without an authenticator: %v", out)
+	}
+	enrolled, _ := workspaceRequest(t, owner, 201, "POST", "/api/v2/me/totp", nil, sameOrigin)
+	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(enrolled["secret"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	confirmed, _ := workspaceRequest(t, owner, 200, "POST", "/api/v2/me/totp/confirm", map[string]string{"code": totpNow(secret)}, sameOrigin)
+	first := confirmed["recoveryCodes"].([]any)
+	if remaining(owner) != 10 {
+		t.Fatal("ten codes expected after enrolling")
+	}
+	recover := func(code string, want int) *client {
+		c := loginAs(t, owner, "owner@example.com")
+		status, out, res := c.do("POST", "/api/v2/auth/recovery", mustJSON(t, map[string]string{"code": code}), sameOrigin)
+		if status != want {
+			t.Fatalf("recovery sign-in: %d %v", status, out)
+		}
+		c.cookie = strings.SplitN(res.Header.Get("Set-Cookie"), ";", 2)[0]
+		return c
+	}
+	laptop := recover(first[0].(string), 200)
+	if remaining(laptop) != 9 {
+		t.Fatal("a used code still counted")
+	}
+
+	// Replacing needs a session that signed in with a second factor, and a recent sign-in.
+	if _, err := d.Owner.Exec(ctx, "UPDATE sessions SET second_factor = false WHERE user_id = $1 AND id <> (SELECT id FROM sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1)", ownerID); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := workspaceRequest(t, owner, 403, "POST", "/api/v2/me/recovery-codes", nil, sameOrigin); out["code"] != "second_factor_required" {
+		t.Fatalf("regenerate from a password-only session: %v", out)
+	}
+	if _, err := d.Owner.Exec(ctx, "UPDATE sessions SET recent_auth_at = now() - interval '1 hour' WHERE user_id = $1", ownerID); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := workspaceRequest(t, laptop, 403, "POST", "/api/v2/me/recovery-codes", nil, sameOrigin); out["code"] != "recent_auth_required" {
+		t.Fatalf("regenerate without a recent sign-in: %v", out)
+	}
+	workspaceRequest(t, laptop, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
+	fresh, _ := workspaceRequest(t, laptop, 200, "POST", "/api/v2/me/recovery-codes", nil, sameOrigin)
+	codes := fresh["recoveryCodes"].([]any)
+	if len(codes) != 10 || remaining(laptop) != 10 || codes[0] == first[1] {
+		t.Fatalf("new codes: %v", codes)
+	}
+	recover(first[1].(string), 400) // the old set stopped working
+	phone := recover(codes[0].(string), 200)
+
+	// Passkey names: own passkeys only.
+	registerPasskey(t, laptop)
+	keys, _ := workspaceRequest(t, laptop, 200, "GET", "/api/v2/me/passkeys", nil, nil)
+	key := keys["items"].([]any)[0].(map[string]any)["id"].(string)
+	workspaceRequest(t, laptop, 204, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": "  Work laptop  "}, sameOrigin)
+	keys, _ = workspaceRequest(t, laptop, 200, "GET", "/api/v2/me/passkeys", nil, nil)
+	if name := keys["items"].([]any)[0].(map[string]any)["name"]; name != "Work laptop" {
+		t.Fatalf("renamed passkey: %v", name)
+	}
+	workspaceRequest(t, member, 404, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": "Mine"}, sameOrigin)
+	workspaceRequest(t, laptop, 404, "PATCH", "/api/v2/me/passkeys/not-base64!", map[string]string{"name": "x"}, sameOrigin)
+	workspaceRequest(t, laptop, 404, "PATCH", "/api/v2/me/passkeys/AAAA", map[string]string{"name": "x"}, sameOrigin)
+
+	// Sign out every other session at once: the owner's first session and the phone end, the laptop stays.
+	out, _ := workspaceRequest(t, laptop, 200, "POST", "/api/v2/me/sessions/revoke-others", nil, sameOrigin)
+	if out["revoked"].(float64) < 2 {
+		t.Fatalf("revoked: %v", out)
+	}
+	workspaceRequest(t, owner, 401, "GET", "/api/v2/me", nil, nil)
+	workspaceRequest(t, phone, 401, "GET", "/api/v2/me", nil, nil)
+	workspaceRequest(t, laptop, 200, "GET", "/api/v2/me", nil, nil)
+	workspaceRequest(t, member, 200, "GET", "/api/v2/me", nil, nil) // someone else's sessions are untouched
+	sessions, _ := workspaceRequest(t, laptop, 200, "GET", "/api/v2/me/sessions", nil, nil)
+	if len(sessions["items"].([]any)) != 1 {
+		t.Fatalf("sessions left: %v", sessions["items"])
+	}
+	var audited int
+	if err := d.Owner.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE actor_user_id = $1 AND action IN
+		('mfa.recovery_codes_regenerated', 'passkey.renamed', 'auth.other_sessions_revoked')`, ownerID).Scan(&audited); err != nil || audited != 3 {
+		t.Fatalf("audit rows: %d %v", audited, err)
+	}
+	workspaceRequest(t, &client{t: t, srv: owner.srv}, 401, "POST", "/api/v2/me/sessions/revoke-others", nil, sameOrigin)
 }

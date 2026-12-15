@@ -207,6 +207,17 @@ func (q *Queries) CountOtherActiveAdmins(ctx context.Context, id uuid.UUID) (int
 	return count, err
 }
 
+const countUnusedRecoveryCodes = `-- name: CountUnusedRecoveryCodes :one
+SELECT count(*)::int AS remaining FROM recovery_codes WHERE user_id = $1 AND used_at IS NULL
+`
+
+func (q *Queries) CountUnusedRecoveryCodes(ctx context.Context, userID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countUnusedRecoveryCodes, userID)
+	var remaining int32
+	err := row.Scan(&remaining)
+	return remaining, err
+}
+
 const deleteAllSetupTokens = `-- name: DeleteAllSetupTokens :exec
 DELETE FROM setup_tokens
 `
@@ -1121,6 +1132,24 @@ func (q *Queries) MarkSetupCompleted(ctx context.Context) error {
 	return err
 }
 
+const renamePasskey = `-- name: RenamePasskey :execrows
+UPDATE passkey_credentials SET name = $3 WHERE credential_id = $1 AND user_id = $2
+`
+
+type RenamePasskeyParams struct {
+	CredentialID []byte
+	UserID       uuid.UUID
+	Name         string
+}
+
+func (q *Queries) RenamePasskey(ctx context.Context, arg RenamePasskeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renamePasskey, arg.CredentialID, arg.UserID, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeAllUserSessions = `-- name: RevokeAllUserSessions :exec
 UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL
 `
@@ -1136,6 +1165,23 @@ UPDATE invites SET revoked_at = now() WHERE id = $1 AND redeemed_at IS NULL AND 
 
 func (q *Queries) RevokeInvite(ctx context.Context, id uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, revokeInvite, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeMyOtherSessions = `-- name: RevokeMyOtherSessions :execrows
+UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
+`
+
+type RevokeMyOtherSessionsParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) RevokeMyOtherSessions(ctx context.Context, arg RevokeMyOtherSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeMyOtherSessions, arg.UserID, arg.ID)
 	if err != nil {
 		return 0, err
 	}

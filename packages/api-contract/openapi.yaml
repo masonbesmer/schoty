@@ -277,6 +277,20 @@ paths:
       responses:
         "204": { description: Session revoked. }
         default: { $ref: "#/components/responses/Problem" }
+  /me/sessions/revoke-others:
+    post:
+      operationId: revokeMyOtherSessions
+      tags: [auth]
+      description: >-
+        Ends every session of the signed-in account except the calling one, browser and native, in one
+        transaction (ADR 0102). API tokens are not sessions and stay. Audited as auth.other_sessions_revoked.
+      responses:
+        "200":
+          description: How many sessions were ended.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RevokedSessions" }
+        default: { $ref: "#/components/responses/Problem" }
   /admin/invites:
     get:
       operationId: listInvites
@@ -672,6 +686,32 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/RecoveryCodes" }
         default: { $ref: "#/components/responses/Problem" }
+  /me/recovery-codes:
+    get:
+      operationId: getMyRecoveryCodes
+      tags: [auth]
+      description: How many of the account's recovery codes are unused (0 without an authenticator; ADR 0102).
+      responses:
+        "200":
+          description: Unused recovery codes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryCodeStatus" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: regenerateMyRecoveryCodes
+      tags: [auth]
+      description: >-
+        Replaces every recovery code with a new set (ADR 0102). Needs a confirmed authenticator (else 409
+        `totp_state`), recent authentication, and a session that signed in with a passkey or a TOTP or recovery
+        code (else 403 `second_factor_required`, ADR 0066). Audited as mfa.recovery_codes_regenerated.
+      responses:
+        "200":
+          description: The new codes, shown only in this response; the old ones stop working.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryCodes" }
+        default: { $ref: "#/components/responses/Problem" }
   /me/passkeys:
     get:
       operationId: listMyPasskeys
@@ -712,6 +752,24 @@ paths:
               schema: { $ref: "#/components/schemas/PasskeyCeremony" }
         default: { $ref: "#/components/responses/Problem" }
   /me/passkeys/{passkey}:
+    patch:
+      operationId: renameMyPasskey
+      tags: [auth]
+      description: Renames one of the account's passkeys (ADR 0102). Audited as passkey.renamed; no recent authentication needed.
+      parameters:
+        - name: passkey
+          in: path
+          required: true
+          description: Credential id, base64url.
+          schema: { type: string, maxLength: 1400 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasskeyRename" }
+      responses:
+        "204": { description: Renamed. }
+        default: { $ref: "#/components/responses/Problem" }
     delete:
       operationId: deleteMyPasskey
       tags: [auth]
@@ -6916,6 +6974,21 @@ components:
         recoveryCodes:
           type: array
           items: { type: string }
+    RecoveryCodeStatus:
+      type: object
+      required: [remaining]
+      properties:
+        remaining: { type: integer, format: int32, minimum: 0 }
+    RevokedSessions:
+      type: object
+      required: [revoked]
+      properties:
+        revoked: { type: integer, format: int64, minimum: 0 }
+    PasskeyRename:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 100, description: Trimmed; empty shows as "Passkey". }
     PasskeyCeremony:
       type: object
       required: [ceremony, options]

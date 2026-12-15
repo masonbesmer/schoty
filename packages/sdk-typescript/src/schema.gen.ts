@@ -274,6 +274,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/sessions/revoke-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ends every session of the signed-in account except the calling one, browser and native, in one transaction (ADR 0102). API tokens are not sessions and stay. Audited as auth.other_sessions_revoked. */
+        post: operations["revokeMyOtherSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/invites": {
         parameters: {
             query?: never;
@@ -681,6 +698,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description How many of the account's recovery codes are unused (0 without an authenticator; ADR 0102). */
+        get: operations["getMyRecoveryCodes"];
+        put?: never;
+        /** @description Replaces every recovery code with a new set (ADR 0102). Needs a confirmed authenticator (else 409 `totp_state`), recent authentication, and a session that signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). Audited as mfa.recovery_codes_regenerated. */
+        post: operations["regenerateMyRecoveryCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/passkeys": {
         parameters: {
             query?: never;
@@ -729,7 +764,8 @@ export interface paths {
         delete: operations["deleteMyPasskey"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description Renames one of the account's passkeys (ADR 0102). Audited as passkey.renamed; no recent authentication needed. */
+        patch: operations["renameMyPasskey"];
         trace?: never;
     };
     "/auth/passkey/options": {
@@ -5424,6 +5460,18 @@ export interface components {
         RecoveryCodes: {
             recoveryCodes: string[];
         };
+        RecoveryCodeStatus: {
+            /** Format: int32 */
+            remaining: number;
+        };
+        RevokedSessions: {
+            /** Format: int64 */
+            revoked: number;
+        };
+        PasskeyRename: {
+            /** @description Trimmed; empty shows as "Passkey". */
+            name: string;
+        };
         PasskeyCeremony: {
             ceremony: string;
             options: {
@@ -8165,6 +8213,27 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    revokeMyOtherSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many sessions were ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokedSessions"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listInvites: {
         parameters: {
             query?: never;
@@ -8791,6 +8860,48 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    getMyRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unused recovery codes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodeStatus"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    regenerateMyRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new codes, shown only in this response; the old ones stop working. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listMyPasskeys: {
         parameters: {
             query?: never;
@@ -8869,6 +8980,32 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    renameMyPasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Credential id, base64url. */
+                passkey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyRename"];
+            };
+        };
+        responses: {
+            /** @description Renamed. */
             204: {
                 headers: {
                     [name: string]: unknown;

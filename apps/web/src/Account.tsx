@@ -15,6 +15,7 @@ import { deviceTimeZone, formatDate, formatDateTime, setTimeZonePreference, time
 
 type Security = {
   enabled: boolean;
+  recoveryLeft: number;
   sessions: components["schemas"]["SessionInfo"][];
   passkeys: components["schemas"]["Passkey"][];
   sso: components["schemas"]["SSOLink"];
@@ -22,10 +23,10 @@ type Security = {
 
 async function loadSecurity(signal?: AbortSignal): Promise<Security> {
   const options = signal ? { signal } : {};
-  const [status, sessions, passkeys, sso] = await Promise.all([
-    api.GET("/me/totp", options), api.GET("/me/sessions", options), api.GET("/me/passkeys", options), api.GET("/me/sso", options),
+  const [status, codes, sessions, passkeys, sso] = await Promise.all([
+    api.GET("/me/totp", options), api.GET("/me/recovery-codes", options), api.GET("/me/sessions", options), api.GET("/me/passkeys", options), api.GET("/me/sso", options),
   ]);
-  return { enabled: data(status).enabled, sessions: data(sessions).items, passkeys: data(passkeys).items, sso: data(sso) };
+  return { enabled: data(status).enabled, recoveryLeft: data(codes).remaining, sessions: data(sessions).items, passkeys: data(passkeys).items, sso: data(sso) };
 }
 
 const confirmPassword = async (fields: FormData) => {
@@ -68,6 +69,20 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
       <section className="panel">
         <h2>Two-step verification</h2>
         <p>{security.enabled ? "Authenticator enabled" : "Authenticator is off"}</p>
+        {security.enabled && recovery.length === 0 && <>
+          {/* Count and replace the recovery codes (A02-7, ADR 0102). */}
+          <p>{security.recoveryLeft === 1 ? "1 recovery code left." : `${String(security.recoveryLeft)} recovery codes left.`}
+            {security.recoveryLeft <= 3 && " Make new ones before you run out."}</p>
+          <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+            await confirmPassword(fields);
+            setRecovery(data(await api.POST("/me/recovery-codes")).recoveryCodes);
+            await refresh();
+          })}>
+            <PasswordField label="Password for new recovery codes" />
+            <button className="secondary">Make new recovery codes</button>
+            <p className="muted">Your current codes stop working.</p>
+          </Form>
+        </>}
         {enrollment ? <>
           <p>Scan this code with your authenticator app, or enter the setup key below, then verify a code.</p>
           <QrCode text={enrollment.uri} label="QR code for your authenticator app" />
@@ -113,6 +128,15 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         {security.passkeys.length === 0 ? <p>No passkeys registered.</p> : <ul className="records">
           {security.passkeys.map((key) => <li key={key.id}>
             <strong>{key.name || "Passkey"}</strong>
+            {/* A label only: no password needed (A02-7, ADR 0102). */}
+            <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+              check(await api.PATCH("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } }, body: { name: val(fields, "name") } }));
+              setNotice("Passkey renamed.");
+              await refresh();
+            })}>
+              <Field name="name" label={`New name for ${key.name || "this passkey"}`} maxLength={100} defaultValue={key.name} />
+              <button className="secondary">Rename passkey</button>
+            </Form>
             <Form busy={action.busy} submit={(fields) => void action.run(async () => {
               await confirmPassword(fields);
               check(await api.DELETE("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } } }));
@@ -172,12 +196,10 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
             })}>Revoke session</button>}
           </li>)}
         </ul>
-        {/* No single endpoint ends every other session; revoking each one does the same (A01-8). */}
+        {/* One call ends them all at once (A01-8, ADR 0102). */}
         {security.sessions.filter((session) => !session.current).length > 1 && <button className="secondary danger" disabled={action.busy} onClick={() => void action.run(async () => {
-          for (const session of security.sessions.filter((item) => !item.current)) {
-            check(await api.DELETE("/me/sessions/{session}", { params: { path: { session: session.id } } }));
-          }
-          setNotice("Signed out of every other session.");
+          const { revoked } = data(await api.POST("/me/sessions/revoke-others"));
+          setNotice(revoked === 1 ? "Signed out of 1 other session." : `Signed out of ${String(revoked)} other sessions.`);
           await refresh();
         })}>Sign out all other sessions</button>}
       </section>
