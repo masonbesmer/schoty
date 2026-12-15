@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	mathrand "math/rand/v2"
 	"net/http"
 	"regexp"
 	"slices"
@@ -424,5 +425,364 @@ func TestImportLimitsAndMarkdownRedaction(t *testing.T) {
 	}
 	if code, md := rawRequest(t, member, "GET", path, "", nil); code != 200 || strings.Contains(string(md), "SEC") {
 		t.Fatalf("member markdown leaks the hidden reference: %d %s", code, md)
+	}
+
+	// Milestone, parent and relations (ADR 0099); a relation to an unreadable issue is left out.
+	ms, _ := issueRequest(t, owner, 201, "POST", openProject+"/milestones", fieldObject{"name": "Release 1.0"}, "", "")
+	parent, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(openProject), "title": "Epic *one*"}, "", "p")
+	blocker, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(openProject), "title": "Blocker"}, "", "b")
+	child, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(openProject), "title": "Child",
+		"parentId": parent["id"], "milestoneId": ms["id"]}, "", "c")
+	childPath := a + "/issues/" + child["id"].(string)
+	for i, rel := range []fieldObject{{"issueId": blocker["id"], "kind": "blocked-by"}, {"issueId": visible["id"], "kind": "relates"}, {"issueId": hidden["id"], "kind": "duplicates"}} {
+		issueRequest(t, owner, 201, "POST", childPath+"/relations", rel, workspaceVersion(t, owner, childPath), "rel-"+strconv.Itoa(i))
+	}
+	code, md := rawRequest(t, member, "GET", childPath+"/markdown", "", nil)
+	for _, want := range []string{"- **Milestone:** Release 1.0\n", "- **Parent:** OPN-2: Epic \\*one\\*\n", "\n## Relations\n\n",
+		"- Blocked by OPN-3: Blocker\n", "- Related to OPN-1: Visible\n"} {
+		if code != 200 || !strings.Contains(string(md), want) {
+			t.Fatalf("member markdown lacks %q: %d %s", want, code, md)
+		}
+	}
+	if strings.Contains(string(md), "SEC") || strings.Contains(string(md), "Hidden") || strings.Contains(string(md), "Duplicates") {
+		t.Fatalf("member markdown shows a relation to an unreadable issue: %s", md)
+	}
+	if _, md := rawRequest(t, owner, "GET", childPath+"/markdown", "", nil); !strings.Contains(string(md), "- Duplicates SEC-1: Hidden\n") {
+		t.Fatalf("owner markdown lacks the relation: %s", md)
+	}
+}
+
+// exportRows returns the rows of one table in an archive's export.ndjson, in file order.
+func exportRows(t *testing.T, archive []byte, table string) []map[string]any {
+	t.Helper()
+	var rows []map[string]any
+	rezip(t, archive, func(name string, d []byte) []byte {
+		if name == "export.ndjson" {
+			for _, l := range bytes.Split(bytes.TrimSpace(d), []byte("\n")) {
+				var line struct {
+					Table string         `json:"table"`
+					Row   map[string]any `json:"row"`
+				}
+				mustDecode(t, l, &line)
+				if line.Table == table {
+					rows = append(rows, line.Row)
+				}
+			}
+		}
+		return d
+	}, nil)
+	return rows
+}
+
+// reorderRows rewrites export.ndjson so the rows of each named table come in reverse order.
+func reorderRows(t *testing.T, archive []byte, tables ...string) []byte {
+	t.Helper()
+	return rezip(t, archive, func(name string, d []byte) []byte {
+		if name != "export.ndjson" {
+			return d
+		}
+		lines := bytes.Split(bytes.TrimSpace(d), []byte("\n"))
+		for _, table := range tables {
+			var at []int
+			for i, l := range lines {
+				if bytes.Contains(l, []byte(`"table":"`+table+`"`)) {
+					at = append(at, i)
+				}
+			}
+			for i, j := 0, len(at)-1; i < j; i, j = i+1, j-1 {
+				lines[at[i]], lines[at[j]] = lines[at[j]], lines[at[i]]
+			}
+		}
+		return bytes.Join(lines, []byte("\n"))
+	}, nil)
+}
+
+// A workspace archive lists parents before children however the rows lie on disk, and an
+// archive that lists children first (made by an earlier build) still imports (A12-1).
+func TestWorkspaceArchiveParentOrder(t *testing.T) {
+	f := seedBackupFixture(t)
+	owner := f.owner
+	a := f.issuePath[:strings.Index(f.issuePath, "/issues/")]
+	project := createProjectFixture(t, owner, a, "tree", "TREE", "Tree")
+	other := createProjectFixture(t, owner, a, "side", "SIDE", "Side")
+	// Created leaf first, so id order is the reverse of the hierarchy: a chain of five levels.
+	var chain []fieldObject
+	var paths []string
+	for i := range 5 {
+		row, path := createGraphIssue(t, owner, a, project, "Level"+strconv.Itoa(4-i), nil)
+		chain, paths = append(chain, row), append(paths, path)
+	}
+	for i := range 4 {
+		issueRequest(t, owner, 200, "PATCH", paths[i], fieldObject{"parentId": fieldObject{"value": chain[i+1]["id"]}}, workspaceVersion(t, owner, paths[i]), "")
+	}
+	// The epic is edited after its sub-issues exist, as in the report.
+	issueRequest(t, owner, 200, "PATCH", paths[4], fieldObject{"title": "Level0 (edited)"}, workspaceVersion(t, owner, paths[4]), "")
+	sideIssue, _ := createGraphIssue(t, owner, a, other, "Elsewhere", nil)
+	root, _ := issueRequest(t, owner, 201, "POST", paths[4]+"/comments", fieldObject{"body": document(paragraph(richText("Thread")))}, workspaceVersion(t, owner, paths[4]), "root")
+	reply, _ := issueRequest(t, owner, 201, "POST", paths[4]+"/comments", fieldObject{"parentId": root["id"], "body": document(paragraph(richText("Reply")))}, workspaceVersion(t, owner, paths[4]), "reply")
+	issueRequest(t, owner, 200, "PATCH", paths[4]+"/comments/"+root["id"].(string), fieldObject{"body": document(paragraph(richText("Thread (edited)")))}, `"1"`, "")
+
+	code, archive := rawRequest(t, owner, "GET", a+"/export?format=archive", "", nil)
+	if code != 200 {
+		t.Fatalf("archive export: %d %s", code, archive)
+	}
+	for _, table := range []string{"issues", "issue_comments"} {
+		seen := map[any]bool{}
+		for _, row := range exportRows(t, archive, table) {
+			if p := row["parent_id"]; p != nil && !seen[p] {
+				t.Fatalf("%s: %v comes before its parent %v", table, row["id"], p)
+			}
+			seen[row["id"]] = true
+		}
+	}
+
+	imports := map[string][]byte{"exported": archive, "children first": reorderRows(t, archive, "issues", "issue_comments")}
+	if rows := exportRows(t, imports["children first"], "issues"); rows[0]["parent_id"] == nil {
+		t.Fatal("the reordered archive should start with a sub-issue")
+	}
+	for i, name := range []string{"exported", "children first"} {
+		code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=tree-"+strconv.Itoa(i)+"&name=Tree", "application/zip", imports[name])
+		if code != 201 {
+			t.Fatalf("%s: import: %d %s", name, code, body)
+		}
+		var result struct {
+			Workspace struct{ ID string } `json:"workspace"`
+		}
+		mustDecode(t, body, &result)
+		b := "/api/v2/workspaces/" + result.Workspace.ID
+		parent := ""
+		for level := range 5 {
+			got, _ := issueRequest(t, owner, 200, "GET", b+"/issues/by-key/TREE-"+strconv.Itoa(5-level), nil, "", "")
+			if want := "Level" + strconv.Itoa(level); !strings.HasPrefix(got["title"].(string), want) ||
+				(parent == "") != (got["parentId"] == nil) || parent != "" && got["parentId"] != parent {
+				t.Fatalf("%s: level %d: %v (parent %q)", name, level, got, parent)
+			}
+			parent = got["id"].(string)
+		}
+		epic, _ := issueRequest(t, owner, 200, "GET", b+"/issues/by-key/TREE-5", nil, "", "")
+		threads, _ := issueRequest(t, owner, 200, "GET", b+"/issues/"+epic["id"].(string)+"/comments", nil, "", "")
+		if len(threads["items"].([]any)) != 1 {
+			t.Fatalf("%s: comment threads: %v", name, threads)
+		}
+		copiedRoot := threads["items"].([]any)[0].(map[string]any)
+		replies, _ := issueRequest(t, owner, 200, "GET", b+"/issues/"+epic["id"].(string)+"/comments?parentId="+copiedRoot["id"].(string), nil, "", "")
+		if items := replies["items"].([]any); len(items) != 1 || copiedRoot["id"] == root["id"] ||
+			items[0].(map[string]any)["parentId"] != copiedRoot["id"] || items[0].(map[string]any)["id"] == reply["id"] {
+			t.Fatalf("%s: comment replies: %v", name, replies)
+		}
+	}
+
+	// Waiting for a parent does not relax the checks: a parent that is not in the archive, in
+	// another project, or a cycle still refuses the archive and creates nothing.
+	workspaces, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	var foreignIssue string
+	for _, o := range workspaces["items"].([]any) {
+		if id := o.(map[string]any)["id"].(string); !strings.Contains(a, id) && foreignIssue == "" {
+			w := "/api/v2/workspaces/" + id
+			row, _ := createGraphIssue(t, owner, w, createProjectFixture(t, owner, w, "foreign", "FOREIGN", "Foreign"), "Foreign", nil)
+			foreignIssue = row["id"].(string)
+		}
+	}
+	if foreignIssue == "" {
+		t.Fatal("no second workspace for the foreign parent")
+	}
+	sideID, leafIssue, midIssue, topIssue := sideIssue["id"].(string), chain[0]["id"].(string), chain[1]["id"].(string), chain[4]["id"].(string)
+	setParent := func(of, parent string) []byte {
+		return rezip(t, imports["children first"], func(name string, d []byte) []byte {
+			if name != "export.ndjson" {
+				return d
+			}
+			lines := bytes.Split(d, []byte("\n"))
+			for i, l := range lines {
+				if bytes.Contains(l, []byte(`"table":"issues"`)) && bytes.Contains(l, []byte(`"id":"`+of+`"`)) {
+					lines[i] = regexp.MustCompile(`"parent_id":(null|"[0-9a-f-]{36}")`).ReplaceAll(l, []byte(`"parent_id":`+parent))
+				}
+			}
+			return bytes.Join(lines, []byte("\n"))
+		}, nil)
+	}
+	workspacesBefore, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	for name, payload := range map[string][]byte{
+		"unknown parent":              setParent(leafIssue, `"0190d9a4-1c2b-7d3e-8f40-123456789abc"`),
+		"parent in another workspace": setParent(leafIssue, `"`+foreignIssue+`"`),
+		"parent in another project":   setParent(leafIssue, `"`+sideID+`"`),
+		"cycle":                       setParent(topIssue, `"`+midIssue+`"`),
+		"own parent":                  setParent(leafIssue, `"`+leafIssue+`"`),
+		"comment reply without its thread": rezip(t, archive, func(name string, d []byte) []byte {
+			if name == "export.ndjson" {
+				return bytes.ReplaceAll(d, []byte(`"parent_id":"`+root["id"].(string)+`"`), []byte(`"parent_id":"`+reply["id"].(string)+`"`))
+			}
+			return d
+		}, nil),
+	} {
+		code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=tree-bad&name=Bad", "application/zip", payload)
+		if code != 422 {
+			t.Errorf("%s: got %d %s", name, code, body)
+		}
+		// ADR 0116's wording, not a later table's constraint error (A12-3); a parent that is in
+		// the archive but in another project is refused by the foreign key itself.
+		if name != "parent in another project" && !strings.Contains(string(body), "row refers to a parent the archive does not contain") {
+			t.Errorf("%s: refusal names the wrong cause: %s", name, body)
+		}
+	}
+	workspacesAfter, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	if len(workspacesAfter["items"].([]any)) != len(workspacesBefore["items"].([]any)) {
+		t.Fatal("a refused import left a workspace behind")
+	}
+}
+
+// relationSet lists every relation of every issue of a project as "key kind key", for comparing
+// a workspace with its imported copy.
+func relationSet(t *testing.T, c *client, workspace, prefix string, count int) []string {
+	t.Helper()
+	var out []string
+	for n := 1; n <= count; n++ {
+		key := prefix + "-" + strconv.Itoa(n)
+		issue, _ := issueRequest(t, c, 200, "GET", workspace+"/issues/by-key/"+key, nil, "", "")
+		page, _ := issueRequest(t, c, 200, "GET", workspace+"/issues/"+issue["id"].(string)+"/relations", nil, "", "")
+		for _, item := range page["items"].([]any) {
+			rel := item.(map[string]any)
+			out = append(out, key+" "+rel["kind"].(string)+" "+rel["issue"].(map[string]any)["key"].(string))
+		}
+		if p := issue["parentId"]; p != nil {
+			parent, _ := issueRequest(t, c, 200, "GET", workspace+"/issues/"+p.(string), nil, "", "")
+			out = append(out, key+" parent "+parent["key"].(string))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// An archive imports whatever the tree and the relations look like: a relates link stores its
+// lower id first, and the export lists issues parents first, so a relates link whose older end
+// is the deeper issue (every /seed workspace has one) used to fail with 23514 (A12-1). The same
+// archive also imports twice on one server with a service identity in it (A16-1).
+func TestWorkspaceArchiveRelationsAnyOrder(t *testing.T) {
+	f := seedBackupFixture(t)
+	owner := f.owner
+	a := f.issuePath[:strings.Index(f.issuePath, "/issues/")]
+	issueRequest(t, owner, 201, "POST", a+"/service-identities", fieldObject{"name": "Importer bot"}, "", "")
+	relate := func(from, to, kind, key string) {
+		t.Helper()
+		issueRequest(t, owner, 201, "POST", from+"/relations", fieldObject{"issueId": to[strings.LastIndex(to, "/")+1:], "kind": kind}, workspaceVersion(t, owner, from), key)
+	}
+	setParent := func(path, parent string) {
+		t.Helper()
+		issueRequest(t, owner, 200, "PATCH", path, fieldObject{"parentId": fieldObject{"value": parent[strings.LastIndex(parent, "/")+1:]}}, workspaceVersion(t, owner, path), "")
+	}
+
+	// The /seed plan (apps/web/src/seed.ts, Medium): epics first, every other issue under an
+	// epic, and a relation every fifth issue to the one three later, which has no parent.
+	seed := createProjectFixture(t, owner, a, "seeded", "SEED", "Seeded")
+	const seedCount, epics = 36, 3
+	var seedPaths []string
+	for i := range seedCount {
+		_, path := createGraphIssue(t, owner, a, seed, "Seed-"+strconv.Itoa(i), nil)
+		seedPaths = append(seedPaths, path)
+		if at := i - epics; at >= 0 && at%2 == 0 {
+			setParent(path, seedPaths[at%epics])
+		}
+	}
+	kinds := []string{"blocked-by", "relates", "duplicates"}
+	for at, n := epics, 0; at+3 < seedCount && n < seedCount/6; at, n = at+5, n+1 {
+		relate(seedPaths[at], seedPaths[at+3], kinds[n%len(kinds)], "seed-rel-"+strconv.Itoa(n))
+	}
+
+	// A random tree (fixed seed) whose depth has nothing to do with creation order, with
+	// relations of every kind between random pairs; blocking runs one way through a random
+	// order so it makes no cycle. One relates link is removed again: removed rows are exported.
+	tree := createProjectFixture(t, owner, a, "random", "RAND", "Random")
+	const treeCount = 40
+	rng := mathrand.New(mathrand.NewPCG(116, 123))
+	var treePaths []string
+	for i := range treeCount {
+		_, path := createGraphIssue(t, owner, a, tree, "Random-"+strconv.Itoa(i), nil)
+		treePaths = append(treePaths, path)
+	}
+	order := rng.Perm(treeCount)
+	for k := 1; k < treeCount; k++ {
+		if rng.IntN(5) > 0 {
+			setParent(treePaths[order[k]], treePaths[order[rng.IntN(k)]])
+		}
+	}
+	rank := make([]int, treeCount)
+	for k, i := range order {
+		rank[i] = k
+	}
+	pairs := map[[2]int]bool{}
+	allKinds := []string{"relates", "blocks", "blocked-by", "duplicates", "duplicated-by"}
+	var lastRelates struct{ path, id string }
+	for n := 0; n < 60; n++ {
+		x, y := rng.IntN(treeCount), rng.IntN(treeCount)
+		if x == y || pairs[[2]int{min(x, y), max(x, y)}] {
+			continue
+		}
+		pairs[[2]int{min(x, y), max(x, y)}] = true
+		kind := allKinds[n%len(allKinds)]
+		if (kind == "blocks") != (rank[x] < rank[y]) && (kind == "blocks" || kind == "blocked-by") {
+			x, y = y, x
+		}
+		key := "rand-rel-" + strconv.Itoa(n)
+		row, _ := issueRequest(t, owner, 201, "POST", treePaths[x]+"/relations", fieldObject{"issueId": treePaths[y][strings.LastIndex(treePaths[y], "/")+1:], "kind": kind},
+			workspaceVersion(t, owner, treePaths[x]), key)
+		if kind == "relates" {
+			lastRelates.path, lastRelates.id = treePaths[x], row["id"].(string)
+		}
+	}
+	issueRequest(t, owner, 204, "DELETE", lastRelates.path+"/relations/"+lastRelates.id, nil, workspaceVersion(t, owner, lastRelates.path), "rand-unlink")
+
+	// The exact case of the report: A, then B, then epic E; A under E; A relates B.
+	small := createProjectFixture(t, owner, a, "small", "SMALL", "Small")
+	_, pathA := createGraphIssue(t, owner, a, small, "Small-A", nil)
+	_, pathB := createGraphIssue(t, owner, a, small, "Small-B", nil)
+	_, pathE := createGraphIssue(t, owner, a, small, "Small-E", nil)
+	setParent(pathA, pathE)
+	relate(pathA, pathB, "relates", "small-rel")
+
+	code, archive := rawRequest(t, owner, "GET", a+"/export?format=archive", "", nil)
+	if code != 200 {
+		t.Fatalf("archive export: %d %s", code, archive)
+	}
+	want := map[string][]string{
+		"SEED": relationSet(t, owner, a, "SEED", seedCount), "RAND": relationSet(t, owner, a, "RAND", treeCount), "SMALL": relationSet(t, owner, a, "SMALL", 3)}
+	shuffled := rezip(t, archive, func(name string, d []byte) []byte {
+		if name != "export.ndjson" {
+			return d
+		}
+		lines := bytes.Split(bytes.TrimSpace(d), []byte("\n"))
+		for _, table := range []string{"issues", "issue_relations"} {
+			var at []int
+			for i, l := range lines {
+				if bytes.Contains(l, []byte(`"table":"`+table+`"`)) {
+					at = append(at, i)
+				}
+			}
+			moved := slices.Clone(at)
+			rng.Shuffle(len(moved), func(i, j int) { moved[i], moved[j] = moved[j], moved[i] })
+			rows := make([][]byte, len(at))
+			for k, i := range moved {
+				rows[k] = lines[i]
+			}
+			for k, i := range at {
+				lines[i] = rows[k]
+			}
+		}
+		return bytes.Join(lines, []byte("\n"))
+	}, nil)
+	for i, payload := range [][]byte{archive, archive, shuffled} {
+		code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=rel-"+strconv.Itoa(i)+"&name=Relations", "application/zip", payload)
+		if code != 201 {
+			t.Fatalf("import %d: %d %s", i, code, body)
+		}
+		var result struct {
+			Workspace struct{ ID string } `json:"workspace"`
+		}
+		mustDecode(t, body, &result)
+		b := "/api/v2/workspaces/" + result.Workspace.ID
+		for prefix, count := range map[string]int{"SEED": seedCount, "RAND": treeCount, "SMALL": 3} {
+			if got := relationSet(t, owner, b, prefix, count); !slices.Equal(got, want[prefix]) {
+				t.Fatalf("import %d, %s: relations and parents differ:\n got %v\nwant %v", i, prefix, got, want[prefix])
+			}
+		}
 	}
 }

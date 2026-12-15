@@ -725,3 +725,51 @@ func TestPublicationEventFollowsProjectAdministration(t *testing.T) {
 	expectDelivery("admins", map[string]who{"manager": {manager, nil}, "owner": {recipient(ws.owner), all3}, "contributor": {contributor, nil}})
 	expectDelivery("off", map[string]who{"manager": {manager, nil}, "owner": {recipient(ws.owner), all3}})
 }
+
+// QA A13-2: a deleted workspace's dispatch jobs finish at once instead of being retried, and
+// restoring the workspace stages the events they left unstaged, in order.
+func TestDeletedWorkspaceDispatchFinishesAndRestoreStages(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	ws := bootstrap(t, d, identity.New(d.App))
+	runQueue(t, d)
+	waitFor(t, "setup events to dispatch", func() bool {
+		var open int
+		check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = $1 AND state <> 'completed'`, jobKind).Scan(&open))
+		return open == 0
+	})
+	svc := tenancy.New(d.App)
+	check(t, svc.DeleteWorkspace(ctx, ws.owner.UserID, ws.workspace, tenancy.AuditMeta{}))
+	var deletedSeq int64
+	check(t, d.Owner.QueryRow(ctx, `SELECT seq FROM outbox_events WHERE workspace_id = $1 AND type = 'workspace.deleted'`, ws.workspace).Scan(&deletedSeq))
+	waitFor(t, "the deleted workspace's dispatch job to finish", func() bool {
+		var state string
+		var attempt int
+		check(t, d.Owner.QueryRow(ctx, `SELECT state::text, attempt FROM river_job WHERE kind = $1 AND (args->>'seq')::bigint = $2`, jobKind, deletedSeq).Scan(&state, &attempt))
+		if state == "retryable" || attempt > 1 {
+			t.Fatalf("dispatch of a deleted workspace retried: %s, attempt %d", state, attempt)
+		}
+		return state == "completed"
+	})
+	stagedSeq := func(seq int64) bool {
+		var n int
+		check(t, d.Owner.QueryRow(ctx, `SELECT count(*) FROM outbox_dispatches WHERE workspace_id = $1 AND event_seq = $2`, ws.workspace, seq).Scan(&n))
+		return n == 1
+	}
+	if stagedSeq(deletedSeq) {
+		t.Fatal("an event of a deleted workspace was staged")
+	}
+	check(t, svc.RestoreWorkspace(ctx, ws.owner.UserID, ws.workspace, tenancy.AuditMeta{}))
+	if !stagedSeq(deletedSeq) {
+		t.Fatal("restoring the workspace did not stage its deletion event")
+	}
+	var restoredSeq int64
+	check(t, d.Owner.QueryRow(ctx, `SELECT seq FROM outbox_events WHERE workspace_id = $1 AND type = 'workspace.restored'`, ws.workspace).Scan(&restoredSeq))
+	waitFor(t, "the restore event to dispatch", func() bool { return stagedSeq(restoredSeq) })
+	var ordered bool
+	check(t, d.Owner.QueryRow(ctx, `SELECT (SELECT position FROM outbox_dispatches WHERE workspace_id = $1 AND event_seq = $2) <
+		(SELECT position FROM outbox_dispatches WHERE workspace_id = $1 AND event_seq = $3)`, ws.workspace, deletedSeq, restoredSeq).Scan(&ordered))
+	if !ordered {
+		t.Fatal("restored events were staged out of order")
+	}
+}

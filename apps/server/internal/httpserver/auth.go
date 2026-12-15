@@ -3,6 +3,7 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -15,6 +16,7 @@ import (
 	"schoty/internal/tenancy"
 
 	"github.com/google/uuid"
+	"github.com/oapi-codegen/nullable"
 )
 
 type metaKey struct{}
@@ -132,11 +134,14 @@ func isGitWebhook(r *http.Request) bool {
 		len(parts) == 8 && parts[5] == "automations" && parts[7] == "webhook"
 }
 
+// probeRoutes answer without a caller, so a failed credential lookup does not refuse them.
+var probeRoutes = map[string]bool{"/api/v2/health": true, "/api/v2/ready": true}
+
 // authenticate attaches request metadata and, for API calls, the session principal.
 // Unsafe requests that are not bearer-authenticated must carry this instance's Origin:
 // this blocks cross-site form/fetch CSRF (including login CSRF) in every browser that
 // sends Origin, which all supported browsers do for non-GET requests.
-func authenticate(sec Security, ids *identity.Service) func(http.Handler) http.Handler {
+func authenticate(log *slog.Logger, sec Security, ids *identity.Service) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := context.WithValue(r.Context(), metaKey{}, identity.Meta{
@@ -162,19 +167,31 @@ func authenticate(sec Security, ids *identity.Service) func(http.Handler) http.H
 				return
 			}
 			token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+			var err error
 			if bearer && ids != nil && strings.HasPrefix(token, tenancy.TokenPrefix) {
 				// API tokens are admitted per operation by admitToken (ADR 0044).
-				if p, err := ids.AuthenticateAPIToken(ctx, token); err == nil {
+				var p identity.Principal
+				if p, err = ids.AuthenticateAPIToken(ctx, token); err == nil {
 					ctx = context.WithValue(ctx, tokenKey{}, p)
 				}
 			} else if bearer && ids != nil {
-				if p, err := ids.AuthenticateBearer(ctx, token); err == nil {
+				var p identity.Principal
+				if p, err = ids.AuthenticateBearer(ctx, token); err == nil {
 					ctx = context.WithValue(ctx, principalKey{}, p)
 				}
-			} else if c, err := r.Cookie(sec.cookieName()); err == nil && ids != nil {
-				if p, err := ids.Authenticate(ctx, c.Value); err == nil {
+			} else if c, cerr := r.Cookie(sec.cookieName()); cerr == nil && ids != nil {
+				var p identity.Principal
+				if p, err = ids.Authenticate(ctx, c.Value); err == nil {
 					ctx = context.WithValue(ctx, principalKey{}, p)
 				}
+			}
+			// Only an unknown, revoked or expired credential leaves the request anonymous (and so
+			// 401). A lookup that failed, such as while the database is unreachable, says nothing
+			// about the credential: answer 503 rather than tell the client to sign in again.
+			// Liveness and readiness do not need the caller and still answer.
+			if err != nil && !errors.Is(err, identity.ErrUnauthenticated) && !probeRoutes[r.URL.Path] {
+				serverError(log, w, r.WithContext(ctx), "credential lookup", err)
+				return
 			}
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
@@ -197,6 +214,8 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 	switch {
 	case errors.Is(err, identity.ErrInvalidEmail):
 		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("email", "invalid", "Enter a valid email address."))
+	case errors.Is(err, identity.ErrBlankPassword):
+		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("password", "blank", "A password cannot be only spaces or invisible characters."))
 	case errors.Is(err, identity.ErrWeakPassword):
 		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("password", "length", "Use 12 to 256 characters."))
 	case errors.Is(err, identity.ErrInvalidName):
@@ -213,8 +232,12 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 		return 403, h.prob(ctx, 403, "forbidden", "You don't have permission to do that.")
 	case errors.Is(err, identity.ErrRecentAuthRequired):
 		return 403, h.prob(ctx, 403, "recent_auth_required", "Confirm your password again to continue.")
+	case errors.Is(err, identity.ErrSecondFactorRequired):
+		return 403, h.prob(ctx, 403, "second_factor_required", "Sign out and sign in again with your passkey, or with your password and authenticator code, to change your sign-in methods.")
 	case errors.Is(err, identity.ErrInvalidToken):
 		return 400, h.prob(ctx, 400, "invalid_token", "This link is invalid, already used, or expired.")
+	case errors.Is(err, identity.ErrInviteExists):
+		return 409, h.prob(ctx, 409, "invite_exists", "An open invitation already exists for this email.")
 	case errors.Is(err, identity.ErrEmailTaken):
 		return 409, h.prob(ctx, 409, "email_taken", "An account with this email already exists.")
 	case errors.Is(err, identity.ErrNotFound):
@@ -225,6 +248,13 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 		return 422, h.prob(ctx, 422, "last_admin", "Keep at least one active instance administrator.")
 	case errors.Is(err, identity.ErrSelfManagement):
 		return 422, h.prob(ctx, 422, "self_management", "You can't disable yourself or remove your own administrator rights.")
+	case errors.Is(err, identity.ErrSoleOwner):
+		title := "This person is the only active owner of a workspace. Make another member an owner there first."
+		var sole *identity.SoleOwnerError
+		if errors.As(err, &sole) && len(sole.Workspaces) > 0 {
+			title = "This person is the only active owner of " + strings.Join(sole.Workspaces, ", ") + ". Make another member an owner there first."
+		}
+		return 409, h.prob(ctx, 409, "last_owner", title)
 	case errors.Is(err, identity.ErrInvalidStatus):
 		return 422, h.prob(ctx, 422, "validation_failed", "Status must be active or disabled.")
 	default:
@@ -255,7 +285,7 @@ func (h *handlers) GetInstance(ctx context.Context, _ api.GetInstanceRequestObje
 	if err != nil {
 		return nil, err
 	}
-	out := api.GetInstance200JSONResponse{InstanceId: id, SetupRequired: required, Version: h.Version, PasskeysAvailable: h.Identity.PasskeysAvailable(), PushEnabled: new(h.Push != nil), PublicBoardsEnabled: new(h.PublicBoards)}
+	out := api.GetInstance200JSONResponse{InstanceId: id, SetupRequired: required, Version: h.Version, PasskeysAvailable: h.Identity.PasskeysAvailable(), PushEnabled: new(h.Push != nil), PublicBoardsEnabled: new(h.PublicBoards), SeedUiEnabled: new(h.SeedUI)}
 	if h.Identity.OIDCEnabled() && h.OIDCName != "" {
 		out.OidcProvider = &h.OIDCName
 	}
@@ -362,11 +392,20 @@ func (h *handlers) GetMyPreferences(ctx context.Context, _ api.GetMyPreferencesR
 	if pr != nil {
 		return api.GetMyPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
 	}
-	accent, err := h.Identity.Accent(ctx, p.UserID)
+	prefs, err := h.Identity.Preferences(ctx, p.UserID)
 	if err != nil {
 		return nil, err
 	}
-	return api.GetMyPreferences200JSONResponse{Accent: api.Accent(accent)}, nil
+	return api.GetMyPreferences200JSONResponse(preferencesBody(prefs)), nil
+}
+
+// preferencesBody renders stored preferences; a nil time zone is sent as null (the device's zone).
+func preferencesBody(p identity.Preferences) api.UserPreferences {
+	zone := nullable.NewNullNullable[string]()
+	if p.TimeZone != nil {
+		zone.Set(*p.TimeZone)
+	}
+	return api.UserPreferences{Accent: api.Accent(p.Accent), TimeZone: zone}
 }
 
 func (h *handlers) ListMyNotices(ctx context.Context, _ api.ListMyNoticesRequestObject) (api.ListMyNoticesResponseObject, error) {
@@ -405,20 +444,31 @@ func (h *handlers) UpdateMyPreferences(ctx context.Context, req api.UpdateMyPref
 	if pr != nil {
 		return api.UpdateMyPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: *pr}, nil
 	}
-	var accent string
-	var err error
-	switch {
-	case req.Body.Accent == nil:
-		accent, err = h.Identity.Accent(ctx, p.UserID)
-	case !req.Body.Accent.Valid():
-		msg := "Choose one of the listed accents."
+	invalid := func(field, msg string) (api.UpdateMyPreferencesResponseObject, error) {
 		return api.UpdateMyPreferencesdefaultApplicationProblemPlusJSONResponse{StatusCode: 422,
-			Body: h.prob(ctx, 422, "validation_failed", "Invalid input.", api.FieldError{Field: "accent", Code: "invalid", Message: &msg})}, nil
-	default:
-		accent, err = h.Identity.SetAccent(ctx, p.UserID, string(*req.Body.Accent))
+			Body: h.prob(ctx, 422, "validation_failed", "Invalid input.", api.FieldError{Field: field, Code: "invalid", Message: &msg})}, nil
 	}
+	var change identity.PreferencesChange
+	if req.Body.Accent != nil {
+		if !req.Body.Accent.Valid() {
+			return invalid("accent", "Choose one of the listed accents.")
+		}
+		change.Accent = new(string(*req.Body.Accent))
+	}
+	// Omitted keeps the zone; null clears it (the device's zone); a name must be a known IANA zone (ADR 0095).
+	if req.Body.TimeZone.IsSpecified() {
+		change.SetTimeZone = true
+		if !req.Body.TimeZone.IsNull() {
+			zone := req.Body.TimeZone.MustGet()
+			if !identity.ValidTimeZone(zone) {
+				return invalid("timeZone", "Choose an IANA time zone such as Europe/Berlin, or none to use this device's.")
+			}
+			change.TimeZone = &zone
+		}
+	}
+	prefs, err := h.Identity.UpdatePreferences(ctx, p.UserID, change)
 	if err != nil {
 		return nil, err
 	}
-	return api.UpdateMyPreferences200JSONResponse{Accent: api.Accent(accent)}, nil
+	return api.UpdateMyPreferences200JSONResponse(preferencesBody(prefs)), nil
 }

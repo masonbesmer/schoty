@@ -1,6 +1,17 @@
 # Compatibility policy
 
-What Schoty keeps working across versions, and what it does not. Written for v0.8 (docs/21-v0.8.md); ADR 0062 (upgrade paths) holds the details; ADR 0063 holds client tolerance of newer server values (iOS, V8-5). The current release is **v2.0.0** (server, image, web app and iOS app 2.0.0, iOS build 200). v2.0 breaks compatibility on purpose, once: see "Schoty 2.0" below and ADR 0083. Earlier releases were `0.x` and `1.x`, and the rules below applied to them too unless a release report said otherwise. Minor releases (2.x) follow the additive rules below again; a breaking API change needs a new major version or the deprecation period below.
+What Schoty keeps working across versions, and what it does not. Written for v0.8 (docs/21-v0.8.md); ADR 0062 (upgrade paths) holds the details; ADR 0063 holds client tolerance of newer server values (iOS, V8-5). The current release is **v3.0.0** (server, image and web app 3.0.0; the iOS app stays 2.0.0, build 200, under the iOS freeze). v2.0 broke compatibility on purpose ("Schoty 2.0" below, ADR 0083); v3.0 tightens some `/api/v2` behaviour without a deprecation period ("Schoty 3.0" below). Earlier releases were `0.x` and `1.x`, and the rules below applied to them too unless a release report said otherwise. Minor releases (2.x) follow the additive rules below again; a breaking API change needs a new major version or the deprecation period below.
+
+## Schoty 3.0
+
+v3.0.0 is the first release after v2.0.0; v2.1.0 was prepared but never tagged, and its web changes ship in 3.0 (ADRs 0084–0131).
+
+- **API path unchanged.** The API stays under `/api/v2`, and plugin manifest `apiVersion` 2 is unchanged. Most changes since 2.0 are additive (new operations, optional fields, event types, problem codes).
+- **Tightenings without a deprecation period.** These can break an API client written against 2.0, which is why this release is a major version: `PUT …/publications/{publication}` requires `active` (422 `invalid_publication`); `PATCH /me/passkeys/{passkey}` refuses a missing, blank or over-100-character name (422) instead of clearing or cutting it; `PUT /me/password` names its error field `newPassword`; passwords of only white space or invisible characters are refused (422, field code `blank`); an administrator's own `DELETE /admin/users/{user}/two-factor` and `PUT /admin/users/{user}/password` need a second-factor session when the account has a factor (403 `second_factor_required`); `POST /admin/invites` for an address with an open invitation is 409 `invite_exists`; disabling a workspace's only active owner is 409 `last_owner`; milestone names (migration 00072) and custom field names (00086, 409 `field_name_taken`) are unique in any letter case, and the migrations rename existing duplicates to "name (2)"; while the database is unreachable a signed-in request gets 503 `service_unavailable` with `Retry-After` instead of 401; undeleting a project emits `project.undeleted` (was `project.restored`, which now means only unarchiving). docs/IOS-DEBT.md lists every server change since 2.0 with its ADR.
+- **Defaults.** New default boards show a Canceled column (ADR 0096); the CSV `description` column is plain text (ADR 0118).
+- **iOS app.** No iOS 3.0 build: the iOS app is frozen (AGENTS.md). iOS 2.0.0 (200) works against a 3.0 server with the 2.0 layout; docs/IOS-DEBT.md records what it lacks and how each change shows in it.
+- **Upgrade path.** v2.0.0 upgrades directly to 3.0.0 by the usual procedure (INSTALL, "Upgrades"; checked in the v3.0 release report), and older releases follow "Server upgrades" below; 2.0.0 → 3.0.0 runs migrations `00064`–`00096` in one `migrate` run. Take a verified backup first: the migrations only move forward, and rolling back means restoring it onto a clean 2.0 installation. Carry `SCHOTY_OIDC_*` over as INSTALL says.
+- **Web links.** 2.0 web links keep working: `tab=backlog` opens Issues in Backlog mode, and `filter=`, `sort=`, `columns=`, `epic=`, `issue=`, `trash=1` and `csv=1` keep their meaning. An Issues link without `group=` opens grouped by status; `group=none` is the 2.0 flat list.
 
 ## Schoty 2.0
 
@@ -37,13 +48,13 @@ v2.0 renames organizations to workspaces in every layer, removes teams and moves
 
 - The API lives under `/api/v2` (from 2.0; `/api/v1` answers 410 except the two webhook URLs above); `packages/api-contract/openapi.yaml` is the contract and generated clients follow it.
 - Within `/api/v2`, a release may add endpoints, optional request fields, response fields and **enum values**. Clients must ignore unknown fields and must not fail on an unknown enum value (show it as "unknown" or skip the item). Release notes list new enum values, because older clients that do not follow this rule may break.
-- Removing or renaming an endpoint, field or value, changing a type, or making an optional request field required happens only after a deprecation period announced in release notes at least one minor release earlier. No deprecation is pending today. Schoty 2.0 removed `/api/v1` without one, as a major release (ADR 0083).
+- Removing or renaming an endpoint, field or value, changing a type, or making an optional request field required happens only after a deprecation period announced in release notes at least one minor release earlier. No deprecation is pending today. Schoty 2.0 removed `/api/v1` without one, as a major release (ADR 0083), and Schoty 3.0 tightened some `/api/v2` requests without one, also as a major release ("Schoty 3.0").
 - Problem `code` values are stable once released; new codes may be added.
 - Plugins use their own manifest `apiVersion` (ADR 0053; `2` from Schoty 2.0, ADR 0083); the realtime event types follow the same additive rule.
 
 ## iOS app and server versions
 
-- **iOS N with server N** is the tested combination: today iOS 2.0.0 (build 200) with server 2.0.0.
+- **iOS N with server N** is the tested combination: today iOS 2.0.0 (build 200) with server 2.0.0. iOS 2.0.0 also works against server 3.0.0 ("Schoty 3.0").
 - **iOS N−1 against server N** is supported for reading (except iOS 1.x against server 2.0, see "Schoty 2.0") and the common actions. Where the newer server returns something the older app cannot decode, the app shows "This server is newer than the app. Update Schoty." for that screen or saved view instead of failing the whole list (from v0.8, task V8-5; v0.6 iOS apps cannot open saved views that use v0.7's `grouping: field`).
 - **iOS N against server N−1** is not supported: update the server first. iOS 2.0.0 needs server 2.0.0; the app does not detect an older server (it reports only a newer one it cannot read), so with a 1.x or older server, update the server before installing the app.
 - The app targets iOS 26.0 or later.

@@ -3,6 +3,8 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	"schoty/internal/api"
 	"schoty/internal/tenancy"
@@ -10,7 +12,24 @@ import (
 )
 
 func (h *handlers) workflowProblem(ctx context.Context, err error) (int, api.Problem) {
+	var choice tenancy.TransitionChoiceError
+	var stranded tenancy.BindingStatusError
 	switch {
+	case errors.As(err, &stranded):
+		result := h.prob(ctx, 409, "binding_status_unreachable",
+			"This workflow's rules would not let you put some of the type's issues in the status they are in.")
+		keys := stranded.Issues
+		if len(keys) > 10 {
+			keys = append(keys[:10:10], fmt.Sprintf("%d more", len(stranded.Issues)-10))
+		}
+		detail := fmt.Sprintf("This workflow's rules would not let you put %s in the status they are in. Change their status first, "+
+			"or ask a workspace owner or admin to choose this workflow.", strings.Join(keys, ", "))
+		result.Detail = &detail
+		return 409, failedRules(tenancy.TransitionRuleError{Rules: stranded.Rules}, result)
+	case errors.As(err, &choice):
+		result := h.prob(ctx, 409, "transition_choice_required", "Choose one of the available transitions.")
+		result.Transitions = &choice.Transitions
+		return 409, result
 	case errors.Is(err, workflow.ErrDefinition):
 		return 422, h.prob(ctx, 422, "invalid_workflow", "Check the workflow statuses, transitions and rules.")
 	case errors.Is(err, tenancy.ErrWorkflowDraft):
@@ -102,6 +121,20 @@ func (h *handlers) UpdateWorkflowDraft(ctx context.Context, req api.UpdateWorkfl
 	return api.UpdateWorkflowDraft200JSONResponse{Body: result, Headers: api.UpdateWorkflowDraft200ResponseHeaders{ETag: versionTag(result.Revision)}}, err
 }
 
+func (h *handlers) UpdateWorkflowSettings(ctx context.Context, req api.UpdateWorkflowSettingsRequestObject) (api.UpdateWorkflowSettingsResponseObject, error) {
+	p, problem, status := h.recentlySignedIn(ctx)
+	if problem != nil {
+		return api.UpdateWorkflowSettingsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	result, err := h.tenancy.UpdateWorkflowSettings(ctx, p.UserID, req.Workspace, req.Workflow, tenancyMeta(ctx), req.Params.IfMatch, *req.Body)
+	if status, problem := h.workflowProblem(ctx, err); status != 0 {
+		return api.UpdateWorkflowSettingsdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.UpdateWorkflowSettings200JSONResponse{Body: result, Headers: api.UpdateWorkflowSettings200ResponseHeaders{ETag: versionTag(result.Revision)}}, err
+}
+
 func (h *handlers) PreviewWorkflowPublication(ctx context.Context, req api.PreviewWorkflowPublicationRequestObject) (api.PreviewWorkflowPublicationResponseObject, error) {
 	p, problem, status := h.signedIn(ctx)
 	if problem != nil {
@@ -191,6 +224,20 @@ func (h *handlers) TransitionIssue(ctx context.Context, req api.TransitionIssueR
 	return api.TransitionIssue200JSONResponse{Body: result, Headers: api.TransitionIssue200ResponseHeaders{ETag: versionTag(row.Version)}}, err
 }
 
+func (h *handlers) GetIssueStatusHistory(ctx context.Context, req api.GetIssueStatusHistoryRequestObject) (api.GetIssueStatusHistoryResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.GetIssueStatusHistorydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	result, err := h.tenancy.GetIssueStatusHistory(ctx, p.UserID, req.Workspace, req.Issue)
+	if status, problem := h.workflowProblem(ctx, err); status != 0 {
+		return api.GetIssueStatusHistorydefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.GetIssueStatusHistory200JSONResponse(result), nil
+}
+
 // failedRules names the rule kinds that blocked a transition, never the facts they read.
 func failedRules(err error, p api.Problem) api.Problem {
 	var rules tenancy.TransitionRuleError
@@ -216,6 +263,22 @@ func (h *handlers) ListIssueApprovals(ctx context.Context, req api.ListIssueAppr
 		return nil, err
 	}
 	return api.ListIssueApprovals200JSONResponse(result), nil
+}
+
+// ListIssuesAwaitingApproval lists the issues waiting for the caller's approval (ADR 0113).
+func (h *handlers) ListIssuesAwaitingApproval(ctx context.Context, req api.ListIssuesAwaitingApprovalRequestObject) (api.ListIssuesAwaitingApprovalResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.ListIssuesAwaitingApprovaldefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	page, err := h.tenancy.ListIssuesAwaitingApproval(ctx, p.UserID, req.Workspace, req.Params.Cursor, pageLimit(req.Params.Limit))
+	if status, problem := h.workflowProblem(ctx, err); status != 0 {
+		return api.ListIssuesAwaitingApprovaldefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	value, err := issuePageValue(page)
+	return api.ListIssuesAwaitingApproval200JSONResponse(value), err
 }
 
 func (h *handlers) ApproveIssue(ctx context.Context, req api.ApproveIssueRequestObject) (api.ApproveIssueResponseObject, error) {

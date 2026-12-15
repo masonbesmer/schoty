@@ -1,6 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useAssignable, type ProjectIssueType } from "./issues.ts";
 import { Picker } from "./Picker.tsx";
+import { formatDateTime, formatDay, fromZonedInput, toZonedInput } from "./time.ts";
 
 type FieldValue = components["schemas"]["FieldValue"];
 type Definition = components["schemas"]["FieldDefinition"];
@@ -9,6 +10,18 @@ export type FieldValues = Record<string, FieldValue | null>;
 /** Converts edited values to the API form; null clears a value. */
 export const fieldChanges = (values: FieldValues) =>
   Object.entries(values).map(([fieldId, value]) => value ? { fieldId, value } : { fieldId });
+
+/** A stored value as text for the properties column; "" when it is not set. */
+export function fieldText(field: Definition, value: FieldValue | null | undefined, people: { id: string; label: string }[]) {
+  if (!value) return "";
+  if (value.text !== undefined) return value.text;
+  if (value.integer !== undefined) return String(value.integer);
+  if (value.decimal !== undefined) return value.decimal;
+  if (value.date !== undefined) return formatDay(value.date);
+  if (value.dateTime !== undefined) return formatDateTime(value.dateTime);
+  if (value.boolean !== undefined) return value.boolean ? "Yes" : "No";
+  return (value.ids ?? []).map((id) => field.definition.options?.find((option) => option.id === id)?.name ?? people.find((person) => person.id === id)?.label ?? "Unknown").join(", ");
+}
 
 function Input({ field, value, required, onChange, people }: {
   field: Definition; value: FieldValue | undefined; required: boolean; onChange: (value: FieldValue | null) => void; people: { id: string; label: string }[];
@@ -33,9 +46,11 @@ function Input({ field, value, required, onChange, people }: {
       return <label className="field">{label}<input type="date" required={required} min={minimum} max={maximum}
         value={value?.date ?? ""} onChange={(event) => { text("date")(event.target.value); }} /></label>;
     case "datetime": {
-      const local = value?.dateTime ? new Date(new Date(value.dateTime).getTime() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "";
+      // Entered and shown in the display time zone (ADR 0095).
+      const local = value?.dateTime ? toZonedInput(value.dateTime) : "";
       return <label className="field">{label}<input type="datetime-local" required={required} value={local}
-        onChange={(event) => { onChange(event.target.value ? { dateTime: new Date(event.target.value).toISOString() } : null); }} /></label>;
+        min={minimum && toZonedInput(minimum)} max={maximum && toZonedInput(maximum)}
+        onChange={(event) => { const at = fromZonedInput(event.target.value); onChange(at ? { dateTime: at } : null); }} /></label>;
     }
     case "boolean":
       return <label className="field">{label}<select required={required} value={value?.boolean === undefined ? "" : String(value.boolean)}
@@ -77,6 +92,14 @@ export function FieldInputs({ project, config, current, edits, onChange }: {
       const field = config.definitions.find((item) => item.id === binding.fieldId);
       if (!field) return null;
       const value = binding.fieldId in edits ? edits[binding.fieldId] : current[binding.fieldId];
+      if (!field.definition.active) {
+        // An inactive field keeps its value readable and clearable but takes no new one (ADR 0015, A07b-1).
+        if (!value && !(binding.fieldId in edits)) return null;
+        return <div key={field.id} className="field"><span>{field.definition.name} (inactive)</span>
+          <p>{value ? fieldText(field, value, people) : "Cleared when you save."}</p>
+          {value && <button type="button" className="secondary" onClick={() => { onChange({ ...edits, [field.id]: null }); }}>Clear {field.definition.name}</button>}
+        </div>;
+      }
       return <Input key={field.id} field={field} value={value ?? undefined} required={binding.required} people={people}
         onChange={(next) => { onChange({ ...edits, [field.id]: next }); }} />;
     })}

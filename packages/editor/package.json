@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./code-block": "./src/code-block.ts",
+    "./highlight": "./src/highlight.ts",
+    "./languages": "./src/languages.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
@@ -13,12 +16,22 @@
   },
   "dependencies": {
     "@tiptap/core": "3.35.1",
+    "@tiptap/extension-code-block": "3.35.1",
+    "@tiptap/extension-highlight": "3.35.1",
     "@tiptap/extension-image": "3.35.1",
     "@tiptap/extension-list": "3.35.1",
+    "@tiptap/extension-mathematics": "3.35.1",
     "@tiptap/extension-mention": "3.35.1",
+    "@tiptap/extension-subscript": "3.35.1",
+    "@tiptap/extension-superscript": "3.35.1",
     "@tiptap/extension-table": "3.35.1",
+    "@tiptap/extension-text-align": "3.35.1",
+    "@tiptap/extension-text-style": "3.35.1",
     "@tiptap/pm": "3.35.1",
-    "@tiptap/starter-kit": "3.35.1"
+    "@tiptap/starter-kit": "3.35.1",
+    "highlight.js": "11.11.2",
+    "katex": "0.18.2",
+    "lowlight": "3.3.0"
   },
   "devDependencies": {
     "@types/jsdom": "30.0.0",

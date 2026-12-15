@@ -127,6 +127,9 @@ func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input 
 		if display.Columns == nil {
 			display.Columns = []api.ViewDisplayColumns{}
 		}
+		if d := display.HideClosedAfterDays; d != nil && (*d < 1 || *d > maxClosedDays) {
+			return row, ErrInvalidView
+		}
 		if display.CardFields != nil {
 			fields := map[api.ViewDisplayCardFields]bool{}
 			for _, f := range *display.CardFields {
@@ -372,7 +375,7 @@ func (s *Service) ListSavedViewResults(ctx context.Context, actor, workspace, id
 		if err := json.Unmarshal(row.Query, &query); err != nil {
 			return err
 		}
-		page, err = m.queryIssues(ctx, query, id, row.Version, nil, cursor, limit)
+		page, err = m.queryIssues(ctx, query, id, row.Version, nil, ClosedHiding{}, cursor, limit)
 		return err
 	})
 	return page, err

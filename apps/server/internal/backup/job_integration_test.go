@@ -16,6 +16,7 @@ import (
 	"schoty/internal/backup"
 	"schoty/internal/db/dbtest"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
@@ -113,4 +114,108 @@ func TestScheduledJobS3Retention(t *testing.T) {
 		t.Fatal(err)
 	}
 	runRetention(t, store)
+}
+
+// A13-3 / A12-4: a run whose archive retention pruned, or that names an archive this
+// target never held (restored from another installation), is noted and no longer counts
+// as the last successful backup.
+func TestRunsNoteMissingArchives(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	store, err := backup.OpenStore(backup.StoreConfig{Target: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := time.Date(2026, 12, 14, 19, 0, 0, 0, time.UTC)
+	job := &backup.Job{Source: backup.Source{Owner: d.Owner, AttachmentRoot: t.TempDir(), MasterKey: make([]byte, 32), AppVersion: "test"},
+		Store: store, KeepDaily: 1, KeepWeekly: 1, Log: slog.New(slog.DiscardHandler),
+		Now: func() time.Time { clock = clock.Add(time.Minute); return clock }}
+	succeeded := func(archive string, finished string) {
+		t.Helper()
+		if _, err := d.Owner.Exec(ctx, `INSERT INTO backup_runs (trigger, state, archive, created_at, finished_at)
+			VALUES ('manual', 'succeeded', $1, now() - $2::interval, now() - $2::interval)`, archive, finished); err != nil {
+			t.Fatal(err)
+		}
+	}
+	succeeded("schoty-backup-20261101T020000Z.tar.gz", "2 hours") // another installation's
+	first, _, err := job.Run(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	succeeded(first, "1 hour")
+	clock = clock.Add(25 * time.Hour)
+	// A day later in the same ISO week: first is older than 24 h and neither the newest of
+	// the kept day nor of the week, so retention prunes it (ADR 0100).
+	second, _, err := job.Run(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	succeeded(second, "0 seconds")
+	if err := job.NoteMissing(ctx); err != nil {
+		t.Fatal(err)
+	}
+	notes := map[string]string{}
+	rows, _ := d.Owner.Query(ctx, `SELECT archive, COALESCE(error, '') FROM backup_runs`)
+	var archive, note string
+	if _, err := pgx.ForEachRow(rows, []any{&archive, &note}, func() error { notes[archive] = note; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if notes["schoty-backup-20261101T020000Z.tar.gz"] != "The archive is no longer in the backup target." ||
+		notes[first] != "Removed by retention." || notes[second] != "" {
+		t.Fatalf("notes: %v", notes)
+	}
+	adm := &backup.Admin{Pool: d.App, Job: job, Defaults: backup.Settings{Time: "02:00", KeepDaily: 7, KeepWeekly: 4}}
+	if st, err := adm.Status(ctx); err != nil || st.LastSuccess == nil || *st.LastSuccess.Archive != second {
+		t.Fatalf("last success: %+v %v", st.LastSuccess, err)
+	}
+}
+
+// A restored installation's history holds the source's scheduled runs of the day. Their
+// archives are not in this target, so they do not count, and the first tick takes the
+// day's backup (A12-2, ADR 0116).
+func TestRestoredRunsDoNotFillTheScheduledSlot(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := t.Context()
+	store, err := backup.OpenStore(backup.StoreConfig{Target: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := &backup.Job{Source: backup.Source{Owner: d.Owner, AttachmentRoot: t.TempDir(), MasterKey: make([]byte, 32), AppVersion: "test"},
+		Store: store, KeepDaily: 7, KeepWeekly: 4, Log: slog.New(slog.DiscardHandler)}
+	// The slot was an hour ago (yesterday's slot when that is before midnight UTC): the
+	// source's runs below were created after it.
+	adm := &backup.Admin{Pool: d.App, Job: job, Defaults: backup.Settings{Enabled: true,
+		Time: time.Now().UTC().Add(-time.Hour).Format("15:04"), KeepDaily: 7, KeepWeekly: 4}}
+	for _, stmt := range []string{
+		`UPDATE instance_settings SET setup_completed_at = now() - interval '1 day'`,
+		// The source's scheduled backup of the day, and the run its archive was written during.
+		`INSERT INTO backup_runs (trigger, state, archive, created_at, started_at, finished_at)
+			VALUES ('scheduled', 'succeeded', 'schoty-backup-20261215T155300Z.tar.gz', now() - interval '20 minutes', now() - interval '20 minutes', now() - interval '19 minutes')`,
+		`INSERT INTO backup_runs (trigger, state, created_at, started_at, heartbeat_at)
+			VALUES ('scheduled', 'running', now() - interval '10 minutes', now() - interval '10 minutes', now() - interval '10 minutes')`,
+		// What Restore does to it.
+		`UPDATE backup_runs SET state = 'interrupted', finished_at = now(),
+			error = 'Active when the restored archive was written; the archive itself is the result.' WHERE state = 'running'`,
+	} {
+		if _, err := d.Owner.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := job.NoteMissing(ctx); err != nil { // as the worker does when it starts
+		t.Fatal(err)
+	}
+	sched := &backup.Scheduler{Admin: adm}
+	for range 2 {
+		if err := sched.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names, err := store.List(ctx)
+	var own int
+	if err == nil {
+		err = d.Owner.QueryRow(ctx, `SELECT count(*) FROM backup_runs WHERE trigger = 'scheduled' AND state = 'succeeded' AND error IS NULL`).Scan(&own)
+	}
+	if err != nil || len(names) != 1 || own != 1 {
+		t.Fatalf("restored installation's scheduled backup: archives %v, runs %d, %v", names, own, err)
+	}
 }

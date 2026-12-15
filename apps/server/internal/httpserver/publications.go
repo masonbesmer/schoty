@@ -139,7 +139,13 @@ func (h *handlers) GetPublication(ctx context.Context, req api.GetPublicationReq
 
 func (h *handlers) UpdatePublication(ctx context.Context, req api.UpdatePublicationRequestObject) (api.UpdatePublicationResponseObject, error) {
 	return publicationCall(h, ctx, false, func(p identity.Principal) (api.UpdatePublicationResponseObject, error) {
-		row, err := h.tenancy.ChangePublication(ctx, p.UserID, req.Workspace, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch, req.Body,
+		if req.Body.Active == nil {
+			// Required on replace (A10-6): a change that leaves it out must not republish a revoked board.
+			return api.UpdatePublicationdefaultApplicationProblemPlusJSONResponse{StatusCode: 422, Body: h.prob(ctx, 422, "invalid_publication",
+				"Send active: true to keep the public URLs working, or false to revoke them.", api.FieldError{Field: "active", Code: "required"})}, nil
+		}
+		in := api.PublicationInput(*req.Body)
+		row, err := h.tenancy.ChangePublication(ctx, p.UserID, req.Workspace, req.Project, req.Publication, tenancyMeta(ctx), req.Params.IfMatch, &in,
 			h.Identity.RequireRecentAuth(p))
 		return api.UpdatePublication200JSONResponse{Body: row, Headers: api.UpdatePublication200ResponseHeaders{ETag: versionTag(row.Version)}}, err
 	}, func(code int, p api.Problem) api.UpdatePublicationResponseObject {
@@ -216,7 +222,7 @@ func (h *handlers) servePublicPage(w http.ResponseWriter, r *http.Request, limit
 	if token, slug, ok := publicPagePath(r.URL.Path); ok && h.PublicBoards {
 		indexable, err := h.tenancy.PublicBoardIndexable(r.Context(), token, slug)
 		if err != nil && !errors.Is(err, tenancy.ErrNotFound) {
-			h.Log.Error("public page lookup", "err", err, "request_id", RequestID(r.Context()))
+			h.Log.Log(r.Context(), failureLevel(r.Context(), err), "public page lookup", "err", err, "request_id", RequestID(r.Context()))
 		} else if indexable {
 			header.Del("X-Robots-Tag")
 		}

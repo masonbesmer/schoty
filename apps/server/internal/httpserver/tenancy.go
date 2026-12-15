@@ -39,11 +39,16 @@ func tenancyMeta(ctx context.Context) tenancy.AuditMeta {
 	return meta
 }
 
+// viewOnlyTitle answers a change to a project the caller can only view (A17-3; ADR 0083 keeps workspace visibility view-only).
+const viewOnlyTitle = "You can view this project. Ask a project manager for contributor access."
+
 func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Problem) {
 	status, code, message := 0, "", ""
 	switch {
 	case errors.Is(err, tenancy.ErrNotFound):
 		status, code, message = http.StatusNotFound, "not_found", "Not found."
+	case errors.Is(err, tenancy.ErrViewOnly):
+		status, code, message = http.StatusForbidden, "forbidden", viewOnlyTitle
 	case errors.Is(err, tenancy.ErrForbidden):
 		status, code, message = http.StatusForbidden, "forbidden", "You don't have permission to do that."
 	case errors.Is(err, identity.ErrRecentAuthRequired):

@@ -148,6 +148,60 @@ func TestAccentPreference(t *testing.T) {
 	}
 }
 
+// ADR 0095: the display time zone is per account, null (the device's zone) by default, an IANA
+// name the server knows otherwise; omitting it keeps it and null clears it.
+func TestTimeZonePreference(t *testing.T) {
+	_, owner, workspace, _, _ := bootMembershipServer(t)
+	member, _ := registerWorkspaceMember(t, owner, workspace, "member@example.test", "member")
+	prefs := "/api/v2/me/preferences"
+	get := func(c *client) map[string]any {
+		t.Helper()
+		row, _ := issueRequest(t, c, 200, "GET", prefs, nil, "", "")
+		return row
+	}
+	if row := get(owner); row["timeZone"] != nil || row["accent"] != "blue" {
+		t.Fatalf("default must be null (device zone): %v", row)
+	}
+	if _, present := get(owner)["timeZone"]; !present {
+		t.Fatal("timeZone must be sent as null, not omitted")
+	}
+	if row, _ := issueRequest(t, owner, 200, "PATCH", prefs, map[string]any{"timeZone": "America/New_York"}, "", ""); row["timeZone"] != "America/New_York" || row["accent"] != "blue" {
+		t.Fatalf("patch: %v", row)
+	}
+	if get(owner)["timeZone"] != "America/New_York" || get(member)["timeZone"] != nil {
+		t.Fatal("time zone must be stored per user")
+	}
+	// Changing the accent alone keeps the zone; changing both in one request writes both.
+	if row, _ := issueRequest(t, owner, 200, "PATCH", prefs, map[string]any{"accent": "teal"}, "", ""); row["timeZone"] != "America/New_York" || row["accent"] != "teal" {
+		t.Fatalf("accent-only patch: %v", row)
+	}
+	if row, _ := issueRequest(t, owner, 200, "PATCH", prefs, map[string]any{"accent": "red", "timeZone": "Asia/Kolkata"}, "", ""); row["timeZone"] != "Asia/Kolkata" || row["accent"] != "red" {
+		t.Fatalf("combined patch: %v", row)
+	}
+	for _, bad := range []any{"Mars/Olympus_Mons", "", "Local", "../../etc/passwd", "UTC+3", strings.Repeat("A", 65)} {
+		if out, _ := issueRequest(t, owner, 422, "PATCH", prefs, map[string]any{"timeZone": bad}, "", ""); out["code"] != "validation_failed" {
+			t.Fatalf("%q: %v", bad, out)
+		}
+	}
+	// A refused zone writes nothing, not even a valid accent in the same request.
+	issueRequest(t, owner, 422, "PATCH", prefs, map[string]any{"accent": "green", "timeZone": "Nowhere/Land"}, "", "")
+	if row := get(owner); row["timeZone"] != "Asia/Kolkata" || row["accent"] != "red" {
+		t.Fatalf("refused patch changed preferences: %v", row)
+	}
+	if row, _ := issueRequest(t, owner, 200, "PATCH", prefs, map[string]any{"timeZone": nil}, "", ""); row["timeZone"] != nil || row["accent"] != "red" {
+		t.Fatalf("null must clear the zone: %v", row)
+	}
+	// The first write for a user without a row (member) sets only the zone and keeps the default accent.
+	if row, _ := issueRequest(t, member, 200, "PATCH", prefs, map[string]any{"timeZone": "UTC"}, "", ""); row["timeZone"] != "UTC" || row["accent"] != "blue" {
+		t.Fatalf("first write: %v", row)
+	}
+	token, _ := issueRequest(t, owner, 201, "POST", workspace+"/me/api-tokens", fieldObject{"name": "laptop", "scopes": []string{"issues:read"}, "expiresAt": time.Now().AddDate(0, 1, 0)}, "", "")
+	bearer := &client{t: t, srv: owner.srv, bearer: token["secret"].(string)}
+	if out, _ := issueRequest(t, bearer, 403, "PATCH", prefs, map[string]any{"timeZone": "UTC"}, "", ""); out["code"] != "token_not_allowed" {
+		t.Fatalf("token: %v", out)
+	}
+}
+
 func TestCommentAuthorNames(t *testing.T) {
 	d, owner, workspace, _, _ := bootMembershipServer(t)
 	writer, writerID := registerWorkspaceMember(t, owner, workspace, "writer@example.test", "member")

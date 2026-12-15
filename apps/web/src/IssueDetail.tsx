@@ -2,81 +2,26 @@ import { Activity } from "./Activity.tsx";
 import { IssueAgentRuns } from "./AgentRuns.tsx";
 import { Assist } from "./Assist.tsx";
 import { GitLinks } from "./GitLinks.tsx";
+import { SubIssues } from "./SubIssues.tsx";
 import type { components } from "@schoty/sdk";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { announce } from "./announce.tsx";
-import { api, data, message, problemCode, versionTag } from "./api.ts";
-import { Transitions } from "./Transitions.tsx";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { api, data, message, problemCode } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { BlockedBadge, IssueStatus } from "./Badges.tsx";
-import { CreateIssue } from "./CreateIssue.tsx";
-import { Attachments, Relations } from "./IssueLinks.tsx";
-import { isUUID, useKey, type Project, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
+import { NavIcon, StatusIcon } from "@schoty/design-tokens";
+import { Attachments } from "./IssueLinks.tsx";
+import { isUUID, useKey, useProjectTypes, useScope, viewOnly, workflowStatus, type Issue } from "./issues.ts";
 import { DescriptionField, PropertiesAside, TitleField, useSave } from "./IssueProperties.tsx";
 import { usePreference } from "./prefs.ts";
-import { href, navigate, samePlace, useRoute, type Route } from "./route.ts";
+import { href, navigate, samePlace, useRoute, type Route, follow } from "./route.ts";
 import { usePresence } from "./realtime.tsx";
-import { useIssueMenu } from "./IssueMenu.tsx";
+import { copy, useFollowItems, useIssueMenu } from "./IssueMenu.tsx";
+import { AsideIcon, CloseIcon, LinkIcon } from "./icons/issue-chrome.tsx";
+import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
+import "./css/issue-chrome.css";
+import "./css/issue-view.css";
 
 type IssueBacklinkPage = components["schemas"]["IssueBacklinkPage"];
-
-/** Approvals of the issue's current status (ADR 0055): who approved, approve, withdraw. */
-function Approvals({ issue, canApprove, onStale }: { issue: Issue; canApprove: boolean; onStale: () => Promise<void> }) {
-  const { workspace, user } = useScope();
-  const key = useKey();
-  const client = useQueryClient();
-  const action = useAction();
-  const list = useQuery({
-    queryKey: key("issue", issue.id, "approvals"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/approvals", { params: { path: { workspace, issue: issue.id } }, signal })).items,
-  });
-  const mine = list.data?.some((item) => item.userId === user) ?? false;
-  const change = (approve: boolean) => void action.run(async () => {
-    const params = { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } };
-    const result = approve ? await api.POST("/workspaces/{workspace}/issues/{issue}/approvals", { params }) : await api.DELETE("/workspaces/{workspace}/issues/{issue}/approvals/mine", { params });
-    if (result.response.status === 412) {
-      await onStale();
-      throw new Error("The issue changed since you opened it. Review it, then try again.");
-    }
-    client.setQueryData(key("issue", issue.id, "approvals"), data(result).items);
-  });
-  return <section aria-labelledby="approvals-title">
-    <h3 id="approvals-title">Approvals</h3>
-    {list.error && <Alert>{message(list.error)}</Alert>}
-    {list.data && (list.data.length === 0 ? <p className="muted">No one has approved this status yet.</p> :
-      <ul className="records" aria-label="Approved by">{list.data.map((item) => <li key={item.userId}>
-        <strong>{item.userId === user ? "You" : item.displayName}</strong> <time className="muted" dateTime={item.approvedAt}>{new Date(item.approvedAt).toLocaleString()}</time>
-      </li>)}</ul>)}
-    {list.data && <div className="actions">
-      {mine ? <button className="secondary" disabled={action.busy} onClick={() => { change(false); }}>Withdraw my approval</button>
-        : canApprove && <button className="secondary" disabled={action.busy} onClick={() => { change(true); }}>Approve</button>}
-    </div>}
-    <Alert>{action.error}</Alert>
-  </section>;
-}
-
-/** Watching sends comment, status and approval notifications about the issue (ADR 0056). */
-function WatchToggle({ issue }: { issue: Issue }) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const client = useQueryClient();
-  const action = useAction();
-  const watch = useQuery({
-    queryKey: key("issue", issue.id, "watch"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/watch", { params: { path: { workspace, issue: issue.id } }, signal })).watching,
-  });
-  if (watch.data === undefined) return watch.error ? <Alert>{message(watch.error)}</Alert> : null;
-  const watching = watch.data;
-  return <>
-    <button className="secondary" aria-pressed={watching} disabled={action.busy} onClick={() => void action.run(async () => {
-      const params = { params: { path: { workspace, issue: issue.id } } };
-      const next = data(watching ? await api.DELETE("/workspaces/{workspace}/issues/{issue}/watch", params) : await api.PUT("/workspaces/{workspace}/issues/{issue}/watch", params));
-      client.setQueryData(key("issue", issue.id, "watch"), next.watching);
-    })}>Watch issue</button>
-    <Alert>{action.error}</Alert>
-  </>;
-}
 
 /** Links of installed plugins (ADR 0053), built by the server from ids only; opened in a new tab without referrer. */
 function PluginLinks({ issue }: { issue: Issue }) {
@@ -95,32 +40,6 @@ function PluginLinks({ issue }: { issue: Issue }) {
       <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
       <span className="muted"> · {link.pluginName}</span>
     </li>)}</ul>
-  </section>;
-}
-
-/** Direct children, with "New child issue…" and the parent action of the "…" menu (V12-8). */
-function Children({ issue, project, parentButton }: { issue: Issue; project: Project | undefined; parentButton: ReactNode }) {
-  const { workspace } = useScope();
-  const key = useKey();
-  const route = useRoute();
-  const [creating, setCreating] = useState(false);
-  const children = useQuery({
-    queryKey: key("issue", issue.id, "children"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/children", { params: { path: { workspace, issue: issue.id } }, signal })).items,
-  });
-  const canCreate = project?.capabilities.mutateIssues ?? false;
-  if (!children.data?.length && !canCreate && !parentButton) return children.error ? <Alert>{message(children.error)}</Alert> : null;
-  return <section aria-labelledby="children-title">
-    <h3 id="children-title">Child issues</h3>
-    {children.error && <Alert>{message(children.error)}</Alert>}
-    {(children.data?.length ?? 0) > 0 && <ul className="records">{children.data?.map((child) => <li key={child.id}>
-      <button className="quiet link" onClick={() => { navigate({ ...route, issue: child.key }); }}><code>{child.key}</code> {child.title}</button>
-    </li>)}</ul>}
-    <div className="actions">
-      {canCreate && <button type="button" className="secondary" onClick={() => { setCreating(true); }}>New child issue…</button>}
-      {parentButton}
-    </div>
-    {creating && project && <CreateIssue project={project} parent={issue} onClose={() => { setCreating(false); }} />}
   </section>;
 }
 
@@ -164,17 +83,44 @@ export function closeIssue(route: Route) {
 /** Which arrow had focus when the user stepped to a sibling: the new view puts focus back on it. */
 let stepped: "previous" | "next" | undefined;
 
-/** The parent, as a breadcrumb chip, and arrows through its children (the issue's siblings). */
-function Lineage({ issue }: { issue: Issue }) {
-  const arrows = useRef<HTMLLIElement>(null);
+/** " (Task)" after the key in the breadcrumb, as Huly shows the type there. */
+function CrumbType({ issue }: { issue: Issue }) {
+  const name = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type)?.type.settings.name;
+  return name ? <span className="crumb-type"> ({name})</span> : null;
+}
+
+/** The parent issue, loaded once for the breadcrumb and the parent card. */
+function useParent(issue: Issue) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const parentId = issue.parentId ?? "";
+  return useQuery({
+    queryKey: key("issue", parentId), enabled: Boolean(issue.parentId),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: parentId } }, signal })),
+  });
+}
+
+/** The parent's key in the breadcrumb ("Project › PARENT / KEY"), a link to it. */
+function ParentCrumb({ issue }: { issue: Issue }) {
+  const route = useRoute();
+  const parent = useParent(issue);
+  if (!issue.parentId) return null;
+  return <li className="crumb-parent"><a className="parent-chip" href={href({ ...route, issue: parent.data?.key ?? issue.parentId })} data-tooltip={parent.data?.title}
+    onClick={(event) => { follow(event, { ...route, issue: parent.data?.key ?? issue.parentId ?? "" }); }}>{parent.data?.key ?? "Parent"}</a></li>;
+}
+
+/**
+ * Huly's parent card above the title (ADR 0089): one bordered box with the parent (status icon, key, title; a link) and,
+ * beside it, the arrows through the parent's children (this issue's siblings) and where this issue is among them.
+ */
+function ParentCard({ issue }: { issue: Issue }) {
+  const arrows = useRef<HTMLDivElement>(null);
   const { workspace } = useScope();
   const key = useKey();
   const route = useRoute();
   const parentId = issue.parentId ?? "";
-  const parent = useQuery({
-    queryKey: key("issue", parentId), enabled: Boolean(issue.parentId),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: parentId } }, signal })),
-  });
+  const parent = useParent(issue);
+  const types = useProjectTypes(parent.data?.projectId ?? issue.projectId).data;
   const siblings = useQuery({
     queryKey: key("issue", parentId, "children"), enabled: Boolean(issue.parentId),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/children", { params: { path: { workspace, issue: parentId } }, signal })).items,
@@ -191,33 +137,41 @@ function Lineage({ issue }: { issue: Issue }) {
   const at = list.findIndex((item) => item.id === issue.id);
   const previous = list[at - 1];
   const next = list[at + 1];
+  const status = parent.data && workflowStatus(types, parent.data);
   // Stepping replaces the history entry, so closing still returns to the page the view was opened from.
   const step = (to: (typeof list)[number], direction: "previous" | "next") => {
     stepped = direction;
     navigate({ ...route, issue: to.key }, true);
   };
-  return <>
-    <li><a className="parent-chip" href={href({ ...route, issue: parent.data?.key ?? parentId })} title={parent.data?.title}
-      onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: parent.data?.key ?? parentId }); }}>{parent.data?.key ?? "Parent"}</a></li>
-    {at >= 0 && list.length > 1 && <li className="siblings" ref={arrows}>
-      <button type="button" className="quiet" disabled={!previous} aria-label={previous ? `Previous sibling: ${previous.key}` : "No previous sibling"}
-        onClick={() => { if (previous) step(previous, "previous"); }}>‹</button>
-      <span className="muted"><span className="visually-hidden">Sibling </span>{at + 1}<span aria-hidden="true">/</span><span className="visually-hidden"> of </span>{list.length}</span>
-      <button type="button" className="quiet" disabled={!next} aria-label={next ? `Next sibling: ${next.key}` : "No next sibling"}
-        onClick={() => { if (next) step(next, "next"); }}>›</button>
-    </li>}
-  </>;
+  return <div className="parent-card" role="group" aria-label="Parent issue">
+    <a className="parent-card-issue" data-tooltip="Open parent issue" href={href({ ...route, issue: parent.data?.key ?? parentId })}
+      onClick={(event) => { follow(event, { ...route, issue: parent.data?.key ?? parentId }); }}>
+      {status && <span className={`row-status status-${status.category}`} data-tooltip={status.name}><StatusIcon category={status.category} /></span>}
+      <span className="parent-card-key">{parent.data?.key ?? "Parent"}</span>
+      <span className="parent-card-title">{parent.data?.title}</span>
+    </a>
+    {at >= 0 && list.length > 1 && <div className="siblings" ref={arrows}>
+      <button type="button" className="quiet" disabled={!previous} aria-label={previous ? `Previous sibling: ${previous.key}` : "No previous sibling"} data-tooltip={previous ? `Previous: ${previous.key} ${previous.title}` : undefined}
+        onClick={() => { if (previous) step(previous, "previous"); }}><ChevronLeft /></button>
+      <span><span className="visually-hidden">Sibling </span>{at + 1}<span aria-hidden="true">/</span><span className="visually-hidden"> of </span>{list.length}</span>
+      <button type="button" className="quiet" disabled={!next} aria-label={next ? `Next sibling: ${next.key}` : "No next sibling"} data-tooltip={next ? `Next: ${next.key} ${next.title}` : undefined}
+        onClick={() => { if (next) step(next, "next"); }}><ChevronRight /></button>
+    </div>}
+  </div>;
 }
 
+/** Why an issue of an archived project cannot be changed (ADR 0009, A03-19). */
+const archivedNote = (name: string) =>
+  `${name} is archived: its issues can be read but not changed or commented on. A project manager can restore it in Settings › Projects.`;
+
 /**
- * The issue as a full view over the content area (docs/26, V12-6; ADR 0073). The header holds the
- * breadcrumb, actions, copy link, the properties toggle and close, then status, transitions, approvals and
- * watch; the title and description edit in place; properties sit in an aside that stacks under 650px.
+ * The issue as a full view over the content area (docs/26, V12-6; ADR 0073, ADR 0086). The header bar holds close,
+ * the breadcrumb and icon buttons for actions, copy link and the properties toggle; the title and description edit
+ * in place; properties, status first, sit in an aside that stacks under 650px.
  */
 export function IssueView({ reference }: { reference: string }) {
   const { workspace, projects, user } = useScope();
   const key = useKey();
-  const refresh = useRefresh();
   const route = useRoute();
   const action = useAction();
   const issue = useQuery({
@@ -227,12 +181,19 @@ export function IssueView({ reference }: { reference: string }) {
       : data(await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: reference } }, signal })),
   });
   const current = issue.data;
-  const types = useProjectTypes(current?.projectId).data;
   const viewers = usePresence(current?.id, user);
-  const project = projects.find((item) => item.id === current?.projectId);
-  const editable = project?.capabilities.mutateIssues ?? false;
+  const listed = projects.find((item) => item.id === current?.projectId);
+  // The workspace's project list leaves archived projects out; the issue's own project is read when it is not listed, so
+  // an issue of an archived project still names it and says why it cannot be changed (A03-19).
+  const unlisted = useQuery({
+    queryKey: key("project", current?.projectId ?? ""), enabled: Boolean(current) && !listed,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}", { params: { path: { workspace, project: current?.projectId ?? "" } }, signal })),
+  });
+  const project = listed ?? unlisted.data;
+  const archived = Boolean(project?.archivedAt);
+  const editable = !archived && (project?.capabilities.mutateIssues ?? false);
   const [aside, setAside] = usePreference("issue-aside", "shown");
-  const menu = useIssueMenu(current);
+  const menu = useIssueMenu(current, useFollowItems(current, editable));
   const ref = useRef<HTMLElement>(null);
   const save = useSave(current, reference);
   // Focus moves into the view once, so the next Tab starts here and screen readers announce the issue.
@@ -253,7 +214,7 @@ export function IssueView({ reference }: { reference: string }) {
   // Escape closes the view unless something inside it (a field with edits, menu, popover or dialog) is using the key.
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.repeat || event.defaultPrevented || document.querySelector("dialog[open], :popover-open, .menu")) return;
+      if (event.key !== "Escape" || event.repeat || event.defaultPrevented || document.querySelector("dialog[open], :popover-open:not(.tooltip), .menu")) return;
       const target = event.target as HTMLElement;
       if (target.closest("input, textarea, select, [contenteditable='true']") && target.dataset.dirty !== "false") return;
       if (closing.current) return;
@@ -266,65 +227,48 @@ export function IssueView({ reference }: { reference: string }) {
 
   return <section ref={ref} className="issue-view" tabIndex={-1} aria-labelledby="issue-heading" data-aside={aside}>
     <header className="issue-head" {...menu.contextProps}>
+      <button type="button" className="quiet icon-button" onClick={close} aria-label="Close issue" data-tooltip="Close (Escape)" aria-keyshortcuts="Escape"><CloseIcon /></button>
       <nav className="crumbs" aria-label="Issue path"><ol>
-        {project && <li><a href={href({ workspace, project: project.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, project: project.id }); }}>{project.name}</a></li>}
-        {current && <Lineage issue={current} />}
-        <li aria-current="page"><code>{current?.key ?? reference}</code></li>
+        {project && <li>{archived ? <span><NavIcon name="boards" />{project.name}</span>
+          : <a href={href({ workspace, project: project.id })} onClick={(event) => { follow(event, { workspace, project: project.id }); }}>
+            <NavIcon name="boards" />{project.name}</a>}</li>}
+        {current && <ParentCrumb issue={current} />}
+        <li aria-current="page"><span className="crumb-key">{current?.key ?? reference}</span>{current && <CrumbType issue={current} />}</li>
       </ol></nav>
       <span className="issue-tools">
         {menu.trigger}
-        <button type="button" className="quiet" disabled={!current} onClick={() => {
-          if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${link}`); return; }
-          navigator.clipboard.writeText(link).then(() => { announce(`Copied the link to ${current?.key ?? ""}.`); }, () => { announce(`Could not copy. ${link}`); });
-        }}>Copy link</button>
-        <button type="button" className="quiet" aria-pressed={aside === "shown"} aria-controls={aside === "shown" ? "issue-aside" : undefined}
-          onClick={() => { setAside(aside === "shown" ? "hidden" : "shown"); }}>Properties</button>
-        <button type="button" className="quiet" onClick={close} aria-label="Close issue" aria-keyshortcuts="Escape">×</button>
+        <button type="button" className="quiet icon-button" disabled={!current} aria-label="Copy link" data-tooltip="Copy issue URL to clipboard"
+          onClick={() => { copy(link, `Copied the link to ${current?.key ?? ""}.`); }}><LinkIcon /></button>
+        <button type="button" className="quiet icon-button" aria-label="Properties" data-tooltip="Sidebar" aria-pressed={aside === "shown"}
+          aria-controls={aside === "shown" ? "issue-aside" : undefined} onClick={() => { setAside(aside === "shown" ? "hidden" : "shown"); }}><AsideIcon /></button>
       </span>
       {menu.element}
     </header>
     <h1 id="issue-heading" className="visually-hidden">{current ? `${current.key} ${current.title}` : "Issue"}</h1>
-    {viewers.length > 0 && <p className="presence" role="status">Also viewing: {viewers.map((viewer) => viewer.displayName).join(", ")}</p>}
-    {issue.error && <Alert>{problemCode(issue.error) === "not_found" ? "This issue is not available." : message(issue.error)}</Alert>}
-    {issue.isPending && <p role="status">Loading issue…</p>}
-    {current && <div className="issue-body">
-      <div className="issue-top">
-        <TitleField key={current.id} issue={current} save={save} editable={editable} />
-        <div className="issue-state">
-          <IssueStatus types={types} issue={current} />
-          {current.blocked && <BlockedBadge />}
-          <Transitions issue={current} onChanged={refresh} />
-          <Approvals issue={current} canApprove={editable} onStale={refresh} />
-          <WatchToggle issue={current} />
-        </div>
-        <DescriptionField key={current.id} issue={current} save={save} editable={editable} />
-      </div>
-      {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project?.name ?? "—"} />}
-      <div className="issue-rest">
-        <Children issue={current} project={project} parentButton={editable && <button type="button" className="secondary"
-          onClick={(event) => { menu.choose("parent", event.currentTarget); }}>{current.parentId ? "Change or clear parent…" : "Set parent…"}</button>} />
-        <Relations issue={current} editable={editable} />
-        <Attachments issue={current} can={{ mutate: editable, administer: project?.capabilities.administer ?? false }} />
-        <ReferencedBy issue={current} />
-        <Assist issue={current} />
-        <IssueAgentRuns issue={current} />
-        <GitLinks issue={current} />
-        <PluginLinks issue={current} />
-        <Activity issue={current} can={{ comment: project?.capabilities.comment ?? false, administer: project?.capabilities.administer ?? false }} />
-        <Alert>{action.error}</Alert>
-        <div className="actions">
-          <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-            const blob = data(await api.GET("/workspaces/{workspace}/issues/{issue}/markdown", { params: { path: { workspace, issue: current.id } }, parseAs: "blob" }));
-            const url = URL.createObjectURL(blob);
-            const anchor = document.createElement("a");
-            anchor.href = url;
-            anchor.download = `${current.key}.md`;
-            anchor.click();
-            URL.revokeObjectURL(url);
-          })}>Download as Markdown</button>
-          {editable && <button className="secondary danger" onClick={(event) => { menu.choose("trash", event.currentTarget); }}>Move to trash…</button>}
+    {current ? <div className="issue-body">
+      <div className="issue-main">
+        <div className="issue-column">
+          {viewers.length > 0 && <p className="presence" role="status">Also viewing: {viewers.map((viewer) => viewer.displayName).join(", ")}</p>}
+          {/* A viewer sees the issue as text; this says why and what to ask for (A17-3). */}
+          {archived ? <p className="presence">{archivedNote(project?.name ?? "")}</p> : project && !editable && <p className="presence">{viewOnly}</p>}
+          <ParentCard issue={current} />
+          <TitleField key={`title-${current.id}`} issue={current} save={save} editable={editable} />
+          <DescriptionField key={`description-${current.id}`} issue={current} save={save} editable={editable} />
+          <SubIssues issue={current} project={editable ? project : undefined} />
+          <Attachments issue={current} can={{ mutate: editable, administer: !archived && (project?.capabilities.administer ?? false) }} />
+          <ReferencedBy issue={current} />
+          <Assist issue={current} />
+          <IssueAgentRuns issue={current} />
+          <GitLinks issue={current} />
+          <PluginLinks issue={current} />
+          <Activity issue={current} can={{ comment: !archived && (project?.capabilities.comment ?? false), administer: !archived && (project?.capabilities.administer ?? false), attach: editable }} />
+          <Alert>{action.error}</Alert>
         </div>
       </div>
+      {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project ? `${project.name}${archived ? " (archived)" : ""}` : "—"} />}
+    </div> : <div className="issue-column">
+      {issue.error && <Alert>{problemCode(issue.error) === "not_found" ? "This issue is not available." : message(issue.error)}</Alert>}
+      {issue.isPending && <p role="status">Loading issue…</p>}
     </div>}
   </section>;
 }

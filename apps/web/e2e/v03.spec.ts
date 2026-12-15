@@ -29,7 +29,7 @@ async function createIssue(page: Page, workspace: string, project: string, title
 async function signIn(page: Page) {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   return starter(page);
 }
 
@@ -89,20 +89,31 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   await dialog.getByRole("button", { name: "Create milestone" }).click();
   const item = panel.getByRole("listitem", { name: "Release 1" });
   await expect(item).toContainText("Due 2027-03-31");
+  // Refused values name the field in the form's words; names are unique in any letter case (QA A08-5, A08-6).
+  await panel.getByRole("button", { name: "New milestone" }).click();
+  await dialog.getByLabel("Milestone name").fill("release 1");
+  await dialog.getByRole("button", { name: "Create milestone" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("This project already has a milestone with that name.");
+  await dialog.getByLabel("Milestone name").fill("Backwards");
+  await dialog.getByLabel("Start date").fill("2027-02-01");
+  await dialog.getByLabel("Target date").fill("2027-01-01");
+  await dialog.getByRole("button", { name: "Create milestone" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Target date is before the start date.");
+  await dialog.getByRole("button", { name: "Close" }).click();
 
   const issue = await createIssue(page, workspace, project, "Milestone *journey*");
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues&issue=${issue.id}`);
   const detail = page.getByRole("region", { name: /Milestone \*journey\*/u });
   // The milestone saves when it is picked.
   await detail.getByRole("button", { name: /^Milestone / }).click();
-  await page.getByRole("dialog", { name: "Milestone" }).getByRole("button", { name: "Release 1" }).click();
+  await page.getByRole("dialog", { name: "Milestone" }).getByRole("option", { name: "Release 1" }).click();
   await expect(detail.getByRole("button", { name: "Milestone Release 1" })).toBeVisible();
   await expect.poll(async () => (await (await page.request.get(`/api/v2/workspaces/${workspace}/issues/${issue.id}`)).json() as { milestoneId?: string }).milestoneId)
     .toBeTruthy();
 
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   // The milestone filter is a chip of the filter bar (V12-2).
-  await page.getByRole("region", { name: "Issues" }).getByRole("button", { name: "+ Filter" }).click();
+  await page.getByRole("region", { name: "Issues" }).getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Milestone", exact: true }).click();
   await page.getByRole("dialog", { name: "Filter by Milestone" }).getByRole("option", { name: "Release 1", exact: true }).click();
   await expect(page.getByText("1 issues")).toBeVisible();
@@ -120,6 +131,12 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   const notes = page.getByRole("dialog", { name: "Release notes: Release 1" });
   await expect(notes.getByLabel("Release notes in Markdown")).toContainText("# v1.0.0 (Release 1)");
   await expect(notes.getByLabel("Release notes in Markdown")).toContainText(`- ${issue.key} Milestone \\*journey\\*`);
+  await page.keyboard.press("Escape");
+  // The release date reads like the other dates on the page, and the milestone links to its issues (QA A08-10, A17-8).
+  await expect(released).toContainText(/Released \d{4}-\d{2}-\d{2}/u);
+  await released.getByRole("link", { name: "Issues in Release 1" }).click();
+  await expect(page.getByRole("group", { name: "Filters" })).toContainText("Milestone: Release 1");
+  await expect(page.getByText("1 issues")).toBeVisible();
 });
 
 test("build, publish and dry run an automation, see it run, and export it (B06, B07, B08)", async ({ page }) => {

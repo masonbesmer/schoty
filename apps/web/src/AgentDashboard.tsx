@@ -7,14 +7,15 @@ import { money } from "./admin/AI.tsx";
 import { api, data, message, pages } from "./api.ts";
 import { Alert } from "./forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "./issues.ts";
-import { href, navigate, type Route } from "./route.ts";
+import { href, type Route, follow } from "./route.ts";
+import { formatDateTime } from "./time.ts";
 
 type State = AgentRun["state"];
 const states = Object.keys(runStateLabel) as State[];
-const when = (iso: string | undefined) => iso ? <time dateTime={iso}>{new Date(iso).toLocaleString()}</time> : "—";
+const when = (iso: string | undefined) => iso ? <time dateTime={iso}>{formatDateTime(iso)}</time> : "—";
 
 function Go({ to, children }: { to: Route; children: ReactNode }) {
-  return <a href={href(to)} onClick={(e) => { e.preventDefault(); navigate(to); }}>{children}</a>;
+  return <a href={href(to)} onClick={(e) => { follow(e, to); }}>{children}</a>;
 }
 
 /** Who asked for the run: "You", an automation, or a member name (admins see names; ADR 0022). */

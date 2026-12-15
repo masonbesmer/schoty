@@ -1,7 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
 // One disposable instance is shared, so the specs run in a fixed order:
-// auth performs setup, issues, admin, realtime, ux, backups, visual and v02 use the owner's password, totp then enables two-step verification.
+// auth performs setup, issues, admin, realtime, ux, backups, visual and v02 use the owner's password, totp then enables two-step verification
+// (last, after the qa2-* journeys, which need the owner without a second factor).
 export default defineConfig({
   testDir: "./e2e",
   workers: 1,
@@ -33,7 +34,33 @@ export default defineConfig({
     { name: "v08", testMatch: "v08.spec.ts", dependencies: ["v07"] },
     { name: "v12", testMatch: "v12.spec.ts", dependencies: ["v08"] },
     { name: "v20", testMatch: "v20.spec.ts", dependencies: ["v12"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["v20"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["v20"] },
+    { name: "v21", testMatch: "v21.spec.ts", dependencies: ["v20"] },
+    // Journeys for the 2026-12-14 QA fixes.
+    { name: "issue-ui", testMatch: "issue-ui.spec.ts", dependencies: ["v21"] },
+    { name: "admin-qa", testMatch: "admin-qa.spec.ts", dependencies: ["issue-ui"] },
+    { name: "prop-p1", testMatch: "prop-p1.spec.ts", dependencies: ["admin-qa"] },
+    { name: "prop-p2", testMatch: "prop-p2.spec.ts", dependencies: ["prop-p1"] },
+    { name: "prop-p3", testMatch: "prop-p3.spec.ts", dependencies: ["prop-p2"] },
+    { name: "prop-p4", testMatch: "prop-p4.spec.ts", dependencies: ["prop-p3"] },
+    { name: "prop-p5", testMatch: "prop-p5.spec.ts", dependencies: ["prop-p4"] },
+    // Journeys for the 2026-12-15 QA fixes (fix run 2, batches F1–F7). qa2-f7 needs the owner without a second factor,
+    // so it runs before totp.
+    { name: "qa2-f1", testMatch: "qa2-f1.spec.ts", dependencies: ["prop-p5"] },
+    { name: "qa2-f2", testMatch: "qa2-f2.spec.ts", dependencies: ["qa2-f1"] },
+    { name: "qa2-f3", testMatch: "qa2-f3.spec.ts", dependencies: ["qa2-f2"] },
+    { name: "qa2-f4", testMatch: "qa2-f4.spec.ts", dependencies: ["qa2-f3"] },
+    { name: "qa2-f5", testMatch: "qa2-f5.spec.ts", dependencies: ["qa2-f4"] },
+    { name: "qa2-f6", testMatch: "qa2-f6.spec.ts", dependencies: ["qa2-f5"] },
+    { name: "qa2-f7", testMatch: "qa2-f7.spec.ts", dependencies: ["qa2-f6"] },
+    // Journeys for the third 2026-12-15 QA run's fixes (fix run 3, batches G1–G6). qa3-g4 needs the owner without a
+    // second factor, so the chain runs before totp.
+    { name: "qa3-g1", testMatch: "qa3-g1.spec.ts", dependencies: ["qa2-f7"] },
+    { name: "qa3-g2", testMatch: "qa3-g2.spec.ts", dependencies: ["qa3-g1"] },
+    { name: "qa3-g3", testMatch: "qa3-g3.spec.ts", dependencies: ["qa3-g2"] },
+    { name: "qa3-g4", testMatch: "qa3-g4.spec.ts", dependencies: ["qa3-g3"] },
+    { name: "qa3-g5", testMatch: "qa3-g5.spec.ts", dependencies: ["qa3-g4"] },
+    { name: "qa3-g6", testMatch: "qa3-g6.spec.ts", dependencies: ["qa3-g5"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa3-g6"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa3-g6"] },
   ],
 });

@@ -66,6 +66,15 @@ func (s *Service) CreateInvite(ctx context.Context, m Meta, p Principal, email s
 	token, hash := NewSecret()
 	var inv sqlcdb.Invite
 	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
+		// One open invitation per address, as for workspace invitations (A03-16).
+		if err := q.LockInviteEmail(ctx, normalized); err != nil {
+			return err
+		}
+		if open, err := q.HasOpenInvite(ctx, normalized); err != nil {
+			return err
+		} else if open {
+			return ErrInviteExists
+		}
 		var err error
 		if inv, err = q.InsertInvite(ctx, sqlcdb.InsertInviteParams{TokenHash: hash, EmailNormalized: normalized, CreatedBy: p.UserID, ExpiresAt: s.now().Add(InviteTTL)}); err != nil {
 			return err

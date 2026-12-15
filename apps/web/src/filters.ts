@@ -2,7 +2,8 @@ import type { components } from "@schoty/sdk";
 
 export type IssueFilter = components["schemas"]["IssueFilter"];
 export type Operator = NonNullable<IssueFilter["operator"]>;
-export type ChipField = "status" | "type" | "priority" | "assignee" | "label" | "milestone" | "start-date" | "due-date" | "custom-field";
+/** `epic` is the project pages' Epic chip, kept in the `epic=` URL parameter rather than `filter=` (ADR 0084). */
+export type ChipField = "status" | "type" | "priority" | "assignee" | "label" | "milestone" | "epic" | "start-date" | "due-date" | "custom-field";
 
 /** One filter-bar chip: its values match with OR, and chips combine with AND. `id` names a custom field. */
 export type Chip = { field: ChipField; id?: string | undefined; operator?: Operator | undefined; values: string[] };
@@ -19,7 +20,7 @@ function leaf(chip: Chip, value: string): IssueFilter {
       if (value === ME) return { kind: "assigned-to-me" };
       if (value === UNASSIGNED) return { kind: "unassigned" };
       return { kind: "assignee", id: value };
-    case "label": case "milestone": return { kind: chip.field, id: value };
+    case "label": case "milestone": case "epic": return { kind: chip.field, id: value };
     case "start-date": case "due-date": return { kind: chip.field, operator: chip.operator ?? "eq", value };
     case "custom-field": return { kind: "custom-field", id: chip.id ?? "", operator: chip.operator ?? "eq", value };
   }

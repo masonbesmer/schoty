@@ -58,6 +58,7 @@ var csvDateLayouts = []string{time.DateOnly, time.RFC3339, "02/Jan/06 3:04 PM", 
 
 type csvRow struct {
 	title, description, typ, status, priority, externalKey string
+	parent, milestone                                      string
 	labels, assignees                                      []string
 	start, due                                             *pgtype.Date
 	errors                                                 []api.CsvRowError
@@ -210,6 +211,10 @@ func csvList(cells []string) []string {
 
 func csvRowOf(record []string, columns map[api.CsvImportField][]int) csvRow {
 	var row csvRow
+	record = slices.Clone(record)
+	for i := range record {
+		record[i] = csvUncell(record[i])
+	}
 	fail := func(field api.CsvImportField, code string) {
 		row.errors = append(row.errors, api.CsvRowError{Field: string(field), Code: code})
 	}
@@ -236,10 +241,12 @@ func csvRowOf(record []string, columns map[api.CsvImportField][]int) csvRow {
 		if p, ok := csvPriorities[strings.ToLower(row.priority)]; ok {
 			row.priority = p
 		} else {
-			fail(api.CsvImportFieldPriority, "unknown_priority")
+			value := row.priority
+			row.errors = append(row.errors, api.CsvRowError{Field: string(api.CsvImportFieldPriority), Code: "unknown_priority", Value: &value})
 		}
 	}
 	row.externalKey = cell(api.CsvImportFieldExternalKey)
+	row.parent, row.milestone = cell(api.CsvImportFieldParent), cell(api.CsvImportFieldMilestone)
 	switch {
 	case utf8.RuneCountInString(row.externalKey) > csvMaxKeyRunes:
 		fail(api.CsvImportFieldExternalKey, "too_long")
@@ -250,7 +257,8 @@ func csvRowOf(record []string, columns map[api.CsvImportField][]int) csvRow {
 		if s := cell(field); s != "" {
 			date, ok := parseCSVDate(s)
 			if !ok {
-				fail(field, "invalid_date")
+				value := s
+				row.errors = append(row.errors, api.CsvRowError{Field: string(field), Code: "invalid_date", Value: &value})
 				continue
 			}
 			if field == api.CsvImportFieldStartDate {
@@ -306,10 +314,27 @@ func planCSV(ctx context.Context, data []byte, rawMapping, preset *string) (csvP
 }
 
 // csvCell guards a spreadsheet cell against formula injection (docs/20): a leading
-// formula character, full-width form or control character gets a "'" prefix.
+// formula character, full-width form or control character gets a "'" prefix, as does a cell
+// whose leading "'"s stand before one, so that csvUncell gives back exactly the cell.
 func csvCell(s string) string {
-	if r, _ := utf8.DecodeRuneInString(s); s != "" && strings.ContainsRune("=+-@\t\r\n＝＋－＠", r) {
+	if csvGuarded(s) {
 		return "'" + s
+	}
+	return s
+}
+
+func csvGuarded(s string) bool {
+	s = strings.TrimLeft(s, "'")
+	r, _ := utf8.DecodeRuneInString(s)
+	return s != "" && strings.ContainsRune("=+-@\t\r\n＝＋－＠", r)
+}
+
+// csvUncell undoes csvCell when a file is imported (ADR 0129): the "'" csvCell adds is
+// dropped, so an exported file imports back unchanged. Any other leading "'" is text. Only
+// the importer reads cells this way; the export keeps its guard.
+func csvUncell(s string) string {
+	if rest, ok := strings.CutPrefix(s, "'"); ok && csvGuarded(rest) {
+		return rest
 	}
 	return s
 }

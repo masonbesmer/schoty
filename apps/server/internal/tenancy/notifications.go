@@ -164,25 +164,27 @@ func (m issueMutation) notifyWith(ctx context.Context, kind string, issue, proje
 	return nil
 }
 
-// watchers are the people an issue's updates concern: its creator, assignees and watchers,
-// and everyone whose level for the project is `all` (ADR 0056).
+// watchers are the people an issue's updates concern: its creator (unless they do not follow
+// it, ADR 0105), assignees and watchers, and everyone whose level for the project is `all`
+// (ADR 0056).
 func (m issueMutation) watchers(ctx context.Context, issue sqlcdb.Issue) ([]uuid.UUID, error) {
 	people, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{WorkspaceID: m.workspace, IssueID: issue.ID})
 	if err != nil {
 		return nil, err
 	}
-	if issue.CreatorID != nil {
-		people = append(people, *issue.CreatorID)
-	}
-	followers, err := m.followers(ctx, issue.ID, issue.ProjectID, true)
+	followers, err := m.followers(ctx, issue.ID, issue.ProjectID, true, issue.CreatorID)
 	return append(people, followers...), err
 }
 
-// followers are the issue's explicit watchers and, with all, the people whose level for the
-// project is `all`. notify rechecks read access and mute for each of them.
-func (m issueMutation) followers(ctx context.Context, issue, project uuid.UUID, all bool) ([]uuid.UUID, error) {
+// followers are the issue's explicit watchers, with all the people whose level for the project
+// is `all`, and the creator given unless an issue_unfollows row says they do not follow it.
+// notify rechecks read access and mute for each of them.
+func (m issueMutation) followers(ctx context.Context, issue, project uuid.UUID, all bool, creator *uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := m.q.tx.Query(ctx, `SELECT user_id FROM issue_watchers WHERE workspace_id = $1 AND issue_id = $2
-		UNION SELECT user_id FROM notification_rules WHERE $4 AND workspace_id = $1 AND project_id = $3 AND level = 'all'`, m.workspace, issue, project, all)
+		UNION SELECT user_id FROM notification_rules WHERE $4 AND workspace_id = $1 AND project_id = $3 AND level = 'all'
+		UNION SELECT $5::uuid WHERE $5::uuid IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM issue_unfollows WHERE workspace_id = $1 AND issue_id = $2 AND user_id = $5::uuid)`,
+		m.workspace, issue, project, all, creator)
 	if err != nil {
 		return nil, err
 	}
@@ -296,7 +298,12 @@ func (s *Service) MarkNotification(ctx context.Context, actor, workspace, id uui
 		}
 		err = q.tx.QueryRow(ctx, `UPDATE notifications SET read_at = CASE WHEN $3 THEN statement_timestamp() END
 			WHERE workspace_id = $1 AND id = $2 RETURNING read_at`, workspace, id, read).Scan(&n.ReadAt)
-		return err
+		if err != nil {
+			return err
+		}
+		// The recipient's other tabs and devices update their inbox and badge (QA A09-3).
+		return q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{WorkspaceID: workspace, Type: "notification.read_changed",
+			ResourceType: "notification", ResourceID: id})
 	})
 	return n, err
 }
@@ -307,8 +314,12 @@ func (s *Service) MarkAllNotificationsRead(ctx context.Context, actor, workspace
 	err := s.inInbox(ctx, actor, workspace, true, func(q *tenantTx, projects []uuid.UUID) error {
 		tag, err := q.tx.Exec(ctx, `UPDATE notifications SET read_at = statement_timestamp() WHERE workspace_id = $1 AND id IN (
 			SELECT n.id `+notificationVisible+` AND n.read_at IS NULL)`, workspace, actor, projects)
-		n = tag.RowsAffected()
-		return err
+		if n = tag.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		// One event for the whole inbox, about the recipient (QA A09-3).
+		return q.writer.Append(ctx, q.tx, sqlcdb.AppendTenantEventParams{WorkspaceID: workspace, Type: "notification.all_read",
+			ResourceType: "notification", ResourceID: actor})
 	})
 	return n, err
 }

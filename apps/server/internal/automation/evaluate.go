@@ -2,11 +2,13 @@ package automation
 
 import (
 	"errors"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
 	"time"
 
+	"schoty/internal/git"
 	"schoty/internal/recurrence"
 
 	"github.com/google/uuid"
@@ -113,12 +115,17 @@ func (r Recurring) Rule() (recurrence.Rule, error) {
 	return recurrence.New(rule)
 }
 
-// ValidWebhookURL accepts https URLs without credentials or fragments. The address the
-// host resolves to is checked when the request is made (SSRF policy of Git hosts).
+// ValidWebhookURL accepts https URLs without credentials or fragments, and refuses hosts
+// that are literally a loopback name or a non-public address. The address a name resolves
+// to is checked when the request is made (SSRF policy of Git hosts).
 func ValidWebhookURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || len(raw) > 2000 || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
 		return errors.New("a webhook URL is https, without user name, password, or fragment")
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	if addr, err := netip.ParseAddr(host); host == "localhost" || strings.HasSuffix(host, ".localhost") || err == nil && !git.PublicAddr(addr) {
+		return errors.New("a webhook cannot go to a private, loopback or reserved address")
 	}
 	return nil
 }

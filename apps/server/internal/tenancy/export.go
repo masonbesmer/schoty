@@ -26,8 +26,10 @@ const (
 	ExportVersion = 2 // 2: templates, recurrence, people (ADR 0038)
 )
 
-// exportTables are exported in this order (parents before children). Anything not
-// listed is not exported; ExportExcluded says why for the tables that hold workspace data.
+// exportTables are exported in this order (parents before children). Within a table rows
+// are in primary key order, except that a table with a parent_id column referencing
+// itself (issues, issue_comments) lists every parent before its children (A12-1). Anything
+// not listed is not exported; ExportExcluded says why for the tables that hold workspace data.
 var exportTables = []struct{ name, where string }{
 	{"workspaces", "id = $1"},
 	{"workspace_memberships", "workspace_id = $1"},
@@ -56,6 +58,7 @@ var exportTables = []struct{ name, where string }{
 	{"issue_comments", "workspace_id = $1"},
 	{"comment_revisions", "workspace_id = $1"},
 	{"issue_activity", "workspace_id = $1"},
+	{"issue_status_changes", "workspace_id = $1"},
 	{"issue_templates", "workspace_id = $1"},
 	{"recurrence_rules", "workspace_id = $1"},
 	{"recurrence_occurrences", "workspace_id = $1"},
@@ -77,7 +80,7 @@ var ExportExcluded = []struct {
 	Reason string `json:"reason"`
 }{
 	{"users", "Only id, display name, email, and status of workspace members are exported (table members), plus id and display name of former members whose work the export references (table people); never credentials, sessions, or second factors."},
-	{"notifications, notification_preferences, notification_rules, issue_watchers", "Personal inbox state and notification settings (ADR 0056)."},
+	{"notifications, notification_preferences, notification_rules, issue_watchers, issue_unfollows", "Personal inbox state and notification settings (ADR 0056, ADR 0105)."},
 	{"bulk_edit_receipts", "Request idempotency records."},
 	{"reschedule_plans", "Reschedule previews that expire after 10 minutes (ADR 0049)."},
 	{"attachment contents", "issue_attachments is a manifest (name, size, SHA-256, media type). The archive format (format=archive) includes the files."},
@@ -228,8 +231,11 @@ func (s *Service) writeExport(ctx context.Context, actor, workspace uuid.UUID, a
 		return err
 	}
 	for _, t := range exportTables {
-		name := pgx.Identifier{t.name}.Sanitize()
-		if err := emit(t.name, `SELECT to_jsonb(t) FROM `+name+` t WHERE `+t.where+` AND $1::uuid IS NOT NULL`); err != nil {
+		query, err := exportQuery(ctx, tx, t.name, t.where)
+		if err != nil {
+			return err
+		}
+		if err := emit(t.name, query); err != nil {
 			return err
 		}
 	}
@@ -237,6 +243,38 @@ func (s *Service) writeExport(ctx context.Context, actor, workspace uuid.UUID, a
 		return err
 	}
 	return w.Flush()
+}
+
+// selfParents are the exported tables whose parent_id references a row of the same table.
+var selfParents = map[string]bool{"issues": true, "issue_comments": true}
+
+// exportQuery selects a table's rows in a fixed order: by primary key, and for a table
+// in selfParents by depth first, so an importer inserting rows in file order always finds
+// the parent already inserted, however the rows lie on disk (A12-1).
+func exportQuery(ctx context.Context, tx pgx.Tx, table, where string) (string, error) {
+	name := pgx.Identifier{table}.Sanitize()
+	var key []string
+	if err := tx.QueryRow(ctx, `SELECT coalesce(array_agg(a.attname::text ORDER BY array_position(i.indkey::int2[], a.attnum)), '{}')
+		FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
+		WHERE i.indrelid = $1::regclass AND i.indisprimary`, name).Scan(&key); err != nil {
+		return "", err
+	}
+	order := make([]string, 0, len(key)+1)
+	for _, c := range key {
+		order = append(order, "t."+pgx.Identifier{c}.Sanitize())
+	}
+	if len(order) == 0 {
+		order = append(order, "t::text")
+	}
+	if !selfParents[table] {
+		return `SELECT to_jsonb(t) FROM ` + name + ` t WHERE ` + where + ` AND $1::uuid IS NOT NULL ORDER BY ` + strings.Join(order, ", "), nil
+	}
+	// A row the tree does not reach (only possible in a damaged database) comes last, and
+	// the importer refuses it rather than the export dropping it.
+	return `WITH RECURSIVE depth AS (SELECT t.id, 0 AS n FROM ` + name + ` t WHERE ` + where + ` AND t.parent_id IS NULL
+		UNION ALL SELECT t.id, d.n + 1 FROM ` + name + ` t JOIN depth d ON t.parent_id = d.id WHERE ` + where + `)
+		SELECT to_jsonb(t) FROM ` + name + ` t LEFT JOIN depth d ON d.id = t.id WHERE ` + where + ` AND $1::uuid IS NOT NULL
+		ORDER BY d.n NULLS LAST, ` + strings.Join(order, ", "), nil
 }
 
 // peopleQuery selects users that exported rows reference through a foreign key to

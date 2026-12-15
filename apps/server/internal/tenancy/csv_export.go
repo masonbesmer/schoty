@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"schoty/internal/api"
+	"schoty/internal/db/sqlcdb"
+	"schoty/internal/richtext"
 	flow "schoty/internal/workflow"
 
 	"github.com/google/uuid"
@@ -19,18 +21,25 @@ import (
 const csvExportMaxRows = 10000
 
 var csvExportHeader = []string{"key", "title", "project", "type", "status", "priority", "assignees", "labels", "milestones", "parent",
-	"startDate", "dueDate", "createdAt", "updatedAt"}
+	"startDate", "dueDate", "createdAt", "updatedAt", "description"}
 
 // ExportViewCSV writes up to 10,000 of the view's issues the caller can read, in the view's
-// sort, as RFC 4180 CSV with formula-injection guarded cells. truncated reports more matches.
-func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.UUID) (data []byte, truncated bool, err error) {
+// sort, as RFC 4180 CSV with formula-injection guarded cells. name is the view's name (for the
+// file name); truncated reports more matches. With emails the assignees column lists email
+// addresses instead of display names, for workspace owners and administrators only, who see
+// members' emails anyway (ADR 0105); anyone else gets ErrForbidden.
+func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.UUID, emails bool) (data []byte, name string, truncated bool, err error) {
 	var buf bytes.Buffer
 	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
 		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
+		if emails && !current.policy().CanManage() {
+			return ErrForbidden
+		}
 		view, _, err := m.visibleView(ctx, id)
 		if err != nil {
 			return err
 		}
+		name = view.Name
 		var query api.IssueQuery
 		if err := json.Unmarshal(view.Query, &query); err != nil {
 			return err
@@ -48,18 +57,19 @@ func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.U
 			return err
 		}
 		limit := b.arg(csvExportMaxRows+1, "int")
+		person := `CASE WHEN ` + b.arg(emails, "boolean") + ` THEN u.email ELSE u.display_name END`
 		// The parent key is shown only when the parent's project is readable too.
 		rows, err := q.tx.Query(ctx, `WITH matched AS (SELECT i.id, row_number() OVER (ORDER BY `+order.expression+` `+order.direction+` NULLS LAST, i.id) AS n
 			FROM issues i WHERE i.workspace_id=$1 AND i.project_id=ANY($2::uuid[]) AND i.deleted_at IS NULL AND (`+filter+`) ORDER BY n LIMIT `+limit+`)
 			SELECT p.key || '-' || i.number, i.title, p.name, i.project_id, i.type_key, t.name, i.status, i.priority,
-			  COALESCE((SELECT string_agg(u.display_name, ', ' ORDER BY u.display_name) FROM issue_assignees a JOIN users u ON u.id = a.user_id
+			  COALESCE((SELECT string_agg(`+person+`, ', ' ORDER BY `+person+`) FROM issue_assignees a JOIN users u ON u.id = a.user_id
 			    WHERE (a.workspace_id, a.issue_id) = (i.workspace_id, i.id)), ''),
 			  COALESCE((SELECT string_agg(l.name, ', ' ORDER BY l.name) FROM issue_labels il JOIN labels l ON (l.workspace_id, l.id) = (il.workspace_id, il.label_id)
 			    WHERE (il.workspace_id, il.issue_id) = (i.workspace_id, i.id)), ''),
 			  COALESCE(ms.name, ''),
 			  COALESCE((SELECT pp.key || '-' || pi.number FROM issues pi JOIN projects pp ON (pp.workspace_id, pp.id) = (pi.workspace_id, pi.project_id)
 			    WHERE (pi.workspace_id, pi.id) = (i.workspace_id, i.parent_id) AND pi.project_id = ANY($2::uuid[]) AND pi.deleted_at IS NULL), ''),
-			  i.start_date, i.due_date, i.created_at, i.updated_at
+			  i.start_date, i.due_date, i.created_at, i.updated_at, i.id, i.description
 			FROM matched x JOIN issues i ON i.workspace_id = $1 AND i.id = x.id JOIN projects p ON (p.workspace_id, p.id) = (i.workspace_id, i.project_id)
 			JOIN workspace_issue_types t ON (t.workspace_id, t.key) = (i.workspace_id, i.type_key)
 			LEFT JOIN milestones ms ON (ms.workspace_id, ms.id) = (i.workspace_id, i.milestone_id)
@@ -74,8 +84,9 @@ func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.U
 		}
 		type exported struct {
 			record          []string
-			project         uuid.UUID
+			project, id     uuid.UUID
 			typeKey, status string
+			description     []byte
 		}
 		var (
 			out              []exported
@@ -86,13 +97,13 @@ func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.U
 		e.record = make([]string, len(csvExportHeader))
 		r := e.record
 		_, err = pgx.ForEachRow(rows, []any{&r[0], &r[1], &r[2], &e.project, &e.typeKey, &r[3], &e.status, &r[5], &r[6], &r[7],
-			&r[8], &r[9], &start, &due, &created, &updated}, func() error {
+			&r[8], &r[9], &start, &due, &created, &updated, &e.id, &e.description}, func() error {
 			if len(out) == csvExportMaxRows {
 				truncated = true
 				return nil
 			}
 			r[10], r[11], r[12], r[13] = csvDate(start), csvDate(due), created.UTC().Format(time.RFC3339), updated.UTC().Format(time.RFC3339)
-			out = append(out, exported{record: slices.Clone(r), project: e.project, typeKey: e.typeKey, status: e.status})
+			out = append(out, exported{record: slices.Clone(r), project: e.project, id: e.id, typeKey: e.typeKey, status: e.status, description: e.description})
 			return nil
 		})
 		if err != nil {
@@ -103,8 +114,16 @@ func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.U
 			typeKey string
 		}
 		workflows := map[workflowKey]api.WorkflowDefinition{}
+		// References in descriptions are resolved once per project, as the reader sees them.
+		references := map[uuid.UUID]map[richtext.Reference]documentReference{}
 		records := make([][]string, len(out))
 		for i, e := range out {
+			if references[e.project] == nil {
+				references[e.project] = map[richtext.Reference]documentReference{}
+			}
+			if e.record[14], err = csvDescription(ctx, m, sqlcdb.Issue{ID: e.id, ProjectID: e.project}, e.description, references[e.project]); err != nil {
+				return err
+			}
 			wk := workflowKey{e.project, e.typeKey}
 			def, ok := workflows[wk]
 			if !ok {
@@ -130,7 +149,24 @@ func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.U
 		w.Flush()
 		return w.Error()
 	})
-	return buf.Bytes(), truncated, err
+	return buf.Bytes(), name, truncated, err
+}
+
+// csvDescription is a description as plain text (ADR 0118), with references the reader cannot
+// see hidden as in every other read; empty for an empty description. The importer reads the
+// column as text.
+func csvDescription(ctx context.Context, m issueMutation, issue sqlcdb.Issue, raw []byte, cache map[richtext.Reference]documentReference) (string, error) {
+	var doc api.RichTextDoc
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return "", err
+	}
+	if len(doc.Content) == 0 {
+		return "", nil
+	}
+	if _, err := m.rewriteDocument(ctx, issue, &doc, false, false, cache); err != nil {
+		return "", err
+	}
+	return richtext.PlainText(doc), nil
 }
 
 func csvDate(d pgtype.Date) string {

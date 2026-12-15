@@ -88,6 +88,7 @@ func (q *Queries) CreateIssueRelation(ctx context.Context, arg CreateIssueRelati
 const detachIssueChildren = `-- name: DetachIssueChildren :many
 UPDATE issues SET parent_id = NULL, updated_at = statement_timestamp(), version = version + 1
 WHERE workspace_id = $1 AND project_id = $2 AND parent_id = $3
+  AND (NOT $4::boolean OR deleted_at IS NULL)
 RETURNING id, version
 `
 
@@ -95,6 +96,7 @@ type DetachIssueChildrenParams struct {
 	WorkspaceID uuid.UUID
 	ProjectID   uuid.UUID
 	ParentID    *uuid.UUID
+	LiveOnly    bool
 }
 
 type DetachIssueChildrenRow struct {
@@ -103,7 +105,12 @@ type DetachIssueChildrenRow struct {
 }
 
 func (q *Queries) DetachIssueChildren(ctx context.Context, arg DetachIssueChildrenParams) ([]DetachIssueChildrenRow, error) {
-	rows, err := q.db.Query(ctx, detachIssueChildren, arg.WorkspaceID, arg.ProjectID, arg.ParentID)
+	rows, err := q.db.Query(ctx, detachIssueChildren,
+		arg.WorkspaceID,
+		arg.ProjectID,
+		arg.ParentID,
+		arg.LiveOnly,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -223,6 +230,32 @@ func (q *Queries) IssueParentCycle(ctx context.Context, arg IssueParentCyclePara
 	return exists, err
 }
 
+const issueRelationExists = `-- name: IssueRelationExists :one
+SELECT EXISTS (
+  SELECT FROM issue_relations
+  WHERE workspace_id = $1 AND kind = $2 AND from_issue_id = $3 AND to_issue_id = $4 AND removed_at IS NULL
+)
+`
+
+type IssueRelationExistsParams struct {
+	WorkspaceID uuid.UUID
+	Kind        string
+	FromIssueID uuid.UUID
+	ToIssueID   uuid.UUID
+}
+
+func (q *Queries) IssueRelationExists(ctx context.Context, arg IssueRelationExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, issueRelationExists,
+		arg.WorkspaceID,
+		arg.Kind,
+		arg.FromIssueID,
+		arg.ToIssueID,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listDirectIssueChildren = `-- name: ListDirectIssueChildren :many
 SELECT workspace_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done FROM issues
 WHERE workspace_id = $1 AND project_id = $2 AND parent_id = $3 AND deleted_at IS NULL
@@ -288,6 +321,7 @@ func (q *Queries) ListDirectIssueChildren(ctx context.Context, arg ListDirectIss
 
 const listDirectIssueChildrenForDetach = `-- name: ListDirectIssueChildrenForDetach :many
 SELECT id, type_key, status FROM issues WHERE workspace_id = $1 AND project_id = $2 AND parent_id = $3
+  AND (NOT $4::boolean OR deleted_at IS NULL)
 ORDER BY id LIMIT 1001
 `
 
@@ -295,6 +329,7 @@ type ListDirectIssueChildrenForDetachParams struct {
 	WorkspaceID uuid.UUID
 	ProjectID   uuid.UUID
 	ParentID    *uuid.UUID
+	LiveOnly    bool
 }
 
 type ListDirectIssueChildrenForDetachRow struct {
@@ -303,8 +338,14 @@ type ListDirectIssueChildrenForDetachRow struct {
 	Status  string
 }
 
+// live_only leaves out children in the trash, which keep their parent link (trashing the parent, ADR 0016).
 func (q *Queries) ListDirectIssueChildrenForDetach(ctx context.Context, arg ListDirectIssueChildrenForDetachParams) ([]ListDirectIssueChildrenForDetachRow, error) {
-	rows, err := q.db.Query(ctx, listDirectIssueChildrenForDetach, arg.WorkspaceID, arg.ProjectID, arg.ParentID)
+	rows, err := q.db.Query(ctx, listDirectIssueChildrenForDetach,
+		arg.WorkspaceID,
+		arg.ProjectID,
+		arg.ParentID,
+		arg.LiveOnly,
+	)
 	if err != nil {
 		return nil, err
 	}

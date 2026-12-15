@@ -1,5 +1,6 @@
 -- name: CreateWorkflow :one
-INSERT INTO workflows (workspace_id,name,draft) VALUES ($1,$2,$3) RETURNING *;
+-- A workflow whose first draft has rules starts with open transitions off (ADR 0097).
+INSERT INTO workflows (workspace_id,name,draft,open_transitions) VALUES ($1,$2,$3,$4) RETURNING *;
 
 -- name: GetWorkflow :one
 SELECT * FROM workflows WHERE workspace_id=$1 AND id=$2;
@@ -11,8 +12,20 @@ ORDER BY id LIMIT sqlc.arg(page_size);
 -- name: SaveWorkflowDraft :one
 UPDATE workflows SET name=$3, draft=$4, revision=revision+1 WHERE workspace_id=$1 AND id=$2 RETURNING *;
 
+-- name: SetWorkflowOpenTransitions :one
+UPDATE workflows SET open_transitions=$3, revision=revision+1 WHERE workspace_id=$1 AND id=$2 RETURNING *;
+
+-- name: GetWorkflowOpenTransitions :one
+SELECT open_transitions FROM workflows WHERE workspace_id=$1 AND id=$2;
+
+-- name: ListIssueStatusChanges :many
+-- Newest first (ADR 0093).
+SELECT * FROM issue_status_changes WHERE workspace_id=$1 AND issue_id=$2
+ORDER BY changed_at DESC, id DESC LIMIT sqlc.arg(page_size);
+
 -- name: FinishWorkflowPublication :one
-UPDATE workflows SET latest_version=$3, draft=NULL, revision=revision+1 WHERE workspace_id=$1 AND id=$2 RETURNING *;
+-- open_transitions is turned off when the published version brings the workflow's first rules (ADR 0097).
+UPDATE workflows SET latest_version=$3, draft=NULL, open_transitions=$4, revision=revision+1 WHERE workspace_id=$1 AND id=$2 RETURNING *;
 
 -- name: CreateWorkflowVersion :exec
 INSERT INTO workflow_versions (workspace_id,workflow_id,version,definition) VALUES ($1,$2,$3,$4);

@@ -1,16 +1,16 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { IssueTable } from "./IssueTable.tsx";
+import { IssueRows } from "./IssueRows.tsx";
 import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
-import { navigate } from "./route.ts";
+import { navigate, follow, plainClick } from "./route.ts";
+import { formatDateTime, formatDay, useTimeZone } from "./time.ts";
 
 type Notification = components["schemas"]["Notification"];
 type Kind = components["schemas"]["NotificationKind"];
 type Page = components["schemas"]["NotificationPage"];
-const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const kindLabel: Record<Kind, string> = { assigned: "Assigned", mentioned: "Mentioned", commented: "Comments", status_changed: "Status changes", automation: "Automations",
   agent: "Agent runs", approval: "Approvals", approved: "Issue approvals", created: "New issues" };
 const verb: Record<Kind, string> = { assigned: "assigned you to", mentioned: "mentioned you on", commented: "commented on", status_changed: "changed the status of", automation: "sent an automated notice about",
@@ -29,7 +29,7 @@ function Bucket({ title, issues, empty }: { title: string; issues: Issue[]; empt
   const id = `bucket-${title.toLowerCase().replace(/\W+/gu, "-")}`;
   return <section className="panel" aria-labelledby={id}>
     <h3 id={id}>{title} <span className="muted">{issues.length}</span></h3>
-    {issues.length === 0 ? <p className="muted">{empty}</p> : <IssueTable issues={issues} />}
+    {issues.length === 0 ? <p className="muted">{empty}</p> : <IssueRows issues={issues} label={title} />}
   </section>;
 }
 
@@ -37,6 +37,8 @@ function Bucket({ title, issues, empty }: { title: string; issues: Issue[]; empt
 export function Home() {
   const { workspace } = useScope();
   const key = useKey();
+  // "Today" and the due-date buckets follow the display time zone (ADR 0095).
+  const zone = useTimeZone();
   const dashboard = useQuery({
     queryKey: key("home", zone),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/me/dashboard", { params: { path: { workspace }, query: { timeZone: zone } }, signal })),
@@ -45,8 +47,8 @@ export function Home() {
   const d = dashboard.data;
   if (!d) return <p role="status">Loading your work…</p>;
   return <>
-    <p className="muted">Today is {new Date(`${d.today}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} ·{" "}
-      <a href="/?page=inbox" onClick={(event) => { event.preventDefault(); navigate({ workspace, page: "inbox" }); }}>{d.unreadNotifications} unread in your inbox</a></p>
+    <p className="muted">Today is {formatDay(d.today, { weekday: "long", month: "long", day: "numeric" })} ·{" "}
+      <a href="/?page=inbox" onClick={(event) => { follow(event, { workspace, page: "inbox" }); }}>{d.unreadNotifications} unread in your inbox</a></p>
     <Bucket title="Overdue" issues={d.overdue} empty="Nothing overdue." />
     <Bucket title="Due today" issues={d.dueToday} empty="Nothing due today." />
     <Bucket title="Next 7 days" issues={d.upcoming} empty="Nothing due this week." />
@@ -174,10 +176,10 @@ export function Inbox() {
     {list.isPending && <p role="status">Loading notifications…</p>}
     {list.data && items.length === 0 && <p>{unreadOnly ? "You’re all caught up." : "No notifications yet."}</p>}
     <ul className="records inbox" aria-label="Notifications">{items.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>
-      <p><a href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`} onClick={(event) => { event.preventDefault(); open(n); }}>
+      <p><a href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`} onClick={(event) => { if (!plainClick(event)) return; event.preventDefault(); open(n); }}>
         <strong>{n.actorName}</strong> {verb[n.kind]} <code>{n.issueKey}</code> {n.issueTitle}</a></p>
         {n.message && <p className="muted">{n.message}</p>}
-      <p className="muted"><time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>{" · "}
+      <p className="muted"><time dateTime={n.createdAt}>{formatDateTime(n.createdAt)}</time>{" · "}
         <button className="link" disabled={action.busy} onClick={() => void mark(n, !n.readAt)}>{n.readAt ? "Mark unread" : "Mark read"}</button></p>
     </li>)}</ul>
     {list.hasNextPage && <button className="secondary" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</button>}

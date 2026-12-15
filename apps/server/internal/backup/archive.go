@@ -35,7 +35,7 @@ var (
 	ErrUnsupported     = errors.New("archive format or schema is newer than this binary")
 	ErrMasterKey       = errors.New("configured master key does not match the archive's instance")
 	ErrTargetInUse     = errors.New("restore target is not empty")
-	ErrTargetRunning   = errors.New("an Schoty server is connected to the target database")
+	ErrTargetRunning   = errors.New("a Schoty server is connected to the target database")
 	ErrUnauthenticated = errors.New("archive has no manifest authentication (made before 2026-12-02); restore with --allow-unauthenticated-archive only if you know it is genuine")
 )
 

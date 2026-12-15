@@ -2,11 +2,14 @@ import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "../Dialog.tsx";
-import { api, check, data, pages, versionTag } from "../api.ts";
+import { api, check, data, message, pages, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { useKey, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
+import { formatStampIn, timeZone, today } from "../time.ts";
+import { MAX_DAY, withFieldErrors } from "../fieldErrors.ts";
+import { follow, href } from "../route.ts";
 
 type Recurrence = components["schemas"]["Recurrence"];
 type Weekday = components["schemas"]["Weekday"];
@@ -37,13 +40,25 @@ function useRecurrences(project: string) {
   });
 }
 
+const fieldCodes: Record<string, string> = {
+  unknown_template: "is not a template of this project", invalid_time: "is not a time (HH:MM)",
+  invalid_time_zone: "is not a time zone name this server knows, such as Europe/Berlin or UTC", invalid_date: "must be a date from 2000 to 9999",
+};
+
+/** The server reports a rule that cannot repeat (such as day 0 of a month) on `frequency`; the form says which part it means. */
+const fieldText = (frequency: Recurrence["frequency"]) => ({
+  labels: { templateId: "Template", byDay: "On", time: "Time", timeZone: "Time zone", startDate: "Starts", interval: "Every",
+    frequency: frequency === "monthly" ? "Days of the month" : "Repeats" },
+  codes: { ...fieldCodes, invalid_rule: frequency === "monthly" ? "must each be 1 to 31, or -1 for the last day" : "does not make a schedule that repeats" },
+});
+
 function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurrence | undefined; onClose: () => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
   const templates = useTemplates(project.id).data;
   const [frequency, setFrequency] = useState<Recurrence["frequency"]>(rule?.frequency ?? "weekly");
-  const today = new Date().toISOString().slice(0, 10);
+  const startDay = today();
   return <Dialog title={rule ? "Edit recurring issue" : "New recurring issue"} onClose={onClose}>
     {action.dialog}
     <form onSubmit={(event) => {
@@ -58,12 +73,17 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
           ...(frequency === "monthly" && monthDays.length > 0 && { byMonthDay: monthDays }),
         };
         const path = { workspace, project: project.id };
-        if (rule) {
-          data(await api.PUT("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}", {
-            params: { path: { ...path, recurrence: rule.id }, header: { "If-Match": versionTag(rule.version) } }, body,
-          }));
-        } else {
-          data(await api.POST("/workspaces/{workspace}/projects/{project}/recurrences", { params: { path }, body }));
+        try {
+          if (rule) {
+            data(await api.PUT("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}", {
+              params: { path: { ...path, recurrence: rule.id }, header: { "If-Match": versionTag(rule.version) } }, body,
+            }));
+          } else {
+            data(await api.POST("/workspaces/{workspace}/projects/{project}/recurrences", { params: { path }, body }));
+          }
+        } catch (error) {
+          const { labels, codes } = fieldText(frequency);
+          throw withFieldErrors(error, labels, codes);
         }
         await refresh();
         onClose();
@@ -85,9 +105,9 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
         {frequency === "monthly" && <label className="field"><span>Days of the month (comma separated, -1 is the last day)</span>
           <input name="byMonthDay" pattern="\s*-?\d+(\s*,\s*-?\d+)*\s*" defaultValue={rule?.byMonthDay.join(", ")} /></label>}
         <div className="row">
-          <label className="field"><span>Starts</span><input name="startDate" type="date" required defaultValue={rule?.startDate ?? today} /></label>
+          <label className="field"><span>Starts</span><input name="startDate" type="date" required min="2000-01-01" max={MAX_DAY} defaultValue={rule?.startDate ?? startDay} /></label>
           <label className="field"><span>Time</span><input name="time" type="time" required defaultValue={rule?.time ?? "09:00"} /></label>
-          <label className="field"><span>Time zone</span><input name="timeZone" required maxLength={64} defaultValue={rule?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} /></label>
+          <label className="field"><span>Time zone</span><input name="timeZone" required maxLength={64} defaultValue={rule?.timeZone ?? timeZone()} /></label>
         </div>
         <p className="hint">Saving makes you the rule’s owner: issues are created as you. Missed occurrences are skipped; you can catch up later.</p>
         <Alert>{action.error}</Alert>
@@ -95,6 +115,40 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
       </fieldset>
     </form>
   </Dialog>;
+}
+
+const historyLimit = 50;
+
+/**
+ * A rule's occurrences, newest first (QA A08-11): the day, whether an issue was created (with a link to it) or the
+ * occurrence was skipped. Loaded when the disclosure opens; the latest 50.
+ */
+function History({ project, rule }: { project: Project; rule: Recurrence }) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const [open, setOpen] = useState(false);
+  const occurrences = useQuery({
+    queryKey: key("recurrences", project.id, rule.id, "occurrences", rule.version),
+    enabled: open,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/recurrences/{recurrence}/occurrences", {
+      params: { path: { workspace, project: project.id, recurrence: rule.id }, query: { limit: historyLimit } }, signal,
+    })),
+  });
+  const items = occurrences.data?.items;
+  return <details className="occurrences" onToggle={(event) => { setOpen(event.currentTarget.open); }}>
+    <summary>History</summary>
+    {occurrences.error ? <Alert>{message(occurrences.error)}</Alert>
+      : !items ? open && <p role="status">Loading…</p>
+      : items.length === 0 ? <p className="muted">No occurrences yet.</p>
+      : <>
+        <ul className="plain" aria-label="Occurrences">{items.map((o) => {
+          const target = o.issueId && { workspace, project: project.id, issue: o.issueId };
+          return <li key={o.occursAt}>{o.date}: {o.state === "created" ? "created" : "skipped"}
+            {target && <> · <a href={href(target)} onClick={(event) => { follow(event, target); }}>Open issue<span className="visually-hidden"> of {o.date}</span></a></>}</li>;
+        })}</ul>
+        {occurrences.data?.nextCursor && <p className="muted">The latest {historyLimit} occurrences.</p>}
+      </>}
+  </details>;
 }
 
 export function Recurrences({ project }: { project: Project }) {
@@ -111,8 +165,9 @@ export function Recurrences({ project }: { project: Project }) {
     {rules.data?.length === 0 && <p>No recurring issues. Each rule creates an issue from a template on a schedule.</p>}
     <ul className="plain">{(rules.data ?? []).map((r) => <li key={r.id} aria-label={templates?.find((t) => t.id === r.templateId)?.name ?? "Recurring issue"}>
       <p><strong>{templates?.find((t) => t.id === r.templateId)?.name}</strong> — {describeRule(r)}</p>
-      <p className="muted">{r.state === "active" && r.nextOccurrenceAt ? `Next: ${new Date(r.nextOccurrenceAt).toLocaleString()}` : reasons[r.pauseReason ?? "manual"]}
+      <p className="muted">{r.state === "active" && r.nextOccurrenceAt ? `Next: ${formatStampIn(r.nextOccurrenceAt, r.timeZone)}` : reasons[r.pauseReason ?? "manual"]}
         {r.lastOccurrenceDate && ` · Last: ${r.lastOccurrenceDate}`}{(r.skippedCount ?? 0) > 0 && ` · ${String(r.skippedCount)} skipped`}</p>
+      <History project={project} rule={r} />
       <div className="actions">
         <button className="secondary" onClick={() => { setEditing(r); }}>Edit</button>
         <button className="secondary" disabled={action.busy} onClick={() => {

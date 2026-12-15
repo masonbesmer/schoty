@@ -16,17 +16,29 @@ import (
 )
 
 var (
-	ErrWorkflowDraft         = errors.New("workflow draft conflict")
-	ErrWorkflowPreview       = errors.New("workflow preview is stale")
-	ErrWorkflowMapping       = errors.New("workflow migration mapping required or invalid")
-	ErrWorkflowBinding       = errors.New("workflow incompatible with the project/type binding")
-	ErrTransitionUnavailable = errors.New("workflow transition is unavailable")
-	ErrTransitionValidator   = errors.New("workflow transition blocked by a validator")
-	ErrTransitionWarning     = errors.New("workflow warnings require acknowledgment")
+	ErrWorkflowDraft            = errors.New("workflow draft conflict")
+	ErrWorkflowPreview          = errors.New("workflow preview is stale")
+	ErrWorkflowMapping          = errors.New("workflow migration mapping required or invalid")
+	ErrWorkflowBinding          = errors.New("workflow incompatible with the project/type binding")
+	ErrTransitionUnavailable    = errors.New("workflow transition is unavailable")
+	ErrTransitionValidator      = errors.New("workflow transition blocked by a validator")
+	ErrTransitionWarning        = errors.New("workflow warnings require acknowledgment")
+	ErrMoveStatusUnreachable    = errors.New("the destination workflow's rules do not let the issue arrive in its status")
+	ErrBindingStatusUnreachable = errors.New("the workflow's rules do not let the person binding it put issues in their status")
 )
 
+// BindingStatusError names the issues (by key) whose status a workflow binding refused, and the kinds of the rules
+// that failed on the way there (ADR 0121); never the facts those rules read.
+type BindingStatusError struct {
+	Issues []string
+	Rules  []api.WorkflowRuleKind
+}
+
+func (e BindingStatusError) Error() string { return ErrBindingStatusUnreachable.Error() }
+func (e BindingStatusError) Unwrap() error { return ErrBindingStatusUnreachable }
+
 func workflowValue(row sqlcdb.Workflow) (api.Workflow, error) {
-	result := api.Workflow{Id: row.ID, Name: row.Name, LatestVersion: row.LatestVersion, Revision: row.Revision}
+	result := api.Workflow{Id: row.ID, Name: row.Name, LatestVersion: row.LatestVersion, Revision: row.Revision, OpenTransitions: row.OpenTransitions}
 	if len(row.Draft) > 0 {
 		if err := json.Unmarshal(row.Draft, &result.Draft); err != nil {
 			return result, err
@@ -60,7 +72,8 @@ func (s *Service) ListWorkflows(ctx context.Context, actor, workspace uuid.UUID,
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
 		for _, row := range rows {
-			page.Items = append(page.Items, api.Workflow{Id: row.ID, Name: row.Name, Revision: row.Revision, LatestVersion: row.LatestVersion})
+			page.Items = append(page.Items, api.Workflow{Id: row.ID, Name: row.Name, Revision: row.Revision, LatestVersion: row.LatestVersion,
+				OpenTransitions: row.OpenTransitions})
 		}
 		return nil
 	})
@@ -118,17 +131,19 @@ func checkedWorkflow(ctx context.Context, q *tenantTx, workspace, id uuid.UUID, 
 }
 
 func (s *Service) CreateWorkflow(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, key string, input api.WorkflowInput) (api.Workflow, error) {
-	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.created", key, input, func(q *tenantTx) (sqlcdb.Workflow, error) {
+	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.created", key, input, nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
 		raw, err := encodeWorkflowDraft(ctx, q, workspace, &input)
 		if err != nil {
 			return sqlcdb.Workflow{}, err
 		}
-		return q.CreateWorkflow(ctx, sqlcdb.CreateWorkflowParams{WorkspaceID: workspace, Name: input.Name, Draft: raw})
+		// Open transitions by default (ADR 0093), but not for a workflow that starts with rules (ADR 0097).
+		return q.CreateWorkflow(ctx, sqlcdb.CreateWorkflowParams{WorkspaceID: workspace, Name: input.Name, Draft: raw,
+			OpenTransitions: !flow.HasRules(input.Definition)})
 	})
 }
 
 func (s *Service) UpdateWorkflowDraft(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, input api.WorkflowInput) (api.Workflow, error) {
-	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.draft_updated", "", nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
+	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.draft_updated", "", nil, nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
 		row, err := checkedWorkflow(ctx, q, workspace, id, tag)
 		if err != nil {
 			return row, err
@@ -150,7 +165,7 @@ func (s *Service) CloneWorkflowDraft(ctx context.Context, actor, workspace, id u
 		Tag   *string
 		Input api.WorkflowClone
 	}{id, tag, input}
-	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.draft_cloned", key, request, func(q *tenantTx) (sqlcdb.Workflow, error) {
+	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.draft_cloned", key, request, nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
 		row, err := checkedWorkflow(ctx, q, workspace, id, tag)
 		if err != nil {
 			return row, err
@@ -170,9 +185,25 @@ func (s *Service) CloneWorkflowDraft(ctx context.Context, actor, workspace, id u
 	})
 }
 
+// UpdateWorkflowSettings changes settings that belong to the workflow rather than to a
+// version, so they apply at once to every binding (ADR 0093).
+func (s *Service) UpdateWorkflowSettings(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, input api.WorkflowSettings) (api.Workflow, error) {
+	// The audit details name the old and new value (A07-2), like the automatic change on publication (ADR 0097).
+	details := map[string]any{}
+	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.settings_updated", "", nil, details, func(q *tenantTx) (sqlcdb.Workflow, error) {
+		row, err := checkedWorkflow(ctx, q, workspace, id, tag)
+		if err != nil {
+			return row, err
+		}
+		details["openTransitions"], details["previousOpenTransitions"] = input.OpenTransitions, row.OpenTransitions
+		return q.SetWorkflowOpenTransitions(ctx, sqlcdb.SetWorkflowOpenTransitionsParams{WorkspaceID: workspace, ID: id, OpenTransitions: input.OpenTransitions})
+	})
+}
+
 // The workspace lock also serializes issue, grant, type and field changes.
+// details, filled by change, become the audit record's details.
 func (s *Service) writeWorkflow(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, action, key string, request any,
-	change func(*tenantTx) (sqlcdb.Workflow, error)) (api.Workflow, error) {
+	details map[string]any, change func(*tenantTx) (sqlcdb.Workflow, error)) (api.Workflow, error) {
 	var result api.Workflow
 	var digest [32]byte
 	if request != nil {
@@ -210,7 +241,7 @@ func (s *Service) writeWorkflow(ctx context.Context, actor, workspace uuid.UUID,
 				return err
 			}
 		}
-		if err := record(ctx, q, actor, meta, workspace, action, "workflow", row.ID, row.Revision); err != nil {
+		if err := recordDetails(ctx, q, actor, meta, workspace, action, "workflow", row.ID, &row.Revision, details); err != nil {
 			return err
 		}
 		result, err = workflowValue(row)
@@ -269,15 +300,27 @@ func encodeWorkflowDraft(ctx context.Context, q *tenantTx, workspace uuid.UUID, 
 }
 
 func (m issueMutation) boundWorkflow(ctx context.Context, project uuid.UUID, typeKey string, allowInactive bool) (api.WorkflowDefinition, error) {
+	def, _, err := m.boundFlow(ctx, project, typeKey, allowInactive)
+	return def, err
+}
+
+// boundFlow is boundWorkflow with the workflow's open-transitions setting (ADR 0093). The
+// built-in workflow of a type without a bound one always has open transitions.
+func (m issueMutation) boundFlow(ctx context.Context, project uuid.UUID, typeKey string, allowInactive bool) (api.WorkflowDefinition, bool, error) {
 	config, err := m.q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{WorkspaceID: m.workspace, ProjectID: project, TypeKey: typeKey})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && !config.Active && !allowInactive {
-		return api.WorkflowDefinition{}, ErrIssueWorkflow
+		return api.WorkflowDefinition{}, false, ErrIssueWorkflow
 	}
 	if err != nil {
-		return api.WorkflowDefinition{}, err
+		return api.WorkflowDefinition{}, false, err
 	}
 	if config.WorkflowID == nil {
-		return flow.Default(), nil
+		return flow.Default(), true, nil
 	}
-	return loadWorkflowVersion(ctx, m.q, m.workspace, *config.WorkflowID, *config.WorkflowVersion)
+	open, err := m.q.GetWorkflowOpenTransitions(ctx, sqlcdb.GetWorkflowOpenTransitionsParams{WorkspaceID: m.workspace, ID: *config.WorkflowID})
+	if err != nil {
+		return api.WorkflowDefinition{}, false, missingIssue(err)
+	}
+	def, err := loadWorkflowVersion(ctx, m.q, m.workspace, *config.WorkflowID, *config.WorkflowVersion)
+	return def, open, err
 }

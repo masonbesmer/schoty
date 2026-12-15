@@ -1,6 +1,6 @@
 # ADR 0030 — Backup administration, run history, and operational metrics
 
-- Status — Accepted
+- Status — Accepted; amended by ADR 0100: no scheduled run before setup is completed
 - Date — 2026-12-01
 
 ## Context
@@ -15,7 +15,7 @@ docs/09 asks for an admin schedule (default daily, 7 daily and 4 weekly), manual
 
 **Scheduler.** One River periodic job (`schoty_backup_tick`) runs every minute, on start, on its own one-worker queue, with uniqueness over the non-final job states so ticks never pile up behind a long backup. Each tick:
 1. Marks `running` rows whose heartbeat is older than three minutes as `interrupted` (the process that ran them stopped). A running backup refreshes `heartbeat_at` every 30 seconds.
-2. Claims a queued manual run. Otherwise, if the schedule is on, finds the latest daily slot at or before now and starts a scheduled run unless one already succeeded or is running for that slot. A failed slot is retried up to three times, at least 15 minutes apart. A slot missed while the server was down runs on the next tick. Enabling the schedule after today's slot therefore starts a backup within a minute.
+2. Claims a queued manual run. Otherwise, if the schedule is on and setup is completed (ADR 0100), finds the latest daily slot at or before now and starts a scheduled run unless one already succeeded or is running for that slot. A failed slot is retried up to three times, at least 15 minutes apart. A slot missed while the server was down runs on the next tick. Enabling the schedule after today's slot therefore starts a backup within a minute.
 3. Runs `backup.Job` with the current retention and records the result.
 
 Manual runs start within a minute rather than immediately. That keeps the HTTP handler free of a queue client and makes the database the single source of what runs next.

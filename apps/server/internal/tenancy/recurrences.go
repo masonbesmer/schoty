@@ -326,7 +326,7 @@ func createOccurrence(ctx context.Context, q *tenantTx, current Workspace, actor
 	if err != nil {
 		return Issue{}, err
 	}
-	return issueMutationIn(ctx, q, current, actor, row.WorkspaceID, meta, "issue.created", key, true, digest, createIssueChange(ctx, input))
+	return issueMutationIn(ctx, q, current, actor, row.WorkspaceID, meta, "issue.created", key, true, digest, nil, createIssueChange(ctx, input))
 }
 
 // CatchUpRecurrence creates issues for up to limit skipped occurrences, oldest first.

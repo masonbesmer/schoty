@@ -1,14 +1,27 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Dialog } from "./Dialog.tsx";
 import { api, check, data, versionTag } from "./api.ts";
 import { Alert, val } from "./forms.tsx";
-import { useKey, useMilestones, useRefresh, useScope, type Project } from "./issues.ts";
+import { useKey, useMilestones, useProjectTypes, useRefresh, useScope, workflowStatus, type Project } from "./issues.ts";
+import { MarkDone } from "./Transitions.tsx";
 import { useAdminAction } from "./admin/common.tsx";
 import { ask } from "./confirm.tsx";
+import { dayIn } from "./time.ts";
+import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
+import { href, navigate, type Route } from "./route.ts";
 
 type Milestone = components["schemas"]["Milestone"];
+
+const fieldLabels: Record<string, string> = {
+  name: "Milestone name", description: "Description", startDate: "Start date", targetDate: "Target date", state: "State", releaseNotes: "Release notes introduction",
+};
+const fieldCodes: Record<string, string> = {
+  invalid_name: "must be 1 to 100 characters", invalid_description: "is too long", invalid_state: "is not open or closed", invalid_release_notes: "is too long",
+  invalid_date: "is not a valid date (years 1 to 9999)", before_start_date: "is before the start date",
+};
 
 export { useMilestones };
 
@@ -22,17 +35,21 @@ function MilestoneForm({ project, milestone, onClose }: { project: Project; mile
       event.preventDefault();
       const f = new FormData(event.currentTarget);
       const body = {
-        name: val(f, "name").trim(), description: val(f, "description").trim(),
+        name: val(f, "name").trim(), description: val(f, "description").trim(), releaseNotes: val(f, "releaseNotes").trim(),
         ...(val(f, "startDate") && { startDate: val(f, "startDate") }), ...(val(f, "targetDate") && { targetDate: val(f, "targetDate") }),
         ...(milestone && { state: milestone.state }),
       };
       action.run(async () => {
         const path = { workspace, project: project.id };
-        if (milestone) {
-          data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
-            params: { path: { ...path, milestone: milestone.id }, header: { "If-Match": versionTag(milestone.version) } }, body }));
-        } else {
-          data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", { params: { path }, body }));
+        try {
+          if (milestone) {
+            data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
+              params: { path: { ...path, milestone: milestone.id }, header: { "If-Match": versionTag(milestone.version) } }, body }));
+          } else {
+            data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones", { params: { path }, body }));
+          }
+        } catch (error) {
+          throw withFieldErrors(error, fieldLabels, fieldCodes);
         }
         await refresh();
         onClose();
@@ -41,15 +58,54 @@ function MilestoneForm({ project, milestone, onClose }: { project: Project; mile
       <fieldset disabled={action.busy}>
         <label className="field"><span>Milestone name</span><input name="name" required maxLength={100} defaultValue={milestone?.name} data-autofocus /></label>
         <div className="row">
-          <label className="field"><span>Start date</span><input name="startDate" type="date" defaultValue={milestone?.startDate} /></label>
-          <label className="field"><span>Target date</span><input name="targetDate" type="date" defaultValue={milestone?.targetDate} /></label>
+          <label className="field"><span>Start date</span><input name="startDate" type="date" max={MAX_DAY} defaultValue={milestone?.startDate} /></label>
+          <label className="field"><span>Target date</span><input name="targetDate" type="date" max={MAX_DAY} defaultValue={milestone?.targetDate} /></label>
         </div>
         <label className="field"><span>Description</span><textarea name="description" rows={3} maxLength={5000} defaultValue={milestone?.description} /></label>
+        <ReleaseNotesField value={milestone?.releaseNotes} />
         <Alert>{action.error}</Alert>
         <button type="submit">{milestone ? "Save milestone" : "Create milestone"}</button>
       </fieldset>
     </form>
   </Dialog>;
+}
+
+/** The release-notes introduction (ADR 0106): Markdown placed as written at the top of the generated notes. */
+const ReleaseNotesField = ({ value }: { value: string | undefined }) => <label className="field">
+  <span>Release notes introduction (optional, Markdown)</span>
+  <textarea name="releaseNotes" rows={4} maxLength={10000} defaultValue={value} aria-describedby="release-notes-hint" />
+  <span id="release-notes-hint" className="hint">Shown at the top of the release notes, above the issues.</span>
+</label>;
+
+/**
+ * Issues of the milestone whose sub-issues are all done while they are still open (QA A17-7), such as an epic nobody
+ * closed: the release notes would list them as not included. Each gets a one-click move to done.
+ */
+function FinishedParents({ project, milestone }: { project: Project; milestone: Milestone }) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const refresh = useRefresh();
+  const types = useProjectTypes(project.id).data;
+  const issues = useQuery({
+    queryKey: key("milestones", project.id, milestone.id, "parents", milestone.version),
+    queryFn: async ({ signal }) => data(await api.POST("/workspaces/{workspace}/issues/query", {
+      params: { path: { workspace }, query: { childCounts: true, limit: 100 } },
+      body: { filter: { kind: "and", children: [{ kind: "project", id: project.id }, { kind: "milestone", id: milestone.id }] } }, signal,
+    })).items,
+  });
+  const finished = (issues.data ?? []).filter((issue) => {
+    const category = workflowStatus(types, issue)?.category;
+    return issue.childCounts && issue.childCounts.total > 0 && issue.childCounts.done === issue.childCounts.total
+      && category !== undefined && category !== "done" && category !== "canceled";
+  });
+  if (finished.length === 0) return null;
+  return <div className="notice" role="status">
+    <p>All sub-issues are done, but {finished.length === 1 ? "this issue is" : "these issues are"} still open and would be listed as not included:</p>
+    <ul className="records" aria-label="Open issues with every sub-issue done">{finished.map((issue) => <li key={issue.id}>
+      <code>{issue.key}</code> {issue.title}
+      <MarkDone issue={issue} onChanged={refresh} />
+    </li>)}</ul>
+  </div>;
 }
 
 function ReleaseForm({ project, milestone, onClose }: { project: Project; milestone: Milestone; onClose: () => void }) {
@@ -61,18 +117,25 @@ function ReleaseForm({ project, milestone, onClose }: { project: Project; milest
     {action.dialog}
     <form onSubmit={(event) => {
       event.preventDefault();
-      const name = val(new FormData(event.currentTarget), "releaseName").trim();
+      const f = new FormData(event.currentTarget);
+      const name = val(f, "releaseName").trim();
       action.run(async () => {
-        data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones/{milestone}/release", {
-          params: { path: { workspace, project: project.id, milestone: milestone.id }, header: { "If-Match": versionTag(milestone.version) } },
-          body: name ? { releaseName: name } : {} }));
+        try {
+          data(await api.POST("/workspaces/{workspace}/projects/{project}/milestones/{milestone}/release", {
+            params: { path: { workspace, project: project.id, milestone: milestone.id }, header: { "If-Match": versionTag(milestone.version) } },
+            body: { ...(name && { releaseName: name }), releaseNotes: val(f, "releaseNotes").trim() } }));
+        } catch (error) {
+          throw withFieldErrors(error, { ...fieldLabels, releaseName: "Release name" }, fieldCodes);
+        }
         await refresh();
         onClose();
       });
     }}>
       <fieldset disabled={action.busy}>
-        {open > 0 && <p className="notice">{open === 1 ? "1 issue is" : `${String(open)} issues are`} not done. They stay in the milestone and are listed as not included.</p>}
+        {open > 0 && <p className="notice">{open === 1 ? "1 issue is not done. It stays in the milestone and is listed" : `${String(open)} issues are not done. They stay in the milestone and are listed`} as not included.</p>}
+        <FinishedParents project={project} milestone={milestone} />
         <label className="field"><span>Release name (optional, for example a version)</span><input name="releaseName" maxLength={100} data-autofocus /></label>
+        <ReleaseNotesField value={milestone.releaseNotes} />
         <Alert>{action.error}</Alert>
         <button type="submit">Release</button>
       </fieldset>
@@ -113,6 +176,14 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
   const [releasing, setReleasing] = useState<Milestone>();
   const [notes, setNotes] = useState<Milestone>();
   const manage = project.capabilities.administer;
+  // A dialog's close returns focus to the button that opened it (A15-13); a removed opener leaves it where the browser puts it.
+  const opener = useRef<HTMLElement | null>(null);
+  const opening = () => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; };
+  const closing = (close: () => void) => () => { flushSync(close); if (opener.current?.isConnected) opener.current.focus(); };
+  // The release dialog counts open issues from the milestone as the list has it now, so closing epics from the dialog updates it (A17-2).
+  const releasingNow = releasing && (milestones.data?.find((m) => m.id === releasing.id) ?? releasing);
+  // The project's Issues page filtered to the milestone, done and canceled issues included.
+  const issuesOf = (m: Milestone): Route => ({ workspace, project: project.id, tab: "issues", filter: JSON.stringify({ kind: "milestone", id: m.id }) });
   return <section className="panel" aria-labelledby="milestones-title">
     {action.dialog}
     {/* On the project's Milestones page the tab names it: the heading stays for screen readers, one level under the project. */}
@@ -123,13 +194,14 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
       const done = m.progress.done + m.progress.canceled;
       return <li key={m.id} aria-label={m.name}>
         <p><strong>{m.releaseName ?? m.name}</strong>{m.releaseName && <span className="muted"> ({m.name})</span>}
-          {" · "}{m.releasedAt ? `Released ${new Date(m.releasedAt).toLocaleDateString()}` : m.state === "closed" ? "Closed" : m.targetDate ? `Due ${m.targetDate}` : "Open"}</p>
+          {" · "}{m.releasedAt ? `Released ${dayIn(m.releasedAt)}` : m.state === "closed" ? "Closed" : m.targetDate ? `Due ${m.targetDate}` : "Open"}</p>
         <p className="muted">{String(m.progress.done)} of {String(m.progress.total)} done{m.progress.canceled > 0 && `, ${String(m.progress.canceled)} canceled`}</p>
         <progress max={Math.max(1, m.progress.total)} value={done} aria-label={`${m.name} progress`} />
         <div className="actions">
-          <button className="quiet" onClick={() => { setNotes(m); }}>Release notes</button>
+          <a href={href(issuesOf(m))} aria-label={`Issues in ${m.name}`} onClick={(event) => { event.preventDefault(); navigate(issuesOf(m)); }}>Issues</a>
+          <button className="quiet" onClick={() => { opening(); setNotes(m); }}>Release notes</button>
           {manage && <>
-            {m.state === "open" && <button className="quiet" onClick={() => { setReleasing(m); }}>Release…</button>}
+            {m.state === "open" && <button className="quiet" onClick={() => { opening(); setReleasing(m); }}>Release…</button>}
             {m.state === "closed" && <button className="quiet" disabled={action.busy} onClick={() => {
               action.run(async () => {
                 data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
@@ -138,7 +210,7 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
                 await refresh();
               });
             }}>Reopen</button>}
-            <button className="quiet" onClick={() => { setEditing(m); }}>Edit</button>
+            <button className="quiet" onClick={() => { opening(); setEditing(m); }}>Edit</button>
             <button className="quiet danger" disabled={action.busy} onClick={() => {
               ask({ title: `Delete ${m.name}?`, detail: "Its issues stay and lose the milestone.", action: "Delete" }, () => {
                 action.run(async () => {
@@ -152,9 +224,9 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
         </div>
       </li>;
     })}</ul>
-    {manage && <button className="secondary" onClick={() => { setEditing("new"); }}>New milestone</button>}
-    {editing !== undefined && <MilestoneForm project={project} milestone={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}
-    {releasing && <ReleaseForm project={project} milestone={releasing} onClose={() => { setReleasing(undefined); }} />}
-    {notes && <Notes project={project} milestone={notes} onClose={() => { setNotes(undefined); }} />}
+    {manage && <button className="secondary" onClick={() => { opening(); setEditing("new"); }}>New milestone</button>}
+    {editing !== undefined && <MilestoneForm project={project} milestone={editing === "new" ? undefined : editing} onClose={closing(() => { setEditing(undefined); })} />}
+    {releasingNow && <ReleaseForm project={project} milestone={releasingNow} onClose={closing(() => { setReleasing(undefined); })} />}
+    {notes && <Notes project={project} milestone={notes} onClose={closing(() => { setNotes(undefined); })} />}
   </section>;
 }

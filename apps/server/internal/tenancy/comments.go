@@ -3,6 +3,7 @@ package tenancy
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 
@@ -24,12 +25,16 @@ func (s *Service) inCollaboration(ctx context.Context, actor, workspace, id uuid
 	})
 }
 
-func appendIssueActivity(ctx context.Context, q *tenantTx, actor, workspace, issue uuid.UUID, kind string, version int64) error {
-	return q.InsertIssueActivity(ctx, sqlcdb.InsertIssueActivityParams{WorkspaceID: workspace, IssueID: issue, ActorID: actor, Kind: kind, Version: version})
+func appendIssueActivity(ctx context.Context, q *tenantTx, actor, workspace, issue uuid.UUID, kind string, version int64, changes []api.IssueActivityChange) error {
+	raw, err := encodeChanges(changes)
+	if err != nil {
+		return err
+	}
+	return q.InsertIssueActivity(ctx, sqlcdb.InsertIssueActivityParams{WorkspaceID: workspace, IssueID: issue, ActorID: actor, Kind: kind, Version: version, Changes: raw})
 }
 
 func (m issueMutation) recordCollaboration(ctx context.Context, meta AuditMeta, issue uuid.UUID, kind, resource string, id uuid.UUID, version int64) error {
-	if err := appendIssueActivity(ctx, m.q, m.actor, m.workspace, issue, kind, version); err != nil {
+	if err := appendIssueActivity(ctx, m.q, m.actor, m.workspace, issue, kind, version, nil); err != nil {
 		return err
 	}
 	return record(ctx, m.q, m.actor, meta, m.workspace, kind, resource, id, version)
@@ -254,7 +259,14 @@ func (s *Service) ListIssueActivity(ctx context.Context, actor, workspace, id uu
 			page.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
 		for _, row := range rows {
-			page.Items = append(page.Items, api.IssueActivity{Id: row.ID, ActorId: row.ActorID, Kind: row.Kind, Version: row.Version, OccurredAt: row.OccurredAt})
+			item := api.IssueActivity{Id: row.ID, ActorId: row.ActorID, Kind: row.Kind, Version: row.Version, OccurredAt: row.OccurredAt,
+				FromStatus: row.FromStatus, ToStatus: row.ToStatus}
+			// Stored by this server (ADR 0111); a row that does not read as changes is listed without them.
+			var changes []api.IssueActivityChange
+			if len(row.Changes) > 0 && json.Unmarshal(row.Changes, &changes) == nil && len(changes) > 0 {
+				item.Changes = &changes
+			}
+			page.Items = append(page.Items, item)
 		}
 		return nil
 	})

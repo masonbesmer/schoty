@@ -1,0 +1,71 @@
+/* Sub-issues in the issue view laid out and coloured like Huly's (ADR 0086 decision 6, ADR 0092; docs/evidence/v2.1/huly-issue-view-2).
+   Sizes are Huly's CSS pixels as multiples of --px; colours are the --h-* tokens of css/huly.css. */
+.subissues { --px: calc(1rem / 14); }
+/* Header: the 32px toggle on the left, Huly's four 32px tertiary icon buttons (8px apart) on the right, 4px over the list. */
+.subissues-head { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-height: calc(32 * var(--px)); margin-block-end: calc(4 * var(--px)); }
+.subissues-head h3 { display: flex; align-items: center; margin: 0; margin-inline-end: auto; font-size: inherit; white-space: nowrap; }
+.subissues .subissues-toggle { display: inline-flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(32 * var(--px)); padding-inline: calc(8 * var(--px)) calc(12 * var(--px));
+  border-radius: calc(6 * var(--px)); font-size: calc(13 * var(--px)); font-weight: 400; color: var(--h-content); }
+.subissues .subissues-toggle > .icon { color: var(--h-content); }
+.subissues-toggle[aria-expanded="true"] > .icon { rotate: 90deg; }
+.subissues-tools { display: flex; align-items: center; gap: calc(8 * var(--px)); }
+.subissues-tool { display: inline-grid; place-items: center; inline-size: max(calc(32 * var(--px)), var(--target)); min-width: 0; min-height: max(calc(32 * var(--px)), var(--target));
+  padding: 0; border: 1px solid transparent; border-radius: calc(6 * var(--px)); background: transparent; color: var(--h-caption); }
+.subissues-tool:is(:hover, :popover-open, [aria-expanded="true"]) { background: var(--h-tertiary-hover); color: var(--h-caption); text-decoration: none; filter: none; }
+.subissues-tool:active { background: var(--h-tertiary-active); }
+
+/* The list: one container (4px radius, a 1px border over everything) per group, 8px apart. */
+/* One column no wider than the panel: a row's nowrap title must not size the column (470px at 375px, A15-4). */
+.subissue-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(8 * var(--px)); }
+.subissue-group { position: relative; border-radius: calc(4 * var(--px)); }
+.subissue-group::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--h-list-border); border-radius: inherit; pointer-events: none; }
+/* Group header: 40px, 0 6px 0 12px, a gradient from the list's header colour to the page's (or the status category's colour). */
+.subissue-group-head { --head: var(--h-list-header); display: flex; align-items: center; min-height: calc(40 * var(--px)); padding: 0 calc(6 * var(--px)) 0 calc(12 * var(--px));
+  border-radius: calc(4 * var(--px)) calc(4 * var(--px)) 0 0; background: linear-gradient(90deg, var(--head), var(--h-list-header-end)); }
+.subissue-group:not(:has(.subissue-rows)) > .subissue-group-head { border-radius: calc(4 * var(--px)); }
+.subissue-group-head[data-category="backlog"] { --head: var(--h-backlog-bg); }
+.subissue-group-head[data-category="todo"] { --head: var(--h-todo-bg); }
+.subissue-group-head[data-category="active"] { --head: var(--h-active-bg); }
+.subissue-group-head[data-category="done"] { --head: var(--h-done-bg); }
+.subissue-group-head[data-category="canceled"] { --head: var(--h-canceled-bg); }
+.subissue-group-toggle { display: flex; flex: 1; align-items: center; min-width: 0; min-height: calc(40 * var(--px)); padding: 0; border: 0; border-radius: 0; background: none;
+  font-size: calc(14 * var(--px)); font-weight: 400; color: var(--h-content); text-align: start; }
+.subissue-group-toggle:hover { background: none; filter: none; }
+.subissue-group-toggle > .icon { flex: none; margin-inline-end: calc(12 * var(--px)); color: var(--h-caption); transition: rotate .15s ease-in-out; }
+.subissue-group-toggle[aria-expanded="true"] > .icon { rotate: 90deg; }
+.subissue-group-icon { display: inline-grid; place-items: center; margin-inline-end: calc(8 * var(--px)); }
+.subissue-group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.subissue-group-count { margin-inline-start: calc(8 * var(--px)); color: var(--h-darker); }
+@media (prefers-reduced-motion: reduce) { .subissue-group-toggle > .icon { transition: none; } }
+
+/* Rows: 44px on the list's row colour, 0 40px 0 12px, a divider between them, Huly's hover colour. */
+.subissue-rows { list-style: none; margin: 0; padding: 0; }
+.subissue-row { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(44 * var(--px)); padding: 0 calc(40 * var(--px)) 0 calc(28 * var(--px));
+  background: var(--h-list-row); color: var(--h-caption); border-block-end: 1px solid var(--h-divider); }
+.subissue-row:last-child { border-block-end-color: transparent; border-radius: 0 0 calc(4 * var(--px)) calc(4 * var(--px)); }
+@media (hover: hover) { .subissue-row:hover { background: var(--h-list-hover); } }
+.subissue-priority { flex: none; display: inline-grid; place-items: center; inline-size: calc(16 * var(--px)); color: var(--h-content); }
+/* The key is never cut (A17-6): it takes at least Huly's 63px and grows for a longer key; the title gives way instead. */
+.subissue-key { flex: none; min-inline-size: calc(63 * var(--px)); font: calc(14 * var(--px)) var(--body); color: var(--h-dark); white-space: nowrap; }
+.subissue-row > .row-status { inline-size: calc(16 * var(--px)); margin-inline-start: calc(6 * var(--px)); }
+.subissue-title { display: block; flex: 1 1 0; min-width: 0; line-height: calc(24 * var(--px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: calc(14 * var(--px)); color: var(--h-caption); text-decoration: none; }
+.subissue-title:hover { text-decoration: underline; }
+.subissue-props { display: flex; flex: none; align-items: center; gap: calc(4 * var(--px)); max-inline-size: 45%; overflow: hidden; }
+/* Huly's list buttons: 28px, 0 8px, 24px radius, 13px, the list-button colour and a 1px border. */
+.subissue-pill { flex: none; display: inline-flex; align-items: center; gap: calc(6 * var(--px)); max-inline-size: calc(160 * var(--px)); block-size: calc(28 * var(--px));
+  padding: 0 calc(8 * var(--px)); border: 1px solid var(--h-button-border); border-radius: calc(24 * var(--px)); background: var(--h-link-button);
+  font-size: calc(13 * var(--px)); color: var(--h-content); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.subissue-pill .icon { flex: none; color: var(--h-dark); }
+.subissue-label::before { content: ""; flex: none; inline-size: calc(8 * var(--px)); block-size: calc(8 * var(--px)); border-radius: 50%; background: var(--h-dark); }
+/* A 1×24 divider, 14px before it and 6px after, before the modified date and the assignee. */
+.subissue-divider { flex: none; inline-size: 1px; block-size: calc(24 * var(--px)); margin-inline: calc(6 * var(--px)) 0; background: var(--h-button-border); }
+.subissue-date { flex: none; min-inline-size: calc(38 * var(--px)); font-size: calc(12 * var(--px)); color: var(--h-dark); white-space: nowrap; }
+.subissue-assignee { flex: none; display: inline-grid; place-items: center; }
+.subissue-row .avatar { inline-size: calc(24 * var(--px)); block-size: calc(24 * var(--px)); border-radius: 20%; box-shadow: none; }
+.subissue-unassigned { display: inline-grid; place-items: center; inline-size: calc(24 * var(--px)); block-size: calc(24 * var(--px)); border: 1px solid var(--h-button-border);
+  border-radius: 20%; color: var(--h-dark); }
+@media (max-width: 640px) {
+  .subissue-row { padding-inline: calc(12 * var(--px)); }
+  .subissue-props, .subissue-row > .subissue-divider:first-of-type, .subissue-date { display: none; }
+}

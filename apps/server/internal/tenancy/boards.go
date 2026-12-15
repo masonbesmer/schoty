@@ -56,6 +56,45 @@ func newBoardScope(column *uuid.UUID, version int64) *boardScope {
 	return &boardScope{Column: column, Version: version}
 }
 
+// maxClosedDays bounds a board's hideClosedAfterDays (ADR 0112).
+const maxClosedDays = 365
+
+// ClosedHiding is a board's display rule for issues in the done or canceled category: those that
+// entered their status more than Days days ago (0: none; ADR 0112), and with Released those whose
+// milestone is released (ADR 0119).
+type ClosedHiding struct {
+	Days     int32
+	Released bool
+}
+
+// closedHiding is the view's hideClosedAfterDays and hideReleased for its board cards.
+func closedHiding(row sqlcdb.SavedView) ClosedHiding {
+	var hide ClosedHiding
+	if d := viewDisplay(row.ID, row.Display); d.Layout == api.ViewDisplayLayoutBoard {
+		if d.HideClosedAfterDays != nil {
+			hide.Days = *d.HideClosedAfterDays
+		}
+		hide.Released = d.HideReleased != nil && *d.HideReleased
+	}
+	return hide
+}
+
+// recentlyClosed keeps an issue unless its status is in the done or canceled category and it
+// entered that status more than days ago (ADR 0112): the latest status change, or creation for
+// an issue that never changed status.
+func (b *issueQueryBuilder) recentlyClosed(days int32) string {
+	return "NOT (schoty_status_category(i.workspace_id,i.project_id,i.type_key,i.status) IN ('done','canceled') AND " +
+		"COALESCE((SELECT max(s.changed_at) FROM issue_status_changes s WHERE s.workspace_id=i.workspace_id AND s.issue_id=i.id),i.created_at)" +
+		"<statement_timestamp()-make_interval(days=>" + b.arg(days, "int") + "))"
+}
+
+// unreleasedOrOpen keeps an issue unless its status is in the done or canceled category and its
+// milestone is released (ADR 0119).
+func (b *issueQueryBuilder) unreleasedOrOpen() string {
+	return "NOT (schoty_status_category(i.workspace_id,i.project_id,i.type_key,i.status) IN ('done','canceled') AND " +
+		"EXISTS (SELECT FROM milestones m WHERE m.workspace_id=i.workspace_id AND m.id=i.milestone_id AND m.released_at IS NOT NULL))"
+}
+
 func (b *issueQueryBuilder) columnCondition(view uuid.UUID, column *uuid.UUID) string {
 	mapped := "SELECT FROM column_status_mappings c WHERE c.workspace_id=i.workspace_id AND c.view_id=" + b.arg(view, "uuid") +
 		" AND c.project_id=i.project_id AND c.type_key=i.type_key AND c.status=i.status"
@@ -183,7 +222,7 @@ func (m issueMutation) boardColumns(ctx context.Context, row sqlcdb.SavedView, e
 		}
 		value.Columns = append(value.Columns, item)
 	}
-	unmapped, err := m.queryIssues(ctx, query, row.ID, row.Version, newBoardScope(nil, row.BoardVersion), nil, 1)
+	unmapped, err := m.queryIssues(ctx, query, row.ID, row.Version, newBoardScope(nil, row.BoardVersion), closedHiding(row), nil, 1)
 	value.UnmappedCount = unmapped.Total
 	return value, err
 }
@@ -221,7 +260,7 @@ func (s *Service) ListBoardCards(ctx context.Context, actor, workspace, view uui
 			return err
 		}
 		version = row.BoardVersion
-		page, err = m.queryIssues(ctx, query, view, row.Version, newBoardScope(column, row.BoardVersion), cursor, limit)
+		page, err = m.queryIssues(ctx, query, view, row.Version, newBoardScope(column, row.BoardVersion), closedHiding(row), cursor, limit)
 		return err
 	})
 	return page, version, err
@@ -447,14 +486,17 @@ func (s *Service) MoveBoardCard(ctx context.Context, actor, workspace, view uuid
 
 // boardTransition chooses the transition into the target column: the requested
 // candidate, else the single candidate reaching the column default, else the
-// only candidate. Several candidates require an explicit choice.
+// only candidate. Several candidates require an explicit choice. With no candidate,
+// a workflow with open transitions moves the issue directly to the column's default
+// status, else its first status in workflow order, among those no defined transition
+// from the current status leads to (ADR 0093).
 func (m issueMutation) boardTransition(ctx context.Context, view uuid.UUID, row sqlcdb.Issue, p Project, input api.BoardMove) (sqlcdb.Issue, error) {
 	targets, err := m.q.ListColumnStatuses(ctx, sqlcdb.ListColumnStatusesParams{WorkspaceID: m.workspace, ViewID: view, ColumnID: input.ColumnId,
 		ProjectID: row.ProjectID, TypeKey: row.TypeKey})
 	if err != nil {
 		return row, err
 	}
-	def, err := m.boundWorkflow(ctx, p.ID, row.TypeKey, true)
+	def, open, err := m.boundFlow(ctx, p.ID, row.TypeKey, true)
 	if err != nil {
 		return row, err
 	}
@@ -471,6 +513,28 @@ func (m issueMutation) boardTransition(ctx context.Context, view uuid.UUID, row 
 	}
 	chosen := -1
 	switch {
+	case len(candidates) == 0 && input.TransitionId == nil && input.Fields == nil:
+		direct := directStatuses(def, open, row.Status)
+		target := ""
+		for _, status := range def.Statuses {
+			if !slices.Contains(direct, status.Id) {
+				continue
+			}
+			i := slices.IndexFunc(targets, func(t sqlcdb.ListColumnStatusesRow) bool { return t.Status == status.Id })
+			if i < 0 {
+				continue
+			}
+			if target == "" || targets[i].IsDefault {
+				target = status.Id
+			}
+			if targets[i].IsDefault {
+				break
+			}
+		}
+		if target == "" {
+			return row, ErrTransitionUnavailable
+		}
+		return m.moveDirectly(ctx, row, p, target)
 	case len(candidates) == 0:
 		return row, ErrTransitionUnavailable
 	case input.TransitionId != nil:

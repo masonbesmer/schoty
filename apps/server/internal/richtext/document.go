@@ -2,14 +2,17 @@
 package richtext
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"net/url"
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"schoty/internal/api"
 
@@ -19,6 +22,19 @@ import (
 const attachmentPrefix = "schoty-attachment:"
 
 var ErrDocument = errors.New("invalid rich-text document")
+
+// The limits a document can be over, each also an ErrDocument, so a refusal can say which (A05-22, ADR 0125).
+var (
+	ErrTooLarge     = fmt.Errorf("%w: larger than 1 MB", ErrDocument)
+	ErrTooDeep      = fmt.Errorf("%w: nested more than 64 levels", ErrDocument)
+	ErrTooManyNodes = fmt.Errorf("%w: more than 10000 nodes", ErrDocument)
+)
+
+// walk is what validNode counts across a document: the nodes it may still have and whether one was too deep.
+type walk struct {
+	budget int
+	deep   bool
+}
 
 type Reference struct {
 	Kind string
@@ -30,12 +46,21 @@ func Validate(doc api.RichTextDoc) error {
 		return ErrDocument
 	}
 	raw, err := json.Marshal(doc)
-	if err != nil || len(raw) > 1_000_000 {
+	if err != nil {
 		return ErrDocument
 	}
-	budget := 10000
+	if len(raw) > 1_000_000 {
+		return ErrTooLarge
+	}
+	count := &walk{budget: 10000}
 	for _, node := range doc.Content {
-		if !isBlock(node.Type) || !validNode(node, 1, &budget) {
+		if !isBlock(node.Type) || !validNode(node, 1, count) {
+			switch {
+			case count.deep:
+				return ErrTooDeep
+			case count.budget < 0:
+				return ErrTooManyNodes
+			}
 			return ErrDocument
 		}
 	}
@@ -43,15 +68,18 @@ func Validate(doc api.RichTextDoc) error {
 }
 
 func isBlock(kind string) bool {
-	return slices.Contains([]string{"paragraph", "heading", "blockquote", "codeBlock", "horizontalRule", "bulletList", "orderedList", "taskList", "table", "image"}, kind)
+	return slices.Contains([]string{"paragraph", "heading", "blockquote", "codeBlock", "horizontalRule", "bulletList", "orderedList", "taskList", "table", "image", "blockMath"}, kind)
 }
 func isInline(kind string) bool {
-	return slices.Contains([]string{"text", "hardBreak", "mention", "issueRef"}, kind)
+	return slices.Contains([]string{"text", "hardBreak", "mention", "issueRef", "inlineMath"}, kind)
 }
 
-func validNode(node api.RichTextNode, depth int, budget *int) bool {
-	*budget -= 1
-	if depth > 64 || *budget < 0 || !validAttrs(node.Type, node.Attrs) {
+func validNode(node api.RichTextNode, depth int, count *walk) bool {
+	count.budget--
+	if depth > 64 {
+		count.deep = true
+	}
+	if count.deep || count.budget < 0 || !validAttrs(node.Type, node.Attrs) {
 		return false
 	}
 	children := []api.RichTextNode{}
@@ -66,12 +94,12 @@ func validNode(node api.RichTextNode, depth int, budget *int) bool {
 		return false
 	}
 	if node.Marks != nil {
-		if !isInline(node.Type) || len(*node.Marks) > 8 {
+		if !isInline(node.Type) || len(*node.Marks) > 12 {
 			return false
 		}
 		seen := map[string]bool{}
 		for _, mark := range *node.Marks {
-			if !slices.Contains([]string{"link", "bold", "italic", "strike", "underline", "code"}, mark.Type) || seen[mark.Type] || !validAttrs(mark.Type, mark.Attrs) {
+			if !slices.Contains([]string{"link", "bold", "italic", "strike", "underline", "code", "highlight", "textStyle", "subscript", "superscript"}, mark.Type) || seen[mark.Type] || !validAttrs(mark.Type, mark.Attrs) {
 				return false
 			}
 			seen[mark.Type] = true
@@ -105,7 +133,7 @@ func validNode(node api.RichTextNode, depth int, budget *int) bool {
 		case "tableRow":
 			legal = child.Type == "tableCell" || child.Type == "tableHeader"
 		}
-		if !legal || !validNode(child, depth+1, budget) {
+		if !legal || !validNode(child, depth+1, count) {
 			return false
 		}
 	}
@@ -124,8 +152,15 @@ func validAttrs(kind string, raw *map[string]any) bool {
 		}
 		valid := false
 		switch kind {
+		case "paragraph":
+			valid = key == "textAlign" && enum(value, "left", "center", "right")
 		case "heading":
-			valid = key == "level" && integer(value, 1, 6)
+			valid = key == "level" && integer(value, 1, 6) || key == "textAlign" && enum(value, "left", "center", "right")
+		case "textStyle":
+			valid = key == "color" && hexColor(value)
+		case "inlineMath", "blockMath":
+			latex, ok := value.(string)
+			valid = key == "latex" && ok && utf8.RuneCountInString(latex) <= 10000 && !strings.ContainsRune(latex, 0)
 		case "orderedList":
 			valid = key == "start" && integer(value, 1, 1_000_000) || key == "type" && enum(value, "1", "A", "a", "I", "i")
 		case "codeBlock":
@@ -198,6 +233,16 @@ func validAttrs(kind string, raw *map[string]any) bool {
 func droppedText(value any) bool {
 	text, ok := value.(string)
 	return ok && !strings.ContainsRune(text, 0)
+}
+
+// hexColor accepts #rrggbb only, so a color cannot carry CSS or a URL.
+func hexColor(value any) bool {
+	color, ok := value.(string)
+	if !ok || len(color) != 7 || color[0] != '#' {
+		return false
+	}
+	_, err := hex.DecodeString(color[1:])
+	return err == nil
 }
 
 func integer(value any, min, max float64) bool {
@@ -427,4 +472,63 @@ func Rewrite(doc *api.RichTextDoc, resolve func(Reference) (map[string]any, bool
 		}
 	}
 	return nil
+}
+
+// defaults are the editor schema's attribute defaults (packages/editor), which the canonical form leaves out (ADR 0005).
+// textAlign "left" is how text reads without an alignment, so it is left out too.
+var defaults = map[string]map[string]any{
+	"paragraph":   {"textAlign": "left"},
+	"heading":     {"textAlign": "left", "level": float64(1)},
+	"orderedList": {"start": float64(1)},
+	"taskItem":    {"checked": false},
+	"tableCell":   {"colspan": float64(1), "rowspan": float64(1)},
+	"tableHeader": {"colspan": float64(1), "rowspan": float64(1)},
+	"mention":     {"mentionSuggestionChar": "@"},
+	"inlineMath":  {"latex": ""},
+	"blockMath":   {"latex": ""},
+	"link":        {"rel": "noopener noreferrer nofollow"},
+}
+
+// Canonicalize puts a valid document in the canonical stored form the editor writes (ADR 0005, A05-19): attributes
+// that are null or equal to the schema default, empty attribute and mark lists and empty content are left out, so a
+// document an API client sends is stored as the editor would have stored it.
+func Canonicalize(doc *api.RichTextDoc) {
+	attrs := func(kind string, raw *map[string]any) *map[string]any {
+		if raw == nil {
+			return nil
+		}
+		for key, value := range *raw {
+			if fallback, ok := defaults[kind][key]; value == nil || ok && value == fallback {
+				delete(*raw, key)
+			}
+		}
+		if len(*raw) == 0 {
+			return nil
+		}
+		return raw
+	}
+	var walk func(*api.RichTextNode)
+	walk = func(node *api.RichTextNode) {
+		node.Attrs = attrs(node.Type, node.Attrs)
+		if node.Marks != nil {
+			for i := range *node.Marks {
+				mark := &(*node.Marks)[i]
+				mark.Attrs = attrs(mark.Type, mark.Attrs)
+			}
+			if len(*node.Marks) == 0 {
+				node.Marks = nil
+			}
+		}
+		if node.Content != nil {
+			for i := range *node.Content {
+				walk(&(*node.Content)[i])
+			}
+			if len(*node.Content) == 0 {
+				node.Content = nil
+			}
+		}
+	}
+	for i := range doc.Content {
+		walk(&doc.Content[i])
+	}
 }

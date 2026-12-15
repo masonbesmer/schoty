@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"schoty/internal/api"
 	"schoty/internal/httpserver"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -34,6 +35,21 @@ func mcpConnect(t *testing.T, srv *httptest.Server, token string) *mcp.ClientSes
 	}
 	t.Cleanup(func() { _ = cs.Close() })
 	return cs
+}
+
+// mcpToolNames lists the session's tools, sorted.
+func mcpToolNames(t *testing.T, cs *mcp.ClientSession) []string {
+	t.Helper()
+	tools, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, tool := range tools.Tools {
+		names = append(names, tool.Name)
+	}
+	slices.Sort(names)
+	return names
 }
 
 // mcpCall calls a tool and returns its structured result, or the error text when the
@@ -80,6 +96,26 @@ func mcpPost(t *testing.T, srv *httptest.Server, token string, hdr map[string]st
 	}
 	resp.Body.Close()
 	return resp
+}
+
+// mcpProblem sends an initialize that is expected to be refused and returns the problem body.
+func mcpProblem(t *testing.T, srv *httptest.Server, token string) api.Problem {
+	t.Helper()
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"raw","version":"1"}}}`
+	req, _ := http.NewRequest("POST", srv.URL+"/mcp", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var pb api.Problem
+	if err := json.NewDecoder(resp.Body).Decode(&pb); err != nil || resp.Header.Get("Content-Type") != "application/problem+json" {
+		t.Fatalf("%d %s: %v", resp.StatusCode, resp.Header.Get("Content-Type"), err)
+	}
+	return pb
 }
 
 // serviceToken creates a token for an existing service identity and returns its id and secret.
@@ -136,6 +172,10 @@ func TestMCPServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The list depends on the token, so no shared cache may keep it (QA A11-3).
+	if tools.CacheScope != "private" {
+		t.Fatalf("tools/list cacheScope: %q", tools.CacheScope)
+	}
 	var names []string
 	for _, tool := range tools.Tools {
 		names = append(names, tool.Name)
@@ -144,10 +184,26 @@ func TestMCPServer(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"add_comment", "claim_agent_run", "complete_agent_run", "create_issue", "get_issue", "heartbeat_agent_run", "list_agent_runs", "list_projects",
-		"report_agent_run", "search_issues", "transition_issue", "update_issue"}
+	// tools/list shows only the tools the token's scopes allow (ADR 0098): no agent tools here.
+	want := []string{"add_comment", "create_issue", "get_issue", "list_projects", "search_issues", "transition_issue", "update_issue"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools: %v", names)
+	}
+
+	// A malformed UUID argument is named, not reported in the parser's words.
+	for _, call := range []struct {
+		tool string
+		args map[string]any
+		arg  string
+	}{
+		{"create_issue", map[string]any{"projectId": "not-uuid", "title": "x", "idempotencyKey": "k1"}, "projectId"},
+		{"search_issues", map[string]any{"projectId": "bad"}, "projectId"},
+		{"create_issue", map[string]any{"projectId": leafID(eng), "title": "x", "idempotencyKey": "k2", "assigneeIds": []string{"nobody"}}, "assigneeIds"},
+		{"update_issue", map[string]any{"issue": "ENG-1", "expectedVersion": 1, "labelIds": []string{"x"}}, "labelIds"},
+	} {
+		if _, msg := mcpCall(t, cs, call.tool, call.args, true); !strings.HasPrefix(msg, call.arg+" must be a UUID") || !strings.Contains(msg, "(validation_failed, 422)") {
+			t.Fatalf("%s with a malformed %s: %s", call.tool, call.arg, msg)
+		}
 	}
 
 	// Reads and writes with the read-write token.
@@ -195,22 +251,33 @@ func TestMCPServer(t *testing.T) {
 	// Transitions go through the workflow.
 	options, _ := issueRequest(t, owner, 200, "GET", workspace+"/issues/"+issue["id"].(string)+"/transitions", nil, "", "")
 	next := options["items"].([]any)[0].(map[string]any)["to"].(string)
-	var unavailable string
-	for _, st := range options["statuses"].([]any) {
-		id := st.(map[string]any)["id"].(string)
-		if id != got["status"] && !strings.Contains(mustJSON(t, options["items"]), `"to":"`+id+`"`) {
-			unavailable = id
-		}
+	// Open transitions (ADR 0093) reach every status of the built-in workflow; one outside it stays unavailable.
+	if direct := options["directStatuses"].([]any); len(direct) == 0 {
+		t.Fatalf("no direct statuses: %v", options)
 	}
-	if unavailable == "" {
-		t.Fatal("the default workflow has a status without a direct transition")
-	}
-	if _, msg := mcpCall(t, cs, "transition_issue", map[string]any{"issue": "ENG-1", "status": unavailable, "expectedVersion": got["version"]}, true); !strings.Contains(msg, "transition_unavailable") {
+	if _, msg := mcpCall(t, cs, "transition_issue", map[string]any{"issue": "ENG-1", "status": "nowhere", "expectedVersion": got["version"]}, true); !strings.Contains(msg, "transition_unavailable") {
 		t.Fatalf("invalid transition: %s", msg)
 	}
-	moved, _ := mcpCall(t, cs, "transition_issue", map[string]any{"issue": "ENG-1", "status": next, "expectedVersion": got["version"]}, false)
+	// get_issue says where the issue can move, as REST does (QA A11-2).
+	if got["availableTransitions"] == nil || len(got["availableTransitions"].([]any)) != len(options["items"].([]any)) ||
+		len(got["directStatuses"].([]any)) != len(options["directStatuses"].([]any)) {
+		t.Fatalf("get_issue transitions: %v vs %v", got, options)
+	}
+	if _, msg := mcpCall(t, cs, "transition_issue", map[string]any{"issue": "ENG-1", "status": got["status"], "expectedVersion": got["version"]}, true); !strings.Contains(msg, "transition_unavailable") ||
+		!strings.Contains(msg, "already in "+got["status"].(string)) || !strings.Contains(msg, "get_issue lists") {
+		t.Fatalf("move to the current status: %s", msg)
+	}
+	if _, msg := mcpCall(t, cs, "transition_issue", map[string]any{"issue": "ENG-1", "expectedVersion": got["version"]}, true); !strings.Contains(msg, "status or transition") {
+		t.Fatalf("no target: %s", msg)
+	}
+	// A retry with the same key replays the move through a defined transition (QA A11-1).
+	move := map[string]any{"issue": "ENG-1", "status": next, "expectedVersion": got["version"], "idempotencyKey": "mcp-move-1"}
+	moved, _ := mcpCall(t, cs, "transition_issue", move, false)
 	if moved["status"] != next {
 		t.Fatalf("transition: %v", moved)
+	}
+	if again, _ := mcpCall(t, cs, "transition_issue", move, false); again["status"] != next || again["version"] != moved["version"] {
+		t.Fatalf("transition replay: %v", again)
 	}
 
 	// Writes are audited as the service identity with the token, as REST does.
@@ -231,7 +298,12 @@ func TestMCPServer(t *testing.T) {
 
 	// Scopes: read-only tokens cannot write, mcp-only tokens cannot read issues, issue tokens cannot use agent tools.
 	reader := mcpConnect(t, srv, ro)
-	mcpCall(t, reader, "get_issue", map[string]any{"issue": "ENG-1"}, false)
+	if names := mcpToolNames(t, reader); !slices.Equal(names, []string{"get_issue", "list_projects", "search_issues"}) {
+		t.Fatalf("read-only token's tools: %v", names)
+	}
+	if read, _ := mcpCall(t, reader, "get_issue", map[string]any{"issue": "ENG-1"}, false); len(read["availableTransitions"].([]any)) != 0 || len(read["directStatuses"].([]any)) != 0 {
+		t.Fatalf("read-only token sees transitions: %v", read)
+	}
 	for name, args := range map[string]map[string]any{
 		"create_issue":     {"projectId": leafID(eng), "title": "No", "idempotencyKey": "ro-1"},
 		"update_issue":     {"issue": "ENG-1", "expectedVersion": 1, "title": "No"},
@@ -243,6 +315,9 @@ func TestMCPServer(t *testing.T) {
 		}
 	}
 	bare := mcpConnect(t, srv, mcpOnly)
+	if names := mcpToolNames(t, bare); len(names) != 0 {
+		t.Fatalf("mcp-only token's tools: %v", names)
+	}
 	if _, msg := mcpCall(t, bare, "get_issue", map[string]any{"issue": "ENG-1"}, true); !strings.Contains(msg, "issues:read") {
 		t.Fatalf("mcp-only read: %s", msg)
 	}
@@ -306,6 +381,9 @@ func TestMCPAgentProtocol(t *testing.T) {
 	runID := run["id"].(string)
 
 	cs := mcpConnect(t, owner.srv, token)
+	if names := mcpToolNames(t, cs); !slices.Equal(names, []string{"claim_agent_run", "complete_agent_run", "heartbeat_agent_run", "list_agent_runs", "report_agent_run"}) {
+		t.Fatalf("agent token's tools: %v", names)
+	}
 	ready, _ := mcpCall(t, cs, "list_agent_runs", map[string]any{"state": "ready"}, false)
 	if runs := ready["runs"].([]any); len(runs) != 1 || runs[0].(map[string]any)["id"] != runID {
 		t.Fatalf("ready runs: %v", ready)
@@ -332,6 +410,21 @@ func TestMCPAgentProtocol(t *testing.T) {
 	}
 	mcpCall(t, cs, "report_agent_run", report(1, "running"), false)
 	mcpCall(t, cs, "report_agent_run", report(1, "running"), false) // idempotent replay
+	// An unknown stage is named as such, not as an issue field (QA A11-1).
+	unknown := report(2, "running")
+	unknown["stageId"] = "nope"
+	if _, msg := mcpCall(t, cs, "report_agent_run", unknown, true); msg != "Check the fields of the agent request. (validation_failed, 422); stageId: not_found (The run's pipeline has no stage nope.)" {
+		t.Fatalf("unknown stage: %s", msg)
+	}
+	// A question asked over REST and answered by a person: heartbeat_agent_run returns the
+	// answer as REST heartbeat does (ADR 0047, ADR 0077).
+	rest := &client{t: t, srv: owner.srv, bearer: token}
+	asked, _ := issueRequest(t, rest, 201, "POST", workspace+"/agent-runs/"+runID+"/approval-requests", fieldObject{"fence": l["fence"], "leaseSecret": l["leaseSecret"],
+		"kind": "question", "stageId": "triage", "summary": "Which region?", "payload": fieldObject{"question": "Which region?"}}, "", "")
+	issueRequest(t, owner, 200, "POST", workspace+"/approvals/"+asked["id"].(string)+"/approve", fieldObject{"answer": "Use eu-west"}, "", "")
+	if beat, _ := mcpCall(t, cs, "heartbeat_agent_run", proof, false); beat["approval"].(map[string]any)["answer"] != "Use eu-west" {
+		t.Fatalf("heartbeat after an answered question: %v", beat)
+	}
 	if _, msg := mcpCall(t, cs, "report_agent_run", report(3, "succeeded"), true); !strings.Contains(msg, "event_sequence_gap") {
 		t.Fatalf("gap: %s", msg)
 	}
@@ -364,12 +457,21 @@ func TestMCPSessionLimits(t *testing.T) {
 
 	// At most five open sessions per token.
 	for i := range 5 {
-		if resp := mcpPost(t, srv, capped, nil); resp.StatusCode != 200 {
+		resp := mcpPost(t, srv, capped, nil)
+		if resp.StatusCode != 200 {
 			t.Fatalf("session %d: %d", i, resp.StatusCode)
 		}
+		// ADR 0047: no-store, also on the SDK's event-stream responses.
+		if cc := resp.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") || strings.Contains(cc, "no-cache") {
+			t.Fatalf("session %d: Cache-Control %q (%s)", i, cc, resp.Header.Get("Content-Type"))
+		}
 	}
-	if resp := mcpPost(t, srv, capped, nil); resp.StatusCode != 429 {
-		t.Fatalf("sixth open session: %d", resp.StatusCode)
+	// A slot frees when a session is closed or has been idle for 10 minutes, and the refusal says so.
+	if resp := mcpPost(t, srv, capped, nil); resp.StatusCode != 429 || resp.Header.Get("Retry-After") != "600" {
+		t.Fatalf("sixth open session: %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
+	}
+	if pb := mcpProblem(t, srv, capped); !strings.Contains(pb.Title, "idle for 10 minutes") || pb.Code != "rate_limited" {
+		t.Fatalf("sixth open session: %+v", pb)
 	}
 	// At most ten new sessions per token and minute, even when each is closed.
 	for i := range 10 {
@@ -381,8 +483,11 @@ func TestMCPSessionLimits(t *testing.T) {
 		}
 		_ = cs.Close()
 	}
-	if resp := mcpPost(t, srv, churn, nil); resp.StatusCode != 429 {
-		t.Fatalf("eleventh session in a minute: %d", resp.StatusCode)
+	if resp := mcpPost(t, srv, churn, nil); resp.StatusCode != 429 || resp.Header.Get("Retry-After") != "60" {
+		t.Fatalf("eleventh session in a minute: %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
+	}
+	if pb := mcpProblem(t, srv, churn); !strings.Contains(pb.Title, "in the last minute") {
+		t.Fatalf("eleventh session in a minute: %+v", pb)
 	}
 
 	// A reverse proxy on the same host forwards the public Host to loopback.

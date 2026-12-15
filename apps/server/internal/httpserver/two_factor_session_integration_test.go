@@ -241,3 +241,38 @@ func TestPublicBoardStopsWhenPublisherIsRefused(t *testing.T) {
 		t.Fatalf("board after the publisher enrolled: %d", code)
 	}
 }
+
+// A02-6 (ADR 0098): an instance administrator whose account has a second factor cannot
+// reset their own second factor or set their own password from a session that signed in
+// without it; a stolen password alone could otherwise replace the factor. Other people's
+// accounts and second-factor sessions are unaffected.
+func TestAdminSelfFactorChangeNeedsSecondFactor(t *testing.T) {
+	d, owner, a, _, _ := bootServer(t, httpserver.Deps{})
+	admin, adminID := registerWorkspaceMember(t, owner, a, "second-admin@example.test", "member")
+	_, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	if _, err := d.Owner.Exec(t.Context(), `UPDATE users SET is_instance_admin = true WHERE id = $1`, adminID); err != nil {
+		t.Fatal(err)
+	}
+	signInWithPasskey := passkeySignIn(t, d, admin, adminID)
+	self := "/api/v2/admin/users/" + adminID
+	password := loginAs(t, owner, "second-admin@example.test")
+	for _, call := range []struct{ method, path, body string }{
+		{"DELETE", self + "/two-factor", ""},
+		{"PUT", self + "/password", `{"password":"a-new-password-1234"}`},
+	} {
+		if code, out, _ := password.do(call.method, call.path, call.body, sameOrigin); code != 403 || out["code"] != "second_factor_required" {
+			t.Fatalf("%s %s from a password session: %d %v", call.method, call.path, code, out)
+		}
+	}
+	if count(t, d, `SELECT count(*) FROM passkey_credentials WHERE user_id = $1`, adminID) != 1 {
+		t.Fatal("the administrator's passkey was removed from a password session")
+	}
+	// Another person's account: unchanged.
+	workspaceRequest(t, password, 204, "DELETE", "/api/v2/admin/users/"+memberID+"/two-factor", nil, sameOrigin)
+	// A session that signed in with the passkey may reset its own factor; without a factor, a
+	// password session may then set its own password.
+	workspaceRequest(t, signInWithPasskey(), 204, "DELETE", self+"/two-factor", nil, sameOrigin)
+	// The reset ended the administrator's other sessions, the password one included (ADR 0120); a new one sets the password.
+	workspaceRequest(t, password, 401, "GET", "/api/v2/me", nil, nil)
+	workspaceRequest(t, loginAs(t, owner, "second-admin@example.test"), 204, "PUT", self+"/password", map[string]string{"password": "a-new-password-1234"}, sameOrigin)
+}

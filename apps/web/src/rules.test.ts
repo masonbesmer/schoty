@@ -1,7 +1,7 @@
 import type { Problem } from "@schoty/sdk";
 import { describe, expect, it } from "vitest";
 import { APIError } from "./api.ts";
-import { blockedMessage, blockedText } from "./rules.ts";
+import { blockedMessage, blockedText, ruleReasons } from "./rules.ts";
 
 const problem = (code: string, failedRules?: string[]): APIError =>
   new APIError(new Response(null, { status: 422 }), { type: "about:blank", title: "Blocked", status: 422, code, requestId: "r", ...(failedRules && { failedRules }) } satisfies Problem);
@@ -28,5 +28,18 @@ describe("blockedText", () => {
     expect(blockedText(failed)).toBe("This transition is blocked: it needs more approvals from other people.");
     expect(blockedText({ ...failed, code: "conflict" })).toBeUndefined();
     expect(blockedText(undefined)).toBeUndefined();
+  });
+});
+
+describe("ruleReasons", () => {
+  it("phrases a refused move's rules (ADR 0114)", () => {
+    const refused = { type: "about:blank", title: "Refused", status: 422, code: "move_status_unreachable", requestId: "r", failedRules: ["field-required", "role"] } satisfies Problem;
+    expect(ruleReasons(refused)).toBe("a required field is empty; your role may not make this change");
+    expect(ruleReasons({ ...refused, failedRules: [] })).toBe("");
+    expect(blockedText(refused)).toBeUndefined();
+  });
+  it("takes wording for a kind in place of its usual text (A07-3)", () => {
+    const refused = { type: "about:blank", title: "Refused", status: 422, code: "move_status_unreachable", requestId: "r", failedRules: ["approvals", "role"] } satisfies Problem;
+    expect(ruleReasons(refused, { approvals: "approvals do not move" })).toBe("approvals do not move; your role may not make this change");
   });
 });

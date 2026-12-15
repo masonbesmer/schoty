@@ -5,10 +5,10 @@ import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, PriorityLabel
 import { groupIssues, groupableFields, type FieldDefinition, type Grouping, type Names } from "./grouping.ts";
 import { cardFieldLabel, columnLabel, defaultColumns, type CardField, type Column } from "./display.ts";
 import { statusName, useLabelsOf, usePeople, useScope, useTypesOf, type Issue, type ProjectIssueType } from "./issues.ts";
-import { href, navigate, useRoute } from "./route.ts";
+import { href, useRoute, follow } from "./route.ts";
 
 /** Display names for the issues' projects, types, labels and people, and the fields they can be grouped by. */
-function useNames(issues: Issue[]) {
+export function useNames(issues: Issue[]) {
   const { user, projects } = useScope();
   const ids = [...new Set(issues.map((issue) => issue.projectId))];
   const types = useTypesOf(ids);
@@ -36,10 +36,7 @@ function Cell({ column, issue, names, blocked, extra }: { column: Column; issue:
       // The issue opens over the page it is listed on (a project list, view, My work…), keeping its filter, sort,
       // grouping and columns, so closing it comes back there (V12-10).
       const target = { ...route, issue: issue.key };
-      return <td><a href={href(target)} onClick={(event) => {
-        event.preventDefault();
-        navigate(target);
-      }}>{issue.title}</a> {blocked && issue.blocked && <BlockedBadge />} <Checklist checklist={issue.checklist} />{extra}</td>;
+      return <td><a href={href(target)} onClick={(event) => { follow(event, target); }}>{issue.title}</a> {blocked && issue.blocked && <BlockedBadge />} <Checklist checklist={issue.checklist} />{extra}</td>;
     }
     case "type": return <td><TypeLabel types={names.typesOf(issue.projectId)} type={issue.type} />{extra}</td>;
     case "status": return <td><IssueStatus types={names.typesOf(issue.projectId)} issue={issue} />{extra}</td>;
@@ -52,7 +49,7 @@ function Cell({ column, issue, names, blocked, extra }: { column: Column; issue:
   }
 }
 
-type Selection = { selected: ReadonlySet<string>; onSelect: (ids: string[], on: boolean) => void };
+export type Selection = { selected: ReadonlySet<string>; onSelect: (ids: string[], on: boolean) => void };
 
 /** A row, with the issue's actions menu after its title (or first column) and on right-click or Shift+F10. */
 function Row({ issue, columns, names, blocked, selection }: { issue: Issue; columns: Column[]; names: TableNames; blocked: boolean; selection: Selection | undefined }) {
@@ -117,11 +114,14 @@ export function GroupBy({ grouping, fieldId, fields, withProject, hiddenField, c
   </>;
 }
 
-/** Checkboxes for a list's visible columns (a newly shown column goes last) and its blocker mark. */
-export function ColumnChoices({ columns, onChange, blocked, onBlocked }: {
-  columns: Column[]; onChange: (columns: Column[]) => void; blocked: boolean; onBlocked: (blocked: boolean) => void;
+/**
+ * Checkboxes for a list's visible columns (a newly shown column goes last) and its blocker mark. Rows always show the
+ * key and title, so their display properties leave them out (`fixed`).
+ */
+export function ColumnChoices({ columns, onChange, blocked, onBlocked, legend = "Columns", fixed = [] }: {
+  columns: Column[]; onChange: (columns: Column[]) => void; blocked: boolean; onBlocked: (blocked: boolean) => void; legend?: string; fixed?: Column[];
 }) {
-  return <><fieldset className="choices"><legend>Columns</legend>{(Object.keys(columnLabel) as Column[]).map((c) =>
+  return <><fieldset className="choices"><legend>{legend}</legend>{(Object.keys(columnLabel) as Column[]).filter((c) => !fixed.includes(c)).map((c) =>
     <label key={c}><input type="checkbox" checked={columns.includes(c)} onChange={(event) => {
       onChange(event.target.checked ? [...columns, c] : columns.filter((x) => x !== c));
     }} /> {columnLabel[c]}</label>)}</fieldset>

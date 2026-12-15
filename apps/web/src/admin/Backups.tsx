@@ -4,6 +4,7 @@ import { api, data, message } from "../api.ts";
 import { Alert, Form, val } from "../forms.tsx";
 import { useKey } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
+import { formatDateTime } from "../time.ts";
 
 type Run = components["schemas"]["BackupRun"];
 
@@ -11,7 +12,7 @@ const stateLabel: Record<Run["state"], string> = {
   queued: "Queued", running: "Running", succeeded: "Succeeded", failed: "Failed", interrupted: "Interrupted",
 };
 
-const when = (value: string | undefined) => value ? new Date(value).toLocaleString() : "—";
+const when = (value: string | undefined) => value ? formatDateTime(value) : "—";
 
 function size(bytes: number | undefined) {
   if (bytes === undefined) return "—";
@@ -78,7 +79,7 @@ export function Backups() {
     </section>
     <section className="panel" aria-labelledby="backup-runs-title">
       <h2 id="backup-runs-title">Recent runs</h2>
-      {st.runs.length === 0 ? <p className="muted">No backups have run yet.</p> : <table className="issues">
+      {st.runs.length === 0 ? <p className="muted">No backups have run yet.</p> : <div className="table-scroll" tabIndex={0} role="region" aria-label="Recent runs"><table className="issues">
         <thead><tr><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Result</th><th scope="col">Size</th><th scope="col">Archive</th></tr></thead>
         <tbody>{st.runs.map((run) => <tr key={run.id}>
           <td>{when(run.startedAt ?? run.createdAt)}</td>
@@ -87,7 +88,7 @@ export function Backups() {
           <td>{size(run.bytes)}</td>
           <td>{run.archive ? <code>{run.archive}</code> : "—"}</td>
         </tr>)}</tbody>
-      </table>}
+      </table></div>}
     </section>
   </>;
 }

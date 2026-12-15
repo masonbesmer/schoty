@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { requiredEnv } from "./helpers.ts";
+import { requiredEnv, signOut } from "./helpers.ts";
 
 const password = requiredEnv("SCHOTY_OIDC_SCHOTY_PASSWORD");
 const idpUser = requiredEnv("SCHOTY_OIDC_USERNAME");
@@ -19,7 +19,7 @@ test("Authentik sign-in provisions an account that can then set a password", asy
   await page.goto("/login");
   await page.getByRole("button", { name: "Continue with Authentik" }).click();
   await authentik(page);
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Account: /u })).toBeVisible();
   const me = await (await page.request.get("/api/v2/me")).json() as { email: string; hasPassword: boolean };
   expect(me.email).toBe("oidc-tester@example.test");
   expect(me.hasPassword).toBe(false);
@@ -33,10 +33,10 @@ test("Authentik sign-in provisions an account that can then set a password", asy
 
   // 3. Sign out and sign in with Authentik again: the same account.
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
   await page.waitForURL(/\/login/u);
   await page.getByRole("button", { name: "Continue with Authentik" }).click();
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Account: /u })).toBeVisible();
   const again = await (await page.request.get("/api/v2/me")).json() as { email: string; hasPassword: boolean };
   expect(again.email).toBe("oidc-tester@example.test");
   expect(again.hasPassword).toBe(true);

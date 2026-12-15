@@ -18,7 +18,16 @@ export async function passkeyLogin() {
 export async function registerPasskey(name: string) {
   const { ceremony, options } = data(await api.POST("/me/passkeys/options"));
   const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(options.publicKey as PublicKeyCredentialCreationOptionsJSON);
-  const credential = await navigator.credentials.create({ publicKey });
+  let credential;
+  try {
+    credential = await navigator.credentials.create({ publicKey });
+  } catch (error) {
+    // The server lists the account's passkeys as excluded, so an authenticator that holds one refuses (A02-1).
+    if (error instanceof DOMException && error.name === "InvalidStateError") {
+      throw new Error("This device or security key already has a passkey for your account. Use another one, or remove the old passkey first.", { cause: error });
+    }
+    throw error;
+  }
   if (!(credential instanceof PublicKeyCredential)) throw new DOMException("No credential.", "NotAllowedError");
   check(await api.POST("/me/passkeys", { body: { ceremony, name, credential: credentialJSON(credential) } }));
 }

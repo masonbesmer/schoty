@@ -8,7 +8,7 @@ test("instance admin schedules and runs a backup from settings", async ({ page }
   test.setTimeout(180_000);
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspaces = await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string }[] };
   await page.goto(`/?workspace=${workspaces.items[0]?.id ?? ""}`);
   await page.getByRole("link", { name: "Settings" }).click();
@@ -33,7 +33,7 @@ test("instance admin schedules and runs a backup from settings", async ({ page }
 test("workspace admin downloads a complete export", async ({ page }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("link", { name: "Data" }).click();
   await expect(page.getByText(/^Attachments: .* of 2048\.0 MiB$/u)).toBeVisible();

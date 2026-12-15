@@ -89,13 +89,13 @@ func (m issueMutation) templateValues(ctx context.Context, project uuid.UUID, in
 		return out, IssueFieldError{Field: "type", Code: "invalid_type"}
 	}
 	if in.Description != nil {
-		invalid := IssueFieldError{Field: "description", Code: "invalid_document"}
 		if err := richtext.Validate(*in.Description); err != nil {
-			return out, invalid
+			return out, invalidDocument("description", err)
 		}
+		richtext.Canonicalize(in.Description)
 		_, err := m.rewriteDocument(ctx, sqlcdb.Issue{ProjectID: project}, in.Description, true, true, nil)
 		if errors.Is(err, richtext.ErrDocument) {
-			return out, invalid
+			return out, invalidDocument("description", err)
 		}
 		if err != nil {
 			return out, err

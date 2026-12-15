@@ -2,6 +2,7 @@ package backup
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -43,7 +44,7 @@ func TestPruneKeepsDailyAndWeekly(t *testing.T) {
 	}
 	extra := ArchiveName(start.Add(-time.Hour), false) // earlier run on the newest day
 	names = append(names, extra, "notes.txt")
-	drop := prune(names, names[0], 7, 4)
+	drop := prune(names, names[0], 7, 4, start.Add(25*time.Hour)) // nothing is younger than 24 h
 	keep := map[string]bool{}
 	for _, n := range names {
 		if !slices.Contains(drop, n) {
@@ -60,8 +61,17 @@ func TestPruneKeepsDailyAndWeekly(t *testing.T) {
 			t.Fatalf("day %d pruned", d)
 		}
 	}
-	if slices.Contains(prune([]string{extra, names[0]}, extra, 1, 1), extra) {
+	if slices.Contains(prune([]string{extra, names[0]}, extra, 1, 1, start.Add(48*time.Hour)), extra) {
 		t.Fatal("the archive just published must never be pruned")
+	}
+	// A13-2 (ADR 0100): archives younger than 24 h stay besides the per-day rule, so a
+	// pre-upgrade backup survives a later backup the same day; older ones are pruned as before.
+	preUpgrade := ArchiveName(start.Add(-time.Hour), false)
+	scheduled := ArchiveName(start.Add(time.Hour), false)
+	older := ArchiveName(start.Add(-23*time.Hour-time.Second), false) // 24 h and a second before scheduled
+	drop = prune([]string{preUpgrade, scheduled, older, names[0]}, scheduled, 1, 1, start.Add(time.Hour))
+	if slices.Contains(drop, preUpgrade) || slices.Contains(drop, names[0]) || !slices.Contains(drop, older) {
+		t.Fatalf("recent archives: dropped %v", drop)
 	}
 }
 
@@ -122,5 +132,67 @@ func TestAuthenticateNeedsKeyAndMAC(t *testing.T) {
 	m.SchemaVersion++
 	if err := Authenticate(&m, key); !errors.Is(err, ErrCorrupt) {
 		t.Fatalf("edited manifest: %v", err)
+	}
+}
+
+// A12-2: temporary files of a backup killed mid-run are swept; those of a running backup,
+// and anything else in the target, are kept.
+func TestSweepLeftoversKeepsRunningBackups(t *testing.T) {
+	dir := t.TempDir()
+	old := time.Now().Add(-time.Hour)
+	file := func(name string, at time.Time) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+		return name
+	}
+	partial := file(".schoty-backup-20261214T194103Z.tar.gz.age.partial", old)
+	spool := file("schoty-backup-2743963007.copy", old)
+	keep := []string{
+		file(".schoty-backup-20261214T194951Z.tar.gz.partial", time.Now()), // just created, not yet locked
+		file("schoty-backup-20261214T190000Z.tar.gz", old),
+		file(".other.partial", old),
+		file("schoty-backup-1.copy", old), // locked below: a running backup
+	}
+	running, err := os.Open(filepath.Join(dir, keep[3]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer running.Close()
+	if err := lockFile(running); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := sweepLeftovers(dir, time.Now().Add(-leftoverAge))
+	slices.Sort(removed)
+	if err != nil || !slices.Equal(removed, []string{partial, spool}) {
+		t.Fatalf("removed %v, %v", removed, err)
+	}
+	for _, name := range keep {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	// A local store holds its unpublished archive locked while writing it.
+	name := "schoty-backup-20261214T200000Z.tar.gz"
+	if err := localStore(dir).Put(t.Context(), name, func(w io.Writer) error {
+		tmp := filepath.Join(dir, "."+name+".partial")
+		if err := os.Chtimes(tmp, old, old); err != nil {
+			return err
+		}
+		if removed, _ := sweepLeftovers(dir, time.Now()); slices.Contains(removed, "."+name+".partial") {
+			return errors.New("swept the archive being written")
+		}
+		_, err := w.Write([]byte("archive"))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(b) != "archive" {
+		t.Fatalf("published %q %v", b, err)
 	}
 }

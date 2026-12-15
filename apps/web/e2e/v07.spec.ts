@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { base, login, ownerPassword } from "./helpers.ts";
+import { base, emptyBoard, login, ownerPassword, viewAction, projectAction } from "./helpers.ts";
 
 // v0.7 journeys (docs/20-v0.7.md, V7-6): workflow rules and approvals, notification levels and
 // watching, the two-factor policy, CSV import and export, grouping by a custom field, pickers,
@@ -99,7 +99,7 @@ test.beforeAll(async ({ browser }) => {
   owner = await (await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } })).newPage();
   await owner.goto("/login");
   await login(owner);
-  await expect(owner.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(owner.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspaces = await api<{ items: { id: string; slug: string }[] }>(owner, "GET", "/workspaces");
   workspace = workspaces.items.find((item) => item.slug === "workspace")?.id ?? workspaces.items[0]?.id ?? "";
   projectKey = `V${run.toUpperCase()}`;
@@ -164,54 +164,61 @@ test("workflow editor: a transition is blocked until two others approve", async 
   await owner.getByRole("button", { name: "Preview changes" }).click();
   await owner.getByRole("button", { name: "Publish version 1" }).click();
   await reauthIfAsked(owner, owner.getByText("Published version 1"));
+  // Publishing the first rules turns open transitions off and says so (ADR 0097).
+  await expect(owner.getByRole("status").filter({ hasText: "Open transitions were turned off" })).toBeVisible();
+  await expect(owner.getByRole("checkbox", { name: /^Open transitions/u })).not.toBeChecked();
   await api(owner, "PUT", `/workspaces/${workspace}/projects/${project}/issue-types/task/workflow`, { workflowId: workflow.id, version: 1 },
     { "If-Match": await etag(owner, `/workspaces/${workspace}/projects/${project}`) });
 
   let issue = await createIssue(owner, "Ship the release notes");
   issue = await transition(owner, issue, "Plan");
 
-  // Avery cannot start it: the message names the rule.
+  // Avery cannot start it: the status picker in the properties (ADR 0086) names the rule.
   const avery = people.avery.page;
   await avery.goto(issueURL(issue.key));
   const detail = avery.getByRole("region", { name: new RegExp(issue.key, "u") });
-  await expect(detail.getByText("No one has approved this status yet.")).toBeVisible();
+  const picker = avery.getByRole("dialog", { name: "Status" });
+  const tryStart = async () => {
+    if (!await picker.isVisible()) await detail.getByRole("button", { name: /^Status /u }).click();
+    await picker.getByRole("option", { name: "In progress", exact: true }).click();
+  };
+  await expect(detail.getByRole("button", { name: /^Status /u })).toBeVisible();
+  await expect(detail.getByRole("list", { name: "Approved by" })).toHaveCount(0);
   await expect(avery.getByText("Live", { exact: true })).toBeVisible();
-  await detail.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(detail.getByRole("alert")).toHaveText("This transition is blocked: it needs more approvals from other people.");
+  await tryStart();
+  await expect(picker.getByRole("alert")).toHaveText("This transition is blocked: it needs more approvals from other people.");
 
-  // The owner approves in the browser; Avery sees it live.
+  // The owner approves from the "…" menu; Avery sees it live.
   await owner.goto(issueURL(issue.key));
   const ownerDetail = owner.getByRole("region", { name: new RegExp(issue.key, "u") });
-  await ownerDetail.getByRole("button", { name: "Approve" }).click();
+  const actions = ownerDetail.getByRole("button", { name: `Actions for ${issue.key}` });
+  await actions.click();
+  await owner.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitem", { name: "Approve" }).click();
   await expect(ownerDetail.getByRole("list", { name: "Approved by" })).toContainText("You");
-  await expect(ownerDetail.getByRole("button", { name: "Withdraw my approval" })).toBeVisible();
+  await actions.click();
+  await expect(owner.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitem", { name: "Withdraw approval" })).toBeVisible();
   await noViolations(owner, "issue with approvals");
+  await owner.keyboard.press("Escape");
   await expect(detail.getByRole("list", { name: "Approved by" })).toContainText("Workspace Owner");
 
   // One approval is not enough; Blake's makes two.
-  await detail.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(detail.getByRole("alert")).toContainText("needs more approvals");
+  await tryStart();
+  await expect(picker.getByRole("alert")).toContainText("needs more approvals");
   const current = await api<Issue>(avery, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
   await api(people.blake.page, "POST", `/workspaces/${workspace}/issues/${issue.id}/approvals`, undefined, { "If-Match": `"${String(current.version)}"` });
   await expect(detail.getByRole("list", { name: "Approved by" })).toContainText(`Blake ${run}`);
-  await detail.getByRole("button", { name: "Start", exact: true }).click();
-  await expect(detail.locator(".issue-state").getByText("In progress", { exact: true })).toBeVisible();
+  await tryStart();
+  await expect(detail.getByRole("button", { name: "Status In progress" })).toBeVisible();
   // The status change cleared the approvals.
-  await expect(detail.getByText("No one has approved this status yet.")).toBeVisible();
+  await expect(detail.getByRole("list", { name: "Approved by" })).toHaveCount(0);
   expect((await api<{ items: unknown[] }>(avery, "GET", `/workspaces/${workspace}/issues/${issue.id}/approvals`)).items).toEqual([]);
 });
 
 test("board: dragging a card into a column whose transition needs approvals names the rule", async () => {
   let issue = await createIssue(owner, "Board needs approvals");
   issue = await transition(owner, issue, "Plan");
-  await owner.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
+  await emptyBoard(owner, workspace, project, `Approvals board ${run}`);
   await settled(owner);
-  await owner.getByRole("button", { name: "New board" }).click();
-  const create = owner.getByRole("dialog", { name: "New board" });
-  await create.getByLabel("Board name").fill(`Approvals board ${run}`);
-  await create.getByRole("combobox", { name: "Project" }).selectOption(project);
-  await create.getByRole("button", { name: "Create board" }).click();
-  await expect(owner.getByRole("heading", { name: `Approvals board ${run}` })).toBeVisible();
   // A personal board's columns come from the project chosen here; the task type follows the Approval flow.
   const empty = owner.locator("form", { has: owner.getByRole("heading", { name: "Add columns" }) });
   await empty.getByRole("combobox", { name: "Project" }).selectOption(project);
@@ -229,49 +236,62 @@ test("pickers: assignee and labels chosen with the keyboard", async () => {
   const issue = await createIssue(owner, "Pick people and labels");
   await owner.goto(issueURL(issue.key));
   const detail = owner.getByRole("region", { name: new RegExp(issue.key, "u") });
+  // Each value is a button that opens Huly's select popup (ADR 0089); its search field takes focus.
   const assignees = detail.getByRole("combobox", { name: "Assignees" });
-  await assignees.focus();
+  const labels = detail.getByRole("combobox", { name: "Labels" });
+  const picked = (list: string) => detail.getByRole("listbox", { name: list }).locator('[role="option"][aria-selected="true"] .select-label');
+  await expect(assignees).toBeHidden();
+  await detail.getByRole("button", { name: "Assignees Add assignee" }).focus();
+  await owner.keyboard.press("Enter");
+  await expect(assignees).toBeFocused();
   await owner.keyboard.type(`Avery ${run}`);
   await expect(detail.getByRole("option", { name: `Avery ${run}` })).toBeVisible();
+  // Enter toggles the active match; the list stays open (several people can be assigned) with a check on it.
   await owner.keyboard.press("Enter");
-  await expect(detail.getByRole("list", { name: "Chosen assignees" })).toContainText(`Avery ${run}`);
+  await expect(picked("Assignees")).toHaveText([`Avery ${run}`]);
+  // Escape closes the popup; focus is back on the value, now the chosen name.
+  await owner.keyboard.press("Escape");
+  await expect(assignees).toBeHidden();
+  await expect(detail.getByRole("button", { name: `Assignees Avery ${run}` })).toBeFocused();
   await owner.keyboard.press("Tab");
-  await expect(detail.getByRole("combobox", { name: "Labels" })).toBeFocused();
+  await expect(detail.getByRole("button", { name: "Labels Add label" })).toBeFocused();
+  await owner.keyboard.press("Enter");
+  await expect(labels).toBeFocused();
   await owner.keyboard.type("front");
   // The labels load alongside the rest of the panel; Enter picks only a listed option.
   await expect(detail.getByRole("option", { name: `frontend-${run}` })).toBeVisible();
   await owner.keyboard.press("Enter");
-  await owner.keyboard.press("ArrowDown");
-  await owner.keyboard.press("ArrowDown");
-  await expect(detail.getByRole("combobox", { name: "Labels" })).toHaveAttribute("aria-activedescendant", /.+/u);
+  await expect(labels).toHaveAttribute("aria-activedescendant", /.+/u);
   await noViolations(owner, "issue with an open label picker");
-  await owner.keyboard.type("back");
+  await labels.fill("back");
   await owner.keyboard.press("Enter");
+  await labels.fill("");
+  await expect(picked("Labels")).toHaveCount(2);
   await owner.keyboard.press("Escape");
-  await expect(detail.getByRole("combobox", { name: "Labels" })).toHaveAttribute("aria-expanded", "false");
-  await expect(detail.getByRole("list", { name: "Chosen labels" })).toContainText(`frontend-${run}`);
-  await expect(detail.getByRole("list", { name: "Chosen labels" })).toContainText(`backend-${run}`);
+  await expect(labels).toBeHidden();
   // Each pick saves on its own (V12-6), so wait for the saved issue rather than read it once.
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).assigneeIds).toEqual([people.avery.id]);
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).labelIds.length).toBe(2);
-  // Removing a chosen label is one button per label; focus moves on to the next chip or the input.
-  await detail.getByRole("button", { name: `Remove frontend-${run}` }).click();
-  await expect(detail.getByRole("button", { name: `Remove backend-${run}` })).toBeFocused();
-  await owner.keyboard.press("Enter");
-  await expect(detail.getByRole("combobox", { name: "Labels" })).toBeFocused();
+  // Picking a chosen label again removes it.
+  await detail.getByRole("button", { name: /^Labels / }).click();
+  await detail.getByRole("option", { name: `frontend-${run}` }).click();
+  await detail.getByRole("option", { name: `backend-${run}` }).click();
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).labelIds).toEqual([]);
-  // Enter after Escape in a closed picker neither picks nor saves.
-  await assignees.focus();
+  await owner.keyboard.press("Escape");
+  await expect(detail.getByRole("button", { name: "Labels Add label" })).toBeFocused();
+  // Escape with a typed search closes the popup without picking or saving.
+  await detail.getByRole("button", { name: `Assignees Avery ${run}` }).click();
+  await expect(assignees).toBeFocused();
   await owner.keyboard.type(`Blake ${run}`);
   await owner.keyboard.press("Escape");
-  await owner.keyboard.press("Enter");
-  await expect(detail.getByRole("list", { name: "Chosen assignees" })).not.toContainText(`Blake ${run}`);
+  await expect(assignees).toBeHidden();
   expect((await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).assigneeIds).toEqual([people.avery.id]);
-  // Keep one label.
-  await detail.getByRole("combobox", { name: "Labels" }).focus();
-  await owner.keyboard.type("front");
-  await owner.keyboard.press("Enter");
+  // Keep one label, picked with the mouse.
+  await detail.getByRole("button", { name: "Labels Add label" }).click();
+  await detail.getByRole("option", { name: `frontend-${run}` }).click();
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).labelIds.length).toBe(1);
+  await owner.keyboard.press("Escape");
+  await expect(detail.getByRole("button", { name: `Labels frontend-${run}` })).toBeVisible();
 });
 
 test("watching: a comment on a watched issue reaches the watcher's inbox", async () => {
@@ -279,10 +299,16 @@ test("watching: a comment on a watched issue reaches the watcher's inbox", async
   const avery = people.avery.page;
   await avery.goto(issueURL(issue.key));
   const detail = avery.getByRole("region", { name: new RegExp(issue.key, "u") });
-  const watch = detail.getByRole("button", { name: "Watch issue" });
-  await expect(watch).toHaveAttribute("aria-pressed", "false");
+  // Watch issue is a checkbox in the "…" menu (ADR 0086).
+  const actions = detail.getByRole("button", { name: `Actions for ${issue.key}` });
+  const watch = avery.getByRole("menu", { name: `Actions for ${issue.key}` }).getByRole("menuitemcheckbox", { name: "Watch issue" });
+  await actions.click();
+  await expect(watch).toHaveAttribute("aria-checked", "false");
   await watch.click();
-  await expect(watch).toHaveAttribute("aria-pressed", "true");
+  await expect(avery.locator("#announcer")).toHaveText(`Watching ${issue.key}.`);
+  await actions.click();
+  await expect(watch).toHaveAttribute("aria-checked", "true");
+  await avery.keyboard.press("Escape");
   expect((await api<{ watching: boolean }>(avery, "GET", `/workspaces/${workspace}/issues/${issue.id}/watch`)).watching).toBe(true);
   await api(owner, "POST", `/workspaces/${workspace}/issues/${issue.id}/comments`, { body: doc("Rollout starts Monday") },
     { "If-Match": `"${String(issue.version)}"`, "Idempotency-Key": crypto.randomUUID() }, 201);
@@ -330,7 +356,7 @@ test("grouping: a list view grouped by a select field", async () => {
   }, { "Idempotency-Key": crypto.randomUUID() }, 201);
   await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
   await settled(owner);
-  await owner.getByRole("button", { name: "View settings" }).click();
+  await viewAction(owner, "View settings");
   const dialog = owner.getByRole("dialog", { name: "View settings" });
   await dialog.getByRole("combobox", { name: "Group by", exact: true }).selectOption("field");
   await dialog.getByRole("combobox", { name: "Group by field" }).selectOption({ label: `Size ${run}` });
@@ -355,7 +381,7 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
     `Imported beta ${run},JRA-2,Task,Backlog,Lowest,csv-${run},,,`,
   ].join("\r\n") + "\r\n";
   await owner.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
-  await owner.getByRole("link", { name: "Import CSV" }).click();
+  await projectAction(owner, "Import CSV");
   await expect(owner.getByRole("heading", { name: "Import CSV" })).toBeVisible();
   await owner.getByLabel("CSV file").setInputFiles({ name: "jira.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(owner.getByRole("table", { name: "Column mapping" })).toBeVisible();
@@ -382,6 +408,13 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
     { filter: { kind: "project", id: project } });
   expect(after.total).toBe(before.total + 2);
 
+  // Choosing the same file again warns before every issue is created a second time (QA A08-4).
+  await owner.getByLabel("CSV file").setInputFiles({ name: "jira.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await owner.getByLabel("Columns from").selectOption("jira");
+  await owner.getByRole("button", { name: "Preview" }).click();
+  await expect(owner.getByRole("status").filter({ hasText: "2 rows have the external key of an issue an earlier import" })).toBeVisible();
+  await expect(preview.getByRole("row", { name: new RegExp(`Imported alpha ${run}`, "u") })).toContainText("Already imported as");
+
   // A view of the project exported as CSV holds the imported rows.
   const view = await api<{ id: string }>(owner, "POST", `/workspaces/${workspace}/views`, {
     name: `Export ${run}`, scope: "personal", query: { filter: { kind: "project", id: project }, sort: { field: "title", direction: "asc" } },
@@ -390,10 +423,11 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
   await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
   await settled(owner);
   const [download] = await Promise.all([owner.waitForEvent("download"), owner.getByRole("button", { name: "Export CSV" }).click()]);
-  expect(download.suggestedFilename()).toMatch(/\.csv$/u);
+  // A08-8: the file is named after the view.
+  expect(download.suggestedFilename()).toBe(`Export ${run}.csv`);
   const file = await readFile(await download.path(), "utf8");
   const lines = file.split("\r\n");
-  expect(lines[0]).toBe("key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt");
+  expect(lines[0]).toBe("key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description");
   const alpha = lines.find((line) => line.includes(`Imported alpha ${run}`));
   expect(alpha).toContain(`Release ${run}`);
   expect(alpha).toContain("To do");
@@ -457,7 +491,11 @@ test("two-factor policy: the owner requires it, a member enrolls TOTP and gets b
     await expect(page.getByRole("heading", { name: "Two-step verification required" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Revoke Laptop script" })).toBeVisible();
     await noViolations(page, "two-step verification required");
-    await expect(page.getByRole("button", { name: /^Commands/u })).toHaveCount(0);
+    // The command palette is not offered while refused; the account menu keeps Sign out.
+    await page.getByRole("button", { name: /^Account: /u }).click();
+    await expect(page.getByRole("menuitem", { name: /^Commands/u })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "I’ve set it up" }).click();
     await expect(page.getByRole("status").filter({ hasText: "still has no authenticator" })).toBeVisible();
     await page.getByRole("button", { name: "Revoke Laptop script" }).click();

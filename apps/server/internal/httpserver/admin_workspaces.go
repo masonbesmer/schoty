@@ -12,10 +12,16 @@ import (
 
 type adminWorkspaceRow = struct {
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
-	Id        uuid.UUID  `json:"id"`
-	IsMember  bool       `json:"isMember"`
-	Name      string     `json:"name"`
-	Slug      string     `json:"slug"`
+
+	// DeletedById Who deleted the workspace (ADR 0104); absent when it is not deleted or that account is gone.
+	DeletedById *uuid.UUID `json:"deletedById,omitempty"`
+
+	// DeletedByName That person's display name.
+	DeletedByName *string   `json:"deletedByName,omitempty"`
+	Id            uuid.UUID `json:"id"`
+	IsMember      bool      `json:"isMember"`
+	Name          string    `json:"name"`
+	Slug          string    `json:"slug"`
 }
 
 // admin returns the signed-in instance administrator, or a problem.
@@ -57,7 +63,8 @@ func (h *handlers) ListAllWorkspaces(ctx context.Context, req api.ListAllWorkspa
 	}
 	page := api.AdminWorkspacePage{NextCursor: next, Items: make([]adminWorkspaceRow, 0, len(rows))}
 	for _, r := range rows {
-		page.Items = append(page.Items, adminWorkspaceRow{DeletedAt: r.DeletedAt, Id: r.ID, IsMember: r.IsMember, Name: r.Name, Slug: r.Slug})
+		page.Items = append(page.Items, adminWorkspaceRow{DeletedAt: r.DeletedAt, DeletedById: r.DeletedByID, DeletedByName: r.DeletedByName,
+			Id: r.ID, IsMember: r.IsMember, Name: r.Name, Slug: r.Slug})
 	}
 	return api.ListAllWorkspaces200JSONResponse(page), nil
 }
@@ -203,6 +210,19 @@ func (h *handlers) ChangeMyPassword(ctx context.Context, req api.ChangeMyPasswor
 	return done(ctx, h, pr, status, nil, func() error { return h.Identity.ChangePassword(ctx, metaFrom(ctx), p, current, req.Body.NewPassword) },
 		api.ChangeMyPasswordResponseObject(api.ChangeMyPassword204Response{}),
 		func(c int, b api.Problem) api.ChangeMyPasswordResponseObject {
+			if b.Code == "invalid_credentials" { // the form asks for no email (QA A01-4)
+				b.Title = "Your current password is incorrect."
+			}
+			if b.FieldErrors != nil { // the request field is newPassword (QA A01-12)
+				renamed := make([]api.FieldError, len(*b.FieldErrors))
+				copy(renamed, *b.FieldErrors)
+				for i := range renamed {
+					if renamed[i].Field == "password" {
+						renamed[i].Field = "newPassword"
+					}
+				}
+				b.FieldErrors = &renamed
+			}
 			return api.ChangeMyPassworddefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
 		})
 }

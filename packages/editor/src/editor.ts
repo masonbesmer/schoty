@@ -1,20 +1,22 @@
-import { Editor } from "@tiptap/core";
+import { Editor, type Extensions } from "@tiptap/core";
 import { BridgeError, parseRequest, type Event, type Format, type Response } from "./bridge.ts";
 import { DocumentError, fromEditorContent, toEditorContent, type RichTextDoc } from "./document.ts";
-import { schotyExtensions, isSafeHref } from "./schema.ts";
+import { schotyExtensions, isSafeHref, type SchotyBehaviour } from "./schema.ts";
 
-export interface SchotyEditorOptions {
+export interface SchotyEditorOptions extends SchotyBehaviour {
   element?: HTMLElement;
   doc?: RichTextDoc;
   editable?: boolean;
   onChange?: (doc: RichTextDoc) => void;
+  /** UI-only extensions (menus, placeholder) added by a host; they must not add schema. */
+  extensions?: Extensions;
 }
 
 /** Creates an editor bound to the shared Schoty schema. Used by web and the mobile bundle. */
 export function createSchotyEditor(opts: SchotyEditorOptions = {}): Editor {
   const editor = new Editor({
     ...(opts.element ? { element: opts.element } : {}),
-    extensions: schotyExtensions(),
+    extensions: [...schotyExtensions({ imageSource: opts.imageSource, ownsAttachment: opts.ownsAttachment, mentionSuggestion: opts.mentionSuggestion, resolveIssueKey: opts.resolveIssueKey, onPasteRefused: opts.onPasteRefused }), ...(opts.extensions ?? [])],
     content: opts.doc ? toEditorContent(opts.doc) : { type: "doc", content: [{ type: "paragraph" }] },
     editable: opts.editable ?? true,
     onUpdate: ({ editor: e }) => opts.onChange?.(fromEditorContent(e.getJSON())),
@@ -38,6 +40,18 @@ export function applyFormat(editor: Editor, format: Format): void {
     case "heading2": c.toggleHeading({ level: 2 }).run(); break;
     case "heading3": c.toggleHeading({ level: 3 }).run(); break;
   }
+}
+
+/**
+ * Inserts an empty code block below the line being typed and puts the cursor in it, so the line keeps its text,
+ * mentions and references. A selection, an empty line or a code block toggles instead, as the format menu does.
+ */
+export function insertCodeBlock(editor: Editor): boolean {
+  const { $from, empty } = editor.state.selection;
+  const line = $from.parent;
+  if (!empty || !line.isTextblock || line.content.size === 0 || line.type.name === "codeBlock") return editor.chain().focus().toggleCodeBlock().run();
+  const at = $from.after();
+  return editor.chain().focus().insertContentAt(at, { type: "codeBlock" }).setTextSelection(at + 1).run();
 }
 
 /**

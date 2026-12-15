@@ -34,7 +34,7 @@ func (h *handlers) ExportWorkspace(ctx context.Context, req api.ExportWorkspaceR
 	go func() {
 		err := stream(ctx, w)
 		if err != nil {
-			h.Log.Error("workspace export failed", "err", err, "request_id", RequestID(ctx))
+			h.Log.Log(ctx, failureLevel(ctx, err), "workspace export failed", "err", err, "request_id", RequestID(ctx))
 		}
 		_ = w.CloseWithError(err)
 	}()

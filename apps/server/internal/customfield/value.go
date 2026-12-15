@@ -66,6 +66,7 @@ func Definition(input api.FieldDefinitionInput) (api.FieldDefinitionInput, error
 		if err != nil || minimum != nil && maximum != nil && minimum.Cmp(maximum) > 0 {
 			return input, ErrDefinition
 		}
+		input.Minimum, input.Maximum = canonicalBound(input.Kind, input.Minimum), canonicalBound(input.Kind, input.Maximum)
 	}
 	if input.Options != nil {
 		if !IsSelection(input.Kind) || len(*input.Options) > 100 {
@@ -101,8 +102,26 @@ func bound(kind api.FieldKind, value *string) (*big.Rat, error) {
 			n, _ := new(big.Rat).SetString(*value)
 			return n, nil
 		}
+	case "date": // a calendar day, YYYY-MM-DD (A07-4)
+		if day, err := time.Parse(time.DateOnly, *value); err == nil && validYear(day) && day.Format(time.DateOnly) == *value {
+			return new(big.Rat).SetInt64(day.Unix()), nil
+		}
+	case "datetime": // an RFC 3339 instant with an offset, to the microsecond like stored values
+		if instant, err := time.Parse(time.RFC3339Nano, *value); err == nil && validYear(instant.UTC()) && instant.Nanosecond()%1000 == 0 {
+			return new(big.Rat).SetInt64(instant.UnixMicro()), nil
+		}
 	}
 	return nil, ErrDefinition
+}
+
+// canonicalBound stores a date-time bound in UTC, as values are stored; other bounds are kept as given.
+func canonicalBound(kind api.FieldKind, value *string) *string {
+	if value == nil || kind != "datetime" {
+		return value
+	}
+	instant, _ := time.Parse(time.RFC3339Nano, *value) // bound has accepted it
+	canonical := instant.UTC().Format(time.RFC3339Nano)
+	return &canonical
 }
 
 func safeInteger(n int64) bool { return n >= -maxSafeInteger && n <= maxSafeInteger }
@@ -156,11 +175,11 @@ func Value(def api.FieldDefinitionInput, value api.FieldValue, prior *api.FieldV
 	case "boolean":
 		valid = value.Boolean != nil
 	case "date":
-		valid = value.Date != nil && validYear(value.Date.Time)
+		valid = value.Date != nil && validYear(value.Date.Time) && inBounds(def, value.Date.Format(time.DateOnly))
 	case "datetime":
 		if value.DateTime != nil {
 			instant := value.DateTime.UTC()
-			value.DateTime, valid = &instant, validYear(instant) && instant.Nanosecond()%1000 == 0
+			value.DateTime, valid = &instant, validYear(instant) && instant.Nanosecond()%1000 == 0 && inBounds(def, instant.Format(time.RFC3339Nano))
 		}
 	case "single-select", "multi-select", "user", "multi-user":
 		ids, ok := normalizedIDs(def, value.Ids, prior)

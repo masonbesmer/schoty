@@ -44,7 +44,7 @@ func (s *Service) DeleteWorkspace(ctx context.Context, user, workspace uuid.UUID
 		if err := authorizeDelete(ctx, q, user, workspace, func(r access.WorkspaceRole) bool { return r == access.Owner }); err != nil {
 			return err
 		}
-		version, err := q.SoftDeleteWorkspace(ctx, workspace)
+		version, err := q.SoftDeleteWorkspace(ctx, sqlcdb.SoftDeleteWorkspaceParams{ID: workspace, DeletedBy: user})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
@@ -73,6 +73,15 @@ func (s *Service) RestoreWorkspace(ctx context.Context, admin, workspace uuid.UU
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
+			return err
+		}
+		// Dispatch jobs of a deleted workspace finish without staging its events (QA A13-2);
+		// the restore stages them, in order, under the workspace row's lock as dispatch does.
+		if _, err := tx.Exec(ctx, `INSERT INTO outbox_dispatches (workspace_id, event_seq)
+			SELECT e.workspace_id, e.seq FROM outbox_events e WHERE e.workspace_id = $1
+				AND NOT EXISTS (SELECT FROM outbox_dispatches d WHERE d.workspace_id = e.workspace_id AND d.event_seq = e.seq)
+			ORDER BY e.seq
+			ON CONFLICT ON CONSTRAINT outbox_dispatches_pkey DO NOTHING`, workspace); err != nil {
 			return err
 		}
 		return record(ctx, q, admin, meta, workspace, "workspace.restored", "workspace", workspace, version)
@@ -117,6 +126,10 @@ func (s *Service) PurgeProject(ctx context.Context, user, workspace, project uui
 		if err := authorizeDelete(ctx, q, user, workspace, func(r access.WorkspaceRole) bool { return r == access.Owner }); err != nil {
 			return err
 		}
+		label, err := projectLabel(ctx, q, workspace, project) // read before the row is gone
+		if err != nil {
+			return err
+		}
 		files, err := q.PurgeProject(ctx, sqlcdb.PurgeProjectParams{WorkspaceID: workspace, ID: project})
 		if isNoData(err) {
 			return ErrNotFound
@@ -128,7 +141,7 @@ func (s *Service) PurgeProject(ctx context.Context, user, workspace, project uui
 				return err
 			}
 		}
-		return recordEvent(ctx, q, user, meta, workspace, "project.purged", "project", project, nil)
+		return recordDetails(ctx, q, user, meta, workspace, "project.purged", "project", project, nil, label)
 	})
 }
 
@@ -153,7 +166,11 @@ func (s *Service) DeleteProject(ctx context.Context, user, workspace, project uu
 		} else if err != nil {
 			return err
 		}
-		return record(ctx, q, user, meta, workspace, "project.deleted", "project", project, version)
+		label, err := projectLabel(ctx, q, workspace, project)
+		if err != nil {
+			return err
+		}
+		return recordDetails(ctx, q, user, meta, workspace, "project.deleted", "project", project, &version, label)
 	})
 }
 
@@ -169,8 +186,24 @@ func (s *Service) RestoreProject(ctx context.Context, user, workspace, project u
 		} else if err != nil {
 			return err
 		}
-		return record(ctx, q, user, meta, workspace, "project.restored", "project", project, version)
+		label, err := projectLabel(ctx, q, workspace, project)
+		if err != nil {
+			return err
+		}
+		// Not project.restored, which is unarchiving (QA A03-4).
+		return recordDetails(ctx, q, user, meta, workspace, "project.undeleted", "project", project, &version, label)
 	})
+}
+
+// projectLabel is a project's key and name for audit details, so that a row stays
+// readable after the project is purged; deleted projects included.
+func projectLabel(ctx context.Context, q *tenantTx, workspace, project uuid.UUID) (map[string]any, error) {
+	var key, name string
+	err := q.tx.QueryRow(ctx, `SELECT key, name FROM projects WHERE workspace_id = $1 AND id = $2`, workspace, project).Scan(&key, &name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return map[string]any{"key": key, "name": name}, err
 }
 
 // DeletedProject is a soft-deleted project awaiting restore or purge.

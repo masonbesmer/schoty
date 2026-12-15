@@ -1,16 +1,21 @@
 import type { components } from "@schoty/sdk";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Instance, Me } from "./Auth.tsx";
 import { api, check, data, message, pages, safeNext } from "./api.ts";
-import { Alert, Field, Form, useAction, val } from "./forms.tsx";
+import { Alert, CopyButton, Field, Form, useAction, val } from "./forms.tsx";
 import { registerPasskey, supportsPasskeys } from "./passkeys.ts";
 import { Workspaces } from "./Workspaces.tsx";
 import { Password } from "./Password.tsx";
 import { Tokens, type TokenInput } from "./Tokens.tsx";
 import { accents, showAccent, type Accent } from "./accent.ts";
+import { Picker } from "./Picker.tsx";
+import { QrCode } from "./QrCode.tsx";
+import { describeClient, signInMethod } from "./sessions.ts";
+import { deviceTimeZone, formatDate, formatDateTime, setTimeZonePreference, timeZones, zoneAliases, zoneLabel } from "./time.ts";
 
 type Security = {
   enabled: boolean;
+  recoveryLeft: number;
   sessions: components["schemas"]["SessionInfo"][];
   passkeys: components["schemas"]["Passkey"][];
   sso: components["schemas"]["SSOLink"];
@@ -18,10 +23,10 @@ type Security = {
 
 async function loadSecurity(signal?: AbortSignal): Promise<Security> {
   const options = signal ? { signal } : {};
-  const [status, sessions, passkeys, sso] = await Promise.all([
-    api.GET("/me/totp", options), api.GET("/me/sessions", options), api.GET("/me/passkeys", options), api.GET("/me/sso", options),
+  const [status, codes, sessions, passkeys, sso] = await Promise.all([
+    api.GET("/me/totp", options), api.GET("/me/recovery-codes", options), api.GET("/me/sessions", options), api.GET("/me/passkeys", options), api.GET("/me/sso", options),
   ]);
-  return { enabled: data(status).enabled, sessions: data(sessions).items, passkeys: data(passkeys).items, sso: data(sso) };
+  return { enabled: data(status).enabled, recoveryLeft: data(codes).remaining, sessions: data(sessions).items, passkeys: data(passkeys).items, sso: data(sso) };
 }
 
 const confirmPassword = async (fields: FormData) => {
@@ -35,12 +40,31 @@ function PasswordField({ label = "Current password" }: { label?: string }) {
 export function Account({ instance, user }: { instance: Instance; user: Me }) {
   const [security, setSecurity] = useState<Security>();
   const [loadError, setLoadError] = useState("");
-  const [enrollment, setEnrollment] = useState<string>();
+  const [enrollment, setEnrollment] = useState<{ secret: string; uri: string }>();
   const [recovery, setRecovery] = useState<string[]>([]);
   const [notice, setNotice] = useState(() =>
     new URLSearchParams(location.search).get("sso") === "linked" ? `${instance.oidcProvider ?? "Single sign-on"} is linked. You can now sign in with it.` : "");
-  const action = useAction();
+  const account = useAction();
+  // A new action clears the last one's notice, so an old "Passkey added." never sits beside a new error (A02-1).
+  const action = { ...account, run: (task: () => Promise<void>) => { setNotice(""); return account.run(task); } };
   const refresh = async () => { setSecurity(await loadSecurity()); };
+  // Only the account's first second factor ends the other sessions (ADR 0120 §4), so only then does Account warn
+  // and report it (A01-15, A02-12, A02-13).
+  const firstFactor = security !== undefined && !security.enabled && security.passkeys.length === 0;
+  // The button that was pressed is replaced by the next step, so focus follows it (A15-14, A15-17): into the code
+  // field when enrollment starts, to the recovery codes once they appear, back to the authenticator button when
+  // enrollment is cancelled, the codes are put away or the authenticator is disabled, to the passkey or session list
+  // when the control pressed went away with what it removed. The fields are disabled while the action runs, so focus
+  // moves once it has finished.
+  const refocus = useRef<"totp-code" | "totp-setup" | "recovery-title" | "passkeys-title" | "sessions-title" | undefined>(undefined);
+  useEffect(() => {
+    if (account.busy || !refocus.current) return;
+    const target = document.getElementById(refocus.current);
+    if (target) {
+      refocus.current = undefined;
+      target.focus();
+    }
+  }, [enrollment, recovery, security, account.busy]);
   useEffect(() => {
     const request = new AbortController();
     void loadSecurity(request.signal).then(setSecurity, (error: unknown) => {
@@ -62,48 +86,85 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
       <section className="panel">
         <h2>Two-step verification</h2>
         <p>{security.enabled ? "Authenticator enabled" : "Authenticator is off"}</p>
+        {security.enabled && recovery.length === 0 && <>
+          {/* Count and replace the recovery codes (A02-7, ADR 0102). */}
+          <p>{security.recoveryLeft === 1 ? "1 recovery code left." : `${String(security.recoveryLeft)} recovery codes left.`}
+            {security.recoveryLeft <= 3 && " Make new ones before you run out."}</p>
+          <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+            await confirmPassword(fields);
+            setRecovery(data(await api.POST("/me/recovery-codes")).recoveryCodes);
+            refocus.current = "recovery-title";
+            await refresh();
+          })}>
+            <PasswordField label="Password for new recovery codes" />
+            <button className="secondary">Make new recovery codes</button>
+            <p className="muted">Your current codes stop working.</p>
+          </Form>
+        </>}
         {enrollment ? <>
-          <p>Enter this setup key in your authenticator app, then verify a code.</p>
-          <code className="one-time">{enrollment}</code>
+          <p>Scan this code with your authenticator app, or enter the setup key below, then verify a code.</p>
+          <QrCode text={enrollment.uri} label="QR code for your authenticator app" />
+          <code className="one-time">{enrollment.secret}</code>
+          <div className="actions"><CopyButton text={enrollment.secret}>Copy setup key</CopyButton></div>
           <Form busy={action.busy} submit={(fields) => void action.run(async () => {
             const codes = data(await api.POST("/me/totp/confirm", { body: { code: val(fields, "code") } }));
             setEnrollment(undefined);
             setRecovery(codes.recoveryCodes);
+            refocus.current = "recovery-title";
+            // The first factor ends the other sessions (ADR 0120); say so (A02-12).
+            if (firstFactor) setNotice("Two-step verification is on. Any other sessions you had are signed out.");
             await refresh();
           })}>
-            <Field name="code" label="Verify authenticator code" autoComplete="one-time-code" inputMode="numeric" />
+            <Field id="totp-code" name="code" label="Verify authenticator code" autoComplete="one-time-code" inputMode="numeric" />
             <button>Verify and enable</button>
           </Form>
-          <button className="quiet" disabled={action.busy} onClick={() => { setEnrollment(undefined); }}>Cancel enrollment</button>
+          <button className="quiet" disabled={action.busy} onClick={() => { refocus.current = "totp-setup"; setEnrollment(undefined); }}>Cancel enrollment</button>
         </> : recovery.length === 0 && <Form busy={action.busy} submit={(fields) => void action.run(async () => {
           await confirmPassword(fields);
+          refocus.current = "totp-setup";
           if (security.enabled) {
             check(await api.DELETE("/me/totp"));
             setNotice("Two-step verification disabled.");
             await refresh();
           } else {
             const next = data(await api.POST("/me/totp"));
-            setEnrollment(next.secret);
+            refocus.current = "totp-code";
+            setEnrollment({ secret: next.secret, uri: next.otpauthUri });
           }
         })}>
           <PasswordField label="Password for two-step verification" />
-          <button className="secondary">{security.enabled ? "Disable authenticator" : "Set up authenticator"}</button>
+          <button id="totp-setup" className="secondary">{security.enabled ? "Disable authenticator" : "Set up authenticator"}</button>
+          {firstFactor && <p className="muted">Turning it on signs you out of your other sessions.</p>}
         </Form>}
         {recovery.length > 0 && <div className="notice">
-          <h3>Recovery codes</h3>
+          <h3 id="recovery-title" tabIndex={-1}>Recovery codes</h3>
           <p>Save these in a secure place now. Each code can be used once.</p>
           <ul className="codes">{recovery.map((code) => <li key={code}><code>{code}</code></li>)}</ul>
-          <button type="button" className="secondary" onClick={() => { setRecovery([]); }}>I’ve saved my codes</button>
+          <div className="actions">
+            <CopyButton text={recovery.join("\n")}>Copy codes</CopyButton>
+            <button type="button" className="secondary" onClick={() => { downloadCodes(recovery, user.email); }}>Download codes</button>
+            <button type="button" className="secondary" onClick={() => { refocus.current = "totp-setup"; setRecovery([]); }}>I’ve saved my codes</button>
+          </div>
         </div>}
       </section>
       <section className="panel">
-        <h2>Passkeys</h2>
+        <h2 id="passkeys-title" tabIndex={-1}>Passkeys</h2>
         {security.passkeys.length === 0 ? <p>No passkeys registered.</p> : <ul className="records">
           {security.passkeys.map((key) => <li key={key.id}>
             <strong>{key.name || "Passkey"}</strong>
+            {/* A label only: no password needed (A02-7, ADR 0102). */}
+            <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+              check(await api.PATCH("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } }, body: { name: val(fields, "name") } }));
+              setNotice("Passkey renamed.");
+              await refresh();
+            })}>
+              <Field name="name" label={`New name for ${key.name || "this passkey"}`} maxLength={100} defaultValue={key.name} />
+              <button className="secondary">Rename passkey</button>
+            </Form>
             <Form busy={action.busy} submit={(fields) => void action.run(async () => {
               await confirmPassword(fields);
               check(await api.DELETE("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } } }));
+              refocus.current = "passkeys-title";
               setNotice("Passkey removed.");
               await refresh();
             })}>
@@ -115,18 +176,19 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         {instance.passkeysAvailable && supportsPasskeys() ? <Form busy={action.busy} submit={(fields) => void action.run(async () => {
           await confirmPassword(fields);
           await registerPasskey(val(fields, "name"));
-          setNotice("Passkey added.");
+          setNotice(firstFactor ? "Passkey added. Any other sessions you had are signed out." : "Passkey added.");
           await refresh();
         })}>
           <Field name="name" label="Passkey name" maxLength={100} />
           <PasswordField label="Password to add a passkey" />
           <button className="secondary">Add passkey</button>
+          {firstFactor && <p className="muted">Adding your first passkey signs you out of your other sessions.</p>}
         </Form> : <p>Passkey enrollment requires HTTPS and a browser with passkey support.</p>}
       </section>
       {instance.oidcProvider && <section className="panel">
         <h2>Single sign-on</h2>
         {security.sso.linked ? <>
-          <p>Linked to {instance.oidcProvider}{security.sso.linkedAt && ` since ${new Date(security.sso.linkedAt).toLocaleDateString()}`}.
+          <p>Linked to {instance.oidcProvider}{security.sso.linkedAt && ` since ${formatDate(security.sso.linkedAt)}`}.
             If you did not link it, unlink it now and change your password.</p>
           <Form busy={action.busy} submit={(fields) => void action.run(async () => {
             await confirmPassword(fields);
@@ -146,18 +208,28 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         </Form>}
       </section>}
       <section className="panel">
-        <h2>Sessions</h2>
+        <h2 id="sessions-title" tabIndex={-1}>Sessions</h2>
         <ul className="records">
           {security.sessions.map((session) => <li key={session.id}>
-            <div><strong>{session.kind === "native" ? (session.clientLabel || "Schoty for iOS") : "Browser"}</strong>
-              <p>{session.current ? "Current session" : `Last active ${new Date(session.lastSeenAt).toLocaleString()}`}</p></div>
+            <div><strong>{session.kind === "native" ? (session.clientLabel || "Schoty for iOS") : describeClient(session.clientLabel)}</strong>
+              {session.current && <span className="badge">This session</span>}
+              <p>Signed in {formatDateTime(session.createdAt)}{signInMethod[session.authMethod] && ` with ${signInMethod[session.authMethod] ?? ""}`}
+                {!session.current && <> · Last active {formatDateTime(session.lastSeenAt)}</>}</p></div>
             {!session.current && <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
               check(await api.DELETE("/me/sessions/{session}", { params: { path: { session: session.id } } }));
+              refocus.current = "sessions-title";
               setNotice("Session revoked.");
               await refresh();
             })}>Revoke session</button>}
           </li>)}
         </ul>
+        {/* One call ends them all at once (A01-8, ADR 0102). */}
+        {security.sessions.filter((session) => !session.current).length > 1 && <button className="secondary danger" disabled={action.busy} onClick={() => void action.run(async () => {
+          const { revoked } = data(await api.POST("/me/sessions/revoke-others"));
+          refocus.current = "sessions-title";
+          setNotice(revoked === 1 ? "Signed out of 1 other session." : `Signed out of ${String(revoked)} other sessions.`);
+          await refresh();
+        })}>Sign out all other sessions</button>}
       </section>
       <APITokens />
     </>}
@@ -167,40 +239,85 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
   </main>;
 }
 
-/** Account › Appearance: the accent color, stored per account and applied in light and dark mode. */
+/** Saves the recovery codes as a text file (A02-4). */
+function downloadCodes(codes: string[], email: string) {
+  const url = URL.createObjectURL(new Blob([`Schoty recovery codes for ${email}\nEach code works once.\n\n${codes.join("\n")}\n`], { type: "text/plain" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "schoty-recovery-codes.txt";
+  link.click();
+  setTimeout(() => { URL.revokeObjectURL(url); }, 60_000);
+}
+
+/** Account › Appearance: the accent color and display time zone, stored per account (ADRs 0059, 0095). */
 function Appearance() {
-  const [accent, setAccent] = useState<Accent>();
+  const [prefs, setPrefs] = useState<Preferences>();
   const [loadError, setLoadError] = useState("");
   const action = useAction();
   useEffect(() => {
     const request = new AbortController();
-    void api.GET("/me/preferences", { signal: request.signal }).then((result) => { setAccent(data(result).accent); })
+    void api.GET("/me/preferences", { signal: request.signal }).then((result) => { setPrefs(data(result)); })
       .catch((reason: unknown) => { if (!request.signal.aborted) setLoadError(message(reason)); });
     return () => { request.abort(); };
   }, []);
+  // Shown at once; restored if the server refuses the change.
+  const save = (change: components["schemas"]["UserPreferencesPatch"]) => {
+    if (!prefs) return;
+    const previous = prefs;
+    setPrefs({ ...prefs, ...change });
+    void action.run(async () => {
+      try {
+        const next = data(await api.PATCH("/me/preferences", { body: change }));
+        setPrefs(next);
+        showAccent(next.accent);
+        setTimeZonePreference(next.timeZone);
+      } catch (error) {
+        setPrefs(previous);
+        throw error;
+      }
+    });
+  };
   return <section className="panel" aria-labelledby="appearance-title">
     <h2 id="appearance-title">Appearance</h2>
-    {accent ? <fieldset className="accents" disabled={action.busy}>
-      <legend>Accent color</legend>
-      {(Object.keys(accents) as Accent[]).map((item) => <label key={item} className="check">
-        <input type="radio" name="accent" value={item} checked={accent === item} onChange={() => {
-          // Shown at once; restored if the server refuses it.
-          const previous = accent;
-          setAccent(item);
-          void action.run(async () => {
-            try {
-              showAccent(data(await api.PATCH("/me/preferences", { body: { accent: item } })).accent);
-            } catch (error) {
-              setAccent(previous);
-              throw error;
-            }
-          });
-        }} />
-        <span className="swatch" aria-hidden="true" style={{ background: accents[item].light.accent }} />{accents[item].label}
-      </label>)}
-    </fieldset> : !loadError && <p role="status">Loading appearance…</p>}
+    {prefs ? <>
+      <fieldset className="accents" disabled={action.busy}>
+        <legend>Accent color</legend>
+        {(Object.keys(accents) as Accent[]).map((item) => <label key={item} className="check">
+          <input type="radio" name="accent" value={item} checked={prefs.accent === item} onChange={() => { save({ accent: item }); }} />
+          <span className="swatch" aria-hidden="true" style={{ background: accents[item].light.accent }} />{accents[item].label}
+        </label>)}
+      </fieldset>
+      <TimeZoneSetting value={prefs.timeZone ?? null} disabled={action.busy} onChange={(timeZone) => { save({ timeZone }); }} />
+    </> : !loadError && <p role="status">Loading appearance…</p>}
     <Alert>{action.error || loadError}</Alert>
   </section>;
+}
+
+type Preferences = components["schemas"]["UserPreferences"];
+
+/**
+ * The display time zone (ADR 0095): the device's own, or one IANA zone picked from a searchable
+ * list. Every date-time in the app follows it at once; calendar dates never shift.
+ */
+function TimeZoneSetting({ value, disabled, onChange }: { value: string | null; disabled: boolean; onChange: (zone: string | null) => void }) {
+  const device = deviceTimeZone();
+  const [choosing, setChoosing] = useState(value !== null);
+  const options = useMemo(() => timeZones().map((zone) => ({ id: zone, label: zoneLabel(zone), keywords: zoneAliases(zone).join(" ") })), []);
+  return <fieldset className="time-zone" disabled={disabled}>
+    <legend>Time zone</legend>
+    <p className="muted">Dates and times are shown in this zone. Due and start dates stay on their day.</p>
+    <label className="check"><input type="radio" name="time-zone" checked={!choosing} onChange={() => {
+      setChoosing(false);
+      if (value !== null) onChange(null);
+    }} />Use this device&apos;s time zone ({device})</label>
+    <label className="check"><input type="radio" name="time-zone" checked={choosing} onChange={() => { setChoosing(true); }} />Choose a time zone</label>
+    {choosing && <Picker label="Search time zones" single options={options} selected={value === null ? [] : [value]} nameOf={(zone) => zone}
+      onChange={([zone]) => {
+        if (zone) onChange(zone);
+        else { setChoosing(false); if (value !== null) onChange(null); }
+      }} />}
+    <p className="muted" aria-live="polite">Now: {formatDateTime(new Date(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }, value ?? device)}</p>
+  </fieldset>;
 }
 
 /** Account › API tokens: personal tokens act as the account in one workspace. */

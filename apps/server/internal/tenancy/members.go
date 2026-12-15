@@ -127,40 +127,51 @@ func (s *Service) changeWorkspaceMember(ctx context.Context, actor, workspace, u
 				return err
 			}
 		}
-		action := "workspace.member_removed"
+		action, details := "workspace.member_removed", map[string]any{"role": target.Role}
 		if next == nil {
 			if err := q.DeleteWorkspaceMember(ctx, sqlcdb.DeleteWorkspaceMemberParams{WorkspaceID: workspace, UserID: user}); err != nil {
 				return err
 			}
 		} else {
-			if err := setMemberRole(ctx, q, workspace, user, *next); err != nil {
+			removed, err := setMemberRole(ctx, q, workspace, user, *next)
+			if err != nil {
 				return err
 			}
+			action, details = "workspace.member_role_changed", map[string]any{"from": target.Role, "to": string(*next)}
+			if len(removed) > 0 { // ADR 0010 drops them; the audit shows the access lost (A03-18)
+				details["removedGrants"] = removed
+			}
 			target.Role = string(*next)
-			action = "workspace.member_role_changed"
 		}
 		member = Member(target)
-		version, err = recordMembershipChange(ctx, q, actor, meta, workspace, user, action)
+		version, err = recordMembershipChange(ctx, q, actor, meta, workspace, user, action, details)
 		return err
 	})
 	return member, version, err
 }
 
-func setMemberRole(ctx context.Context, q *tenantTx, workspace, user uuid.UUID, role access.WorkspaceRole) error {
+// setMemberRole changes the role. Moving to guest removes the manager and contributor grants (ADR 0010); they are
+// returned as {project, role} for the audit details.
+func setMemberRole(ctx context.Context, q *tenantTx, workspace, user uuid.UUID, role access.WorkspaceRole) ([]map[string]any, error) {
+	var removed []map[string]any
 	if role == access.Guest {
-		if err := q.DeleteWorkspaceMemberElevatedProjectGrants(ctx, sqlcdb.DeleteWorkspaceMemberElevatedProjectGrantsParams{WorkspaceID: workspace, UserID: user}); err != nil {
-			return err
+		grants, err := q.DeleteWorkspaceMemberElevatedProjectGrants(ctx, sqlcdb.DeleteWorkspaceMemberElevatedProjectGrantsParams{WorkspaceID: workspace, UserID: user})
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range grants {
+			removed = append(removed, map[string]any{"project": g.ProjectID, "role": g.Role})
 		}
 	}
-	return q.UpdateWorkspaceMemberRole(ctx, sqlcdb.UpdateWorkspaceMemberRoleParams{WorkspaceID: workspace, UserID: user, Role: string(role)})
+	return removed, q.UpdateWorkspaceMemberRole(ctx, sqlcdb.UpdateWorkspaceMemberRoleParams{WorkspaceID: workspace, UserID: user, Role: string(role)})
 }
 
-func recordMembershipChange(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace, user uuid.UUID, action string) (int64, error) {
+func recordMembershipChange(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace, user uuid.UUID, action string, details map[string]any) (int64, error) {
 	version, err := q.BumpWorkspaceVersion(ctx, workspace)
 	if err != nil {
 		return 0, err
 	}
-	return version, record(ctx, q, actor, meta, workspace, action, "workspace_membership", user, version)
+	return version, recordDetails(ctx, q, actor, meta, workspace, action, "workspace_membership", user, &version, details)
 }
 
 // ListAssignableUsers lists the people who may be assigned issues of a readable project,

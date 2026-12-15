@@ -96,7 +96,7 @@ func (q *Queries) CreateProjectCounter(ctx context.Context, arg CreateProjectCou
 }
 
 const createWorkspace = `-- name: CreateWorkspace :one
-INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, $3) RETURNING id, slug, name, created_at, version, public_boards, require_two_factor, deleted_at
+INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, $3) RETURNING id, slug, name, created_at, version, public_boards, require_two_factor, deleted_at, deleted_by
 `
 
 type CreateWorkspaceParams struct {
@@ -117,6 +117,7 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 		&i.PublicBoards,
 		&i.RequireTwoFactor,
 		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -150,8 +151,8 @@ func (q *Queries) DeleteWorkspaceMember(ctx context.Context, arg DeleteWorkspace
 	return err
 }
 
-const deleteWorkspaceMemberElevatedProjectGrants = `-- name: DeleteWorkspaceMemberElevatedProjectGrants :exec
-DELETE FROM project_grants WHERE workspace_id = $1 AND user_id = $2 AND role IN ('manager', 'contributor')
+const deleteWorkspaceMemberElevatedProjectGrants = `-- name: DeleteWorkspaceMemberElevatedProjectGrants :many
+DELETE FROM project_grants WHERE workspace_id = $1 AND user_id = $2 AND role IN ('manager', 'contributor') RETURNING project_id, role
 `
 
 type DeleteWorkspaceMemberElevatedProjectGrantsParams struct {
@@ -159,9 +160,29 @@ type DeleteWorkspaceMemberElevatedProjectGrantsParams struct {
 	UserID      uuid.UUID
 }
 
-func (q *Queries) DeleteWorkspaceMemberElevatedProjectGrants(ctx context.Context, arg DeleteWorkspaceMemberElevatedProjectGrantsParams) error {
-	_, err := q.db.Exec(ctx, deleteWorkspaceMemberElevatedProjectGrants, arg.WorkspaceID, arg.UserID)
-	return err
+type DeleteWorkspaceMemberElevatedProjectGrantsRow struct {
+	ProjectID uuid.UUID
+	Role      string
+}
+
+func (q *Queries) DeleteWorkspaceMemberElevatedProjectGrants(ctx context.Context, arg DeleteWorkspaceMemberElevatedProjectGrantsParams) ([]DeleteWorkspaceMemberElevatedProjectGrantsRow, error) {
+	rows, err := q.db.Query(ctx, deleteWorkspaceMemberElevatedProjectGrants, arg.WorkspaceID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeleteWorkspaceMemberElevatedProjectGrantsRow
+	for rows.Next() {
+		var i DeleteWorkspaceMemberElevatedProjectGrantsRow
+		if err := rows.Scan(&i.ProjectID, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getMyWorkspace = `-- name: GetMyWorkspace :one
@@ -386,8 +407,9 @@ func (q *Queries) IsWorkspaceMemberByEmail(ctx context.Context, arg IsWorkspaceM
 }
 
 const listAllWorkspaces = `-- name: ListAllWorkspaces :many
-SELECT o.id, o.slug, o.name, o.deleted_at, EXISTS (SELECT FROM workspace_memberships m WHERE m.workspace_id = o.id AND m.user_id = $1) AS is_member
-FROM workspaces o
+SELECT o.id, o.slug, o.name, o.deleted_at, EXISTS (SELECT FROM workspace_memberships m WHERE m.workspace_id = o.id AND m.user_id = $1) AS is_member,
+  o.deleted_by, d.display_name AS deleted_by_name
+FROM workspaces o LEFT JOIN users d ON d.id = o.deleted_by
 WHERE o.id > $2
 ORDER BY o.id
 LIMIT $3
@@ -400,11 +422,13 @@ type ListAllWorkspacesParams struct {
 }
 
 type ListAllWorkspacesRow struct {
-	ID        uuid.UUID
-	Slug      string
-	Name      string
-	DeletedAt *time.Time
-	IsMember  bool
+	ID            uuid.UUID
+	Slug          string
+	Name          string
+	DeletedAt     *time.Time
+	IsMember      bool
+	DeletedBy     *uuid.UUID
+	DeletedByName *string
 }
 
 func (q *Queries) ListAllWorkspaces(ctx context.Context, arg ListAllWorkspacesParams) ([]ListAllWorkspacesRow, error) {
@@ -422,6 +446,8 @@ func (q *Queries) ListAllWorkspaces(ctx context.Context, arg ListAllWorkspacesPa
 			&i.Name,
 			&i.DeletedAt,
 			&i.IsMember,
+			&i.DeletedBy,
+			&i.DeletedByName,
 		); err != nil {
 			return nil, err
 		}
@@ -646,7 +672,7 @@ func (q *Queries) PurgeWorkspace(ctx context.Context, id uuid.UUID) error {
 }
 
 const restoreWorkspace = `-- name: RestoreWorkspace :one
-UPDATE workspaces SET deleted_at = NULL, version = version + 1 WHERE id = $1 AND deleted_at IS NOT NULL RETURNING version
+UPDATE workspaces SET deleted_at = NULL, deleted_by = NULL, version = version + 1 WHERE id = $1 AND deleted_at IS NOT NULL RETURNING version
 `
 
 func (q *Queries) RestoreWorkspace(ctx context.Context, id uuid.UUID) (int64, error) {
@@ -718,18 +744,24 @@ func (q *Queries) ShareWorkspaceLock(ctx context.Context, id uuid.UUID) (uuid.UU
 }
 
 const softDeleteWorkspace = `-- name: SoftDeleteWorkspace :one
-UPDATE workspaces SET deleted_at = statement_timestamp(), version = version + 1 WHERE id = $1 AND deleted_at IS NULL RETURNING version
+UPDATE workspaces SET deleted_at = statement_timestamp(), deleted_by = $1::uuid, version = version + 1
+WHERE id = $2 AND deleted_at IS NULL RETURNING version
 `
 
-func (q *Queries) SoftDeleteWorkspace(ctx context.Context, id uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, softDeleteWorkspace, id)
+type SoftDeleteWorkspaceParams struct {
+	DeletedBy uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) SoftDeleteWorkspace(ctx context.Context, arg SoftDeleteWorkspaceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, softDeleteWorkspace, arg.DeletedBy, arg.ID)
 	var version int64
 	err := row.Scan(&version)
 	return version, err
 }
 
 const updateWorkspace = `-- name: UpdateWorkspace :one
-UPDATE workspaces SET name = $2, public_boards = $3, require_two_factor = $4, version = version + 1 WHERE id = $1 RETURNING id, slug, name, created_at, version, public_boards, require_two_factor, deleted_at
+UPDATE workspaces SET name = $2, public_boards = $3, require_two_factor = $4, version = version + 1 WHERE id = $1 RETURNING id, slug, name, created_at, version, public_boards, require_two_factor, deleted_at, deleted_by
 `
 
 type UpdateWorkspaceParams struct {
@@ -756,6 +788,7 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 		&i.PublicBoards,
 		&i.RequireTwoFactor,
 		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }

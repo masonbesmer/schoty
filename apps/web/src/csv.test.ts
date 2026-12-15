@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assign, csvHeaders, distinctHeaders, guessMapping, mappingProblem, rowError } from "./csv.ts";
+import { assign, csvHeaders, csvRecords, distinctHeaders, downloadName, guessMapping, mappingProblem, nameColumns, rowError } from "./csv.ts";
 
 describe("csvHeaders", () => {
   it("reads the first record only", () => {
@@ -14,7 +14,32 @@ describe("csvHeaders", () => {
   });
 });
 
+describe("csvRecords", () => {
+  it("reads up to the limit, CRLF or LF, quoted line breaks kept", () => {
+    expect(csvRecords('a,b\r\n"x\ny",z\n1,2\n', 2)).toEqual([["a", "b"], ["x\ny", "z"]]);
+    expect(csvRecords("a,b\n1,2", 10)).toEqual([["a", "b"], ["1", "2"]]);
+  });
+});
+
+describe("assignee columns of names (A08-2)", () => {
+  const exported = "key,title,assignees\r\nDEMO-1,One,\r\nDEMO-2,Two,Workspace Owner\r\n";
+  it("does not guess a Schoty export's assignees column, which lists names", () => {
+    const records = csvRecords(exported, 51);
+    expect(nameColumns(records)).toEqual(["assignees"]);
+    expect(guessMapping(records[0] ?? [], nameColumns(records))).toEqual({ key: "externalKey", title: "title" });
+  });
+  it("still guesses a column of emails", () => {
+    const records = csvRecords("Title,Assignees\nA,ann@example.com, bob@example.com\nB,\n", 51);
+    expect(nameColumns(records)).toEqual([]);
+    expect(guessMapping(records[0] ?? [], nameColumns(records))).toEqual({ Title: "title", Assignees: "assignees" });
+  });
+});
+
 describe("mapping", () => {
+  it("guesses an ID or Issue key column as the external key and a singular Assignee as assignees (ADR 0118)", () => {
+    expect(guessMapping(["ID", "Title", "Assignee", "Parent"])).toEqual({ ID: "externalKey", Title: "title", Assignee: "assignees", Parent: "parent" });
+    expect(guessMapping(["Issue key", "Summary", "Label"])).toEqual({ "Issue key": "externalKey", Summary: "title", Label: "labels" });
+  });
   it("guesses fields by id or label, once per field", () => {
     expect(guessMapping(["Title", "Due date", "labels", "Labels", "Notes", "title"])).toEqual({ Title: "title", "Due date": "dueDate", labels: "labels", Labels: "labels" });
   });
@@ -37,5 +62,45 @@ describe("mapping", () => {
   it("describes row errors", () => {
     expect(rowError({ field: "labels", code: "unknown_label" })).toMatch(/^Labels names a label/u);
     expect(rowError({ field: "x", code: "new_code" })).toBe("x (new_code)");
+  });
+  it("names an unknown priority and the accepted ones (A17-9)", () => {
+    expect(rowError({ field: "priority", code: "unknown_priority", value: "Normal" })).toBe("Priority “Normal” is not a priority; use No priority, Urgent, High, Medium or Low");
+    expect(rowError({ field: "priority", code: "unknown_priority" })).toBe("Priority names an unknown priority");
+  });
+});
+
+describe("round trip of a Schoty export (A08-1, A08-3)", () => {
+  it("maps key, parent, milestones and description", () => {
+    const headers = ["key", "title", "project", "type", "status", "priority", "assignees", "labels", "milestones", "parent", "startDate", "dueDate",
+      "createdAt", "updatedAt", "description"];
+    expect(guessMapping(headers, ["assignees"])).toEqual({ key: "externalKey", title: "title", type: "type", status: "status", priority: "priority",
+      labels: "labels", milestones: "milestone", parent: "parent", startDate: "startDate", dueDate: "dueDate", description: "description" });
+  });
+  it("names the parent or milestone the row refers to", () => {
+    expect(rowError({ field: "parent", code: "unknown_parent", value: "OLD-7" }))
+      .toBe("Parent (external or issue key) “OLD-7” is neither the external key of a row nor the key of an issue in this project");
+    expect(rowError({ field: "milestone", code: "unknown_milestone", value: "2.0" })).toBe("Milestone “2.0” is not a milestone of this project");
+    expect(rowError({ field: "parent", code: "parent_cycle" })).toBe("Parent (external or issue key) would make the issue its own ancestor");
+  });
+  it("names the label, assignee, date, status and closed milestone (A08-6)", () => {
+    expect(rowError({ field: "labels", code: "unknown_label", value: "nope-label" })).toBe("Label “nope-label” does not exist (only project managers create labels)");
+    expect(rowError({ field: "assignees", code: "unknown_assignee", value: "x@example.test" }))
+      .toBe("Assignee “x@example.test” is not an email of a member who can be assigned here");
+    expect(rowError({ field: "dueDate", code: "invalid_date", value: "soon" })).toMatch(/“soon” is not a date$/u);
+    expect(rowError({ field: "status", code: "status_unreachable", value: "Done" })).toMatch(/“Done” names a status/u);
+    expect(rowError({ field: "milestone", code: "milestone_closed", value: "Old" })).toBe("Milestone “Old” is a closed milestone");
+  });
+});
+
+describe("downloadName", () => {
+  it("reads the export's file name, named after the view (A08-8)", () => {
+    expect(downloadName("attachment; filename=All.csv", "view.csv")).toBe("All.csv");
+    expect(downloadName('attachment; filename="Sprint board.csv"', "view.csv")).toBe("Sprint board.csv");
+    expect(downloadName("attachment; filename*=utf-8''%C3%9Cberblick%20%E6%97%A5%E6%9C%AC.csv", "view.csv")).toBe("Überblick 日本.csv");
+  });
+  it("falls back when the header is missing or malformed", () => {
+    expect(downloadName(null, "view.csv")).toBe("view.csv");
+    expect(downloadName("attachment", "view.csv")).toBe("view.csv");
+    expect(downloadName("attachment; filename*=utf-8''%E0%A4%A.csv", "view.csv")).toBe("view.csv");
   });
 });

@@ -1,19 +1,24 @@
 import type { IssuePatch } from "@schoty/sdk";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { announce } from "./announce.tsx";
+import { isDay, notADay } from "./dates.ts";
 import { Dialog } from "./Dialog.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { priorities, priorityLabel, useAssignable, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
+import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
+import { AttachForm, RelationForm } from "./IssueLinks.tsx";
 import { Picker } from "./Picker.tsx";
 import { href, navigate, useRoute } from "./route.ts";
-import { Transitions } from "./Transitions.tsx";
+import { ruleReasons } from "./rules.ts";
+import { Transitions, useTransitions } from "./Transitions.tsx";
 
-type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "due" | "parent" | "move" | "trash";
-type Item = { label: string; kind?: Kind; run?: () => void; href?: string };
+type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "start" | "due" | "parent" | "relation" | "files" | "move" | "trash";
+/** `checked` makes the item a menuitemcheckbox (Watch issue). */
+export type Item = { label: string; kind?: Kind; run?: () => void; href?: string; checked?: boolean };
 type Opened = { x: number; y: number; origin: HTMLElement | null };
 /** A dialog keeps the issue as it was when opened, so If-Match names the version the user saw. */
 type Open = { kind: Kind; origin: HTMLElement | null; issue: Issue };
@@ -34,9 +39,10 @@ const stale = (key: string) => new Error(`${key} changed since you opened this. 
 /**
  * The actions menu of an issue (docs/26, V12-5; ADR 0073): the "…" button, plus `contextProps` that open the
  * same menu on right-click, the context-menu key or Shift+F10 over a card, row or header. Arrow keys move through
- * the menu; Escape closes it and focus goes back where it was. `choose` opens one action's dialog directly.
+ * the menu; Escape closes it and focus goes back where it was. `choose` opens one action's dialog directly. `extra`
+ * actions follow the field actions (Move to board in the backlog, ADR 0084).
  */
-export function useIssueMenu(issue: Issue | undefined) {
+export function useIssueMenu(issue: Issue | undefined, extra: Item[] = []) {
   const [opened, setOpened] = useState<Opened>();
   const [dialog, setDialog] = useState<Open>();
   const button = useRef<HTMLButtonElement>(null);
@@ -68,13 +74,13 @@ export function useIssueMenu(issue: Issue | undefined) {
       open(rect.left, rect.bottom, event.target as Element);
     },
   };
-  const trigger = issue && <button ref={button} type="button" className="quiet menu-button" aria-label={`Actions for ${issue.key}`} aria-haspopup="menu"
+  const trigger = issue && <button ref={button} type="button" className="quiet menu-button" aria-label={`Actions for ${issue.key}`} data-tooltip="More actions" aria-haspopup="menu"
     aria-expanded={Boolean(opened)} data-issue-menu={issue.id} onClick={(event) => {
       const rect = event.currentTarget.getBoundingClientRect();
       if (opened) close(false); else open(rect.left, rect.bottom, event.currentTarget);
     }}>…</button>;
   const element = issue && <>
-    {opened && <Menu issue={issue} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }} />}
+    {opened && <IssueActions issue={issue} extra={extra} at={opened} trigger={button} onClose={close} onChoose={(kind) => { choose(kind, opened.origin); }} />}
     {dialog && createPortal(<ActionDialog issue={dialog.issue} kind={dialog.kind} onClose={() => {
       // Outside an open modal dialog everything is inert, so the dialog must be gone before focus goes back.
       flushSync(() => { setDialog(undefined); });
@@ -84,35 +90,142 @@ export function useIssueMenu(issue: Issue | undefined) {
   return { trigger, element, contextProps, choose };
 }
 
-function Menu({ issue, at, trigger, onClose, onChoose }: {
-  issue: Issue; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void;
+/** Copies text and announces `done`; the clipboard API exists only on secure origins (https or localhost). */
+export function copy(text: string, done: string) {
+  if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${text}`); return; }
+  navigator.clipboard.writeText(text).then(() => { announce(done); }, () => { announce(`Could not copy. ${text}`); });
+}
+
+/** Who approved the issue's current status (ADR 0055). */
+export function useApprovals(issue: Issue | undefined) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const id = issue?.id ?? "";
+  return useQuery({
+    queryKey: key("issue", id, "approvals"), enabled: Boolean(issue),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/approvals", { params: { path: { workspace, issue: id } }, signal })).items,
+  });
+}
+
+/**
+ * The issue view's own "…" items (ADR 0086): Approve or Withdraw approval of the current status (ADR 0055), and
+ * Watch issue as a checkbox (ADR 0056). The outcome is announced.
+ */
+export function useFollowItems(issue: Issue | undefined, canApprove: boolean): Item[] {
+  const { workspace, user } = useScope();
+  const key = useKey();
+  const client = useQueryClient();
+  const refresh = useRefresh();
+  const approvals = useApprovals(issue);
+  // Approve only where a transition from the current status needs approvals (ADR 0122, A07b-6).
+  const needed = useTransitions(issue).data?.approvalsNeeded ?? false;
+  const id = issue?.id ?? "";
+  const watch = useQuery({
+    queryKey: key("issue", id, "watch"), enabled: Boolean(issue),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/watch", { params: { path: { workspace, issue: id } }, signal })).watching,
+  });
+  if (!issue) return [];
+  const fail = (error: unknown) => { announce(message(error)); };
+  const approve = async (yes: boolean) => {
+    const params = { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } };
+    const result = yes ? await api.POST("/workspaces/{workspace}/issues/{issue}/approvals", { params }) : await api.DELETE("/workspaces/{workspace}/issues/{issue}/approvals/mine", { params });
+    if (result.response.status === 412) {
+      await refresh();
+      throw new Error("The issue changed since you opened it. Review it, then try again.");
+    }
+    client.setQueryData(key("issue", issue.id, "approvals"), data(result).items);
+    announce(yes ? `Approved ${issue.key}.` : `Withdrew your approval of ${issue.key}.`);
+  };
+  const toggleWatch = async (watching: boolean) => {
+    const params = { params: { path: { workspace, issue: issue.id } } };
+    const next = data(watching ? await api.DELETE("/workspaces/{workspace}/issues/{issue}/watch", params) : await api.PUT("/workspaces/{workspace}/issues/{issue}/watch", params));
+    client.setQueryData(key("issue", issue.id, "watch"), next.watching);
+    announce(next.watching ? `Watching ${issue.key}.` : `Stopped watching ${issue.key}.`);
+  };
+  const mine = approvals.data?.some((item) => item.userId === user) ?? false;
+  const watching = watch.data;
+  return [
+    ...(approvals.data && (mine || canApprove && needed) ? [{ label: mine ? "Withdraw approval" : "Approve", run: () => { void approve(!mine).catch(fail); } }] : []),
+    ...(watching === undefined ? [] : [{ label: "Watch issue", checked: watching, run: () => { void toggleWatch(watching).catch(fail); } }]),
+  ];
+}
+
+/** A button that opens a Menu under itself; closing with focus returns it to the button (account, workspace, project and board menus). */
+/** `beside` opens the menu to the right of the button, bottom-aligned (the rail's account menu, ADR 0086), instead of below it. */
+export function useMenuButton(beside = false) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [at, setAt] = useState<{ x: number; y: number }>();
+  const close = (focus: boolean) => { setAt(undefined); if (focus) button.current?.focus(); };
+  const toggle = () => {
+    const rect = button.current?.getBoundingClientRect();
+    setAt(at || !rect ? undefined : beside ? { x: rect.right + 8, y: rect.bottom } : { x: rect.left, y: rect.bottom + 4 });
+  };
+  return { button, at, close, toggle, props: { ref: button, type: "button", "aria-haspopup": "menu", "aria-expanded": Boolean(at), onClick: toggle } as const };
+}
+
+/** Saves the issue as Markdown (the server renders it); a failure is announced. */
+async function download(workspace: string, issue: Issue) {
+  try {
+    const blob = data(await api.GET("/workspaces/{workspace}/issues/{issue}/markdown", { params: { path: { workspace, issue: issue.id } }, parseAs: "blob" }));
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${issue.key}.md`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  } catch (error) { announce(`Could not download ${issue.key}: ${message(error)}`); }
+}
+
+function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
+  issue: Issue; extra: Item[]; at: Opened; trigger: RefObject<HTMLButtonElement | null>; onClose: (focus: boolean) => void; onChoose: (kind: Kind) => void;
 }) {
   const { workspace, projects } = useScope();
   const route = useRoute();
-  const ref = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState({ left: at.x, top: at.y });
   const project = projects.find((item) => item.id === issue.projectId);
   const editable = project?.capabilities.mutateIssues ?? false;
   const link = new URL(href({ workspace, issue: issue.key }), location.origin).href;
-  const copy = (text: string, done: string) => {
-    // The clipboard API exists only on secure origins (https or localhost).
-    if (typeof navigator.clipboard === "undefined") { announce(`Copying needs a secure (https) connection. ${text}`); return; }
-    navigator.clipboard.writeText(text).then(() => { announce(done); }, () => { announce(`Could not copy. ${text}`); });
-  };
   const items: Item[] = [
     { label: "Open", run: () => { navigate({ ...route, issue: issue.key }); } },
     { label: "Open in new tab", href: link },
     ...(editable ? ([
       { label: "Change status…", kind: "status" }, { label: "Priority…", kind: "priority" }, { label: "Assignees…", kind: "assignees" },
-      { label: "Labels…", kind: "labels" }, { label: "Milestone…", kind: "milestone" }, { label: "Due date…", kind: "due" },
+      { label: "Labels…", kind: "labels" }, { label: "Milestone…", kind: "milestone" },
+      { label: "Start date…", kind: "start" }, { label: "Due date…", kind: "due" },
     ] satisfies Item[]) : []),
+    ...extra,
     { label: "Copy key", run: () => { copy(issue.key, `Copied ${issue.key}.`); } },
     { label: "Copy link", run: () => { copy(link, `Copied the link to ${issue.key}.`); } },
+    // Huly keeps export in the issue's menu (ADR 0089).
+    { label: "Download as Markdown", run: () => { void download(workspace, issue); } },
     ...(editable ? ([
       { label: issue.parentId ? "Change or clear parent…" : "Set parent…", kind: "parent" },
+      { label: "Add relation…", kind: "relation" }, { label: "Attach files…", kind: "files" },
       { label: "Move to project…", kind: "move" }, { label: "Move to trash…", kind: "trash" },
     ] satisfies Item[]) : []),
   ];
+
+  return <Menu label={`Actions for ${issue.key}`} at={at} trigger={trigger} onClose={onClose}>
+    {items.map((item) => item.href
+      ? <a key={item.label} role="menuitem" tabIndex={-1} href={item.href} target="_blank" rel="noopener noreferrer" draggable={false}
+        onClick={() => { onClose(true); }}>{item.label}</a>
+      : <button key={item.label} type="button" role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={item.checked} tabIndex={-1} onClick={() => {
+        if (item.kind) { onChoose(item.kind); return; }
+        onClose(true);
+        item.run?.();
+      }}>{item.label}</button>)}
+  </Menu>;
+}
+
+/**
+ * A menu at a point (V12-5): kept on screen with its first item focused. Arrow keys, Home and End move through its
+ * menuitem, menuitemradio and menuitemcheckbox children, Space picks one; Escape and Tab close it with `onClose(true)`
+ * (the caller gives focus back) and a press outside it or a resize with `onClose(false)`. A press on `trigger` is left to the trigger.
+ */
+export function Menu({ label, at, trigger, onClose, children }: {
+  label: string; at: { x: number; y: number }; trigger: RefObject<HTMLElement | null>; onClose: (focus: boolean) => void; children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState({ left: at.x, top: at.y });
 
   useLayoutEffect(() => {
     const menu = ref.current;
@@ -120,7 +233,7 @@ function Menu({ issue, at, trigger, onClose, onChoose }: {
     // Keep the menu on screen (it scrolls when taller than the window), then focus its first item.
     const rect = menu.getBoundingClientRect();
     setPlace({ left: Math.max(4, Math.min(at.x, innerWidth - rect.width - 4)), top: Math.max(4, Math.min(at.y, innerHeight - rect.height - 4)) });
-    menu.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    menu.querySelector<HTMLElement>("[role^=menuitem]")?.focus();
     // A press on the "…" button is left to its own toggle.
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
@@ -138,7 +251,7 @@ function Menu({ issue, at, trigger, onClose, onChoose }: {
   }, [at]);
 
   function keys(event: KeyboardEvent<HTMLDivElement>) {
-    const all = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    const all = [...event.currentTarget.querySelectorAll<HTMLElement>("[role^=menuitem]")];
     const current = all.indexOf(document.activeElement as HTMLElement);
     const go = (index: number) => { all[(index + all.length) % all.length]?.focus(); };
     switch (event.key) {
@@ -156,22 +269,13 @@ function Menu({ issue, at, trigger, onClose, onChoose }: {
     event.stopPropagation();
   }
 
-  return createPortal(<div ref={ref} role="menu" aria-label={`Actions for ${issue.key}`} className="menu" style={place} onKeyDown={keys}
-    onContextMenu={(event) => { event.preventDefault(); }}>
-    {items.map((item) => item.href
-      ? <a key={item.label} role="menuitem" tabIndex={-1} href={item.href} target="_blank" rel="noopener noreferrer" draggable={false}
-        onClick={() => { onClose(true); }}>{item.label}</a>
-      : <button key={item.label} type="button" role="menuitem" tabIndex={-1} onClick={() => {
-        if (item.kind) { onChoose(item.kind); return; }
-        onClose(true);
-        item.run?.();
-      }}>{item.label}</button>)}
-  </div>, document.body);
+  return createPortal(<div ref={ref} role="menu" aria-label={label} className="menu" style={place} onKeyDown={keys}
+    onContextMenu={(event) => { event.preventDefault(); }}>{children}</div>, document.body);
 }
 
 const titles: Record<Kind, string> = {
   status: "Change status", priority: "Priority", assignees: "Assignees", labels: "Labels", milestone: "Milestone",
-  due: "Due date", parent: "Parent", move: "Move to project", trash: "Move to trash",
+  start: "Start date", due: "Due date", parent: "Parent", relation: "Add relation", files: "Attach files", move: "Move to project", trash: "Move to trash",
 };
 
 type Done = (text: string) => Promise<void>;
@@ -192,8 +296,11 @@ function ActionDialog({ issue, kind, onClose }: { issue: Issue; kind: Kind; onCl
     {kind === "assignees" && <AssigneesForm issue={issue} onDone={done} />}
     {kind === "labels" && <LabelsForm issue={issue} onDone={done} />}
     {kind === "milestone" && <MilestoneForm issue={issue} onDone={done} />}
-    {kind === "due" && <DueForm issue={issue} onDone={done} />}
+    {kind === "start" && <DateForm issue={issue} field="startDate" onDone={done} />}
+    {kind === "due" && <DateForm issue={issue} field="dueDate" onDone={done} />}
     {kind === "parent" && <ParentForm issue={issue} onDone={done} />}
+    {kind === "relation" && <RelationForm issue={issue} onDone={() => void done("")} />}
+    {kind === "files" && <AttachForm issue={issue} onDone={() => void done("")} />}
   </Dialog>;
 }
 
@@ -268,38 +375,38 @@ function MilestoneForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   </FieldForm>;
 }
 
-function DueForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
-  const [due, setDue] = useState(issue.dueDate ?? "");
-  return <FieldForm issue={issue} onDone={onDone} change={() => Promise.resolve(due === (issue.dueDate ?? "") ? undefined
-    : [{ dueDate: { value: due || null } }, due ? `Set the due date of ${issue.key}.` : `Cleared the due date of ${issue.key}.`])}>
-    <label className="field"><span>Due date</span><input type="date" value={due} data-autofocus onChange={(event) => { setDue(event.target.value); }} /></label>
+/** Start date… and Due date… (a plain date field, the route that works on any screen size, A15-1). */
+function DateForm({ issue, field, onDone }: { issue: Issue; field: "startDate" | "dueDate"; onDone: Done }) {
+  const [day, setDay] = useState(issue[field] ?? "");
+  const name = field === "startDate" ? "start date" : "due date";
+  return <FieldForm issue={issue} onDone={onDone} change={() => day && !isDay(day) ? Promise.reject(new Error(notADay)) : Promise.resolve(day === (issue[field] ?? "") ? undefined
+    : [{ [field]: { value: day || null } }, day ? `Set the ${name} of ${issue.key}.` : `Cleared the ${name} of ${issue.key}.`])}>
+    <label className="field"><span>{field === "startDate" ? "Start date" : "Due date"}</span><input type="date" value={day} max="9999-12-31" data-autofocus onChange={(event) => { setDay(event.target.value); }} /></label>
   </FieldForm>;
 }
 
+/**
+ * Set or change the parent with the New issue dialog's issue search (A17-6): the project's issues, searchable by
+ * title, key or number. "No parent" makes the issue top-level.
+ */
 function ParentForm({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const { workspace } = useScope();
   const key = useKey();
-  // Starts from the current parent's key, so Enter alone changes nothing.
   const current = useQuery({
     queryKey: key("issue", issue.parentId ?? "", "parent-key"), enabled: Boolean(issue.parentId),
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: issue.parentId ?? "" } }, signal })).key,
   });
-  const [typed, setTyped] = useState<string>();
-  const parent = typed ?? current.data ?? "";
-  const wanted = parent.trim().toUpperCase();
-  // Until the current parent's key arrives, an empty field would read as "Clear parent". The field takes focus
-  // when it appears (autoFocus), since the dialog focused before it existed.
-  if (issue.parentId && current.data === undefined) return current.error ? <Alert>{message(current.error)}</Alert> : <p role="status">Loading the parent…</p>;
-  return <FieldForm issue={issue} onDone={onDone} submit={wanted ? "Save" : "Clear parent"} change={async () => {
-    if (!wanted) return issue.parentId ? [{ parentId: { value: null } }, `Cleared the parent of ${issue.key}.`] : undefined;
-    const found = await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: wanted } } });
-    if (found.response.status === 404) throw new Error(`There is no issue ${wanted} that you can read.`);
-    const target = data(found);
-    return target.id === issue.parentId ? undefined : [{ parentId: { value: target.id } }, `Set the parent of ${issue.key} to ${target.key}.`];
+  // undefined: unchanged; null: no parent.
+  const [picked, setPicked] = useState<IssueRef | null>();
+  const shown = picked === undefined ? issue.parentId && current.data ? { id: issue.parentId, key: current.data } : undefined : picked ?? undefined;
+  return <FieldForm issue={issue} onDone={onDone} submit={picked === null ? "Clear parent" : "Save"} change={() => {
+    if (picked === undefined || (picked?.id ?? null) === (issue.parentId ?? null)) return Promise.resolve(undefined);
+    return Promise.resolve(picked === null ? [{ parentId: { value: null } }, `Cleared the parent of ${issue.key}.`]
+      : [{ parentId: { value: picked.id } }, `Set the parent of ${issue.key} to ${picked.key}.`]);
   }}>
-    <label className="field"><span>Parent issue key</span><input value={parent} data-autofocus autoFocus placeholder="For example ENG-12"
-      onChange={(event) => { setTyped(event.target.value); }} /></label>
-    <p className="hint">Leave it empty to make {issue.key} a top-level issue.</p>
+    <p role="status">{shown ? <>Parent: <strong>{shown.key}</strong></> : picked === null || !issue.parentId ? `${issue.key} is a top-level issue.` : "Loading the parent…"}</p>
+    <IssueSearch project={issue.projectId} sameProject exclude={[issue.id]} label="Parent issue" search="Search this project's issues…" value={shown}
+      clear={issue.parentId || picked ? "No parent" : undefined} onPick={(value) => { setPicked(value ?? null); }} />
   </FieldForm>;
 }
 
@@ -357,7 +464,10 @@ function Move({ issue, onDone }: { issue: Issue; onDone: Done }) {
   const status = sourceType?.statuses?.find((item) => item.id === issue.status);
   // The server keeps the status only if the target workflow has it in the same category.
   const keepsStatus = targetType?.statuses?.some((item) => item.id === issue.status && item.category === status?.category) ?? false;
-  const sameWorkflow = targetType?.workflow?.workflowId === sourceType?.workflow?.workflowId;
+  // The same workflow and version, another version of it, or another workflow (A04-1); no binding is the built-in one.
+  const sameWorkflow = targetType?.workflow?.workflowId === sourceType?.workflow?.workflowId
+    ? targetType?.workflow?.version === sourceType?.workflow?.version ? "the same workflow as now" : `version ${String(targetType?.workflow?.version)} of the same workflow`
+    : "a different workflow";
   const typeName = sourceType?.type.settings.name ?? issue.type;
   const statusName = status?.name ?? issue.status;
   if (targets.length === 0) return <p>There is no other project you can move issues into.</p>;
@@ -375,6 +485,13 @@ function Move({ issue, onDone }: { issue: Issue; onDone: Done }) {
         throw new Error(`${issue.key} has a parent or child issues. Confirm again to detach them and move it.`);
       }
       if (result.response.status === 412) { await refresh(); throw stale(issue.key); }
+      // A closed destination workflow takes the issue only in a status its rules would let the mover reach (ADR 0114).
+      if (result.error?.code === "move_status_unreachable") {
+        // A move brings no approvals into another workflow version (ADR 0114 §1, ADR 0121).
+        const reasons = ruleReasons(result.error, { approvals: "a transition on the way there needs approvals, which do not move with an issue" });
+        throw new Error(`${project.key}'s ${typeName} workflow doesn't let ${issue.key} arrive in ${statusName}${reasons ? `: ${reasons}` : ""}. `
+          + `Change its status here first, then move it and continue with ${project.key}'s transitions.`);
+      }
       const moved = data(result);
       leave(moved.key);
       await onDone(`Moved ${issue.key} to ${project.name} as ${moved.key}.`);
@@ -388,7 +505,9 @@ function Move({ issue, onDone }: { issue: Issue; onDone: Done }) {
         {!targetType ? <p>{project.name} has no active {typeName} type, so {issue.key} can't move there.</p> : <>
           <p>{issue.key} gets a new key in {project.name}: <strong>{project.key}-</strong> and the project's next number. Links to {issue.key} keep working.</p>
           <p>{keepsStatus
-            ? `It follows ${project.key}'s ${typeName} workflow (${sameWorkflow ? "the same workflow as now" : "a different workflow"}) and keeps the status ${statusName}.`
+            ? `It follows ${project.key}'s ${typeName} workflow (${sameWorkflow}) and keeps the status ${statusName}`
+              // A bound workflow may be closed: then its rules decide whether the mover could put the issue there (ADR 0121).
+              + (targetType.workflow ? ` if that workflow's rules let you put it there.` : ".")
             : `${project.key}'s ${typeName} workflow has no ${statusName} status of the same kind, so ${issue.key} can't move there. Change its status first.`}</p>
           {issue.labelIds.length > 0 && <p>Its labels belong to this project and are removed.</p>}
           {issue.milestoneId && <p>Its milestone belongs to this project and is removed.</p>}

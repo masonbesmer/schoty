@@ -1,0 +1,28 @@
+/* The editor's own blocks (descriptions, comment boxes, New issue), loaded with the lazy editor chunk.
+   A05-5: a checklist item is its checkbox and text on one line with no bullet; a quote looks like a quote, as read-only
+   comments show them (.rich-text). */
+.ProseMirror ul[data-type="taskList"] { list-style: none; padding-inline-start: .25rem; }
+.ProseMirror ul[data-type="taskList"] li { display: flex; align-items: flex-start; gap: .5rem; }
+.ProseMirror ul[data-type="taskList"] li > label { flex: none; user-select: none; }
+.ProseMirror ul[data-type="taskList"] li > label input { margin: .25em 0 0; }
+.ProseMirror ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
+.ProseMirror ul[data-type="taskList"] li > div > :is(p, ul, ol) { margin-block: 0; }
+.ProseMirror blockquote { margin-inline: 0; padding-inline-start: .75rem; border-inline-start: 3px solid var(--line); color: var(--muted); }
+
+/* A15-7: the borderless description shows a focus ring when it was reached with the keyboard (Editor.tsx marks it). */
+.description-field .editor .ProseMirror[data-keyboard-focus]:focus { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+
+/* A05-4: the link field's reason under it. */
+.format-link { flex-wrap: wrap; }
+.format-link-error { flex-basis: 100%; margin: .25rem 0 0; color: var(--danger); font-size: .85em; }
+
+/* ADR 0108: images in the text. An attachment image fits the text's width; an image that is not loaded (an https
+   address, A05-11, or one the view cannot serve) is a muted placeholder, the https one with a link to its address. */
+.schoty-image-block { margin-block: .5rem; }
+.ProseMirror-selectednode > .schoty-image { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ADR 0109: the people suggested after "@", at the caret. */
+.popover.mention-suggest { width: auto; min-width: 12rem; max-width: min(20rem, calc(100vw - 16px)); padding: .25rem; position: fixed; }
+.popover.mention-suggest p { margin: .25rem .5rem; }
+.popover.mention-suggest .picker-options { margin: 0; padding: 0; border: 0; box-shadow: none; }
+.popover.mention-suggest .picker-options li::before { content: none; }

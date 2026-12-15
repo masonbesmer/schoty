@@ -287,6 +287,7 @@ type AutomationStep struct {
 	Error       *string
 	ScheduledAt *time.Time
 	FinishedAt  *time.Time
+	JobID       *int64
 }
 
 type BackupRun struct {
@@ -552,6 +553,7 @@ type IssueActivity struct {
 	Kind        string
 	Version     int64
 	OccurredAt  time.Time
+	Changes     []byte
 }
 
 type IssueAlias struct {
@@ -660,6 +662,16 @@ type IssueRelation struct {
 	RemovedAt   *time.Time
 }
 
+type IssueStatusChange struct {
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	ID          uuid.UUID
+	FromStatus  *string
+	ToStatus    string
+	Version     int64
+	ChangedAt   time.Time
+}
+
 type IssueTemplate struct {
 	WorkspaceID     uuid.UUID
 	ID              uuid.UUID
@@ -685,6 +697,13 @@ type IssueType struct {
 	Name string
 }
 
+type IssueUnfollow struct {
+	WorkspaceID uuid.UUID
+	IssueID     uuid.UUID
+	UserID      uuid.UUID
+	CreatedAt   time.Time
+}
+
 type IssueWatcher struct {
 	WorkspaceID uuid.UUID
 	IssueID     uuid.UUID
@@ -700,20 +719,21 @@ type Label struct {
 }
 
 type Milestone struct {
-	WorkspaceID uuid.UUID
-	ID          uuid.UUID
-	ProjectID   uuid.UUID
-	Name        string
-	Description string
-	StartDate   pgtype.Date
-	TargetDate  pgtype.Date
-	State       string
-	ReleasedAt  *time.Time
-	ReleaseName *string
-	CreatedBy   *uuid.UUID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Version     int64
+	WorkspaceID  uuid.UUID
+	ID           uuid.UUID
+	ProjectID    uuid.UUID
+	Name         string
+	Description  string
+	StartDate    pgtype.Date
+	TargetDate   pgtype.Date
+	State        string
+	ReleasedAt   *time.Time
+	ReleaseName  *string
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	Version      int64
+	ReleaseNotes string
 }
 
 type ModelInvocation struct {
@@ -1118,6 +1138,7 @@ type UserPreference struct {
 	UserID    uuid.UUID
 	Accent    string
 	UpdatedAt time.Time
+	TimeZone  *string
 }
 
 type ViewCreationReceipt struct {
@@ -1130,12 +1151,13 @@ type ViewCreationReceipt struct {
 }
 
 type Workflow struct {
-	WorkspaceID   uuid.UUID
-	ID            uuid.UUID
-	Name          string
-	Revision      int64
-	LatestVersion int64
-	Draft         []byte
+	WorkspaceID     uuid.UUID
+	ID              uuid.UUID
+	Name            string
+	Revision        int64
+	LatestVersion   int64
+	Draft           []byte
+	OpenTransitions bool
 }
 
 type WorkflowMutationReceipt struct {
@@ -1164,6 +1186,7 @@ type Workspace struct {
 	PublicBoards     string
 	RequireTwoFactor bool
 	DeletedAt        *time.Time
+	DeletedBy        *uuid.UUID
 }
 
 type WorkspaceInvite struct {

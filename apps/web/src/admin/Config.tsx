@@ -5,6 +5,7 @@ import { Dialog } from "../Dialog.tsx";
 import { api, data, message, pages, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
+import { fromZonedInput, toZonedInput } from "../time.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
 
 type Field = components["schemas"]["FieldDefinition"];
@@ -108,7 +109,7 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
   const action = useAdminAction();
   const [kind, setKind] = useState<FieldKind>(field?.definition.kind ?? "short-text");
   const [options, setOptions] = useState(field?.definition.options ?? []);
-  const [pending, setPending] = useState<{ input: FieldInput; preview: Preview }>();
+  const [pending, setPending] = useState<{ input: FieldInput; preview: Preview; keys: string[] }>();
 
   async function apply(input: FieldInput, preview?: Preview) {
     if (!field) {
@@ -118,7 +119,10 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
       const plan = preview ?? data(await api.POST("/workspaces/{workspace}/fields/{field}/preview", {
         params: { path: { workspace, field: field.id }, header: { "If-Match": tag } }, body: input,
       }));
-      if (!preview && (plan.issueIds.length > 0 || plan.incompatibleDefaults.length > 0)) { setPending({ input, preview: plan }); return; }
+      if (!preview && (plan.issueIds.length > 0 || plan.incompatibleDefaults.length > 0)) {
+        setPending({ input, preview: plan, keys: await issueKeys(workspace, plan.issueIds) });
+        return;
+      }
       data(await api.PUT("/workspaces/{workspace}/fields/{field}", {
         params: { path: { workspace, field: field.id }, header: { "If-Match": tag } },
         body: { definition: input, previewToken: plan.previewToken,
@@ -130,10 +134,15 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
     onClose();
   }
 
+  const bound = (raw: string) => kind === "datetime" && raw ? fromZonedInput(raw) : raw;
+  const shownBound = (stored: string | undefined) => kind === "datetime" && stored && field?.definition.kind === "datetime" ? toZonedInput(stored)
+    : field?.definition.kind === kind ? stored : undefined;
   return <Dialog title={field ? `Edit ${field.definition.name}` : "New field"} onClose={onClose}>
     {pending ? <div>
-      <p role="alert">This change doesn’t fit {pending.preview.issueIds.length} stored issue values and {pending.preview.incompatibleDefaults.length} defaults.
+      <p role="alert">{changeSummary(pending.preview.issueIds.length, pending.preview.incompatibleDefaults.length)}{" "}
         Applying it clears those values. Nothing changes until you confirm.</p>
+      {pending.keys.length > 0 && <p>Issues that lose their value: {pending.keys.join(", ")}
+        {pending.preview.issueIds.length > pending.keys.length && ` and ${String(pending.preview.issueIds.length - pending.keys.length)} more (deleted or beyond the first ${String(shownIssues)})`}.</p>}
       <div className="actions">
         <button className="danger-fill" disabled={action.busy} onClick={() => { action.run(() => apply(pending.input, pending.preview)); }}>Clear values and apply</button>
         <button className="secondary" onClick={() => { setPending(undefined); }}>Back</button>
@@ -143,11 +152,12 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const maxLength = val(fields, "maxLength");
+      const minimum = bound(val(fields, "minimum")), maximum = bound(val(fields, "maximum"));
       const input: FieldInput = {
         name: val(fields, "name").trim(), kind, active: fields.get("active") === "on",
         ...(maxLength && { maxLength: Number(maxLength) }),
-        ...(val(fields, "minimum") && { minimum: val(fields, "minimum") }),
-        ...(val(fields, "maximum") && { maximum: val(fields, "maximum") }),
+        ...(minimum && { minimum }),
+        ...(maximum && { maximum }),
         ...(isSelect(kind) && { options: options.filter((item) => item.name.trim()).map((item) => ({ ...item, name: item.name.trim() })) }),
       };
       action.run(() => apply(input));
@@ -159,9 +169,10 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
         </select></label>
         {(kind === "short-text" || kind === "long-text") && <label className="field"><span>Maximum length</span>
           <input name="maxLength" type="number" min={1} max={16000} defaultValue={field?.definition.maxLength} /></label>}
-        {(kind === "integer" || kind === "decimal" || kind === "date" || kind === "datetime") && <div className="row">
-          <label className="field"><span>Minimum</span><input name="minimum" defaultValue={field?.definition.minimum} /></label>
-          <label className="field"><span>Maximum</span><input name="maximum" defaultValue={field?.definition.maximum} /></label>
+        {/* Numbers, days and date-times take bounds (A07-4); a date-time bound is entered in the display time zone. */}
+        {bounded.includes(kind) && <div className="row" key={kind}>
+          <label className="field"><span>Minimum</span><input name="minimum" type={boundInput[kind]} defaultValue={shownBound(field?.definition.minimum)} /></label>
+          <label className="field"><span>Maximum</span><input name="maximum" type={boundInput[kind]} defaultValue={shownBound(field?.definition.maximum)} /></label>
         </div>}
         {isSelect(kind) && <fieldset className="options" aria-label="Choices">
           <legend>Choices</legend>
@@ -173,7 +184,8 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
           </div>)}
           <button type="button" className="secondary" onClick={() => { setOptions([...options, { id: crypto.randomUUID(), name: "", active: true }]); }}>Add choice</button>
         </fieldset>}
-        <label className="check"><input type="checkbox" name="active" defaultChecked={field?.definition.active ?? true} /> Active</label>
+        <label className="check"><input type="checkbox" name="active" defaultChecked={field?.definition.active ?? true} /> Active
+          <span className="muted"> (an inactive field takes no new values and leaves filters and grouping; issues keep its values)</span></label>
         <Alert>{action.error}</Alert>
         <button type="submit">{field ? "Review and save" : "Create field"}</button>
       </fieldset>
@@ -182,11 +194,36 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
   </Dialog>;
 }
 
+const bounded: string[] = ["integer", "decimal", "date", "datetime"];
+const boundInput: Record<string, string> = { integer: "text", decimal: "text", date: "date", datetime: "datetime-local" };
+
+const shownIssues = 20;
+const count = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
+
+/** "This change doesn’t fit 1 stored issue value." (A07-6) */
+export function changeSummary(values: number, defaults: number) {
+  const parts = [values > 0 && count(values, "stored issue value", "stored issue values"), defaults > 0 && count(defaults, "default", "defaults")].filter(Boolean);
+  return `This change doesn’t fit ${parts.join(" and ")}.`;
+}
+
+/** The keys of the first issues a field change clears (ADR 0015 lists them by ID); a trashed one may not be readable. */
+async function issueKeys(workspace: string, ids: string[]) {
+  const found = await Promise.all(ids.slice(0, shownIssues).map(async (issue) => {
+    const result = await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue } } });
+    return result.data?.key;
+  }));
+  return found.filter((key): key is string => Boolean(key));
+}
+
 function Fields() {
   const fields = useFields();
   const [editing, setEditing] = useState<Field | "new">();
   return <section className="panel" aria-labelledby="fields-admin">
     <h2 id="fields-admin">Custom fields</h2>
+    {/* ADR 0015 keeps fields and their values (A07b-5); names are unique in any letter case (ADR 0122, A07b-2). */}
+    <p className="instruction">Field names are unique, in any letter case. A field can’t be deleted, since issues keep its values:
+      turn off Active to hide it from new values, filters, grouping and defaults. Issues still show a value they have, and it can be cleared.
+      Rename an inactive field to use its name again.</p>
     {fields.error && <Alert>{message(fields.error)}</Alert>}
     <table className="issues">
       <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">State</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>

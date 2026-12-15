@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/netip"
 	"net/url"
 	"regexp"
@@ -43,7 +44,16 @@ var (
 	ErrTwoFactorRequired = errors.New("tenancy: two-factor authentication required")
 	// ErrTwoFactorNotEnrolled: turning the policy on needs the caller to have two factors.
 	ErrTwoFactorNotEnrolled = errors.New("tenancy: caller has no second factor")
+	// ErrViewOnly is ErrForbidden for someone who can read the project but not change its issues
+	// (a viewer or guest commenter, or a member through workspace visibility, ADR 0083); the
+	// answer names the role to ask for (A17-3).
+	ErrViewOnly error = viewOnlyError{}
 )
+
+type viewOnlyError struct{}
+
+func (viewOnlyError) Error() string        { return "tenancy: the project is view-only for the caller" }
+func (viewOnlyError) Is(target error) bool { return target == ErrForbidden }
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)
 
@@ -414,13 +424,43 @@ func record(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, wo
 // recordEvent with a nil version marks an event about something under the resource
 // (a project's templates or rules), so clients refetch instead of comparing versions.
 func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, workspace uuid.UUID, action, resource string, id uuid.UUID, version *int64) error {
+	return recordDetails(ctx, q, user, meta, workspace, action, resource, id, version, nil)
+}
+
+// recordDetails is recordEvent with audit details: what changed, in the audit log's terms
+// (ids, roles and values; never content).
+func recordDetails(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, workspace uuid.UUID, action, resource string, id uuid.UUID, version *int64, details map[string]any) error {
+	return recordChanges(ctx, q, user, meta, workspace, action, resource, id, version, details, nil)
+}
+
+// recordIssueChanges records an issue edit with what it changed (ADR 0111): the activity entry
+// keeps the changes, the audit details their field names.
+func recordIssueChanges(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, workspace uuid.UUID, action string, id uuid.UUID, version int64, changes []api.IssueActivityChange) error {
+	return recordChanges(ctx, q, user, meta, workspace, action, "issue", id, &version, nil, changes)
+}
+
+func recordChanges(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, workspace uuid.UUID, action, resource string, id uuid.UUID, version *int64, details map[string]any, changes []api.IssueActivityChange) error {
+	if len(changes) > 0 {
+		details = maps.Clone(details)
+		if details == nil {
+			details = map[string]any{}
+		}
+		details["changes"] = changeFields(changes)
+	}
 	if resource == "issue" && version != nil {
-		if err := appendIssueActivity(ctx, q, user, workspace, id, action, *version); err != nil {
+		if err := appendIssueActivity(ctx, q, user, workspace, id, action, *version, changes); err != nil {
 			return err
 		}
 	}
 	target := id.String()
-	row := sqlcdb.InsertAuditParams{ActorUserID: &user, WorkspaceID: &workspace, Action: action, TargetType: &resource, TargetID: &target, Details: []byte("{}")}
+	raw := []byte("{}")
+	if len(details) > 0 {
+		var err error
+		if raw, err = json.Marshal(details); err != nil {
+			return err
+		}
+	}
+	row := sqlcdb.InsertAuditParams{ActorUserID: &user, WorkspaceID: &workspace, Action: action, TargetType: &resource, TargetID: &target, Details: raw}
 	meta.apply(&row)
 	if err := q.InsertAudit(ctx, row); err != nil {
 		return err
@@ -442,6 +482,9 @@ type AdminWorkspace struct {
 	Name      string
 	IsMember  bool
 	DeletedAt *time.Time
+	// Who deleted it (ADR 0104); nil before a delete, or when that account no longer exists.
+	DeletedByID   *uuid.UUID
+	DeletedByName *string
 }
 
 // ListAllWorkspaces lists every workspace for an active instance administrator.
@@ -471,7 +514,8 @@ func (s *Service) ListAllWorkspaces(ctx context.Context, admin uuid.UUID, cursor
 			next = encodeCursor(rows[limit-1].ID)
 		}
 		for _, r := range rows {
-			out = append(out, AdminWorkspace{ID: r.ID, Slug: r.Slug, Name: r.Name, IsMember: r.IsMember, DeletedAt: r.DeletedAt})
+			out = append(out, AdminWorkspace{ID: r.ID, Slug: r.Slug, Name: r.Name, IsMember: r.IsMember, DeletedAt: r.DeletedAt,
+				DeletedByID: r.DeletedBy, DeletedByName: r.DeletedByName})
 		}
 		return nil
 	})

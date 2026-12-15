@@ -1,14 +1,23 @@
+import { formatDate, formatDay, timeZone, today } from "./time.ts";
+
 /** Calendar dates (YYYY-MM-DD) have no time zone; the math runs in UTC so it never crosses a DST change. */
 const DAY = 86_400_000;
 const toDate = (day: string) => new Date(`${day}T00:00:00Z`);
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 
-/** Date `days` after today, in the browser's time zone, as YYYY-MM-DD. */
+/** Date `days` after today, in the display time zone (ADR 0095), as YYYY-MM-DD. */
 export function dateAfter(days: number): string {
-  const day = new Date();
-  day.setDate(day.getDate() + days);
-  return `${String(day.getFullYear())}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+  return addDays(today(), days);
 }
+
+/**
+ * True for a calendar date the app can show and send: YYYY-MM-DD with a four-digit year that exists. A date field
+ * hands over whatever is typed, e.g. "20270-02-03" for a five-digit year (A04-1); such a value is never parsed further.
+ */
+export const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/u.test(value) && !Number.isNaN(toDate(value).getTime()) && iso(toDate(value)) === value;
+
+/** What to say when a typed date is not one. */
+export const notADay = "Type a date with a four-digit year, or pick one.";
 
 export const addDays = (day: string, days: number) => iso(new Date(toDate(day).getTime() + days * DAY));
 export const daysBetween = (from: string, to: string) => Math.round((toDate(to).getTime() - toDate(from).getTime()) / DAY);
@@ -84,15 +93,13 @@ export function resize(item: Dated, edge: "start" | "due", days: number): Dates 
 
 /**
  * A date as "Dec 7" in the current year and "Dec 7, 2027" otherwise, with the full date for a tooltip.
- * A calendar date (YYYY-MM-DD) is shown as is, in UTC; a timestamp in the browser's time zone.
+ * A calendar date (YYYY-MM-DD) is shown as is, in UTC; a timestamp in the display time zone (ADR 0095).
  */
-export function shortDate(value: string, now = new Date()): { short: string; full: string } {
+export function shortDate(value: string, now = new Date(), zone = timeZone()): { short: string; full: string } {
   const day = value.length === 10;
-  const date = day ? toDate(value) : new Date(value);
-  const zone = day ? { timeZone: "UTC" } : {};
-  const year = day ? date.getUTCFullYear() : date.getFullYear();
-  return {
-    short: date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(year !== now.getFullYear() && { year: "numeric" }), ...zone }),
-    full: date.toLocaleDateString(undefined, { dateStyle: "full", ...zone }),
-  };
+  const year = (day ? value : today(zone, new Date(value))).slice(0, 4);
+  const short: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", ...(year !== today(zone, now).slice(0, 4) && { year: "numeric" }) };
+  return day
+    ? { short: formatDay(value, short), full: formatDay(value, { dateStyle: "full" }) }
+    : { short: formatDate(value, short, zone), full: formatDate(value, { dateStyle: "full" }, zone) };
 }

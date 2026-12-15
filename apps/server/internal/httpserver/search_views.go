@@ -14,6 +14,8 @@ func (h *handlers) viewProblem(ctx context.Context, err error) (int, api.Problem
 		return 422, h.prob(ctx, 422, "invalid_search", "Enter a query of 1 to 200 characters and a supported result kind.")
 	case errors.Is(err, tenancy.ErrInvalidFilter):
 		return 422, h.prob(ctx, 422, "invalid_issue_filter", "Use a supported filter with readable references and a valid operand.")
+	case errors.Is(err, tenancy.ErrInvalidHideClosed):
+		return 422, h.prob(ctx, 422, "invalid_hide_closed_after_days", "Set hideClosedAfterDays to a whole number of days from 1 to 365, or leave it out.")
 	case errors.Is(err, tenancy.ErrInvalidSort):
 		return 422, h.prob(ctx, 422, "invalid_issue_sort", "Choose a supported sort and direction.")
 	case errors.Is(err, tenancy.ErrInvalidView):
@@ -53,8 +55,13 @@ func (h *handlers) QueryIssues(ctx context.Context, req api.QueryIssuesRequestOb
 	if problem != nil {
 		return api.QueryIssuesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
+	// An explicit hideClosedAfterDays is 1–365 (ADR 0112): 0 is refused, not read as "none" (A06-2).
+	hide := tenancy.ClosedHiding{Days: deref(req.Params.HideClosedAfterDays), Released: req.Params.HideReleased != nil && *req.Params.HideReleased}
+	if req.Params.HideClosedAfterDays != nil && hide.Days < 1 {
+		hide.Days = -1
+	}
 	row, err := h.tenancy.QueryIssues(ctx, p.UserID, req.Workspace, *req.Body, req.Params.Cursor, pageLimit(req.Params.Limit),
-		req.Params.ChildCounts != nil && *req.Params.ChildCounts)
+		req.Params.ChildCounts != nil && *req.Params.ChildCounts, hide)
 	if status, problem := h.viewProblem(ctx, err); status != 0 {
 		return api.QueryIssuesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {

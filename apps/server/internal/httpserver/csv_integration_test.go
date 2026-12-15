@@ -91,6 +91,29 @@ func countRows(t *testing.T, d *dbtest.DB, query string, args ...any) int {
 	return n
 }
 
+// bindClosedBuiltIn binds every issue type of the project to a copy of the built-in workflow with
+// open transitions off (ADR 0093), so only its defined transitions move issues.
+func bindClosedBuiltIn(t *testing.T, owner *client, workspace, project string) {
+	t.Helper()
+	status := func(id, name, category string) fieldObject {
+		return fieldObject{"id": id, "name": name, "category": category, "color": "#64748b"}
+	}
+	edge := func(id, name, from, to string) fieldObject {
+		return fieldObject{"id": "00000000-0000-4000-8000-00000000000" + id, "name": name, "from": from, "to": to}
+	}
+	flow := draftWorkflow(t, owner, workspace, workflowBody("backlog", []fieldObject{status("backlog", "Backlog", "backlog"), status("todo", "To do", "todo"),
+		status("active", "In progress", "active"), status("done", "Done", "done"), status("canceled", "Canceled", "canceled")}, []fieldObject{
+		edge("1", "Plan", "backlog", "todo"), edge("2", "Start", "todo", "active"), edge("3", "Complete", "active", "done"),
+		edge("4", "Cancel", "active", "canceled"), edge("5", "Reopen", "done", "todo"), edge("6", "Reopen", "canceled", "todo")}))
+	publishWorkflow(t, owner, flow, `"1"`, "closed-built-in", nil)
+	issueRequest(t, owner, 200, "PUT", flow+"/settings", fieldObject{"openTransitions": false}, `"2"`, "")
+	types, _ := issueRequest(t, owner, 200, "GET", project+"/issue-types", nil, "", "")
+	for _, item := range types["items"].([]any) {
+		kind := item.(map[string]any)["type"].(map[string]any)["key"].(string)
+		issueRequest(t, owner, 200, "PUT", project+"/issue-types/"+kind+"/workflow", fieldObject{"workflowId": leafID(flow), "version": 1}, workspaceVersion(t, owner, project), "")
+	}
+}
+
 func TestCSVImport(t *testing.T) {
 	d, owner, a, b, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	lead, leadID := registerWorkspaceMember(t, owner, a, "lead@example.test", "member")
@@ -102,6 +125,7 @@ func TestCSVImport(t *testing.T) {
 	grantFixture(t, owner, project, leadID, "manager")
 	grantFixture(t, owner, project, writerID, "contributor")
 	grantFixture(t, owner, project, viewerID, "viewer")
+	bindClosedBuiltIn(t, owner, a, project)
 	issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"name": "Billing"}, "", "")
 	issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"name": "Auth"}, "", "")
 	preview, imports := project+"/imports/csv/preview", project+"/imports/csv"
@@ -131,6 +155,10 @@ func TestCSVImport(t *testing.T) {
 		t.Fatalf("contributor preview: %v %v", outcomes, errs)
 	}
 	rows := out["rows"].([]any)
+	// A08-6: the row error names the label.
+	if e := rows[0].(map[string]any)["errors"].([]any)[0].(map[string]any); e["value"] != "reports" {
+		t.Fatalf("unknown_label names no label: %v", e)
+	}
 	if r := rows[1].(map[string]any); r["statusFallback"] != true || r["status"] != "backlog" || r["title"] != "Login page crashes on empty password" || r["key"] != nil {
 		t.Fatalf("fallback row: %v", r)
 	}
@@ -220,6 +248,21 @@ func TestCSVImport(t *testing.T) {
 		t.Fatalf("replay after move: %v", again)
 	}
 
+	// A preview of the same file names the issues an earlier import made from its external keys, in
+	// this project only (A08-4); the stored import result does not change.
+	out = csvImport(t, writer, 200, preview, "", jira, fallback)
+	var importedAs []string
+	for _, r := range out["rows"].([]any) {
+		key, _ := r.(map[string]any)["importedAs"].(string)
+		importedAs = append(importedAs, key)
+	}
+	if !slices.Equal(importedAs, []string{"ENG-1", "ENG-2", ""}) {
+		t.Fatalf("imported before: %v", importedAs)
+	}
+	if again = csvImport(t, lead, 200, imports, "lead-1", jira, fallback); strings.Contains(fmt.Sprint(again), "importedAs") {
+		t.Fatalf("replay gained importedAs: %v", again)
+	}
+
 	// One import or preview per workspace at a time (review F3).
 	held, err := d.Owner.Begin(context.Background())
 	if err != nil {
@@ -247,6 +290,13 @@ func TestCSVImport(t *testing.T) {
 		if r, _ := json.Marshal(out["rows"].([]any)[i]); !slices.Equal(errs[i], []string{"assignees:unknown_assignee"}) || strings.Contains(string(r), "member") {
 			t.Fatalf("assignee row %d reveals more: %s", i+1, r)
 		}
+	}
+
+	// An unknown priority or type names the cell's value (A17-9).
+	out = csvImport(t, writer, 200, preview, "", "Title,Priority,Type\r\nA,Normal,Chore\r\n", map[string]string{"mapping": `{"Title":"title","Priority":"priority","Type":"type"}`})
+	if r, _ := json.Marshal(out["rows"].([]any)[0].(map[string]any)["errors"]); !strings.Contains(string(r), `{"code":"unknown_priority","field":"priority","value":"Normal"}`) ||
+		!strings.Contains(string(r), `{"code":"unknown_type","field":"type","value":"Chore"}`) {
+		t.Fatalf("value of unknown cells: %s", r)
 	}
 
 	// File and mapping errors.
@@ -389,24 +439,35 @@ func TestCSVExport(t *testing.T) {
 	label, _ := issueRequest(t, owner, 201, "POST", a+"/labels", map[string]string{"name": "@ops"}, "", "")
 	parent, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "Beta parent"}, "", "p")
 	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "=SUM(A1)", "parentId": parent["id"],
-		"assigneeIds": []string{ownerID, memberID}, "labelIds": []any{label["id"]}, "priority": "high", "dueDate": "2027-03-01"}, "", "c")
+		"assigneeIds": []string{ownerID, memberID}, "labelIds": []any{label["id"]}, "priority": "high", "dueDate": "2027-03-01",
+		"description": document(paragraph(richText("First paragraph.")), paragraph(richText("Second, with \"quotes\"")))}, "", "c")
 	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(secret), "title": "Alpha secret"}, "", "s")
 	view, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "All", "scope": "workspace",
 		"query": fieldObject{"sort": fieldObject{"field": "title", "direction": "desc"}}}, "", "v")
 	path := a + "/views/" + view["id"].(string) + "/export.csv"
 
 	records, headers := csvExport(t, member, 200, path)
-	if strings.Join(records[0], ",") != "key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt" {
+	if strings.Join(records[0], ",") != "key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description" {
 		t.Fatalf("header %v", records[0])
 	}
 	if len(records) != 3 || records[1][0] != "ENG-1" || records[2][0] != "ENG-2" || headers.Get("X-Truncated") != "false" ||
 		!strings.HasPrefix(headers.Get("Content-Type"), "text/csv") {
 		t.Fatalf("member sees only readable issues in title order (desc): %v", records)
 	}
+	// A08-8: the file is named after the view.
+	if got := headers.Get("Content-Disposition"); got != "attachment; filename=All.csv" {
+		t.Fatalf("Content-Disposition %q", got)
+	}
 	row := records[2]
 	if row[1] != "'=SUM(A1)" || row[2] != "Engineering" || row[3] != "Task" || row[4] != "Backlog" || row[5] != "high" || row[6] != "Invitee, Owner" ||
-		row[7] != "'@ops" || row[9] != "ENG-1" || row[11] != "2027-03-01" || row[12] == "" {
+		row[7] != "'@ops" || row[9] != "ENG-1" || row[11] != "2027-03-01" || row[12] == "" || row[14] != "First paragraph.\n\nSecond, with \"quotes\"" ||
+		records[1][14] != "" {
 		t.Fatalf("row %v", row)
+	}
+	// Assignees as emails only for workspace owners and administrators (ADR 0105, QA A08-2).
+	csvExport(t, member, 403, path+"?emails=true")
+	if records, _ := csvExport(t, owner, 200, path+"?emails=true"); !strings.Contains(records[3][6], "member@example.test") || !strings.Contains(records[3][6], ", ") {
+		t.Fatalf("owner export with emails: %v", records[3])
 	}
 	raw := fmt.Sprint(records)
 	if strings.Contains(raw, "@example") || strings.Contains(raw, "Alpha secret") {
@@ -418,6 +479,40 @@ func TestCSVExport(t *testing.T) {
 	}
 	csvExport(t, outsider, 404, path)
 	csvExport(t, owner, 404, strings.Replace(path, a, b, 1))
+
+	// ADR 0129 (A08-1, A08-2): the export imports back unchanged despite the formula guard, and a link keeps its address.
+	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "-1 day",
+		"description": fieldObject{"type": "doc", "schemaVersion": 1, "content": []any{
+			fieldObject{"type": "bulletList", "content": []any{fieldObject{"type": "listItem", "content": []any{paragraph(richText("one"))}}}},
+			paragraph(richText("See "), fieldObject{"type": "text", "text": "the docs", "marks": []any{fieldObject{"type": "link", "attrs": fieldObject{"href": "https://example.com/docs"}}}}),
+		}}}, "", "g")
+	records, _ = csvExport(t, owner, 200, path)
+	var file bytes.Buffer
+	if err := csv.NewWriter(&file).WriteAll(records); err != nil {
+		t.Fatal(err)
+	}
+	copyTo := createProjectFixture(t, owner, a, "copy", "CPY", "Copy")
+	csvImport(t, owner, 200, copyTo+"/imports/csv", "round-trip", file.String(),
+		map[string]string{"mapping": `{"title":"title","description":"description","key":"externalKey"}`})
+	// The copies export exactly as the originals: title and description cells, guard included.
+	again, _ := csvExport(t, owner, 200, path)
+	cells := func(records [][]string, copies bool) []string {
+		var out []string
+		for _, r := range records[1:] {
+			if (r[2] == "Copy") == copies {
+				out = append(out, r[1]+"|"+r[14])
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	original, copied := cells(again, false), cells(again, true)
+	if len(original) != 4 || !slices.Equal(original, copied) {
+		t.Fatalf("round trip changed cells:\n%q\n%q", original, copied)
+	}
+	if !slices.Contains(original, "'-1 day|'- one\n\nSee the docs (https://example.com/docs)") {
+		t.Fatalf("export cells %q", original)
+	}
 
 	// The export stops at 10,000 issues and says so.
 	ctx := context.Background()
@@ -484,4 +579,173 @@ func TestCSVImportWorkspaceBudget(t *testing.T) {
 	}
 	csvImport(t, owner, 429, imports, "budget-9", file, jira)
 	csvImport(t, owner, 200, projectB+"/imports/csv/preview", "", file, jira)
+}
+
+// ADR 0105 (QA A08-1, A08-4, A17-10): parent and milestone columns, the same-file notice, quiet initial transitions and
+// importing without following the new issues.
+func TestCSVImportParentsMilestonesAndFollowing(t *testing.T) {
+	d, owner, a, _, ownerID := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
+	alex, alexID := registerWorkspaceMember(t, owner, a, "alex@example.test", "member")
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	grantFixture(t, owner, project, alexID, "contributor")
+	existing, _ := issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(project), "title": "Existing epic", "type": "epic"}, "", "e")
+	release, _ := issueRequest(t, owner, 201, "POST", project+"/milestones", fieldObject{"name": "Release 1"}, "", "")
+	issueRequest(t, owner, 201, "POST", project+"/milestones", fieldObject{"name": "Old", "state": "closed"}, "", "")
+	preview, imports := project+"/imports/csv/preview", project+"/imports/csv"
+	mapping := map[string]string{"mapping": `{"Title":"title","Key":"externalKey","Parent":"parent","Milestone":"milestone","Status":"status","Assignees":"assignees"}`}
+
+	// Every way a parent or milestone can be wrong is the row's error; the rest stay valid.
+	bad := "Title,Key,Parent,Milestone,Status,Assignees\n" +
+		"Self,S-1,S-1,,,\n" +
+		"Nowhere,S-2,NOPE-9,,,\n" +
+		"Loop A,S-3,S-4,,,\n" +
+		"Loop B,S-4,S-3,,,\n" +
+		"Twin,S-5,,,,\n" +
+		"Twin again,S-5,,,,\n" +
+		"Child of twins,S-6,S-5,,,\n" +
+		"Closed milestone,S-7,,old,,\n" +
+		"Unknown milestone,S-8,,Nope,,\n" +
+		"Other project,S-9,OPS-1,,,\n" +
+		"Two errors,S-10,NOPE-2,old,,\n"
+	out := csvImport(t, owner, 200, preview, "", bad, mapping)
+	outcomes, errs := csvRows(t, out)
+	if !slices.Equal(outcomes, []string{"failed", "failed", "valid", "failed", "valid", "valid", "failed", "failed", "failed", "failed", "failed"}) ||
+		!slices.Equal(errs[10], []string{"milestone:milestone_closed", "parent:unknown_parent"}) ||
+		!slices.Equal(errs[0], []string{"parent:parent_cycle"}) || !slices.Equal(errs[1], []string{"parent:unknown_parent"}) ||
+		!slices.Equal(errs[3], []string{"parent:parent_cycle"}) || !slices.Equal(errs[6], []string{"parent:ambiguous_parent"}) ||
+		!slices.Equal(errs[7], []string{"milestone:milestone_closed"}) || !slices.Equal(errs[8], []string{"milestone:unknown_milestone"}) ||
+		!slices.Equal(errs[9], []string{"parent:unknown_parent"}) {
+		t.Fatalf("bad parents and milestones: %v %v", outcomes, errs)
+	}
+	if e := out["rows"].([]any)[1].(map[string]any)["errors"].([]any)[0].(map[string]any); e["value"] != "NOPE-9" {
+		t.Fatalf("unknown parent names the cell: %v", e)
+	}
+	if out["importedAt"] != nil {
+		t.Fatalf("a new file reported as imported: %v", out["importedAt"])
+	}
+	if n := countRows(t, d, `SELECT count(*) FROM issues WHERE project_id = $1`, leafID(project)); n != 1 {
+		t.Fatalf("preview wrote %d issues", n)
+	}
+
+	// A good file: a row's parent may come later in the file or be an issue of the project (key in any case); the
+	// milestone is matched in any case. The importer does not follow the issues; Alex is assigned and hears of that only.
+	good := "Title,Key,Parent,Milestone,Status,Assignees\n" +
+		"Child first,G-2,G-1,release 1,Done,alex@example.test\n" +
+		"Epic later,G-1,eng-1,RELEASE 1,To do,\n" +
+		"Plain,G-3,,,,\n"
+	unfollow := map[string]string{"mapping": mapping["mapping"], "unfollow": "true"}
+	out = csvImport(t, owner, 200, imports, "good-1", good, unfollow)
+	if out["committed"] != true {
+		t.Fatalf("import: %v", out)
+	}
+	var keys []string
+	for _, row := range out["rows"].([]any) {
+		keys = append(keys, row.(map[string]any)["key"].(string))
+	}
+	key := func(i int) string { return keys[i] }
+	get := func(k string) map[string]any {
+		issue, _ := issueRequest(t, owner, 200, "GET", a+"/issues/by-key/"+k, nil, "", "")
+		return issue
+	}
+	child, epic, plain := get(key(0)), get(key(1)), get(key(2))
+	if child["parentId"] != epic["id"] || epic["parentId"] != existing["id"] || plain["parentId"] != nil ||
+		child["milestoneId"] != release["id"] || epic["milestoneId"] != release["id"] || child["status"] != "done" {
+		t.Fatalf("parents and milestones: child %v epic %v plain %v", child, epic, plain)
+	}
+	if n := countRows(t, d, `SELECT count(*) FROM issue_unfollows WHERE user_id = $1`, ownerID); n != 3 {
+		t.Fatalf("unfollow rows: %d", n)
+	}
+	kinds := func(user string) string {
+		var got string
+		if err := d.Owner.QueryRow(context.Background(), `SELECT COALESCE(string_agg(kind, ',' ORDER BY created_at, kind), '') FROM notifications WHERE recipient_id = $1`, user).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	// The import's own move to Done notifies nobody, not even the assignee.
+	if got := kinds(alexID); got != "assigned" {
+		t.Fatalf("assignee notifications after the import: %q", got)
+	}
+
+	// The same file is noticed by its SHA-256 in a later preview.
+	out = csvImport(t, owner, 200, preview, "", good, mapping)
+	if at, _ := out["importedAt"].(string); at == "" {
+		t.Fatalf("same file not noticed: %v", out["importedAt"])
+	}
+
+	// Alex comments on an unfollowed import and on one the owner follows (imported without the checkbox).
+	followed := csvImport(t, owner, 200, imports, "good-2", "Title\nFollowed\n", map[string]string{"mapping": `{"Title":"title"}`})
+	followedKey := followed["rows"].([]any)[0].(map[string]any)["key"].(string)
+	before := kinds(ownerID)
+	for i, k := range []string{key(2), followedKey} {
+		issue := get(k)
+		issueRequest(t, alex, 201, "POST", a+"/issues/"+issue["id"].(string)+"/comments", fieldObject{"body": document(paragraph(richText("Looked at it")))},
+			fmt.Sprintf(`"%v"`, issue["version"]), fmt.Sprintf("comment-%d", i))
+	}
+	if got := strings.TrimPrefix(kinds(ownerID), before); got != ",commented" && got != "commented" {
+		t.Fatalf("owner notifications from the comments: %q (before %q)", got, before)
+	}
+	// Watching an unfollowed issue still brings its comments.
+	issueRequest(t, owner, 200, "PUT", a+"/issues/"+plain["id"].(string)+"/watch", nil, "", "")
+	issue := get(key(2))
+	issueRequest(t, alex, 201, "POST", a+"/issues/"+plain["id"].(string)+"/comments", fieldObject{"body": document(paragraph(richText("Again")))},
+		fmt.Sprintf(`"%v"`, issue["version"]), "comment-3")
+	if n := countRows(t, d, `SELECT count(*) FROM notifications WHERE recipient_id = $1 AND kind = 'commented' AND issue_id = $2`, ownerID, plain["id"]); n != 1 {
+		t.Fatalf("watcher of an unfollowed issue: %d comment notifications", n)
+	}
+}
+
+// A08-1 (ADR 0118): a description survives export and import as the same text, with no backslashes added, and a second
+// round trip changes nothing. A hand-written plain-text file keeps importing as before.
+func TestCSVDescriptionRoundTrip(t *testing.T) {
+	_, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
+	from := createProjectFixture(t, owner, a, "src", "SRC", "Source")
+	to := createProjectFixture(t, owner, a, "dst", "DST", "Destination")
+	bold := fieldObject{"type": "text", "text": "bold", "marks": []any{fieldObject{"type": "bold"}}}
+	item := func(s string) fieldObject {
+		return fieldObject{"type": "listItem", "content": []any{paragraph(richText(s))}}
+	}
+	issueRequest(t, owner, 201, "POST", a+"/issues", map[string]any{"projectId": leafID(from), "title": "Round trip", "description": document(
+		paragraph(richText(`Set my_var_name to [1,2] when a > b, see C:\temp\x and 2*3=6 -> #1 | !`), fieldObject{"type": "hardBreak"}, bold),
+		fieldObject{"type": "bulletList", "content": []any{item("one"), item("two")}},
+		fieldObject{"type": "codeBlock", "content": []any{richText("a_b *c*")}})}, "", "r")
+	view, _ := issueRequest(t, owner, 201, "POST", a+"/views", fieldObject{"name": "All", "scope": "workspace", "query": fieldObject{}}, "", "v")
+	export := func() string {
+		records, _ := csvExport(t, owner, 200, a+"/views/"+view["id"].(string)+"/export.csv")
+		for _, r := range records[1:] {
+			if r[1] == "Round trip" {
+				return r[14]
+			}
+		}
+		t.Fatal("exported issue missing")
+		return ""
+	}
+	want := "Set my_var_name to [1,2] when a > b, see C:\\temp\\x and 2*3=6 -> #1 | !\nbold\n\n- one\n- two\n\na_b *c*"
+	if got := export(); got != want {
+		t.Fatalf("export %q, want %q", got, want)
+	}
+	mapping := map[string]string{"mapping": `{"Title":"title","Description":"description"}`}
+	for i := 1; i <= 2; i++ {
+		var file bytes.Buffer
+		w := csv.NewWriter(&file)
+		_ = w.Write([]string{"Title", "Description"})
+		_ = w.Write([]string{"Round trip", want})
+		w.Flush()
+		if out := csvImport(t, owner, 200, to+"/imports/csv", fmt.Sprintf("rt-%d", i), file.String(), mapping); out["committed"] != true {
+			t.Fatalf("import %d: %v", i, out)
+		}
+	}
+	records, _ := csvExport(t, owner, 200, a+"/views/"+view["id"].(string)+"/export.csv")
+	copies := 0
+	for _, r := range records[1:] {
+		if strings.HasPrefix(r[0], "DST-") {
+			copies++
+			if r[14] != want {
+				t.Fatalf("after import %q, want %q", r[14], want)
+			}
+		}
+	}
+	if copies != 2 {
+		t.Fatalf("%d copies", copies)
+	}
 }

@@ -1,12 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { approvalKindLabel, isHttps, runStateLabel, useAgentProfiles, usePendingApprovals, usePipelines, type AgentRun, type Approval } from "./agents.ts";
-import { api, data, message } from "./api.ts";
+import { announce } from "./announce.tsx";
+import { api, data, message, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useStreamStatus } from "./realtime.tsx";
-import { href, navigate } from "./route.ts";
+import { href, follow } from "./route.ts";
+import { formatDateTime } from "./time.ts";
 
 const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" || s === "waiting_approval";
 
@@ -32,7 +34,7 @@ export function IssueAgentRuns({ issue }: { issue: Issue }) {
       <span><strong>{run.agentName}</strong> · {run.pipelineName} v{run.pipelineVersion}: <RunState run={run} />
         {isHttps(run.pullRequestUrl) && <> · <a href={run.pullRequestUrl} target="_blank" rel="noreferrer">Pull request #{run.pullRequestNumber}</a></>}
         {run.error && <span className="muted"> — {run.error}</span>}
-        {" · "}<a href={href({ workspace, page: "agents", item: run.id })} onClick={(e) => { e.preventDefault(); navigate({ workspace, page: "agents", item: run.id }); }}>
+        {" · "}<a href={href({ workspace, page: "agents", item: run.id })} onClick={(e) => { follow(e, { workspace, page: "agents", item: run.id }); }}>
           Details<span className="visually-hidden"> of the run of {run.pipelineName}</span></a></span>
       {canRun && <RunControls run={run} />}
     </li>)}</ul>}
@@ -110,14 +112,66 @@ function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void 
   </Dialog>;
 }
 
-/** Approvals: pending agent approvals in projects where the person contributes. */
+/** Approvals: pending agent approvals in projects where the person contributes, then issues waiting for their workflow approval. */
 export function Approvals() {
   const list = usePendingApprovals();
-  return <section aria-labelledby="approvals-title">
-    <h2 id="approvals-title">Pending approvals</h2>
+  return <>
+    <section aria-labelledby="approvals-title">
+      <h2 id="approvals-title">Pending approvals</h2>
+      {list.error && <Alert>{message(list.error)}</Alert>}
+      {list.data?.length === 0 && <p className="muted">Nothing waits for your approval.</p>}
+      <ul className="plain" aria-label="Pending approvals">{(list.data ?? []).map((a) => <ApprovalItem key={a.id} approval={a} />)}</ul>
+    </section>
+    <IssuesAwaitingApproval />
+  </>;
+}
+
+/**
+ * Issues whose next workflow step needs approvals the person can give and does not have yet (ADR 0113, A07-7), from
+ * `approvals/issues` in pages of 50. Approve records the person's approval of the issue's current status, with If-Match.
+ */
+function IssuesAwaitingApproval() {
+  const { workspace, projects } = useScope();
+  const key = useKey();
+  const refresh = useRefresh();
+  const action = useAction();
+  const list = useInfiniteQuery({
+    queryKey: key("issues", "awaiting-approval"),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page: { nextCursor?: string | null }) => page.nextCursor ?? undefined,
+    queryFn: async ({ pageParam, signal }) => data(await api.GET("/workspaces/{workspace}/approvals/issues", {
+      params: { path: { workspace }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
+    })),
+  });
+  const items = list.data?.pages.flatMap((page) => page.items) ?? [];
+  const approve = (issue: Issue) => {
+    void action.run(async () => {
+      const result = await api.POST("/workspaces/{workspace}/issues/{issue}/approvals", {
+        params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version) } },
+      });
+      await refresh();
+      if (result.response.status === 412) throw new Error(`${issue.key} changed since this list loaded. It has been refreshed; open it to check before approving.`);
+      data(result);
+      announce(`Approved ${issue.key}.`);
+    });
+  };
+  return <section aria-labelledby="issue-approvals-title">
+    <h2 id="issue-approvals-title">Issues waiting for your approval</h2>
+    <p className="muted">Workflow steps that need approvals you can give. Approving counts for the issue's current status only,
+      and only for someone else's move: an issue you move yourself needs approvals from other people.</p>
     {list.error && <Alert>{message(list.error)}</Alert>}
-    {list.data?.length === 0 && <p className="muted">Nothing waits for your approval.</p>}
-    <ul className="plain" aria-label="Pending approvals">{(list.data ?? []).map((a) => <ApprovalItem key={a.id} approval={a} />)}</ul>
+    {list.isPending && <p role="status">Loading issues…</p>}
+    {list.data && items.length === 0 && <p className="muted">No issue waits for your approval.</p>}
+    <Alert>{action.error}</Alert>
+    {items.length > 0 && <ul className="records" aria-label="Issues waiting for your approval">{items.map((issue) => {
+      const to = { workspace, project: issue.projectId, issue: issue.key };
+      return <li key={issue.id} className="trash-row">
+        <span><a href={href(to)} onClick={(event) => { follow(event, to); }}><code>{issue.key}</code> {issue.title}</a>
+          {" "}<span className="muted">{projects.find((project) => project.id === issue.projectId)?.name}</span></span>
+        <button type="button" className="secondary" disabled={action.busy} onClick={() => { approve(issue); }}>Approve<span className="visually-hidden"> {issue.key}</span></button>
+      </li>;
+    })}</ul>}
+    {list.hasNextPage && <button type="button" className="secondary" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</button>}
   </section>;
 }
 
@@ -150,7 +204,7 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
       {plan && a.mergePolicy === "auto" && <p className="notice" role="note">This agent's pull requests merge automatically once the repository's checks and branch protection allow: approving the plan may let its code land without anyone reading the diff.</p>}
       {permission && <p className="muted">The agent asks to make this one call outside its approved plan. Rejecting denies only this call; the stage goes on.</p>}
       {question === undefined && !plan && Object.keys(a.payload).length > 0 && <details><summary>Payload<span className="visually-hidden"> of {label}</span></summary><pre tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre></details>}
-      <p className="muted">Payload hash <code>{a.payloadHash.slice(0, 16)}</code> · expires <time dateTime={a.expiresAt}>{new Date(a.expiresAt).toLocaleString()}</time></p>
+      <p className="muted">Payload hash <code>{a.payloadHash.slice(0, 16)}</code> · expires <time dateTime={a.expiresAt}>{formatDateTime(a.expiresAt)}</time></p>
       {question !== undefined
         ? <label className="field"><span>Answer</span><textarea value={answer} maxLength={8000} rows={4} required onChange={(e) => { setAnswer(e.target.value); }} /></label>
         : <label className="field"><span>Comment</span><input value={comment} maxLength={1000} onChange={(e) => { setComment(e.target.value); }} /></label>}

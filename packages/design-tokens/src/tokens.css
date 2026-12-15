@@ -4,7 +4,7 @@
  */
 :root {
   color-scheme: light dark;
-  /* Jira-style work-management palette: white canvas, cool grey rails, blue accent. */
+  /* Work-management palette: grey page, one white content panel, blue accent (ADR 0084). */
   --bg: light-dark(#ffffff, #1d2125);
   --panel: light-dark(#ffffff, #22272b);
   --rail: light-dark(#f7f8f9, #1a1e21);
@@ -14,6 +14,8 @@
   --ink: light-dark(#172b4d, #dee4ea);
   --muted: light-dark(#44546f, #9fadbc);
   --line: light-dark(#dcdfe4, #38414a);
+  /* Lines between regions inside the content panel (ADR 0084); inputs and focusable edges keep --line/--input-line. */
+  --divider: light-dark(rgb(9 30 66 / .06), rgb(222 228 234 / .08));
   --input-line: light-dark(#8590a2, #738496);
   /* Accent pairs come from the web app's accent.ts (account preference), defaulting to blue. */
   --accent: light-dark(var(--accent-light, #0c66e4), var(--accent-dark, #579dff));

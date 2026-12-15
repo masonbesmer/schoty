@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"schoty/internal/access"
+	"schoty/internal/api"
 	"schoty/internal/db/sqlcdb"
 
 	"github.com/google/uuid"
@@ -47,9 +48,14 @@ func (m issueMutation) validateParent(ctx context.Context, child sqlcdb.Issue, i
 	return err
 }
 
-func (m issueMutation) detachChildren(ctx context.Context, parent sqlcdb.Issue, explicit bool, meta AuditMeta) error {
+// detachChildren makes parent's direct children roots when explicit, and otherwise refuses
+// while it has any. Trashing the parent (liveOnly) leaves children already in the trash
+// alone: they neither block it nor lose their parent link, so restoring the parent and then
+// the child brings the hierarchy back (QA A04-5). A move takes every child into account,
+// because a link to an issue in another project could not be restored.
+func (m issueMutation) detachChildren(ctx context.Context, parent sqlcdb.Issue, explicit, liveOnly bool, meta AuditMeta) error {
 	children, err := m.q.ListDirectIssueChildrenForDetach(ctx, sqlcdb.ListDirectIssueChildrenForDetachParams{
-		WorkspaceID: m.workspace, ProjectID: parent.ProjectID, ParentID: &parent.ID,
+		WorkspaceID: m.workspace, ProjectID: parent.ProjectID, ParentID: &parent.ID, LiveOnly: liveOnly,
 	})
 	if err != nil || len(children) == 0 {
 		return err
@@ -71,13 +77,13 @@ func (m issueMutation) detachChildren(ctx context.Context, parent sqlcdb.Issue, 
 		checked[binding] = true
 	}
 	detached, err := m.q.DetachIssueChildren(ctx, sqlcdb.DetachIssueChildrenParams{
-		WorkspaceID: m.workspace, ProjectID: parent.ProjectID, ParentID: &parent.ID,
+		WorkspaceID: m.workspace, ProjectID: parent.ProjectID, ParentID: &parent.ID, LiveOnly: liveOnly,
 	})
 	if err != nil {
 		return err
 	}
 	for _, child := range detached {
-		if err := record(ctx, m.q, m.actor, meta, m.workspace, "issue.updated", "issue", child.ID, child.Version); err != nil {
+		if err := recordIssueChanges(ctx, m.q, m.actor, meta, m.workspace, "issue.updated", child.ID, child.Version, []api.IssueActivityChange{{Field: "parent"}}); err != nil {
 			return err
 		}
 	}

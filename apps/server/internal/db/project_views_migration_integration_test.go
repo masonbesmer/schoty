@@ -116,10 +116,11 @@ func TestProjectViewsMigration(t *testing.T) {
 	}
 
 	plainBoard, plainOwner := board(plain)
-	if plainOwner != owner || !slices.Equal(columns(plainBoard), []string{"To do", "In progress", "Done"}) {
+	// db.Migrate runs on to 00066 (ADR 0096), which adds the Canceled column to the untouched default board.
+	if plainOwner != owner || !slices.Equal(columns(plainBoard), []string{"To do", "In progress", "Done", "Canceled"}) {
 		t.Fatalf("plain board: owner %s columns %v", plainOwner, columns(plainBoard))
 	}
-	if got := mapped(plainBoard, "bug"); !slices.Equal(got, []string{"To do:todo:true", "In progress:active:true", "Done:done:true"}) {
+	if got := mapped(plainBoard, "bug"); !slices.Equal(got, []string{"To do:todo:true", "In progress:active:true", "Done:done:true", "Canceled:canceled:true"}) {
 		t.Fatalf("plain bug mappings: %v", got)
 	}
 	if view, _ := board(boarded); view != existing {

@@ -123,7 +123,7 @@ func bulkChange(ctx context.Context, item BulkItem, c BulkChanges, meta AuditMet
 			return row, p, p.ID, err
 		}
 		if c.Trash {
-			if err := m.detachChildren(ctx, row, false, meta); err != nil {
+			if err := m.detachChildren(ctx, row, false, true, meta); err != nil {
 				return row, p, p.ID, err
 			}
 			row, err = m.q.SetIssueTrashed(ctx, sqlcdb.SetIssueTrashedParams{WorkspaceID: m.workspace, ID: row.ID, Trashed: true})
@@ -167,28 +167,14 @@ func bulkChange(ctx context.Context, item BulkItem, c BulkChanges, meta AuditMet
 			}
 		}
 		if c.Status != nil && *c.Status != row.Status {
-			def, err := m.boundWorkflow(ctx, p.ID, row.TypeKey, true)
+			def, open, err := m.boundFlow(ctx, p.ID, row.TypeKey, true)
 			if err != nil {
 				return row, p, p.ID, err
 			}
-			var edges []api.WorkflowTransition
-			for _, edge := range def.Transitions {
-				if edge.From == row.Status && edge.To == *c.Status {
-					edges = append(edges, edge)
-				}
-			}
-			switch len(edges) {
-			case 0:
-				return row, p, p.ID, ErrTransitionUnavailable
-			case 1:
-			default:
+			var choice TransitionChoiceError
+			if row, err = m.moveToStatus(ctx, row, p, def, open, *c.Status, nil, c.AcknowledgedWarnings); errors.As(err, &choice) {
 				return row, p, p.ID, IssueFieldError{Field: "status", Code: "ambiguous_transition"}
-			}
-			state, err := m.transitionState(ctx, row, p, def)
-			if err != nil {
-				return row, p, p.ID, err
-			}
-			if row, err = m.applyTransition(ctx, row, p, edges[0], state, nil, c.AcknowledgedWarnings); err != nil {
+			} else if err != nil {
 				return row, p, p.ID, err
 			}
 		}
@@ -226,7 +212,7 @@ func (s *Service) BulkEditIssues(ctx context.Context, actor, workspace uuid.UUID
 	action := bulkAction(in.Changes)
 	result := BulkResult{Committed: true, Items: make([]BulkItemResult, len(in.Items))}
 	run := func(q *tenantTx, current Workspace, i int) error {
-		issue, err := issueMutationIn(ctx, q, current, actor, workspace, meta, action, "", false, [32]byte{}, bulkChange(ctx, in.Items[i], in.Changes, meta))
+		issue, err := issueMutationIn(ctx, q, current, actor, workspace, meta, action, "", false, [32]byte{}, bulkActivity(in.Changes), bulkChange(ctx, in.Items[i], in.Changes, meta))
 		if err != nil {
 			return err
 		}

@@ -67,7 +67,7 @@ func TestProjectDefaultBoard(t *testing.T) {
 		var types []string
 		for _, m := range mappings {
 			mapping := m.(map[string]any)
-			if mapping["status"] != []string{"todo", "active", "done"}[i] || mapping["default"] != true {
+			if mapping["status"] != []string{"todo", "active", "done", "canceled"}[i] || mapping["default"] != true {
 				t.Fatalf("column %s maps %v", column["name"], mapping)
 			}
 			types = append(types, mapping["type"].(string))
@@ -77,7 +77,7 @@ func TestProjectDefaultBoard(t *testing.T) {
 			t.Fatalf("column %s maps types %v", column["name"], types)
 		}
 	}
-	if !slices.Equal(names, []string{"To do", "In progress", "Done"}) || columns["unmappedCount"] != float64(0) {
+	if !slices.Equal(names, []string{"To do", "In progress", "Done", "Canceled"}) || columns["unmappedCount"] != float64(0) {
 		t.Fatalf("default columns %v, unmapped %v", names, columns["unmappedCount"])
 	}
 
@@ -197,6 +197,8 @@ func TestBacklogReorderAndMoveToBoard(t *testing.T) {
 	strict := createProjectFixture(t, owner, workspace, "strict", "STR", "Strict")
 	flow := draftWorkflow(t, owner, workspace, workflowBody("idea", statuses, edges))
 	publishWorkflow(t, owner, flow, `"1"`, "strict", nil)
+	// Without open transitions (ADR 0093) only the defined transitions move issues.
+	issueRequest(t, owner, 200, "PUT", flow+"/settings", fieldObject{"openTransitions": false}, `"2"`, "")
 	bindWorkflow(t, owner, strict, flow, 1)
 	idea, ideaPath := createGraphIssue(t, owner, workspace, strict, "Idea", nil)
 	// Binding the workflow mapped its todo status into the default board's To do column.

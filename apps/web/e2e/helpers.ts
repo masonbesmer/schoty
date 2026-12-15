@@ -13,11 +13,122 @@ export const ownerPassword = "owner keyboard fixture only";
 export async function login(page: Page, email = ownerEmail, password = ownerPassword) {
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const submit = page.getByRole("button", { name: "Sign in", exact: true });
+  await submit.click();
+  // Sign-ins are limited to 20 a minute per address, and the suite signs in from one address. When it runs
+  // fast enough to meet the limit, wait it out rather than fail the journey.
+  const limited = page.getByText("Too many attempts.");
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    await Promise.race([
+      page.waitForURL((url) => url.pathname !== "/login", { timeout: 2_000 }),
+      page.getByRole("alert").first().waitFor({ timeout: 2_000 }),
+    ]).catch(() => undefined);
+    if (!await limited.isVisible()) return;
+    await page.waitForTimeout(20_000);
+    await submit.click();
+  }
+}
+
+/** Opens the account menu on the person's initials, at the bottom of the rail or in the top bar on narrow screens (ADR 0086). */
+export async function accountMenu(page: Page) {
+  await page.getByRole("button", { name: /^Account: /u }).click();
+  return page.getByRole("menu", { name: /^Account: /u });
+}
+
+export async function signOut(page: Page) {
+  await (await accountMenu(page)).getByRole("menuitem", { name: "Sign out" }).click();
+}
+
+/** Opens a board's or list view's "…" menu (ADR 0084) and picks an item. */
+export async function viewAction(page: Page, item: string) {
+  await page.getByRole("button", { name: /^(Board|View) actions$/u }).click();
+  await page.getByRole("menu", { name: /^(Board|View) actions$/u }).getByRole("menuitem", { name: item, exact: true }).click();
+}
+
+/** Opens a board card's "…" menu and its Move… dialog (ADR 0091: Move… is a menu item, not a button on the card). */
+export async function moveCard(page: Page, key: string) {
+  await page.getByRole("button", { name: `Actions for ${key}`, exact: true }).click();
+  await page.getByRole("menu", { name: `Actions for ${key}` }).getByRole("menuitem", { name: "Move…", exact: true }).click();
+}
+
+/** Opens the "…" menu next to the project's name in the page header (ADR 0084, 0091) and picks an item. */
+export async function projectAction(page: Page, item: string) {
+  await page.locator(".view-head").getByRole("button", { name: /^Actions for project /u }).click();
+  await page.getByRole("menu", { name: /^Actions for project /u }).getByRole("menuitem", { name: item, exact: true }).click();
+}
+
+/** The "View options" popover of a view's toolbar (ADR 0084), opened if it is closed. */
+export async function viewOptions(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "View options" });
+  if (!await dialog.isVisible()) await page.getByRole("button", { name: "View options" }).click();
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Adds an issue through the "+" on a status group of a project's Issues page (ADR 0084); Enter creates it and closes the field. */
+export async function quickAdd(page: Page, title: string, group = "Backlog") {
+  await page.getByRole("button", { name: `New issue in ${group}`, exact: true }).click();
+  const field = page.getByRole("textbox", { name: `New issue in ${group}`, exact: true });
+  await field.fill(title);
+  await field.press("Enter");
+  await expect(field).toHaveCount(0);
+}
+
+/**
+ * Starts the Backlog groups of these projects' Issues pages expanded in this browser context (ADR 0084 collapses them in
+ * All mode), unless the person already toggled them; for journeys that look at backlog rows.
+ */
+export async function openBacklogGroups(page: Page, projects: string[]) {
+  await page.context().addInitScript((ids) => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("schoty:issue-groups") ?? "{}") as Record<string, boolean>;
+      for (const id of ids) stored[`status:${id}:backlog`] ??= false;
+      localStorage.setItem("schoty:issue-groups", JSON.stringify(stored));
+    } catch { /* about:blank has no storage */ }
+  }, projects);
 }
 
 export async function post(page: Page, path: string, body: object, status = 201) {
   const response = await page.request.post("/api/v2" + path, { headers: { Origin: base }, data: body });
   expect(response.status(), path).toBe(status);
   return response;
+}
+
+/**
+ * Creates a saved board over one project with no columns yet (shared with the project for `shared`) and opens it, for
+ * journeys that add status columns themselves. The web client makes views with View options → Save as view (V21-9).
+ */
+export async function emptyBoard(page: Page, workspace: string, project: string, name: string, shared = false) {
+  const response = await page.request.post(`/api/v2/workspaces/${workspace}/views`, {
+    headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
+    data: { name, scope: shared ? "project" : "personal", ...(shared && { scopeId: project }), query: { filter: { kind: "project", id: project } } },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  const view = await response.json() as { id: string };
+  await page.goto(`/?workspace=${workspace}&view=${view.id}`);
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+  return view.id;
+}
+
+/** Opens a project's saved view from the sidebar, where it is listed under the project's pages (V21-9). */
+export async function sidebarView(page: Page, project: string, name: string) {
+  const pages = page.getByRole("button", { name: `Pages of ${project}`, exact: true });
+  if (await pages.getAttribute("aria-expanded") === "false") await pages.click();
+  await page.getByRole("link", { name: `${name} in ${project}`, exact: true }).click();
+}
+
+/** Opens a project page from the navigator (ADR 0086: the project row expands its pages, it is not a link). */
+export async function openProject(page: Page, project: string, tab: "Board" | "Issues" | "Epics" | "Milestones" = "Board") {
+  const pages = page.getByRole("button", { name: `Pages of ${project}`, exact: true });
+  if (await pages.getAttribute("aria-expanded") === "false") await pages.click();
+  await page.getByRole("link", { name: `${tab} of ${project}`, exact: true }).click();
+}
+
+/** The project header's view switcher (ADR 0091): Issues and Board as named icon links, `current` marked as the page. */
+export async function expectSwitcher(page: Page, current: "Issues" | "Board") {
+  const links = page.getByRole("navigation", { name: "Project pages" }).getByRole("link");
+  await expect(links).toHaveCount(2);
+  await expect(links.nth(0)).toHaveAccessibleName("Issues");
+  await expect(links.nth(1)).toHaveAccessibleName("Board");
+  await expect(links.nth(current === "Issues" ? 0 : 1)).toHaveAttribute("aria-current", "page");
 }

@@ -1,0 +1,83 @@
+/* Huly's select popup and date card (ADR 0088), shared by the New issue dialog's chips and the issue view's properties
+   panel (ADR 0089). Sizes are Huly's in CSS pixels as multiples of --px (1rem/14); colours are Schoty's tokens. */
+
+/* Chip popovers, laid out like Huly's select popup: 236px (or 640px wide), 8px radius, a faint border and shadow. The
+   popover sits in the top layer, outside .new-issue, so it carries its own --px. */
+.popover.select-pop { --px: calc(1rem / 14); width: auto; max-width: calc(100vw - 16px); max-height: min(70vh, calc(480 * var(--px))); padding: 0; overflow: hidden;
+  border-radius: calc(8 * var(--px)); box-shadow: 0 0 calc(8 * var(--px)) light-dark(rgb(0 0 0 / .2), rgb(0 0 0 / .5)); }
+.select-popup { display: flex; flex-direction: column; width: calc(234 * var(--px)); max-width: 100%; max-height: inherit; }
+.select-popup.wide { width: calc(638 * var(--px)); }
+/* Search: 8px around a 36px field with a 16px icon, a line under it, 8px before the rows. */
+.select-head { padding: calc(8 * var(--px)); margin-block-end: calc(8 * var(--px)); border-block-end: 1px solid var(--line); }
+.select-search { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(36 * var(--px)); padding: 0 calc(4 * var(--px)) 0 calc(8 * var(--px));
+  color: var(--muted); background: var(--hover); border-radius: calc(4 * var(--px)); box-shadow: 0 0 0 1px var(--focus); }
+.select-popup .select-search input { flex: 1; min-width: 0; min-height: 0; padding: 1px 2px; font-size: calc(14 * var(--px)); color: var(--ink); background: transparent; border: 0; }
+.select-popup .select-search input:focus { border: 0; outline: 0; }
+/* Rows: 36px, 8px in from the sides, 4px radius, 4px 8px inside; 16px icon, 8px, the name, the check on the right. */
+.select-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding: 0 0 calc(8 * var(--px)); list-style: none; outline: 0; }
+.select-popup:not(:has(.select-head)) .select-list { padding-block-start: calc(8 * var(--px)); }
+.select-list [role="option"] { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(36 * var(--px)); margin: 0 calc(8 * var(--px));
+  padding: calc(4 * var(--px)) calc(8 * var(--px)); font-size: calc(14 * var(--px)); color: var(--ink); border-radius: calc(4 * var(--px)); cursor: pointer; }
+.select-list [role="option"].active { background: var(--hover); }
+.select-list:focus-visible [role="option"].active, .select-search:focus-within ~ * [role="option"].active { outline: 0; }
+.select-icon { display: inline-grid; place-items: center; flex: none; color: var(--muted); }
+.select-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-detail { flex: none; margin-inline-end: calc(4 * var(--px)); color: var(--ink); }
+.select-detail + .select-label { color: var(--muted); }
+.select-check { flex: none; color: var(--muted); }
+/* People: 38px rows with a 28px initials tile; groups under 10px uppercase headings, split by a line. */
+.select-list [role="option"]:has(.select-avatar) { min-height: calc(38 * var(--px)); }
+.select-group { padding: calc(4 * var(--px)) calc(16 * var(--px)); font-size: calc(10 * var(--px)); font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--ink); }
+.select-line { height: 1px; margin: calc(8 * var(--px)) 0; background: var(--line); }
+.select-avatar { display: inline-grid; place-items: center; width: calc(28 * var(--px)); height: calc(28 * var(--px)); font-size: calc(11 * var(--px)); font-weight: 600;
+  border-radius: calc(6 * var(--px)); background: var(--status-backlog-bg); color: var(--status-backlog-fg); }
+.select-dot { display: block; width: calc(8 * var(--px)); height: calc(8 * var(--px)); border-radius: 50%; background: var(--status-backlog-fg); }
+:is(.select-avatar, .select-dot)[data-tone="1"] { background: var(--status-done-bg); color: var(--status-done-fg); }
+:is(.select-avatar, .select-dot)[data-tone="2"] { background: var(--status-active-bg); color: var(--status-active-fg); }
+:is(.select-avatar, .select-dot)[data-tone="3"] { background: var(--notice); color: var(--accent); }
+.select-dot[data-tone="1"] { background: var(--status-done-fg); }
+.select-dot[data-tone="2"] { background: var(--status-active-fg); }
+.select-dot[data-tone="3"] { background: var(--warn); }
+.select-empty { margin: 0; padding: 0 calc(16 * var(--px)) calc(12 * var(--px)); color: var(--muted); }
+.select-fields { display: grid; gap: calc(8 * var(--px)); width: calc(320 * var(--px)); max-width: 100%; padding: calc(16 * var(--px)); overflow-y: auto; }
+
+/* Due date: a 584px card over the dialog; 24px padding, a 16px/500 title and a 16px close; a 20px typed date; two
+   252px months 32px apart (16px/500 names, 16px muted weekday heads, 32px days with a 4px radius, today outlined). */
+.popover.select-pop:has(.due-popup) { max-height: calc(100svh - 16px); overflow-y: auto; }
+.due-popup { width: calc(582 * var(--px)); max-width: 100%; color: var(--ink); }
+.due-head { display: flex; align-items: center; justify-content: space-between; padding: calc(24 * var(--px)); }
+.due-head strong { font-size: calc(16 * var(--px)); font-weight: 500; }
+.due-popup .due-close { display: inline-grid; place-items: center; width: calc(24 * var(--px)); min-height: calc(24 * var(--px)); padding: 0; color: var(--muted); background: transparent; }
+.due-body { padding: 0 calc(24 * var(--px)) calc(24 * var(--px)); }
+.due-label { display: grid; gap: calc(4 * var(--px)); color: var(--muted); font-size: calc(14 * var(--px)); }
+.due-popup .due-label .due-input { width: auto; justify-self: start; min-height: calc(48 * var(--px)); padding: calc(8 * var(--px)) 0; font-size: calc(20 * var(--px)); color: var(--ink);
+  background: transparent; border: 0; }
+.due-popup .due-label .due-input:focus { border: 0; outline: 0; }
+.due-months { display: flex; flex-wrap: wrap; justify-content: space-between; gap: calc(24 * var(--px)); margin-block-start: calc(24 * var(--px)); }
+.due-month { width: calc(252 * var(--px)); }
+.due-month-head { display: flex; align-items: center; justify-content: space-between; min-height: calc(36 * var(--px)); margin-block-end: calc(4 * var(--px)); }
+.due-month-head strong { font-size: calc(16 * var(--px)); font-weight: 500; }
+.due-arrows { display: flex; gap: calc(4 * var(--px)); }
+.due-popup .due-arrows button { width: calc(32 * var(--px)); min-height: calc(32 * var(--px)); padding: 0; font-size: calc(16 * var(--px)); color: var(--ink); background: transparent; border-radius: calc(4 * var(--px)); }
+.due-grid { width: 100%; border-collapse: collapse; }
+.due-grid th { height: calc(36 * var(--px)); padding-block-end: calc(8 * var(--px)); font-size: calc(16 * var(--px)); font-weight: 400; color: var(--muted); border-block-end: 1px solid var(--line); }
+.due-grid td { padding: calc(2 * var(--px)) 0; text-align: center; }
+.due-popup .due-grid button { width: calc(32 * var(--px)); min-height: calc(32 * var(--px)); padding: 0; font-size: calc(16 * var(--px)); font-weight: 400; color: var(--ink);
+  background: transparent; border: 1px solid transparent; border-radius: calc(4 * var(--px)); }
+/* Huly greys other months to .3, below contrast; Schoty's muted ink keeps AA. */
+.due-popup .due-grid button.other-month { color: var(--muted); }
+.due-popup .due-grid button[aria-current="date"] { border-color: var(--line); background: var(--hover); font-weight: 600; }
+.due-popup .due-grid button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
+.due-foot { display: flex; justify-content: flex-end; gap: calc(8 * var(--px)); padding: calc(16 * var(--px)) calc(24 * var(--px)); border-block-start: 1px solid var(--line); }
+.due-foot button { min-height: calc(36 * var(--px)); padding: 0 calc(16 * var(--px)); font-size: calc(13 * var(--px)); border-radius: calc(6 * var(--px)); }
+@media (hover: hover) {
+  .due-popup :is(.due-close, .due-arrows button, .due-grid button):not([aria-pressed="true"]):hover { background: var(--hover); filter: none; }
+}
+@media (pointer: coarse) {
+  .select-list [role="option"] { min-height: var(--target); }
+  .due-popup :is(.due-close, .due-arrows button, .due-grid button) { min-height: var(--target); }
+}
+
+/* The same issue search inside a dialog (Set parent…, Add relation…; A17-6): a bordered list of bounded height. */
+.dialog .select-popup { --px: calc(1rem / 14); max-height: min(50svh, calc(360 * var(--px))); margin-block: calc(8 * var(--px)); border: 1px solid var(--line);
+  border-radius: calc(8 * var(--px)); }

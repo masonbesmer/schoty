@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { api, data, message, problemCode } from "./api.ts";
 import { addDays, addMonths, calendarRange, dayList, daysBetween, resize, shift, span, step, timelineRange, weekStart,
@@ -8,7 +8,9 @@ import { addDays, addMonths, calendarRange, dayList, daysBetween, resize, shift,
 import { Alert, useAction, val } from "./forms.tsx";
 import { dateAfter, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { usePreference } from "./prefs.ts";
-import { href, navigate, useRoute } from "./route.ts";
+import { href, navigate, useRoute, follow } from "./route.ts";
+import { formatDay } from "./time.ts";
+import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 
 export type Schedule = components["schemas"]["Schedule"];
 type Item = components["schemas"]["ScheduleIssue"];
@@ -24,9 +26,12 @@ const reasonLabel: Record<Reason, string> = {
   blocked_by_cycle: "Blocked by a dependency cycle",
 };
 const closed = (item: Item) => item.statusCategory === "done" || item.statusCategory === "canceled";
-const longDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+const longDate = (day: string) => formatDay(day, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
 const datesText = (start?: string, due?: string) => `${start ?? "—"} → ${due ?? "—"}`;
 const milestoneDay = (m: Milestone) => m.targetDate ?? m.startDate;
+const dateLabels: Record<string, string> = { startDate: "Start date", dueDate: "Due date", body: "Dates" };
+const dateCodes: Record<string, string> = { empty_patch: "are missing: choose a start or a due date", invalid_date: "is not a valid date (years 1 to 9999)",
+  before_start_date: "is before the start date" };
 
 function useSchedule(view: string, range: Range) {
   const { workspace } = useScope();
@@ -53,7 +58,7 @@ function useOpen() {
   const route = useRoute();
   return (issue: { key: string }) => ({
     href: href({ ...route, issue: issue.key }),
-    onClick: (event: { preventDefault: () => void }) => { event.preventDefault(); navigate({ ...route, issue: issue.key }); },
+    onClick: (event: MouseEvent) => { follow(event, { ...route, issue: issue.key }); },
   });
 }
 
@@ -69,14 +74,21 @@ function useReschedule(restore: (item: Item) => void) {
   const [plan, setPlan] = useState<{ item: Item; dates: Dates; preview: Preview; refused?: "stale" | "invalid" }>();
   const [notice, setNotice] = useState("");
   const [applied, setApplied] = useState<Item>();
+  // The Dates dialog stays open until its preview is accepted, so a refused value can be corrected.
+  const [editing, setEditing] = useState<Item>();
+  const [dialogTried, setDialogTried] = useState(false);
   useEffect(() => {
     // Runs after the dialog has closed and returned focus, so this placement wins.
     if (applied) restore(applied);
   }, [applied]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const preview = async (item: Item, dates: Dates) => data(await api.POST("/workspaces/{workspace}/issues/{issue}/reschedule-preview", {
-    params: { path: { workspace, issue: item.id } }, body: dates,
-  }));
+  const preview = async (item: Item, dates: Dates) => {
+    try {
+      return data(await api.POST("/workspaces/{workspace}/issues/{issue}/reschedule-preview", { params: { path: { workspace, issue: item.id } }, body: dates }));
+    } catch (error) {
+      throw withFieldErrors(error, dateLabels, dateCodes);
+    }
+  };
   const apply = async (item: Item, token: string) => {
     data(await api.POST("/workspaces/{workspace}/issues/{issue}/reschedule", { params: { path: { workspace, issue: item.id } }, body: { token } }));
     setPlan(undefined);
@@ -90,6 +102,7 @@ function useReschedule(restore: (item: Item) => void) {
       setNotice("");
       setApplied(undefined);
       const next = await preview(item, dates);
+      setEditing(undefined);
       if (next.changes.length === 0 && next.conflicts.length === 0) { setNotice("No dates changed."); return; }
       if (next.conflicts.length === 0 && next.changes.every((c) => c.issue.id === item.id)) await apply(item, next.token);
       else setPlan({ item, dates, preview: next });
@@ -127,10 +140,13 @@ function useReschedule(restore: (item: Item) => void) {
   </Dialog>;
   const status = <>
     <p role="status" className={notice ? "notice" : "visually-hidden"}>{notice}</p>
-    {!plan && <Alert>{action.error}</Alert>}
+    {!plan && !editing && <Alert>{action.error}</Alert>}
     {dialog}
+    {editing && <DatesDialog item={editing} busy={action.busy} error={dialogTried ? action.error : ""} onClose={() => { setEditing(undefined); }}
+      onSubmit={(dates) => { setDialogTried(true); start(editing, dates); }} />}
   </>;
-  return { start, notify: setNotice, busy: action.busy || Boolean(plan), status };
+  const edit = (item: Item) => { setDialogTried(false); setEditing(item); };
+  return { start, edit, notify: setNotice, busy: action.busy || Boolean(plan), status };
 }
 
 function RescheduleBody({ preview }: { preview: Preview }) {
@@ -154,7 +170,9 @@ function RescheduleBody({ preview }: { preview: Preview }) {
 }
 
 /** Keyboard path for every date change: plain date fields, then the same preview. */
-function DatesDialog({ item, onClose, onSubmit }: { item: Item; onClose: () => void; onSubmit: (dates: Dates) => void }) {
+function DatesDialog({ item, busy, error: refused, onClose, onSubmit }: {
+  item: Item; busy: boolean; error: string; onClose: () => void; onSubmit: (dates: Dates) => void;
+}) {
   const [error, setError] = useState("");
   return <Dialog title={`Dates for ${item.key}`} onClose={onClose}>
     <form onSubmit={(event) => {
@@ -162,15 +180,15 @@ function DatesDialog({ item, onClose, onSubmit }: { item: Item; onClose: () => v
       const fields = new FormData(event.currentTarget);
       const dates: Dates = { ...(val(fields, "startDate") && { startDate: val(fields, "startDate") }), ...(val(fields, "dueDate") && { dueDate: val(fields, "dueDate") }) };
       if (!dates.startDate && !dates.dueDate) { setError("Choose a start or a due date."); return; }
-      onClose();
+      setError("");
       onSubmit(dates);
     }}>
-      <fieldset>
+      <fieldset disabled={busy}>
         <p className="instruction">{item.title}</p>
-        <label className="field"><span>Start date</span><input type="date" name="startDate" defaultValue={item.startDate} data-autofocus /></label>
-        <label className="field"><span>Due date</span><input type="date" name="dueDate" defaultValue={item.dueDate} /></label>
+        <label className="field"><span>Start date</span><input type="date" name="startDate" max={MAX_DAY} defaultValue={item.startDate} data-autofocus /></label>
+        <label className="field"><span>Due date</span><input type="date" name="dueDate" max={MAX_DAY} defaultValue={item.dueDate} /></label>
         <p className="instruction">Issues this one blocks may move too; you’ll see every change before it’s applied.</p>
-        <Alert>{error}</Alert>
+        <Alert>{error || refused}</Alert>
         <button type="submit">Preview changes</button>
       </fieldset>
     </form>
@@ -205,7 +223,6 @@ export function Calendar({ view }: { view: SavedView }) {
   const grid = useRef<HTMLTableElement>(null);
   const reschedule = useReschedule(() => { grid.current?.querySelector<HTMLElement>(`[data-day="${selected}"]`)?.focus(); });
   const open = useOpen();
-  const [editing, setEditing] = useState<Item>();
   const moved = useRef(false);
   useEffect(() => {
     if (!moved.current) return;
@@ -236,7 +253,7 @@ export function Calendar({ view }: { view: SavedView }) {
 
   return <section aria-labelledby="calendar-title" className="schedule">
     <h2 id="calendar-title">{view.name} · Calendar</h2>
-    <PeriodNav label={new Date(`${selected}T12:00:00`).toLocaleDateString(undefined, period === "month" ? { month: "long", year: "numeric" } : { day: "numeric", month: "long", year: "numeric" })}
+    <PeriodNav label={formatDay(selected, period === "month" ? { month: "long", year: "numeric" } : { day: "numeric", month: "long", year: "numeric" })}
       onStep={(by) => { setSelected(step(period, selected, by)); }} onToday={() => { setSelected(today); }}>
       <label className="switcher"><span>Show</span><select value={period} onChange={(event) => { setMode(event.target.value); }}>
         <option value="month">Month</option><option value="week">Week</option>
@@ -248,7 +265,7 @@ export function Calendar({ view }: { view: SavedView }) {
     {!s && !schedule.error && <p role="status">Loading calendar…</p>}
     {reschedule.status}
     <table className="calendar" ref={grid} aria-labelledby="calendar-title" aria-busy={schedule.isFetching || reschedule.busy}>
-      <thead><tr>{days.slice(0, 7).map((day) => <th key={day} scope="col">{new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" })}</th>)}</tr></thead>
+      <thead><tr>{days.slice(0, 7).map((day) => <th key={day} scope="col">{formatDay(day, { weekday: "short" })}</th>)}</tr></thead>
       <tbody>{Array.from({ length: days.length / 7 }, (_, week) => <tr key={week}>{days.slice(week * 7, week * 7 + 7).map((day) => {
         const items = onDay.get(day) ?? [];
         const marks = milestonesOn(day);
@@ -279,12 +296,11 @@ export function Calendar({ view }: { view: SavedView }) {
       {milestonesOn(selected).map((m) => <p key={m.id}>Milestone: {m.name}</p>)}
       {selectedItems.length === 0 ? <p className="muted">No issues on this day.</p> :
         <ul className="records">{selectedItems.map((item) => <li key={item.id} className="inline-form">
-          <a {...open(item)}><code>{item.key}</code> {item.title}</a>
+          <a className="key-title" {...open(item)}><code>{item.key}</code> {item.title}</a>
           <span className="muted">{datesText(item.startDate, item.dueDate)}</span>
-          <button type="button" className="secondary" aria-label={`Change dates for ${item.key}`} onClick={() => { setEditing(item); }}>Change dates</button>
+          <button type="button" className="secondary" aria-label={`Change dates for ${item.key}`} onClick={() => { reschedule.edit(item); }}>Change dates</button>
         </li>)}</ul>}
     </section>
-    {editing && <DatesDialog item={editing} onClose={() => { setEditing(undefined); }} onSubmit={(dates) => { reschedule.start(editing, dates); }} />}
   </section>;
 }
 
@@ -304,7 +320,6 @@ export function Timeline({ view }: { view: SavedView }) {
   const reschedule = useReschedule((item) => { rowsRef.current?.querySelector<HTMLElement>(`[data-dates="${item.id}"]`)?.focus(); });
   const open = useOpen();
   const route = useRoute();
-  const [editing, setEditing] = useState<Item>();
   const [drag, setDrag] = useState<Drag>();
   const px = dayWidth[zoom];
   const days = dayList(range.from, range.to);
@@ -367,7 +382,7 @@ export function Timeline({ view }: { view: SavedView }) {
             <div className="timeline-label">
               <a {...open(item)}><code>{item.key}</code> {item.title}</a>
               <span className="visually-hidden">{datesText(item.startDate, item.dueDate)}{others.length > 0 && `, blocks ${others.join(", ")}`}</span>
-              <button type="button" className="quiet" aria-label={`Dates for ${item.key}`} data-dates={item.id} onClick={() => { setEditing(item); }}>Dates</button>
+              <button type="button" className="quiet" aria-label={`Dates for ${item.key}`} data-dates={item.id} onClick={() => { reschedule.edit(item); }}>Dates</button>
             </div>
             <div className="timeline-track">
               <div className={closed(item) ? "bar closed" : "bar"} data-issue={item.key} style={geometry} aria-hidden="true"
@@ -400,6 +415,5 @@ export function Timeline({ view }: { view: SavedView }) {
       <h3 id="milestones-title">Milestones in this period</h3>
       <ul>{s.milestones.map((m) => <li key={m.id}>{m.name}: {datesText(m.startDate, m.targetDate)}</li>)}</ul>
     </section>}
-    {editing && <DatesDialog item={editing} onClose={() => { setEditing(undefined); }} onSubmit={(dates) => { reschedule.start(editing, dates); }} />}
   </section>;
 }

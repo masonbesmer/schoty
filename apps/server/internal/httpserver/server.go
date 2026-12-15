@@ -59,6 +59,8 @@ type Deps struct {
 	Push *push.Sender
 	// PublicBoards allows public boards on this instance (SCHOTY_PUBLIC_BOARDS, V6-1).
 	PublicBoards bool
+	// SeedUI serves the /seed page (SCHOTY_SEED_UI, ADR 0090); without it /seed is not found.
+	SeedUI bool
 	// ImportMaxBytes bounds an uploaded workspace archive; 0 means DefaultImportMaxBytes.
 	ImportMaxBytes int64
 	// CSVImportsPerMinute is each workspace's budget of CSV previews and imports; 0 means
@@ -90,7 +92,7 @@ func New(d Deps) http.Handler {
 	reg.MustRegister(ops)
 
 	r := chi.NewRouter()
-	r.Use(requestID, baseHeaders(d.Sec), recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Sec, d.Identity))
+	r.Use(requestID, baseHeaders(d.Sec), recoverer(d.Log), accessLog(d.Log, reqs), authenticate(d.Log, d.Sec, d.Identity))
 
 	service := tenancy.NewWithAttachments(d.Pool, d.Attachments)
 	if d.Mail != nil {
@@ -135,8 +137,7 @@ func New(d Deps) http.Handler {
 	strict := api.NewStrictHandlerWithOptions(h, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: requestProblem,
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			d.Log.Error("handler error", "err", err, "request_id", RequestID(r.Context()))
-			problem(w, r, 500, "internal", "Internal error.")
+			serverError(d.Log, w, r, "handler error", err)
 		},
 	})
 	// One limit for the public API and the public web pages (/p/…), per client address.
@@ -155,6 +156,10 @@ func New(d Deps) http.Handler {
 		}
 		if strings.HasPrefix(req.URL.Path, "/p/") {
 			h.servePublicPage(w, req, publicLimit)
+			return
+		}
+		if seedHidden(d.SeedUI, req.URL.Path) {
+			problem(w, req, 404, "not_found", "Not found.")
 			return
 		}
 		serveWeb(d.Web, w, req)
@@ -179,6 +184,12 @@ func requestProblem(w http.ResponseWriter, r *http.Request, err error) {
 	var oversized *http.MaxBytesError
 	if errors.As(err, &oversized) {
 		problem(w, r, http.StatusRequestEntityTooLarge, "body_too_large", "The request body is too large.")
+		return
+	}
+	// A required header (Idempotency-Key) is named, as the If-Match problems are.
+	var header *api.RequiredHeaderError
+	if errors.As(err, &header) {
+		problem(w, r, http.StatusBadRequest, "bad_request", "Send the "+header.ParamName+" header.")
 		return
 	}
 	problem(w, r, http.StatusBadRequest, "bad_request", "Malformed request.")
@@ -290,8 +301,7 @@ func (h *handlers) limitCSVImports(limit *ratelimit.Limiter) api.MiddlewareFunc 
 				next.ServeHTTP(w, r)
 				return
 			} else if err != nil {
-				h.Log.Error("csv import limit", "err", err, "request_id", RequestID(r.Context()))
-				problem(w, r, http.StatusInternalServerError, "internal", "Internal error.")
+				serverError(h.Log, w, r, "csv import limit", err)
 				return
 			}
 			if !limit.Allow(workspace.String()) {
@@ -427,7 +437,15 @@ func problem(w http.ResponseWriter, r *http.Request, status int, code, title str
 	_ = json.NewEncoder(w).Encode(api.Problem{Type: "about:blank", Title: title, Status: int32(status), Code: code, RequestId: RequestID(r.Context())})
 }
 
-// serveWeb serves built assets and falls back to index.html for client routes.
+// seedHidden reports whether a request is for the /seed page while SCHOTY_SEED_UI is off (ADR 0090): the page is then
+// not found, rather than the web app's own "Page not found".
+func seedHidden(enabled bool, p string) bool {
+	return !enabled && strings.TrimSuffix(path.Clean("/"+p), "/") == "/seed"
+}
+
+// serveWeb serves built assets and falls back to index.html for client routes. A missing
+// hashed asset is not a client route: a tab opened before a deploy asks for chunks that no
+// longer exist and must get 404, not the page as JavaScript (QA A14-2).
 func serveWeb(web fs.FS, w http.ResponseWriter, r *http.Request) {
 	if web == nil || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 		problem(w, r, 404, "not_found", "Not found.")
@@ -441,6 +459,11 @@ func serveWeb(web fs.FS, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 	if f, err := fs.Stat(web, name); name == "" || err != nil || f.IsDir() {
+		if strings.HasPrefix(name, "assets/") {
+			w.Header().Set("Cache-Control", "no-cache")
+			problem(w, r, http.StatusNotFound, "not_found", "Not found.")
+			return
+		}
 		if w.Header().Get("Cache-Control") == "" {
 			w.Header().Set("Cache-Control", "no-cache")
 		}

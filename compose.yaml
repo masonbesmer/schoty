@@ -31,7 +31,7 @@ x-image: &image
     context: .
     dockerfile: deploy/Dockerfile
     # Reported by /api/v2/health; keep in step with SCHOTY_VERSION in Taskfile.yml.
-    args: { VERSION: "${SCHOTY_VERSION:-2.0.0}" }
+    args: { VERSION: "${SCHOTY_VERSION:-3.0.0}" }
 services:
   db:
     image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
@@ -71,6 +71,8 @@ services:
       <<: [*schoty-env, *backup-env]
       SCHOTY_LISTEN: ":8080"
       SCHOTY_SEED_STARTER: ${SCHOTY_SEED_STARTER:-false}
+      # The /seed demo-data page, off unless true (docs/INSTALL.md "Demo data"; dev and demo instances only).
+      SCHOTY_SEED_UI: ${SCHOTY_SEED_UI:-false}
       SCHOTY_ATTACHMENT_MAX_BYTES: ${SCHOTY_ATTACHMENT_MAX_BYTES:-26214400}
       SCHOTY_ATTACHMENT_QUOTA_BYTES: ${SCHOTY_ATTACHMENT_QUOTA_BYTES:-2147483648}
       SCHOTY_TRUSTED_PROXIES: ${SCHOTY_TRUSTED_PROXIES:-}
@@ -89,6 +91,8 @@ services:
       SCHOTY_AGENT_LEASE_SECONDS: ${SCHOTY_AGENT_LEASE_SECONDS:-180}
       # Backups are run by the backup service; the app only queues them.
       SCHOTY_BACKUP_RUNNER: worker
+      # Single sign-on (SCHOTY_OIDC_*), email (SCHOTY_SMTP_*) and push (APNs) are not set here:
+      # add them on app in compose.override.yaml (docs/INSTALL.md "Upgrades", "Single sign-on").
     secrets: [db_app_password, master_key, metrics_token]
     ports: ["${SCHOTY_PORT:-8080}:8080"]
     volumes: [app-data:/var/lib/schoty, attachment-data:/var/lib/schoty-attachments]

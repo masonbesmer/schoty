@@ -88,3 +88,18 @@ SELECT id, key, name, deleted_at FROM projects WHERE workspace_id = $1 AND delet
 
 -- name: PurgeProject :many
 SELECT id::uuid FROM purge_project(sqlc.arg(workspace_id)::uuid, sqlc.arg(id)::uuid) AS id;
+
+-- name: ListGrantableUsers :many
+-- The people a project manager may grant access (ADR 0103): active members and guests of the
+-- workspace, without email, and not plugin identities (their grants are their install's, ADR 0053).
+SELECT m.user_id, u.display_name, m.role
+FROM workspace_memberships m
+JOIN users u ON u.id = m.user_id AND u.status = 'active'
+WHERE m.workspace_id = sqlc.arg(workspace_id) AND m.user_id > sqlc.arg(after_id)
+  AND NOT EXISTS (SELECT FROM plugin_installs pi WHERE pi.workspace_id = m.workspace_id AND pi.user_id = m.user_id)
+ORDER BY m.user_id LIMIT sqlc.arg(page_size);
+
+-- name: UpdateProjectGrantRole :one
+UPDATE project_grants SET role = sqlc.arg(role)
+WHERE workspace_id = sqlc.arg(workspace_id) AND project_id = sqlc.arg(project_id) AND id = sqlc.arg(id)
+RETURNING *;

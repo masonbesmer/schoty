@@ -307,7 +307,10 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, workspace, user uuid.UUI
 		}
 		policy, err := deliveryProject(ctx, q, workspace, user, *label.ProjectID, current)
 		return policy.CanRead(), err
-	case "notification.created":
+	case "notification.all_read":
+		// Mark all read: the resource is the recipient; only they hear of it.
+		return event.ResourceType == "notification" && event.ResourceID == user, nil
+	case "notification.created", "notification.read_changed":
 		// Only the recipient, and only while the issue is still readable.
 		if event.ResourceType != "notification" {
 			return false, nil
@@ -358,13 +361,13 @@ func canDeliver(ctx context.Context, q *sqlcdb.Queries, workspace, user uuid.UUI
 		}
 		policy, err := deliveryProject(ctx, q, workspace, user, event.ResourceID, current)
 		return policy.CanAdminister(), err
-	case "project.created", "project.updated", "project.archived", "project.restored", "project.grant_created", "project.grant_revoked",
-		"project.milestones_changed":
+	case "project.created", "project.updated", "project.archived", "project.restored", "project.undeleted", "project.grant_created", "project.grant_revoked",
+		"project.grant_updated", "project.milestones_changed":
 		if event.ResourceType != "project" {
 			return false, nil
 		}
 		policy, err := deliveryProject(ctx, q, workspace, user, event.ResourceID, current)
-		if event.Type == "project.grant_created" || event.Type == "project.grant_revoked" {
+		if event.Type == "project.grant_created" || event.Type == "project.grant_revoked" || event.Type == "project.grant_updated" {
 			return policy.CanAdminister(), err
 		}
 		return policy.CanRead(), err

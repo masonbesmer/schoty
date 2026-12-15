@@ -18,7 +18,7 @@ import (
 func issueValue(row tenancy.Issue) (api.Issue, error) {
 	value := api.Issue{Id: row.ID, ProjectId: row.ProjectID, Key: row.Key, Number: row.Number, Title: row.Title,
 		Type: api.IssueType(row.TypeKey), Status: row.Status, Priority: api.Priority(row.Priority), Version: row.Version,
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt, ParentId: row.ParentID, MilestoneId: row.MilestoneID,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt, CreatorId: row.CreatorID, ParentId: row.ParentID, MilestoneId: row.MilestoneID,
 		AssigneeIds: row.AssigneeIDs, LabelIds: row.LabelIDs, CustomFields: &row.CustomFields, ChildCounts: row.ChildCounts}
 	if row.StartDate.Valid {
 		value.StartDate = &openapi.Date{Time: row.StartDate.Time}
@@ -40,13 +40,27 @@ func issueLabelValue(row sqlcdb.Label) api.IssueLabel {
 	return api.IssueLabel{Id: row.ID, ProjectId: row.ProjectID, Name: row.Name}
 }
 
+// fieldsProblem maps an error like fieldProblem, but titles a refused field with title: routes
+// that are not about issues name their own subject (QA A11-1).
+func (h *handlers) fieldsProblem(ctx context.Context, err error, title string) (int, api.Problem) {
+	var invalid tenancy.IssueFieldError
+	if !errors.As(err, &invalid) {
+		return h.fieldProblem(ctx, err)
+	}
+	status := http.StatusUnprocessableEntity
+	field := api.FieldError{Field: invalid.Field, Code: invalid.Code}
+	if invalid.Message != "" {
+		field.Message = &invalid.Message
+	}
+	return status, h.prob(ctx, status, "validation_failed", title, field)
+}
+
 func (h *handlers) issueProblem(ctx context.Context, err error) (int, api.Problem) {
 	var invalid tenancy.IssueFieldError
 	var stale tenancy.IssueVersionError
 	switch {
 	case errors.As(err, &invalid):
-		status := http.StatusUnprocessableEntity
-		return status, h.prob(ctx, status, "validation_failed", "Check the issue fields.", api.FieldError{Field: invalid.Field, Code: invalid.Code})
+		return h.fieldsProblem(ctx, err, "Check the issue fields.")
 	case errors.As(err, &stale):
 		status := http.StatusPreconditionFailed
 		p := h.prob(ctx, status, "stale_version", "The issue changed. Fetch it again before editing.")
@@ -56,8 +70,13 @@ func (h *handlers) issueProblem(ctx context.Context, err error) (int, api.Proble
 		return 409, h.prob(ctx, 409, "issue_graph_cycle", "This change would create a cycle.")
 	case errors.Is(err, tenancy.ErrIssueHierarchy):
 		return 409, h.prob(ctx, 409, "issue_hierarchy_conflict", "Resolve the issue hierarchy before continuing.")
+	case errors.Is(err, tenancy.ErrIssueDuplicateInverse):
+		return 409, h.prob(ctx, 409, "issue_relation_exists", "These issues are already linked as duplicates the other way round.")
 	case errors.Is(err, tenancy.ErrIssueRelationExists):
 		return 409, h.prob(ctx, 409, "issue_relation_exists", "This relation already exists.")
+	case errors.Is(err, tenancy.ErrMoveStatusUnreachable):
+		return 422, failedRules(err, h.prob(ctx, 422, "move_status_unreachable",
+			"The destination workflow's rules don't let the issue arrive in its current status. Change its status first, for example to the status new issues start in there."))
 	case errors.Is(err, tenancy.ErrIssueWorkflow):
 		status := http.StatusUnprocessableEntity
 		return status, h.prob(ctx, status, "invalid_issue_workflow", "The project does not support this issue type or status.")

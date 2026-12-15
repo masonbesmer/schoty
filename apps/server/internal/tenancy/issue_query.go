@@ -23,7 +23,9 @@ import (
 var (
 	ErrInvalidFilter = errors.New("invalid issue filter")
 	ErrInvalidSort   = errors.New("invalid issue sort")
-	numericCursor    = regexp.MustCompile(`^-?[0-9]{1,40}(\.[0-9]{1,18})?$`)
+	// ErrInvalidHideClosed is a hideClosedAfterDays outside 1–365 (ADR 0112, A06-2).
+	ErrInvalidHideClosed = errors.New("invalid hideClosedAfterDays")
+	numericCursor        = regexp.MustCompile(`^-?[0-9]{1,40}(\.[0-9]{1,18})?$`)
 )
 
 type QueryIssuePage struct {
@@ -387,13 +389,17 @@ func (b *issueQueryBuilder) order(ctx context.Context, sort *api.IssueSort) (iss
 }
 
 // QueryIssues runs an issue query. With childCounts, each issue carries the counts of its
-// live direct children in readable projects, all and done (ADR 0083).
-func (s *Service) QueryIssues(ctx context.Context, actor, workspace uuid.UUID, input api.IssueQuery, cursor *string, limit int32, childCounts bool) (QueryIssuePage, error) {
+// live direct children in readable projects, all and done (ADR 0083). hide applies a board's
+// hideClosedAfterDays and hideReleased to a board filtered in the client (ADR 0112, ADR 0119).
+func (s *Service) QueryIssues(ctx context.Context, actor, workspace uuid.UUID, input api.IssueQuery, cursor *string, limit int32, childCounts bool, hide ClosedHiding) (QueryIssuePage, error) {
+	if hide.Days < 0 || hide.Days > maxClosedDays {
+		return QueryIssuePage{}, ErrInvalidHideClosed
+	}
 	var page QueryIssuePage
 	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
 		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
 		var err error
-		if page, err = m.queryIssues(ctx, input, uuid.Nil, 0, nil, cursor, limit); err != nil || !childCounts {
+		if page, err = m.queryIssues(ctx, input, uuid.Nil, 0, nil, hide, cursor, limit); err != nil || !childCounts {
 			return err
 		}
 		return m.countChildren(ctx, page.Items)
@@ -422,7 +428,10 @@ func (m issueMutation) countChildren(ctx context.Context, items []Issue) error {
 
 // SQL fragments are selected from fixed operations only. Even AST leaf values,
 // cursor values and sorts use bound parameters or allowlisted expressions.
-func (m issueMutation) queryIssues(ctx context.Context, input api.IssueQuery, view uuid.UUID, version int64, board *boardScope, cursor *string, limit int32) (QueryIssuePage, error) {
+// hide.Days > 0 leaves out issues whose status is in the done or canceled category and that
+// entered it more than that many days ago (a board's hideClosedAfterDays, ADR 0112); hide.Released
+// those whose milestone is released (hideReleased, ADR 0119).
+func (m issueMutation) queryIssues(ctx context.Context, input api.IssueQuery, view uuid.UUID, version int64, board *boardScope, hide ClosedHiding, cursor *string, limit int32) (QueryIssuePage, error) {
 	page := QueryIssuePage{Items: []Issue{}}
 	b, err := m.queryBuilder(ctx, view != uuid.Nil)
 	if err != nil {
@@ -446,14 +455,22 @@ func (m issueMutation) queryIssues(ctx context.Context, input api.IssueQuery, vi
 			order = b.rankOrder(view, board.Column)
 		}
 	}
+	if hide.Days > 0 {
+		filter = "(" + filter + ") AND " + b.recentlyClosed(hide.Days)
+	}
+	if hide.Released {
+		filter = "(" + filter + ") AND " + b.unreleasedOrOpen()
+	}
 	identity, err := resultIdentity(struct {
 		Actor, Workspace, View uuid.UUID
 		Version                int64
 		Board                  *boardScope
+		ClosedDays             int32 `json:",omitempty"`
+		ReleasedHidden         bool  `json:",omitempty"`
 		Query                  api.IssueQuery
 		Ordering               issueOrderingIdentity
 	}{
-		m.actor, m.workspace, view, version, board, input, issueOrderingIdentity{order.expression, order.direction},
+		m.actor, m.workspace, view, version, board, hide.Days, hide.Released, input, issueOrderingIdentity{order.expression, order.direction},
 	})
 	if err != nil {
 		return page, err

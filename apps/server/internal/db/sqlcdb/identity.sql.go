@@ -145,12 +145,13 @@ func (q *Queries) ClaimPasswordReset(ctx context.Context, tokenHash []byte) (uui
 }
 
 const completeMFA = `-- name: CompleteMFA :execrows
-UPDATE sessions SET mfa_pending = false, second_factor = true, recent_auth_at = now(), secret_hash = $1,
-  idle_expires_at = $2, absolute_expires_at = $3
-WHERE id = $4 AND mfa_pending AND revoked_at IS NULL
+UPDATE sessions SET mfa_pending = false, second_factor = true, auth_method = $1, recent_auth_at = now(), secret_hash = $2,
+  idle_expires_at = $3, absolute_expires_at = $4
+WHERE id = $5 AND mfa_pending AND revoked_at IS NULL
 `
 
 type CompleteMFAParams struct {
+	AuthMethod        string
 	NewSecretHash     []byte
 	IdleExpiresAt     time.Time
 	AbsoluteExpiresAt time.Time
@@ -158,8 +159,10 @@ type CompleteMFAParams struct {
 }
 
 // Elevates an MFA-pending session: new secret (anti-fixation), full lifetime, second factor.
+// auth_method becomes the second step used (totp or recovery_code, ADR 0120).
 func (q *Queries) CompleteMFA(ctx context.Context, arg CompleteMFAParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeMFA,
+		arg.AuthMethod,
 		arg.NewSecretHash,
 		arg.IdleExpiresAt,
 		arg.AbsoluteExpiresAt,
@@ -205,6 +208,17 @@ func (q *Queries) CountOtherActiveAdmins(ctx context.Context, id uuid.UUID) (int
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const countUnusedRecoveryCodes = `-- name: CountUnusedRecoveryCodes :one
+SELECT count(*)::int AS remaining FROM recovery_codes WHERE user_id = $1 AND used_at IS NULL
+`
+
+func (q *Queries) CountUnusedRecoveryCodes(ctx context.Context, userID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countUnusedRecoveryCodes, userID)
+	var remaining int32
+	err := row.Scan(&remaining)
+	return remaining, err
 }
 
 const deleteAllSetupTokens = `-- name: DeleteAllSetupTokens :exec
@@ -586,14 +600,30 @@ func (q *Queries) GetUserOIDCIdentity(ctx context.Context, userID uuid.UUID) (Ge
 }
 
 const getUserPreferences = `-- name: GetUserPreferences :one
-SELECT user_id, accent, updated_at FROM user_preferences WHERE user_id = $1
+SELECT user_id, accent, updated_at, time_zone FROM user_preferences WHERE user_id = $1
 `
 
 func (q *Queries) GetUserPreferences(ctx context.Context, userID uuid.UUID) (UserPreference, error) {
 	row := q.db.QueryRow(ctx, getUserPreferences, userID)
 	var i UserPreference
-	err := row.Scan(&i.UserID, &i.Accent, &i.UpdatedAt)
+	err := row.Scan(
+		&i.UserID,
+		&i.Accent,
+		&i.UpdatedAt,
+		&i.TimeZone,
+	)
 	return i, err
+}
+
+const hasOpenInvite = `-- name: HasOpenInvite :one
+SELECT EXISTS (SELECT 1 FROM invites WHERE email_normalized = $1 AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now())::boolean
+`
+
+func (q *Queries) HasOpenInvite(ctx context.Context, emailNormalized string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasOpenInvite, emailNormalized)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const hasSecondFactor = `-- name: HasSecondFactor :one
@@ -939,9 +969,12 @@ func (q *Queries) InstanceSetupCompleted(ctx context.Context) (bool, error) {
 }
 
 const listOpenInvites = `-- name: ListOpenInvites :many
-SELECT id, token_hash, email_normalized, created_by, expires_at, redeemed_at, redeemed_user_id, revoked_at, created_at FROM invites WHERE redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 200
+SELECT id, token_hash, email_normalized, created_by, expires_at, redeemed_at, redeemed_user_id, revoked_at, created_at FROM invites WHERE redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now()
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email_normalized = invites.email_normalized)
+ORDER BY created_at DESC LIMIT 200
 `
 
+// An invitation whose email already has an account cannot be redeemed (email_taken), so it is not offered as open (A03-16).
 func (q *Queries) ListOpenInvites(ctx context.Context) ([]Invite, error) {
 	rows, err := q.db.Query(ctx, listOpenInvites)
 	if err != nil {
@@ -1037,7 +1070,7 @@ func (q *Queries) ListUpgradeNotices(ctx context.Context, userID uuid.UUID) ([]L
 
 const listUserSessions = `-- name: ListUserSessions :many
 SELECT id, kind, auth_method, client_label, created_at, last_seen_at, absolute_expires_at
-FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND absolute_expires_at > now() AND idle_expires_at > now()
+FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND NOT mfa_pending AND absolute_expires_at > now() AND idle_expires_at > now()
 ORDER BY last_seen_at DESC LIMIT 100
 `
 
@@ -1079,6 +1112,16 @@ func (q *Queries) ListUserSessions(ctx context.Context, userID uuid.UUID) ([]Lis
 	return items, nil
 }
 
+const lockInviteEmail = `-- name: LockInviteEmail :exec
+SELECT pg_advisory_xact_lock(hashtextextended('instance_invite:' || $1::text, 0))
+`
+
+// Serializes concurrent invitations for one address until the transaction ends.
+func (q *Queries) LockInviteEmail(ctx context.Context, emailNormalized string) error {
+	_, err := q.db.Exec(ctx, lockInviteEmail, emailNormalized)
+	return err
+}
+
 const markRecentAuth = `-- name: MarkRecentAuth :exec
 UPDATE sessions SET recent_auth_at = now() WHERE id = $1 AND revoked_at IS NULL
 `
@@ -1116,6 +1159,24 @@ func (q *Queries) MarkSetupCompleted(ctx context.Context) error {
 	return err
 }
 
+const renamePasskey = `-- name: RenamePasskey :execrows
+UPDATE passkey_credentials SET name = $3 WHERE credential_id = $1 AND user_id = $2
+`
+
+type RenamePasskeyParams struct {
+	CredentialID []byte
+	UserID       uuid.UUID
+	Name         string
+}
+
+func (q *Queries) RenamePasskey(ctx context.Context, arg RenamePasskeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renamePasskey, arg.CredentialID, arg.UserID, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeAllUserSessions = `-- name: RevokeAllUserSessions :exec
 UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL
 `
@@ -1135,6 +1196,52 @@ func (q *Queries) RevokeInvite(ctx context.Context, id uuid.UUID) (int64, error)
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const revokeMyOtherSessions = `-- name: RevokeMyOtherSessions :execrows
+UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
+`
+
+type RevokeMyOtherSessionsParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) RevokeMyOtherSessions(ctx context.Context, arg RevokeMyOtherSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeMyOtherSessions, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeMyOtherSessionsCounted = `-- name: RevokeMyOtherSessionsCounted :one
+WITH ended AS (
+  UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
+  RETURNING mfa_pending, idle_expires_at, absolute_expires_at
+)
+SELECT count(*)::bigint AS revoked,
+  count(*) FILTER (WHERE NOT mfa_pending AND absolute_expires_at > now() AND idle_expires_at > now())::bigint AS listed
+FROM ended
+`
+
+type RevokeMyOtherSessionsCountedParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+type RevokeMyOtherSessionsCountedRow struct {
+	Revoked int64
+	Listed  int64
+}
+
+// As RevokeMyOtherSessions, also counting the ended sessions Account › Sessions listed: signed in, not
+// pending at the code prompt, not expired (ListUserSessions, ADR 0127).
+func (q *Queries) RevokeMyOtherSessionsCounted(ctx context.Context, arg RevokeMyOtherSessionsCountedParams) (RevokeMyOtherSessionsCountedRow, error) {
+	row := q.db.QueryRow(ctx, revokeMyOtherSessionsCounted, arg.UserID, arg.ID)
+	var i RevokeMyOtherSessionsCountedRow
+	err := row.Scan(&i.Revoked, &i.Listed)
+	return i, err
 }
 
 const revokeOtherUserSessions = `-- name: RevokeOtherUserSessions :exec
@@ -1230,24 +1337,6 @@ func (q *Queries) SetTOTPStep(ctx context.Context, arg SetTOTPStepParams) error 
 	return err
 }
 
-const setUserAccent = `-- name: SetUserAccent :one
-INSERT INTO user_preferences (user_id, accent) VALUES ($1, $2)
-ON CONFLICT (user_id) DO UPDATE SET accent = EXCLUDED.accent, updated_at = now()
-RETURNING user_id, accent, updated_at
-`
-
-type SetUserAccentParams struct {
-	UserID uuid.UUID
-	Accent string
-}
-
-func (q *Queries) SetUserAccent(ctx context.Context, arg SetUserAccentParams) (UserPreference, error) {
-	row := q.db.QueryRow(ctx, setUserAccent, arg.UserID, arg.Accent)
-	var i UserPreference
-	err := row.Scan(&i.UserID, &i.Accent, &i.UpdatedAt)
-	return i, err
-}
-
 const setUserInstanceAdmin = `-- name: SetUserInstanceAdmin :exec
 UPDATE users SET is_instance_admin = $2 WHERE id = $1
 `
@@ -1331,6 +1420,42 @@ type UpdatePasskeyUseParams struct {
 func (q *Queries) UpdatePasskeyUse(ctx context.Context, arg UpdatePasskeyUseParams) error {
 	_, err := q.db.Exec(ctx, updatePasskeyUse, arg.CredentialID, arg.Credential)
 	return err
+}
+
+const updateUserPreferences = `-- name: UpdateUserPreferences :one
+INSERT INTO user_preferences (user_id, accent, time_zone)
+VALUES ($1, coalesce($2::text, 'blue'),
+  CASE WHEN $3::boolean THEN $4::text END)
+ON CONFLICT (user_id) DO UPDATE SET
+  accent = coalesce($2::text, user_preferences.accent),
+  time_zone = CASE WHEN $3::boolean THEN $4::text ELSE user_preferences.time_zone END,
+  updated_at = now()
+RETURNING user_id, accent, updated_at, time_zone
+`
+
+type UpdateUserPreferencesParams struct {
+	UserID      uuid.UUID
+	Accent      *string
+	SetTimeZone bool
+	TimeZone    *string
+}
+
+// A NULL accent keeps the stored one; set_time_zone says whether time_zone (NULL = device zone) is written.
+func (q *Queries) UpdateUserPreferences(ctx context.Context, arg UpdateUserPreferencesParams) (UserPreference, error) {
+	row := q.db.QueryRow(ctx, updateUserPreferences,
+		arg.UserID,
+		arg.Accent,
+		arg.SetTimeZone,
+		arg.TimeZone,
+	)
+	var i UserPreference
+	err := row.Scan(
+		&i.UserID,
+		&i.Accent,
+		&i.UpdatedAt,
+		&i.TimeZone,
+	)
+	return i, err
 }
 
 const upsertPassword = `-- name: UpsertPassword :exec

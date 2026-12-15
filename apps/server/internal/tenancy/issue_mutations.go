@@ -8,6 +8,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strconv"
 	"time"
 
 	"schoty/internal/access"
@@ -32,6 +33,8 @@ var requestKeyPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 type IssueFieldError struct {
 	Field string
 	Code  string
+	// Message, if set, says the reason in words (FieldError.message).
+	Message string
 }
 
 func (e IssueFieldError) Error() string { return "issue: invalid " + e.Field }
@@ -83,6 +86,12 @@ type issueMutation struct {
 	actor     uuid.UUID
 	workspace uuid.UUID
 	policy    access.Workspace
+	// quiet status changes notify nobody: a CSV import's move of a new issue to the file's
+	// status is part of creating it (ADR 0105).
+	quiet bool
+	// details are the audit details the change adds (ADR 0114: issue.moved names both projects, keys and the
+	// status); issueMutationIn creates the map.
+	details map[string]any
 }
 
 func (m issueMutation) project(ctx context.Context, id uuid.UUID, hidden bool) (Project, error) {
@@ -93,6 +102,9 @@ func (m issueMutation) project(ctx context.Context, id uuid.UUID, hidden bool) (
 	if !p.Policy.CanMutateIssues() {
 		if hidden {
 			return Project{}, ErrNotFound
+		}
+		if p.Policy.CanRead() && !p.Policy.Archived {
+			return Project{}, ErrViewOnly
 		}
 		return Project{}, ErrForbidden
 	}
@@ -216,7 +228,7 @@ func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutatio
 		}
 		// People whose level for the project is `all` hear of the new issue; assignees and
 		// mentioned people already got their own notification.
-		followers, err := m.followers(ctx, row.ID, p.ID, true)
+		followers, err := m.followers(ctx, row.ID, p.ID, true, nil)
 		if err != nil {
 			return row, p, p.ID, err
 		}
@@ -228,7 +240,7 @@ func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutatio
 }
 
 func (s *Service) UpdateIssue(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, changes IssueChanges) (Issue, error) {
-	return s.runIssueMutation(ctx, actor, workspace, meta, "issue.updated", "", nil, updateIssueChange(ctx, id, tag, changes))
+	return s.runIssueEdit(ctx, actor, workspace, meta, "issue.updated", "", nil, activityChanges(changes), updateIssueChange(ctx, id, tag, changes))
 }
 
 // updateIssueChange edits one issue inside a mutation; reschedule runs it for each planned issue.
@@ -307,7 +319,7 @@ func (s *Service) MoveIssue(ctx context.Context, actor, workspace, id uuid.UUID,
 		if row.ParentID != nil && !input.DetachHierarchy {
 			return row, target, source.ID, ErrIssueHierarchy
 		}
-		if err := m.detachChildren(ctx, row, input.DetachHierarchy, meta); err != nil {
+		if err := m.detachChildren(ctx, row, input.DetachHierarchy, false, meta); err != nil {
 			return row, target, source.ID, err
 		}
 		if err := m.validateMoveReferences(ctx, row, target.ID, input.IssueReferences); err != nil {
@@ -316,10 +328,15 @@ func (s *Service) MoveIssue(ctx context.Context, actor, workspace, id uuid.UUID,
 		if err := m.applyCustomFields(ctx, row, target.ID, input.CustomFields, true); err != nil {
 			return row, target, source.ID, err
 		}
+		if err := m.checkArrival(ctx, row, source.ID, target); err != nil {
+			return row, target, source.ID, err
+		}
 		number, err := m.q.AllocateIssueNumber(ctx, sqlcdb.AllocateIssueNumberParams{WorkspaceID: workspace, ProjectID: target.ID})
 		if err != nil {
 			return row, target, source.ID, err
 		}
+		m.details["fromProjectId"], m.details["fromKey"] = source.ID, source.Key+"-"+strconv.FormatInt(row.Number, 10)
+		m.details["toProjectId"], m.details["toKey"], m.details["status"] = target.ID, target.Key+"-"+strconv.FormatInt(number, 10), row.Status
 		row, err = m.q.MoveIssue(ctx, sqlcdb.MoveIssueParams{WorkspaceID: workspace, ID: id, ProjectID: target.ID, Number: number, Status: row.Status})
 		if err != nil {
 			return row, target, source.ID, err
@@ -356,11 +373,20 @@ func (s *Service) SetIssueTrashed(ctx context.Context, actor, workspace, id uuid
 			return row, p, p.ID, err
 		}
 		if trashed {
-			if err := m.detachChildren(ctx, row, detachChildren, meta); err != nil {
+			if err := m.detachChildren(ctx, row, detachChildren, true, meta); err != nil {
 				return row, p, p.ID, err
 			}
-		} else if err := m.validateParent(ctx, row, row.ParentID); err != nil {
-			return row, p, p.ID, err
+		} else {
+			// A child trashed before its parent keeps the link: restore the parent first.
+			if row.ParentID != nil {
+				parent, err := m.q.GetIssue(ctx, sqlcdb.GetIssueParams{WorkspaceID: workspace, ID: *row.ParentID})
+				if err == nil && parent.DeletedAt != nil {
+					return row, p, p.ID, ErrIssueHierarchy
+				}
+			}
+			if err := m.validateParent(ctx, row, row.ParentID); err != nil {
+				return row, p, p.ID, err
+			}
 		}
 		row, err = m.q.SetIssueTrashed(ctx, sqlcdb.SetIssueTrashedParams{WorkspaceID: workspace, ID: id, Trashed: trashed})
 		return row, p, p.ID, err
@@ -383,6 +409,13 @@ func issueRequestDigest(key string, request any) ([32]byte, error) {
 func (s *Service) runIssueMutation(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, action, key string, request any,
 	change func(issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error),
 ) (Issue, error) {
+	return s.runIssueEdit(ctx, actor, workspace, meta, action, key, request, nil, change)
+}
+
+// runIssueEdit is runIssueMutation with what the mutation changes (ADR 0111).
+func (s *Service) runIssueEdit(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, action, key string, request any,
+	changes []api.IssueActivityChange, change func(issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error),
+) (Issue, error) {
 	var digest [32]byte
 	if request != nil {
 		var err error
@@ -395,7 +428,7 @@ func (s *Service) runIssueMutation(ctx context.Context, actor, workspace uuid.UU
 	var result Issue
 	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
 		var err error
-		result, err = issueMutationIn(ctx, q, current, actor, workspace, meta, action, key, request != nil, digest, change)
+		result, err = issueMutationIn(ctx, q, current, actor, workspace, meta, action, key, request != nil, digest, changes, change)
 		return err
 	})
 	return result, err
@@ -403,11 +436,12 @@ func (s *Service) runIssueMutation(ctx context.Context, actor, workspace uuid.UU
 
 // issueMutationIn runs one issue mutation in an open workspace transaction: receipt
 // replay, the change, the receipt, and the audit and outbox records.
+// changes says what an issue.updated mutation changes (ADR 0111); nil for other actions.
 func issueMutationIn(ctx context.Context, q *tenantTx, current Workspace, actor, workspace uuid.UUID, meta AuditMeta, action, key string,
-	keyed bool, digest [32]byte, change func(issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error),
+	keyed bool, digest [32]byte, changes []api.IssueActivityChange, change func(issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error),
 ) (result Issue, err error) {
 	{
-		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy(), details: map[string]any{}}
 		if keyed {
 			receipt, err := q.FindIssueMutationReceipt(ctx, sqlcdb.FindIssueMutationReceiptParams{WorkspaceID: workspace, ActorID: actor, Operation: action, RequestKey: key})
 			switch {
@@ -427,7 +461,7 @@ func issueMutationIn(ctx context.Context, q *tenantTx, current Workspace, actor,
 				return result, err
 			}
 		}
-		if err := record(ctx, q, actor, meta, workspace, action, "issue", row.ID, row.Version); err != nil {
+		if err := recordChanges(ctx, q, actor, meta, workspace, action, "issue", row.ID, &row.Version, m.details, changes); err != nil {
 			return result, err
 		}
 		return m.loadIssue(ctx, row, project.Key)

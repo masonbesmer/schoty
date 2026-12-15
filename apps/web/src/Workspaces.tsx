@@ -2,9 +2,11 @@ import type { components } from "@schoty/sdk";
 import { useCallback, useEffect, useState } from "react";
 import { api, check, data, message, pages } from "./api.ts";
 import type { Me } from "./Auth.tsx";
-import { Alert, Field, val } from "./forms.tsx";
+import { Alert, Field, useSuggested, val } from "./forms.tsx";
 import { ask } from "./confirm.tsx";
-import { slugify, useAdminAction } from "./admin/common.tsx";
+import { useAdminAction } from "./admin/common.tsx";
+import { slugify, slugPattern, slugRule } from "./naming.ts";
+import { formatDateTime } from "./time.ts";
 
 type Row = components["schemas"]["AdminWorkspacePage"]["items"][number];
 
@@ -15,6 +17,8 @@ export function Workspaces({ user }: { user: Me }) {
   const [all, setAll] = useState<Row[]>();
   const [error, setError] = useState("");
   const [name, setName] = useState("");
+  // The address follows the name until the person edits it (A17-14).
+  const slug = useSuggested(slugify(name));
   const [version, setVersion] = useState(0);
   const load = useCallback(() => { setVersion((v) => v + 1); return Promise.resolve(); }, []);
   useEffect(() => {
@@ -35,12 +39,13 @@ export function Workspaces({ user }: { user: Me }) {
       const fields = new FormData(event.currentTarget);
       action.run(async () => {
         const workspaceName = val(fields, "name").trim();
-        open(data(await api.POST("/workspaces", { body: { name: workspaceName, slug: val(fields, "slug") || slugify(workspaceName) } })).id);
+        open(data(await api.POST("/workspaces", { body: { name: workspaceName, slug: val(fields, "slug") } })).id);
       });
     }}>
       <fieldset disabled={action.busy}>
         <Field label="Workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
-        <Field label="Address (slug)" name="slug" required={false} placeholder={slugify(name) || "acme"} pattern="[a-z0-9][a-z0-9\-]{1,62}" />
+        <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
+        <p id="workspace-slug-rule" className="muted">Use {slugRule}.</p>
         <button type="submit">{action.busy ? "Working…" : "Create workspace"}</button>
       </fieldset>
     </form>
@@ -48,11 +53,13 @@ export function Workspaces({ user }: { user: Me }) {
       <h3>All workspaces on this instance</h3>
       <p className="muted">As an instance administrator you can join any workspace as an owner, delete it, restore a deleted one, or delete it permanently.
         Each change is recorded in that workspace’s audit log.</p>
-      <ul>{all.map((row) => <li key={row.id}>{row.name} <span className="muted">({row.slug}{row.deletedAt && ", deleted"})</span>{" "}
+      <ul>{all.map((row) => <li key={row.id}>{row.name} <span className="muted">({row.slug}{row.deletedAt && <>, deleted {formatDateTime(row.deletedAt)}
+        {row.deletedByName ? ` by ${row.deletedByName}` : ""}</>})</span>{" "}
         {row.deletedAt ? <><button type="button" className="secondary" disabled={action.busy} onClick={() => {
           action.run(async () => { check(await api.POST("/admin/workspaces/{workspace}/restore", path(row.id))); await load(); });
         }}>Restore</button>{" "}<button type="button" className="secondary danger" disabled={action.busy} onClick={() => {
-          ask({ title: `Permanently delete ${row.name}?`, detail: "All of its data, files and audit log are erased and cannot be restored.", action: "Delete permanently" }, () => {
+          // Typing the name guards the one step that cannot be undone (A03-13, ADR 0104).
+          ask({ title: `Permanently delete ${row.name}?`, detail: "All of its data, files and audit log are erased and cannot be restored.", action: "Delete permanently", typed: row.name }, () => {
             action.run(async () => { check(await api.POST("/admin/workspaces/{workspace}/purge", path(row.id))); await load(); });
           });
         }}>Delete permanently</button></> : <>

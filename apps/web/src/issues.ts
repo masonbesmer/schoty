@@ -2,6 +2,7 @@ import type { components, Issue, RichTextDoc } from "@schoty/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 import { api, data, pages } from "./api.ts";
+import { filterProjects } from "./filters.ts";
 
 export type Project = components["schemas"]["Project"];
 export type SavedView = components["schemas"]["SavedView"];
@@ -48,6 +49,20 @@ export function useProjectTypes(project: string | undefined) {
   return useQuery({ ...typesQuery(workspace, key, project ?? ""), enabled: Boolean(project) });
 }
 
+/** A project's epics with their child counts (ADR 0083); off without a project. */
+export function useEpics(project: string | undefined) {
+  const { workspace } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("epics", project),
+    enabled: Boolean(project),
+    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.POST("/workspaces/{workspace}/issues/query", {
+      params: { path: { workspace }, query: { childCounts: true, limit: 100, ...(cursor && { cursor }) } },
+      body: { filter: { kind: "and", children: [{ kind: "project", id: project ?? "" }, { kind: "type", value: "epic" }] } }, signal,
+    }))),
+  });
+}
+
 /** The issue types of several projects, sharing useProjectTypes' cache. */
 export function useTypesOf(projects: string[]) {
   const { workspace } = useScope();
@@ -90,9 +105,11 @@ export function docText(doc: RichTextDoc): string {
 }
 
 /** The project a board or view belongs to: the project it is shared with, or the project it shows. */
+/** The one project a view belongs to: its project scope, else the only project its filter names (V21-9). */
 export function projectOfView(view: SavedView) {
-  const filter = view.query?.filter;
-  return view.scope === "project" ? view.scopeId : filter?.kind === "project" ? filter.id : undefined;
+  if (view.scope === "project") return view.scopeId;
+  const named = filterProjects(view.query?.filter);
+  return named.length === 1 ? named[0] : undefined;
 }
 
 /** Saved views the caller can read, shared by the sidebar and the command palette. */
@@ -181,6 +198,17 @@ export function useAssignable(project: string) {
   return useQuery(assignableQuery(workspace, useKey(), project));
 }
 
+/**
+ * What to call a person whose name is not in the project's people list (A03-5): `meant` ("Former member", "Person
+ * without access") for contributors and managers, who get the whole list (ADR 0059), so such a person has left or
+ * lost access. Viewers and guests get at most themselves, so for them it only means the name is not shown to them.
+ */
+export function useUnnamed(project: string): (meant: string) => string {
+  const { projects } = useScope();
+  const everyone = projects.find((item) => item.id === project)?.capabilities.mutateIssues ?? false;
+  return (meant) => everyone ? meant : "Name not shown";
+}
+
 /** Display names of the assignable people of several projects, by user id. */
 export function usePeople(projects: string[]): Map<string, string> {
   const { workspace } = useScope();
@@ -188,3 +216,6 @@ export function usePeople(projects: string[]): Map<string, string> {
   const lists = useQueries({ queries: projects.map((project) => assignableQuery(workspace, key, project)) });
   return new Map(lists.flatMap((list) => list.data ?? []).map((person) => [person.id, person.displayName]));
 }
+
+/** Said where a project viewer sees issues read-only (A17-3), in the words of the server's 403 for a viewer's change. */
+export const viewOnly = "You can view this project. Ask a project manager for access to change issues.";

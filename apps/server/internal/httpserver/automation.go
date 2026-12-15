@@ -111,7 +111,7 @@ func automationCall[T any](h *handlers, ctx context.Context, fn func(uuid.UUID) 
 	case errors.Is(err, tenancy.ErrAutomationRunState):
 		return fail(409, h.prob(ctx, 409, "automation_run_state", "The run is not in a state that allows this.")), nil
 	}
-	if code, pb := h.fieldProblem(ctx, err); code != 0 {
+	if code, pb := h.fieldsProblem(ctx, err, "Check the automation fields."); code != 0 {
 		return fail(code, pb), nil
 	}
 	var zero T

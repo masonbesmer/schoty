@@ -43,6 +43,13 @@ func TestSoftDeleteAndAccountAdministration(t *testing.T) {
 	}
 	admin.cookie = strings.SplitN(res.Header.Get("Set-Cookie"), ";", 2)[0]
 	invite := request(admin, 201, "POST", "/api/v2/admin/invites", `{"email":"peer@example.com"}`)
+	// One open invitation per address, whatever its case (A03-16); a password of spaces is refused (A01-10).
+	if out := request(admin, 409, "POST", "/api/v2/admin/invites", `{"email":"Peer@Example.com"}`); out["code"] != "invite_exists" {
+		t.Fatalf("second open invitation: %v", out)
+	}
+	if out := request(&client{t: t, srv: server}, 422, "POST", "/api/v2/invites/redeem", `{"token":"`+invite["token"].(string)+`","displayName":"Peer","password":"            "}`); out["code"] != "validation_failed" {
+		t.Fatalf("invite with a blank password: %v", out)
+	}
 	peer := &client{t: t, srv: server}
 	code, peerUser, res := peer.do("POST", "/api/v2/invites/redeem", `{"token":"`+invite["token"].(string)+`","displayName":"Peer","password":"`+password+`"}`, sameOrigin)
 	if code != 201 {
@@ -93,6 +100,12 @@ func TestSoftDeleteAndAccountAdministration(t *testing.T) {
 	request(admin, 404, "POST", "/api/v2/admin/workspaces/"+own+"/join", "")
 	request(admin, 204, "POST", "/api/v2/admin/workspaces/"+own+"/restore", "")
 	request(peer, 200, "GET", ownPath, "")
+	// ADR 0010: disabling the only active owner of a live workspace is refused (QA A03-3).
+	peerAccount := "/api/v2/admin/users/" + peerUser["id"].(string)
+	if body := request(admin, 409, "PATCH", peerAccount, `{"status":"disabled"}`); body["code"] != "last_owner" || !strings.Contains(body["title"].(string), "only active owner of Peer.") {
+		t.Fatalf("disabling the only owner: %v", body)
+	}
+	request(peer, 200, "GET", "/api/v2/me", "")
 	// An instance administrator deletes any workspace without being a member.
 	request(admin, 204, "DELETE", ownPath, "")
 	request(peer, 404, "GET", ownPath, "")
@@ -107,9 +120,12 @@ func TestSoftDeleteAndAccountAdministration(t *testing.T) {
 		t.Fatalf("self demotion %v", body)
 	}
 	peerPath := "/api/v2/admin/users/" + peerUser["id"].(string)
-	request(admin, 204, "PATCH", peerPath, `{"status":"disabled"}`)
+	request(admin, 204, "PATCH", peerPath, `{"status":"disabled"}`) // the workspace Peer is deleted now
 	request(peer, 401, "GET", "/api/v2/me", "")
 	request(admin, 204, "PATCH", peerPath, `{"status":"active","displayName":"Peer Renamed","isInstanceAdmin":true}`)
+	if out := request(admin, 422, "PUT", peerPath+"/password", `{"password":"                "}`); out["code"] != "validation_failed" {
+		t.Fatalf("admin set a blank password: %v", out)
+	}
 	request(admin, 204, "PUT", peerPath+"/password", `{"password":"another long password"}`)
 	code, _, res = peer.do("POST", "/api/v2/auth/login", `{"email":"peer@example.com","password":"another long password"}`, sameOrigin)
 	if code != 200 {
@@ -125,7 +141,22 @@ func TestSoftDeleteAndAccountAdministration(t *testing.T) {
 	request(admin, 404, "DELETE", peerPath+"/sso", "")
 
 	// One's own password, without email.
-	request(admin, 401, "PUT", "/api/v2/me/password", `{"currentPassword":"wrong password here","newPassword":"a brand new password"}`)
+	// Prompts that ask only for a password do not mention an email (QA A01-4).
+	if out := request(admin, 401, "PUT", "/api/v2/me/password", `{"currentPassword":"wrong password here","newPassword":"a brand new password"}`); out["code"] != "invalid_credentials" ||
+		out["title"] != "Your current password is incorrect." {
+		t.Fatalf("wrong current password: %v", out)
+	}
+	if out := request(admin, 401, "POST", "/api/v2/auth/reauthenticate", `{"password":"wrong password here"}`); out["title"] != "Incorrect password." {
+		t.Fatalf("wrong password when confirming: %v", out)
+	}
+	// The error names the request field, newPassword (A01-12); a password of spaces is refused (A01-10).
+	for body, code := range map[string]string{`{"currentPassword":"` + password + `","newPassword":"short"}`: "length", `{"currentPassword":"` + password + `","newPassword":"              "}`: "blank"} {
+		out := request(admin, 422, "PUT", "/api/v2/me/password", body)
+		fields, _ := out["fieldErrors"].([]any)
+		if len(fields) != 1 || fields[0].(map[string]any)["field"] != "newPassword" || fields[0].(map[string]any)["code"] != code {
+			t.Fatalf("change password %q: %v", code, out)
+		}
+	}
 	request(admin, 204, "PUT", "/api/v2/me/password", `{"currentPassword":"`+password+`","newPassword":"a brand new password"}`)
 	request(admin, 200, "GET", "/api/v2/me", "")
 }

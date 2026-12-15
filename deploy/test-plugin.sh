@@ -10,6 +10,9 @@ export SCHOTY_PORT="${SCHOTY_PLUGIN_TEST_PORT:-18281}"
 export SCHOTY_PLUGIN_PORT="${SCHOTY_PLUGIN_TEST_PLUGIN_PORT:-18283}"
 export SCHOTY_BASE_URL="http://localhost:$SCHOTY_PORT"
 export SCHOTY_IMAGE="schoty-plugin-test:local"
+# The test installs into the Workspace workspace and its Starter project, which new instances
+# only get with SCHOTY_SEED_STARTER (Taskfile.yml sets it too; this script also runs on its own).
+export SCHOTY_SEED_STARTER=true
 mkdir -p .build
 work="$(mktemp -d "$PWD/.build/plugin-test.XXXXXXXX")"
 export SCHOTY_PLUGIN_TEST_DIR="$work" SCHOTY_SECRETS_DIR="$work/secrets"

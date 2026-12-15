@@ -1,0 +1,190 @@
+import { useId, useRef, useState, type ReactNode } from "react";
+import { api, data, message, versionTag } from "./api.ts";
+import { cardFieldLabel, cardFieldsOf, type CardField } from "./display.ts";
+import { BoardViewIcon, ListViewIcon, PropertiesIcon, ViewOptionsIcon } from "./icons/board.tsx";
+import { Menu, useMenuButton } from "./IssueMenu.tsx";
+import { useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
+import { Popover } from "./Popover.tsx";
+import { href, navigate, type ProjectTab, type Route, follow } from "./route.ts";
+import "./css/huly.css";
+import "./css/board.css";
+
+/** A project's "…" menu (ADR 0084), beside its name in the header and on its navigator row: Trash, and Import CSV for those who may create issues. */
+export function ProjectMenu({ project }: { project: Project }) {
+  const { workspace } = useScope();
+  const menu = useMenuButton();
+  const base = { workspace, project: project.id };
+  const name = `Actions for project ${project.name}`;
+  const items: { label: string; to: Route }[] = [
+    { label: "Trash", to: { ...base, trash: true } },
+    ...(project.capabilities.mutateIssues ? [{ label: "Import CSV", to: { ...base, csv: true } }] : []),
+  ];
+  return <>
+    <button {...menu.props} className="quiet menu-button project-menu" aria-label={name}>…</button>
+    {menu.at && <Menu label={name} at={menu.at} trigger={menu.button} onClose={menu.close}>
+      {items.map((item) => <a key={item.label} role="menuitem" tabIndex={-1} href={href(item.to)}
+        onClick={(event) => { event.preventDefault(); menu.close(true); navigate(item.to); }}>{item.label}</a>)}
+    </Menu>}
+  </>;
+}
+
+/**
+ * Huly's two-row header (ADR 0091): the first row holds `nav` (the view switcher), the page's icon `tools`, the `title`
+ * and, on the right, `actions`; the second row, when given, holds `children` (the filter bar and the page's switches).
+ */
+export function ViewHead({ nav, tools, title, actions, children, top = false }: {
+  nav?: ReactNode; tools?: ReactNode; title: ReactNode; actions?: ReactNode; children?: ReactNode;
+  /** The header opens the page (a project page), so it spans the content card's top edge too. */
+  top?: boolean;
+}) {
+  return <header className={`view-head${children ? " two-rows" : ""}${top ? " top" : ""}`}>
+    <div className="view-head-row">
+      {(nav ?? tools) && <div className="view-head-tools">{nav}{tools}</div>}
+      <div className="view-head-title">{title}</div>
+      {actions && <div className="view-head-actions">{actions}</div>}
+    </div>
+    {children && <div className="view-head-row second">{children}</div>}
+  </header>;
+}
+
+/**
+ * What a saved view's page (not a project page) adds to the view's header (ADR 0091: the same header with the view's name and
+ * no Issues · Board switcher): the "Show view as" links in the switcher's place and the page's extra actions (Export CSV).
+ */
+export type ViewChrome = { modes: ReactNode; extra: ReactNode };
+
+const pageLabel: Record<ProjectTab | "trash" | "csv", string> = { board: "Board", issues: "Issues", epics: "Epics", milestones: "Milestones", trash: "Trash", csv: "Import CSV" };
+
+/**
+ * A project page's header (ADR 0091): the Issues · Board switcher (a `nav` named "Project pages"), the page's tools, the project
+ * name as the page heading with its "…" menu, "›" and the page's name (`tab-<page>`, which names the page's region).
+ */
+export function ProjectHeader({ project, current, tools, actions, children }: {
+  project: Project; current: ProjectTab | "trash" | "csv"; tools?: ReactNode; actions?: ReactNode; children?: ReactNode;
+}) {
+  const { workspace } = useScope();
+  const base = { workspace, project: project.id };
+  const views: { id: ProjectTab; label: string; icon: ReactNode; to: Route }[] = [
+    { id: "issues", label: "Issues", icon: <ListViewIcon />, to: { ...base, tab: "issues" } },
+    { id: "board", label: "Board", icon: <BoardViewIcon />, to: base },
+  ];
+  return <ViewHead top tools={tools} actions={actions}
+    nav={<nav className="view-switch" aria-label="Project pages">{views.map((view) => <a key={view.id} id={`switch-${view.id}`} href={href(view.to)} data-tooltip={view.label}
+      aria-label={view.label} aria-current={view.id === current ? "page" : undefined} onClick={(event) => { follow(event, view.to); }}>{view.icon}</a>)}</nav>}
+    title={<>
+      <h1 className="view-project">{project.name}</h1>
+      <ProjectMenu project={project} />
+      <span className="view-sep" aria-hidden="true">›</span>
+      <span className="view-page-name" id={`tab-${current}`}>{pageLabel[current]}</span>
+    </>}>{children}</ViewHead>;
+}
+
+/** A 32px icon button of the header (Huly's secondary icon button) that opens a popover. */
+export function HeadButton({ label, icon, children, wide = false }: { label: string; icon: ReactNode; children: ReactNode; wide?: boolean }) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  return <>
+    <button ref={button} type="button" className="head-button" data-tooltip={label} aria-label={label} popoverTarget={`${id}-pop`}>{icon}</button>
+    <Popover id={`${id}-pop`} anchor={button} label={label} className={`head-pop${wide ? " wide" : ""}`}>{children}</Popover>
+  </>;
+}
+
+/** The "View options" button (ADR 0084's popover: sort, grouping, display, Save as view…), drawn as Huly's icon button. */
+export const ViewOptions = ({ children }: { children: ReactNode }) =>
+  <HeadButton label="View options" icon={<ViewOptionsIcon />} wide><div className="view-options">{children}</div></HeadButton>;
+
+/** Saves a view's display with If-Match, then refreshes; the caller shows the error. */
+async function saveDisplay(workspace: string, view: SavedView, display: SavedView["display"]) {
+  if (!view.query) return;
+  data(await api.PUT("/workspaces/{workspace}/views/{view}", {
+    params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } },
+    body: { name: view.name, scope: view.scope, ...(view.scopeId && { scopeId: view.scopeId }), query: view.query, display },
+  }));
+}
+
+export const hideClosedChoices = [1, 7, 14, 30, 90] as const;
+
+/** "1 day", "7 days". */
+const daysText = (n: number) => n === 1 ? "1 day" : `${String(n)} days`;
+
+/** What a board's hiding options leave out, said under its header (ADR 0112, ADR 0119); undefined when nothing is hidden. */
+export function hiddenNote(display: SavedView["display"]): string | undefined {
+  const days = display.hideClosedAfterDays;
+  const released = display.hideReleased === true;
+  if (!days && !released) return undefined;
+  const which = days && released ? `closed more than ${daysText(days)} ago or in a released milestone` : days ? `closed more than ${daysText(days)} ago` : "in a released milestone";
+  return `Done and Canceled issues ${which} are hidden.`;
+}
+
+/**
+ * A board's "Hide Done and Canceled" display option (ADR 0112): cards closed more than the chosen number of days ago leave the
+ * board for everyone who sees it. In View options, for those who may edit a view whose query they can read.
+ */
+export function HideClosed({ view }: { view: SavedView }) {
+  const { workspace } = useScope();
+  const refresh = useRefresh();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const days = view.display.hideClosedAfterDays;
+  const choices = days && !(hideClosedChoices as readonly number[]).includes(days) ? [...hideClosedChoices, days] : hideClosedChoices;
+  // The controls are only aria-disabled while a change saves, so the one just changed keeps focus (A15-16); a change
+  // meanwhile is ignored and the controlled value springs back.
+  const save = (display: SavedView["display"]) => {
+    if (busy) return;
+    setBusy(true); setError(undefined);
+    void saveDisplay(workspace, view, display).catch((failure: unknown) => { setError(message(failure)); }).finally(() => { void refresh().then(() => { setBusy(false); }); });
+  };
+  return <>
+    <label className="field"><span>Hide Done and Canceled</span>
+      <select aria-label="Hide Done and Canceled" value={days ?? ""} aria-disabled={busy} onChange={(event) => {
+        const display = { ...view.display };
+        if (event.target.value) display.hideClosedAfterDays = Number(event.target.value); else delete display.hideClosedAfterDays;
+        save(display);
+      }}>
+        <option value="">Never</option>
+        {choices.map((n) => <option key={n} value={n}>Closed more than {daysText(n)} ago</option>)}
+      </select>
+    </label>
+    {/* A release empties the Done column at once, whatever the age (ADR 0119, A17-7). */}
+    <label className="check"><input type="checkbox" checked={view.display.hideReleased === true} aria-disabled={busy} onChange={(event) => {
+      const display = { ...view.display };
+      if (event.target.checked) display.hideReleased = true; else delete display.hideReleased;
+      save(display);
+    }} /> Also hide those of released milestones</label>
+    {error && <p className="notice error" role="alert">{error}</p>}
+  </>;
+}
+
+/**
+ * Card properties (ADR 0091, Huly's display properties): one switch per card field, saved to the view with If-Match. Only for
+ * those who may edit a view whose query they can read.
+ */
+export function CardProperties({ view }: { view: SavedView }) {
+  const { workspace } = useScope();
+  const refresh = useRefresh();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const fields = cardFieldsOf(view.display);
+  // As in HideClosed, the controls are only aria-disabled while saving, so focus stays on the one changed (A15-16).
+  const set = async (next: CardField[] | undefined) => {
+    if (!view.query || busy) return;
+    setBusy(true); setError(undefined);
+    try {
+      const display = { ...view.display };
+      if (next) display.cardFields = next; else delete display.cardFields;
+      await saveDisplay(workspace, view, display);
+    } catch (failure) { setError(message(failure)); } finally { await refresh(); setBusy(false); }
+  };
+  return <HeadButton label="Card properties" icon={<PropertiesIcon />}>
+    <div className="card-props">
+      <button type="button" className="restore" aria-disabled={busy || !view.display.cardFields}
+        onClick={() => { if (view.display.cardFields) void set(undefined); }}>Restore defaults</button>
+      {(Object.keys(cardFieldLabel) as CardField[]).map((field) => <label key={field} className="switch-row">
+        <span>{cardFieldLabel[field]}</span>
+        <input type="checkbox" role="switch" aria-disabled={busy} checked={fields.includes(field)}
+          onChange={(event) => void set(event.target.checked ? [...fields, field] : fields.filter((item) => item !== field))} />
+      </label>)}
+      {error && <p className="notice error" role="alert">{error}</p>}
+    </div>
+  </HeadButton>;
+}

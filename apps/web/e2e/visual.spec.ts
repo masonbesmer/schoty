@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, emptyBoard, login, openBacklogGroups, moveCard } from "./helpers.ts";
 
 // Visual regression baselines for login, board, list rows and issue panel (docs/06), in both themes; cards and
 // rows with every field on and off (V12-4). The clock is fixed so short dates keep their year-less form.
@@ -24,7 +24,7 @@ test("board and issue panel", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-07T12:00:00"));
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("link", { name: "Workspace Owner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Workspace Owner" })).toBeVisible();
   const workspace = (await (await page.request.get("/api/v2/workspaces")).json() as { items: { id: string; slug: string }[] })
     .items.find((o) => o.slug === "workspace")?.id ?? "";
   const created = await page.request.post(`/api/v2/workspaces/${workspace}/projects`, {
@@ -58,20 +58,12 @@ test("board and issue panel", async ({ page }) => {
   });
   expect(blocks.status(), await blocks.text()).toBe(201);
 
-  await page.goto(`/?workspace=${workspace}`);
-  await page.getByRole("link", { name: "VIS Visual fixtures" }).click();
-  await page.getByRole("button", { name: "New board" }).click();
-  const dialog = page.getByRole("dialog", { name: "New board" });
-  await dialog.getByLabel("Board name").fill("Release board");
-  await dialog.getByRole("combobox", { name: "Project", exact: true }).selectOption({ label: "Visual fixtures" });
-  await dialog.getByRole("combobox", { name: "Visible to" }).selectOption("project");
-  await dialog.getByRole("button", { name: "Create board" }).click();
-  await expect(page.getByRole("heading", { name: "Release board" })).toBeVisible();
+  await emptyBoard(page, workspace, project, "Release board", true);
   await page.getByRole("button", { name: "Add status columns" }).click();
   // Spread the cards: VIS-2 to To do, VIS-3 to In progress.
   for (const [key, target] of [["VIS-2", "To do"], ["VIS-3", "To do"], ["VIS-3", "In progress"]] as const) {
-    await page.getByRole("button", { name: `Move ${key}` }).click();
-    await page.getByLabel("Column").selectOption({ label: target });
+    await moveCard(page, key);
+    await page.getByRole("dialog").getByLabel("Column").selectOption({ label: target });
     await page.getByRole("button", { name: "Move card" }).click();
     await expect(column(page, target).getByRole("link", { name: new RegExp(`^${key} `, "u") })).toBeVisible();
   }
@@ -86,7 +78,7 @@ test("board and issue panel", async ({ page }) => {
     await page.getByRole("link", { name: /^VIS-2 /u }).click();
     const detail = page.getByRole("region", { name: /VIS-2/u });
     await expect(detail.getByRole("textbox", { name: "Description" })).toBeVisible();
-    await expect(detail.getByText("No one has approved this status yet.")).toBeVisible();
+    await expect(detail.getByRole("button", { name: /^Status /u })).toBeVisible();
     await expect(detail).toHaveScreenshot(`issue-view-${theme}.png`, { mask: [detail.locator(":has(> time)")] });
   }
 
@@ -106,22 +98,24 @@ test("board and issue panel", async ({ page }) => {
     await expect(page.getByRole("region", { name: "Release board" })).toHaveScreenshot(`board-fields-off-${theme}.png`);
   }
 
-  // List rows with every field column and the blocker mark, then with only key and title.
+  // Issue rows grouped by status (ADR 0084) with every property and the blocker mark, then with only key and title.
   const list = `/?workspace=${workspace}&project=${project}&tab=issues`;
+  // Backlog starts collapsed in All mode (V21-5); the baselines show its rows.
+  await openBacklogGroups(page, [project]);
   for (const [name, query] of [["on", "&columns=key,title,type,status,priority,assignees,labels,start-date,due-date"], ["off", "&columns=key,title&blocked=hide"]] as const) {
     for (const theme of themes) {
       await page.emulateMedia({ colorScheme: theme });
       await page.goto(list + query);
-      await expect(page.locator("table.issues tbody tr")).toHaveCount(4);
-      await expect(page.locator("table.issues")).toHaveScreenshot(`list-fields-${name}-${theme}.png`);
+      await expect(page.locator(".issue-row")).toHaveCount(4);
+      await expect(page.locator(".issue-list")).toHaveScreenshot(`list-fields-${name}-${theme}.png`);
     }
   }
 
-  // The sidebar's icons expanded and collapsed, the project's pages under it, and the project tabs (V12-10).
-  // Only this fixture's parts are captured: other suites add projects and boards to the sidebar.
+  // The navigator's rail with the panel shown and collapsed, the project's pages under it, and the project tabs (ADR 0086).
+  // Only this fixture's parts are captured: other suites add projects and boards to the navigator.
   const nav = page.getByRole("complementary", { name: "Workspace navigation" });
-  const personal = nav.getByRole("navigation", { name: "Personal" });
-  const entry = nav.locator(".project-entry").filter({ has: page.getByRole("link", { name: "VIS Visual fixtures" }) });
+  const personal = nav.getByRole("navigation", { name: "Areas" });
+  const entry = nav.locator(".nav-project").filter({ has: page.getByRole("button", { name: "Pages of Visual fixtures", exact: true }) });
   const toggle = page.getByRole("button", { name: "Sidebar", exact: true });
   for (const theme of themes) {
     await page.emulateMedia({ colorScheme: theme });
@@ -130,6 +124,11 @@ test("board and issue panel", async ({ page }) => {
     await expect(personal).toHaveScreenshot(`nav-personal-${theme}.png`, { mask: [nav.locator(".badge")] });
     await expect(entry).toHaveScreenshot(`nav-project-${theme}.png`);
     await expect(page.getByRole("navigation", { name: "Project pages" })).toHaveScreenshot(`project-tabs-${theme}.png`);
+    // The whole shell (ADR 0084, ADR 0086): grey page, top bar, navigator and the one white content panel. The project and board
+    // lists are masked, since other suites add to them.
+    await expect(page).toHaveScreenshot(`shell-${theme}.png`, {
+      mask: [nav.locator(".badge, [aria-labelledby='nav-projects'], [aria-labelledby='nav-views']")],
+    });
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(personal).toHaveScreenshot(`nav-personal-collapsed-${theme}.png`, { mask: [nav.locator(".badge")] });

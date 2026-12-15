@@ -175,6 +175,8 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 	input := attachmentInput("active.html", file)
 	initiate := path + "/attachments/initiate"
 	issueRequest(t, owner, 422, "POST", initiate, attachmentInput("../escape", file), `"1"`, "invalid")
+	// A text-direction override would show "\u202Egnp.exe" as "exe.png" (A05-6).
+	issueRequest(t, owner, 422, "POST", initiate, attachmentInput("\u202Egnp.exe", file), `"1"`, "bidi")
 	issueRequest(t, viewer, 403, "POST", initiate, input, `"1"`, "viewer")
 	type reservation struct {
 		code int
@@ -280,13 +282,33 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 		t.Fatal("verified raster was not available inline")
 	}
 	imageDoc := document(fieldObject{"type": "image", "attrs": fieldObject{"src": "schoty-attachment:" + imageRow["id"].(string), "alt": "preview"}})
-	issueRequest(t, owner, 422, "PATCH", other, fieldObject{"description": imageDoc}, `"1"`, "")
+	// Another issue's image is refused, and the refusal says so (A05-14).
+	refusal, _ := issueRequest(t, owner, 422, "PATCH", other, fieldObject{"description": imageDoc}, `"1"`, "")
+	if fields, _ := refusal["fieldErrors"].([]any); len(fields) != 1 || !strings.Contains(fmt.Sprint(fields[0].(map[string]any)["message"]), "not attached to this issue") {
+		t.Fatalf("refusal of another issue's image = %v", refusal)
+	}
+	// A list nested past the limit is refused with a reason that names the nesting (A05-22, ADR 0125).
+	deep := fieldObject{"type": "paragraph", "content": []fieldObject{{"type": "text", "text": "deepest"}}}
+	for range 35 {
+		deep = fieldObject{"type": "bulletList", "content": []fieldObject{{"type": "listItem", "content": []fieldObject{{"type": "paragraph"}, deep}}}}
+	}
+	refusal, _ = issueRequest(t, owner, 422, "PATCH", other, fieldObject{"description": document(deep)}, `"1"`, "")
+	if fields, _ := refusal["fieldErrors"].([]any); len(fields) != 1 || !strings.Contains(fmt.Sprint(fields[0].(map[string]any)["message"]), "nested more deeply") {
+		t.Fatalf("refusal of a deep list = %v", refusal)
+	}
 	issueRequest(t, owner, 200, "PATCH", path, fieldObject{"description": imageDoc}, `"1"`, "")
 	issueRequest(t, owner, 204, "DELETE", imageAsset, nil, `"3"`, "")
 	projected, _ := issueRequest(t, owner, 200, "GET", path, nil, "", "")
 	projectedRaw, _ := json.Marshal(projected)
 	if strings.Contains(string(projectedRaw), imageRow["id"].(string)) {
 		t.Fatal("deleted image still projected its attachment ID")
+	}
+	// An API client's non-canonical attributes are stored canonical (A05-19, ADR 0005).
+	sent := document(fieldObject{"type": "paragraph", "attrs": fieldObject{"textAlign": "left"}, "content": []fieldObject{{"type": "text", "text": "left", "marks": []fieldObject{}}}},
+		fieldObject{"type": "heading", "attrs": fieldObject{"level": 1, "textAlign": nil}, "content": []fieldObject{}})
+	canonical, _ := issueRequest(t, owner, 200, "PATCH", path, fieldObject{"description": sent}, fmt.Sprintf(`"%v"`, projected["version"]), "")
+	if raw, _ := json.Marshal(canonical["description"]); string(raw) != `{"content":[{"content":[{"text":"left","type":"text"}],"type":"paragraph"},{"type":"heading"}],"schemaVersion":1,"type":"doc"}` {
+		t.Fatalf("stored description is not canonical: %s", raw)
 	}
 }
 

@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { Account } from "./Account.tsx";
 import { InstanceAdmin } from "./InstanceAdmin.tsx";
 import { AuthFrame, Consent, Invite, Login, Reset, Setup, type Instance, type Me } from "./Auth.tsx";
+import { Seed } from "./Seed.tsx";
 import { Shell } from "./Shell.tsx";
 import { Confirmer } from "./confirm.tsx";
 import { api, data, message, safeNext } from "./api.ts";
 import { Alert } from "./forms.tsx";
 import { showAccent } from "./accent.ts";
+import { setTimeZonePreference, useTimeZone } from "./time.ts";
 
 type Context = { instance: Instance; user?: Me | undefined; mfaPending: boolean };
 
@@ -15,6 +17,8 @@ export function App() {
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const path = location.pathname;
+  // Every date-time is formatted in this zone (ADR 0095); a change re-renders the whole tree.
+  useTimeZone();
   useEffect(() => {
     const request = new AbortController();
     void Promise.all([api.GET("/instance", { signal: request.signal }), api.GET("/me", { signal: request.signal })])
@@ -30,8 +34,12 @@ export function App() {
   useEffect(() => {
     if (!signedIn) return;
     const request = new AbortController();
-    // The accent is cosmetic: without it the page keeps the cached or default accent.
-    void api.GET("/me/preferences", { signal: request.signal }).then(({ data: prefs }) => { if (prefs) showAccent(prefs.accent); }, () => undefined);
+    // Accent and time zone are cosmetic: without them the page keeps the cached or default ones.
+    void api.GET("/me/preferences", { signal: request.signal }).then(({ data: prefs }) => {
+      if (!prefs) return;
+      showAccent(prefs.accent);
+      setTimeZonePreference(prefs.timeZone);
+    }, () => undefined);
     return () => { request.abort(); };
   }, [signedIn]);
 
@@ -56,6 +64,8 @@ export function App() {
       case "/authorize": view = user && <Consent user={user} />; break;
       case "/account": view = user && <Account instance={instance} user={user} />; break;
       case "/admin": view = user && <InstanceAdmin user={user} />; break;
+      // Demo data (ADR 0090): only while the instance serves it (the server answers 404 for /seed otherwise).
+      case "/seed": view = instance.seedUiEnabled ? user && <Seed /> : <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>; break;
       case "/": view = user && <Shell user={user} />; break;
       default: view = <AuthFrame title="Page not found"><a href="/">Back to Schoty</a></AuthFrame>;
     }

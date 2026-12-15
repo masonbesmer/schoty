@@ -43,6 +43,7 @@ func (s Settings) Validate() error {
 var (
 	ErrInvalidSettings = errors.New("backup: invalid settings")
 	ErrUnavailable     = errors.New("backup: not configured on this server")
+	ErrWorkerDown      = errors.New("backup: the backup worker is not running")
 	ErrActive          = errors.New("backup: a backup is already queued or running")
 )
 
@@ -102,6 +103,20 @@ func (a *Admin) available(ctx context.Context) (bool, string, error) {
 		return false, worker + " has stopped.", nil
 	}
 	return false, worker + " has not been seen since " + seen.UTC().Format(time.RFC3339) + ".", nil
+}
+
+// requireAvailable refuses with ErrWorkerDown when a configured backup worker is not
+// running, and with ErrUnavailable when backups are not configured.
+func (a *Admin) requireAvailable(ctx context.Context) error {
+	switch ok, _, err := a.available(ctx); {
+	case err != nil:
+		return err
+	case ok:
+		return nil
+	case a.Worker:
+		return ErrWorkerDown
+	}
+	return ErrUnavailable
 }
 
 // WorkerSeen records that a backup worker is running. q must be the owner role.
@@ -187,7 +202,7 @@ func (a *Admin) Status(ctx context.Context) (Status, error) {
 	if st.Runs, err = scanRuns(rows); err != nil {
 		return Status{}, err
 	}
-	rows, err = a.Pool.Query(ctx, `SELECT `+runColumns+` FROM backup_runs WHERE state = 'succeeded' ORDER BY finished_at DESC LIMIT 1`)
+	rows, err = a.Pool.Query(ctx, `SELECT `+runColumns+` FROM backup_runs WHERE state = 'succeeded' AND error IS NULL ORDER BY finished_at DESC LIMIT 1`)
 	if err != nil {
 		return Status{}, err
 	}
@@ -212,10 +227,8 @@ func (a *Admin) SetSettings(ctx context.Context, actor uuid.UUID, requestID stri
 		return err
 	}
 	if s.Enabled {
-		if ok, _, err := a.available(ctx); err != nil {
+		if err := a.requireAvailable(ctx); err != nil {
 			return err
-		} else if !ok {
-			return ErrUnavailable
 		}
 	}
 	return pgx.BeginFunc(ctx, a.Pool, func(tx pgx.Tx) error {
@@ -230,10 +243,8 @@ func (a *Admin) SetSettings(ctx context.Context, actor uuid.UUID, requestID stri
 
 // RequestRun queues a manual backup; the scheduler starts it within a minute.
 func (a *Admin) RequestRun(ctx context.Context, actor uuid.UUID, requestID string) (Run, error) {
-	if ok, _, err := a.available(ctx); err != nil {
+	if err := a.requireAvailable(ctx); err != nil {
 		return Run{}, err
-	} else if !ok {
-		return Run{}, ErrUnavailable
 	}
 	var run Run
 	err := pgx.BeginFunc(ctx, a.Pool, func(tx pgx.Tx) error {
@@ -381,18 +392,29 @@ func (s *Scheduler) claimRows(ctx context.Context, tx pgx.Tx, claimed **Run) err
 	if err != nil || !set.Enabled {
 		return err
 	}
+	// No scheduled backup before setup is completed (ADR 0100): a new installation, or a
+	// restore target waiting for its restore, holds nothing worth an archive yet.
+	var setUp bool
+	if err := tx.QueryRow(ctx, `SELECT setup_completed_at IS NOT NULL FROM instance_settings`).Scan(&setUp); err != nil || !setUp {
+		return err
+	}
 	d, err := set.daily()
 	if err != nil {
 		return err
 	}
 	// The latest scheduled moment at or before now; a missed slot (server down)
-	// runs on the next tick. Up to three attempts per slot, 15 minutes apart.
+	// runs on the next tick. Up to three attempts per slot, 15 minutes apart. A run whose
+	// archive is not in the target (restored from another installation's archive, or
+	// deleted by hand) does not fill the slot, and a run the restore closed is not an
+	// attempt, so a restored installation takes its own backup of the day within a minute
+	// (A12-2, ADR 0116).
 	slot := d.Next(a.now()).AddDate(0, 0, -1)
 	var done, failed int
 	var lastFail *time.Time
-	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state NOT IN ('failed', 'interrupted')),
-			count(*) FILTER (WHERE state IN ('failed', 'interrupted')), max(finished_at) FILTER (WHERE state IN ('failed', 'interrupted'))
-			FROM backup_runs WHERE trigger = 'scheduled' AND created_at >= $1`, slot).Scan(&done, &failed, &lastFail); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE state NOT IN ('failed', 'interrupted') AND error IS DISTINCT FROM $2),
+			count(*) FILTER (WHERE state IN ('failed', 'interrupted') AND error IS DISTINCT FROM $3),
+			max(finished_at) FILTER (WHERE state IN ('failed', 'interrupted') AND error IS DISTINCT FROM $3)
+			FROM backup_runs WHERE trigger = 'scheduled' AND created_at >= $1`, slot, archiveMissing, restoredActive).Scan(&done, &failed, &lastFail); err != nil {
 		return err
 	}
 	if done > 0 || failed >= 3 || (lastFail != nil && a.now().Sub(*lastFail) < 15*time.Minute) {
