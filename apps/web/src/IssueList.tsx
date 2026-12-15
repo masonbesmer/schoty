@@ -49,7 +49,7 @@ function BulkDate({ label, onSet }: { label: string; onSet: (day: string) => voi
  * Changes the selected issues and reports each issue's result. With one issue selected, a pick applies at once; with more,
  * picks are collected and "Apply to n issues" sends them together, so a mis-pick changes nothing (A17-19). Trash always asks.
  */
-function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues: Issue[]; onAll?: (() => void) | undefined; onDone: (result?: BulkResult) => void }) {
+function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues: Issue[]; onAll?: (() => void) | undefined; onDone: (result?: BulkOutcome) => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
@@ -60,7 +60,7 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
   const statuses = [...new Map((types ?? []).filter((t) => t.active).flatMap((t) => t.statuses ?? []).map((s) => [s.id, s.name])).entries()];
   const [pending, setPending] = useState<BulkChanges>({});
   const staged = issues.length > 1;
-  function apply(changes: BulkChanges) {
+  function apply(changes: BulkChanges, sent: string[]) {
     void action.run(async () => {
       const outcome = data(await api.POST("/workspaces/{workspace}/issues/bulk", {
         params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
@@ -68,26 +68,30 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
       }));
       setPending({});
       await refresh();
-      onDone(outcome);
+      onDone({ result: outcome, changes: sent });
     });
   }
-  const pick = (changes: BulkChanges) => { if (staged) setPending((current) => ({ ...current, ...changes })); else apply(changes); };
+  const pick = (changes: BulkChanges) => { if (staged) setPending((current) => ({ ...current, ...changes })); else apply(changes, describe(changes)); };
   const name = (list: { id: string; name?: string; displayName?: string }[] | undefined, id: string | undefined) => {
     const found = list?.find((item) => item.id === id);
     return found?.name ?? found?.displayName ?? "";
   };
   const day = (value: string | null | undefined) => value ?? "cleared";
-  const summary = [
-    pending.priority && `Priority: ${priorityLabel[pending.priority] ?? pending.priority}`,
-    pending.status && `Status: ${statuses.find(([id]) => id === pending.status)?.[1] ?? pending.status}`,
-    pending.addLabelIds && `Add label: ${name(labels, pending.addLabelIds[0])}`,
-    pending.removeLabelIds && `Remove label: ${name(labels, pending.removeLabelIds[0])}`,
-    pending.milestoneId && `Milestone: ${pending.milestoneId.value === null ? "none" : name(milestones, pending.milestoneId.value)}`,
-    pending.addAssigneeIds && `Add assignee: ${name(people, pending.addAssigneeIds[0])}`,
-    pending.removeAssigneeIds && `Remove assignee: ${name(people, pending.removeAssigneeIds[0])}`,
-    pending.startDate && `Start date: ${day(pending.startDate.value)}`,
-    pending.dueDate && `Due date: ${day(pending.dueDate.value)}`,
-  ].filter((item): item is string => Boolean(item));
+  function describe(changes: BulkChanges): string[] {
+    return [
+      changes.priority && `Priority: ${priorityLabel[changes.priority] ?? changes.priority}`,
+      changes.status && `Status: ${statuses.find(([id]) => id === changes.status)?.[1] ?? changes.status}`,
+      changes.addLabelIds && `Add label: ${name(labels, changes.addLabelIds[0])}`,
+      changes.removeLabelIds && `Remove label: ${name(labels, changes.removeLabelIds[0])}`,
+      changes.milestoneId && `Milestone: ${changes.milestoneId.value === null ? "none" : name(milestones, changes.milestoneId.value)}`,
+      changes.addAssigneeIds && `Add assignee: ${name(people, changes.addAssigneeIds[0])}`,
+      changes.removeAssigneeIds && `Remove assignee: ${name(people, changes.removeAssigneeIds[0])}`,
+      changes.startDate && `Start date: ${day(changes.startDate.value)}`,
+      changes.dueDate && `Due date: ${day(changes.dueDate.value)}`,
+      changes.trash && "Move to trash",
+    ].filter((item): item is string => Boolean(item));
+  }
+  const summary = describe(pending);
   // A select shows the collected value while it waits for Apply; with one issue it resets after each pick.
   const shown = (value: string | null | undefined) => staged ? value ?? "" : "";
   return <section className="bulk-bar" aria-label="Bulk edit">
@@ -123,13 +127,13 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
       <BulkDate label="Set due date" onSet={(day) => { pick({ dueDate: { value: day } }); }} />
       <button type="button" className="secondary" onClick={() => { pick({ dueDate: { value: null } }); }}>Clear due date</button>
       <button type="button" className="secondary danger" onClick={() => {
-        ask({ title: `Move ${String(issues.length)} issues to the trash?`, action: "Move to trash" }, () => { apply({ trash: true }); });
+        ask({ title: `Move ${String(issues.length)} issues to the trash?`, action: "Move to trash" }, () => { apply({ trash: true }, describe({ trash: true })); });
       }}>Move to trash</button>
       <button type="button" className="secondary" onClick={() => { setPending({}); onDone(); }}>Clear selection</button>
     </fieldset>
     {summary.length > 0 && <div className="bulk-pending">
       <p id="bulk-pending">Not applied yet: {summary.join("; ")}.</p>
-      <button type="button" disabled={action.busy || issues.length === 0} aria-describedby="bulk-pending" onClick={() => { apply(pending); }}>
+      <button type="button" disabled={action.busy || issues.length === 0} aria-describedby="bulk-pending" onClick={() => { apply(pending, summary); }}>
         Apply to {issues.length === 1 ? "1 issue" : `${String(issues.length)} issues`}</button>
       <button type="button" className="secondary" disabled={action.busy} onClick={() => { setPending({}); }}>Discard changes</button>
     </div>}
@@ -137,12 +141,23 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
   </section>;
 }
 
-/** Outcome of the last bulk edit; failed issues stay selected for another try. */
-function BulkSummary({ result, keys }: { result: BulkResult; keys: Map<string, string> }) {
+/** A bulk edit's result with the changes it sent, as the bar described them. */
+type BulkOutcome = { result: BulkResult; changes: string[] };
+
+/**
+ * Outcome of the last bulk edit; failed issues stay selected for another try. Each issue takes all of the changes or
+ * none (ADR 0036, ADR 0114), so the summary says which changes the updated issues got and that the failed ones got none (A07-3).
+ */
+function BulkSummary({ outcome: { result, changes }, keys }: { outcome: BulkOutcome; keys: Map<string, string> }) {
   const failed = result.results.filter((r) => r.outcome === "failed");
+  const updated = result.results.filter((r) => r.outcome === "updated").length;
   return <div role="status" className="notice">
-    <p>Updated {result.results.filter((r) => r.outcome === "updated").length} of {result.results.length}.</p>
-    {failed.length > 0 && <ul>{failed.map((r) => <li key={r.id}><code>{keys.get(r.id) ?? r.id}</code>: {blockedText(r.problem) ?? problemText(r.problem) ?? "Not updated"}</li>)}</ul>}
+    <p>Updated {updated} of {result.results.length}.{updated > 0 && changes.length > 0 && <> Applied: {changes.join("; ")}.</>}</p>
+    {failed.length > 0 && <>
+      <p>{failed.length === 1 ? "This issue got" : "These issues got"} none of the changes{changes.length > 1 ? ", since an issue takes all of them or none" : ""}:</p>
+      <ul>{failed.map((r) => <li key={r.id}><code>{keys.get(r.id) ?? r.id}</code>: {blockedText(r.problem) ?? problemText(r.problem) ?? "Not updated"}</li>)}</ul>
+      {changes.length > 1 && changes.some((change) => change.startsWith("Status: ")) && <p>Failed issues stay selected: to make the other changes, apply them again without the status.</p>}
+    </>}
   </div>;
 }
 
@@ -338,7 +353,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   // The ranked backlog comes from the backlog endpoint, which narrows only by epic; other chips and sorts go through the issue query.
   const ranked = backlogMode && !sortKey && chips.every((chip) => chip.field === "epic");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [bulk, setBulk] = useState<BulkResult>();
+  const [bulk, setBulk] = useState<BulkOutcome>();
   const [creating, setCreating] = useState(false);
   const select = (ids: string[], on: boolean) => {
     setSelected((current) => {
@@ -429,12 +444,12 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       {issues.error && <Alert>{message(issues.error)}</Alert>}
       <Alert>{actions.error}</Alert>
       {issues.isPending && <p role="status">Loading issues…</p>}
-      {bulk && <BulkSummary result={bulk} keys={new Map(items.map((issue) => [issue.id, issue.key]))} />}
+      {bulk && <BulkSummary outcome={bulk} keys={new Map(items.map((issue) => [issue.id, issue.key]))} />}
       {selected.size > 0 && <BulkBar project={project} issues={items.filter((issue) => selected.has(issue.id))}
         onAll={selected.size < items.length ? () => { select(items.map((issue) => issue.id), true); } : undefined}
         onDone={(result) => {
           setBulk(result);
-          setSelected(new Set(result?.results.filter((r) => r.outcome === "failed").map((r) => r.id)));
+          setSelected(new Set(result?.result.results.filter((r) => r.outcome === "failed").map((r) => r.id)));
         }} />}
       {issues.data && !backlogMode && items.length === 0 && (filter || !statuses || grouping !== "status") && <p>{filter ? "No issues match these filters." : "No issues yet."}</p>}
       {issues.data && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={items} properties={properties}

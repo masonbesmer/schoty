@@ -22,6 +22,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | Agent protocol | Versioned DAG interpreted externally; prove one external adapter; no hard external spend/merge guarantees | Before AI phase; external harness compliance required |
 | GitHub private hosts | GitHub App per instance and PAT fallback, verify GHES compatibility; provider account needed | Phase 0/MVP integration; no real credentials available here |
 | App Store | Distribution goal, not confirmed approval; future review policies checked at submission | Before stable release |
+| Project move into a closed workflow | Keep the status only where the destination workflow's rules would let the mover reach it from the initial status, else 422 `move_status_unreachable` naming the rules; audit both projects and keys | Decided in ADR 0114 (2026-12-15, QA A07-1, A07-2, A07-3, A13-1) |
 
 ## Critical proofs of concept (do not treat as done)
 1. Shared OpenAPI schema generates and compiles Go/TypeScript/Swift without manual fixes; 3.1 subset documented or ADR for 3.0.3.

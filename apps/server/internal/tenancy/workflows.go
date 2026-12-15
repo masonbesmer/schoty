@@ -23,6 +23,7 @@ var (
 	ErrTransitionUnavailable = errors.New("workflow transition is unavailable")
 	ErrTransitionValidator   = errors.New("workflow transition blocked by a validator")
 	ErrTransitionWarning     = errors.New("workflow warnings require acknowledgment")
+	ErrMoveStatusUnreachable = errors.New("the destination workflow's rules do not let the issue arrive in its status")
 )
 
 func workflowValue(row sqlcdb.Workflow) (api.Workflow, error) {
@@ -119,7 +120,7 @@ func checkedWorkflow(ctx context.Context, q *tenantTx, workspace, id uuid.UUID, 
 }
 
 func (s *Service) CreateWorkflow(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, key string, input api.WorkflowInput) (api.Workflow, error) {
-	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.created", key, input, func(q *tenantTx) (sqlcdb.Workflow, error) {
+	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.created", key, input, nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
 		raw, err := encodeWorkflowDraft(ctx, q, workspace, &input)
 		if err != nil {
 			return sqlcdb.Workflow{}, err
@@ -131,7 +132,7 @@ func (s *Service) CreateWorkflow(ctx context.Context, actor, workspace uuid.UUID
 }
 
 func (s *Service) UpdateWorkflowDraft(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, input api.WorkflowInput) (api.Workflow, error) {
-	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.draft_updated", "", nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
+	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.draft_updated", "", nil, nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
 		row, err := checkedWorkflow(ctx, q, workspace, id, tag)
 		if err != nil {
 			return row, err
@@ -153,7 +154,7 @@ func (s *Service) CloneWorkflowDraft(ctx context.Context, actor, workspace, id u
 		Tag   *string
 		Input api.WorkflowClone
 	}{id, tag, input}
-	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.draft_cloned", key, request, func(q *tenantTx) (sqlcdb.Workflow, error) {
+	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.draft_cloned", key, request, nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
 		row, err := checkedWorkflow(ctx, q, workspace, id, tag)
 		if err != nil {
 			return row, err
@@ -176,18 +177,22 @@ func (s *Service) CloneWorkflowDraft(ctx context.Context, actor, workspace, id u
 // UpdateWorkflowSettings changes settings that belong to the workflow rather than to a
 // version, so they apply at once to every binding (ADR 0093).
 func (s *Service) UpdateWorkflowSettings(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, input api.WorkflowSettings) (api.Workflow, error) {
-	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.settings_updated", "", nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
+	// The audit details name the old and new value (A07-2), like the automatic change on publication (ADR 0097).
+	details := map[string]any{}
+	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.settings_updated", "", nil, details, func(q *tenantTx) (sqlcdb.Workflow, error) {
 		row, err := checkedWorkflow(ctx, q, workspace, id, tag)
 		if err != nil {
 			return row, err
 		}
+		details["openTransitions"], details["previousOpenTransitions"] = input.OpenTransitions, row.OpenTransitions
 		return q.SetWorkflowOpenTransitions(ctx, sqlcdb.SetWorkflowOpenTransitionsParams{WorkspaceID: workspace, ID: id, OpenTransitions: input.OpenTransitions})
 	})
 }
 
 // The workspace lock also serializes issue, grant, type and field changes.
+// details, filled by change, become the audit record's details.
 func (s *Service) writeWorkflow(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, action, key string, request any,
-	change func(*tenantTx) (sqlcdb.Workflow, error)) (api.Workflow, error) {
+	details map[string]any, change func(*tenantTx) (sqlcdb.Workflow, error)) (api.Workflow, error) {
 	var result api.Workflow
 	var digest [32]byte
 	if request != nil {
@@ -225,7 +230,7 @@ func (s *Service) writeWorkflow(ctx context.Context, actor, workspace uuid.UUID,
 				return err
 			}
 		}
-		if err := record(ctx, q, actor, meta, workspace, action, "workflow", row.ID, row.Revision); err != nil {
+		if err := recordDetails(ctx, q, actor, meta, workspace, action, "workflow", row.ID, &row.Revision, details); err != nil {
 			return err
 		}
 		result, err = workflowValue(row)

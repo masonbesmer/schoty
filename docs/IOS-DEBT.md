@@ -115,3 +115,9 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now (ADR 0113):** `GET /workspaces/{workspace}/approvals/issues` (`listIssuesAwaitingApproval`) pages the issues waiting for the caller's workflow approval; the web lists them on the Approvals page.
 - **iOS today:** approvals are given from issue detail only; nothing lists waiting issues.
 - **iOS needs:** optionally a "Waiting for your approval" list from the new endpoint (additive; nothing breaks without it).
+
+## 2026-12-15 — ADR 0114: project moves follow a closed workflow's rules
+
+- **Server/web now:** `POST /issues/{issue}/move` into a type whose workflow has open transitions off is 422 `move_status_unreachable` (with `failedRules`) when the destination's rules would not let the mover reach the issue's status, unless both projects use the same workflow version. The web's Move to project dialog explains the refusal. The `moveIssue` and `Problem.failedRules` descriptions changed; no schema changed. `issue.moved` and manual `workflow.settings_updated` audit records now have details.
+- **iOS today:** if the app moves issues between projects, it shows the problem's title ("The destination workflow's rules don't let the issue arrive in its current status. …"), which is readable. Nothing breaks.
+- **iOS needs:** regenerate the Swift SDK (descriptions only); optionally phrase `move_status_unreachable` with `failedRules` as the web does.

@@ -13,6 +13,7 @@ import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
 import { AttachForm, RelationForm } from "./IssueLinks.tsx";
 import { Picker } from "./Picker.tsx";
 import { href, navigate, useRoute } from "./route.ts";
+import { ruleReasons } from "./rules.ts";
 import { Transitions } from "./Transitions.tsx";
 
 type Kind = "status" | "priority" | "assignees" | "labels" | "milestone" | "start" | "due" | "parent" | "relation" | "files" | "move" | "trash";
@@ -479,6 +480,12 @@ function Move({ issue, onDone }: { issue: Issue; onDone: Done }) {
         throw new Error(`${issue.key} has a parent or child issues. Confirm again to detach them and move it.`);
       }
       if (result.response.status === 412) { await refresh(); throw stale(issue.key); }
+      // A closed destination workflow takes the issue only in a status its rules would let the mover reach (ADR 0114).
+      if (result.error?.code === "move_status_unreachable") {
+        const reasons = ruleReasons(result.error);
+        throw new Error(`${project.key}'s ${typeName} workflow doesn't let ${issue.key} arrive in ${statusName}${reasons ? `: ${reasons}` : ""}. `
+          + `Change its status here first, then move it and continue with ${project.key}'s transitions.`);
+      }
       const moved = data(result);
       leave(moved.key);
       await onDone(`Moved ${issue.key} to ${project.name} as ${moved.key}.`);

@@ -47,7 +47,7 @@ func (s *Service) PublishWorkflow(ctx context.Context, actor, workspace, id uuid
 		Tag   *string
 		Input api.WorkflowPublish
 	}{id, tag, input}
-	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.published", key, request, func(q *tenantTx) (sqlcdb.Workflow, error) {
+	return s.writeWorkflow(ctx, actor, workspace, meta, "workflow.published", key, request, nil, func(q *tenantTx) (sqlcdb.Workflow, error) {
 		row, err := checkedWorkflow(ctx, q, workspace, id, tag)
 		if err != nil {
 			return row, err

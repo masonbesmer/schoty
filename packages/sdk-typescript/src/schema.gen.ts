@@ -2486,7 +2486,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination. */
+        /** @description Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination. The issue keeps its status. When the destination type's workflow has open transitions off, that status must be its initial status or one the caller could reach from it through defined transitions whose condition and validator pass (the destination project's role, the issue's fields including `customFields` given here, no approvals, since the move clears them), unless both projects use the same workflow version; otherwise 422 `move_status_unreachable` with `failedRules` (ADR 0114). */
         post: operations["moveIssue"];
         delete?: never;
         options?: never;
@@ -5630,7 +5630,7 @@ export interface components {
             warnings?: string[];
             fieldErrors?: components["schemas"]["FieldError"][];
             transitions?: components["schemas"]["AvailableTransition"][];
-            /** @description With transition_unavailable and transition_validation_failed, the kinds of the workflow rules that decided the failure. */
+            /** @description With transition_unavailable, transition_validation_failed and move_status_unreachable, the kinds of the workflow rules that decided the failure. */
             failedRules?: string[];
         };
         FieldError: {
