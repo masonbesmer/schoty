@@ -97,6 +97,9 @@ func (m issueMutation) project(ctx context.Context, id uuid.UUID, hidden bool) (
 		if hidden {
 			return Project{}, ErrNotFound
 		}
+		if p.Policy.CanRead() && !p.Policy.Archived {
+			return Project{}, ErrViewOnly
+		}
 		return Project{}, ErrForbidden
 	}
 	return p, nil

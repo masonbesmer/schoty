@@ -43,7 +43,16 @@ var (
 	ErrTwoFactorRequired = errors.New("tenancy: two-factor authentication required")
 	// ErrTwoFactorNotEnrolled: turning the policy on needs the caller to have two factors.
 	ErrTwoFactorNotEnrolled = errors.New("tenancy: caller has no second factor")
+	// ErrViewOnly is ErrForbidden for someone who can read the project but not change its issues
+	// (a viewer or guest commenter, or a member through workspace visibility, ADR 0083); the
+	// answer names the role to ask for (A17-3).
+	ErrViewOnly error = viewOnlyError{}
 )
+
+type viewOnlyError struct{}
+
+func (viewOnlyError) Error() string        { return "tenancy: the project is view-only for the caller" }
+func (viewOnlyError) Is(target error) bool { return target == ErrForbidden }
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)
 
