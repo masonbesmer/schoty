@@ -49,7 +49,8 @@ export function useAdminAction() {
       </fieldset>
     </form>
   </Dialog>;
-  return { busy: action.busy, error: action.error, run, dialog };
+  // While the password dialog is open its error is shown there only, not a second time on the page behind it (A01 unconfirmed).
+  return { busy: action.busy, error: retry ? "" : action.error, run, dialog };
 }
 
 export const workspaceRoles = ["owner", "admin", "member", "guest"] as const;

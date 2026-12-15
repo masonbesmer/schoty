@@ -49,7 +49,7 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
   const mfa = mfaPending;
   return <AuthFrame title={mfa ? "Verify your sign-in" : "Sign in"}>
     <Alert>{ssoError && (Object.hasOwn(ssoErrors, ssoError) ? ssoErrors[ssoError] : "Single sign-on could not be completed.")}</Alert>
-    <Alert>{action.error}</Alert>
+    <Alert id="login-error">{action.error}</Alert>
     {query.get("reset") === "1" && <p role="status">Password updated. Sign in with your new password.</p>}
     {user && <p><a href={next}>Continue as {user.displayName}</a></p>}
     {mfa ? <>
@@ -58,8 +58,10 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
         check(await (recovery ? api.POST("/auth/recovery", { body }) : api.POST("/auth/totp/verify", { body })));
         finish(next);
       })}>
+        {/* The code field replaces the password field, so it takes focus (A15-18); a refused code marks it. */}
         <Field key={String(recovery)} name="code" label={recovery ? "Recovery code" : "Authenticator code"}
-          inputMode={recovery ? "text" : "numeric"} autoComplete="one-time-code" />
+          inputMode={recovery ? "text" : "numeric"} autoComplete="one-time-code" autoFocus
+          aria-invalid={action.error ? true : undefined} aria-describedby={action.error ? "login-error" : undefined} />
         <button>Verify</button>
       </Form>
       <div className="actions">

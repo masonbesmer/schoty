@@ -48,10 +48,15 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
   // A new action clears the last one's notice, so an old "Passkey added." never sits beside a new error (A02-1).
   const action = { ...account, run: (task: () => Promise<void>) => { setNotice(""); return account.run(task); } };
   const refresh = async () => { setSecurity(await loadSecurity()); };
-  // The button that was pressed is replaced by the next step, so focus follows it (A15-14): into the code field
-  // when enrollment starts, back to "Set up authenticator" when it is cancelled. The fields are disabled while the
-  // action runs, so focus moves once it has finished.
-  const refocus = useRef<"totp-code" | "totp-setup" | undefined>(undefined);
+  // Only the account's first second factor ends the other sessions (ADR 0120 §4), so only then does Account warn
+  // and report it (A01-15, A02-12, A02-13).
+  const firstFactor = security !== undefined && !security.enabled && security.passkeys.length === 0;
+  // The button that was pressed is replaced by the next step, so focus follows it (A15-14, A15-17): into the code
+  // field when enrollment starts, to the recovery codes once they appear, back to the authenticator button when
+  // enrollment is cancelled, the codes are put away or the authenticator is disabled, to the passkey or session list
+  // when the control pressed went away with what it removed. The fields are disabled while the action runs, so focus
+  // moves once it has finished.
+  const refocus = useRef<"totp-code" | "totp-setup" | "recovery-title" | "passkeys-title" | "sessions-title" | undefined>(undefined);
   useEffect(() => {
     if (account.busy || !refocus.current) return;
     const target = document.getElementById(refocus.current);
@@ -59,7 +64,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
       refocus.current = undefined;
       target.focus();
     }
-  }, [enrollment, account.busy]);
+  }, [enrollment, recovery, security, account.busy]);
   useEffect(() => {
     const request = new AbortController();
     void loadSecurity(request.signal).then(setSecurity, (error: unknown) => {
@@ -88,6 +93,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           <Form busy={action.busy} submit={(fields) => void action.run(async () => {
             await confirmPassword(fields);
             setRecovery(data(await api.POST("/me/recovery-codes")).recoveryCodes);
+            refocus.current = "recovery-title";
             await refresh();
           })}>
             <PasswordField label="Password for new recovery codes" />
@@ -104,6 +110,9 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
             const codes = data(await api.POST("/me/totp/confirm", { body: { code: val(fields, "code") } }));
             setEnrollment(undefined);
             setRecovery(codes.recoveryCodes);
+            refocus.current = "recovery-title";
+            // The first factor ends the other sessions (ADR 0120); say so (A02-12).
+            if (firstFactor) setNotice("Two-step verification is on. Any other sessions you had are signed out.");
             await refresh();
           })}>
             <Field id="totp-code" name="code" label="Verify authenticator code" autoComplete="one-time-code" inputMode="numeric" />
@@ -112,6 +121,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           <button className="quiet" disabled={action.busy} onClick={() => { refocus.current = "totp-setup"; setEnrollment(undefined); }}>Cancel enrollment</button>
         </> : recovery.length === 0 && <Form busy={action.busy} submit={(fields) => void action.run(async () => {
           await confirmPassword(fields);
+          refocus.current = "totp-setup";
           if (security.enabled) {
             check(await api.DELETE("/me/totp"));
             setNotice("Two-step verification disabled.");
@@ -124,21 +134,21 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         })}>
           <PasswordField label="Password for two-step verification" />
           <button id="totp-setup" className="secondary">{security.enabled ? "Disable authenticator" : "Set up authenticator"}</button>
-          {!security.enabled && <p className="muted">Turning it on signs you out of your other sessions.</p>}
+          {firstFactor && <p className="muted">Turning it on signs you out of your other sessions.</p>}
         </Form>}
         {recovery.length > 0 && <div className="notice">
-          <h3>Recovery codes</h3>
+          <h3 id="recovery-title" tabIndex={-1}>Recovery codes</h3>
           <p>Save these in a secure place now. Each code can be used once.</p>
           <ul className="codes">{recovery.map((code) => <li key={code}><code>{code}</code></li>)}</ul>
           <div className="actions">
             <CopyButton text={recovery.join("\n")}>Copy codes</CopyButton>
             <button type="button" className="secondary" onClick={() => { downloadCodes(recovery, user.email); }}>Download codes</button>
-            <button type="button" className="secondary" onClick={() => { setRecovery([]); }}>I’ve saved my codes</button>
+            <button type="button" className="secondary" onClick={() => { refocus.current = "totp-setup"; setRecovery([]); }}>I’ve saved my codes</button>
           </div>
         </div>}
       </section>
       <section className="panel">
-        <h2>Passkeys</h2>
+        <h2 id="passkeys-title" tabIndex={-1}>Passkeys</h2>
         {security.passkeys.length === 0 ? <p>No passkeys registered.</p> : <ul className="records">
           {security.passkeys.map((key) => <li key={key.id}>
             <strong>{key.name || "Passkey"}</strong>
@@ -154,6 +164,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
             <Form busy={action.busy} submit={(fields) => void action.run(async () => {
               await confirmPassword(fields);
               check(await api.DELETE("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } } }));
+              refocus.current = "passkeys-title";
               setNotice("Passkey removed.");
               await refresh();
             })}>
@@ -165,12 +176,13 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         {instance.passkeysAvailable && supportsPasskeys() ? <Form busy={action.busy} submit={(fields) => void action.run(async () => {
           await confirmPassword(fields);
           await registerPasskey(val(fields, "name"));
-          setNotice("Passkey added.");
+          setNotice(firstFactor ? "Passkey added. Any other sessions you had are signed out." : "Passkey added.");
           await refresh();
         })}>
           <Field name="name" label="Passkey name" maxLength={100} />
           <PasswordField label="Password to add a passkey" />
           <button className="secondary">Add passkey</button>
+          {firstFactor && <p className="muted">Adding your first passkey signs you out of your other sessions.</p>}
         </Form> : <p>Passkey enrollment requires HTTPS and a browser with passkey support.</p>}
       </section>
       {instance.oidcProvider && <section className="panel">
@@ -196,7 +208,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         </Form>}
       </section>}
       <section className="panel">
-        <h2>Sessions</h2>
+        <h2 id="sessions-title" tabIndex={-1}>Sessions</h2>
         <ul className="records">
           {security.sessions.map((session) => <li key={session.id}>
             <div><strong>{session.kind === "native" ? (session.clientLabel || "Schoty for iOS") : describeClient(session.clientLabel)}</strong>
@@ -205,6 +217,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
                 {!session.current && <> · Last active {formatDateTime(session.lastSeenAt)}</>}</p></div>
             {!session.current && <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
               check(await api.DELETE("/me/sessions/{session}", { params: { path: { session: session.id } } }));
+              refocus.current = "sessions-title";
               setNotice("Session revoked.");
               await refresh();
             })}>Revoke session</button>}
@@ -213,6 +226,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         {/* One call ends them all at once (A01-8, ADR 0102). */}
         {security.sessions.filter((session) => !session.current).length > 1 && <button className="secondary danger" disabled={action.busy} onClick={() => void action.run(async () => {
           const { revoked } = data(await api.POST("/me/sessions/revoke-others"));
+          refocus.current = "sessions-title";
           setNotice(revoked === 1 ? "Signed out of 1 other session." : `Signed out of ${String(revoked)} other sessions.`);
           await refresh();
         })}>Sign out all other sessions</button>}
