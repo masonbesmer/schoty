@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -105,6 +106,43 @@ func TestAuthorizedSearchCountsSnippetsAndPagination(t *testing.T) {
 	workspaceRequest(t, owner, 204, "DELETE", project+"/grants/"+grant, nil, workspacePrecondition(workspaceVersion(t, owner, project)))
 	if got := search(reader, "quartz", "issue", "50", 200); got["total"] != float64(0) || len(itemIDs(got)) != 0 {
 		t.Fatal("search ignored grant revocation in the same session")
+	}
+}
+
+// Comment text finds its issue (ADR 0110), only where the issue itself is readable and the comment is live; the
+// comment's mention labels and references are not indexed.
+func TestCommentTextSearch(t *testing.T) {
+	_, owner, workspace, _, _ := bootMembershipServer(t)
+	reader, readerID := registerWorkspaceMember(t, owner, workspace, "comment-reader@example.test", "member")
+	project := createProjectFixture(t, owner, workspace, "said", "SAID", "Said")
+	hiddenProject := createProjectFixture(t, owner, workspace, "unsaid", "UNSAID", "Unsaid")
+	grantFixture(t, owner, project, readerID, "viewer")
+	visible, visiblePath := createGraphIssue(t, owner, workspace, project, "Plain-title", nil)
+	_, hiddenPath := createGraphIssue(t, owner, workspace, hiddenProject, "Other-title", nil)
+	_, trashedPath := createGraphIssue(t, owner, workspace, project, "Trashed-title", nil)
+	mention := fieldObject{"type": "mention", "attrs": fieldObject{"id": readerID, "label": "Labelonly"}}
+	comment, _ := issueRequest(t, owner, 201, "POST", visiblePath+"/comments",
+		fieldObject{"body": document(paragraph(richText("Zirconium fails with errYearTooLarge "), mention))}, `"1"`, "said-1")
+	issueRequest(t, owner, 201, "POST", hiddenPath+"/comments", fieldObject{"body": document(paragraph(richText("Zirconium unsaid")))}, `"1"`, "unsaid-1")
+	issueRequest(t, owner, 201, "POST", trashedPath+"/comments", fieldObject{"body": document(paragraph(richText("Zirconium trashed")))}, `"1"`, "trashed-1")
+	trashed, _ := issueRequest(t, owner, 200, "GET", trashedPath, nil, "", "")
+	issueRequest(t, owner, 204, "DELETE", trashedPath, nil, `"`+strconv.Itoa(int(trashed["version"].(float64)))+`"`, "trash-said")
+	search := func(term string) []string {
+		t.Helper()
+		page, _ := issueRequest(t, reader, 200, "GET", workspace+"/search?"+url.Values{"q": {term}, "kind": {"issue"}}.Encode(), nil, "", "")
+		return itemIDs(page)
+	}
+	for _, term := range []string{"zirconium", "errYearTooLarge"} {
+		if got := search(term); !slices.Equal(got, []string{visible["id"].(string)}) {
+			t.Fatalf("comment search %q: %v", term, got)
+		}
+	}
+	if got := search("Labelonly"); len(got) != 0 {
+		t.Fatalf("a mention label was searched: %v", got)
+	}
+	issueRequest(t, owner, 204, "DELETE", visiblePath+"/comments/"+comment["id"].(string), nil, `"1"`, "")
+	if got := search("zirconium"); len(got) != 0 {
+		t.Fatalf("a deleted comment was searched: %v", got)
 	}
 }
 

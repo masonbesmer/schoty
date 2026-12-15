@@ -71,7 +71,7 @@ export function SearchResults({ q }: { q: string }) {
     <h2 id="search-title">Results for “{q}”</h2>
     {results.error && <Alert>{message(results.error)}</Alert>}
     {results.isPending && <p role="status">Searching…</p>}
-    {results.data && results.data.items.length === 0 && <p>No matches you can access.</p>}
+    {results.data && results.data.items.length === 0 && <p>Nothing matches. Search looks at issue keys and numbers, titles, descriptions and comments, and at project, label and people names.</p>}
     {results.data && groups.map(({ kind, title }) => {
       const items = results.data.items.filter((item) => item.kind === kind);
       return items.length > 0 && <section key={kind} aria-label={title} className="result-group">

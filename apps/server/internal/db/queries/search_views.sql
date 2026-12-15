@@ -16,6 +16,13 @@ WITH request AS (
     AND i.number=CASE WHEN pg_input_is_valid(split_part(r.text,'-',2),'bigint') THEN split_part(r.text,'-',2)::bigint END
   WHERE r.kind IN ('','issue') AND lower(p.key||'-'||i.number)=r.text
   UNION
+  -- The text of a live comment (ADR 0110) finds its issue, in the same readable projects.
+  SELECT i.id
+  FROM request r JOIN issue_comments c ON c.workspace_id=r.workspace AND c.deleted_at IS NULL
+    AND to_tsvector('simple',schoty_document_text(c.body)) @@ r.terms
+  JOIN issues i ON (i.workspace_id,i.id)=(c.workspace_id,c.issue_id) AND i.project_id=ANY(r.projects) AND i.deleted_at IS NULL
+  WHERE r.kind IN ('','issue')
+  UNION
   -- A bare issue number ("17" or "#17") finds that number in every readable project.
   SELECT i.id
   FROM request r JOIN issues i ON i.workspace_id=r.workspace AND i.project_id=ANY(r.projects) AND i.deleted_at IS NULL
