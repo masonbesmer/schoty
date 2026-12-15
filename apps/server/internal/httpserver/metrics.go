@@ -70,8 +70,8 @@ func (c opsCollector) backups(ctx context.Context, ch chan<- prometheus.Metric) 
 	var size *int64
 	var failed *bool
 	err := c.pool.QueryRow(ctx, `SELECT
-		(SELECT finished_at FROM backup_runs WHERE state = 'succeeded' ORDER BY finished_at DESC LIMIT 1),
-		(SELECT bytes FROM backup_runs WHERE state = 'succeeded' ORDER BY finished_at DESC LIMIT 1),
+		(SELECT finished_at FROM backup_runs WHERE state = 'succeeded' AND error IS NULL ORDER BY finished_at DESC LIMIT 1),
+		(SELECT bytes FROM backup_runs WHERE state = 'succeeded' AND error IS NULL ORDER BY finished_at DESC LIMIT 1),
 		(SELECT state <> 'succeeded' FROM backup_runs WHERE finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1)`).Scan(&at, &size, &failed)
 	if err != nil {
 		return err

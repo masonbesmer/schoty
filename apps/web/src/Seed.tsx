@@ -56,7 +56,7 @@ export function Seed() {
         }
         return runSeed({ workspace, name: name.trim() || "Demo project", key, size, log: append, stopped: () => stop.current });
       };
-      run().then((project) => { append("Done."); setDone({ workspace, project }); }, (problem: unknown) => {
+      run().then((result) => { if (!result.stopped) append("Done."); setDone({ workspace, project: result.project }); }, (problem: unknown) => {
         if (problemCode(problem) === "recent_auth_required") { setNeedPassword(true); setError("Creating a project needs your password again. Enter it and press Create demo data."); }
         else setError(message(problem));
       }).finally(() => { setRunning(false); });
