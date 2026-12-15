@@ -103,6 +103,11 @@ func TestWebFallbackServesIndex(t *testing.T) {
 	if resp, _ = get(t, srv, "/assets/app-abc.js", ""); !strings.Contains(resp.Header.Get("Cache-Control"), "immutable") {
 		t.Fatal("hashed assets must be immutable-cached")
 	}
+	// A chunk from before a deploy is gone: 404, never the page as JavaScript (QA A14-2).
+	resp, body = get(t, srv, "/assets/Editor-oldhash123.js", "")
+	if resp.StatusCode != 404 || strings.Contains(body, "<title>Schoty</title>") || strings.Contains(resp.Header.Get("Cache-Control"), "immutable") {
+		t.Fatalf("missing asset: %d %q %s", resp.StatusCode, resp.Header.Get("Cache-Control"), body)
+	}
 	// Traversal never escapes the embedded FS: rejected (400) or answered with index.html.
 	resp, body = get(t, srv, "/../../etc/passwd", "")
 	if strings.Contains(body, "root:") || (resp.StatusCode != 400 && !strings.Contains(body, "<title>Schoty</title>")) {

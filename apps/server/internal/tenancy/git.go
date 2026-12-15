@@ -41,6 +41,7 @@ var (
 	ErrGitRefreshBusy = errors.New("git: too many refreshes; try again in a minute")
 	ErrGitHostRefused = errors.New("git: host resolves to a non-public address that is not allowed")
 	ErrGitTLS         = errors.New("git: host certificate is not trusted")
+	ErrGitLinkTarget  = errors.New("git: a link names exactly one pull request or commit")
 )
 
 // GitRateLimited carries GitHub's retry time to the caller.
@@ -683,7 +684,7 @@ func (s *Service) CreateIssueGitLink(ctx context.Context, actor, workspace, issu
 		return api.GitLink{}, ErrGitUnavailable
 	}
 	if (in.PullRequest == nil) == (in.Commit == nil) {
-		return api.GitLink{}, ErrGitInvalid
+		return api.GitLink{}, ErrGitLinkTarget
 	}
 	var conn gitConnection
 	var providerID int64

@@ -11,7 +11,8 @@ func TestValidTimeZone(t *testing.T) {
 			t.Errorf("%q must be valid", zone)
 		}
 	}
-	for _, zone := range []string{"", "Local", "Mars/Olympus_Mons", "../../etc/passwd", "/etc/localtime", "UTC+3", strings.Repeat("A", 65)} {
+	for _, zone := range []string{"", "Local", "Mars/Olympus_Mons", "../../etc/passwd", "/etc/localtime", "UTC+3", strings.Repeat("A", 65),
+		"posixrules", "Factory", "localtime", "posix/Europe/Berlin", "right/UTC"} {
 		if ValidTimeZone(zone) {
 			t.Errorf("%q must be refused", zone)
 		}

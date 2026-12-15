@@ -31,6 +31,10 @@ func (h *handlers) gitProblem(ctx context.Context, err error) (int, api.Problem,
 		return 409, h.prob(ctx, 409, "git_unavailable", "The Git integration is not configured on this server."), true
 	case errors.Is(err, tenancy.ErrGitInvalid), errors.Is(err, git.ErrBadBaseURL):
 		return 422, h.prob(ctx, 422, "validation_failed", "Check the connection settings: a name, https API URL, and either a token or (GitHub only) an app id, installation id, and RSA private key."), true
+	case errors.Is(err, tenancy.ErrGitLinkTarget):
+		msg := "Give exactly one of pullRequest and commit."
+		return 422, h.prob(ctx, 422, "validation_failed", msg, api.FieldError{Field: "pullRequest", Code: "one_of", Message: &msg},
+			api.FieldError{Field: "commit", Code: "one_of", Message: &msg}), true
 	case errors.Is(err, tenancy.ErrGitCredential):
 		return 422, h.prob(ctx, 422, "git_credential_rejected", "The Git host rejected the credential."), true
 	case errors.Is(err, tenancy.ErrGitHostRefused):

@@ -93,6 +93,12 @@ func TestSoftDeleteAndAccountAdministration(t *testing.T) {
 	request(admin, 404, "POST", "/api/v2/admin/workspaces/"+own+"/join", "")
 	request(admin, 204, "POST", "/api/v2/admin/workspaces/"+own+"/restore", "")
 	request(peer, 200, "GET", ownPath, "")
+	// ADR 0010: disabling the only active owner of a live workspace is refused (QA A03-3).
+	peerAccount := "/api/v2/admin/users/" + peerUser["id"].(string)
+	if body := request(admin, 409, "PATCH", peerAccount, `{"status":"disabled"}`); body["code"] != "last_owner" || !strings.Contains(body["title"].(string), "only active owner of Peer.") {
+		t.Fatalf("disabling the only owner: %v", body)
+	}
+	request(peer, 200, "GET", "/api/v2/me", "")
 	// An instance administrator deletes any workspace without being a member.
 	request(admin, 204, "DELETE", ownPath, "")
 	request(peer, 404, "GET", ownPath, "")
@@ -107,7 +113,7 @@ func TestSoftDeleteAndAccountAdministration(t *testing.T) {
 		t.Fatalf("self demotion %v", body)
 	}
 	peerPath := "/api/v2/admin/users/" + peerUser["id"].(string)
-	request(admin, 204, "PATCH", peerPath, `{"status":"disabled"}`)
+	request(admin, 204, "PATCH", peerPath, `{"status":"disabled"}`) // the workspace Peer is deleted now
 	request(peer, 401, "GET", "/api/v2/me", "")
 	request(admin, 204, "PATCH", peerPath, `{"status":"active","displayName":"Peer Renamed","isInstanceAdmin":true}`)
 	request(admin, 204, "PUT", peerPath+"/password", `{"password":"another long password"}`)
@@ -125,7 +131,14 @@ func TestSoftDeleteAndAccountAdministration(t *testing.T) {
 	request(admin, 404, "DELETE", peerPath+"/sso", "")
 
 	// One's own password, without email.
-	request(admin, 401, "PUT", "/api/v2/me/password", `{"currentPassword":"wrong password here","newPassword":"a brand new password"}`)
+	// Prompts that ask only for a password do not mention an email (QA A01-4).
+	if out := request(admin, 401, "PUT", "/api/v2/me/password", `{"currentPassword":"wrong password here","newPassword":"a brand new password"}`); out["code"] != "invalid_credentials" ||
+		out["title"] != "Your current password is incorrect." {
+		t.Fatalf("wrong current password: %v", out)
+	}
+	if out := request(admin, 401, "POST", "/api/v2/auth/reauthenticate", `{"password":"wrong password here"}`); out["title"] != "Incorrect password." {
+		t.Fatalf("wrong password when confirming: %v", out)
+	}
 	request(admin, 204, "PUT", "/api/v2/me/password", `{"currentPassword":"`+password+`","newPassword":"a brand new password"}`)
 	request(admin, 200, "GET", "/api/v2/me", "")
 }

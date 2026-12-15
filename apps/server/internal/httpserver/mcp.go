@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -130,12 +131,17 @@ func mcpHandler(h *handlers) http.Handler {
 		if h.Identity == nil || !strings.HasPrefix(token, tenancy.TokenPrefix) {
 			return nil, auth.ErrInvalidToken
 		}
-		p, err := h.Identity.AuthenticateAPIToken(ctx, token)
+		// The outer handler looked the token up and answered a failed lookup itself.
+		looked, ok := ctx.Value(mcpTokenKey{}).(mcpTokenLookup)
+		if !ok || looked.token != token {
+			looked.p, looked.err = h.Identity.AuthenticateAPIToken(ctx, token)
+		}
+		p, err := looked.p, looked.err
 		if errors.Is(err, identity.ErrUnauthenticated) {
 			sessions.closeToken(tokenHash(token)) // revoked or expired: end its open streams
 			return nil, auth.ErrInvalidToken
 		} else if err != nil {
-			h.Log.Error("mcp token verification", "err", err, "request_id", RequestID(ctx))
+			h.Log.Log(ctx, failureLevel(ctx, err), "mcp token verification", "err", err, "request_id", RequestID(ctx))
 			return nil, errors.New("internal error")
 		}
 		// UserID binds an MCP session to the token that opened it.
@@ -165,8 +171,19 @@ func mcpHandler(h *handlers) http.Handler {
 			return
 		}
 		key := tokenHash(strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")))
-		if sessions.live(key) >= mcpLiveSessions || opens.Blocked(key) {
-			problem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many MCP sessions for this token. Close one or try again in a minute.")
+		if sessions.live(key) >= mcpLiveSessions {
+			// A slot frees when a session is closed (DELETE) or after it has been idle for
+			// mcpSessionTimeout; at the latest then, unless the client keeps them in use.
+			w.Header().Set("Retry-After", strconv.Itoa(int(mcpSessionTimeout.Seconds())))
+			problem(w, r, http.StatusTooManyRequests, "rate_limited", fmt.Sprintf(
+				"This token already has %d open MCP sessions. Close one (DELETE /mcp with its Mcp-Session-Id), or try again once one has been idle for %d minutes.",
+				mcpLiveSessions, int(mcpSessionTimeout.Minutes())))
+			return
+		}
+		if opens.Blocked(key) {
+			w.Header().Set("Retry-After", "60")
+			problem(w, r, http.StatusTooManyRequests, "rate_limited", fmt.Sprintf(
+				"This token opened %d MCP sessions in the last minute. Try again in a minute.", mcpSessionsPerMin))
 			return
 		}
 		stream.ServeHTTP(w, r)
@@ -191,8 +208,44 @@ func mcpHandler(h *handlers) http.Handler {
 			defer cancel()
 			r = r.WithContext(ctx)
 		}
-		bearer.ServeHTTP(w, r)
+		// Look the token up before the SDK does, so that a lookup that failed (the database is
+		// unreachable) is answered 503 with a problem body, not the SDK's plain-text 500.
+		if fields := strings.Fields(r.Header.Get("Authorization")); h.Identity != nil && len(fields) == 2 &&
+			strings.EqualFold(fields[0], "bearer") && strings.HasPrefix(fields[1], tenancy.TokenPrefix) {
+			p, err := h.Identity.AuthenticateAPIToken(r.Context(), fields[1])
+			if err != nil && !errors.Is(err, identity.ErrUnauthenticated) {
+				serverError(h.Log, w, r, "mcp token verification", err)
+				return
+			}
+			r = r.WithContext(context.WithValue(r.Context(), mcpTokenKey{}, mcpTokenLookup{token: fields[1], p: p, err: err}))
+		}
+		bearer.ServeHTTP(&noStoreWriter{ResponseWriter: w}, r)
 	})
+}
+
+// noStoreWriter keeps Cache-Control no-store (ADR 0047) on the SDK's event-stream responses,
+// which it sends as "no-cache, no-transform"; no-transform stays.
+type noStoreWriter struct{ http.ResponseWriter }
+
+func (w *noStoreWriter) noStore() {
+	if cc := w.Header().Get("Cache-Control"); strings.Contains(cc, "no-cache") {
+		w.Header().Set("Cache-Control", strings.Replace(cc, "no-cache", "no-store", 1))
+	}
+}
+
+func (w *noStoreWriter) WriteHeader(code int) { w.noStore(); w.ResponseWriter.WriteHeader(code) }
+
+func (w *noStoreWriter) Write(b []byte) (int, error) { w.noStore(); return w.ResponseWriter.Write(b) }
+
+func (w *noStoreWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+type mcpTokenKey struct{}
+
+// mcpTokenLookup is the result of the request's API token lookup.
+type mcpTokenLookup struct {
+	token string
+	p     identity.Principal
+	err   error
 }
 
 // toolError is a tool result error with a safe message mirroring the REST problem.
@@ -216,7 +269,7 @@ func (t *mcpTools) fail(ctx context.Context, err error, mapping func(context.Con
 	if status, pb := mapping(ctx, err); status != 0 {
 		return toolError(status, pb)
 	}
-	t.h.Log.Error("mcp tool error", "err", err, "request_id", RequestID(ctx))
+	t.h.Log.Log(ctx, failureLevel(ctx, err), "mcp tool error", "err", err, "request_id", RequestID(ctx))
 	return errMCPInternal
 }
 
@@ -280,14 +333,64 @@ func pattern(p string) func(*jsonschema.Schema) {
 	return func(s *jsonschema.Schema) { s.Pattern = p }
 }
 
-func addTool[In, Out any](s *mcp.Server, tool *mcp.Tool, patch map[string]func(*jsonschema.Schema), h mcp.ToolHandlerFor[In, Out]) {
-	tool.InputSchema = schemaFor[In](func(props map[string]*jsonschema.Schema) {
+// mcpRegistry adds tools to a server and notes each tool's UUID arguments.
+type mcpRegistry struct {
+	*mcp.Server
+	uuidArgs map[string][]string // tool name → top-level arguments that are UUIDs or lists of them
+}
+
+func addTool[In, Out any](s mcpRegistry, tool *mcp.Tool, patch map[string]func(*jsonschema.Schema), h mcp.ToolHandlerFor[In, Out]) {
+	input := schemaFor[In](func(props map[string]*jsonschema.Schema) {
 		for name, fn := range patch {
 			fn(props[name])
 		}
 	})
+	for name, p := range input.Properties {
+		if p.Format == "uuid" || p.Items != nil && p.Items.Format == "uuid" {
+			s.uuidArgs[tool.Name] = append(s.uuidArgs[tool.Name], name)
+		}
+	}
+	tool.InputSchema = input
 	tool.OutputSchema = schemaFor[Out](nil)
-	mcp.AddTool(s, tool, h)
+	mcp.AddTool(s.Server, tool, h)
+}
+
+// checkUUIDs refuses a tool call whose UUID argument is not a UUID with a message that
+// names the argument, before the SDK decodes the arguments and reports the parser's own text.
+func checkUUIDs(uuidArgs map[string][]string) mcp.Middleware {
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			call, ok := req.(*mcp.CallToolRequest)
+			if method != "tools/call" || !ok || call.Params == nil || len(call.Params.Arguments) == 0 {
+				return next(ctx, method, req)
+			}
+			var args map[string]json.RawMessage
+			if json.Unmarshal(call.Params.Arguments, &args) != nil {
+				return next(ctx, method, req)
+			}
+			for _, name := range uuidArgs[call.Params.Name] {
+				raw, present := args[name]
+				if !present || string(raw) == "null" {
+					continue
+				}
+				var one string
+				var list []string
+				if json.Unmarshal(raw, &one) == nil {
+					list = []string{one}
+				} else if json.Unmarshal(raw, &list) != nil {
+					continue // not a string or a list of strings: the schema check reports it
+				}
+				for _, v := range list {
+					if _, err := uuid.Parse(v); err != nil {
+						res := &mcp.CallToolResult{}
+						res.SetError(fmt.Errorf("%s must be a UUID such as 0190d1c2-7b8a-7cde-8f01-23456789abcd. (validation_failed, 422)", name))
+						return res, nil
+					}
+				}
+			}
+			return next(ctx, method, req)
+		}
+	}
 }
 
 func hints(readOnly, destructive, idempotent bool) *mcp.ToolAnnotations {
@@ -492,6 +595,7 @@ type mcpApprovalState struct {
 	Kind    string    `json:"kind"`
 	State   string    `json:"state" jsonschema:"pending, approved, rejected, expired or canceled."`
 	StageID string    `json:"stageId,omitempty"`
+	Answer  string    `json:"answer,omitempty" jsonschema:"The person's answer; present only for an approved question."`
 }
 type heartbeatOut struct {
 	State           string            `json:"state"`
@@ -546,7 +650,7 @@ func agent[T any](t *mcpTools, ctx context.Context, fn func(user uuid.UUID) (T, 
 	out, err := agentCall(t.h, ctx, agentOnly, func(user uuid.UUID) (any, error) { return fn(user) },
 		func(status int, pb api.Problem) any { return agentProblem{status, pb} })
 	if err != nil {
-		t.h.Log.Error("mcp tool error", "err", err, "request_id", RequestID(ctx))
+		t.h.Log.Log(ctx, failureLevel(ctx, err), "mcp tool error", "err", err, "request_id", RequestID(ctx))
 		return zero, errMCPInternal
 	}
 	if p, ok := out.(agentProblem); ok {
@@ -567,7 +671,9 @@ func limitOr20(n int32) int32 {
 	return n
 }
 
-func (t *mcpTools) register(s *mcp.Server) {
+func (t *mcpTools) register(server *mcp.Server) {
+	s := mcpRegistry{Server: server, uuidArgs: map[string][]string{}}
+	defer server.AddReceivingMiddleware(checkUUIDs(s.uuidArgs))
 	addTool(s, &mcp.Tool{Name: "list_projects", Title: "List projects", Annotations: hints(true, false, true),
 		Description: "Lists the projects the token's user can read. Needs the issues:read scope."},
 		nil, func(ctx context.Context, req *mcp.CallToolRequest, in listProjectsIn) (*mcp.CallToolResult, listProjectsOut, error) {
@@ -901,7 +1007,7 @@ func (t *mcpTools) register(s *mcp.Server) {
 				b, err := t.h.tenancy.HeartbeatAgentRun(ctx, user, p.TokenWorkspace, in.RunID, tenancyMeta(ctx), tenancy.LeaseProof{Fence: in.Fence, Secret: in.LeaseSecret})
 				out := heartbeatOut{State: string(b.State), CancelRequested: b.CancelRequested, LeaseExpiresAt: b.LeaseExpiresAt}
 				if a := b.Approval; a != nil {
-					out.Approval = &mcpApprovalState{a.Id, string(a.Kind), string(a.State), deref(a.StageId)}
+					out.Approval = &mcpApprovalState{a.Id, string(a.Kind), string(a.State), deref(a.StageId), deref(a.Answer)}
 				}
 				return out, err
 			})

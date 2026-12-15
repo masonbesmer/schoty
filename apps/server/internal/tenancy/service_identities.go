@@ -134,7 +134,7 @@ func insertServiceIdentity(ctx context.Context, q *tenantTx, actor uuid.UUID, me
 		workspace, id, description, actor); err != nil {
 		return id, err
 	}
-	_, err := recordMembershipChange(ctx, q, actor, meta, workspace, id, "service_identity.created")
+	_, err := recordMembershipChange(ctx, q, actor, meta, workspace, id, "service_identity.created", nil)
 	return id, err
 }
 
@@ -196,7 +196,7 @@ func (s *Service) UpdateServiceIdentity(ctx context.Context, actor, workspace, i
 			disabled_at = CASE WHEN $4 THEN coalesce(disabled_at, now()) END WHERE workspace_id = $1 AND user_id = $2`, workspace, id, nextDescription, disabled); err != nil {
 			return err
 		}
-		if _, err := recordMembershipChange(ctx, q, actor, meta, workspace, id, action); err != nil {
+		if _, err := recordMembershipChange(ctx, q, actor, meta, workspace, id, action, nil); err != nil {
 			return err
 		}
 		out, err = getServiceIdentity(ctx, q, workspace, id, false)

@@ -88,6 +88,7 @@ func (q *Queries) CreateIssueRelation(ctx context.Context, arg CreateIssueRelati
 const detachIssueChildren = `-- name: DetachIssueChildren :many
 UPDATE issues SET parent_id = NULL, updated_at = statement_timestamp(), version = version + 1
 WHERE workspace_id = $1 AND project_id = $2 AND parent_id = $3
+  AND (NOT $4::boolean OR deleted_at IS NULL)
 RETURNING id, version
 `
 
@@ -95,6 +96,7 @@ type DetachIssueChildrenParams struct {
 	WorkspaceID uuid.UUID
 	ProjectID   uuid.UUID
 	ParentID    *uuid.UUID
+	LiveOnly    bool
 }
 
 type DetachIssueChildrenRow struct {
@@ -103,7 +105,12 @@ type DetachIssueChildrenRow struct {
 }
 
 func (q *Queries) DetachIssueChildren(ctx context.Context, arg DetachIssueChildrenParams) ([]DetachIssueChildrenRow, error) {
-	rows, err := q.db.Query(ctx, detachIssueChildren, arg.WorkspaceID, arg.ProjectID, arg.ParentID)
+	rows, err := q.db.Query(ctx, detachIssueChildren,
+		arg.WorkspaceID,
+		arg.ProjectID,
+		arg.ParentID,
+		arg.LiveOnly,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -288,6 +295,7 @@ func (q *Queries) ListDirectIssueChildren(ctx context.Context, arg ListDirectIss
 
 const listDirectIssueChildrenForDetach = `-- name: ListDirectIssueChildrenForDetach :many
 SELECT id, type_key, status FROM issues WHERE workspace_id = $1 AND project_id = $2 AND parent_id = $3
+  AND (NOT $4::boolean OR deleted_at IS NULL)
 ORDER BY id LIMIT 1001
 `
 
@@ -295,6 +303,7 @@ type ListDirectIssueChildrenForDetachParams struct {
 	WorkspaceID uuid.UUID
 	ProjectID   uuid.UUID
 	ParentID    *uuid.UUID
+	LiveOnly    bool
 }
 
 type ListDirectIssueChildrenForDetachRow struct {
@@ -303,8 +312,14 @@ type ListDirectIssueChildrenForDetachRow struct {
 	Status  string
 }
 
+// live_only leaves out children in the trash, which keep their parent link (trashing the parent, ADR 0016).
 func (q *Queries) ListDirectIssueChildrenForDetach(ctx context.Context, arg ListDirectIssueChildrenForDetachParams) ([]ListDirectIssueChildrenForDetachRow, error) {
-	rows, err := q.db.Query(ctx, listDirectIssueChildrenForDetach, arg.WorkspaceID, arg.ProjectID, arg.ParentID)
+	rows, err := q.db.Query(ctx, listDirectIssueChildrenForDetach,
+		arg.WorkspaceID,
+		arg.ProjectID,
+		arg.ParentID,
+		arg.LiveOnly,
+	)
 	if err != nil {
 		return nil, err
 	}

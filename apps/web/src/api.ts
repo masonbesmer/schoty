@@ -7,7 +7,10 @@ export class APIError extends Error {
   readonly status: number;
   readonly problem: Problem | undefined;
   constructor(response: Response, problem?: Problem) {
-    super(problem?.detail ?? problem?.title ?? "The server could not complete the request.");
+    // A 503 from a proxy in front of Schoty carries no problem body; it is still temporary.
+    super(problem?.detail ?? problem?.title ?? (response.status === 503
+      ? "Schoty is temporarily unavailable. Try again in a moment."
+      : "The server could not complete the request."));
     this.code = problem?.code;
     this.status = response.status;
     this.problem = problem;

@@ -287,3 +287,64 @@ func TestAuditViewer(t *testing.T) {
 		}
 	})
 }
+
+// Access and project changes record what changed (QA A03-4): old and new roles, who got or
+// lost which grant, the visibility change, and the project's key and name for archive,
+// delete, undelete and purge; undeleting is not logged as unarchiving.
+func TestAuditDetailsOfAccessChanges(t *testing.T) {
+	d, owner, a, _, _ := bootServer(t, httpserver.Deps{})
+	ctx := t.Context()
+	_, memberID := registerWorkspaceMember(t, owner, a, "member@example.test", "member")
+	project := createProjectFixture(t, owner, a, "eng", "ENG", "Engineering")
+	details := func(action, target string) string {
+		t.Helper()
+		var out string
+		if err := d.Owner.QueryRow(ctx, `SELECT details::text FROM audit_events WHERE action = $1 AND target_id = $2 ORDER BY occurred_at DESC, id DESC LIMIT 1`,
+			action, target).Scan(&out); err != nil {
+			t.Fatalf("%s on %s: %v", action, target, err)
+		}
+		return out
+	}
+	request := func(want int, method, path, versioned string, body map[string]string) {
+		t.Helper()
+		workspaceRequest(t, owner, want, method, path, body, workspacePrecondition(workspaceVersion(t, owner, versioned)))
+	}
+
+	request(200, "PATCH", a+"/members/"+memberID, a, map[string]string{"role": "admin"})
+	if got := details("workspace.member_role_changed", memberID); got != `{"to": "admin", "from": "member"}` {
+		t.Fatalf("role change: %s", got)
+	}
+	grant := grantFixture(t, owner, project, memberID, "contributor")
+	want := `{"role": "contributor", "userId": "` + memberID + `"}`
+	if got := details("project.grant_created", leafID(project)); got != want {
+		t.Fatalf("grant created: %s", got)
+	}
+	revokeGrantFixture(t, owner, project, grant)
+	if got := details("project.grant_revoked", leafID(project)); got != want {
+		t.Fatalf("grant revoked: %s", got)
+	}
+	request(200, "PATCH", project, project, map[string]string{"visibility": "workspace"})
+	if got := details("project.updated", leafID(project)); got != `{"name": false, "visibility": {"to": "workspace", "from": "private"}}` {
+		t.Fatalf("visibility change: %s", got)
+	}
+	label := `{"key": "ENG", "name": "Engineering"}`
+	request(200, "POST", project+"/archive", project, nil)
+	request(200, "POST", project+"/restore", project, nil)
+	for _, action := range []string{"project.archived", "project.restored"} {
+		if got := details(action, leafID(project)); got != label {
+			t.Fatalf("%s: %s", action, got)
+		}
+	}
+	workspaceRequest(t, owner, 204, "DELETE", project, nil, sameOrigin)
+	workspaceRequest(t, owner, 204, "POST", project+"/undelete", nil, sameOrigin)
+	workspaceRequest(t, owner, 204, "DELETE", project, nil, sameOrigin)
+	workspaceRequest(t, owner, 204, "POST", project+"/purge", nil, sameOrigin)
+	for _, action := range []string{"project.deleted", "project.undeleted", "project.purged"} {
+		if got := details(action, leafID(project)); got != label {
+			t.Fatalf("%s: %s", action, got)
+		}
+	}
+	if n := count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'project.restored' AND target_id = $1`, leafID(project)); n != 1 {
+		t.Fatalf("undelete logged as unarchive: %d project.restored rows", n)
+	}
+}

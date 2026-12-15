@@ -20,7 +20,18 @@ var (
 	ErrLastAdmin      = errors.New("identity: the last active instance administrator cannot be removed")
 	ErrInvalidStatus  = errors.New("identity: status must be active or disabled")
 	ErrSelfManagement = errors.New("identity: you cannot disable yourself or remove your own administrator rights")
+	ErrSoleOwner      = errors.New("identity: the person is the only active owner of a workspace")
 )
+
+// SoleOwnerError names the live workspaces whose only active owner an operation would
+// disable (ADR 0010); it is ErrSoleOwner.
+type SoleOwnerError struct{ Workspaces []string }
+
+func (e *SoleOwnerError) Error() string {
+	return ErrSoleOwner.Error() + ": " + strings.Join(e.Workspaces, ", ")
+}
+
+func (e *SoleOwnerError) Is(target error) bool { return target == ErrSoleOwner }
 
 // AdminUser is one person as an instance administrator sees them.
 type AdminUser struct {
@@ -71,7 +82,14 @@ type AdminUserUpdate struct {
 // AdminUpdateUser changes a person's name, email, status or administrator flag. Disabling
 // signs them out everywhere, API tokens included. The last active administrator stays.
 func (s *Service) AdminUpdateUser(ctx context.Context, m Meta, p Principal, target uuid.UUID, in AdminUserUpdate) error {
-	return s.adminTx(ctx, p, func(q *sqlcdb.Queries) error {
+	if err := s.adminCheck(ctx, p); err != nil {
+		return err
+	}
+	if err := s.RequireRecentAuth(p); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
 		u, err := q.GetUser(ctx, target)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && u.Kind != "person") {
 			return ErrNotFound
@@ -107,6 +125,14 @@ func (s *Service) AdminUpdateUser(ctx context.Context, m Meta, p Principal, targ
 				return err
 			} else if n == 0 {
 				return ErrLastAdmin
+			}
+		}
+		// ADR 0010: account deactivation keeps every workspace's last active owner.
+		if status == "disabled" && u.Status == "active" {
+			if owned, err := soleOwnerships(ctx, tx, target); err != nil {
+				return err
+			} else if len(owned) > 0 {
+				return &SoleOwnerError{Workspaces: owned}
 			}
 		}
 		_, err = q.AdminUpdateUser(ctx, sqlcdb.AdminUpdateUserParams{ID: target, DisplayName: name, Email: email, EmailNormalized: normalized, Status: status, IsInstanceAdmin: admin})
@@ -218,4 +244,39 @@ func (s *Service) adminPerson(ctx context.Context, p Principal, target uuid.UUID
 		}
 		return fn(q)
 	})
+}
+
+// soleOwnerships returns the names of the live workspaces whose only active owner is user.
+// It reads the user's own memberships (the own_memberships policy), then each workspace's
+// owners in that workspace's scope, and leaves the transaction unscoped again.
+func soleOwnerships(ctx context.Context, tx pgx.Tx, user uuid.UUID) ([]string, error) {
+	if _, err := tx.Exec(ctx, `SELECT set_config('schoty.workspace_id', '', true), set_config('schoty.user_id', $1, true)`, user.String()); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT workspace_id FROM workspace_memberships WHERE user_id = $1 AND role = 'owner' ORDER BY workspace_id`, user)
+	if err != nil {
+		return nil, err
+	}
+	owned, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
+	var sole []string
+	for _, ws := range owned {
+		if _, err := tx.Exec(ctx, `SELECT set_config('schoty.workspace_id', $1, true)`, ws.String()); err != nil {
+			return nil, err
+		}
+		var name string
+		err := tx.QueryRow(ctx, `SELECT w.name FROM workspaces w WHERE w.id = $1 AND w.deleted_at IS NULL AND NOT EXISTS (
+			SELECT FROM workspace_memberships m JOIN users u ON u.id = m.user_id
+			WHERE m.workspace_id = w.id AND m.user_id <> $2 AND m.role = 'owner' AND u.status = 'active')`, ws, user).Scan(&name)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		sole = append(sole, name)
+	}
+	_, err = tx.Exec(ctx, `SELECT set_config('schoty.workspace_id', '', true), set_config('schoty.user_id', '', true)`)
+	return sole, err
 }

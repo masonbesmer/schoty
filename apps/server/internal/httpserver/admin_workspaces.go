@@ -203,6 +203,9 @@ func (h *handlers) ChangeMyPassword(ctx context.Context, req api.ChangeMyPasswor
 	return done(ctx, h, pr, status, nil, func() error { return h.Identity.ChangePassword(ctx, metaFrom(ctx), p, current, req.Body.NewPassword) },
 		api.ChangeMyPasswordResponseObject(api.ChangeMyPassword204Response{}),
 		func(c int, b api.Problem) api.ChangeMyPasswordResponseObject {
+			if b.Code == "invalid_credentials" { // the form asks for no email (QA A01-4)
+				b.Title = "Your current password is incorrect."
+			}
 			return api.ChangeMyPassworddefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
 		})
 }

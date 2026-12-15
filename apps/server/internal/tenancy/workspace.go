@@ -414,13 +414,26 @@ func record(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, wo
 // recordEvent with a nil version marks an event about something under the resource
 // (a project's templates or rules), so clients refetch instead of comparing versions.
 func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, workspace uuid.UUID, action, resource string, id uuid.UUID, version *int64) error {
+	return recordDetails(ctx, q, user, meta, workspace, action, resource, id, version, nil)
+}
+
+// recordDetails is recordEvent with audit details: what changed, in the audit log's terms
+// (ids, roles and values; never content).
+func recordDetails(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, workspace uuid.UUID, action, resource string, id uuid.UUID, version *int64, details map[string]any) error {
 	if resource == "issue" && version != nil {
 		if err := appendIssueActivity(ctx, q, user, workspace, id, action, *version); err != nil {
 			return err
 		}
 	}
 	target := id.String()
-	row := sqlcdb.InsertAuditParams{ActorUserID: &user, WorkspaceID: &workspace, Action: action, TargetType: &resource, TargetID: &target, Details: []byte("{}")}
+	raw := []byte("{}")
+	if len(details) > 0 {
+		var err error
+		if raw, err = json.Marshal(details); err != nil {
+			return err
+		}
+	}
+	row := sqlcdb.InsertAuditParams{ActorUserID: &user, WorkspaceID: &workspace, Action: action, TargetType: &resource, TargetID: &target, Details: raw}
 	meta.apply(&row)
 	if err := q.InsertAudit(ctx, row); err != nil {
 		return err
