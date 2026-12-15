@@ -91,6 +91,8 @@ services:
       SCHOTY_AGENT_LEASE_SECONDS: ${SCHOTY_AGENT_LEASE_SECONDS:-180}
       # Backups are run by the backup service; the app only queues them.
       SCHOTY_BACKUP_RUNNER: worker
+      # Single sign-on (SCHOTY_OIDC_*), email (SCHOTY_SMTP_*) and push (APNs) are not set here:
+      # add them on app in compose.override.yaml (docs/INSTALL.md "Upgrades", "Single sign-on").
     secrets: [db_app_password, master_key, metrics_token]
     ports: ["${SCHOTY_PORT:-8080}:8080"]
     volumes: [app-data:/var/lib/schoty, attachment-data:/var/lib/schoty-attachments]

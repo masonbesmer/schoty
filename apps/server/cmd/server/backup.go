@@ -235,12 +235,20 @@ func parseBackupArgs(args []string, out io.Writer) (*backupArgs, error) {
 	return a, nil
 }
 
-func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, a *backupArgs) error {
-	out := json.NewEncoder(os.Stdout)
+func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, a *backupArgs, stdout io.Writer) error {
+	out := json.NewEncoder(stdout)
 	out.SetIndent("", "  ")
 
 	switch a.sub {
 	case "create":
+		// --output never replaces a file: refuse before the backup runs, not after (A12-4).
+		if a.output != "" {
+			if _, err := os.Lstat(a.output); err == nil {
+				return fmt.Errorf("%s already exists; choose another file name or remove the old file first", a.output)
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
 		owner, err := ownerPool(ctx, cfg)
 		if err != nil {
 			return err
@@ -290,6 +298,9 @@ func backupCommand(ctx context.Context, cfg *config.Config, log *slog.Logger, a 
 		names, err := store.List(ctx)
 		if err != nil {
 			return err
+		}
+		if names == nil {
+			names = []string{} // an empty target prints [], not null (A12-3)
 		}
 		return out.Encode(names)
 
