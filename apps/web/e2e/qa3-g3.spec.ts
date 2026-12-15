@@ -73,3 +73,92 @@ test("A05-20: a 40-line description scrolls inside New issue and a real click on
     }
   }
 });
+
+type Issue = { id: string; key: string; title: string; version: number; description: { content: unknown[] } };
+
+async function newIssue(page: Page, title: string) {
+  return await call<Issue>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title }, 201);
+}
+
+/** Pastes HTML (or plain text) into the focused editor as the browser would. */
+async function paste(page: Page, html: string, plain = "") {
+  await page.evaluate(([markup, text]) => {
+    const data = new DataTransfer();
+    if (markup) data.setData("text/html", markup);
+    if (text) data.setData("text/plain", text);
+    document.activeElement?.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, [html, plain]);
+}
+
+test("A05-21, A05-23, A05-22: pasted colours stay, wide spans do not widen the table, and an oversized paste is refused with a reason", async ({ browser }) => {
+  const { context, page } = await signedIn(browser);
+  try {
+    const issue = await newIssue(page, `Paste ${run}`);
+    await page.goto(`/?workspace=${workspace}&project=${project}&issue=${issue.key}`);
+    const view = page.getByRole("region", { name: `${issue.key} ${issue.title}` });
+    const description = view.getByRole("textbox", { name: "Description" });
+    await description.click();
+    await page.keyboard.type("Keep this text. ");
+    // Chrome's clipboard HTML for coloured text, and a cell spanning 200 columns over another row.
+    await paste(page, '<p><span style="color: rgb(0, 144, 255);">blue words</span></p><table><tr><td colspan="200">wide cell</td></tr><tr><td>r</td></tr></table>');
+    const storedText = async () => JSON.stringify((await call<Issue>(page, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).description);
+    await expect.poll(storedText).toContain('"color":"#0090ff"');
+    const stored = await storedText();
+    expect(stored.match(/"tableCell"/gu) ?? []).toHaveLength(2);
+
+    // A list nested 35 levels and a 400 × 8 table: neither is pasted, the announcement says why, and typing still saves.
+    await description.click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await paste(page, `${"<ul><li><p>level</p>".repeat(35)}${"</li></ul>".repeat(35)}`);
+    await expect(page.getByRole("status").filter({ hasText: "Not pasted: it is nested more deeply" })).toBeVisible();
+    await paste(page, `<table>${`<tr>${"<td>cell</td>".repeat(8)}</tr>`.repeat(400)}</table>`);
+    await expect(page.getByRole("status").filter({ hasText: "more than 10,000 parts" })).toBeVisible();
+    await page.keyboard.type(" typed after");
+    await expect.poll(storedText).toContain("typed after");
+    await expect(view.getByRole("alert")).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("A17-1: a colleague's save while the description is focused keeps the focus, and what is typed next is saved", async ({ browser }) => {
+  const { context, page } = await signedIn(browser);
+  try {
+    const issue = await newIssue(page, `Live ${run}`);
+    await page.goto(`/?workspace=${workspace}&project=${project}&issue=${issue.key}`);
+    const view = page.getByRole("region", { name: `${issue.key} ${issue.title}` });
+    const description = view.getByRole("textbox", { name: "Description" });
+    await description.click();
+    await expect(description).toBeFocused();
+    // The colleague's save, through the API; the live update brings it into this view.
+    await call(page, "PATCH", `/workspaces/${workspace}/issues/${issue.id}`, { description: { type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text: "Colleague text." }] }] } },
+      200, { "If-Match": `"${String(issue.version)}"` });
+    await expect(description).toContainText("Colleague text.");
+    await expect(description).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(" MINE-LATE");
+    await page.keyboard.press("Tab");
+    await expect.poll(async () => JSON.stringify((await call<Issue>(page, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).description)).toContain("Colleague text. MINE-LATE");
+  } finally {
+    await context.close();
+  }
+});
+
+test("A03-19: an issue of an archived project names the project and says it is read-only", async ({ browser }) => {
+  const { context, page } = await signedIn(browser);
+  try {
+    const issue = await newIssue(page, `Archived ${run}`);
+    const etag = (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${project}`)).headers()["etag"] ?? "";
+    await call(page, "POST", `/workspaces/${workspace}/projects/${project}/archive`, undefined, 200, { "If-Match": etag });
+    await page.goto(`/?workspace=${workspace}&issue=${issue.key}`);
+    const view = page.getByRole("region", { name: `${issue.key} ${issue.title}` });
+    await expect(view.getByText(`G3 ${run} is archived: its issues can be read but not changed or commented on.`)).toBeVisible();
+    await expect(view.getByRole("navigation", { name: "Issue path" })).toContainText(`G3 ${run}`);
+    await expect(view.getByRole("complementary", { name: "Properties" })).toContainText(`G3 ${run} (archived)`);
+    await expect(view.getByRole("textbox", { name: "Add a comment" })).toHaveCount(0);
+    const restoreTag = (await page.request.get(`/api/v2/workspaces/${workspace}/projects/${project}`)).headers()["etag"] ?? "";
+    await call(page, "POST", `/workspaces/${workspace}/projects/${project}/restore`, undefined, 200, { "If-Match": restoreTag });
+  } finally {
+    await context.close();
+  }
+});

@@ -345,8 +345,9 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
       params: { path: { workspace, issue: issue.id }, query: { parentId: comment.id, limit: 100 } }, signal,
     })).items,
   });
-  const name = comment.authorName ?? "Someone";
-  const author = comment.authorId === user ? "You" : name;
+  // A deleted comment keeps its place but not its author (ADR 0018): it is not "Someone left a comment".
+  const name = comment.deletedAt ? "" : comment.authorName ?? "Someone";
+  const author = comment.deletedAt ? "the deleted comment" : comment.authorId === user ? "You" : name;
   const more = useMenuButton();
   const anchor = `comment-${comment.id}`;
   // A copied comment link (#comment-…) scrolls its comment into view once it is drawn, replies included.
@@ -356,8 +357,10 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
   return <li ref={self} id={anchor} className="entry comment" data-comment={comment.id} data-linked={location.hash === `#${anchor}` ? "" : undefined}>
     <Avatar name={name} />
     <div className="entry-main">
-      <p className="entry-head"><strong>{author}</strong> <span className="muted">left a comment at {stamp(comment.createdAt)}{comment.version > 1 && !comment.deletedAt && " · edited"}</span></p>
-      {comment.deletedAt ? <p><em>Deleted comment</em></p> : comment.body && <Clamp><RichText doc={comment.body} issue={issue.id} /></Clamp>}
+      {comment.deletedAt
+        ? <p className="entry-head"><strong>Deleted comment</strong> <span className="muted">first left at {stamp(comment.createdAt)}; its text and author are no longer kept</span></p>
+        : <p className="entry-head"><strong>{author}</strong> <span className="muted">left a comment at {stamp(comment.createdAt)}{comment.version > 1 && " · edited"}</span></p>}
+      {!comment.deletedAt && comment.body && <Clamp><RichText doc={comment.body} issue={issue.id} /></Clamp>}
       {thread.error && <Alert>{message(thread.error)}</Alert>}
       {replies && (thread.data?.length ?? 0) > 0 && <ol className="replies" aria-label={`Replies to ${author}`}>
         {thread.data?.map((item) => <CommentItem key={item.id} issue={issue} comment={item} can={can} people={people} onOpen={onOpen} replies={false} />)}
