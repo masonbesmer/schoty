@@ -115,3 +115,9 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now (ADR 0113):** `GET /workspaces/{workspace}/approvals/issues` (`listIssuesAwaitingApproval`) pages the issues waiting for the caller's workflow approval; the web lists them on the Approvals page.
 - **iOS today:** approvals are given from issue detail only; nothing lists waiting issues.
 - **iOS needs:** optionally a "Waiting for your approval" list from the new endpoint (additive; nothing breaks without it).
+
+## 2026-12-15 — ADR 0118: CSV description column is plain text (QA run 2, batch F5)
+
+- **Server/web now:** the `description` column of the saved-view CSV export is plain text (no Markdown escaping or markup) so an export imports back unchanged; no contract change. The release notes of a milestone leave out a done issue whose sub-issues are listed as done.
+- **iOS today:** the app has no CSV import or export; its release-notes view shows the server's text.
+- **iOS needs:** nothing.

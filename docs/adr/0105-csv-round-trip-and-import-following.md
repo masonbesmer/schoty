@@ -2,6 +2,7 @@
 
 - Status — Proposed
 - Date — 2026-12-14
+- Amended by — ADR 0118 (§2: the description column is plain text, not Markdown)
 - Amends — ADR 0058 (CSV import and export: fields, export columns, "never email", notifications as for a person's edits), ADR 0056 (who participates in an issue)
 
 ## Context
