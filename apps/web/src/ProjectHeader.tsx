@@ -127,13 +127,16 @@ export function HideClosed({ view }: { view: SavedView }) {
   const [busy, setBusy] = useState(false);
   const days = view.display.hideClosedAfterDays;
   const choices = days && !(hideClosedChoices as readonly number[]).includes(days) ? [...hideClosedChoices, days] : hideClosedChoices;
+  // The controls are only aria-disabled while a change saves, so the one just changed keeps focus (A15-16); a change
+  // meanwhile is ignored and the controlled value springs back.
   const save = (display: SavedView["display"]) => {
+    if (busy) return;
     setBusy(true); setError(undefined);
     void saveDisplay(workspace, view, display).catch((failure: unknown) => { setError(message(failure)); }).finally(() => { void refresh().then(() => { setBusy(false); }); });
   };
   return <>
     <label className="field"><span>Hide Done and Canceled</span>
-      <select aria-label="Hide Done and Canceled" value={days ?? ""} disabled={busy} onChange={(event) => {
+      <select aria-label="Hide Done and Canceled" value={days ?? ""} aria-disabled={busy} onChange={(event) => {
         const display = { ...view.display };
         if (event.target.value) display.hideClosedAfterDays = Number(event.target.value); else delete display.hideClosedAfterDays;
         save(display);
@@ -143,7 +146,7 @@ export function HideClosed({ view }: { view: SavedView }) {
       </select>
     </label>
     {/* A release empties the Done column at once, whatever the age (ADR 0119, A17-7). */}
-    <label className="check"><input type="checkbox" checked={view.display.hideReleased === true} disabled={busy} onChange={(event) => {
+    <label className="check"><input type="checkbox" checked={view.display.hideReleased === true} aria-disabled={busy} onChange={(event) => {
       const display = { ...view.display };
       if (event.target.checked) display.hideReleased = true; else delete display.hideReleased;
       save(display);
@@ -162,8 +165,9 @@ export function CardProperties({ view }: { view: SavedView }) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const fields = cardFieldsOf(view.display);
+  // As in HideClosed, the controls are only aria-disabled while saving, so focus stays on the one changed (A15-16).
   const set = async (next: CardField[] | undefined) => {
-    if (!view.query) return;
+    if (!view.query || busy) return;
     setBusy(true); setError(undefined);
     try {
       const display = { ...view.display };
@@ -173,10 +177,11 @@ export function CardProperties({ view }: { view: SavedView }) {
   };
   return <HeadButton label="Card properties" icon={<PropertiesIcon />}>
     <div className="card-props">
-      <button type="button" className="restore" disabled={busy || !view.display.cardFields} onClick={() => void set(undefined)}>Restore defaults</button>
+      <button type="button" className="restore" aria-disabled={busy || !view.display.cardFields}
+        onClick={() => { if (view.display.cardFields) void set(undefined); }}>Restore defaults</button>
       {(Object.keys(cardFieldLabel) as CardField[]).map((field) => <label key={field} className="switch-row">
         <span>{cardFieldLabel[field]}</span>
-        <input type="checkbox" role="switch" disabled={busy} checked={fields.includes(field)}
+        <input type="checkbox" role="switch" aria-disabled={busy} checked={fields.includes(field)}
           onChange={(event) => void set(event.target.checked ? [...fields, field] : fields.filter((item) => item !== field))} />
       </label>)}
       {error && <p className="notice error" role="alert">{error}</p>}
