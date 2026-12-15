@@ -283,7 +283,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Ends every session of the signed-in account except the calling one, browser and native, in one transaction (ADR 0102). API tokens are not sessions and stay. Audited as auth.other_sessions_revoked. */
+        /** @description Ends every session of the signed-in account except the calling one, browser and native, in one transaction (ADR 0102). API tokens are not sessions and stay. Audited as auth.other_sessions_revoked. `revoked` counts the ended sessions `GET /me/sessions` listed; sign-ins waiting at the code prompt end too but are not counted (ADR 0127). */
         post: operations["revokeMyOtherSessions"];
         delete?: never;
         options?: never;
@@ -8298,7 +8298,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description How many sessions were ended. */
+            /** @description How many listed sessions were ended. */
             200: {
                 headers: {
                     [name: string]: unknown;

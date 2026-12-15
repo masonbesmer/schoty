@@ -45,8 +45,8 @@ func (s *Service) RegenerateRecoveryCodes(ctx context.Context, m Meta, p Princip
 }
 
 // RenamePasskey changes the label of one of the caller's passkeys (trimmed, at most 100
-// characters, empty allowed as at registration). A label is not a sign-in factor, so no recent
-// authentication is needed; the change is audited.
+// characters; the handler refuses a blank one, A02-15). A label is not a sign-in factor, so no
+// recent authentication is needed; the change is audited.
 func (s *Service) RenamePasskey(ctx context.Context, m Meta, p Principal, credentialID []byte, name string) error {
 	name = truncate(strings.TrimSpace(name), 100)
 	return s.tx(ctx, func(q *sqlcdb.Queries) error {
@@ -62,17 +62,19 @@ func (s *Service) RenamePasskey(ctx context.Context, m Meta, p Principal, creden
 }
 
 // RevokeOtherSessions ends every session of the caller but the current one, browser and native,
-// in one statement (A01-8), and returns how many it ended. API tokens are not sessions and stay.
+// in one statement (A01-8). It returns how many of the ended sessions Account › Sessions listed: a
+// sign-in waiting at the code prompt ends too but is not counted (A02-14, ADR 0127); the audit row
+// counts all. API tokens are not sessions and stay.
 func (s *Service) RevokeOtherSessions(ctx context.Context, m Meta, p Principal) (int64, error) {
-	var n int64
+	var n sqlcdb.RevokeMyOtherSessionsCountedRow
 	err := s.tx(ctx, func(q *sqlcdb.Queries) error {
 		var err error
-		if n, err = q.RevokeMyOtherSessions(ctx, sqlcdb.RevokeMyOtherSessionsParams{UserID: p.UserID, ID: p.SessionID}); err != nil {
+		if n, err = q.RevokeMyOtherSessionsCounted(ctx, sqlcdb.RevokeMyOtherSessionsCountedParams{UserID: p.UserID, ID: p.SessionID}); err != nil {
 			return err
 		}
-		return s.audit(ctx, q, m, &p.UserID, "auth.other_sessions_revoked", "user", p.UserID.String(), map[string]any{"count": n})
+		return s.audit(ctx, q, m, &p.UserID, "auth.other_sessions_revoked", "user", p.UserID.String(), map[string]any{"count": n.Revoked})
 	})
-	return n, err
+	return n.Listed, err
 }
 
 // endOtherSessions ends every session of target but keep (uuid.Nil keeps none), browser and native, when

@@ -230,8 +230,8 @@ paths:
               type: object
               required: [newPassword]
               properties:
-                currentPassword: { type: string, maxLength: 1024 }
-                newPassword: { type: string, minLength: 12, maxLength: 1024 }
+                currentPassword: { type: string, maxLength: 256 }
+                newPassword: { type: string, minLength: 12, maxLength: 256 }
       responses:
         "204": { description: Done. }
         default: { $ref: "#/components/responses/Problem" }
@@ -284,9 +284,11 @@ paths:
       description: >-
         Ends every session of the signed-in account except the calling one, browser and native, in one
         transaction (ADR 0102). API tokens are not sessions and stay. Audited as auth.other_sessions_revoked.
+        `revoked` counts the ended sessions `GET /me/sessions` listed; sign-ins waiting at the code prompt end
+        too but are not counted (ADR 0127).
       responses:
         "200":
-          description: How many sessions were ended.
+          description: How many listed sessions were ended.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RevokedSessions" }
@@ -385,7 +387,7 @@ paths:
               type: object
               required: [password]
               properties:
-                password: { type: string, minLength: 12, maxLength: 1024 }
+                password: { type: string, minLength: 12, maxLength: 256 }
       responses:
         "204": { description: Done. }
         default: { $ref: "#/components/responses/Problem" }

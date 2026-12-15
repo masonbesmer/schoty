@@ -1215,6 +1215,35 @@ func (q *Queries) RevokeMyOtherSessions(ctx context.Context, arg RevokeMyOtherSe
 	return result.RowsAffected(), nil
 }
 
+const revokeMyOtherSessionsCounted = `-- name: RevokeMyOtherSessionsCounted :one
+WITH ended AS (
+  UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
+  RETURNING mfa_pending, idle_expires_at, absolute_expires_at
+)
+SELECT count(*)::bigint AS revoked,
+  count(*) FILTER (WHERE NOT mfa_pending AND absolute_expires_at > now() AND idle_expires_at > now())::bigint AS listed
+FROM ended
+`
+
+type RevokeMyOtherSessionsCountedParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+type RevokeMyOtherSessionsCountedRow struct {
+	Revoked int64
+	Listed  int64
+}
+
+// As RevokeMyOtherSessions, also counting the ended sessions Account › Sessions listed: signed in, not
+// pending at the code prompt, not expired (ListUserSessions, ADR 0127).
+func (q *Queries) RevokeMyOtherSessionsCounted(ctx context.Context, arg RevokeMyOtherSessionsCountedParams) (RevokeMyOtherSessionsCountedRow, error) {
+	row := q.db.QueryRow(ctx, revokeMyOtherSessionsCounted, arg.UserID, arg.ID)
+	var i RevokeMyOtherSessionsCountedRow
+	err := row.Scan(&i.Revoked, &i.Listed)
+	return i, err
+}
+
 const revokeOtherUserSessions = `-- name: RevokeOtherUserSessions :exec
 UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
 `

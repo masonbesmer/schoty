@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"schoty/internal/api"
+	"schoty/internal/identity"
 )
 
 // Recovery codes, passkey names and signing out other sessions (ADR 0102).
@@ -46,9 +47,10 @@ func (h *handlers) RenameMyPasskey(ctx context.Context, req api.RenameMyPasskeyR
 	if err != nil {
 		return api.RenameMyPasskeydefaultApplicationProblemPlusJSONResponse{StatusCode: 404, Body: h.prob(ctx, 404, "not_found", "Not found.")}, nil
 	}
-	// A rename needs a name of at most 100 characters; a missing or null one must not wipe the label (QA A02-10).
-	if req.Body.Name == nil || utf8.RuneCountInString(strings.TrimSpace(*req.Body.Name)) > 100 {
-		msg := "Send a name of at most 100 characters."
+	// A rename needs a name of 1 to 100 characters; a missing, null or blank one must not wipe the label
+	// (QA A02-10, A02-15).
+	if req.Body.Name == nil || identity.Blank(*req.Body.Name) || utf8.RuneCountInString(strings.TrimSpace(*req.Body.Name)) > 100 {
+		msg := "Enter a name of 1 to 100 characters."
 		return api.RenameMyPasskeydefaultApplicationProblemPlusJSONResponse{StatusCode: 422, Body: h.prob(ctx, 422, "validation_failed", "Invalid input.",
 			api.FieldError{Field: "name", Code: "invalid", Message: &msg})}, nil
 	}

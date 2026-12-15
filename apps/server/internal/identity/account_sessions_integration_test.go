@@ -77,6 +77,21 @@ func TestSessionListNamesSecondStepAndHidesPending(t *testing.T) {
 	if _, err := s.Authenticate(ctx, stale.Secret); !errors.Is(err, identity.ErrUnauthenticated) {
 		t.Fatalf("expired pending session: %v", err)
 	}
+
+	// Signing out the other sessions ends the pending ones too, but counts only the two it listed (A02-14, ADR 0127).
+	waiting, _ := s.Login(ctx, meta("10.0.0.5"), "admin@example.com", pw)
+	n, err := s.RevokeOtherSessions(ctx, meta("10.0.0.1"), p)
+	if err != nil || n != 2 {
+		t.Fatalf("revoked %d listed sessions, %v; want 2", n, err)
+	}
+	if _, err := s.Authenticate(ctx, waiting.Secret); !errors.Is(err, identity.ErrUnauthenticated) {
+		t.Fatalf("a pending sign-in outlived revoke-others: %v", err)
+	}
+	var audited int64
+	if err := d.Owner.QueryRow(ctx, `SELECT (details->>'count')::bigint FROM audit_events WHERE action = 'auth.other_sessions_revoked'
+		AND details->>'reason' IS NULL`).Scan(&audited); err != nil || audited != 4 {
+		t.Fatalf("audited count %d, %v; want every ended session (4)", audited, err)
+	}
 }
 
 // ADR 0120 (A02-11): turning on the first second factor ends the person's other sessions; the acting one stays.

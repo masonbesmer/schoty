@@ -275,3 +275,14 @@ UPDATE passkey_credentials SET name = $3 WHERE credential_id = $1 AND user_id = 
 
 -- name: RevokeMyOtherSessions :execrows
 UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL;
+
+-- name: RevokeMyOtherSessionsCounted :one
+-- As RevokeMyOtherSessions, also counting the ended sessions Account › Sessions listed: signed in, not
+-- pending at the code prompt, not expired (ListUserSessions, ADR 0127).
+WITH ended AS (
+  UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
+  RETURNING mfa_pending, idle_expires_at, absolute_expires_at
+)
+SELECT count(*)::bigint AS revoked,
+  count(*) FILTER (WHERE NOT mfa_pending AND absolute_expires_at > now() AND idle_expires_at > now())::bigint AS listed
+FROM ended;

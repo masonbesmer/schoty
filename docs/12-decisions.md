@@ -24,6 +24,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | App Store | Distribution goal, not confirmed approval; future review policies checked at submission | Before stable release |
 | Project move into a closed workflow | Keep the status only where the destination workflow's rules would let the mover reach it from the initial status, else 422 `move_status_unreachable` naming the rules; audit both projects and keys | Decided in ADR 0114 (2026-12-15, QA A07-1, A07-2, A07-3, A13-1) |
 | Board hides released closed issues | ADR 0119 (amends ADR 0112): optional `hideReleased` board display option and `issues/query` parameter; age choices from 1 day; explicit `hideClosedAfterDays` outside 1–365 is 422 `invalid_hide_closed_after_days` | Proposed 2026-12-15 (QA A17-7, A06-2); pending operator review |
+| Invisible passwords and session wording | ADR 0127 (amends ADRs 0120, 0008, 0102): a password of only white space or invisible characters is blank; 12–256 counts code points; Account warns and reports only for the first factor; revoke-others counts listed sessions; blank passkey names refused; migration 00092 names pre-upgrade second steps from the audit trail | Proposed 2026-12-15 (QA A01-13, A01-14, A01-15, A02-12–A02-16, A13-1); pending operator review |
 
 ## Critical proofs of concept (do not treat as done)
 1. Shared OpenAPI schema generates and compiles Go/TypeScript/Swift without manual fixes; 3.1 subset documented or ADR for 3.0.3.
