@@ -39,21 +39,33 @@ export function invalidateScope(client: QueryClient, scope: QueryKey, segments?:
   void client.invalidateQueries({ queryKey: scope, predicate: (query) => matches(query) && !fetching(query) }, { cancelRefetch: false });
 }
 
-/** How often, at most, events refetch what is on screen (A08-2). */
+/** How often, at most, a burst of events refetches what is on screen once its first few refetches are spent (A08-2). */
 export const COALESCE_MS = 1_000;
+/** Refetches that run at once before a burst is coalesced; one more is earned every COALESCE_MS (A14-Q1). */
+export const COALESCE_BURST = 3;
 
 /**
- * Collects the key segments events ask to refetch (undefined: everything) and runs `flush` with them: the first event after a
- * quiet spell at once (on the next task, so events of one message batch share it), later ones together at most every `every`
- * milliseconds, always with a trailing run, so a 1,000-row import costs a few refetches instead of thousands.
+ * Collects the key segments events ask to refetch (undefined: everything) and runs `flush` with them. An event refetches at
+ * once (on the next task, so events of one message batch share it) while fewer than `burst` refetches ran in the last
+ * `burst` × `every` milliseconds, so another person's edits, even a few in a row, show without delay (A14-Q1). A longer burst
+ * is coalesced to one run every `every` milliseconds, always with a trailing run, so a 1,000-row import still costs a few
+ * refetches instead of thousands (A08-2).
  */
-export function coalescer(flush: (segments: Set<string> | undefined) => void, every = COALESCE_MS) {
+export function coalescer(flush: (segments: Set<string> | undefined) => void, every = COALESCE_MS, burst = COALESCE_BURST) {
   let pending: Set<string> | "all" | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let last = -Infinity;
+  // A token bucket: `tokens` refetches may run at once, one more is earned every `every` milliseconds, up to `burst`.
+  let tokens = burst;
+  let stamp = Date.now();
+  const refill = () => {
+    const now = Date.now();
+    tokens = Math.min(burst, tokens + (now - stamp) / every);
+    stamp = now;
+  };
   const run = () => {
     timer = undefined;
-    last = Date.now();
+    refill();
+    tokens = Math.max(0, tokens - 1);
     const segments = pending;
     pending = undefined;
     if (segments) flush(segments === "all" ? undefined : segments);
@@ -61,7 +73,9 @@ export function coalescer(flush: (segments: Set<string> | undefined) => void, ev
   return {
     add(segments: Set<string> | undefined) {
       pending = !segments || pending === "all" ? "all" : new Set([...pending ?? [], ...segments]);
-      timer ??= setTimeout(run, Math.max(0, last + every - Date.now()));
+      if (timer) return;
+      refill();
+      timer = setTimeout(run, tokens >= 1 ? 0 : (1 - tokens) * every);
     },
     cancel() { clearTimeout(timer); timer = undefined; pending = undefined; },
   };
