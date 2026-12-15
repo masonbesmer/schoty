@@ -340,6 +340,71 @@ func (m issueMutation) moveToStatus(ctx context.Context, row sqlcdb.Issue, p Pro
 	}
 }
 
+// checkArrival applies the destination workflow's rules to a project move (ADR 0114). The issue keeps its status
+// id, so when the destination type's workflow has open transitions off, the status must be one the mover could
+// put the issue into there: the workflow's initial status, or one reached from it by defined transitions whose
+// condition and validator all pass for the mover on the issue as it arrives (the destination project's role,
+// the issue's fields after the move's values, its links and relations, and no approvals, since the move clears
+// them). A move between two bindings of the same workflow version keeps the status as before: it was reached
+// under the same rules. Callers have checked that the status exists in the destination (validateStatus).
+func (m issueMutation) checkArrival(ctx context.Context, row sqlcdb.Issue, source uuid.UUID, target Project) error {
+	def, open, err := m.boundFlow(ctx, target.ID, row.TypeKey, false)
+	if err != nil || open || row.Status == def.InitialStatus {
+		return err
+	}
+	from, err := m.q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{WorkspaceID: m.workspace, ProjectID: source, TypeKey: row.TypeKey})
+	if err != nil {
+		return err
+	}
+	to, err := m.q.GetProjectIssueStatus(ctx, sqlcdb.GetProjectIssueStatusParams{WorkspaceID: m.workspace, ProjectID: target.ID, TypeKey: row.TypeKey})
+	if err != nil {
+		return err
+	}
+	if from.WorkflowID != nil && to.WorkflowID != nil && *from.WorkflowID == *to.WorkflowID &&
+		from.WorkflowVersion != nil && to.WorkflowVersion != nil && *from.WorkflowVersion == *to.WorkflowVersion {
+		return nil
+	}
+	state, err := m.transitionState(ctx, row, target, def)
+	if err != nil {
+		return err
+	}
+	state.approvers = nil
+	// The rules read nothing that changes along the way, so a transition either passes from wherever it starts or
+	// never does: a breadth-first walk from the initial status finds every status the mover could reach.
+	reached := map[string]bool{def.InitialStatus: true}
+	queue := []string{def.InitialStatus}
+	var failed []api.WorkflowRuleKind
+	for len(queue) > 0 {
+		at := queue[0]
+		queue = queue[1:]
+		for _, edge := range def.Transitions {
+			if edge.From != at || reached[edge.To] {
+				continue
+			}
+			ok, kinds := flow.Explain(edge.Condition, state.leaf)
+			if ok {
+				ok, kinds = flow.Explain(edge.Validator, state.leaf)
+			}
+			if !ok {
+				if edge.To == row.Status {
+					for _, kind := range kinds {
+						if !slices.Contains(failed, kind) {
+							failed = append(failed, kind)
+						}
+					}
+				}
+				continue
+			}
+			if edge.To == row.Status {
+				return nil
+			}
+			reached[edge.To] = true
+			queue = append(queue, edge.To)
+		}
+	}
+	return TransitionRuleError{ErrMoveStatusUnreachable, failed}
+}
+
 // moveDirectly writes a status change that no defined transition covers (ADR 0093). The
 // caller checked that the workflow allows it; the caller's mutation records the audit,
 // event and activity, and the status history trigger records the change.

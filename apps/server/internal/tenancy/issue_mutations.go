@@ -8,6 +8,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strconv"
 	"time"
 
 	"schoty/internal/access"
@@ -86,6 +87,9 @@ type issueMutation struct {
 	// quiet status changes notify nobody: a CSV import's move of a new issue to the file's
 	// status is part of creating it (ADR 0105).
 	quiet bool
+	// details are the audit details the change adds (ADR 0114: issue.moved names both projects, keys and the
+	// status); issueMutationIn creates the map.
+	details map[string]any
 }
 
 func (m issueMutation) project(ctx context.Context, id uuid.UUID, hidden bool) (Project, error) {
@@ -322,10 +326,15 @@ func (s *Service) MoveIssue(ctx context.Context, actor, workspace, id uuid.UUID,
 		if err := m.applyCustomFields(ctx, row, target.ID, input.CustomFields, true); err != nil {
 			return row, target, source.ID, err
 		}
+		if err := m.checkArrival(ctx, row, source.ID, target); err != nil {
+			return row, target, source.ID, err
+		}
 		number, err := m.q.AllocateIssueNumber(ctx, sqlcdb.AllocateIssueNumberParams{WorkspaceID: workspace, ProjectID: target.ID})
 		if err != nil {
 			return row, target, source.ID, err
 		}
+		m.details["fromProjectId"], m.details["fromKey"] = source.ID, source.Key+"-"+strconv.FormatInt(row.Number, 10)
+		m.details["toProjectId"], m.details["toKey"], m.details["status"] = target.ID, target.Key+"-"+strconv.FormatInt(number, 10), row.Status
 		row, err = m.q.MoveIssue(ctx, sqlcdb.MoveIssueParams{WorkspaceID: workspace, ID: id, ProjectID: target.ID, Number: number, Status: row.Status})
 		if err != nil {
 			return row, target, source.ID, err
@@ -430,7 +439,7 @@ func issueMutationIn(ctx context.Context, q *tenantTx, current Workspace, actor,
 	keyed bool, digest [32]byte, changes []api.IssueActivityChange, change func(issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error),
 ) (result Issue, err error) {
 	{
-		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
+		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy(), details: map[string]any{}}
 		if keyed {
 			receipt, err := q.FindIssueMutationReceipt(ctx, sqlcdb.FindIssueMutationReceiptParams{WorkspaceID: workspace, ActorID: actor, Operation: action, RequestKey: key})
 			switch {
@@ -450,7 +459,7 @@ func issueMutationIn(ctx context.Context, q *tenantTx, current Workspace, actor,
 				return result, err
 			}
 		}
-		if err := recordIssueChanges(ctx, q, actor, meta, workspace, action, row.ID, row.Version, changes); err != nil {
+		if err := recordChanges(ctx, q, actor, meta, workspace, action, "issue", row.ID, &row.Version, m.details, changes); err != nil {
 			return result, err
 		}
 		return m.loadIssue(ctx, row, project.Key)

@@ -22,6 +22,11 @@ export function blockedMessage(error: unknown): string | undefined {
 /** blockedMessage for a problem itself, as bulk edit returns one per issue. */
 export function blockedText(problem: Problem | undefined): string | undefined {
   if (problem?.code !== "transition_unavailable" && problem?.code !== "transition_validation_failed") return undefined;
-  const reasons = [...new Set((problem.failedRules ?? []).map((kind) => ruleText[kind] ?? `the workflow rule “${kind}” is not met`))];
-  return reasons.length > 0 ? `This transition is blocked: ${reasons.join("; ")}.` : undefined;
+  const reasons = ruleReasons(problem);
+  return reasons ? `This transition is blocked: ${reasons}.` : undefined;
+}
+
+/** What the problem's failedRules ask for, joined, or "" when it names none. */
+export function ruleReasons(problem: Problem): string {
+  return [...new Set((problem.failedRules ?? []).map((kind) => ruleText[kind] ?? `the workflow rule “${kind}” is not met`))].join("; ");
 }
