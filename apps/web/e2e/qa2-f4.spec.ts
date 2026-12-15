@@ -36,6 +36,8 @@ const open = async (page: Page, issue: Issue) => {
 };
 
 test.beforeAll(async ({ browser }) => {
+  // Hooks keep the 30 s default; login() may wait 20 s out the sign-in limit when the suite signs in often.
+  test.setTimeout(90_000);
   const page = await browser.newPage({ baseURL: base });
   await page.goto("/login");
   await login(page);

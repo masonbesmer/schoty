@@ -31,6 +31,22 @@ async function call<T>(page: Page, method: "GET" | "POST" | "PUT" | "PATCH", pat
   return (status === 204 ? undefined : await response.json()) as T;
 }
 
+/**
+ * A password sign-in through the API. Sign-ins are limited to 20 a minute per address and the suite signs in from one
+ * address, so a refused attempt waits the limit out, as login() in helpers.ts does.
+ */
+async function signInByAPI<T>(page: Page, email: string, password: string): Promise<T> {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const response = await page.request.post("/api/v2/auth/login", { headers: { Origin: base }, data: { email, password } });
+    if (response.status() !== 429) {
+      expect(response.status(), `POST /auth/login: ${await response.text()}`).toBe(200);
+      return await response.json() as T;
+    }
+    await page.waitForTimeout(20_000);
+  }
+  throw new Error("POST /auth/login: still rate limited");
+}
+
 async function signInOwner(page: Page) {
   await page.goto("/login");
   await login(page);
@@ -95,7 +111,7 @@ test("A02-9, A02-11: sessions name how they signed in, half-finished sign-ins ar
     // The session made by the invitation is named; a second password session exists before the factor.
     await person.page.goto("/account");
     await expect(person.page.getByText(/Signed in .* with an invitation/u)).toBeVisible();
-    await call(older, "POST", "/auth/login", { email: person.email, password: memberPassword });
+    await signInByAPI(older, person.email, memberPassword);
 
     await call(person.page, "POST", "/auth/reauthenticate", { password: memberPassword }, 204);
     const enrollment = await call<{ secret: string }>(person.page, "POST", "/me/totp", undefined, 201);
@@ -105,9 +121,9 @@ test("A02-9, A02-11: sessions name how they signed in, half-finished sign-ins ar
     expect((await person.page.request.get("/api/v2/me")).status()).toBe(200);
 
     // One session finishes with a recovery code, one stops at the code prompt.
-    expect((await call<{ mfaRequired?: boolean }>(second, "POST", "/auth/login", { email: person.email, password: memberPassword })).mfaRequired).toBe(true);
+    expect((await signInByAPI<{ mfaRequired?: boolean }>(second, person.email, memberPassword)).mfaRequired).toBe(true);
     await call(second, "POST", "/auth/recovery", { code: confirmed.recoveryCodes[0] });
-    expect((await call<{ mfaRequired?: boolean }>(half, "POST", "/auth/login", { email: person.email, password: memberPassword })).mfaRequired).toBe(true);
+    expect((await signInByAPI<{ mfaRequired?: boolean }>(half, person.email, memberPassword)).mfaRequired).toBe(true);
 
     await second.goto("/account");
     await expect(second.getByText(/Signed in .* with recovery code/u)).toBeVisible();
