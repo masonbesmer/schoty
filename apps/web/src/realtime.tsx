@@ -42,7 +42,7 @@ export function invalidateScope(client: QueryClient, scope: QueryKey, segments?:
 /** How often, at most, a burst of events refetches what is on screen once its first few refetches are spent (A08-2). */
 export const COALESCE_MS = 1_000;
 /** Refetches that run at once before a burst is coalesced; one more is earned every COALESCE_MS (A14-Q1). */
-export const COALESCE_BURST = 3;
+export const COALESCE_BURST = 5;
 
 /**
  * Collects the key segments events ask to refetch (undefined: everything) and runs `flush` with them. An event refetches at
