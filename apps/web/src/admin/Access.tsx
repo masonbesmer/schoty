@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
 import { Alert, CopyButton, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
-import { Forbidden, invitedRoles, workspaceRoles, roleLabel, useAdminAction } from "./common.tsx";
+import { Forbidden, invitedRoles, workspaceRoles, roleLabel, useAdminAction, withArticle } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDate } from "../time.ts";
 import { inviteLink } from "../Auth.tsx";
@@ -78,7 +78,7 @@ export function Members() {
       title: `Make ${member.displayName} ${roleLabel[next] ?? next}?`,
       detail: next === "guest"
         ? "Guests see only projects they are granted. Their manager and contributor project grants are removed; viewer and guest commenter grants stay."
-        : `They lose what a ${roleLabel[member.role] ?? member.role} can do in this workspace.`,
+        : `They lose what ${withArticle(member.role)} can do in this workspace.`,
       action: `Make ${roleLabel[next] ?? next}`,
     }, apply);
   }

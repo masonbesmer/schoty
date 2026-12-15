@@ -108,7 +108,7 @@ export function Users({ self }: { self: string }) {
           });
         }}>Sign out everywhere</button>
         {(u.totp || u.passkeys > 0) && <button className="secondary danger" disabled={action.busy} onClick={() => {
-          ask({ title: `Reset two-factor for ${u.displayName}?`, detail: "Removes their authenticator app, recovery codes and passkeys.", action: "Reset" }, () => {
+          ask({ title: `Reset two-factor for ${u.displayName}?`, detail: "Removes their authenticator app, recovery codes and passkeys, and signs them out of every session.", action: "Reset" }, () => {
             act("Two-factor reset.", async () => { check(await api.DELETE("/admin/users/{user}/two-factor", path(u.id))); });
           });
         }}>Reset two-factor</button>}
