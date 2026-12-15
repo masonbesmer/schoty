@@ -6,6 +6,13 @@ import { Alert, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { slugify, useAdminAction } from "./common.tsx";
 import { today } from "../time.ts";
+import { href, navigate } from "../route.ts";
+
+/** A link to another Settings tab of this workspace (export and import live on different tabs, A17-2). */
+function SettingsLink({ section, children }: { section: string; children: string }) {
+  const { workspace } = useScope();
+  return <a href={href({ workspace, settings: section })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: section }); }}>{children}</a>;
+}
 
 const mib = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MiB`;
 
@@ -40,7 +47,7 @@ function save(blob: Blob, name: string) {
 
 /** Downloads the workspace dataset (ADR 0031) or the full archive with files (ADR 0038). */
 export function Export() {
-  const { workspace } = useScope();
+  const { workspace, instanceAdmin } = useScope();
   const action = useAdminAction();
   const day = () => today();
   return <section className="panel" aria-labelledby="export-title">
@@ -49,6 +56,8 @@ export function Export() {
     <p>Download every project, issue, comment, field, workflow, template, recurring rule, and shared view in this workspace.
       The archive adds every attachment file and can be imported into another Schoty server; the data file lists attachments
       with their checksums only. Personal views, notifications, open invitations, and all credentials are left out.</p>
+    <p className="muted">To import the archive, an instance administrator of the target server opens Settings › Backups and import there.
+      {instanceAdmin && <> <SettingsLink section="backups">Go to the import on this server</SettingsLink></>}</p>
     <Alert>{action.error}</Alert>
     <div className="actions">
       <button disabled={action.busy} onClick={() => {
@@ -77,6 +86,8 @@ export function Import() {
     <p>Upload an archive exported from a Schoty server with the same version. It becomes a new workspace with new identities;
       members are matched to existing accounts by email, and others get disabled accounts you can invite later. GitHub links are not imported,
       and recurring issues arrive paused.</p>
+    <p className="muted">To get an archive, a workspace owner or admin on the source server opens Settings › Data and chooses Download archive.
+      {" "}<SettingsLink section="data">Go to the download for this workspace</SettingsLink></p>
     <form onSubmit={(event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
