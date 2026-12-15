@@ -6534,7 +6534,10 @@ type ViewDisplay struct {
 	// GroupFieldId Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
 	GroupFieldId *openapi_types.UUID `json:"groupFieldId,omitempty"`
 	Grouping     ViewDisplayGrouping `json:"grouping"`
-	Layout       ViewDisplayLayout   `json:"layout"`
+
+	// HideClosedAfterDays Boards only (ADR 0112): the board's cards and column counts leave out issues whose status is in the done or canceled category and that entered it more than this many days ago (the latest status change, or creation). Absent shows them all. Lists and public boards ignore it.
+	HideClosedAfterDays *int32            `json:"hideClosedAfterDays,omitempty"`
+	Layout              ViewDisplayLayout `json:"layout"`
 }
 
 // ViewDisplayCardFields defines model for ViewDisplay.CardFields.
@@ -7259,6 +7262,9 @@ type QueryIssuesParams struct {
 
 	// ChildCounts With true, each issue carries childCounts (ADR 0083).
 	ChildCounts *bool `form:"childCounts,omitempty" json:"childCounts,omitempty"`
+
+	// HideClosedAfterDays A board's display option applied to this query (ADR 0112): leaves out issues whose status is in the done or canceled category and that entered it more than this many days ago. Clients pass the board's `ViewDisplay.hideClosedAfterDays` when they show the board with extra filters or a sort.
+	HideClosedAfterDays *int32 `form:"hideClosedAfterDays,omitempty" json:"hideClosedAfterDays,omitempty"`
 }
 
 // TrashIssueParams defines parameters for TrashIssue.
@@ -14990,6 +14996,19 @@ func (siw *ServerInterfaceWrapper) QueryIssues(w http.ResponseWriter, r *http.Re
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "childCounts"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "childCounts", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hideClosedAfterDays" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hideClosedAfterDays", r.URL.Query(), &params.HideClosedAfterDays, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hideClosedAfterDays"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hideClosedAfterDays", Err: err})
 		}
 		return
 	}

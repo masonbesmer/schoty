@@ -93,6 +93,44 @@ export function HeadButton({ label, icon, children, wide = false }: { label: str
 export const ViewOptions = ({ children }: { children: ReactNode }) =>
   <HeadButton label="View options" icon={<ViewOptionsIcon />} wide><div className="view-options">{children}</div></HeadButton>;
 
+/** Saves a view's display with If-Match, then refreshes; the caller shows the error. */
+async function saveDisplay(workspace: string, view: SavedView, display: SavedView["display"]) {
+  if (!view.query) return;
+  data(await api.PUT("/workspaces/{workspace}/views/{view}", {
+    params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } },
+    body: { name: view.name, scope: view.scope, ...(view.scopeId && { scopeId: view.scopeId }), query: view.query, display },
+  }));
+}
+
+export const hideClosedChoices = [7, 14, 30, 90] as const;
+
+/**
+ * A board's "Hide Done and Canceled" display option (ADR 0112): cards closed more than the chosen number of days ago leave the
+ * board for everyone who sees it. In View options, for those who may edit a view whose query they can read.
+ */
+export function HideClosed({ view }: { view: SavedView }) {
+  const { workspace } = useScope();
+  const refresh = useRefresh();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const days = view.display.hideClosedAfterDays;
+  const choices = days && !(hideClosedChoices as readonly number[]).includes(days) ? [...hideClosedChoices, days] : hideClosedChoices;
+  return <>
+    <label className="field"><span>Hide Done and Canceled</span>
+      <select value={days ?? ""} disabled={busy} onChange={(event) => {
+        const display = { ...view.display };
+        if (event.target.value) display.hideClosedAfterDays = Number(event.target.value); else delete display.hideClosedAfterDays;
+        setBusy(true); setError(undefined);
+        void saveDisplay(workspace, view, display).catch((failure: unknown) => { setError(message(failure)); }).finally(() => { void refresh().then(() => { setBusy(false); }); });
+      }}>
+        <option value="">Never</option>
+        {choices.map((n) => <option key={n} value={n}>Closed more than {n} days ago</option>)}
+      </select>
+    </label>
+    {error && <p className="notice error" role="alert">{error}</p>}
+  </>;
+}
+
 /**
  * Card properties (ADR 0091, Huly's display properties): one switch per card field, saved to the view with If-Match. Only for
  * those who may edit a view whose query they can read.
@@ -109,10 +147,7 @@ export function CardProperties({ view }: { view: SavedView }) {
     try {
       const display = { ...view.display };
       if (next) display.cardFields = next; else delete display.cardFields;
-      data(await api.PUT("/workspaces/{workspace}/views/{view}", {
-        params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(view.version) } },
-        body: { name: view.name, scope: view.scope, ...(view.scopeId && { scopeId: view.scopeId }), query: view.query, display },
-      }));
+      await saveDisplay(workspace, view, display);
     } catch (failure) { setError(message(failure)); } finally { await refresh(); setBusy(false); }
   };
   return <HeadButton label="Card properties" icon={<PropertiesIcon />}>

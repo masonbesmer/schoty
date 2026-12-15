@@ -5227,6 +5227,14 @@ paths:
           required: false
           description: With true, each issue carries childCounts (ADR 0083).
           schema: { type: boolean }
+        - name: hideClosedAfterDays
+          in: query
+          required: false
+          description: >-
+            A board's display option applied to this query (ADR 0112): leaves out issues whose status is in the done or
+            canceled category and that entered it more than this many days ago. Clients pass the board's
+            `ViewDisplay.hideClosedAfterDays` when they show the board with extra filters or a sort.
+          schema: { type: integer, format: int32, minimum: 1, maximum: 365 }
       requestBody:
         required: true
         content:
@@ -7518,6 +7526,15 @@ components:
             blocked issues in list rows; lists otherwise follow `columns`. Absent means all of
             them; empty means none.
           items: { type: string, enum: [type, status, priority, assignees, labels, dates, blocked] }
+        hideClosedAfterDays:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 365
+          description: >-
+            Boards only (ADR 0112): the board's cards and column counts leave out issues whose status is in the done or
+            canceled category and that entered it more than this many days ago (the latest status change, or creation).
+            Absent shows them all. Lists and public boards ignore it.
         background: { $ref: "#/components/schemas/ViewBackground" }
         backgroundImage:
           type: string

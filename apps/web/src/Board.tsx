@@ -9,7 +9,7 @@ import { blockedMessage } from "./rules.ts";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ViewMenu } from "./ViewList.tsx";
-import { CardProperties, ProjectHeader, ViewHead, ViewOptions, type ViewChrome } from "./ProjectHeader.tsx";
+import { CardProperties, HideClosed, ProjectHeader, ViewHead, ViewOptions, type ViewChrome } from "./ProjectHeader.tsx";
 import { CardAssignee, CardButtons } from "./CardButtons.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { SubIssuesIcon } from "./icons/board.tsx";
@@ -247,13 +247,15 @@ function useFilteredCards(view: SavedView, filter: IssueFilter | undefined, sort
   const { workspace } = useScope();
   const key = useKey();
   const query = view.query ?? {};
+  const hidden = view.display.hideClosedAfterDays;
   return useInfiniteQuery({
-    queryKey: key("board", view.id, "filtered", view.version, filter, sort),
+    queryKey: key("board", view.id, "filtered", view.version, filter, sort, hidden),
     enabled: Boolean((filter || sort) && view.query),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/workspaces/{workspace}/issues/query", {
-      params: { path: { workspace }, query: { limit: 100, ...(pageParam && { cursor: pageParam }) } }, signal,
+      // The board's own display option holds while it is filtered or sorted too (ADR 0112).
+      params: { path: { workspace }, query: { limit: 100, ...(pageParam && { cursor: pageParam }), ...(hidden && { hideClosedAfterDays: hidden }) } }, signal,
       body: { ...withFilter(query, combine(query.filter, filter)), ...(sort && { sort }) },
     })),
   });
@@ -448,6 +450,7 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
           if (board) await copyColumns(workspace, board.columns, made);
           return made;
         }} />}
+        {view.canEdit && view.query && <HideClosed view={view} />}
       </ViewOptions>
       {view.canEdit && view.query && <CardProperties view={view} />}
   </>;
@@ -464,6 +467,7 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
     {notice}
     {note && <p className="muted view-note">{note}</p>}
+    {view.display.hideClosedAfterDays && <p className="muted view-note">Done and Canceled issues closed more than {view.display.hideClosedAfterDays} days ago are hidden.</p>}
     <Alert>{action.error}</Alert>
     {columns.error && <Alert>{message(columns.error)}</Alert>}
     {columns.isPending && <p role="status">Loading board…</p>}

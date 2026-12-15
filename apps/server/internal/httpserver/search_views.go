@@ -54,7 +54,7 @@ func (h *handlers) QueryIssues(ctx context.Context, req api.QueryIssuesRequestOb
 		return api.QueryIssuesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
 	}
 	row, err := h.tenancy.QueryIssues(ctx, p.UserID, req.Workspace, *req.Body, req.Params.Cursor, pageLimit(req.Params.Limit),
-		req.Params.ChildCounts != nil && *req.Params.ChildCounts)
+		req.Params.ChildCounts != nil && *req.Params.ChildCounts, deref(req.Params.HideClosedAfterDays))
 	if status, problem := h.viewProblem(ctx, err); status != 0 {
 		return api.QueryIssuesdefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: problem}, nil
 	} else if err != nil {
