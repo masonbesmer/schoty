@@ -24,6 +24,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | App Store | Distribution goal, not confirmed approval; future review policies checked at submission | Before stable release |
 | Project move into a closed workflow | Keep the status only where the destination workflow's rules would let the mover reach it from the initial status, else 422 `move_status_unreachable` naming the rules; audit both projects and keys | Decided in ADR 0114 (2026-12-15, QA A07-1, A07-2, A07-3, A13-1) |
 | Board hides released closed issues | ADR 0119 (amends ADR 0112): optional `hideReleased` board display option and `issues/query` parameter; age choices from 1 day; explicit `hideClosedAfterDays` outside 1–365 is 422 `invalid_hide_closed_after_days` | Proposed 2026-12-15 (QA A17-7, A06-2); pending operator review |
+| Automation webhook retries | ADR 0131 (amends ADR 0043): a webhook step is sent and retried only by the River job that claimed it (`automation_steps.job_id`, migration 00096); finished runs mark waiting steps `canceled`; only 429, 5xx and transport errors are retried, other answers fail the step at once; `X-Schoty-Delivery` is derived from run and node, not the body | Proposed 2026-12-15 (QA A10-1, A10-2, A10-3); pending operator review |
 
 ## Critical proofs of concept (do not treat as done)
 1. Shared OpenAPI schema generates and compiles Go/TypeScript/Swift without manual fixes; 3.1 subset documented or ADR for 3.0.3.

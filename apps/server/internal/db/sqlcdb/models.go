@@ -287,6 +287,7 @@ type AutomationStep struct {
 	Error       *string
 	ScheduledAt *time.Time
 	FinishedAt  *time.Time
+	JobID       *int64
 }
 
 type BackupRun struct {

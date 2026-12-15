@@ -139,3 +139,8 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now (ADR 0119):** `ViewDisplay.hideReleased` (optional boolean): a board's cards and counts also leave out Done and Canceled issues of released milestones; `POST /issues/query` takes the optional `hideReleased` query parameter, and an explicit `hideClosedAfterDays` outside 1–365 (0 included) is now 422 `invalid_hide_closed_after_days`. The web offers it in a board's View options, and "Closed more than 1 day ago".
 - **iOS today:** the board cards endpoint already applies it; the app does not show or keep the option, and saving a view's display from iOS drops it (as for `hideClosedAfterDays`). iOS never sends `hideClosedAfterDays=0`.
 - **iOS needs:** decode and send back `hideReleased` when saving a view; optionally offer the option and the "hidden" note.
+## 2026-12-15 — ADR 0131: automation webhook retries (QA fix run 3, batch G6)
+
+- **Server/web now:** `AutomationStep.status` can also be `canceled` (a step a finished run no longer waits on). Only 429, 5xx and transport errors of an automation webhook are retried; `X-Schoty-Delivery` is derived from run and node. Agent, automation and service identity requests refused for a field now have the titles "Check the fields of the agent request.", "Check the automation fields." and "Check the service identity fields." instead of "Check the issue fields." (same code `validation_failed`).
+- **iOS today:** the app does not show automation runs, so the new step status reaches it nowhere; it shows problem titles as text. Nothing breaks.
+- **iOS needs:** accept `canceled` if it ever decodes automation run steps (regenerate the Swift SDK).
