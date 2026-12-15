@@ -197,11 +197,13 @@ func TestPublicBoards(t *testing.T) {
 	// Other workspace's routes: the project and publication are not there.
 	issueRequest(t, owner, 404, "GET", b+"/projects/"+leafID(eng)+"/publications/"+pub["id"].(string), nil, "", "")
 	issueRequest(t, outsider, 404, "GET", path, nil, "", "")
-	issueRequest(t, outsider, 404, "PUT", path, input([]string{"status"}, one), `"1"`, "")
+	putInput := input([]string{"status"}, one)
+	putInput["active"] = true
+	issueRequest(t, outsider, 404, "PUT", path, putInput, `"1"`, "")
 	issueRequest(t, outsider, 404, "POST", path+"/rotate-token", nil, `"1"`, "")
 	issueRequest(t, outsider, 404, "DELETE", path, nil, `"1"`, "")
 	issueRequest(t, manager, 403, "GET", path, nil, "", "")
-	issueRequest(t, contributor, 403, "PUT", path, input([]string{"status"}, one), `"1"`, "")
+	issueRequest(t, contributor, 403, "PUT", path, putInput, `"1"`, "")
 	issueRequest(t, viewer, 403, "DELETE", path, nil, `"1"`, "")
 	issueRequest(t, guest, 403, "POST", path+"/rotate-token", nil, `"1"`, "")
 
@@ -275,7 +277,7 @@ func TestPublicBoards(t *testing.T) {
 	issueRequest(t, guest, 404, "POST", pubs, input([]string{"status"}, one), "", "")
 	issueRequest(t, guest, 404, "GET", path, nil, "", "")
 	all := []string{"key", "status", "priority", "labels", "startDate", "dueDate", "assignees"}
-	listInput := fieldObject{"name": "Public roadmap", "layout": "list", "fields": all, "issueIds": []string{one, two, three}, "slug": "eng-roadmap"}
+	listInput := fieldObject{"name": "Public roadmap", "layout": "list", "fields": all, "issueIds": []string{one, two, three}, "slug": "eng-roadmap", "active": true}
 	issueRequest(t, manager, 428, "PUT", path, listInput, "", "")
 	issueRequest(t, manager, 412, "PUT", path, listInput, `"7"`, "")
 	updated, res := issueRequest(t, manager, 200, "PUT", path, listInput, `"1"`, "")
@@ -322,6 +324,16 @@ func TestPublicBoards(t *testing.T) {
 	// A listed issue that was trashed does not block renaming, revoking or reactivating.
 	listInput["name"], listInput["active"] = "Renamed roadmap", false
 	issueRequest(t, manager, 200, "PUT", path, listInput, tagOf(), "")
+	expect(board)
+	// A10-6: active is required on replace, so a rename that leaves it out cannot republish.
+	delete(listInput, "active")
+	if code, body, _ := manager.do("PUT", path, mustJSON(t, listInput), map[string]string{"Origin": origin, "If-Match": tagOf()}); code != 422 ||
+		body["code"] != "invalid_publication" || mustJSON(t, body["fieldErrors"]) != mustJSON(t, []fieldObject{{"field": "active", "code": "required"}}) {
+		t.Fatalf("PUT without active: %d %v", code, body)
+	}
+	if got, _ := issueRequest(t, owner, 200, "GET", path, nil, "", ""); got["active"] != false || got["name"] != "Renamed roadmap" {
+		t.Fatalf("PUT without active changed the publication: %v", got)
+	}
 	expect(board)
 	listInput["name"], listInput["active"] = "Public roadmap", true
 	issueRequest(t, manager, 200, "PUT", path, listInput, tagOf(), "")
@@ -578,6 +590,7 @@ func TestPublicBoards(t *testing.T) {
 	}
 	againPath := pubs + "/" + again["publication"].(map[string]any)["id"].(string)
 	againInput := input([]string{"status"}, three)
+	againInput["active"] = true
 	signedInAgo("1 day")
 	recentRequired("POST", pubs, input([]string{"status"}, three), "")
 	recentRequired("POST", againPath+"/rotate-token", nil, tagOfPath(t, owner, againPath))

@@ -3150,14 +3150,15 @@ paths:
         may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to
         another project is removed from the list. The caller becomes the publisher. The token is unchanged.
         Reactivating (`active` false → true) or turning `indexable` on requires recent authentication
-        (403 `recent_auth_required`); revoking does not.
+        (403 `recent_auth_required`); revoking does not. `active` is required here (422 `invalid_publication` with an
+        `active` field error when it is missing), so a change that leaves it out cannot republish a revoked board.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/PublicationInput" }
+            schema: { $ref: "#/components/schemas/PublicationUpdate" }
       responses:
         "200":
           description: Operation completed.
@@ -5920,6 +5921,14 @@ components:
           pattern: '^[a-z0-9-]{3,40}$'
         indexable: { type: boolean, default: false, description: "Allow search engines (no `X-Robots-Tag: noindex`)." }
         active: { type: boolean, default: true, description: "False revokes the public URLs." }
+    PublicationUpdate:
+      description: A publication's new values; unlike on create, `active` must be sent.
+      allOf:
+        - $ref: "#/components/schemas/PublicationInput"
+        - type: object
+          required: [active]
+          properties:
+            active: { type: boolean, description: "False revokes the public URLs.", x-go-type: "*bool" }
     Publication:
       type: object
       required: [id, projectId, name, layout, fields, issueIds, indexable, active, publisherId, version, createdAt, updatedAt]

@@ -5927,6 +5927,26 @@ type PublicationPage struct {
 	NextCursor *string       `json:"nextCursor,omitempty"`
 }
 
+// PublicationUpdate A publication's new values; unlike on create, `active` must be sent.
+type PublicationUpdate struct {
+	// Active False revokes the public URLs.
+	Active *bool `json:"active"`
+
+	// Fields Shown besides the title. The `board` layout needs `status`.
+	Fields []PublicationField `json:"fields"`
+
+	// Indexable Allow search engines (no `X-Robots-Tag: noindex`).
+	Indexable *bool `json:"indexable,omitempty"`
+
+	// IssueIds Issues of this project, in display order.
+	IssueIds []openapi_types.UUID `json:"issueIds"`
+	Layout   PublicationLayout    `json:"layout"`
+	Name     string               `json:"name"`
+
+	// Slug Optional public slug, unique on the instance (`/p/s/{slug}`); absent or null clears it.
+	Slug nullable.Nullable[string] `json:"slug,omitempty"`
+}
+
 // PushTokenInput defines model for PushTokenInput.
 type PushTokenInput struct {
 	// Environment The APNs environment the app build uses.
@@ -8091,7 +8111,7 @@ type UpdatePipelineJSONRequestBody = PipelineDraft
 type CreatePublicationJSONRequestBody = PublicationInput
 
 // UpdatePublicationJSONRequestBody defines body for UpdatePublication for application/json ContentType.
-type UpdatePublicationJSONRequestBody = PublicationInput
+type UpdatePublicationJSONRequestBody = PublicationUpdate
 
 // CreateRecurrenceJSONRequestBody defines body for CreateRecurrence for application/json ContentType.
 type CreateRecurrenceJSONRequestBody = RecurrenceInput

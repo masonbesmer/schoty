@@ -2592,7 +2592,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getPublication"];
-        /** @description Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged. Reactivating (`active` false → true) or turning `indexable` on requires recent authentication (403 `recent_auth_required`); revoking does not. */
+        /** @description Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged. Reactivating (`active` false → true) or turning `indexable` on requires recent authentication (403 `recent_auth_required`); revoking does not. `active` is required here (422 `invalid_publication` with an `active` field error when it is missing), so a change that leaves it out cannot republish a revoked board. */
         put: operations["updatePublication"];
         post?: never;
         delete: operations["deletePublication"];
@@ -4437,6 +4437,11 @@ export interface components {
              * @description False revokes the public URLs.
              * @default true
              */
+            active: boolean;
+        };
+        /** @description A publication's new values; unlike on create, `active` must be sent. */
+        PublicationUpdate: components["schemas"]["PublicationInput"] & {
+            /** @description False revokes the public URLs. */
             active: boolean;
         };
         Publication: {
@@ -12455,7 +12460,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PublicationInput"];
+                "application/json": components["schemas"]["PublicationUpdate"];
             };
         };
         responses: {
