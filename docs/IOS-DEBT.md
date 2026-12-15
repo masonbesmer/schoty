@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-14 — QA proposals batch P1 (ADRs 0098, 0099, 0100): server tightenings
+
+- **Server/contract now:** `PUT …/publications/{publication}` takes `PublicationUpdate` and requires `active` (422 `invalid_publication`, field `active`, when missing). A `duplicates` relation whose inverse exists is 409 `issue_relation_exists`. `AuditEvent.actorInstanceAdmin` (optional) marks an instance administrator named in a workspace's audit log. An administrator's own `DELETE /admin/users/{user}/two-factor` and `PUT /admin/users/{user}/password` need a second-factor session when the account has a factor (403 `second_factor_required`). MCP `tools/list` lists only the tools the token may call. The issue Markdown export adds Milestone, Parent and a Relations section. Deleting a workspace ends its event streams at once (`permission_revoked`). The Go server and TypeScript SDK were regenerated; the Swift SDK in `packages/sdk-swift` was not (freeze), so it lacks `PublicationUpdate`, `actorInstanceAdmin` and the new descriptions.
+- **iOS today:** the app has no publication, audit log or instance administration screens and does not use MCP, so nothing it does changes. Adding a relation that is the inverse of a duplicate shows the server's 409 title. A deleted workspace's stream now ends at once with `permission_revoked`, which the app already handles as a revocation. Decoding ignores the unknown `actorInstanceAdmin`.
+- **iOS needs:** regenerate the Swift SDK; if the app ever edits publications, send `active` on every PUT.
+
 ## 2026-12-14 — QA fixes, batch 2 (server core)
 
 - **Server now:** while the database is unreachable, a signed-in request (session, native token or API token) is answered 503 `service_unavailable` with `Retry-After: 5` instead of 401 `unauthenticated`; a request whose client went away is recorded as 499. Undeleting a project is audited and announced as `project.undeleted` (was `project.restored`, which stays unarchiving). Marking notifications read sends `notification.read_changed` (resource the notification) and `notification.all_read` (resource the recipient) to the recipient's streams. Disabling the only active owner of a workspace is refused with 409 `last_owner`. A wrong password in change-password and re-authentication says "Your current password is incorrect." / "Incorrect password." (code unchanged).
