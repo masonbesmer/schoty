@@ -88,5 +88,90 @@ func TestBoardHideClosedAfterDays(t *testing.T) {
 	if !slices.Equal(itemIDs(all), []string{dropped["id"].(string)}) || len(itemIDs(hidden)) != 0 || hidden["total"] != float64(0) {
 		t.Fatalf("issues/query: all %v, hidden %v", itemIDs(all), itemIDs(hidden))
 	}
-	issueRequest(t, reader, 422, "POST", workspace+"/issues/query?hideClosedAfterDays=366", query, "", "")
+	// An explicit value outside 1–365, 0 included, is refused under the parameter's own name (A06-2).
+	for _, bad := range []string{"0", "-1", "366"} {
+		if p, _ := issueRequest(t, reader, 422, "POST", workspace+"/issues/query?hideClosedAfterDays="+bad, query, "", ""); p["code"] != "invalid_hide_closed_after_days" {
+			t.Fatalf("hideClosedAfterDays=%s: %v", bad, p)
+		}
+	}
+}
+
+// ADR 0119 (A17-7): hideReleased leaves Done and Canceled issues of a released milestone off the
+// board at once; open issues of that milestone and closed issues of an open milestone stay.
+func TestBoardHideReleased(t *testing.T) {
+	_, owner, workspace, _, _ := bootMembershipServer(t)
+	reader, readerID := registerWorkspaceMember(t, owner, workspace, "reader@example.test", "member")
+	project := createProjectFixture(t, owner, workspace, "shipping", "SHP", "Shipping")
+	grantFixture(t, owner, project, readerID, "viewer")
+	list := project + "/milestones"
+	released, _ := issueRequest(t, owner, 201, "POST", list, fieldObject{"name": "2.2"}, "", "")
+	next, _ := issueRequest(t, owner, 201, "POST", list, fieldObject{"name": "2.3"}, "", "")
+	move := func(path, status, key string) {
+		t.Helper()
+		issueRequest(t, owner, 200, "POST", path+"/transition", fieldObject{"toStatus": status}, `"1"`, key)
+	}
+	shipped, shippedPath := createGraphIssue(t, owner, workspace, project, "Shipped", fieldObject{"milestoneId": released["id"]})
+	dropped, droppedPath := createGraphIssue(t, owner, workspace, project, "Dropped", fieldObject{"milestoneId": released["id"]})
+	left, leftPath := createGraphIssue(t, owner, workspace, project, "Leftover", fieldObject{"milestoneId": released["id"]})
+	pending, pendingPath := createGraphIssue(t, owner, workspace, project, "Done-2.3", fieldObject{"milestoneId": next["id"]})
+	loose, loosePath := createGraphIssue(t, owner, workspace, project, "Loose", nil)
+	move(shippedPath, "done", "shipped")
+	move(droppedPath, "canceled", "dropped")
+	move(leftPath, "todo", "left")
+	move(pendingPath, "done", "pending")
+	move(loosePath, "done", "loose")
+	issueRequest(t, owner, 200, "POST", list+"/"+released["id"].(string)+"/release", fieldObject{"releaseName": "v2.2.0"}, `"1"`, "")
+
+	board := defaultBoard(t, owner, workspace, project)
+	path := workspace + "/views/" + board["id"].(string)
+	columns, _ := issueRequest(t, owner, 200, "GET", path+"/columns", nil, "", "")
+	column := map[string]string{}
+	for _, c := range columns["columns"].([]any) {
+		column[c.(map[string]any)["name"].(string)] = c.(map[string]any)["id"].(string)
+	}
+	cards := func(name string) []string {
+		ids := itemIDs(boardCards(t, reader, path, column[name]))
+		slices.Sort(ids)
+		return ids
+	}
+	sorted := func(ids ...any) []string {
+		out := []string{}
+		for _, id := range ids {
+			out = append(out, id.(string))
+		}
+		slices.Sort(out)
+		return out
+	}
+	if done := cards("Done"); !slices.Equal(done, sorted(shipped["id"], pending["id"], loose["id"])) {
+		t.Fatalf("without the option Done shows all three: %v", done)
+	}
+
+	input := viewInput(board)
+	display := fieldObject{}
+	for k, v := range board["display"].(map[string]any) {
+		display[k] = v
+	}
+	display["hideReleased"] = true
+	input["display"] = display
+	saved, _ := issueRequest(t, owner, 200, "PUT", path, input, `"1"`, "")
+	if saved["display"].(map[string]any)["hideReleased"] != true {
+		t.Fatalf("stored display: %v", saved["display"])
+	}
+	if done := cards("Done"); !slices.Equal(done, sorted(pending["id"], loose["id"])) {
+		t.Fatalf("Done with hideReleased: %v", done)
+	}
+	if canceled := boardCards(t, reader, path, column["Canceled"]); len(itemIDs(canceled)) != 0 || canceled["total"] != float64(0) {
+		t.Fatalf("Canceled with hideReleased: %v", canceled)
+	}
+	if todo := cards("To do"); !slices.Equal(todo, sorted(left["id"])) {
+		t.Fatalf("an open issue of the released milestone stays: %v", todo)
+	}
+
+	// issues/query applies it only when asked.
+	query := fieldObject{"filter": fieldObject{"kind": "project", "id": leafID(project)}}
+	all, _ := issueRequest(t, reader, 200, "POST", workspace+"/issues/query", query, "", "")
+	hidden, _ := issueRequest(t, reader, 200, "POST", workspace+"/issues/query?hideReleased=true", query, "", "")
+	if len(itemIDs(all)) != 5 || hidden["total"] != float64(3) || slices.Contains(itemIDs(hidden), shipped["id"].(string)) || slices.Contains(itemIDs(hidden), dropped["id"].(string)) {
+		t.Fatalf("issues/query: all %v, hidden %v", itemIDs(all), itemIDs(hidden))
+	}
 }

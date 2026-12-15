@@ -9,12 +9,12 @@ import { blockedMessage } from "./rules.ts";
 import { BoardSettings, ViewSharing, backgroundImageURL } from "./BoardSettings.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ViewMenu } from "./ViewList.tsx";
-import { CardProperties, HideClosed, ProjectHeader, ViewHead, ViewOptions, type ViewChrome } from "./ProjectHeader.tsx";
+import { CardProperties, HideClosed, ProjectHeader, ViewHead, ViewOptions, hiddenNote, type ViewChrome } from "./ProjectHeader.tsx";
 import { CardAssignee, CardButtons } from "./CardButtons.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { SubIssuesIcon } from "./icons/board.tsx";
 import { SaveAsView, copyColumns } from "./SaveView.tsx";
-import { projectOfView, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, workflowStatus, type Issue, type SavedView } from "./issues.ts";
+import { projectOfView, useKey, useLabelsOf, usePeople, useProjectTypes, useRefresh, useScope, useTypesOf, viewOnly, workflowStatus, type Issue, type SavedView } from "./issues.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { StatusIcon } from "@schoty/design-tokens";
 import { StatusMark } from "./IssueRows.tsx";
@@ -248,14 +248,16 @@ function useFilteredCards(view: SavedView, filter: IssueFilter | undefined, sort
   const key = useKey();
   const query = view.query ?? {};
   const hidden = view.display.hideClosedAfterDays;
+  const released = view.display.hideReleased === true;
   return useInfiniteQuery({
-    queryKey: key("board", view.id, "filtered", view.version, filter, sort, hidden),
+    queryKey: key("board", view.id, "filtered", view.version, filter, sort, hidden, released),
     enabled: Boolean((filter || sort) && view.query),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<IssuePage> => data(await api.POST("/workspaces/{workspace}/issues/query", {
       // The board's own display option holds while it is filtered or sorted too (ADR 0112).
-      params: { path: { workspace }, query: { limit: 100, ...(pageParam && { cursor: pageParam }), ...(hidden && { hideClosedAfterDays: hidden }) } }, signal,
+      params: { path: { workspace }, query: { limit: 100, ...(pageParam && { cursor: pageParam }), ...(hidden && { hideClosedAfterDays: hidden }),
+        ...(released && { hideReleased: true }) } }, signal,
       body: { ...withFilter(query, combine(query.filter, filter)), ...(sort && { sort }) },
     })),
   });
@@ -353,6 +355,7 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
   const filtered = useFilteredCards(view, filter, sort);
   const shown = filtered.data?.pages.reduce((sum, page) => sum + page.items.length, 0) ?? 0;
   const fields = cardFieldsOf(view.display);
+  const hidden = hiddenNote(view.display);
   // The board scrolls in its own area, which forgets its position while an open issue hides the page: put it back on close.
   const area = useRef<HTMLDivElement>(null);
   const scrolled = useRef({ left: 0, top: 0 });
@@ -466,8 +469,10 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
     {notice}
+    {/* A project viewer's cards do not move; this says why and what to ask for (A17-3). */}
+    {projectPage && !projectPage.capabilities.mutateIssues && <p className="muted view-note">{viewOnly}</p>}
     {note && <p className="muted view-note">{note}</p>}
-    {view.display.hideClosedAfterDays && <p className="muted view-note">Done and Canceled issues closed more than {view.display.hideClosedAfterDays} days ago are hidden.</p>}
+    {hidden && <p className="muted view-note">{hidden}</p>}
     <Alert>{action.error}</Alert>
     {columns.error && <Alert>{message(columns.error)}</Alert>}
     {columns.isPending && <p role="status">Loading board…</p>}

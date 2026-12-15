@@ -102,7 +102,19 @@ async function saveDisplay(workspace: string, view: SavedView, display: SavedVie
   }));
 }
 
-export const hideClosedChoices = [7, 14, 30, 90] as const;
+export const hideClosedChoices = [1, 7, 14, 30, 90] as const;
+
+/** "1 day", "7 days". */
+const daysText = (n: number) => n === 1 ? "1 day" : `${String(n)} days`;
+
+/** What a board's hiding options leave out, said under its header (ADR 0112, ADR 0119); undefined when nothing is hidden. */
+export function hiddenNote(display: SavedView["display"]): string | undefined {
+  const days = display.hideClosedAfterDays;
+  const released = display.hideReleased === true;
+  if (!days && !released) return undefined;
+  const which = days && released ? `closed more than ${daysText(days)} ago or in a released milestone` : days ? `closed more than ${daysText(days)} ago` : "in a released milestone";
+  return `Done and Canceled issues ${which} are hidden.`;
+}
 
 /**
  * A board's "Hide Done and Canceled" display option (ADR 0112): cards closed more than the chosen number of days ago leave the
@@ -115,18 +127,27 @@ export function HideClosed({ view }: { view: SavedView }) {
   const [busy, setBusy] = useState(false);
   const days = view.display.hideClosedAfterDays;
   const choices = days && !(hideClosedChoices as readonly number[]).includes(days) ? [...hideClosedChoices, days] : hideClosedChoices;
+  const save = (display: SavedView["display"]) => {
+    setBusy(true); setError(undefined);
+    void saveDisplay(workspace, view, display).catch((failure: unknown) => { setError(message(failure)); }).finally(() => { void refresh().then(() => { setBusy(false); }); });
+  };
   return <>
     <label className="field"><span>Hide Done and Canceled</span>
       <select aria-label="Hide Done and Canceled" value={days ?? ""} disabled={busy} onChange={(event) => {
         const display = { ...view.display };
         if (event.target.value) display.hideClosedAfterDays = Number(event.target.value); else delete display.hideClosedAfterDays;
-        setBusy(true); setError(undefined);
-        void saveDisplay(workspace, view, display).catch((failure: unknown) => { setError(message(failure)); }).finally(() => { void refresh().then(() => { setBusy(false); }); });
+        save(display);
       }}>
         <option value="">Never</option>
-        {choices.map((n) => <option key={n} value={n}>Closed more than {n} days ago</option>)}
+        {choices.map((n) => <option key={n} value={n}>Closed more than {daysText(n)} ago</option>)}
       </select>
     </label>
+    {/* A release empties the Done column at once, whatever the age (ADR 0119, A17-7). */}
+    <label className="check"><input type="checkbox" checked={view.display.hideReleased === true} disabled={busy} onChange={(event) => {
+      const display = { ...view.display };
+      if (event.target.checked) display.hideReleased = true; else delete display.hideReleased;
+      save(display);
+    }} /> Also hide those of released milestones</label>
     {error && <p className="notice error" role="alert">{error}</p>}
   </>;
 }

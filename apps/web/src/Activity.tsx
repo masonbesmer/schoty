@@ -513,7 +513,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
             <p className="entry-head"><strong>{row.group.actorId === user ? "You" : fullName(row.group.actorId)}</strong> <span className="muted">at {stamp(row.at)}</span></p>
             <ul className="changes">
               {row.group.entries.map((entry) => <li key={entry.id} className="history" data-kind={entry.kind} data-version={entry.version} data-actor={entry.actorId}
-                data-at={entry.occurredAt}><ActivityIcon name={changeIcon(entry.kind)} />{change(entry, names)}</li>)}
+                data-at={entry.occurredAt}><ActivityIcon name={changeIcon(entry.kind)} /><span className="change-text">{change(entry, names)}</span></li>)}
             </ul>
           </div>
         </li>)}

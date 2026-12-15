@@ -5868,6 +5868,8 @@ export interface components {
              * @description Boards only (ADR 0112): the board's cards and column counts leave out issues whose status is in the done or canceled category and that entered it more than this many days ago (the latest status change, or creation). Absent shows them all. Lists and public boards ignore it.
              */
             hideClosedAfterDays?: number;
+            /** @description Boards only (ADR 0119): with true, the board's cards and column counts also leave out issues whose status is in the done or canceled category and whose milestone is released, at once, whatever `hideClosedAfterDays` says. Absent or false shows them. Lists and public boards ignore it. */
+            hideReleased?: boolean;
             background?: components["schemas"]["ViewBackground"];
             /**
              * Format: uuid
@@ -15692,8 +15694,10 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 /** @description With true, each issue carries childCounts (ADR 0083). */
                 childCounts?: boolean;
-                /** @description A board's display option applied to this query (ADR 0112): leaves out issues whose status is in the done or canceled category and that entered it more than this many days ago. Clients pass the board's `ViewDisplay.hideClosedAfterDays` when they show the board with extra filters or a sort. */
+                /** @description A board's display option applied to this query (ADR 0112): leaves out issues whose status is in the done or canceled category and that entered it more than this many days ago. Clients pass the board's `ViewDisplay.hideClosedAfterDays` when they show the board with extra filters or a sort. Outside 1–365 is 422 `invalid_hide_closed_after_days`. */
                 hideClosedAfterDays?: number;
+                /** @description A board's display option applied to this query (ADR 0119): with true, leaves out issues whose status is in the done or canceled category and whose milestone is released. Clients pass the board's `ViewDisplay.hideReleased` when they show the board with extra filters or a sort. */
+                hideReleased?: boolean;
             };
             header?: never;
             path: {

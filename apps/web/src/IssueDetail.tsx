@@ -10,7 +10,7 @@ import { api, data, message, problemCode } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { Attachments } from "./IssueLinks.tsx";
-import { isUUID, useKey, useProjectTypes, useScope, workflowStatus, type Issue } from "./issues.ts";
+import { isUUID, useKey, useProjectTypes, useScope, viewOnly, workflowStatus, type Issue } from "./issues.ts";
 import { DescriptionField, PropertiesAside, TitleField, useSave } from "./IssueProperties.tsx";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, samePlace, useRoute, type Route, follow } from "./route.ts";
@@ -236,6 +236,8 @@ export function IssueView({ reference }: { reference: string }) {
       <div className="issue-main">
         <div className="issue-column">
           {viewers.length > 0 && <p className="presence" role="status">Also viewing: {viewers.map((viewer) => viewer.displayName).join(", ")}</p>}
+          {/* A viewer sees the issue as text; this says why and what to ask for (A17-3). */}
+          {project && !editable && <p className="presence">{viewOnly}</p>}
           <ParentCard issue={current} />
           <TitleField key={`title-${current.id}`} issue={current} save={save} editable={editable} />
           <DescriptionField key={`description-${current.id}`} issue={current} save={save} editable={editable} />

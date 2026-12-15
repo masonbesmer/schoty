@@ -45,7 +45,8 @@
 .subissue-row:last-child { border-block-end-color: transparent; border-radius: 0 0 calc(4 * var(--px)) calc(4 * var(--px)); }
 @media (hover: hover) { .subissue-row:hover { background: var(--h-list-hover); } }
 .subissue-priority { flex: none; display: inline-grid; place-items: center; inline-size: calc(16 * var(--px)); color: var(--h-content); }
-.subissue-key { flex: none; inline-size: calc(63 * var(--px)); overflow: hidden; text-overflow: ellipsis; font: calc(14 * var(--px)) var(--body); color: var(--h-dark); white-space: nowrap; }
+/* The key is never cut (A17-6): it takes at least Huly's 63px and grows for a longer key; the title gives way instead. */
+.subissue-key { flex: none; min-inline-size: calc(63 * var(--px)); font: calc(14 * var(--px)) var(--body); color: var(--h-dark); white-space: nowrap; }
 .subissue-row > .row-status { inline-size: calc(16 * var(--px)); margin-inline-start: calc(6 * var(--px)); }
 .subissue-title { display: block; flex: 1 1 0; min-width: 0; line-height: calc(24 * var(--px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: calc(14 * var(--px)); color: var(--h-caption); text-decoration: none; }

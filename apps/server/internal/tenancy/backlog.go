@@ -37,7 +37,7 @@ func (s *Service) ListBacklog(ctx context.Context, actor, workspace, project uui
 			filter = append(filter, api.IssueFilter{Kind: "epic", Id: epic})
 		}
 		page, err = m.queryIssues(ctx, api.IssueQuery{Filter: &api.IssueFilter{Kind: "and", Children: &filter}}, uuid.Nil, 0,
-			&boardScope{Backlog: &view}, 0, cursor, limit)
+			&boardScope{Backlog: &view}, ClosedHiding{}, cursor, limit)
 		return err
 	})
 	return page, err

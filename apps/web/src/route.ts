@@ -28,8 +28,8 @@ export type ProjectTab = typeof projectTabs[number];
 const pages = ["home", "inbox", "approvals", "agents", "dashboards", "my-issues", "issues", "labels"] as const;
 const pageOf = (value: string | undefined) => pages.find((page) => page === value);
 
-function read(): Route {
-  const params = new URLSearchParams(location.search);
+function read(search = location.search): Route {
+  const params = new URLSearchParams(search);
   const value = (key: string) => params.get(key) ?? undefined;
   const tab = value("tab");
   // Links from Schoty 1 (bookmarks, sent emails) say org.
@@ -58,9 +58,54 @@ export function href(route: Route): string {
  * opened from, so closing an issue can go back to that entry instead of adding another.
  */
 export function navigate(route: Route, replace = false) {
+  if (held(route, () => { go(route, replace); })) return;
+  go(route, replace);
+}
+
+function go(route: Route, replace: boolean) {
   if (replace) history.replaceState(history.state, "", href(route));
   else history.pushState({ from: location.pathname + location.search }, "", href(route));
   window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+/**
+ * A check run before the app shows another place (A06-4): it returns true when leaving for `to` would lose something
+ * held only on this page, such as staged bulk changes, and it has asked the user; it calls `leave` if they agree.
+ */
+export type LeaveGuard = (to: Route, leave: () => void) => boolean;
+const guards = new Set<LeaveGuard>();
+
+/** Registers a leave guard; returns its removal. */
+export function guardLeave(guard: LeaveGuard): () => void {
+  guards.add(guard);
+  return () => { guards.delete(guard); };
+}
+
+/** Whether a guard kept the page (and will call `leave` itself). */
+export const held = (to: Route, leave: () => void) => [...guards].some((guard) => guard(to, leave));
+
+// The browser's Back and Forward change the address before the app hears of it: a guarded page puts its own address back
+// and asks, and only an agreed leave goes on to the place chosen. This listener is added before any page's, so it can stop them.
+if (typeof window !== "undefined") {
+  let here = location.href;
+  let hereState: unknown = history.state;
+  window.addEventListener("popstate", (event) => {
+    if (event.isTrusted) {
+      const target = location.href;
+      if (held(read(), () => { go(readURL(target), false); })) {
+        event.stopImmediatePropagation();
+        history.pushState(hereState, "", here);
+        return;
+      }
+    }
+    here = location.href;
+    hereState = history.state;
+  });
+}
+
+/** The route of an address of this app. */
+function readURL(url: string): Route {
+  return read(new URL(url).search);
 }
 
 /**
