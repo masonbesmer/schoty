@@ -1,6 +1,6 @@
 # ADR 0038 — Organization archive export and import
 
-- Status — Accepted; Markdown metadata amended by ADR 0099: milestone, parent and relations
+- Status — Accepted; Markdown metadata amended by ADR 0099: milestone, parent and relations; row order amended by ADR 0116: parents first on export, any order on import
 - Date — 2026-12-03
 
 ## Context

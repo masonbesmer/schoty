@@ -450,3 +450,177 @@ func TestImportLimitsAndMarkdownRedaction(t *testing.T) {
 		t.Fatalf("owner markdown lacks the relation: %s", md)
 	}
 }
+
+// exportRows returns the rows of one table in an archive's export.ndjson, in file order.
+func exportRows(t *testing.T, archive []byte, table string) []map[string]any {
+	t.Helper()
+	var rows []map[string]any
+	rezip(t, archive, func(name string, d []byte) []byte {
+		if name == "export.ndjson" {
+			for _, l := range bytes.Split(bytes.TrimSpace(d), []byte("\n")) {
+				var line struct {
+					Table string         `json:"table"`
+					Row   map[string]any `json:"row"`
+				}
+				mustDecode(t, l, &line)
+				if line.Table == table {
+					rows = append(rows, line.Row)
+				}
+			}
+		}
+		return d
+	}, nil)
+	return rows
+}
+
+// reorderRows rewrites export.ndjson so the rows of each named table come in reverse order.
+func reorderRows(t *testing.T, archive []byte, tables ...string) []byte {
+	t.Helper()
+	return rezip(t, archive, func(name string, d []byte) []byte {
+		if name != "export.ndjson" {
+			return d
+		}
+		lines := bytes.Split(bytes.TrimSpace(d), []byte("\n"))
+		for _, table := range tables {
+			var at []int
+			for i, l := range lines {
+				if bytes.Contains(l, []byte(`"table":"`+table+`"`)) {
+					at = append(at, i)
+				}
+			}
+			for i, j := 0, len(at)-1; i < j; i, j = i+1, j-1 {
+				lines[at[i]], lines[at[j]] = lines[at[j]], lines[at[i]]
+			}
+		}
+		return bytes.Join(lines, []byte("\n"))
+	}, nil)
+}
+
+// A workspace archive lists parents before children however the rows lie on disk, and an
+// archive that lists children first (made by an earlier build) still imports (A12-1).
+func TestWorkspaceArchiveParentOrder(t *testing.T) {
+	f := seedBackupFixture(t)
+	owner := f.owner
+	a := f.issuePath[:strings.Index(f.issuePath, "/issues/")]
+	project := createProjectFixture(t, owner, a, "tree", "TREE", "Tree")
+	other := createProjectFixture(t, owner, a, "side", "SIDE", "Side")
+	// Created leaf first, so id order is the reverse of the hierarchy: a chain of five levels.
+	var chain []fieldObject
+	var paths []string
+	for i := range 5 {
+		row, path := createGraphIssue(t, owner, a, project, "Level"+strconv.Itoa(4-i), nil)
+		chain, paths = append(chain, row), append(paths, path)
+	}
+	for i := range 4 {
+		issueRequest(t, owner, 200, "PATCH", paths[i], fieldObject{"parentId": fieldObject{"value": chain[i+1]["id"]}}, workspaceVersion(t, owner, paths[i]), "")
+	}
+	// The epic is edited after its sub-issues exist, as in the report.
+	issueRequest(t, owner, 200, "PATCH", paths[4], fieldObject{"title": "Level0 (edited)"}, workspaceVersion(t, owner, paths[4]), "")
+	sideIssue, _ := createGraphIssue(t, owner, a, other, "Elsewhere", nil)
+	root, _ := issueRequest(t, owner, 201, "POST", paths[4]+"/comments", fieldObject{"body": document(paragraph(richText("Thread")))}, workspaceVersion(t, owner, paths[4]), "root")
+	reply, _ := issueRequest(t, owner, 201, "POST", paths[4]+"/comments", fieldObject{"parentId": root["id"], "body": document(paragraph(richText("Reply")))}, workspaceVersion(t, owner, paths[4]), "reply")
+	issueRequest(t, owner, 200, "PATCH", paths[4]+"/comments/"+root["id"].(string), fieldObject{"body": document(paragraph(richText("Thread (edited)")))}, `"1"`, "")
+
+	code, archive := rawRequest(t, owner, "GET", a+"/export?format=archive", "", nil)
+	if code != 200 {
+		t.Fatalf("archive export: %d %s", code, archive)
+	}
+	for _, table := range []string{"issues", "issue_comments"} {
+		seen := map[any]bool{}
+		for _, row := range exportRows(t, archive, table) {
+			if p := row["parent_id"]; p != nil && !seen[p] {
+				t.Fatalf("%s: %v comes before its parent %v", table, row["id"], p)
+			}
+			seen[row["id"]] = true
+		}
+	}
+
+	imports := map[string][]byte{"exported": archive, "children first": reorderRows(t, archive, "issues", "issue_comments")}
+	if rows := exportRows(t, imports["children first"], "issues"); rows[0]["parent_id"] == nil {
+		t.Fatal("the reordered archive should start with a sub-issue")
+	}
+	for i, name := range []string{"exported", "children first"} {
+		code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=tree-"+strconv.Itoa(i)+"&name=Tree", "application/zip", imports[name])
+		if code != 201 {
+			t.Fatalf("%s: import: %d %s", name, code, body)
+		}
+		var result struct {
+			Workspace struct{ ID string } `json:"workspace"`
+		}
+		mustDecode(t, body, &result)
+		b := "/api/v2/workspaces/" + result.Workspace.ID
+		parent := ""
+		for level := range 5 {
+			got, _ := issueRequest(t, owner, 200, "GET", b+"/issues/by-key/TREE-"+strconv.Itoa(5-level), nil, "", "")
+			if want := "Level" + strconv.Itoa(level); !strings.HasPrefix(got["title"].(string), want) ||
+				(parent == "") != (got["parentId"] == nil) || parent != "" && got["parentId"] != parent {
+				t.Fatalf("%s: level %d: %v (parent %q)", name, level, got, parent)
+			}
+			parent = got["id"].(string)
+		}
+		epic, _ := issueRequest(t, owner, 200, "GET", b+"/issues/by-key/TREE-5", nil, "", "")
+		threads, _ := issueRequest(t, owner, 200, "GET", b+"/issues/"+epic["id"].(string)+"/comments", nil, "", "")
+		if len(threads["items"].([]any)) != 1 {
+			t.Fatalf("%s: comment threads: %v", name, threads)
+		}
+		copiedRoot := threads["items"].([]any)[0].(map[string]any)
+		replies, _ := issueRequest(t, owner, 200, "GET", b+"/issues/"+epic["id"].(string)+"/comments?parentId="+copiedRoot["id"].(string), nil, "", "")
+		if items := replies["items"].([]any); len(items) != 1 || copiedRoot["id"] == root["id"] ||
+			items[0].(map[string]any)["parentId"] != copiedRoot["id"] || items[0].(map[string]any)["id"] == reply["id"] {
+			t.Fatalf("%s: comment replies: %v", name, replies)
+		}
+	}
+
+	// Waiting for a parent does not relax the checks: a parent that is not in the archive, in
+	// another project, or a cycle still refuses the archive and creates nothing.
+	workspaces, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	var foreignIssue string
+	for _, o := range workspaces["items"].([]any) {
+		if id := o.(map[string]any)["id"].(string); !strings.Contains(a, id) && foreignIssue == "" {
+			w := "/api/v2/workspaces/" + id
+			row, _ := createGraphIssue(t, owner, w, createProjectFixture(t, owner, w, "foreign", "FOREIGN", "Foreign"), "Foreign", nil)
+			foreignIssue = row["id"].(string)
+		}
+	}
+	if foreignIssue == "" {
+		t.Fatal("no second workspace for the foreign parent")
+	}
+	sideID, leafIssue, midIssue, topIssue := sideIssue["id"].(string), chain[0]["id"].(string), chain[1]["id"].(string), chain[4]["id"].(string)
+	setParent := func(of, parent string) []byte {
+		return rezip(t, imports["children first"], func(name string, d []byte) []byte {
+			if name != "export.ndjson" {
+				return d
+			}
+			lines := bytes.Split(d, []byte("\n"))
+			for i, l := range lines {
+				if bytes.Contains(l, []byte(`"table":"issues"`)) && bytes.Contains(l, []byte(`"id":"`+of+`"`)) {
+					lines[i] = regexp.MustCompile(`"parent_id":(null|"[0-9a-f-]{36}")`).ReplaceAll(l, []byte(`"parent_id":`+parent))
+				}
+			}
+			return bytes.Join(lines, []byte("\n"))
+		}, nil)
+	}
+	workspacesBefore, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	for name, payload := range map[string][]byte{
+		"unknown parent":              setParent(leafIssue, `"0190d9a4-1c2b-7d3e-8f40-123456789abc"`),
+		"parent in another workspace": setParent(leafIssue, `"`+foreignIssue+`"`),
+		"parent in another project":   setParent(leafIssue, `"`+sideID+`"`),
+		"cycle":                       setParent(topIssue, `"`+midIssue+`"`),
+		"own parent":                  setParent(leafIssue, `"`+leafIssue+`"`),
+		"comment reply without its thread": rezip(t, archive, func(name string, d []byte) []byte {
+			if name == "export.ndjson" {
+				return bytes.ReplaceAll(d, []byte(`"parent_id":"`+root["id"].(string)+`"`), []byte(`"parent_id":"`+reply["id"].(string)+`"`))
+			}
+			return d
+		}, nil),
+	} {
+		code, body := rawRequest(t, owner, "POST", "/api/v2/workspaces/import?slug=tree-bad&name=Bad", "application/zip", payload)
+		if code != 422 {
+			t.Errorf("%s: got %d %s", name, code, body)
+		}
+	}
+	workspacesAfter, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/workspaces", nil, nil)
+	if len(workspacesAfter["items"].([]any)) != len(workspacesBefore["items"].([]any)) {
+		t.Fatal("a refused import left a workspace behind")
+	}
+}

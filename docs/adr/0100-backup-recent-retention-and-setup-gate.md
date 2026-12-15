@@ -3,6 +3,7 @@
 - Status — Proposed
 - Date — 2026-12-14
 - Amends — ADR 0029 (retention), ADR 0030 (scheduled runs)
+- Amended by — ADR 0116 (§2: restored runs whose archive is not in the target do not fill the day's slot)
 
 ## Context
 
