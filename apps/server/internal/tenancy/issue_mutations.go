@@ -32,6 +32,8 @@ var requestKeyPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 type IssueFieldError struct {
 	Field string
 	Code  string
+	// Message, if set, says the reason in words (FieldError.message).
+	Message string
 }
 
 func (e IssueFieldError) Error() string { return "issue: invalid " + e.Field }

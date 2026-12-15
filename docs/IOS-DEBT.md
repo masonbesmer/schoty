@@ -115,3 +115,9 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now (ADR 0113):** `GET /workspaces/{workspace}/approvals/issues` (`listIssuesAwaitingApproval`) pages the issues waiting for the caller's workflow approval; the web lists them on the Approvals page.
 - **iOS today:** approvals are given from issue detail only; nothing lists waiting issues.
 - **iOS needs:** optionally a "Waiting for your approval" list from the new endpoint (additive; nothing breaks without it).
+
+## 2026-12-15 — ADR 0117: pasted content the server takes, refusal reasons, canonical form (QA fix run 2, batch F4)
+
+- **Server/web now:** a 422 `invalid_document` field error carries `message` with the reason (another issue's image, a mention or issue reference the writer may not use, more than 100 references, over 1 MB, or unstorable content). The server stores descriptions, comments and template descriptions in canonical form (no null or default attributes, no `textAlign: "left"`, no empty `marks`/`attrs`/`content`). `packages/editor` turns another issue's pasted attachment image into its file name (host option `ownsAttachment`), saves only attributes and addresses the server takes, reads a copied issue reference's id back, and keeps Markdown links with other schemes as typed.
+- **iOS today:** nothing breaks: the contract is unchanged and the reason is an optional field. The frozen editor bundle still keeps a pasted attachment image of another issue and the attributes listed in ADR 0117, so such a paste is refused on save as before, now with a reason the app shows only if it reads `message`.
+- **iOS needs:** rebuild the editor bundle (`pnpm --filter @schoty/editor build`) and pass `ownsAttachment` with the issue's ready image attachments; show `FieldError.message` for `invalid_document`.

@@ -12,7 +12,7 @@ const QUOTE = /^ {0,3}>\s?(.*)$/u;
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])\s+(.*)$/u;
 const TASK = /^\[([ xX])\]\s+(.*)$/u;
 /** Inline Markdown: code, links, autolinks, bold, strike, italic, bare web addresses. */
-const INLINE = /`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|<(https?:\/\/[^>\s]+)>|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|(?<![\w])_([^_\s](?:[^_]*[^_\s])?)_(?![\w])|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?])/u;
+const INLINE = /`([^`]+)`|\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|<(https?:\/\/[^>\s]+)>|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|(?<![\w])_([^_\s](?:[^_]*[^_\s])?)_(?![\w])|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?])/u;
 
 /** Text with Markdown's inline marks as editor text nodes; unsafe links stay as their text. */
 export function inline(text: string, marks: Mark[] = []): JSONContent[] {
@@ -26,7 +26,8 @@ export function inline(text: string, marks: Mark[] = []): JSONContent[] {
     const [whole, code, label, href, auto, bold1, bold2, strike, italic1, italic2, bare] = match;
     const add = (type: string, attrs?: Record<string, unknown>) => [...marks.filter((mark) => mark.type !== type), { type, ...(attrs && { attrs }) }];
     if (code !== undefined) out.push({ type: "text", text: code, marks: [...marks.filter((mark) => mark.type === "link"), { type: "code" }] });
-    else if (label !== undefined) out.push(...inline(label, isSafeHref(href) ? add("link", { href }) : marks));
+    // A link whose address the editor does not take stays as it was typed, address and all (ADR 0109, A05-18).
+    else if (label !== undefined) { if (isSafeHref(href)) out.push(...inline(label, add("link", { href }))); else plain(whole); }
     else if (auto !== undefined || bare !== undefined) {
       const address = (auto ?? bare)!;
       const linked = isSafeHref(address) ? add("link", { href: address }) : marks;

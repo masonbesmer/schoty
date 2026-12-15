@@ -9,7 +9,7 @@ import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import { TableKit } from "@tiptap/extension-table";
 import TextAlign from "@tiptap/extension-text-align";
-import type { NodeType } from "@tiptap/pm/model";
+import { Fragment, Slice, type Node as PMNode, type NodeType } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
@@ -20,17 +20,41 @@ import { MarkdownPaste } from "./markdown.ts";
 /** Canonical rich-text schema version stored with every document (RichTextDoc.schemaVersion). */
 export const SCHEMA_VERSION = 1;
 
-const ATTACHMENT = /^schoty-attachment:[0-9a-f-]{36}$/;
+/** A UUID as the server takes it (richtext idValid): lowercase, hyphenated, not nil. */
+export const UUID = /^(?!0{8}-0{4}-0{4}-0{4}-0{12}$)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ATTACHMENT_PREFIX = "schoty-attachment:";
 
-/** Links: http(s) and mailto only. Everything else (javascript:, data:, file:, relative) is dropped. */
-export function isSafeHref(href: unknown): href is string {
-  if (typeof href !== "string" || href.length > 2048) return false;
+/** The attachment id of a `schoty-attachment:<uuid>` address, else undefined. */
+export function attachmentId(src: unknown): string | undefined {
+  if (typeof src !== "string" || !src.startsWith(ATTACHMENT_PREFIX)) return undefined;
+  const id = src.slice(ATTACHMENT_PREFIX.length);
+  return UUID.test(id) ? id : undefined;
+}
+
+/** Length in UTF-8 bytes, as the server counts (Go's len). */
+export const byteLength = (text: string) => new TextEncoder().encode(text).length;
+
+/**
+ * The server's address rule (richtext urlAllowed, ADR 0005), so the editor never keeps an address the server refuses
+ * (A05-14): at most 2048 bytes, no white space, control characters or backslash, only well-formed %-escapes, no user
+ * name; http(s) with `//` and a host (an image: https only), or (a link) mailto with an address and no encoded line break.
+ */
+function urlAllowed(raw: unknown, image: boolean): raw is string {
+  if (typeof raw !== "string" || raw === "" || byteLength(raw) > 2048 || /[\s\p{Cc}\\]/u.test(raw) || /%(?![0-9a-f]{2})/iu.test(raw)) return false;
+  let url: URL;
   try {
-    const u = new URL(href);
-    return u.protocol === "https:" || u.protocol === "http:" || u.protocol === "mailto:";
+    url = new URL(raw);
   } catch {
     return false;
   }
+  if (!image && url.protocol === "mailto:") return url.pathname !== "" && !/%0[ad]/iu.test(raw);
+  const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/iu.exec(raw)?.[1];
+  return (url.protocol === "https:" || (!image && url.protocol === "http:")) && authority !== undefined && !authority.includes("@") && url.hostname !== "";
+}
+
+/** Links: http(s) and mailto only, as the server takes them. Everything else (javascript:, data:, file:, relative) is dropped. */
+export function isSafeHref(href: unknown): href is string {
+  return urlAllowed(href, false);
 }
 
 /**
@@ -46,13 +70,7 @@ export function linkHref(input: string): string | undefined {
 
 /** Images: only Schoty attachments (served by the native/web shell with auth) or https. */
 export function isSafeImageSrc(src: unknown): src is string {
-  if (typeof src !== "string" || src.length > 2048) return false;
-  if (ATTACHMENT.test(src)) return true;
-  try {
-    return new URL(src).protocol === "https:";
-  } catch {
-    return false;
-  }
+  return attachmentId(src) !== undefined || urlAllowed(src, true);
 }
 
 /** Text the server puts in place of a reference the reader cannot see (ADR 0060). */
@@ -70,7 +88,9 @@ const IssueRef = Node.create({
   atom: true,
   selectable: true,
   addAttributes: () => ({
-    id: { default: null }, key: { default: null },
+    // Read back from the chip's own HTML, so a copied reference pastes with its id (A05-14).
+    id: { default: null, parseHTML: (element) => element.getAttribute("data-issue-ref") },
+    key: { default: null, parseHTML: (element) => element.querySelector(".issue-ref-key")?.textContent ?? null },
     title: { default: null, rendered: false }, statusName: { default: null, rendered: false }, statusCategory: { default: null, rendered: false },
   }),
   parseHTML: () => [{ tag: "span[data-issue-ref]" }],
@@ -182,6 +202,25 @@ function imageElement(attrs: Record<string, unknown>, source: ImageSource): HTML
   return placeholder;
 }
 
+/** Whether an attachment is one of the edited issue's own images, which the server takes in its text (ADR 0108). */
+export type OwnsAttachment = (id: string) => boolean;
+
+/**
+ * The fragment with every `schoty-attachment:` image that `owns` refuses replaced by a paragraph of its alt text (the file
+ * name), or removed when it has none: the server refuses another issue's attachment on write (ADR 0108, A05-14).
+ */
+function foreignImagesAsText(fragment: Fragment, owns: OwnsAttachment): Fragment {
+  const nodes: PMNode[] = [];
+  fragment.forEach((node) => {
+    const id = node.type.name === "image" ? attachmentId(node.attrs["src"]) : undefined;
+    if (id !== undefined && !owns(id)) {
+      const alt = typeof node.attrs["alt"] === "string" ? node.attrs["alt"].trim() : "";
+      if (alt) nodes.push(node.type.schema.nodes["paragraph"]!.create(null, node.type.schema.text(alt)));
+    } else nodes.push(node.isLeaf ? node : node.copy(foreignImagesAsText(node.content, owns)));
+  });
+  return Fragment.from(nodes);
+}
+
 /**
  * Images whose address the server refuses (ADR 0005: only `schoty-attachment:<uuid>` or https) never enter the document:
  * pasted or dropped HTML skips them, and any other insertion (commands, JSON content) has them removed in the same
@@ -189,9 +228,9 @@ function imageElement(attrs: Record<string, unknown>, source: ImageSource): HTML
  * neutralized on load) is left alone until it is edited, like the rest of loaded content. With a `source` option the
  * host decides where each image loads from (ADR 0108); without it (the iOS page) the stored address is used.
  */
-const SafeImage = Image.extend<ImageOptions & { source: ImageSource | undefined }>({
+const SafeImage = Image.extend<ImageOptions & { source: ImageSource | undefined; ownsAttachment: OwnsAttachment | undefined }>({
   addOptions() {
-    return { ...(this.parent?.() as ImageOptions), source: undefined };
+    return { ...(this.parent?.() as ImageOptions), source: undefined, ownsAttachment: undefined };
   },
   parseHTML() {
     return [{ tag: "img[src]", getAttrs: (element) => isSafeImageSrc(element.getAttribute("src")) ? null : false }];
@@ -216,8 +255,11 @@ const SafeImage = Image.extend<ImageOptions & { source: ImageSource | undefined 
     };
   },
   addProseMirrorPlugins() {
+    const owns = this.options.ownsAttachment;
     return [new Plugin({
       key: new PluginKey("schotySafeImage"),
+      // Pasted or dropped content: an attachment image that is not the edited issue's own becomes its name (A05-14).
+      ...(owns && { props: { transformPasted: (slice: Slice) => new Slice(foreignImagesAsText(slice.content, owns), slice.openStart, slice.openEnd) } }),
       appendTransaction: (transactions, _, state) => {
         if (!transactions.some((tr) => tr.docChanged)) return null;
         const unsafe: { from: number; to: number }[] = [];
@@ -241,6 +283,11 @@ const SafeImage = Image.extend<ImageOptions & { source: ImageSource | undefined 
 export interface SchotyBehaviour {
   /** Where images load from (ADR 0108). */
   imageSource?: ImageSource | undefined;
+  /**
+   * Which attachment images pasted or dropped content may keep: the edited issue's own (ADR 0108). Any other becomes its
+   * name as text (A05-14); without it (the iOS page) every attachment image is kept.
+   */
+  ownsAttachment?: OwnsAttachment | undefined;
   /** Typing "@" opens the host's people suggestions (ADR 0109): Mention's suggestion options (items, render). */
   mentionSuggestion?: MentionOptions["suggestion"] | undefined;
   /** A typed issue key that this resolves becomes an issue reference (ADR 0109). */
@@ -263,7 +310,7 @@ export function schotyExtensions(behaviour: SchotyBehaviour = {}): Extensions {
     TaskList,
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: false } }),
-    SafeImage.configure({ allowBase64: false, inline: false, source: behaviour.imageSource }),
+    SafeImage.configure({ allowBase64: false, inline: false, source: behaviour.imageSource, ownsAttachment: behaviour.ownsAttachment }),
     Mention.configure({ HTMLAttributes: { class: "mention" }, ...(behaviour.mentionSuggestion && { suggestion: behaviour.mentionSuggestion }) }),
     // ADR 0085: the formats Huly's editor offers beyond StarterKit.
     Highlight,
