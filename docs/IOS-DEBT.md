@@ -112,3 +112,6 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now (ADR 0112):** `ViewDisplay.hideClosedAfterDays` (optional, 1–365): the board's cards and counts leave out Done and Canceled issues closed more than that many days ago; `POST /issues/query` takes the same optional `hideClosedAfterDays` query parameter. The web sets it in a board's View options.
 - **iOS today:** the board cards endpoint already applies it, so iOS boards show the same cards; the app does not show or keep the option. Saving a view's display from iOS would drop the field (iOS sends the display it decoded), turning the option off.
 - **iOS needs:** decode and send back `hideClosedAfterDays` when saving a view; optionally offer the choice and the "hidden" note.
+- **Server/web now (ADR 0113):** `GET /workspaces/{workspace}/approvals/issues` (`listIssuesAwaitingApproval`) pages the issues waiting for the caller's workflow approval; the web lists them on the Approvals page.
+- **iOS today:** approvals are given from issue detail only; nothing lists waiting issues.
+- **iOS needs:** optionally a "Waiting for your approval" list from the new endpoint (additive; nothing breaks without it).

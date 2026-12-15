@@ -4370,6 +4370,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace}/approvals/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /** @description Issues waiting for the caller's workflow approval (ADR 0113), by id: live issues in projects where the caller is a contributor or manager, of a type whose bound workflow has a defined transition from the issue's status with an `approvals` rule the caller's role counts for, that have fewer approvals than the rule needs and that the caller has not approved. Approvers' roles are not weighed here; the transition evaluates the rule (ADR 0055). People only: a service identity gets an empty list, and API tokens may not call it. */
+        get: operations["listIssuesAwaitingApproval"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -16192,6 +16211,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BoardMoveResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIssuesAwaitingApproval: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuePage"];
                 };
             };
             default: components["responses"]["Problem"];

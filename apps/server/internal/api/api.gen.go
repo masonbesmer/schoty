@@ -7128,6 +7128,12 @@ type ListApprovalsParams struct {
 // ListApprovalsParamsState defines parameters for ListApprovals.
 type ListApprovalsParamsState string
 
+// ListIssuesAwaitingApprovalParams defines parameters for ListIssuesAwaitingApproval.
+type ListIssuesAwaitingApprovalParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListWorkspaceAuditEventsParams defines parameters for ListWorkspaceAuditEvents.
 type ListWorkspaceAuditEventsParams struct {
 	// Actor Only events by this user.
@@ -8565,6 +8571,9 @@ type ServerInterface interface {
 	// (GET /workspaces/{workspace}/approvals)
 	ListApprovals(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListApprovalsParams)
 
+	// (GET /workspaces/{workspace}/approvals/issues)
+	ListIssuesAwaitingApproval(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListIssuesAwaitingApprovalParams)
+
 	// (POST /workspaces/{workspace}/approvals/{approval}/approve)
 	ApproveApproval(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, approval ApprovalID)
 
@@ -9674,6 +9683,11 @@ func (_ Unimplemented) ReportAgentRunUsage(w http.ResponseWriter, r *http.Reques
 
 // (GET /workspaces/{workspace}/approvals)
 func (_ Unimplemented) ListApprovals(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListApprovalsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /workspaces/{workspace}/approvals/issues)
+func (_ Unimplemented) ListIssuesAwaitingApproval(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListIssuesAwaitingApprovalParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -13207,6 +13221,61 @@ func (siw *ServerInterfaceWrapper) ListApprovals(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListApprovals(w, r, workspace, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIssuesAwaitingApproval operation middleware
+func (siw *ServerInterfaceWrapper) ListIssuesAwaitingApproval(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIssuesAwaitingApprovalParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIssuesAwaitingApproval(w, r, workspace, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25767,6 +25836,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/workspaces/{workspace}/views/{view}/reorder", wrapper.ReorderBoardCard)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspace}/approvals/issues", wrapper.ListIssuesAwaitingApproval)
+	})
 
 	return r
 }
@@ -29181,6 +29253,46 @@ type ListApprovalsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListApprovalsdefaultApplicationProblemPlusJSONResponse) VisitListApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssuesAwaitingApprovalRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Params    ListIssuesAwaitingApprovalParams
+}
+
+type ListIssuesAwaitingApprovalResponseObject interface {
+	VisitListIssuesAwaitingApprovalResponse(w http.ResponseWriter) error
+}
+
+type ListIssuesAwaitingApproval200JSONResponse IssuePage
+
+func (response ListIssuesAwaitingApproval200JSONResponse) VisitListIssuesAwaitingApprovalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIssuesAwaitingApprovaldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIssuesAwaitingApprovaldefaultApplicationProblemPlusJSONResponse) VisitListIssuesAwaitingApprovalResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -40368,6 +40480,9 @@ type StrictServerInterface interface {
 	// (GET /workspaces/{workspace}/approvals)
 	ListApprovals(ctx context.Context, request ListApprovalsRequestObject) (ListApprovalsResponseObject, error)
 
+	// (GET /workspaces/{workspace}/approvals/issues)
+	ListIssuesAwaitingApproval(ctx context.Context, request ListIssuesAwaitingApprovalRequestObject) (ListIssuesAwaitingApprovalResponseObject, error)
+
 	// (POST /workspaces/{workspace}/approvals/{approval}/approve)
 	ApproveApproval(ctx context.Context, request ApproveApprovalRequestObject) (ApproveApprovalResponseObject, error)
 
@@ -43474,6 +43589,33 @@ func (sh *strictHandler) ListApprovals(w http.ResponseWriter, r *http.Request, w
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListApprovalsResponseObject); ok {
 		if err := validResponse.VisitListApprovalsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIssuesAwaitingApproval operation middleware
+func (sh *strictHandler) ListIssuesAwaitingApproval(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListIssuesAwaitingApprovalParams) {
+	var request ListIssuesAwaitingApprovalRequestObject
+
+	request.Workspace = workspace
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIssuesAwaitingApproval(ctx, request.(ListIssuesAwaitingApprovalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIssuesAwaitingApproval")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIssuesAwaitingApprovalResponseObject); ok {
+		if err := validResponse.VisitListIssuesAwaitingApprovalResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

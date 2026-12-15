@@ -5608,6 +5608,28 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BoardMoveResult" }
         default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/approvals/issues:
+    parameters:
+      - { $ref: "#/components/parameters/WorkspaceID" }
+    get:
+      operationId: listIssuesAwaitingApproval
+      tags: [workflows]
+      description: >-
+        Issues waiting for the caller's workflow approval (ADR 0113), by id: live issues in projects where the caller is a
+        contributor or manager, of a type whose bound workflow has a defined transition from the issue's status with an
+        `approvals` rule the caller's role counts for, that have fewer approvals than the rule needs and that the caller
+        has not approved. Approvers' roles are not weighed here; the transition evaluates the rule (ADR 0055). People
+        only: a service identity gets an empty list, and API tokens may not call it.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuePage" }
+        default: { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     sessionCookie:
