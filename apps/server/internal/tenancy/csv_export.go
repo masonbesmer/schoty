@@ -22,8 +22,9 @@ var csvExportHeader = []string{"key", "title", "project", "type", "status", "pri
 	"startDate", "dueDate", "createdAt", "updatedAt"}
 
 // ExportViewCSV writes up to 10,000 of the view's issues the caller can read, in the view's
-// sort, as RFC 4180 CSV with formula-injection guarded cells. truncated reports more matches.
-func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.UUID) (data []byte, truncated bool, err error) {
+// sort, as RFC 4180 CSV with formula-injection guarded cells. name is the view's name (for the
+// file name); truncated reports more matches.
+func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.UUID) (data []byte, name string, truncated bool, err error) {
 	var buf bytes.Buffer
 	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
 		m := issueMutation{q: q, workspace: workspace, actor: actor, policy: current.policy()}
@@ -31,6 +32,7 @@ func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.U
 		if err != nil {
 			return err
 		}
+		name = view.Name
 		var query api.IssueQuery
 		if err := json.Unmarshal(view.Query, &query); err != nil {
 			return err
@@ -130,7 +132,7 @@ func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.U
 		w.Flush()
 		return w.Error()
 	})
-	return buf.Bytes(), truncated, err
+	return buf.Bytes(), name, truncated, err
 }
 
 func csvDate(d pgtype.Date) string {

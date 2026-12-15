@@ -50,6 +50,8 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   await expect(board.getByRole("button", { name: "View options" })).toBeVisible();
   await expect(board.getByRole("button", { name: "Filter", exact: true })).toBeVisible();
   await expect(board.getByRole("combobox", { name: "Epic" })).toHaveCount(0);
+  // A00-1: the columns scroll in their own area, which the keyboard can reach (axe scrollable-region-focusable).
+  await expect(board.getByRole("region", { name: "Board columns" })).toHaveAttribute("tabindex", "0");
   await axe(page, "board toolbar");
 
   // View options holds the board's sort; its popover passes axe.
@@ -91,6 +93,15 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   await page.getByRole("button", { name: "Board actions" }).click();
   await page.getByRole("menu", { name: "Board actions" }).getByRole("menuitem", { name: "Duplicate" }).click();
   await expect(page.getByRole("heading", { name: `Second ${run} (copy)` })).toBeVisible();
+  // A06-5: the copy has the board's columns. A06-6: Delete board asks first, then removes the copy and opens its project.
+  await expect(page.getByRole("region", { name: /^To do/u })).toBeVisible();
+  await page.getByRole("button", { name: "Board actions" }).click();
+  await page.getByRole("menu", { name: "Board actions" }).getByRole("menuitem", { name: "Delete board" }).click();
+  const confirm = page.getByRole("dialog", { name: `Delete Second ${run} (copy)?` });
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Board", exact: true })).toBeVisible();
+  await expect(page.locator(".project-pages").getByRole("link", { name: `Second ${run} (copy) in ${name}` })).toHaveCount(0);
+  await expect(page.locator(".project-pages").getByRole("link", { name: `Second ${run} in ${name}` })).toBeVisible();
 
   // The project's "…" menu next to its title: Trash, then Import CSV by keyboard; axe with it open.
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
@@ -447,6 +458,8 @@ test("V21-6: Huly cards: status icon, key and parent on top, property buttons wi
   await page.getByRole("menu", { name: `Actions for ${child.key}` }).getByRole("menuitem", { name: "Move…", exact: true }).click();
   await expect(page.getByRole("dialog", { name: `Move ${child.key}` })).toBeVisible();
   await page.keyboard.press("Escape");
+  // A15-5: cancelling the dialog gives focus back to the card's "…".
+  await expect(card(child).getByRole("button", { name: `Actions for ${child.key}`, exact: true })).toBeFocused();
 
   // Where the column's name is not the status, the card shows the status icon, named.
   const columnsPath = `/workspaces/${workspace}/views/${view}/columns`;
@@ -477,6 +490,11 @@ test("V21-6: Huly cards: status icon, key and parent on top, property buttons wi
   await expect(card(child).locator(".card-priority")).toBeVisible();
   await expect(card(child).locator("time, .card-assignee, .row-status")).toHaveCount(0);
   await axe(page, "board cards with one field");
+
+  // A06-1: a card moved to the next column with Alt+ArrowRight keeps keyboard focus there, so moves can be chained.
+  await card(child).getByRole("link", { name: `${child.key} Child ${run}`, exact: true }).focus();
+  await page.keyboard.press("Alt+ArrowRight");
+  await expect(page.getByRole("region", { name: /^In progress/u }).getByRole("link", { name: `${child.key} Child ${run}`, exact: true })).toBeFocused();
 });
 
 test("V21-7: the issue view reads first; each form opens on demand, saves, cancels with Escape and returns focus; keyboard reaches every action", async ({ page }) => {

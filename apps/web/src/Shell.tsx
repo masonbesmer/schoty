@@ -9,7 +9,7 @@ import { EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
 import { IssueView } from "./IssueDetail.tsx";
 import { Announcer } from "./announce.tsx";
 import { ProjectIssues, ProjectTabs } from "./IssueList.tsx";
-import { ProjectMenu } from "./ProjectHeader.tsx";
+import { ProjectMenu, ViewHead } from "./ProjectHeader.tsx";
 import { Labels, WorkspaceIssues } from "./WorkspaceIssues.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Milestones } from "./Milestones.tsx";
@@ -272,15 +272,19 @@ function ViewPage({ id }: { id: string }) {
   if (view.error) return <Alert>{view.error instanceof APIError && view.error.status === 404 ? "This view is not available." : message(view.error)}</Alert>;
   if (!view.data) return <p role="status">Loading view…</p>;
   const modes = [{ as: undefined, label: view.data.display.layout === "list" ? "List" : "Board" }, { as: "calendar", label: "Calendar" }, { as: "timeline", label: "Timeline" }] as const;
-  return <>
-    <div className="view-bar">
-      <nav className="tabs" aria-label="Show view as">{modes.map((mode) => <a key={mode.label} href={href({ workspace, view: id, as: mode.as })} aria-current={route.as === mode.as ? "page" : undefined}
-        onClick={(event) => { event.preventDefault(); navigate({ workspace, view: id, as: mode.as }); }}>{mode.label}</a>)}</nav>
-      <ExportCsv view={view.data} />
-    </div>
-    {route.as === "calendar" ? <Calendar key={view.data.id} view={view.data} /> : route.as === "timeline" ? <Timeline key={view.data.id} view={view.data} /> :
-      view.data.display.layout === "list" ? <ViewList key={view.data.id} view={view.data} /> : <Board key={view.data.id} view={view.data} />}
-  </>;
+  // ADR 0091's header with the view's name (A06-7): the view's display modes where a project page has its switcher.
+  const chrome = {
+    modes: <nav className="view-switch text" aria-label="Show view as">{modes.map((mode) => <a key={mode.label} href={href({ workspace, view: id, as: mode.as })}
+      aria-current={route.as === mode.as ? "page" : undefined} onClick={(event) => { event.preventDefault(); navigate({ workspace, view: id, as: mode.as }); }}>{mode.label}</a>)}</nav>,
+    extra: <ExportCsv view={view.data} />,
+  };
+  if (route.as === "calendar" || route.as === "timeline") {
+    return <>
+      <ViewHead top nav={chrome.modes} title={<h1 className="view-page-name">{view.data.name}</h1>} actions={chrome.extra} />
+      {route.as === "calendar" ? <Calendar key={view.data.id} view={view.data} /> : <Timeline key={view.data.id} view={view.data} />}
+    </>;
+  }
+  return view.data.display.layout === "list" ? <ViewList key={view.data.id} view={view.data} chrome={chrome} /> : <Board key={view.data.id} view={view.data} chrome={chrome} />;
 }
 
 /**
@@ -327,7 +331,9 @@ function Main({ workspace }: { workspace: Workspace }) {
   const titled = project ?? viewProject;
   // Project pages and the workspace's issue and label pages name themselves in Huly's header (ADR 0091).
   const projectPage = Boolean(project && !route.settings && !route.page && !route.q && !route.view)
-    || route.page === "my-issues" || route.page === "issues" || route.page === "labels";
+    || route.page === "my-issues" || route.page === "issues" || route.page === "labels"
+    // A saved view names itself in the same header (ADR 0091 §3).
+    || Boolean(route.view && !route.settings && !route.page && !route.q);
   let content;
   if (route.settings) content = <Settings section={route.settings} />;
   else if (route.page === "home") content = <Home />;

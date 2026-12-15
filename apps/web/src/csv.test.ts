@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
+<<<<<<< HEAD
 import { assign, csvHeaders, csvRecords, distinctHeaders, guessMapping, mappingProblem, nameColumns, rowError } from "./csv.ts";
+=======
+import { assign, csvHeaders, distinctHeaders, downloadName, guessMapping, mappingProblem, rowError } from "./csv.ts";
+>>>>>>> fix/qa-b5-board
 
 describe("csvHeaders", () => {
   it("reads the first record only", () => {
@@ -62,5 +66,18 @@ describe("mapping", () => {
   it("names an unknown priority and the accepted ones (A17-9)", () => {
     expect(rowError({ field: "priority", code: "unknown_priority", value: "Normal" })).toBe("Priority “Normal” is not a priority; use No priority, Urgent, High, Medium or Low");
     expect(rowError({ field: "priority", code: "unknown_priority" })).toBe("Priority names an unknown priority");
+  });
+});
+
+describe("downloadName", () => {
+  it("reads the export's file name, named after the view (A08-8)", () => {
+    expect(downloadName("attachment; filename=All.csv", "view.csv")).toBe("All.csv");
+    expect(downloadName('attachment; filename="Sprint board.csv"', "view.csv")).toBe("Sprint board.csv");
+    expect(downloadName("attachment; filename*=utf-8''%C3%9Cberblick%20%E6%97%A5%E6%9C%AC.csv", "view.csv")).toBe("Überblick 日本.csv");
+  });
+  it("falls back when the header is missing or malformed", () => {
+    expect(downloadName(null, "view.csv")).toBe("view.csv");
+    expect(downloadName("attachment", "view.csv")).toBe("view.csv");
+    expect(downloadName("attachment; filename*=utf-8''%E0%A4%A.csv", "view.csv")).toBe("view.csv");
   });
 });

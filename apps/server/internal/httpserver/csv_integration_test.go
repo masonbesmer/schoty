@@ -449,6 +449,10 @@ func TestCSVExport(t *testing.T) {
 		!strings.HasPrefix(headers.Get("Content-Type"), "text/csv") {
 		t.Fatalf("member sees only readable issues in title order (desc): %v", records)
 	}
+	// A08-8: the file is named after the view.
+	if got := headers.Get("Content-Disposition"); got != "attachment; filename=All.csv" {
+		t.Fatalf("Content-Disposition %q", got)
+	}
 	row := records[2]
 	if row[1] != "'=SUM(A1)" || row[2] != "Engineering" || row[3] != "Task" || row[4] != "Backlog" || row[5] != "high" || row[6] != "Invitee, Owner" ||
 		row[7] != "'@ops" || row[9] != "ENG-1" || row[11] != "2027-03-01" || row[12] == "" {

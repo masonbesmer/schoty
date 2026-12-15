@@ -1,6 +1,6 @@
 import { NavIcon, PriorityIcon } from "@schoty/design-tokens";
 import type { IssuePatch } from "@schoty/sdk";
-import { Fragment, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { announce } from "./announce.tsx";
 import { message } from "./api.ts";
 import { DateText } from "./Badges.tsx";
@@ -27,7 +27,9 @@ function PopButton({ name, className, editable, children, popup, textNamed = fal
 }) {
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
-  const [round, setRound] = useState(0);
+  // The popup is drawn only while open: every card has several, and drawing them all (two-month date cards, people
+  // lists) on each board render cost most of the board's rendering time (A14-3). Closing unmounts it, so it opens fresh.
+  const [open, setOpen] = useState(false);
   if (!editable) return <span className={`${className} read-only`} {...tip(textNamed ? undefined : name)}>
     {textNamed ? children : <><span className="pop-marks" aria-hidden="true">{children}</span><span className="visually-hidden">{name}</span></>}</span>;
   // By id, not the ref: `popup` runs during render, where refs are not read.
@@ -35,8 +37,8 @@ function PopButton({ name, className, editable, children, popup, textNamed = fal
   return <>
     {/* Named by hidden text, not aria-label: the visible marks (initials, icons, a short value) are decoration beside it. */}
     <button ref={anchor} id={`${id}-button`} type="button" className={className} {...tip(tooltip ?? (textNamed ? undefined : name))} popoverTarget={`${id}-pop`} draggable={false}
-      onClick={() => { setRound(round + 1); }}>{textNamed ? children : <><span className="pop-marks" aria-hidden="true">{children}</span><span className="visually-hidden">{name}</span></>}</button>
-    <Popover id={`${id}-pop`} anchor={anchor} label={name} className="select-pop" placement={{ gap: 16 }}><Fragment key={round}>{popup(close)}</Fragment></Popover>
+      onClick={() => { setOpen(true); }}>{textNamed ? children : <><span className="pop-marks" aria-hidden="true">{children}</span><span className="visually-hidden">{name}</span></>}</button>
+    <Popover id={`${id}-pop`} anchor={anchor} label={name} className="select-pop" placement={{ gap: 16 }} onClosed={() => { setOpen(false); }}>{open && popup(close)}</Popover>
   </>;
 }
 
@@ -58,13 +60,16 @@ const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((ite
 export function CardAssignee({ issue, editable, names }: { issue: Issue; editable: boolean; names: string[] }) {
   const { user } = useScope();
   const send = useCardSave(issue);
-  const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
-  const items = [...people.filter((person) => person.id === user), ...people.filter((person) => person.id !== user)]
-    .map((person) => ({ ...person, icon: <Avatar name={person.label} />, group: person.id === user ? "Current user" : "Members" }));
+  const assignable = useAssignable(issue.projectId).data;
+  const items = () => {
+    const people = (assignable ?? []).map((person) => ({ id: person.id, label: person.displayName }));
+    return [...people.filter((person) => person.id === user), ...people.filter((person) => person.id !== user)]
+      .map((person) => ({ ...person, icon: <Avatar name={person.label} />, group: person.id === user ? "Current user" : "Members" }));
+  };
   const [first] = names;
   const name = first ? `Assignees: ${names.join(", ")}` : "Add assignee";
   return <PopButton name={name} className="card-assignee" editable={editable} tooltip={first ? `Assigned to ${names.join(", ")}` : "Unassigned"}
-    popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={items} selected={issue.assigneeIds} empty="No people"
+    popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={items()} selected={issue.assigneeIds} empty="No people"
       onPick={(value) => { send({ assigneeIds: toggle(issue.assigneeIds, value) }, "assignees"); }} />}>
     {first ? <Avatar name={first} /> : <NoAssigneeIcon />}
     {names.length > 1 && <span className="more" aria-hidden="true">+{names.length - 1}</span>}

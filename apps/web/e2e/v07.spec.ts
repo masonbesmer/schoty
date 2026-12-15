@@ -423,7 +423,8 @@ test("CSV: Jira preset preview and import, then export the view and read the fil
   await owner.goto(`/?workspace=${workspace}&view=${view.id}`);
   await settled(owner);
   const [download] = await Promise.all([owner.waitForEvent("download"), owner.getByRole("button", { name: "Export CSV" }).click()]);
-  expect(download.suggestedFilename()).toMatch(/\.csv$/u);
+  // A08-8: the file is named after the view.
+  expect(download.suggestedFilename()).toBe(`Export ${run}.csv`);
   const file = await readFile(await download.path(), "utf8");
   const lines = file.split("\r\n");
   expect(lines[0]).toBe("key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt");

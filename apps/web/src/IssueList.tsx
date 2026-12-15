@@ -6,6 +6,7 @@ import { combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { ask } from "./confirm.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { CsvImport } from "./CsvImport.tsx";
@@ -175,6 +176,10 @@ function useBacklogActions(project: Project, items: Issue[]) {
   }
 
   function move(next: Pending, warned = acknowledged) {
+    // The row leaves the backlog; keyboard focus then goes to the row that takes its place (A06-1).
+    const at = items.findIndex((item) => item.id === next.issue.id);
+    const neighbour = items[at + 1] ?? items[at - 1];
+    let moved = false;
     void action.run(async () => {
       try {
         data(await api.POST("/workspaces/{workspace}/projects/{project}/backlog/move-to-board", {
@@ -184,6 +189,7 @@ function useBacklogActions(project: Project, items: Issue[]) {
         setPending(undefined);
         setAcknowledged(false);
         announce(`Moved ${next.issue.key} to the board.`);
+        moved = true;
       } catch (error) {
         const code = problemCode(error);
         if (code === "transition_choice_required" && error instanceof APIError) {
@@ -204,11 +210,21 @@ function useBacklogActions(project: Project, items: Issue[]) {
         throw error;
       } finally {
         await refresh();
+        if (moved && (!document.activeElement || document.activeElement === document.body)) {
+          const row = neighbour ? document.querySelector<HTMLElement>(`[data-issue="${neighbour.id}"] .row-title a`) : null;
+          const heading = document.querySelector<HTMLElement>("#main-content h1");
+          if (!row && heading) heading.tabIndex = -1;
+          (row ?? heading)?.focus();
+        }
       }
     });
   }
 
-  const choice = pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} target="the board" onClose={() => { setPending(undefined); }}
+  const choice = pending && (pending.transitions || pending.warning) && <TransitionChoice pending={pending} target="the board" onClose={() => {
+    // Nothing moved: focus goes back to the row's Move to board.
+    flushSync(() => { setPending(undefined); });
+    document.querySelector<HTMLElement>(`[data-issue="${pending.issue.id}"] .row-move`)?.focus();
+  }}
     onChoose={(next) => { const warned = acknowledged || Boolean(pending.warning); setAcknowledged(warned); move(next, warned); }} />;
   return { reorder, move: (issue: Issue) => { move({ issue }, false); }, choice, error: action.error, busy: action.busy };
 }

@@ -105,8 +105,8 @@ export function EpicPage({ project, id }: { project: Project; id: string }) {
         <h2 id="epic-title"><code>{item.key}</code> {item.title}</h2>
         <IssueStatus types={types} issue={item} />
         <Progress issue={item} />
-        <a href={href({ ...route, issue: item.key })} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: item.key }); }}>Open {item.key}</a>
-        <a href={href({ workspace, project: project.id, epic: item.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, project: project.id, epic: item.id }); }}>Show on the board</a>
+        <span className="epic-links"><a href={href({ ...route, issue: item.key })} onClick={(event) => { event.preventDefault(); navigate({ ...route, issue: item.key }); }}>Open {item.key}</a>
+        <a href={href({ workspace, project: project.id, epic: item.id })} onClick={(event) => { event.preventDefault(); navigate({ workspace, project: project.id, epic: item.id }); }}>Show on the board</a></span>
       </div>
       {children.error && <Alert>{message(children.error)}</Alert>}
       {children.isPending && <p role="status">Loading child issues…</p>}

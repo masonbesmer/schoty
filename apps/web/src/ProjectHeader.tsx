@@ -47,6 +47,12 @@ export function ViewHead({ nav, tools, title, actions, children, top = false }: 
   </header>;
 }
 
+/**
+ * What a saved view's page (not a project page) adds to the view's header (ADR 0091: the same header with the view's name and
+ * no Issues · Board switcher): the "Show view as" links in the switcher's place and the page's extra actions (Export CSV).
+ */
+export type ViewChrome = { modes: ReactNode; extra: ReactNode };
+
 const pageLabel: Record<ProjectTab | "trash" | "csv", string> = { board: "Board", issues: "Issues", epics: "Epics", milestones: "Milestones", trash: "Trash", csv: "Import CSV" };
 
 /**

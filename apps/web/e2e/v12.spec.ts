@@ -213,6 +213,14 @@ test("board: a filtered board shows the issues/query results, and Save to view n
   await viewer.getByRole("button", { name: "Board actions" }).click();
   await expect(viewer.getByRole("menu", { name: "Board actions" }).getByRole("menuitem", { name: "View settings" })).toHaveCount(0);
   await viewer.keyboard.press("Escape");
+  // A06-10: a read-only viewer gets no move affordances: the cards do not drag and their "…" menu has no Move….
+  const viewerCard = viewer.locator(".board .card").first();
+  await expect(viewerCard).toHaveAttribute("draggable", "false");
+  await viewerCard.hover();
+  await viewerCard.getByRole("button", { name: /^Actions for /u }).click();
+  await expect(viewer.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible();
+  await expect(viewer.getByRole("menuitem", { name: "Move…" })).toHaveCount(0);
+  await viewer.keyboard.press("Escape");
 
   await owner.getByRole("button", { name: "Save to view" }).click();
   await expect.poll(() => urlFilter(owner)).toBeNull();
