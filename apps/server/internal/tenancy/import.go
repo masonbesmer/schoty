@@ -423,7 +423,7 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 			return err
 		}
 		columns, uuidColumns := map[string][]string{}, map[string][]string{}
-		err = a.lines(func(line exportLine) error {
+		insert := func(line exportLine) error {
 			if line.Table == "members" || line.Table == "people" || importSkipped[line.Table] {
 				return nil
 			}
@@ -528,9 +528,52 @@ func (s *Service) ImportWorkspace(ctx context.Context, actor uuid.UUID, meta Aud
 			}
 			result.Rows[line.Table]++
 			return nil
+		}
+		// A row of a selfParents table waits until its parent is inserted: archives of
+		// earlier builds may list a child first (A12-1). The foreign key still checks every
+		// parent when the child goes in, and a row whose parent never comes refuses the archive.
+		inserted := map[string]map[string]bool{}
+		waiting := map[string]map[string][]exportLine{}
+		err = a.lines(func(line exportLine) error {
+			if !selfParents[line.Table] {
+				return insert(line)
+			}
+			var link struct {
+				ID       string  `json:"id"`
+				ParentID *string `json:"parent_id"`
+			}
+			if json.Unmarshal(line.Row, &link) != nil {
+				return archiveError("a %s row is malformed", line.Table)
+			}
+			if inserted[line.Table] == nil {
+				inserted[line.Table], waiting[line.Table] = map[string]bool{}, map[string][]exportLine{}
+			}
+			if link.ParentID != nil && !inserted[line.Table][*link.ParentID] {
+				waiting[line.Table][*link.ParentID] = append(waiting[line.Table][*link.ParentID], line)
+				return nil
+			}
+			for next := []exportLine{line}; len(next) > 0; {
+				line, next = next[len(next)-1], next[:len(next)-1]
+				if err := insert(line); err != nil {
+					return err
+				}
+				link.ID = ""
+				if err := json.Unmarshal(line.Row, &link); err != nil {
+					return err
+				}
+				inserted[line.Table][link.ID] = true
+				next = append(next, waiting[line.Table][link.ID]...)
+				delete(waiting[line.Table], link.ID)
+			}
+			return nil
 		})
 		if err != nil {
 			return err
+		}
+		for table, rows := range waiting {
+			if len(rows) > 0 {
+				return archiveError("a %s row refers to a parent the archive does not contain", table)
+			}
 		}
 		// Issue references are derived from the imported documents (ADR 0060).
 		if _, err := tx.Exec(ctx, `SELECT schoty_index_issue_references($1)`, workspace); err != nil {
