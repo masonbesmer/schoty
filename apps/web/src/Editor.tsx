@@ -1,5 +1,5 @@
 import "katex/dist/katex.min.css";
-import { createSchotyEditor, insertCodeBlock, linkHref, TEXT_COLORS, type ImageSource, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
+import { createSchotyEditor, insertCodeBlock, linkHref, TEXT_COLORS, type ImageSource, type OwnsAttachment, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
 import { CodeBlockChrome } from "@schoty/editor/code-block";
 import type { RichTextDoc } from "@schoty/sdk";
 import type { JSONContent, Editor as Tiptap } from "@tiptap/core";
@@ -24,20 +24,22 @@ type Suggesting = { items: Option[]; command: (person: Option) => void; rect: DO
  * Mounts the shared Tiptap schema (ADR 0085). Content is built from JSON nodes; no HTML is rendered.
  * Selecting text shows a format menu; `insert` adds the row of insert buttons under the text, with Attach when `onAttach`
  * is given (see InsertRow). Typing "@" suggests `people` at the caret (ADR 0109); `imageSource` says where images load
- * from (ADR 0108) and `resolveIssueKey` turns typed issue keys into references (ADR 0109).
+ * from (ADR 0108) and `resolveIssueKey` turns typed issue keys into references (ADR 0109). `ownsAttachment` names the
+ * edited issue's own images, the only attachment images pasted text keeps; without it (the New issue dialog) none is kept (A05-14).
  */
 export default function DescriptionEditor({ doc, onChange, onBlur, editable = true, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach,
-  imageSource, resolveIssueKey }: {
+  imageSource, ownsAttachment, resolveIssueKey }: {
   doc: RichTextDoc; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; label?: string; autoFocus?: boolean;
   placeholder?: string | undefined; insert?: boolean; people?: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined;
-  imageSource?: ImageSource | undefined; resolveIssueKey?: ResolveIssueKey | undefined;
+  imageSource?: ImageSource | undefined; ownsAttachment?: OwnsAttachment | undefined; resolveIssueKey?: ResolveIssueKey | undefined;
 }) {
   const element = useRef<HTMLDivElement>(null);
   // Tiptap places the menu next to the text while a selection is shown and detaches it otherwise.
   const [menuElement] = useState(() => Object.assign(document.createElement("div"), { className: "format-menu" }));
   const change = useRef(onChange);
   const blur = useRef(onBlur);
-  useEffect(() => { change.current = onChange; blur.current = onBlur; }, [onChange, onBlur]);
+  const owns = useRef(ownsAttachment);
+  useEffect(() => { change.current = onChange; blur.current = onBlur; owns.current = ownsAttachment; }, [onChange, onBlur, ownsAttachment]);
   const [editor, setEditor] = useState<Tiptap>();
   const [, render] = useReducer((n: number) => n + 1, 0);
   // The "@" suggestion (ADR 0109): the people known now, the open list and its active row, and its keys.
@@ -60,6 +62,7 @@ export default function DescriptionEditor({ doc, onChange, onBlur, editable = tr
       element: element.current, doc: doc as unknown as EditorDoc, editable, resolveIssueKey,
       // Without a source no image is fetched: each shows as a placeholder (an https one as a link, ADR 0108).
       imageSource: imageSource ?? (() => undefined),
+      ownsAttachment: (id) => owns.current?.(id) ?? false,
       mentionSuggestion: {
         items: ({ query }) => matching(known.current, query),
         render: () => ({ onStart: show, onUpdate: show, onExit: () => { setSuggesting(undefined); }, onKeyDown: ({ event }) => suggestKey.current(event) }),

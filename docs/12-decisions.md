@@ -12,7 +12,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | Multi-value group drag | Add target label/assignee, only explicit remove origin | Before board UX |
 | Project key rename | Reserve aliases and prior prefixes, never reuse | Before key schema |
 | LAN TLS | Trusted hostname/cert and explicit base URL; no raw HTTP production passkeys | Phase 0 auth POC; requires admin network setup |
-| Rich text | Versioned ProseMirror JSON, bundled local WebView in native; lossy Markdown export documented | Phase 0 editor proof |
+| Rich text | Versioned ProseMirror JSON, bundled local WebView in native; lossy Markdown export documented | Phase 0 editor proof. ADR 0117 (2026-12-15): the editor saves no pasted content the server refuses, refusals say why, the server stores canonical form |
 | Database policy | Composite FK + explicit policy; prefer RLS if pool/transaction POC succeeds | Phase 0 security ADR |
 | Queue and rank | Evaluate River and fractional keys; pin compatible version/license | Phase 0 POC |
 | Resource/perf targets | 1 GB minimum target, 2 GB recommended; 10k issue fixture and 10 concurrent users | Measure, not guaranteed |

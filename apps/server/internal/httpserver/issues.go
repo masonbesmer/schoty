@@ -46,7 +46,11 @@ func (h *handlers) issueProblem(ctx context.Context, err error) (int, api.Proble
 	switch {
 	case errors.As(err, &invalid):
 		status := http.StatusUnprocessableEntity
-		return status, h.prob(ctx, status, "validation_failed", "Check the issue fields.", api.FieldError{Field: invalid.Field, Code: invalid.Code})
+		field := api.FieldError{Field: invalid.Field, Code: invalid.Code}
+		if invalid.Message != "" {
+			field.Message = &invalid.Message
+		}
+		return status, h.prob(ctx, status, "validation_failed", "Check the issue fields.", field)
 	case errors.As(err, &stale):
 		status := http.StatusPreconditionFailed
 		p := h.prob(ctx, status, "stale_version", "The issue changed. Fetch it again before editing.")

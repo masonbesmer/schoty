@@ -121,14 +121,14 @@ func (m issueMutation) rewriteDocument(ctx context.Context, issue sqlcdb.Issue, 
 			return result.attrs, result.visible, nil
 		}
 		if write && len(cache) >= 100 {
-			return nil, false, richtext.ErrDocument
+			return nil, false, documentRefusal{"It refers to more than 100 people, issues and images."}
 		}
 		result, err := m.documentReference(ctx, issue, ref, write)
 		if err != nil {
 			return nil, false, err
 		}
 		if !result.visible && write {
-			return nil, false, richtext.ErrDocument
+			return nil, false, documentRefusal{refusedReference[ref.Kind]}
 		}
 		if ref.Kind == "mention" && result.visible {
 			links.mentions = append(links.mentions, ref.ID)
@@ -142,16 +142,40 @@ func (m issueMutation) rewriteDocument(ctx context.Context, issue sqlcdb.Issue, 
 	return links, err
 }
 
+// documentRefusal is a written document's reference that is refused, said for the writer
+// (FieldError.message). It is the same for every reason a target is refused (ADR 0064).
+type documentRefusal struct{ message string }
+
+func (e documentRefusal) Error() string { return e.message }
+func (e documentRefusal) Unwrap() error { return richtext.ErrDocument }
+
+var refusedReference = map[string]string{
+	"image":    "It has an image that is not attached to this issue, such as one copied from another issue. Remove the image, or attach the file to this issue.",
+	"mention":  "It mentions someone who cannot be mentioned in this project. Remove the mention.",
+	"issueRef": "It refers to an issue that does not exist or that you cannot see. Remove the reference.",
+}
+
+// invalidDocument is the 422 for a refused document, with the reason when one is known (A05-14).
+func invalidDocument(field string, err error) IssueFieldError {
+	invalid := IssueFieldError{Field: field, Code: "invalid_document", Message: "It has content or formatting Schoty cannot store. Remove what was last pasted or inserted."}
+	var refusal documentRefusal
+	if errors.As(err, &refusal) {
+		invalid.Message = refusal.message
+	}
+	return invalid
+}
+
 // prepareDocument validates and resolves a written document, refusing references the writer
 // cannot see, then puts back hidden (hiddenReferences of the stored document) (ADR 0064).
+// The document is stored in canonical form (ADR 0005).
 func (m issueMutation) prepareDocument(ctx context.Context, issue sqlcdb.Issue, doc api.RichTextDoc, field string, hidden []*api.RichTextNode) ([]byte, documentLinks, error) {
-	invalid := IssueFieldError{Field: field, Code: "invalid_document"}
 	if err := richtext.Validate(doc); err != nil {
-		return nil, documentLinks{}, invalid
+		return nil, documentLinks{}, invalidDocument(field, err)
 	}
+	richtext.Canonicalize(&doc)
 	links, err := m.rewriteDocument(ctx, issue, &doc, true, false, nil)
 	if errors.Is(err, richtext.ErrDocument) {
-		return nil, documentLinks{}, invalid
+		return nil, documentLinks{}, invalidDocument(field, err)
 	}
 	if err != nil {
 		return nil, documentLinks{}, err
@@ -162,7 +186,7 @@ func (m issueMutation) prepareDocument(ctx context.Context, issue sqlcdb.Issue, 
 		return nil, documentLinks{}, err
 	}
 	if len(raw) > 1_000_000 {
-		return nil, documentLinks{}, invalid
+		return nil, documentLinks{}, IssueFieldError{Field: field, Code: "invalid_document", Message: "It is larger than 1 MB."}
 	}
 	if links.kept = restoreHidden(&doc, hidden); len(links.kept) > 0 {
 		raw, err = json.Marshal(doc)

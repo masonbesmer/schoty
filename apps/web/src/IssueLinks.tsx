@@ -1,6 +1,6 @@
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { AttachedLink } from "./Editor.tsx";
 import { IssueSearch, type IssueRef } from "./NewIssuePopups.tsx";
@@ -45,6 +45,40 @@ export const imageSource = (workspace: string, issue: string) => (src: string) =
   return id ? `${attachmentPath(workspace, issue, id)}?inline=true` : undefined;
 };
 
+/** The issue's attachments (first 100), shared by the Attachments list and the editors' paste check. */
+function useAttachmentList(issue: string) {
+  const { workspace } = useScope();
+  const key = useKey();
+  return useQuery({
+    queryKey: key("issue", issue, "attachments"),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/attachments", { params: { path: { workspace, issue }, query: { limit: 100 } }, signal })).items,
+  });
+}
+
+/**
+ * Which attachment images text pasted into this issue's description or comments may keep (A05-14): the issue's own
+ * verified images, the only ones the server takes (ADR 0108). Another issue's image becomes its file name. Stable, so an
+ * editor made once reads the latest list.
+ */
+export function useOwnImages(issue: string): (id: string) => boolean {
+  const files = useAttachmentList(issue);
+  const own = useRef(new Set<string>());
+  useEffect(() => { own.current = new Set((files.data ?? []).filter((item) => item.state === "ready" && inlineImage(item.mediaType)).map((item) => item.id)); }, [files.data]);
+  return useCallback((id: string) => own.current.has(id), []);
+}
+
+/**
+ * Each issue's field saves in flight in this tab (useSave), so an upload or a comment started while the description
+ * saves waits for it and sends the version it made (A05-15): the person's own edit is no change "since it was loaded".
+ */
+const saving = new Map<string, Promise<unknown>>();
+export const trackSave = (issue: string, save: Promise<unknown>) => { saving.set(issue, save); };
+/** The issue's version once this tab's saves of it are done: the newer of `issue.version` and what they saved. */
+export async function settledVersion(issue: Pick<Issue, "id" | "version">): Promise<number> {
+  const outcome = await saving.get(issue.id)?.catch(() => undefined) as { saved?: Pick<Issue, "version"> } | undefined;
+  return Math.max(issue.version, outcome?.saved?.version ?? 0);
+}
+
 /** Finds a readable issue by key for the editor's typed keys (ADR 0109); undefined when there is none the reader may see. */
 export function useIssueKeys() {
   const { workspace } = useScope();
@@ -74,13 +108,9 @@ const opener = (form: "files" | "relation") => document.querySelector<HTMLElemen
  */
 export function Attachments({ issue, can }: { issue: Issue; can: { mutate: boolean; administer: boolean } }) {
   const { workspace, user } = useScope();
-  const key = useKey();
   const id = useId();
   const [removing, setRemoving] = useState<Attachment>();
-  const files = useQuery({
-    queryKey: key("issue", issue.id, "attachments"),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}/attachments", { params: { path: { workspace, issue: issue.id }, query: { limit: 100 } }, signal })).items,
-  });
+  const files = useAttachmentList(issue.id);
   const close = (deleted: boolean) => {
     const trigger = removing && document.querySelector<HTMLElement>(`[data-attachment="${removing.id}"] button`);
     flushSync(() => { setRemoving(undefined); });
@@ -123,7 +153,7 @@ export function useUpload(issue?: Pick<Issue, "id" | "version">) {
     if (file.size === 0) throw new Error(`${name} is empty.`);
     const sha256 = hex(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
     const initiated = await api.POST("/workspaces/{workspace}/issues/{issue}/attachments/initiate", {
-      params: { path: { workspace, issue: target.id }, header: { "If-Match": versionTag(target.version), "Idempotency-Key": requestKey() } },
+      params: { path: { workspace, issue: target.id }, header: { "If-Match": versionTag(await settledVersion(target)), "Idempotency-Key": requestKey() } },
       body: { name: file.name, byteSize: file.size, sha256 },
     });
     await stale(initiated, refresh);

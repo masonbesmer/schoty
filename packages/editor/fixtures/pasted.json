@@ -1,0 +1,411 @@
+[
+  {
+    "name": "link with class, target, rel and title",
+    "html": "<p><a class=\"external\" target=\"_new\" rel=\"external noopener\" title=\"t\" href=\"https://a.example/\">l</a></p>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "https://a.example/",
+                    "title": "t"
+                  }
+                }
+              ],
+              "text": "l"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "link with a user name",
+    "html": "<p><a href=\"https://user:secret@a.example/\">l</a></p>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "l"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "link with a space",
+    "html": "<p><a href=\"https://a.example/a b\">l</a></p>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "l"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "link with a bad escape",
+    "html": "<p><a href=\"https://a.example/%zz\">l</a></p>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "l"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "mailto without an address",
+    "html": "<p><a href=\"mailto:\">l</a></p>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "l"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "http without slashes",
+    "html": "<p><a href=\"https:a.example\">l</a></p>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "l"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "image width, height and title",
+    "html": "<img src=\"https://a.example/x.png\" width=\"5000\" height=\"50%\" title=\"t\">",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "image",
+          "attrs": {
+            "src": "https://a.example/x.png",
+            "title": "t"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "image alt longer than 500 bytes",
+    "html": "<img src=\"https://a.example/x.png\" alt=\"画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画\">",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "image",
+          "attrs": {
+            "src": "https://a.example/x.png",
+            "alt": "画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画画"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "image from an attachment address that is no id",
+    "html": "<p>a</p><img src=\"schoty-attachment:------------------------------------\"><p>b</p>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "b"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "ordered list from 0 with a CSS type",
+    "html": "<ol start=\"0\" type=\"disc\"><li>a</li></ol>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "orderedList",
+          "content": [
+            {
+              "type": "listItem",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "a"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "ordered list from -3",
+    "html": "<ol start=\"-3\"><li>a</li></ol>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "orderedList",
+          "content": [
+            {
+              "type": "listItem",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "a"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "code block with a long language",
+    "html": "<pre><code class=\"language-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\">x</code></pre>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "codeBlock",
+          "content": [
+            {
+              "type": "text",
+              "text": "x"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "issue reference",
+    "html": "<p>see <span data-issue-ref=\"0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11\" class=\"issue-ref\"><span class=\"issue-ref-key\">SHR-1</span> <span class=\"issue-ref-title\">T</span></span></p>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "see "
+            },
+            {
+              "type": "issueRef",
+              "attrs": {
+                "id": "0b8f6c9e-3a51-4f7e-9d0c-2f4a1b6e8c11",
+                "key": "SHR-1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "issue reference without an id",
+    "html": "<p>see <span data-issue-ref=\"\" class=\"issue-ref\"><span class=\"issue-ref-key\">SHR-1</span></span></p>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "see "
+            },
+            {
+              "type": "text",
+              "text": "SHR-1"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "mention with another trigger",
+    "html": "<p><span data-type=\"mention\" data-id=\"31f95ee0-7503-4393-9e4a-0ab4d6d4ada8\" data-label=\"Bob\" data-mention-suggestion-char=\"#\">#Bob</span></p>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "mention",
+              "attrs": {
+                "id": "31f95ee0-7503-4393-9e4a-0ab4d6d4ada8",
+                "label": "Bob"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "mention without an id",
+    "html": "<p>hi <span data-type=\"mention\" data-id=\"bob\" data-label=\"Bob\">@Bob</span></p>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "hi "
+            },
+            {
+              "type": "text",
+              "text": "@Bob"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "table cell span and align",
+    "html": "<table><tr><td colspan=\"500\" align=\"center\" style=\"text-align:center\">a</td></tr></table>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "table",
+          "content": [
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableCell",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "heading justified",
+    "html": "<h1 style=\"text-align: justify\">h</h1>",
+    "doc": {
+      "type": "doc",
+      "schemaVersion": 1,
+      "content": [
+        {
+          "type": "heading",
+          "content": [
+            {
+              "type": "text",
+              "text": "h"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
