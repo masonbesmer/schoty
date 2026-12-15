@@ -162,6 +162,9 @@ func (s *Service) AdminSetPassword(ctx context.Context, m Meta, p Principal, tar
 		return err
 	}
 	return s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
+		if err := selfFactorChange(ctx, q, p, target); err != nil {
+			return err
+		}
 		if err := q.UpsertPassword(ctx, sqlcdb.UpsertPasswordParams{UserID: target, Hash: hash}); err != nil {
 			return err
 		}
@@ -177,9 +180,23 @@ func (s *Service) AdminSetPassword(ctx context.Context, m Meta, p Principal, tar
 	})
 }
 
+// selfFactorChange guards an administrator setting their own password or resetting their
+// own second factor: when the account has a second factor, the session must have signed in
+// with it, as for changing one's own sign-in methods (ADR 0066, ADR 0098). Otherwise a stolen
+// password could replace the factor and then satisfy every workspace's two-factor policy.
+func selfFactorChange(ctx context.Context, q *sqlcdb.Queries, p Principal, target uuid.UUID) error {
+	if target != p.UserID {
+		return nil
+	}
+	return removingFactor(ctx, q, p)
+}
+
 // AdminResetTwoFactor removes a person's authenticator, recovery codes and passkeys.
 func (s *Service) AdminResetTwoFactor(ctx context.Context, m Meta, p Principal, target uuid.UUID) error {
 	return s.adminPerson(ctx, p, target, func(q *sqlcdb.Queries) error {
+		if err := selfFactorChange(ctx, q, p, target); err != nil {
+			return err
+		}
 		for _, del := range []func(context.Context, uuid.UUID) error{q.DeleteTOTP, q.DeleteRecoveryCodes, q.DeleteUserPasskeys} {
 			if err := del(ctx, target); err != nil {
 				return err

@@ -348,7 +348,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Sets a person's password without email and signs them out everywhere. Requires recent authentication. */
+        /** @description Sets a person's password without email and signs them out everywhere. Requires recent authentication. On your own account that has a second factor, the session must have signed in with it (403 `second_factor_required`). */
         put: operations["setUserPassword"];
         post?: never;
         delete?: never;
@@ -384,7 +384,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication. */
+        /** @description Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication. On your own account, the session must have signed in with a second factor when the account has one (403 `second_factor_required`). */
         delete: operations["resetUserTwoFactor"];
         options?: never;
         head?: never;
