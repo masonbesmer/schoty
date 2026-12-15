@@ -106,17 +106,22 @@ func TestOpenTransitionsAndStatusHistory(t *testing.T) {
 		t.Fatalf("board direct move: %v", moved)
 	}
 
-	// A bound workflow: a defined transition's condition still applies, other statuses are direct.
+	// A bound workflow: a defined transition's condition still applies, other statuses are direct. A workflow created
+	// with rules starts closed (ADR 0097); the owner opens it explicitly here.
 	statuses := []fieldObject{workflowStatus("idea", "backlog"), workflowStatus("doing", "active"), workflowStatus("shipped", "done")}
 	guarded := fieldObject{"id": "9a3b1f60-4b3e-4b8e-9f15-2f6c1c6f7e01", "name": "Start", "from": "idea", "to": "doing",
 		"condition": fieldObject{"kind": "role", "role": "owner"}}
 	flow := draftWorkflow(t, owner, workspace, workflowBody("idea", statuses, []fieldObject{guarded}))
+	if got, _ := issueRequest(t, owner, 200, "GET", flow, nil, "", ""); got["openTransitions"] != false {
+		t.Fatalf("a new workflow with rules has open transitions: %v", got)
+	}
 	publishWorkflow(t, owner, flow, `"1"`, "open", nil)
+	issueRequest(t, owner, 200, "PUT", flow+"/settings", fieldObject{"openTransitions": true}, `"2"`, "")
 	bound := createProjectFixture(t, owner, workspace, "product", "PRD", "Product")
 	grantFixture(t, owner, bound, writerID, "contributor")
 	bindWorkflow(t, owner, bound, flow, 1)
 	if got, _ := issueRequest(t, owner, 200, "GET", flow, nil, "", ""); got["openTransitions"] != true {
-		t.Fatalf("a new workflow has open transitions: %v", got)
+		t.Fatalf("the owner opened the workflow: %v", got)
 	}
 	_, boundPath := createGraphIssue(t, owner, workspace, bound, "Bound", nil)
 	if p, _ := issueRequest(t, writer, 422, "POST", boundPath+"/transition", fieldObject{"toStatus": "doing"}, `"1"`, "b1"); p["code"] != "transition_unavailable" ||
@@ -129,10 +134,10 @@ func TestOpenTransitionsAndStatusHistory(t *testing.T) {
 	issueRequest(t, writer, 422, "POST", boundPath+"/transition", fieldObject{"toStatus": "idea", "fields": []fieldObject{}}, `"2"`, "b3")
 
 	// Only workspace admins change the setting, with the workflow revision; off, only defined transitions move issues.
-	issueRequest(t, writer, 403, "PUT", flow+"/settings", fieldObject{"openTransitions": false}, `"2"`, "")
-	issueRequest(t, owner, 412, "PUT", flow+"/settings", fieldObject{"openTransitions": false}, `"1"`, "")
-	closed, _ := issueRequest(t, owner, 200, "PUT", flow+"/settings", fieldObject{"openTransitions": false}, `"2"`, "")
-	if closed["openTransitions"] != false || closed["revision"] != float64(3) {
+	issueRequest(t, writer, 403, "PUT", flow+"/settings", fieldObject{"openTransitions": false}, `"3"`, "")
+	issueRequest(t, owner, 412, "PUT", flow+"/settings", fieldObject{"openTransitions": false}, `"2"`, "")
+	closed, _ := issueRequest(t, owner, 200, "PUT", flow+"/settings", fieldObject{"openTransitions": false}, `"3"`, "")
+	if closed["openTransitions"] != false || closed["revision"] != float64(4) {
 		t.Fatalf("settings: %v", closed)
 	}
 	if p, _ := issueRequest(t, writer, 422, "POST", boundPath+"/transition", fieldObject{"toStatus": "idea"}, `"2"`, "b4"); p["code"] != "transition_unavailable" {

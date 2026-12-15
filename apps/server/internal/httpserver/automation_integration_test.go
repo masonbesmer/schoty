@@ -3,12 +3,14 @@
 package httpserver_test
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"schoty/internal/db/dbtest"
+	"schoty/internal/git"
 	"schoty/internal/httpserver"
 	"schoty/internal/tenancy"
 
@@ -101,6 +104,9 @@ func TestAutomation(t *testing.T) {
 		w.WriteHeader(204)
 	}))
 	defer receiver.Close()
+	// Webhook URLs name a public host (a loopback address is refused in the draft); the receiver's client sends
+	// example.com to the receiver.
+	hookURL := "https://example.com"
 	cfg := &tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: receiver.Client(), WebhookHTTP: receiver.Client()}
 	d, owner, workspace, workspaceB, _ := bootServer(t, httpserver.Deps{Git: cfg})
 	svc := tenancy.New(d.App)
@@ -257,7 +263,7 @@ func TestAutomation(t *testing.T) {
 
 	// Inbound webhook trigger with outbound webhook action.
 	hook := rule(t, manager, rules, "Hook", definition(map[string]any{"type": "webhook"}, []map[string]any{
-		{"id": "out", "type": "action", "action": map[string]any{"type": "webhook", "url": receiver.URL + "/hook"}},
+		{"id": "out", "type": "action", "action": map[string]any{"type": "webhook", "url": hookURL + "/hook"}},
 		{"id": "note", "type": "action", "action": map[string]any{"type": "issue.comment", "text": "From the webhook"}},
 	}, [3]string{"trigger", "out", ""}, [3]string{"out", "note", ""}))
 	hookPath := rules + "/" + hook["id"].(string)
@@ -334,23 +340,46 @@ func TestAutomation(t *testing.T) {
 	issueRequest(t, manager, 200, "POST", runPath+"/cancel", nil, "", "")
 	issueRequest(t, manager, 409, "POST", runPath+"/cancel", nil, "", "")
 
-	// Outbound webhooks to private addresses are refused by the SSRF policy.
+	// Outbound webhooks to private addresses are refused by the SSRF policy: the step fails on the first attempt,
+	// with the reason in the run history (A10-4).
 	guarded := tenancy.New(d.App)
-	// Git connections may allow the receiver's private host; automation webhooks still may not.
-	guarded.EnableGit(tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: receiver.Client()})
+	// Git connections may allow the receiver's private host; automation webhooks still may not. The webhook client
+	// is the production one, with example.com resolving to the receiver's loopback address.
+	policy := git.HTTPClient(nil)
+	resolve := policy.Transport.(*http.Transport).DialContext
+	policy.Transport.(*http.Transport).DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if addr == "example.com:443" {
+			addr = receiver.Listener.Addr().String()
+		}
+		return resolve(ctx, network, addr)
+	}
+	guarded.EnableGit(tenancy.GitConfig{MasterKey: make([]byte, 32), HTTP: receiver.Client(), WebhookHTTP: policy})
 	deliver(body, "delivery-0003", secret)
 	var run uuid.UUID
 	if err := d.Owner.QueryRow(t.Context(), `SELECT id FROM automation_runs WHERE rule_id = $1 AND status = 'queued'`, hook["id"]).Scan(&run); err != nil {
 		t.Fatal(err)
 	}
 	workspaceID := uuid.MustParse(strings.TrimPrefix(workspace, "/api/v2/workspaces/"))
-	if err := guarded.ExecuteAutomationRun(t.Context(), workspaceID, run, true); err != nil {
+	if err := guarded.ExecuteAutomationRun(t.Context(), workspaceID, run, false); err != nil {
 		t.Fatal(err)
 	}
-	var status, message string
-	if err := d.Owner.QueryRow(t.Context(), `SELECT status, error FROM automation_runs WHERE id = $1`, run).Scan(&status, &message); err != nil ||
-		status != "failed" || !strings.Contains(message, "not allowed") {
-		t.Fatalf("private webhook: %s %q %v", status, message, err)
+	var status, message, stepError string
+	if err := d.Owner.QueryRow(t.Context(), `SELECT r.status, r.error, s.error FROM automation_runs r JOIN automation_steps s ON (s.workspace_id, s.run_id) = (r.workspace_id, r.id)
+		WHERE r.id = $1 AND s.node_id = 'out' AND s.status = 'failed'`, run).Scan(&status, &message, &stepError); err != nil ||
+		status != "failed" || !strings.Contains(message, "Step out failed: webhook failed: the destination is a private") || !strings.Contains(stepError, "rules may not call") {
+		t.Fatalf("private webhook: %s %q %q %v", status, message, stepError, err)
+	}
+
+	// Literal private, loopback and this server's own addresses are refused before publication.
+	local := rule(t, manager, rules, "Local", definition(map[string]any{"type": "issue.created"}, []map[string]any{
+		{"id": "out", "type": "action", "action": map[string]any{"type": "webhook", "url": "https://192.168.1.1/hook"}}}, [3]string{"trigger", "out", ""}))
+	if probs := fmt.Sprint(local["draftProblems"]); !strings.Contains(probs, "private, loopback or reserved") {
+		t.Fatalf("private webhook draft: %v", local["draftProblems"])
+	}
+	self := rule(t, manager, rules, "Self", definition(map[string]any{"type": "issue.created"}, []map[string]any{
+		{"id": "out", "type": "action", "action": map[string]any{"type": "webhook", "url": origin + "/api/v2/x"}}}, [3]string{"trigger", "out", ""}))
+	if p, _ := issueRequest(t, manager, 422, "POST", rules+"/"+self["id"].(string)+"/publish", nil, `"1"`, ""); !strings.Contains(fmt.Sprint(p), "this server") {
+		t.Fatalf("self webhook publish: %v", p)
 	}
 
 	// The owner losing project administration disables the rule.

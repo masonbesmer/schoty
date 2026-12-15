@@ -256,6 +256,9 @@ func toolError(status int, pb api.Problem) error {
 			msg += "; " + f.Field + ": " + f.Code
 		}
 	}
+	if pb.FailedRules != nil {
+		msg += "; failed rules: " + strings.Join(*pb.FailedRules, ", ")
+	}
 	if pb.CurrentVersion != nil {
 		msg += fmt.Sprintf("; current version %d", *pb.CurrentVersion)
 	}
@@ -902,31 +905,26 @@ func (t *mcpTools) register(server *mcp.Server) {
 			if err != nil {
 				return nil, mcpIssue{}, t.fail(ctx, err, t.h.workflowProblem)
 			}
-			target := in.Status
+			target, known := "", false
+			var statuses []string
 			for _, st := range options.Statuses {
-				if strings.EqualFold(st.Name, in.Status) {
-					target = st.Id
+				statuses = append(statuses, st.Id)
+				if st.Id == in.Status || !known && strings.EqualFold(st.Name, in.Status) {
+					target, known = st.Id, true
 				}
 			}
-			var transition *uuid.UUID
-			var available []string
+			if !known {
+				return nil, mcpIssue{}, fmt.Errorf("The issue's workflow has no status %s; its statuses are %s. (transition_unavailable, 422)",
+					in.Status, strings.Join(statuses, ", "))
+			}
+			move := api.IssueTransition{ToStatus: &target}
 			for _, edge := range options.Items {
-				available = append(available, edge.To)
 				if edge.To == target {
-					transition = &edge.Id
+					move = api.IssueTransition{TransitionId: &edge.Id}
 				}
 			}
-			move := api.IssueTransition{TransitionId: transition}
-			if transition == nil && options.DirectStatuses != nil && slices.Contains(*options.DirectStatuses, target) {
-				// Open transitions (ADR 0093): no defined transition leads there, so move directly.
-				move = api.IssueTransition{ToStatus: &target}
-			} else if transition == nil {
-				if options.DirectStatuses != nil {
-					available = append(available, *options.DirectStatuses...)
-				}
-				return nil, mcpIssue{}, fmt.Errorf("The workflow has no available transition from %s to %s; available: %s. (transition_unavailable, 409)",
-					row.Status, in.Status, strings.Join(available, ", "))
-			}
+			// Otherwise the server decides by status, as REST toStatus does: a defined transition's
+			// failed rules are named (failedRules), a direct move needs open transitions (ADR 0093).
 			row, err = t.h.tenancy.TransitionIssue(ctx, p.UserID, p.TokenWorkspace, row.ID, tenancyMeta(ctx), version(in.ExpectedVersion),
 				idempotency(in.IdempotencyKey), move)
 			if err != nil {

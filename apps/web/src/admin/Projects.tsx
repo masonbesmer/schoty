@@ -232,7 +232,9 @@ function ProjectTypes({ project }: { project: Project }) {
   });
   return <section className="panel" aria-labelledby="types-title">
     <h3 id="types-title">Issue types, fields, and workflows</h3>
-    <p className="instruction">A workflow change keeps existing statuses only when the new workflow has them in the same category. Use workflow publication to rename or remove statuses.</p>
+    <p className="instruction">A workflow change keeps existing statuses only when the new workflow has them in the same category. Use workflow publication to rename or remove statuses.
+      The built-in default lets issues move between any statuses and cannot be restricted; to restrict moves, choose a published
+      workflow for the type and turn off its open transitions in Settings › Workflows.</p>
     {types.error && <Alert>{message(types.error)}</Alert>}
     <ul className="records">{(types.data ?? []).map((config) =>
       <TypeConfig key={`${config.type.key}:${String(project.version)}`} project={project} config={config} />)}</ul>

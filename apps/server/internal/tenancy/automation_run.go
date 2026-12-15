@@ -23,6 +23,8 @@ import (
 	"schoty/internal/automation"
 	"schoty/internal/db"
 	"schoty/internal/db/sqlcdb"
+	"schoty/internal/git"
+	flow "schoty/internal/workflow"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -295,16 +297,19 @@ func (m issueMutation) describeAction(ctx context.Context, project uuid.UUID, a 
 			if err != nil {
 				return desc, err
 			}
-			n := 0
+			var edges []api.WorkflowTransition
 			for _, e := range def.Transitions {
 				if e.From == s.Status && e.To == a.ToStatus {
-					n++
+					edges = append(edges, e)
 				}
 			}
-			if n != 1 && (n != 0 || !slices.Contains(directStatuses(def, open, s.Status), a.ToStatus)) {
+			if len(edges) == 0 && slices.Contains(directStatuses(def, open, s.Status), a.ToStatus) {
+				return desc, nil
+			}
+			if len(edges) != 1 {
 				return desc, ErrTransitionUnavailable
 			}
-			return desc, nil
+			return m.describeTransitionRules(ctx, project, desc, edges[0], def, s)
 		}
 		if len(a.AddLabelIDs) > 0 {
 			if err := m.validateLabels(ctx, project, a.AddLabelIDs); err != nil {
@@ -460,6 +465,19 @@ func (s *Service) disableRule(ctx context.Context, workspace, rule uuid.UUID, re
 
 var errWebhookFailed = errors.New("webhook failed")
 
+// webhookRefused is a webhook the address policy refuses (ADR 0043). Sending it again cannot
+// succeed, so its step fails at once instead of being retried.
+type webhookRefused struct{ reason string }
+
+func (e webhookRefused) Error() string { return errWebhookFailed.Error() + ": " + e.reason }
+func (webhookRefused) Unwrap() error   { return errWebhookFailed }
+
+// selfWebhook reports whether a webhook URL names this server's own host.
+func (s *Service) selfWebhook(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && s.baseURL != nil && strings.EqualFold(strings.TrimSuffix(u.Hostname(), "."), s.baseURL.Hostname())
+}
+
 // automationStep performs the next ready step in its own transaction, as the rule owner
 // (who must administer the project) or its service identity (which must be able to edit
 // issues in it). It returns false when the run is finished, waiting, or failed.
@@ -595,11 +613,22 @@ func (s *Service) automationStep(ctx context.Context, workspace, runID, ruleID, 
 	var failed stepFailed
 	switch {
 	case errors.As(err, &failed):
-		return false, s.failStep(ctx, workspace, runID, failed.node, describeFailure(failed.cause))
+		reason := describeFailure(failed.cause)
+		if reason == unexpectedFailure {
+			slog.Error("automation step failed", "workspace", workspace, "run", runID, "node", failed.node, "err", failed.cause)
+		} else {
+			slog.Warn("automation step failed", "workspace", workspace, "run", runID, "node", failed.node, "reason", reason)
+		}
+		return false, s.failStep(ctx, workspace, runID, failed.node, reason)
 	case err != nil:
 		return false, err
 	case webhook != nil:
 		if err := s.sendWebhook(ctx, *webhook); err != nil {
+			var refused webhookRefused
+			if errors.As(err, &refused) {
+				slog.Warn("automation webhook refused", "workspace", workspace, "run", runID, "node", webhook.node, "reason", refused.reason)
+				return false, s.failStep(ctx, workspace, runID, webhook.node, refused.Error()+".")
+			}
 			return false, err // retried by River with backoff; the same delivery id is sent again
 		}
 		return true, db.InWorkspaceTx(ctx, s.pool, workspace, func(tx pgx.Tx) error {
@@ -682,6 +711,40 @@ func (s *Service) applyAction(ctx context.Context, m issueMutation, current Work
 	return errors.New("unknown action")
 }
 
+// describeTransitionRules checks the transition's condition, validator and blocker warning
+// as the run would (ADR 0043 dry run), but for the caller: role and approval rules depend on
+// who moves the issue, and the rule acts as its owner or service identity, so the result
+// says so when such rules decided it.
+func (m issueMutation) describeTransitionRules(ctx context.Context, project uuid.UUID, desc string, edge api.WorkflowTransition,
+	def api.WorkflowDefinition, s *issueSnapshot,
+) (string, error) {
+	p, err := getProject(ctx, m.q, m.actor, m.workspace, project, m.policy)
+	if err != nil {
+		return desc, err
+	}
+	state, err := m.transitionState(ctx, s.Row, p, def)
+	if err != nil {
+		return desc, err
+	}
+	personal := false
+	for _, rule := range []*api.WorkflowRule{edge.Condition, edge.Validator} {
+		flow.Visit(rule, func(r *api.WorkflowRule) { personal = personal || r.Kind == "role" || r.Kind == "approvals" })
+	}
+	if personal {
+		desc += " Role and approval rules were checked for you; the rule acts as its owner or service identity."
+	}
+	if ok, kinds := flow.Explain(edge.Condition, state.leaf); !ok {
+		return desc, TransitionRuleError{ErrTransitionUnavailable, kinds}
+	}
+	if ok, kinds := flow.Explain(edge.Validator, state.leaf); !ok {
+		return desc, TransitionRuleError{ErrTransitionValidator, kinds}
+	}
+	if state.hasIncomplete("blocked-by") {
+		return desc, ErrTransitionWarning
+	}
+	return desc, nil
+}
+
 type pendingWebhook struct {
 	url, node string
 	secret    []byte
@@ -738,12 +801,15 @@ func (s *Service) sendWebhook(ctx context.Context, w pendingWebhook) error {
 	req.Header.Set("X-Schoty-Timestamp", ts)
 	req.Header.Set("X-Schoty-Signature", Signature(w.secret, "outbound", ts, delivery, w.body))
 	// Not the instance itself: a rule must not trigger its own inbound webhook.
-	if s.baseURL != nil && strings.EqualFold(req.URL.Hostname(), s.baseURL.Hostname()) {
-		return fmt.Errorf("%w: a rule cannot send webhooks to this server", errWebhookFailed)
+	if s.selfWebhook(w.url) {
+		return webhookRefused{"a rule cannot send webhooks to this server"}
 	}
 	res, err := s.git.webhookClient().Do(req)
+	if errors.Is(err, git.ErrNonPublic) {
+		return webhookRefused{"the destination is a private, loopback or reserved address, which rules may not call"}
+	}
 	if err != nil {
-		return fmt.Errorf("%w: the destination could not be reached or is not allowed", errWebhookFailed)
+		return fmt.Errorf("%w: the destination could not be reached", errWebhookFailed)
 	}
 	defer res.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
