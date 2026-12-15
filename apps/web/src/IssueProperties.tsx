@@ -7,11 +7,10 @@ import { api, APIError, data, message, versionTag } from "./api.ts";
 import { BlockedBadge, TypeLabel } from "./Badges.tsx";
 import { FieldInputs, fieldChanges, fieldText, type FieldValues } from "./CustomFields.tsx";
 import { Value } from "./DatePicker.tsx";
-import type { AttachedLink } from "./Editor.tsx";
 import { Alert } from "./forms.tsx";
 import { announce } from "./announce.tsx";
 import { lazyChunk } from "./chunk.tsx";
-import { fileName, Relations, useUpload } from "./IssueLinks.tsx";
+import { imageSource, Relations, useAttach, useIssueKeys } from "./IssueLinks.tsx";
 import { priorityLabel, useAssignable, useKey, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { Popover } from "./Popover.tsx";
@@ -194,26 +193,8 @@ const blank = (doc: RichTextDoc) => (doc.content as { type?: string; content?: u
 export function DescriptionField({ issue, save, editable }: { issue: Issue; save: Save; editable: boolean }) {
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
   const { workspace } = useScope();
-  const key = useKey();
-  const client = useQueryClient();
-  const { upload } = useUpload(issue);
-  const [attachError, setAttachError] = useState("");
-  // The insert row's Attach (ADR 0086): files join the issue's attachments and each that uploaded is linked in the text.
-  const attach = async (files: File[]) => {
-    setAttachError("");
-    const links: AttachedLink[] = [];
-    const failed: string[] = [];
-    for (const file of files) {
-      try {
-        const { id } = await upload(file);
-        links.push({ name: fileName(file.name), href: new URL(`/api/v2/workspaces/${workspace}/issues/${issue.id}/attachments/${id}/content`, location.origin).href });
-      } catch (error) { failed.push(message(error)); }
-    }
-    await client.invalidateQueries({ queryKey: key("issue", issue.id) });
-    if (links.length) announce(links.length === 1 ? "Attached 1 file." : `Attached ${String(links.length)} files.`);
-    setAttachError(failed.join(" "));
-    return links;
-  };
+  const { attach, error: attachError } = useAttach(issue);
+  const resolveIssueKey = useIssueKeys();
   const [base, setBase] = useState(() => drafts.get(issue.id)?.base ?? issue);
   const [draft, setDraft] = useState(() => drafts.get(issue.id)?.doc);
   const [problem, setProblem] = useState<Problem>();
@@ -270,6 +251,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
   return <div className="description-field">
     <Suspense fallback={<p role="status">Loading editor…</p>}>
       <DescriptionEditor key={editorKey} doc={draft ?? base.description} editable={editable} insert people={people} onAttach={attach}
+        imageSource={imageSource(workspace, issue.id)} resolveIssueKey={resolveIssueKey}
         placeholder={editable ? "Add a description…" : undefined}
         onBlur={() => { if (now.current.draft && !now.current.problem) commit(); }}
         onChange={(description) => {
@@ -301,7 +283,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
       {/* The conflict asks to review the latest version: it is shown here, read-only, once loaded (A17-15). */}
       {"conflict" in problem && issue.version > base.version && <details className="conflict-latest">
         <summary>Show the latest version</summary>
-        <RichText doc={issue.description} />
+        <RichText doc={issue.description} issue={issue.id} />
       </details>}
     </Trouble>}
   </div>;

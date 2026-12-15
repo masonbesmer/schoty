@@ -1,9 +1,9 @@
 import { Mark, Node, textblockTypeInputRule, type Editor, type Extensions, type JSONContent } from "@tiptap/core";
 import CodeBlock from "@tiptap/extension-code-block";
 import Highlight from "@tiptap/extension-highlight";
-import Image from "@tiptap/extension-image";
+import Image, { type ImageOptions } from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
-import Mention from "@tiptap/extension-mention";
+import Mention, { type MentionOptions } from "@tiptap/extension-mention";
 import { Mathematics } from "@tiptap/extension-mathematics";
 import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
@@ -13,7 +13,9 @@ import type { NodeType } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
+import { IssueKeys, type ResolveIssueKey } from "./issue-keys.ts";
 import { normalizeLanguage } from "./languages.ts";
+import { MarkdownPaste } from "./markdown.ts";
 
 /** Canonical rich-text schema version stored with every document (RichTextDoc.schemaVersion). */
 export const SCHEMA_VERSION = 1;
@@ -157,15 +159,61 @@ function fenceAfterBreak(editor: Editor, type: NodeType): boolean {
   return true;
 }
 
+/** Where a host loads an image from (ADR 0108): a URL, or undefined to draw a placeholder instead of fetching anything. */
+export type ImageSource = (src: string) => string | undefined;
+
+/** An address the page does not load (ADR 0108): an https image, shown as a link to it. */
+export const EXTERNAL_IMAGE = "External image (not loaded)";
+
+/**
+ * The element an image is drawn as when the host gives an `ImageSource`: the image from the address it returns, else a
+ * placeholder, which for an https image is "External image (not loaded)" with a link to the address (A05-11).
+ */
+function imageElement(attrs: Record<string, unknown>, source: ImageSource): HTMLElement {
+  const src = typeof attrs["src"] === "string" ? attrs["src"] : undefined;
+  const alt = typeof attrs["alt"] === "string" ? attrs["alt"] : "";
+  const url = src === undefined ? undefined : source(src);
+  if (url !== undefined) return Object.assign(document.createElement("img"), { src: url, alt, className: "schoty-image", draggable: false });
+  const placeholder = Object.assign(document.createElement("span"), { className: "image-placeholder", contentEditable: "false" });
+  if (src !== undefined && /^https:/iu.test(src)) {
+    const link = Object.assign(document.createElement("a"), { href: src, textContent: src, target: "_blank", rel: "noopener noreferrer nofollow" });
+    placeholder.append(`${EXTERNAL_IMAGE} `, link);
+  } else placeholder.textContent = alt ? `Image: ${alt}` : "Image";
+  return placeholder;
+}
+
 /**
  * Images whose address the server refuses (ADR 0005: only `schoty-attachment:<uuid>` or https) never enter the document:
  * pasted or dropped HTML skips them, and any other insertion (commands, JSON content) has them removed in the same
  * step, so one pasted image cannot make every later save fail. An image without an address (a stored one the editor
- * neutralized on load) is left alone until it is edited, like the rest of loaded content.
+ * neutralized on load) is left alone until it is edited, like the rest of loaded content. With a `source` option the
+ * host decides where each image loads from (ADR 0108); without it (the iOS page) the stored address is used.
  */
-const SafeImage = Image.extend({
+const SafeImage = Image.extend<ImageOptions & { source: ImageSource | undefined }>({
+  addOptions() {
+    return { ...(this.parent?.() as ImageOptions), source: undefined };
+  },
   parseHTML() {
     return [{ tag: "img[src]", getAttrs: (element) => isSafeImageSrc(element.getAttribute("src")) ? null : false }];
+  },
+  addNodeView() {
+    const source = this.options.source;
+    if (!source) return null;
+    return ({ node }) => {
+      const dom = document.createElement("div");
+      dom.className = "schoty-image-block";
+      let drawn = node;
+      dom.append(imageElement(node.attrs, source));
+      return {
+        dom,
+        update: (next) => {
+          if (next.type !== drawn.type) return false;
+          if (next.attrs["src"] !== drawn.attrs["src"] || next.attrs["alt"] !== drawn.attrs["alt"]) dom.replaceChildren(imageElement(next.attrs, source));
+          drawn = next;
+          return true;
+        },
+      };
+    };
   },
   addProseMirrorPlugins() {
     return [new Plugin({
@@ -186,7 +234,20 @@ const SafeImage = Image.extend({
   },
 });
 
-export function schotyExtensions(): Extensions {
+/**
+ * What a host adds to the shared schema's behaviour; none of it changes the schema. Without them the editor behaves as
+ * the iOS page expects.
+ */
+export interface SchotyBehaviour {
+  /** Where images load from (ADR 0108). */
+  imageSource?: ImageSource | undefined;
+  /** Typing "@" opens the host's people suggestions (ADR 0109): Mention's suggestion options (items, render). */
+  mentionSuggestion?: MentionOptions["suggestion"] | undefined;
+  /** A typed issue key that this resolves becomes an issue reference (ADR 0109). */
+  resolveIssueKey?: ResolveIssueKey | undefined;
+}
+
+export function schotyExtensions(behaviour: SchotyBehaviour = {}): Extensions {
   return [
     StarterKit.configure({
       link: {
@@ -202,8 +263,8 @@ export function schotyExtensions(): Extensions {
     TaskList,
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: false } }),
-    SafeImage.configure({ allowBase64: false, inline: false }),
-    Mention.configure({ HTMLAttributes: { class: "mention" } }),
+    SafeImage.configure({ allowBase64: false, inline: false, source: behaviour.imageSource }),
+    Mention.configure({ HTMLAttributes: { class: "mention" }, ...(behaviour.mentionSuggestion && { suggestion: behaviour.mentionSuggestion }) }),
     // ADR 0085: the formats Huly's editor offers beyond StarterKit.
     Highlight,
     TextStyle,
@@ -213,6 +274,8 @@ export function schotyExtensions(): Extensions {
     TextAlign.configure({ types: ["heading", "paragraph"], alignments: ["left", "center", "right"] }),
     Mathematics.configure({ katexOptions: { throwOnError: false } }),
     IssueRef,
+    IssueKeys.configure({ resolve: behaviour.resolveIssueKey }),
+    MarkdownPaste,
     UnknownBlock,
     UnknownInline,
     UnknownMark,

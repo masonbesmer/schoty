@@ -1,8 +1,8 @@
 import "katex/dist/katex.min.css";
-import { createSchotyEditor, insertCodeBlock, linkHref, TEXT_COLORS, type RichTextDoc as EditorDoc } from "@schoty/editor";
+import { createSchotyEditor, insertCodeBlock, linkHref, TEXT_COLORS, type ImageSource, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
 import { CodeBlockChrome } from "@schoty/editor/code-block";
 import type { RichTextDoc } from "@schoty/sdk";
-import type { Editor as Tiptap } from "@tiptap/core";
+import type { JSONContent, Editor as Tiptap } from "@tiptap/core";
 import { BubbleMenu } from "@tiptap/extension-bubble-menu";
 import { Placeholder } from "@tiptap/extensions";
 import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
@@ -16,14 +16,21 @@ import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Picker, type Option } from "./Picker.tsx";
 import { Popover } from "./Popover.tsx";
 
+/** The people whose name contains what was typed after "@", at most eight. */
+const matching = (people: Option[], query: string) => people.filter((person) => person.label.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 8);
+type Suggesting = { items: Option[]; command: (person: Option) => void; rect: DOMRect | null };
+
 /**
  * Mounts the shared Tiptap schema (ADR 0085). Content is built from JSON nodes; no HTML is rendered.
  * Selecting text shows a format menu; `insert` adds the row of insert buttons under the text, with Attach when `onAttach`
- * is given (see InsertRow).
+ * is given (see InsertRow). Typing "@" suggests `people` at the caret (ADR 0109); `imageSource` says where images load
+ * from (ADR 0108) and `resolveIssueKey` turns typed issue keys into references (ADR 0109).
  */
-export default function DescriptionEditor({ doc, onChange, onBlur, editable = true, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach }: {
+export default function DescriptionEditor({ doc, onChange, onBlur, editable = true, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach,
+  imageSource, resolveIssueKey }: {
   doc: RichTextDoc; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; label?: string; autoFocus?: boolean;
   placeholder?: string | undefined; insert?: boolean; people?: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined;
+  imageSource?: ImageSource | undefined; resolveIssueKey?: ResolveIssueKey | undefined;
 }) {
   const element = useRef<HTMLDivElement>(null);
   // Tiptap places the menu next to the text while a selection is shown and detaches it otherwise.
@@ -33,14 +40,30 @@ export default function DescriptionEditor({ doc, onChange, onBlur, editable = tr
   useEffect(() => { change.current = onChange; blur.current = onBlur; }, [onChange, onBlur]);
   const [editor, setEditor] = useState<Tiptap>();
   const [, render] = useReducer((n: number) => n + 1, 0);
+  // The "@" suggestion (ADR 0109): the people known now, the open list and its active row, and its keys.
+  const known = useRef(people);
+  useEffect(() => { known.current = people; }, [people]);
+  const [suggesting, setSuggesting] = useState<Suggesting>();
+  const [active, setActive] = useState(0);
+  const suggestKey = useRef<(event: KeyboardEvent) => boolean>(() => false);
   useEffect(() => {
     if (!element.current) return;
     menuElement.setAttribute("role", "toolbar");
     menuElement.setAttribute("aria-label", "Formatting");
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); e.commands.focus(); } };
     menuElement.addEventListener("keydown", escape);
+    const show = (props: { items: Option[]; command: (person: Option) => void; clientRect?: (() => DOMRect | null) | null }) => {
+      setSuggesting({ items: props.items, command: props.command, rect: props.clientRect?.() ?? null });
+      setActive(0);
+    };
     const e = createSchotyEditor({
-      element: element.current, doc: doc as unknown as EditorDoc, editable,
+      element: element.current, doc: doc as unknown as EditorDoc, editable, resolveIssueKey,
+      // Without a source no image is fetched: each shows as a placeholder (an https one as a link, ADR 0108).
+      imageSource: imageSource ?? (() => undefined),
+      mentionSuggestion: {
+        items: ({ query }) => matching(known.current, query),
+        render: () => ({ onStart: show, onUpdate: show, onExit: () => { setSuggesting(undefined); }, onKeyDown: ({ event }) => suggestKey.current(event) }),
+      },
       onChange: (next) => { change.current(next as unknown as RichTextDoc); },
       extensions: [
         CodeBlockChrome,
@@ -100,10 +123,61 @@ export default function DescriptionEditor({ doc, onChange, onBlur, editable = tr
     };
     // The editor owns its state after mount; a new document remounts it through the parent's key.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const listId = useId();
+  const current = suggesting?.items[Math.min(active, suggesting.items.length - 1)];
+  useEffect(() => {
+    suggestKey.current = (event) => {
+      if (!suggesting?.items.length) return false;
+      const count = suggesting.items.length;
+      if (event.key === "ArrowDown") setActive((active + 1) % count);
+      else if (event.key === "ArrowUp") setActive((active - 1 + count) % count);
+      else if ((event.key === "Enter" || event.key === "Tab") && current) suggesting.command(current);
+      else return false;
+      return true;
+    };
+  });
+  // While people are listed, the text names the list and its active row; Enter picks (the comment box does not send).
+  useEffect(() => {
+    const dom = editor?.view.dom;
+    if (!dom) return;
+    if (suggesting?.items.length && current) {
+      dom.setAttribute("aria-controls", listId);
+      dom.setAttribute("aria-activedescendant", `${listId}-${current.id}`);
+      dom.setAttribute("data-suggesting", "");
+    } else for (const name of ["aria-controls", "aria-activedescendant", "data-suggesting"]) dom.removeAttribute(name);
+  }, [editor, suggesting, current, listId]);
   return <div className="rich-editor">
     <div ref={element} className="editor" />
     {editor && createPortal(<FormatMenu editor={editor} />, menuElement)}
+    {suggesting && <MentionSuggestions id={listId} suggesting={suggesting} current={current} />}
     {insert && editable && editor && <InsertRow editor={editor} people={people} onAttach={onAttach} />}
+  </div>;
+}
+
+/**
+ * The people matching what follows "@", under the caret in the top layer (above a dialog). Arrow keys move, Enter, Tab
+ * or a click inserts the mention, Escape closes it; the text keeps focus throughout.
+ */
+function MentionSuggestions({ id, suggesting, current }: { id: string; suggesting: Suggesting; current: Option | undefined }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const popover = ref.current;
+    if (!popover) return;
+    if (!popover.matches(":popover-open")) popover.showPopover();
+    const rect = suggesting.rect;
+    if (!rect) return;
+    popover.style.inset = "auto";
+    popover.style.left = `${String(Math.max(8, Math.min(rect.left, innerWidth - popover.offsetWidth - 8)))}px`;
+    const below = rect.bottom + 4;
+    popover.style.top = `${String(below + popover.offsetHeight > innerHeight - 8 ? Math.max(8, rect.top - 4 - popover.offsetHeight) : below)}px`;
+  }, [suggesting]);
+  return <div ref={ref} popover="manual" className="popover mention-suggest">
+    {suggesting.items.length === 0 ? <p className="muted">No matching people</p>
+      : <ul id={id} role="listbox" aria-label="Mention" className="picker-options">
+        {suggesting.items.map((person) => <li key={person.id} id={`${id}-${person.id}`} role="option" aria-selected={person === current}
+          className={person === current ? "active" : undefined} onMouseDown={(event) => { event.preventDefault(); }}
+          onClick={() => { suggesting.command(person); }}>{person.label}</li>)}
+      </ul>}
   </div>;
 }
 
@@ -180,8 +254,11 @@ function FormatMenu({ editor }: { editor: Tiptap }) {
   </>;
 }
 
-/** A link to an uploaded file, inserted where the cursor is. */
-export type AttachedLink = { name: string; href: string };
+/**
+ * An uploaded file, inserted where the cursor is: a PNG, JPEG or GIF as an image of the attachment (ADR 0108), anything
+ * else as a link to it.
+ */
+export type AttachedLink = { name: string; href: string; image?: string | undefined };
 
 /** An insert-row icon button; mousedown is cancelled so the cursor stays in the text. */
 const insertButton = (name: string, tooltip = name) => ({ type: "button", className: "quiet insert-button", "aria-label": name, "data-tooltip": tooltip,
@@ -205,7 +282,9 @@ function InsertRow({ editor, people, onAttach }: { editor: Tiptap; people: Optio
     setUploading(true);
     onAttach(files).then((links) => {
       if (!links.length) return;
-      editor.chain().focus().insertContent(links.flatMap((link) => [{ type: "text", text: link.name, marks: [{ type: "link", attrs: { href: link.href } }] }, { type: "text", text: " " }])).run();
+      editor.chain().focus().insertContent(links.flatMap((link): JSONContent[] => link.image
+        ? [{ type: "image", attrs: { src: `schoty-attachment:${link.image}`, alt: link.name } }]
+        : [{ type: "text", text: link.name, marks: [{ type: "link", attrs: { href: link.href } }] }, { type: "text", text: " " }])).run();
     }, () => undefined).finally(() => { setUploading(false); });
   };
   const inserts: { label: string; run: () => void }[] = [

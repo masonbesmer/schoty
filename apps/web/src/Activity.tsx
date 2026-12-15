@@ -11,6 +11,7 @@ import { lazyChunk } from "./chunk.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { copy, Menu, useMenuButton } from "./IssueMenu.tsx";
+import { imageSource, useAttach, useIssueKeys } from "./IssueLinks.tsx";
 import { statusName, textDoc, useKey, usePeople, useProjectTypes, useScope, useUnnamed, type Issue } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { href, useRoute, follow } from "./route.ts";
@@ -22,7 +23,8 @@ const CommentEditor = lazyChunk(() => import("./Editor.tsx"));
 type Comment = components["schemas"]["IssueComment"];
 type Entry = components["schemas"]["IssueActivity"];
 type ActivityPage = components["schemas"]["IssueActivityPage"];
-type Capabilities = { comment: boolean; administer: boolean };
+/** `attach`: the reader may change the issue, so the comment box offers Attach (A17-20). */
+type Capabilities = { comment: boolean; administer: boolean; attach?: boolean };
 type Filter = "all" | "comments" | "changes";
 
 /** What each audited issue event did, as a phrase after the actor's name. Unknown kinds show as they are. */
@@ -55,8 +57,10 @@ const align = (node: Node) => {
   return side === "center" || side === "right" ? { textAlign: side } as const : undefined;
 };
 
-export function RichText({ doc }: { doc: RichTextDoc }) {
+/** `issue`: whose attachments the document's images are (ADR 0108); without it they show as placeholders. */
+export function RichText({ doc, issue }: { doc: RichTextDoc; issue?: string }) {
   const { workspace } = useScope();
+  const source = issue ? imageSource(workspace, issue) : () => undefined;
   const route = useRoute();
   const render = (node: Node, at: number, code = false): ReactNode => {
     const children = node.content?.map((child, index) => render(child, index, code || node.type === "codeBlock"));
@@ -97,7 +101,15 @@ export function RichText({ doc }: { doc: RichTextDoc }) {
           <span className="issue-ref-key">{key}</span>{title && <> <span className="issue-ref-title">{title}</span></>}{status && <> <span className="issue-ref-status">{status}</span></>}
         </a>;
       }
-      case "image": return <span key={at} className="muted">[Image{text(node.attrs?.alt) ? `: ${text(node.attrs?.alt) ?? ""}` : ""}]</span>;
+      case "image": {
+        // As the editor draws it (ADR 0108): the issue's attachment image, an https image as a link that is not loaded (A05-11).
+        const src = text(node.attrs?.src);
+        const alt = text(node.attrs?.alt);
+        const url = src === undefined ? undefined : source(src);
+        if (url) return <img key={at} className="schoty-image" src={url} alt={alt ?? ""} />;
+        if (src && /^https:/iu.test(src)) return <span key={at} className="image-placeholder">External image (not loaded) <a href={src} target="_blank" rel="noopener noreferrer nofollow">{src}</a></span>;
+        return <span key={at} className="muted">[Image{alt ? `: ${alt}` : ""}]</span>;
+      }
       default: return children ? <Fragment key={at}>{children}</Fragment> : <span key={at} className="muted">[Unsupported content]</span>;
     }
   };
@@ -113,6 +125,7 @@ function rights(comment: Comment, user: string, can: Capabilities) {
 
 function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comment; onClose: () => void }) {
   const { workspace } = useScope();
+  const resolveIssueKey = useIssueKeys();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
@@ -136,7 +149,8 @@ function EditComment({ issue, comment, onClose }: { issue: Issue; comment: Comme
     }}>
       <div className="field"><span>Comment</span>
         <Suspense fallback={<p role="status">Loading editor…</p>}>
-          <CommentEditor doc={comment.body ?? textDoc("")} label="Comment" autoFocus onChange={setBody} />
+          <CommentEditor doc={comment.body ?? textDoc("")} label="Comment" autoFocus onChange={setBody} imageSource={imageSource(workspace, issue.id)}
+            resolveIssueKey={resolveIssueKey} />
         </Suspense>
       </div>
       <Alert>{action.error}</Alert>
@@ -197,8 +211,12 @@ const lastLine = (paragraph: Element | null | undefined) => {
  * its own after Shift+Enter), Enter stays the editor's. `parent` makes it a reply; with `onDone`, Cancel and posting close
  * it, and so does Escape while it is empty. A failed post keeps the text, and so does leaving it unsent (`commentDrafts`).
  */
-function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; parent?: string; label: string; people: Option[]; onDone?: () => void }) {
+function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
+  issue: Issue; parent?: string; label: string; people: Option[]; attach?: boolean | undefined; onDone?: () => void;
+}) {
   const { workspace } = useScope();
+  const files = useAttach(issue);
+  const resolveIssueKey = useIssueKeys();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
@@ -215,6 +233,8 @@ function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; p
   return <form className="composer" onKeyDownCapture={(event) => {
     if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
     if (!(event.target as HTMLElement).classList.contains("ProseMirror")) return;
+    // Enter picks a person while "@" suggestions are listed (ADR 0109).
+    if ((event.target as HTMLElement).hasAttribute("data-suggesting")) return;
     const at = getSelection()?.anchorNode;
     const element = at instanceof Element ? at : at?.parentElement;
     if (element?.closest("li, pre, td, th")) return;
@@ -247,11 +267,13 @@ function CommentForm({ issue, parent, label, people, onDone }: { issue: Issue; p
       <div className="composer-box">
         <Suspense fallback={<p role="status" className="muted">Loading editor…</p>}>
           <CommentEditor key={round} doc={commentDrafts.get(draft) ?? textDoc("")} label={label} placeholder="Start typing…" insert people={people}
-            autoFocus={onDone !== undefined || round > 0} onChange={change} />
+            autoFocus={onDone !== undefined || round > 0} onChange={change} onAttach={attach ? files.attach : undefined}
+            imageSource={imageSource(workspace, issue.id)} resolveIssueKey={resolveIssueKey} />
         </Suspense>
         <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} {...tip("Send")}
           disabled={empty}><ActivityIcon name="send" /></button>
       </div>
+      <Alert>{files.error}</Alert>
       <Alert>{action.error}</Alert>
       {onDone && <div className="actions"><button type="button" className="secondary" onClick={() => { commentDrafts.delete(draft); onDone(); }}>Cancel</button></div>}
     </fieldset>
@@ -315,12 +337,12 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
     <Avatar name={name} />
     <div className="entry-main">
       <p className="entry-head"><strong>{author}</strong> <span className="muted">left a comment at {stamp(comment.createdAt)}{comment.version > 1 && !comment.deletedAt && " · edited"}</span></p>
-      {comment.deletedAt ? <p><em>Deleted comment</em></p> : comment.body && <Clamp><RichText doc={comment.body} /></Clamp>}
+      {comment.deletedAt ? <p><em>Deleted comment</em></p> : comment.body && <Clamp><RichText doc={comment.body} issue={issue.id} /></Clamp>}
       {thread.error && <Alert>{message(thread.error)}</Alert>}
       {replies && (thread.data?.length ?? 0) > 0 && <ol className="replies" aria-label={`Replies to ${author}`}>
         {thread.data?.map((item) => <CommentItem key={item.id} issue={issue} comment={item} can={can} people={people} onOpen={onOpen} replies={false} />)}
       </ol>}
-      {replying && <CommentForm issue={issue} parent={comment.id} label={`Reply to ${author}`} people={people}
+      {replying && <CommentForm issue={issue} parent={comment.id} label={`Reply to ${author}`} people={people} attach={can.attach}
         onDone={() => { flushSync(() => { setReplying(false); }); toggle.current?.focus(); }} />}
     </div>
     {/* Huly's hover toolbar (ADR 0092): Reply to thread, then More actions with Edit, Copy link and Delete. Reactions, Save for
@@ -418,7 +440,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
           onClick={() => { setFilter(item.id); menu.close(true); }}>{item.label}</button>)}
       </Menu>}
     </div>
-    {can.comment && <CommentForm key={issue.id} issue={issue} label="Add a comment" people={options} />}
+    {can.comment && <CommentForm key={issue.id} issue={issue} label="Add a comment" people={options} attach={can.attach} />}
     {error && <Alert>{message(error)}</Alert>}
     {(comments.isPending || history.isPending) && <p role="status" className="muted">Loading activity…</p>}
     <ol className="activity-list" aria-label={label}>

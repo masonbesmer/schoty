@@ -10,7 +10,7 @@ import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { CalendarIcon, CloseIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
 import { ChevronIcon, FieldsIcon, PaperclipIcon, ParentIcon, TemplateIcon } from "./icons/new-issue.tsx";
-import { useUpload } from "./IssueLinks.tsx";
+import { useIssueKeys, useUpload } from "./IssueLinks.tsx";
 import { dateAfter, priorityLabel, textDoc, useAssignable, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Issue, type Project } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { DuePopup, ParentPopup } from "./NewIssuePopups.tsx";
@@ -107,6 +107,7 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
   const labels = (useProjectLabels(project.id).data ?? []).map((item) => ({ id: item.id, label: item.name }));
   const milestones = useMilestones(project.id).data?.filter((item) => item.state === "open") ?? [];
   const { upload } = useUpload();
+  const resolveIssueKey = useIssueKeys();
   const action = useAction();
   const files = useRef<HTMLInputElement>(null);
   const [typeKey, setTypeKey] = useState("");
@@ -191,7 +192,7 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
         <Suspense fallback={<p role="status">Loading editor…</p>}>
           {/* The editor reads its placeholder once, so a template change remounts it (the text is the draft's). */}
           <DescriptionEditor key={templateId} doc={draft.description ?? textDoc("")} people={people} onChange={(doc) => { update({ description: doc }); }}
-            placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : "Add description…"} />
+            resolveIssueKey={resolveIssueKey} placeholder={template?.description.content.length ? "Leave empty to use the template’s description" : "Add description…"} />
         </Suspense>
       </div>
     </fieldset>

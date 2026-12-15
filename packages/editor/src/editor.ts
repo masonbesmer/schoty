@@ -1,9 +1,9 @@
 import { Editor, type Extensions } from "@tiptap/core";
 import { BridgeError, parseRequest, type Event, type Format, type Response } from "./bridge.ts";
 import { DocumentError, fromEditorContent, toEditorContent, type RichTextDoc } from "./document.ts";
-import { schotyExtensions, isSafeHref } from "./schema.ts";
+import { schotyExtensions, isSafeHref, type SchotyBehaviour } from "./schema.ts";
 
-export interface SchotyEditorOptions {
+export interface SchotyEditorOptions extends SchotyBehaviour {
   element?: HTMLElement;
   doc?: RichTextDoc;
   editable?: boolean;
@@ -16,7 +16,7 @@ export interface SchotyEditorOptions {
 export function createSchotyEditor(opts: SchotyEditorOptions = {}): Editor {
   const editor = new Editor({
     ...(opts.element ? { element: opts.element } : {}),
-    extensions: [...schotyExtensions(), ...(opts.extensions ?? [])],
+    extensions: [...schotyExtensions({ imageSource: opts.imageSource, mentionSuggestion: opts.mentionSuggestion, resolveIssueKey: opts.resolveIssueKey }), ...(opts.extensions ?? [])],
     content: opts.doc ? toEditorContent(opts.doc) : { type: "doc", content: [{ type: "paragraph" }] },
     editable: opts.editable ?? true,
     onUpdate: ({ editor: e }) => opts.onChange?.(fromEditorContent(e.getJSON())),
