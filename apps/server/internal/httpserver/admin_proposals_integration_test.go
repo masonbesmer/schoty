@@ -110,6 +110,20 @@ func TestAccountSecuritySelfService(t *testing.T) {
 	if name := keys["items"].([]any)[0].(map[string]any)["name"]; name != "Work laptop" {
 		t.Fatalf("renamed passkey: %v", name)
 	}
+	// A rename needs a name of at most 100 characters; refusing it leaves the name (A02-10).
+	if out, _ := workspaceRequest(t, laptop, 422, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{}, sameOrigin); out["code"] != "validation_failed" {
+		t.Fatalf("rename without a name: %v", out)
+	}
+	if status, out, _ := laptop.do("PATCH", "/api/v2/me/passkeys/"+key, `{"name":null}`, sameOrigin); status != 422 || out["code"] != "validation_failed" {
+		t.Fatalf("rename to null: %d %v", status, out)
+	}
+	workspaceRequest(t, laptop, 422, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": strings.Repeat("n", 101)}, sameOrigin)
+	workspaceRequest(t, laptop, 204, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": strings.Repeat("n", 100)}, sameOrigin)
+	workspaceRequest(t, laptop, 204, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": "  Work laptop  "}, sameOrigin)
+	keys, _ = workspaceRequest(t, laptop, 200, "GET", "/api/v2/me/passkeys", nil, nil)
+	if name := keys["items"].([]any)[0].(map[string]any)["name"]; name != "Work laptop" {
+		t.Fatalf("renamed passkey after refusals: %v", name)
+	}
 	workspaceRequest(t, member, 404, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": "Mine"}, sameOrigin)
 	workspaceRequest(t, laptop, 404, "PATCH", "/api/v2/me/passkeys/not-base64!", map[string]string{"name": "x"}, sameOrigin)
 	workspaceRequest(t, laptop, 404, "PATCH", "/api/v2/me/passkeys/AAAA", map[string]string{"name": "x"}, sameOrigin)
@@ -129,7 +143,7 @@ func TestAccountSecuritySelfService(t *testing.T) {
 	}
 	var audited int
 	if err := d.Owner.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE actor_user_id = $1 AND action IN
-		('mfa.recovery_codes_regenerated', 'passkey.renamed', 'auth.other_sessions_revoked')`, ownerID).Scan(&audited); err != nil || audited != 3 {
+		('mfa.recovery_codes_regenerated', 'passkey.renamed', 'auth.other_sessions_revoked')`, ownerID).Scan(&audited); err != nil || audited != 5 { // one regenerate, three renames, one revoke-others
 		t.Fatalf("audit rows: %d %v", audited, err)
 	}
 	workspaceRequest(t, &client{t: t, srv: owner.srv}, 401, "POST", "/api/v2/me/sessions/revoke-others", nil, sameOrigin)

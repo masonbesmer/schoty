@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeClient } from "./sessions.ts";
+import { describeClient, signInMethod } from "./sessions.ts";
 
 describe("describeClient", () => {
   it("names common browsers and systems (A01-8)", () => {
@@ -15,5 +15,12 @@ describe("describeClient", () => {
     expect(describeClient("curl/8.11.1")).toBe("curl");
     expect(describeClient("python-requests/2.32")).toBe("python-requests");
     expect(describeClient("")).toBe("Browser");
+  });
+});
+
+describe("signInMethod", () => {
+  it("names every method the server records (A02-9)", () => {
+    for (const method of ["password", "passkey", "totp", "recovery_code", "oidc", "invite", "setup"]) expect(signInMethod[method]).toBeTruthy();
+    expect(signInMethod["recovery_code"]).toBe("recovery code");
   });
 });

@@ -151,8 +151,8 @@ func (q *Queries) DeleteWorkspaceMember(ctx context.Context, arg DeleteWorkspace
 	return err
 }
 
-const deleteWorkspaceMemberElevatedProjectGrants = `-- name: DeleteWorkspaceMemberElevatedProjectGrants :exec
-DELETE FROM project_grants WHERE workspace_id = $1 AND user_id = $2 AND role IN ('manager', 'contributor')
+const deleteWorkspaceMemberElevatedProjectGrants = `-- name: DeleteWorkspaceMemberElevatedProjectGrants :many
+DELETE FROM project_grants WHERE workspace_id = $1 AND user_id = $2 AND role IN ('manager', 'contributor') RETURNING project_id, role
 `
 
 type DeleteWorkspaceMemberElevatedProjectGrantsParams struct {
@@ -160,9 +160,29 @@ type DeleteWorkspaceMemberElevatedProjectGrantsParams struct {
 	UserID      uuid.UUID
 }
 
-func (q *Queries) DeleteWorkspaceMemberElevatedProjectGrants(ctx context.Context, arg DeleteWorkspaceMemberElevatedProjectGrantsParams) error {
-	_, err := q.db.Exec(ctx, deleteWorkspaceMemberElevatedProjectGrants, arg.WorkspaceID, arg.UserID)
-	return err
+type DeleteWorkspaceMemberElevatedProjectGrantsRow struct {
+	ProjectID uuid.UUID
+	Role      string
+}
+
+func (q *Queries) DeleteWorkspaceMemberElevatedProjectGrants(ctx context.Context, arg DeleteWorkspaceMemberElevatedProjectGrantsParams) ([]DeleteWorkspaceMemberElevatedProjectGrantsRow, error) {
+	rows, err := q.db.Query(ctx, deleteWorkspaceMemberElevatedProjectGrants, arg.WorkspaceID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeleteWorkspaceMemberElevatedProjectGrantsRow
+	for rows.Next() {
+		var i DeleteWorkspaceMemberElevatedProjectGrantsRow
+		if err := rows.Scan(&i.ProjectID, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getMyWorkspace = `-- name: GetMyWorkspace :one

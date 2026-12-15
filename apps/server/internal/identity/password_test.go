@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -34,5 +35,24 @@ func TestArgonConcurrencyIsBounded(t *testing.T) {
 	}
 	if cap(argonSlots) < 1 || cap(argonSlots) > 4 {
 		t.Fatalf("bound %d", cap(argonSlots))
+	}
+}
+
+// ADR 0120 (A01-10): length is the policy, but a password of whitespace only is refused.
+func TestValidatePasswordRefusesWhitespaceOnly(t *testing.T) {
+	for _, pw := range []string{"            ", "\t\t\t\t\t\t\t\t\t\t\t\t", " \u00a0\u2003 \u3000 \t\n  \u00a0 \u2003 ", strings.Repeat(" ", 256)} {
+		if err := ValidatePassword(pw); !errors.Is(err, ErrBlankPassword) || !errors.Is(err, ErrWeakPassword) {
+			t.Errorf("%q: %v", pw, err)
+		}
+	}
+	for _, pw := range []string{"a password with spaces", "            x", "short", "", strings.Repeat("x", 257)} {
+		err := ValidatePassword(pw)
+		if pw == "a password with spaces" || pw == "            x" {
+			if err != nil {
+				t.Errorf("%q refused: %v", pw, err)
+			}
+		} else if !errors.Is(err, ErrWeakPassword) || errors.Is(err, ErrBlankPassword) {
+			t.Errorf("%q: %v", pw, err)
+		}
 	}
 }

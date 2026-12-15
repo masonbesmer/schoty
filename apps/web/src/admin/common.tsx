@@ -59,6 +59,11 @@ export const roleLabel: Record<string, string> = {
   owner: "Owner", admin: "Admin", member: "Member", guest: "Guest",
   manager: "Manager", contributor: "Contributor", viewer: "Viewer", "guest-commenter": "Guest commenter",
 };
+/** A role with its indefinite article: "an Admin", "a Member" (A03-17). */
+export const withArticle = (role: string) => {
+  const label = roleLabel[role] ?? role;
+  return `${/^[aeiou]/iu.test(label) ? "an" : "a"} ${label}`;
+};
 
 export function Forbidden() {
   return <p className="notice">You don’t have permission to manage this. Ask a workspace admin.</p>;

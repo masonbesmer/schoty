@@ -6,7 +6,7 @@ import { Alert, useSuggested, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { navigate, useRoute } from "../route.ts";
 import { useMembers } from "./Access.tsx";
-import { grantRoles, roleLabel, useAdminAction } from "./common.tsx";
+import { grantRoles, roleLabel, useAdminAction, withArticle } from "./common.tsx";
 import { slugify, slugPattern, slugRule, suggestKey } from "../naming.ts";
 import { useFields, useWorkflows } from "./Config.tsx";
 import { Recurrences } from "./Recurrences.tsx";
@@ -146,7 +146,7 @@ function Grants({ project }: { project: Project }) {
       });
     };
     if ((grantRank[next] ?? 0) >= (grantRank[grant.role] ?? 0)) { apply(); return; }
-    ask({ title: `Change ${name}’s role on ${project.name} to ${roleLabel[next] ?? next}?`, detail: `They lose what a ${roleLabel[grant.role] ?? grant.role} can do in this project.`, action: `Change to ${roleLabel[next] ?? next}` }, apply);
+    ask({ title: `Change ${name}’s role on ${project.name} to ${roleLabel[next] ?? next}?`, detail: `They lose what ${withArticle(grant.role)} can do in this project.`, action: `Change to ${roleLabel[next] ?? next}` }, apply);
   }
 
   return <section className="panel" aria-labelledby="grants-title">

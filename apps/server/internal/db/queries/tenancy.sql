@@ -70,8 +70,8 @@ UPDATE workspace_memberships SET role = $3 WHERE workspace_id = $1 AND user_id =
 -- name: DeleteWorkspaceMember :exec
 DELETE FROM workspace_memberships WHERE workspace_id = $1 AND user_id = $2;
 
--- name: DeleteWorkspaceMemberElevatedProjectGrants :exec
-DELETE FROM project_grants WHERE workspace_id = $1 AND user_id = $2 AND role IN ('manager', 'contributor');
+-- name: DeleteWorkspaceMemberElevatedProjectGrants :many
+DELETE FROM project_grants WHERE workspace_id = $1 AND user_id = $2 AND role IN ('manager', 'contributor') RETURNING project_id, role;
 
 -- name: InsertWorkspaceInvite :one
 INSERT INTO workspace_invites (workspace_id, token_hash, email_normalized, role, created_by, expires_at)

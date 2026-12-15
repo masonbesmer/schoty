@@ -202,6 +202,14 @@ func (s *Service) AdminResetTwoFactor(ctx context.Context, m Meta, p Principal, 
 				return err
 			}
 		}
+		// Sessions opened with the removed factors end; an administrator resetting their own keeps this one (ADR 0120).
+		keep := uuid.Nil
+		if target == p.UserID {
+			keep = p.SessionID
+		}
+		if err := s.endOtherSessions(ctx, q, m, p.UserID, target, keep, "admin_two_factor_reset"); err != nil {
+			return err
+		}
 		return s.audit(ctx, q, m, &p.UserID, "admin.user_two_factor_reset", "user", target.String(), nil)
 	})
 }

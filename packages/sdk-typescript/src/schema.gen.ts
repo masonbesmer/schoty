@@ -5529,7 +5529,7 @@ export interface components {
             revoked: number;
         };
         PasskeyRename: {
-            /** @description Trimmed; empty shows as "Passkey". */
+            /** @description Trimmed; empty shows as "Passkey". A missing or null name, or one over 100 characters, is refused with 422. */
             name: string;
         };
         PasskeyCeremony: {

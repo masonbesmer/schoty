@@ -145,12 +145,13 @@ func (q *Queries) ClaimPasswordReset(ctx context.Context, tokenHash []byte) (uui
 }
 
 const completeMFA = `-- name: CompleteMFA :execrows
-UPDATE sessions SET mfa_pending = false, second_factor = true, recent_auth_at = now(), secret_hash = $1,
-  idle_expires_at = $2, absolute_expires_at = $3
-WHERE id = $4 AND mfa_pending AND revoked_at IS NULL
+UPDATE sessions SET mfa_pending = false, second_factor = true, auth_method = $1, recent_auth_at = now(), secret_hash = $2,
+  idle_expires_at = $3, absolute_expires_at = $4
+WHERE id = $5 AND mfa_pending AND revoked_at IS NULL
 `
 
 type CompleteMFAParams struct {
+	AuthMethod        string
 	NewSecretHash     []byte
 	IdleExpiresAt     time.Time
 	AbsoluteExpiresAt time.Time
@@ -158,8 +159,10 @@ type CompleteMFAParams struct {
 }
 
 // Elevates an MFA-pending session: new secret (anti-fixation), full lifetime, second factor.
+// auth_method becomes the second step used (totp or recovery_code, ADR 0120).
 func (q *Queries) CompleteMFA(ctx context.Context, arg CompleteMFAParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeMFA,
+		arg.AuthMethod,
 		arg.NewSecretHash,
 		arg.IdleExpiresAt,
 		arg.AbsoluteExpiresAt,
@@ -612,6 +615,17 @@ func (q *Queries) GetUserPreferences(ctx context.Context, userID uuid.UUID) (Use
 	return i, err
 }
 
+const hasOpenInvite = `-- name: HasOpenInvite :one
+SELECT EXISTS (SELECT 1 FROM invites WHERE email_normalized = $1 AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now())::boolean
+`
+
+func (q *Queries) HasOpenInvite(ctx context.Context, emailNormalized string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasOpenInvite, emailNormalized)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const hasSecondFactor = `-- name: HasSecondFactor :one
 SELECT two_factor_compliant($1::uuid)::boolean AS enrolled
 `
@@ -955,9 +969,12 @@ func (q *Queries) InstanceSetupCompleted(ctx context.Context) (bool, error) {
 }
 
 const listOpenInvites = `-- name: ListOpenInvites :many
-SELECT id, token_hash, email_normalized, created_by, expires_at, redeemed_at, redeemed_user_id, revoked_at, created_at FROM invites WHERE redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 200
+SELECT id, token_hash, email_normalized, created_by, expires_at, redeemed_at, redeemed_user_id, revoked_at, created_at FROM invites WHERE redeemed_at IS NULL AND revoked_at IS NULL AND expires_at > now()
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email_normalized = invites.email_normalized)
+ORDER BY created_at DESC LIMIT 200
 `
 
+// An invitation whose email already has an account cannot be redeemed (email_taken), so it is not offered as open (A03-16).
 func (q *Queries) ListOpenInvites(ctx context.Context) ([]Invite, error) {
 	rows, err := q.db.Query(ctx, listOpenInvites)
 	if err != nil {
@@ -1053,7 +1070,7 @@ func (q *Queries) ListUpgradeNotices(ctx context.Context, userID uuid.UUID) ([]L
 
 const listUserSessions = `-- name: ListUserSessions :many
 SELECT id, kind, auth_method, client_label, created_at, last_seen_at, absolute_expires_at
-FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND absolute_expires_at > now() AND idle_expires_at > now()
+FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND NOT mfa_pending AND absolute_expires_at > now() AND idle_expires_at > now()
 ORDER BY last_seen_at DESC LIMIT 100
 `
 
@@ -1093,6 +1110,16 @@ func (q *Queries) ListUserSessions(ctx context.Context, userID uuid.UUID) ([]Lis
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockInviteEmail = `-- name: LockInviteEmail :exec
+SELECT pg_advisory_xact_lock(hashtextextended('instance_invite:' || $1::text, 0))
+`
+
+// Serializes concurrent invitations for one address until the transaction ends.
+func (q *Queries) LockInviteEmail(ctx context.Context, emailNormalized string) error {
+	_, err := q.db.Exec(ctx, lockInviteEmail, emailNormalized)
+	return err
 }
 
 const markRecentAuth = `-- name: MarkRecentAuth :exec

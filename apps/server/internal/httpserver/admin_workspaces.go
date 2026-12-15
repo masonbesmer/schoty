@@ -213,6 +213,16 @@ func (h *handlers) ChangeMyPassword(ctx context.Context, req api.ChangeMyPasswor
 			if b.Code == "invalid_credentials" { // the form asks for no email (QA A01-4)
 				b.Title = "Your current password is incorrect."
 			}
+			if b.FieldErrors != nil { // the request field is newPassword (QA A01-12)
+				renamed := make([]api.FieldError, len(*b.FieldErrors))
+				copy(renamed, *b.FieldErrors)
+				for i := range renamed {
+					if renamed[i].Field == "password" {
+						renamed[i].Field = "newPassword"
+					}
+				}
+				b.FieldErrors = &renamed
+			}
 			return api.ChangeMyPassworddefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: b}
 		})
 }

@@ -214,6 +214,8 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 	switch {
 	case errors.Is(err, identity.ErrInvalidEmail):
 		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("email", "invalid", "Enter a valid email address."))
+	case errors.Is(err, identity.ErrBlankPassword):
+		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("password", "blank", "A password cannot be only spaces."))
 	case errors.Is(err, identity.ErrWeakPassword):
 		return 422, h.prob(ctx, 422, "validation_failed", "Invalid input.", field("password", "length", "Use 12 to 256 characters."))
 	case errors.Is(err, identity.ErrInvalidName):
@@ -234,6 +236,8 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 		return 403, h.prob(ctx, 403, "second_factor_required", "Sign out and sign in again with your passkey, or with your password and authenticator code, to change your sign-in methods.")
 	case errors.Is(err, identity.ErrInvalidToken):
 		return 400, h.prob(ctx, 400, "invalid_token", "This link is invalid, already used, or expired.")
+	case errors.Is(err, identity.ErrInviteExists):
+		return 409, h.prob(ctx, 409, "invite_exists", "An open invitation already exists for this email.")
 	case errors.Is(err, identity.ErrEmailTaken):
 		return 409, h.prob(ctx, 409, "email_taken", "An account with this email already exists.")
 	case errors.Is(err, identity.ErrNotFound):
