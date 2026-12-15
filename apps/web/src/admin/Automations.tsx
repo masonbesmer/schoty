@@ -524,27 +524,33 @@ function Runs({ project, rule }: { project: Project; rule: Rule }) {
     refetchInterval: 5000,
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/automations/{automation}/runs", { params: { path }, signal })).items,
   });
+  // Retry and Cancel remove the pressed button: focus goes to the run's status, which says what happened (A15-21). The
+  // buttons are only aria-disabled while busy, so a refused request leaves focus on them.
+  const changed = async (run: string) => {
+    await runs.refetch();
+    document.getElementById(`run-status-${run}`)?.focus();
+  };
   return <section aria-labelledby="runs-title">
     <h4 id="runs-title">Runs</h4>
     <Alert>{action.error}</Alert>
     {runs.data?.length === 0 && <p className="muted">No runs yet.</p>}
-    {(runs.data?.length ?? 0) > 0 && <table className="issues">
+    {(runs.data?.length ?? 0) > 0 && <div className="table-scroll"><table className="issues">
       <thead><tr><th scope="col">Started</th><th scope="col">Trigger</th><th scope="col">Issue</th><th scope="col">Status</th><th scope="col">Steps</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{runs.data?.map((r) => <tr key={r.id}>
         <td>{formatDateTime(r.createdAt)}</td>
         <td>{r.triggerType}{r.depth > 0 && ` (caused by a run, depth ${String(r.depth)})`}</td>
         <td>{r.issueKey ?? "—"}</td>
-        <td className={r.status === "failed" ? "danger" : undefined}>{runStatus[r.status]}{r.error && <><br /><span className="muted">{r.error}</span></>}</td>
+        <td id={`run-status-${r.id}`} tabIndex={-1} className={r.status === "failed" ? "danger" : undefined}>{runStatus[r.status]}{r.error && <><br /><span className="muted">{r.error}</span></>}</td>
         <td>{r.steps.map((s) => `${s.nodeId}: ${s.status}${s.outcome && s.outcome !== "done" ? ` (${s.outcome})` : ""}`).join(", ") || "—"}</td>
         <td>
-          {r.status === "failed" && <button className="quiet" disabled={action.busy} onClick={() => {
-            action.run(async () => { data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/retry", { params: { path: { ...path, run: r.id } } })); await runs.refetch(); });
+          {r.status === "failed" && <button className="quiet" aria-disabled={action.busy} onClick={() => {
+            action.run(async () => { data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/retry", { params: { path: { ...path, run: r.id } } })); await changed(r.id); });
           }}>Retry</button>}
-          {(r.status === "queued" || r.status === "running" || r.status === "waiting") && <button className="quiet danger" disabled={action.busy} onClick={() => {
-            action.run(async () => { data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/cancel", { params: { path: { ...path, run: r.id } } })); await runs.refetch(); });
+          {(r.status === "queued" || r.status === "running" || r.status === "waiting") && <button className="quiet danger" aria-disabled={action.busy} onClick={() => {
+            action.run(async () => { data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/runs/{run}/cancel", { params: { path: { ...path, run: r.id } } })); await changed(r.id); });
           }}>Cancel</button>}
         </td>
       </tr>)}</tbody>
-    </table>}
+    </table></div>}
   </section>;
 }
