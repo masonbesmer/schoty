@@ -65,7 +65,7 @@ func (s *Service) SetIssueApproval(ctx context.Context, actor, workspace, id uui
 			return err
 		}
 		if tagged.RowsAffected() > 0 {
-			if err := appendIssueActivity(ctx, q, actor, workspace, id, action, row.Version); err != nil {
+			if err := appendIssueActivity(ctx, q, actor, workspace, id, action, row.Version, nil); err != nil {
 				return err
 			}
 			details, err := json.Marshal(map[string]string{"status": row.Status})

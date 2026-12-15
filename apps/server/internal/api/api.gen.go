@@ -4751,6 +4751,9 @@ type Issue struct {
 type IssueActivity struct {
 	ActorId openapi_types.UUID `json:"actorId"`
 
+	// Changes On `issue.updated` entries written since ADR 0111, what the edit changed, in a fixed order. Absent on older entries and on other kinds.
+	Changes *[]IssueActivityChange `json:"changes,omitempty"`
+
 	// FromStatus When this entry changed the status, the status before it, if recorded (ADR 0093).
 	FromStatus *string            `json:"fromStatus,omitempty"`
 	Id         openapi_types.UUID `json:"id"`
@@ -4760,6 +4763,15 @@ type IssueActivity struct {
 	// ToStatus When this entry changed the status, the status after it (ADR 0093).
 	ToStatus *string `json:"toStatus,omitempty"`
 	Version  int64   `json:"version"`
+}
+
+// IssueActivityChange One field an issue edit changed (ADR 0111).
+type IssueActivityChange struct {
+	// Field `title`, `description`, `priority`, `startDate`, `dueDate`, `assignees`, `labels`, `customFields`, `parent` or `milestone`. Clients show a field they do not know as a plain edit.
+	Field string `json:"field"`
+
+	// To The new value where it is not content: the priority, the date (YYYY-MM-DD), the parent issue's id or the milestone's id. Absent when the field was cleared, and for title, description, assignees, labels and custom fields.
+	To *string `json:"to,omitempty"`
 }
 
 // IssueActivityPage defines model for IssueActivityPage.

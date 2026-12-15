@@ -212,7 +212,7 @@ func (s *Service) BulkEditIssues(ctx context.Context, actor, workspace uuid.UUID
 	action := bulkAction(in.Changes)
 	result := BulkResult{Committed: true, Items: make([]BulkItemResult, len(in.Items))}
 	run := func(q *tenantTx, current Workspace, i int) error {
-		issue, err := issueMutationIn(ctx, q, current, actor, workspace, meta, action, "", false, [32]byte{}, bulkChange(ctx, in.Items[i], in.Changes, meta))
+		issue, err := issueMutationIn(ctx, q, current, actor, workspace, meta, action, "", false, [32]byte{}, bulkActivity(in.Changes), bulkChange(ctx, in.Items[i], in.Changes, meta))
 		if err != nil {
 			return err
 		}

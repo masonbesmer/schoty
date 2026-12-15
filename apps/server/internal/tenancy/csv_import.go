@@ -573,7 +573,7 @@ func createCSVIssue(ctx context.Context, q *tenantTx, current Workspace, actor u
 		changes.Description = &doc
 	}
 	workspace := current.ID
-	issue, err := issueMutationIn(ctx, q, current, actor, workspace, meta, "issue.created", "", false, [32]byte{},
+	issue, err := issueMutationIn(ctx, q, current, actor, workspace, meta, "issue.created", "", false, [32]byte{}, nil,
 		createIssueChange(ctx, IssueCreate{ProjectID: p.ID, TypeKey: &typeKey, Changes: changes}))
 	if err == nil && in.Unfollow {
 		_, err = q.tx.Exec(ctx, `INSERT INTO issue_unfollows (workspace_id, issue_id, user_id) VALUES ($1, $2, $3)`, workspace, issue.ID, actor)
@@ -581,7 +581,7 @@ func createCSVIssue(ctx context.Context, q *tenantTx, current Workspace, actor u
 	if err != nil || issue.Status == target {
 		return issue, issue.Status, err
 	}
-	moved, err := issueMutationIn(ctx, q, current, actor, workspace, meta, "issue.transitioned", "", false, [32]byte{},
+	moved, err := issueMutationIn(ctx, q, current, actor, workspace, meta, "issue.transitioned", "", false, [32]byte{}, nil,
 		func(m issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error) {
 			// Reaching the file's status is part of creating the issue: nobody is notified (ADR 0105).
 			m.quiet = true

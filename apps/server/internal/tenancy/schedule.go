@@ -470,7 +470,7 @@ func (s *Service) ApplyReschedule(ctx context.Context, actor, workspace, id uuid
 		for _, c := range plan.Changes {
 			tag := `"` + strconv.FormatInt(c.Version, 10) + `"`
 			changes := IssueChanges{StartDate: &c.Start, DueDate: &c.Due}
-			updated, err := issueMutationIn(ctx, q, current, actor, workspace, meta, "issue.updated", "", false, [32]byte{}, updateIssueChange(ctx, c.Issue.Id, &tag, changes))
+			updated, err := issueMutationIn(ctx, q, current, actor, workspace, meta, "issue.updated", "", false, [32]byte{}, activityChanges(changes), updateIssueChange(ctx, c.Issue.Id, &tag, changes))
 			var stale IssueVersionError
 			if errors.As(err, &stale) {
 				return ErrReschedulePlanStale

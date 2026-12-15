@@ -293,7 +293,7 @@ func (s *Service) DeleteMilestone(ctx context.Context, actor, workspace, project
 			return err
 		}
 		for _, c := range issues {
-			if err := record(ctx, m.q, actor, meta, workspace, "issue.updated", "issue", c.id, c.version); err != nil {
+			if err := recordIssueChanges(ctx, m.q, actor, meta, workspace, "issue.updated", c.id, c.version, []api.IssueActivityChange{{Field: "milestone"}}); err != nil {
 				return err
 			}
 		}

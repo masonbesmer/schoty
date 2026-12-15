@@ -552,6 +552,7 @@ type IssueActivity struct {
 	Kind        string
 	Version     int64
 	OccurredAt  time.Time
+	Changes     []byte
 }
 
 type IssueAlias struct {

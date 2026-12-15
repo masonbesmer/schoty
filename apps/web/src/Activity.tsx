@@ -12,11 +12,11 @@ import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { copy, Menu, useMenuButton } from "./IssueMenu.tsx";
 import { imageSource, useAttach, useIssueKeys } from "./IssueLinks.tsx";
-import { statusName, textDoc, useKey, usePeople, useProjectTypes, useScope, useUnnamed, type Issue } from "./issues.ts";
+import { priorityLabel, statusName, textDoc, useKey, useMilestones, usePeople, useProjectTypes, useScope, useUnnamed, type Issue } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
-import { formatDateTime } from "./time.ts";
+import { formatDateTime, formatDay } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
 
 const CommentEditor = lazyChunk(() => import("./Editor.tsx"));
@@ -368,9 +368,49 @@ const changeIcon = (kind: string): ActivityIconName => kind === "issue.created" 
   : kind.startsWith("attachment.") ? "attachment" : kind.startsWith("issue.git_") ? "git" : kind === "issue.trashed" ? "trash"
   : /transitioned|approv/u.test(kind) ? "status" : "edit";
 const sentence = (kind: string) => { const phrase = phrases[kind] ?? kind; return phrase.charAt(0).toUpperCase() + phrase.slice(1); };
-/** A status change whose values the server recorded (ADR 0093) reads "Status set to <name>" instead of the bare phrase. */
-const change = (entry: Entry, status: (id: string) => string): ReactNode => entry.toStatus && entry.kind === "issue.transitioned"
-  ? <>Status set to <strong>{status(entry.toStatus)}</strong></> : sentence(entry.kind);
+type Change = NonNullable<Entry["changes"]>[number];
+type Names = { status: (id: string) => string; milestone: (id: string) => string | undefined };
+const fieldLabel: Record<string, string> = {
+  title: "Title", description: "Description", priority: "Priority", startDate: "Start date", dueDate: "Due date",
+  assignees: "Assignees", labels: "Labels", customFields: "Custom fields", parent: "Parent", milestone: "Milestone",
+};
+
+/** The key of the issue an edit made the parent, from the cache the issue view shares; one the reader can't open stays unnamed. */
+function ParentKey({ id }: { id: string }) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const parent = useQuery({
+    queryKey: key("issue", id), retry: false,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: id } }, signal })),
+  });
+  return parent.data ? <strong>{parent.data.key}</strong> : <>another issue</>;
+}
+
+/** One changed field of an edit (ADR 0111): "Parent set to KEY", "Milestone set to v2", "Due date removed", "Title changed". */
+function fieldChange(change: Change, names: Names): ReactNode {
+  const label = fieldLabel[change.field];
+  if (!label) return undefined;
+  const to = change.to;
+  switch (change.field) {
+    case "priority": return <>Priority set to <strong>{priorityLabel[to ?? "none"] ?? to}</strong></>;
+    case "startDate": case "dueDate": return to ? <>{label} set to <strong>{formatDay(to)}</strong></> : `${label} removed`;
+    case "parent": return to ? <>Parent set to <ParentKey id={to} /></> : "Parent removed";
+    case "milestone": return to ? <>Milestone set to {names.milestone(to) ? <strong>{names.milestone(to)}</strong> : "a milestone"}</> : "Milestone removed";
+    case "description": return "Description edited";
+    default: return `${label} changed`;
+  }
+}
+
+/**
+ * A status change whose values the server recorded (ADR 0093) reads "Status set to <name>", an edit that recorded its fields
+ * (ADR 0111) names them; anything else is the bare phrase.
+ */
+const change = (entry: Entry, names: Names): ReactNode => {
+  if (entry.toStatus && entry.kind === "issue.transitioned") return <>Status set to <strong>{names.status(entry.toStatus)}</strong></>;
+  const parts = (entry.changes ?? []).map((item) => fieldChange(item, names)).filter((part) => part !== undefined);
+  if (parts.length === 0) return sentence(entry.kind);
+  return parts.map((part, at) => <Fragment key={at}>{at > 0 && ", "}{part}</Fragment>);
+};
 type Group = { id: string; at: string; actorId: string; entries: Entry[] };
 type Row = { comment: Comment; at: string; id: string } | { group: Group; at: string; id: string };
 const FIVE_MINUTES = 5 * 60_000;
@@ -406,7 +446,8 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   const entries = history.data?.pages.flatMap((page) => page.items) ?? [];
   const authors = new Map((comments.data ?? []).filter((c) => c.authorId && c.authorName).map((c) => [c.authorId ?? "", c.authorName ?? ""]));
   const fullName = (actor: string) => people.get(actor) ?? authors.get(actor) ?? unnamed("Someone");
-  const statusLabel = (status: string) => statusName(types, { type: issue.type, status });
+  const milestones = useMilestones(issue.projectId).data;
+  const names: Names = { status: (status) => statusName(types, { type: issue.type, status }), milestone: (id) => milestones?.find((item) => item.id === id)?.name };
   // Oldest first as the server lists them (All also orders comments and changes by time), then turned newest first.
   const changes = filter === "all" ? entries.filter((entry) => !entry.kind.startsWith("comment.")) : filter === "changes" ? entries : [];
   const rows = [
@@ -453,7 +494,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
             <p className="entry-head"><strong>{row.group.actorId === user ? "You" : fullName(row.group.actorId)}</strong> <span className="muted">at {stamp(row.at)}</span></p>
             <ul className="changes">
               {row.group.entries.map((entry) => <li key={entry.id} className="history" data-kind={entry.kind} data-version={entry.version} data-actor={entry.actorId}
-                data-at={entry.occurredAt}><ActivityIcon name={changeIcon(entry.kind)} />{change(entry, statusLabel)}</li>)}
+                data-at={entry.occurredAt}><ActivityIcon name={changeIcon(entry.kind)} />{change(entry, names)}</li>)}
             </ul>
           </div>
         </li>)}

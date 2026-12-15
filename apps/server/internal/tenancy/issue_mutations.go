@@ -234,7 +234,7 @@ func createIssueChange(ctx context.Context, input IssueCreate) func(issueMutatio
 }
 
 func (s *Service) UpdateIssue(ctx context.Context, actor, workspace, id uuid.UUID, meta AuditMeta, tag *string, changes IssueChanges) (Issue, error) {
-	return s.runIssueMutation(ctx, actor, workspace, meta, "issue.updated", "", nil, updateIssueChange(ctx, id, tag, changes))
+	return s.runIssueEdit(ctx, actor, workspace, meta, "issue.updated", "", nil, activityChanges(changes), updateIssueChange(ctx, id, tag, changes))
 }
 
 // updateIssueChange edits one issue inside a mutation; reschedule runs it for each planned issue.
@@ -398,6 +398,13 @@ func issueRequestDigest(key string, request any) ([32]byte, error) {
 func (s *Service) runIssueMutation(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, action, key string, request any,
 	change func(issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error),
 ) (Issue, error) {
+	return s.runIssueEdit(ctx, actor, workspace, meta, action, key, request, nil, change)
+}
+
+// runIssueEdit is runIssueMutation with what the mutation changes (ADR 0111).
+func (s *Service) runIssueEdit(ctx context.Context, actor, workspace uuid.UUID, meta AuditMeta, action, key string, request any,
+	changes []api.IssueActivityChange, change func(issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error),
+) (Issue, error) {
 	var digest [32]byte
 	if request != nil {
 		var err error
@@ -410,7 +417,7 @@ func (s *Service) runIssueMutation(ctx context.Context, actor, workspace uuid.UU
 	var result Issue
 	err := s.inWorkspace(ctx, actor, workspace, true, getWorkspace, func(q *tenantTx, current Workspace) error {
 		var err error
-		result, err = issueMutationIn(ctx, q, current, actor, workspace, meta, action, key, request != nil, digest, change)
+		result, err = issueMutationIn(ctx, q, current, actor, workspace, meta, action, key, request != nil, digest, changes, change)
 		return err
 	})
 	return result, err
@@ -418,8 +425,9 @@ func (s *Service) runIssueMutation(ctx context.Context, actor, workspace uuid.UU
 
 // issueMutationIn runs one issue mutation in an open workspace transaction: receipt
 // replay, the change, the receipt, and the audit and outbox records.
+// changes says what an issue.updated mutation changes (ADR 0111); nil for other actions.
 func issueMutationIn(ctx context.Context, q *tenantTx, current Workspace, actor, workspace uuid.UUID, meta AuditMeta, action, key string,
-	keyed bool, digest [32]byte, change func(issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error),
+	keyed bool, digest [32]byte, changes []api.IssueActivityChange, change func(issueMutation) (sqlcdb.Issue, Project, uuid.UUID, error),
 ) (result Issue, err error) {
 	{
 		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
@@ -442,7 +450,7 @@ func issueMutationIn(ctx context.Context, q *tenantTx, current Workspace, actor,
 				return result, err
 			}
 		}
-		if err := record(ctx, q, actor, meta, workspace, action, "issue", row.ID, row.Version); err != nil {
+		if err := recordIssueChanges(ctx, q, actor, meta, workspace, action, row.ID, row.Version, changes); err != nil {
 			return result, err
 		}
 		return m.loadIssue(ctx, row, project.Key)

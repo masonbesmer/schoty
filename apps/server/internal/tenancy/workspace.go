@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/netip"
 	"net/url"
 	"regexp"
@@ -429,8 +430,25 @@ func recordEvent(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMet
 // recordDetails is recordEvent with audit details: what changed, in the audit log's terms
 // (ids, roles and values; never content).
 func recordDetails(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, workspace uuid.UUID, action, resource string, id uuid.UUID, version *int64, details map[string]any) error {
+	return recordChanges(ctx, q, user, meta, workspace, action, resource, id, version, details, nil)
+}
+
+// recordIssueChanges records an issue edit with what it changed (ADR 0111): the activity entry
+// keeps the changes, the audit details their field names.
+func recordIssueChanges(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, workspace uuid.UUID, action string, id uuid.UUID, version int64, changes []api.IssueActivityChange) error {
+	return recordChanges(ctx, q, user, meta, workspace, action, "issue", id, &version, nil, changes)
+}
+
+func recordChanges(ctx context.Context, q *tenantTx, user uuid.UUID, meta AuditMeta, workspace uuid.UUID, action, resource string, id uuid.UUID, version *int64, details map[string]any, changes []api.IssueActivityChange) error {
+	if len(changes) > 0 {
+		details = maps.Clone(details)
+		if details == nil {
+			details = map[string]any{}
+		}
+		details["changes"] = changeFields(changes)
+	}
 	if resource == "issue" && version != nil {
-		if err := appendIssueActivity(ctx, q, user, workspace, id, action, *version); err != nil {
+		if err := appendIssueActivity(ctx, q, user, workspace, id, action, *version, changes); err != nil {
 			return err
 		}
 	}
