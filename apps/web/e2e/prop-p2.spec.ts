@@ -106,7 +106,7 @@ test("A03-10: a grant's role changes in place from the project's access grants",
   await expect(role).toHaveValue("contributor");
   // A lower role asks first.
   await role.selectOption("viewer");
-  await page.getByRole("dialog", { name: new RegExp(`^Make ${person.name}`, "u") }).getByRole("button", { name: /^Make / }).click();
+  await page.getByRole("dialog", { name: `Change ${person.name}’s role on Grants ${run} to Viewer?` }).getByRole("button", { name: "Change to Viewer" }).click();
   await expect(role).toHaveValue("viewer");
   const listed = await call<{ items: { userId: string; role: string }[] }>(page, "GET", `/workspaces/${workspace}/projects/${project.id}/grants`);
   expect(listed.items.filter((item) => item.userId === person.id).map((item) => item.role)).toEqual(["viewer"]);

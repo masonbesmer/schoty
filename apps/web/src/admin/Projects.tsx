@@ -146,7 +146,7 @@ function Grants({ project }: { project: Project }) {
       });
     };
     if ((grantRank[next] ?? 0) >= (grantRank[grant.role] ?? 0)) { apply(); return; }
-    ask({ title: `Make ${name} ${roleLabel[next] ?? next} on ${project.name}?`, detail: `They lose what a ${roleLabel[grant.role] ?? grant.role} can do in this project.`, action: `Make ${roleLabel[next] ?? next}` }, apply);
+    ask({ title: `Change ${name}’s role on ${project.name} to ${roleLabel[next] ?? next}?`, detail: `They lose what a ${roleLabel[grant.role] ?? grant.role} can do in this project.`, action: `Change to ${roleLabel[next] ?? next}` }, apply);
   }
 
   return <section className="panel" aria-labelledby="grants-title">
@@ -159,7 +159,7 @@ function Grants({ project }: { project: Project }) {
       const offered: Grant["role"][] = person?.role === "guest" ? grantRoles.filter((item) => item === "viewer" || item === "guest-commenter") : [...grantRoles];
       return <li key={grant.id} className="trash-row">
         <span>{name ?? <span className="muted">Someone no longer active in the workspace</span>}</span>
-        <select aria-label={`Project role for ${name ?? "this person"}`} value={grant.role} disabled={action.busy}
+        <select className="grant-role" aria-label={`Project role for ${name ?? "this person"}`} value={grant.role} disabled={action.busy}
           onChange={(event) => { changeRole(grant, name ?? "this person", event.target.value as Grant["role"]); }}>
           {(offered.includes(grant.role) ? offered : [...offered, grant.role]).map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
         </select>

@@ -557,3 +557,5 @@ a.key-title { gap: .35em; }
 .seed-form .choices legend { margin-block-end: .25rem; font-weight: 600; font-size: .857em; color: var(--muted); }
 .seed-form input[type=radio] { width: auto; min-height: 0; margin: 0; }
 .seed-log { max-height: 16rem; overflow-y: auto; margin: 1rem 0 0; padding: .5rem .5rem .5rem 1.75rem; border-radius: var(--radius); background: var(--sunken); font-size: .857rem; }
+/* A grant's role select sits in its row (A03-10, ADR 0103). */
+.grant-role { width: auto; margin-left: auto; }
