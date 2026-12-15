@@ -90,6 +90,9 @@ test("bulk edit selected issues (A03)", async ({ page }) => {
   const bar = page.getByRole("region", { name: "Bulk edit" });
   await expect(bar).toContainText("3 selected");
   await bar.getByLabel("Set priority").selectOption("urgent");
+  // With several issues selected a pick waits for Apply (A17-19).
+  await expect(bar).toContainText("Not applied yet: Priority: Urgent.");
+  await bar.getByRole("button", { name: "Apply to 3 issues" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Updated" })).toContainText("Updated 3 of 3.");
   for (const title of ["Bulk one", "Bulk two", "Bulk three"]) {
     await expect(page.getByRole("listitem", { name: new RegExp(title, "u") })).toContainText("Urgent");
