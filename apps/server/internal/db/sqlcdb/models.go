@@ -1184,6 +1184,7 @@ type Workspace struct {
 	PublicBoards     string
 	RequireTwoFactor bool
 	DeletedAt        *time.Time
+	DeletedBy        *uuid.UUID
 }
 
 type WorkspaceInvite struct {

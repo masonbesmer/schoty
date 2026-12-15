@@ -3058,11 +3058,17 @@ type AdminUserUpdateStatus string
 // AdminWorkspacePage defines model for AdminWorkspacePage.
 type AdminWorkspacePage struct {
 	Items []struct {
-		DeletedAt *time.Time         `json:"deletedAt,omitempty"`
-		Id        openapi_types.UUID `json:"id"`
-		IsMember  bool               `json:"isMember"`
-		Name      string             `json:"name"`
-		Slug      string             `json:"slug"`
+		DeletedAt *time.Time `json:"deletedAt,omitempty"`
+
+		// DeletedById Who deleted the workspace (ADR 0104); absent when it is not deleted or that account is gone.
+		DeletedById *openapi_types.UUID `json:"deletedById,omitempty"`
+
+		// DeletedByName That person's display name.
+		DeletedByName *string            `json:"deletedByName,omitempty"`
+		Id            openapi_types.UUID `json:"id"`
+		IsMember      bool               `json:"isMember"`
+		Name          string             `json:"name"`
+		Slug          string             `json:"slug"`
 	} `json:"items"`
 	NextCursor *string `json:"nextCursor,omitempty"`
 }

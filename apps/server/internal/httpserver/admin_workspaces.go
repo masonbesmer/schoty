@@ -12,10 +12,16 @@ import (
 
 type adminWorkspaceRow = struct {
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
-	Id        uuid.UUID  `json:"id"`
-	IsMember  bool       `json:"isMember"`
-	Name      string     `json:"name"`
-	Slug      string     `json:"slug"`
+
+	// DeletedById Who deleted the workspace (ADR 0104); absent when it is not deleted or that account is gone.
+	DeletedById *uuid.UUID `json:"deletedById,omitempty"`
+
+	// DeletedByName That person's display name.
+	DeletedByName *string   `json:"deletedByName,omitempty"`
+	Id            uuid.UUID `json:"id"`
+	IsMember      bool      `json:"isMember"`
+	Name          string    `json:"name"`
+	Slug          string    `json:"slug"`
 }
 
 // admin returns the signed-in instance administrator, or a problem.
@@ -57,7 +63,8 @@ func (h *handlers) ListAllWorkspaces(ctx context.Context, req api.ListAllWorkspa
 	}
 	page := api.AdminWorkspacePage{NextCursor: next, Items: make([]adminWorkspaceRow, 0, len(rows))}
 	for _, r := range rows {
-		page.Items = append(page.Items, adminWorkspaceRow{DeletedAt: r.DeletedAt, Id: r.ID, IsMember: r.IsMember, Name: r.Name, Slug: r.Slug})
+		page.Items = append(page.Items, adminWorkspaceRow{DeletedAt: r.DeletedAt, DeletedById: r.DeletedByID, DeletedByName: r.DeletedByName,
+			Id: r.ID, IsMember: r.IsMember, Name: r.Name, Slug: r.Slug})
 	}
 	return api.ListAllWorkspaces200JSONResponse(page), nil
 }

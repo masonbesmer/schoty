@@ -9,7 +9,7 @@ ADR 0081 added soft delete for organizations and projects and left a permanent p
 
 ## Decision
 
-- **Who and when.** Only something already soft-deleted can be purged; a live target answers 404. Both need recent authentication.
+- **Who and when.** Only something already soft-deleted can be purged; a live target answers 404. Both need recent authentication. (ADR 0104: the web asks for the workspace's name before purging it, and the instance list shows who deleted it.)
   - Organizations: instance administrators, `POST /admin/orgs/{org}/purge`.
   - Projects: organization owners or instance administrators, `POST /orgs/{org}/projects/{project}/purge`. Organization admins can delete and restore but not purge.
 - **How.** Migration 00059 adds `SECURITY DEFINER` functions, because the app role cannot delete from most tables. They read the foreign keys at run time, so a table added later is purged without changing them.

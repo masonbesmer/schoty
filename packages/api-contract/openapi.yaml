@@ -533,7 +533,9 @@ paths:
     get:
       operationId: listAllWorkspaces
       tags: [admin]
-      description: Every workspace on the instance, with whether the caller is a member. Instance administrators only; others get 403.
+      description: >-
+        Every workspace on the instance, with whether the caller is a member and, for a deleted one, when and by whom
+        (ADR 0104). Instance administrators only; others get 403.
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
@@ -6126,6 +6128,8 @@ components:
             required: [id, slug, name, isMember]
             properties:
               deletedAt: { type: string, format: date-time }
+              deletedById: { type: string, format: uuid, description: "Who deleted the workspace (ADR 0104); absent when it is not deleted or that account is gone." }
+              deletedByName: { type: string, description: That person's display name. }
               id: { type: string, format: uuid }
               slug: { type: string }
               name: { type: string }

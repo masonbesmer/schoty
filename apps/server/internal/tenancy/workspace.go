@@ -464,6 +464,9 @@ type AdminWorkspace struct {
 	Name      string
 	IsMember  bool
 	DeletedAt *time.Time
+	// Who deleted it (ADR 0104); nil before a delete, or when that account no longer exists.
+	DeletedByID   *uuid.UUID
+	DeletedByName *string
 }
 
 // ListAllWorkspaces lists every workspace for an active instance administrator.
@@ -493,7 +496,8 @@ func (s *Service) ListAllWorkspaces(ctx context.Context, admin uuid.UUID, cursor
 			next = encodeCursor(rows[limit-1].ID)
 		}
 		for _, r := range rows {
-			out = append(out, AdminWorkspace{ID: r.ID, Slug: r.Slug, Name: r.Name, IsMember: r.IsMember, DeletedAt: r.DeletedAt})
+			out = append(out, AdminWorkspace{ID: r.ID, Slug: r.Slug, Name: r.Name, IsMember: r.IsMember, DeletedAt: r.DeletedAt,
+				DeletedByID: r.DeletedBy, DeletedByName: r.DeletedByName})
 		}
 		return nil
 	})

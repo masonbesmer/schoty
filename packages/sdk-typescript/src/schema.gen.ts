@@ -554,7 +554,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Every workspace on the instance, with whether the caller is a member. Instance administrators only; others get 403. */
+        /** @description Every workspace on the instance, with whether the caller is a member and, for a deleted one, when and by whom (ADR 0104). Instance administrators only; others get 403. */
         get: operations["listAllWorkspaces"];
         put?: never;
         post?: never;
@@ -4563,6 +4563,13 @@ export interface components {
             items: {
                 /** Format: date-time */
                 deletedAt?: string;
+                /**
+                 * Format: uuid
+                 * @description Who deleted the workspace (ADR 0104); absent when it is not deleted or that account is gone.
+                 */
+                deletedById?: string;
+                /** @description That person's display name. */
+                deletedByName?: string;
                 /** Format: uuid */
                 id: string;
                 slug: string;

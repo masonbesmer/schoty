@@ -6,6 +6,7 @@ import { Alert, Field, useSuggested, val } from "./forms.tsx";
 import { ask } from "./confirm.tsx";
 import { useAdminAction } from "./admin/common.tsx";
 import { slugify, slugPattern, slugRule } from "./naming.ts";
+import { formatDateTime } from "./time.ts";
 
 type Row = components["schemas"]["AdminWorkspacePage"]["items"][number];
 
@@ -52,11 +53,13 @@ export function Workspaces({ user }: { user: Me }) {
       <h3>All workspaces on this instance</h3>
       <p className="muted">As an instance administrator you can join any workspace as an owner, delete it, restore a deleted one, or delete it permanently.
         Each change is recorded in that workspace’s audit log.</p>
-      <ul>{all.map((row) => <li key={row.id}>{row.name} <span className="muted">({row.slug}{row.deletedAt && ", deleted"})</span>{" "}
+      <ul>{all.map((row) => <li key={row.id}>{row.name} <span className="muted">({row.slug}{row.deletedAt && <>, deleted {formatDateTime(row.deletedAt)}
+        {row.deletedByName ? ` by ${row.deletedByName}` : ""}</>})</span>{" "}
         {row.deletedAt ? <><button type="button" className="secondary" disabled={action.busy} onClick={() => {
           action.run(async () => { check(await api.POST("/admin/workspaces/{workspace}/restore", path(row.id))); await load(); });
         }}>Restore</button>{" "}<button type="button" className="secondary danger" disabled={action.busy} onClick={() => {
-          ask({ title: `Permanently delete ${row.name}?`, detail: "All of its data, files and audit log are erased and cannot be restored.", action: "Delete permanently" }, () => {
+          // Typing the name guards the one step that cannot be undone (A03-13, ADR 0104).
+          ask({ title: `Permanently delete ${row.name}?`, detail: "All of its data, files and audit log are erased and cannot be restored.", action: "Delete permanently", typed: row.name }, () => {
             action.run(async () => { check(await api.POST("/admin/workspaces/{workspace}/purge", path(row.id))); await load(); });
           });
         }}>Delete permanently</button></> : <>

@@ -209,3 +209,34 @@ func TestProjectGrantRoleInPlaceAndGrantableUsers(t *testing.T) {
 		t.Fatalf("without a recent sign-in: %v", out)
 	}
 }
+
+// ADR 0104 (A03-13): the instance's workspace list says when and by whom a workspace was deleted,
+// and forgets it on restore.
+func TestAdminWorkspaceListNamesWhoDeleted(t *testing.T) {
+	_, owner, a, b, ownerID := bootMembershipServer(t)
+	member, _ := registerWorkspaceMember(t, owner, a, "member@example.com", "member")
+	row := func(id string) map[string]any {
+		t.Helper()
+		out, _ := workspaceRequest(t, owner, 200, "GET", "/api/v2/admin/workspaces", nil, nil)
+		for _, item := range out["items"].([]any) {
+			if w := item.(map[string]any); w["id"] == id {
+				return w
+			}
+		}
+		t.Fatalf("workspace %s not listed", id)
+		return nil
+	}
+	id := leafID(b)
+	if w := row(id); w["deletedAt"] != nil || w["deletedById"] != nil || w["deletedByName"] != nil {
+		t.Fatalf("live workspace: %v", w)
+	}
+	workspaceRequest(t, owner, 204, "DELETE", b, nil, sameOrigin)
+	if w := row(id); w["deletedAt"] == nil || w["deletedById"] != ownerID || w["deletedByName"] != "Owner" {
+		t.Fatalf("deleted workspace: %v", w)
+	}
+	workspaceRequest(t, member, 403, "GET", "/api/v2/admin/workspaces", nil, nil)
+	workspaceRequest(t, owner, 204, "POST", "/api/v2/admin/workspaces/"+id+"/restore", nil, sameOrigin)
+	if w := row(id); w["deletedAt"] != nil || w["deletedById"] != nil {
+		t.Fatalf("restored workspace: %v", w)
+	}
+}
