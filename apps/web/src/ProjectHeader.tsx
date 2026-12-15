@@ -117,7 +117,7 @@ export function HideClosed({ view }: { view: SavedView }) {
   const choices = days && !(hideClosedChoices as readonly number[]).includes(days) ? [...hideClosedChoices, days] : hideClosedChoices;
   return <>
     <label className="field"><span>Hide Done and Canceled</span>
-      <select value={days ?? ""} disabled={busy} onChange={(event) => {
+      <select aria-label="Hide Done and Canceled" value={days ?? ""} disabled={busy} onChange={(event) => {
         const display = { ...view.display };
         if (event.target.value) display.hideClosedAfterDays = Number(event.target.value); else delete display.hideClosedAfterDays;
         setBusy(true); setError(undefined);

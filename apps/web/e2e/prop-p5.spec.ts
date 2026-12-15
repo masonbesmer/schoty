@@ -33,10 +33,13 @@ async function signIn(page: Page) {
 test("A17-17: an issue created from the board says it went to the backlog and moves to the board from the notice", async ({ page }) => {
   await signIn(page);
   await page.goto(`/?workspace=${workspace}&project=${project}`);
-  await page.locator(".view-head").getByRole("button", { name: "New issue", exact: true }).click();
+  await page.getByRole("button", { name: /^New issue/u }).first().click();
   const create = page.getByRole("dialog", { name: /New issue in/u });
   await create.getByLabel("Title").fill(`From the board ${run}`);
   await create.getByRole("button", { name: "Create issue" }).click();
+  // Creating opens the new issue; the note waits on the board behind it.
+  await expect(page).toHaveURL(/[?&]issue=/u);
+  await page.getByRole("button", { name: "Close issue", exact: true }).click();
   const notice = page.getByRole("status").filter({ hasText: /^Created .+ in Backlog\.$/u });
   await expect(notice).toBeVisible();
   const key = (await notice.getByRole("link").innerText()).trim();
@@ -62,8 +65,9 @@ test("A17-12: View options hides Done and Canceled cards closed long ago, and th
 test("A17-16 and A15-10: the activity names the changed field; deleting a comment opens with Cancel focused", async ({ page }) => {
   await signIn(page);
   const issue = await call<{ id: string; key: string; version: number }>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Activity ${run}` }, 201);
-  await call(page, "PATCH", `/workspaces/${workspace}/issues/${issue.id}`, { priority: "high" }, 200, { "If-Match": `"${String(issue.version)}"`, "Idempotency-Key": crypto.randomUUID() });
-  await call(page, "POST", `/workspaces/${workspace}/issues/${issue.id}/comments`, { body: "Remove me" }, 201);
+  const changed = await call<{ version: number }>(page, "PATCH", `/workspaces/${workspace}/issues/${issue.id}`, { priority: "high" }, 200, { "If-Match": `"${String(issue.version)}"` });
+  await call(page, "POST", `/workspaces/${workspace}/issues/${issue.id}/comments`, { body: { type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text: "Remove me" }] }] } }, 201,
+    { "If-Match": `"${String(changed.version)}"` });
   await page.goto(`/?workspace=${workspace}&project=${project}&issue=${issue.key}`);
   await expect(page.locator(".activity")).toContainText("Priority set to High");
 
