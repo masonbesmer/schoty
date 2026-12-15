@@ -5469,8 +5469,8 @@ type PasskeyRegistration struct {
 
 // PasskeyRename defines model for PasskeyRename.
 type PasskeyRename struct {
-	// Name Trimmed; empty shows as "Passkey".
-	Name string `json:"name"`
+	// Name Trimmed; empty shows as "Passkey". A missing or null name, or one over 100 characters, is refused with 422.
+	Name *string `json:"name"`
 }
 
 // PasswordConfirmation defines model for PasswordConfirmation.

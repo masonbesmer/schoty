@@ -192,6 +192,9 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, m Meta, p Princ
 			if err := q.MarkSessionSecondFactor(ctx, p.SessionID); err != nil {
 				return err
 			}
+			if err := s.endOtherSessions(ctx, q, m, p.UserID, p.UserID, p.SessionID, "second_factor_enabled"); err != nil {
+				return err
+			}
 		}
 		return s.audit(ctx, q, m, &p.UserID, "passkey.registered", "user", p.UserID.String(), nil)
 	})

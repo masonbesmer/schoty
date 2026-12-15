@@ -7087,7 +7087,7 @@ components:
       type: object
       required: [name]
       properties:
-        name: { type: string, maxLength: 100, description: Trimmed; empty shows as "Passkey". }
+        name: { type: string, maxLength: 100, description: 'Trimmed; empty shows as "Passkey". A missing or null name, or one over 100 characters, is refused with 422.', x-go-type: "*string" }
     PasskeyCeremony:
       type: object
       required: [ceremony, options]

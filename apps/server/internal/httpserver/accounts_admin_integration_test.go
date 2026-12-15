@@ -43,6 +43,13 @@ func TestSoftDeleteAndAccountAdministration(t *testing.T) {
 	}
 	admin.cookie = strings.SplitN(res.Header.Get("Set-Cookie"), ";", 2)[0]
 	invite := request(admin, 201, "POST", "/api/v2/admin/invites", `{"email":"peer@example.com"}`)
+	// One open invitation per address, whatever its case (A03-16); a password of spaces is refused (A01-10).
+	if out := request(admin, 409, "POST", "/api/v2/admin/invites", `{"email":"Peer@Example.com"}`); out["code"] != "invite_exists" {
+		t.Fatalf("second open invitation: %v", out)
+	}
+	if out := request(&client{t: t, srv: server}, 422, "POST", "/api/v2/invites/redeem", `{"token":"`+invite["token"].(string)+`","displayName":"Peer","password":"            "}`); out["code"] != "validation_failed" {
+		t.Fatalf("invite with a blank password: %v", out)
+	}
 	peer := &client{t: t, srv: server}
 	code, peerUser, res := peer.do("POST", "/api/v2/invites/redeem", `{"token":"`+invite["token"].(string)+`","displayName":"Peer","password":"`+password+`"}`, sameOrigin)
 	if code != 201 {
@@ -116,6 +123,9 @@ func TestSoftDeleteAndAccountAdministration(t *testing.T) {
 	request(admin, 204, "PATCH", peerPath, `{"status":"disabled"}`) // the workspace Peer is deleted now
 	request(peer, 401, "GET", "/api/v2/me", "")
 	request(admin, 204, "PATCH", peerPath, `{"status":"active","displayName":"Peer Renamed","isInstanceAdmin":true}`)
+	if out := request(admin, 422, "PUT", peerPath+"/password", `{"password":"                "}`); out["code"] != "validation_failed" {
+		t.Fatalf("admin set a blank password: %v", out)
+	}
 	request(admin, 204, "PUT", peerPath+"/password", `{"password":"another long password"}`)
 	code, _, res = peer.do("POST", "/api/v2/auth/login", `{"email":"peer@example.com","password":"another long password"}`, sameOrigin)
 	if code != 200 {
@@ -138,6 +148,14 @@ func TestSoftDeleteAndAccountAdministration(t *testing.T) {
 	}
 	if out := request(admin, 401, "POST", "/api/v2/auth/reauthenticate", `{"password":"wrong password here"}`); out["title"] != "Incorrect password." {
 		t.Fatalf("wrong password when confirming: %v", out)
+	}
+	// The error names the request field, newPassword (A01-12); a password of spaces is refused (A01-10).
+	for body, code := range map[string]string{`{"currentPassword":"` + password + `","newPassword":"short"}`: "length", `{"currentPassword":"` + password + `","newPassword":"              "}`: "blank"} {
+		out := request(admin, 422, "PUT", "/api/v2/me/password", body)
+		fields, _ := out["fieldErrors"].([]any)
+		if len(fields) != 1 || fields[0].(map[string]any)["field"] != "newPassword" || fields[0].(map[string]any)["code"] != code {
+			t.Fatalf("change password %q: %v", code, out)
+		}
 	}
 	request(admin, 204, "PUT", "/api/v2/me/password", `{"currentPassword":"`+password+`","newPassword":"a brand new password"}`)
 	request(admin, 200, "GET", "/api/v2/me", "")

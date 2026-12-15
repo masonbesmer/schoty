@@ -26,6 +26,7 @@ var (
 	ErrRateLimited     = errors.New("identity: too many attempts")
 	ErrUnauthenticated = errors.New("identity: not signed in")
 	ErrEmailTaken      = errors.New("identity: email already registered")
+	ErrInviteExists    = errors.New("identity: an open invitation already exists for this email")
 	ErrInvalidName     = errors.New("identity: display name must be 1–200 characters")
 	ErrNotFound        = errors.New("identity: not found")
 )

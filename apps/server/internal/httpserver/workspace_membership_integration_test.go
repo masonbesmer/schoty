@@ -232,9 +232,10 @@ func TestWorkspaceMemberAdministrationAndLastOwner(t *testing.T) {
 
 	ctx := context.Background()
 	workspaceID := a[strings.LastIndex(a, "/")+1:]
-	if _, err := db.Owner.Exec(ctx, `INSERT INTO project_grants (workspace_id,project_id,user_id,role)
-		SELECT workspace_id,id,$2,'contributor' FROM projects WHERE workspace_id=$1`, workspaceID, memberID); err != nil {
-		t.Fatal(err)
+	inserted, err := db.Owner.Exec(ctx, `INSERT INTO project_grants (workspace_id,project_id,user_id,role)
+		SELECT workspace_id,id,$2,'contributor' FROM projects WHERE workspace_id=$1`, workspaceID, memberID)
+	if err != nil || inserted.RowsAffected() == 0 {
+		t.Fatalf("grants: %v", err)
 	}
 	updated, res := workspaceRequest(t, admin, 200, "PATCH", memberPath, map[string]string{"role": "guest"}, tag)
 	if updated["role"] != "guest" || res.Header.Get("ETag") == version {
@@ -243,6 +244,13 @@ func TestWorkspaceMemberAdministrationAndLastOwner(t *testing.T) {
 	var grants int
 	if err := db.Owner.QueryRow(ctx, `SELECT count(*) FROM project_grants WHERE user_id=$1`, memberID).Scan(&grants); err != nil || grants != 0 {
 		t.Fatalf("guest retained an elevated grant: %d (%v)", grants, err)
+	}
+	// The grants ADR 0010 removed are in the details of the role change (A03-18).
+	var removed int64
+	if err := db.Owner.QueryRow(ctx, `SELECT jsonb_array_length(details->'removedGrants') FROM audit_events
+		WHERE action = 'workspace.member_role_changed' AND target_id = $1 AND details->>'to' = 'guest'
+		  AND details->'removedGrants'->0->>'role' = 'contributor' AND details->'removedGrants'->0->>'project' IS NOT NULL`, memberID).Scan(&removed); err != nil || removed != inserted.RowsAffected() {
+		t.Fatalf("removed grants in the audit: %d of %d (%v)", removed, inserted.RowsAffected(), err)
 	}
 	adminToken, _ := issueWorkspaceInvite(t, admin, a, "pending@example.com", "guest")
 	_, res = workspaceRequest(t, owner, 200, "PATCH", adminPath, map[string]string{"role": "member"}, workspacePrecondition(res.Header.Get("ETag")))

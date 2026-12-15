@@ -31,9 +31,16 @@ const (
 
 var ErrWeakPassword = errors.New("identity: password must be 12–256 characters")
 
+// ErrBlankPassword is a password of enough length that holds only whitespace (ADR 0120). It is an
+// ErrWeakPassword, so callers that only care whether the password was refused keep working.
+var ErrBlankPassword = fmt.Errorf("%w: a password cannot be only whitespace", ErrWeakPassword)
+
 func ValidatePassword(pw string) error {
 	if n := utf8.RuneCountInString(pw); n < MinPasswordLen || len(pw) > MaxPasswordLen {
 		return ErrWeakPassword
+	}
+	if strings.TrimSpace(pw) == "" {
+		return ErrBlankPassword
 	}
 	return nil
 }

@@ -225,12 +225,13 @@ func TestWorkspaceTwoFactorPolicy(t *testing.T) {
 	issueRequest(t, outsider, 404, "GET", issues, nil, "", "")
 
 	// Enrolling restores access in the same session, token and stream. A native token minted
-	// earlier from a session without a second factor stays refused (ADR 0066); one minted now
-	// from the enrolled session works.
+	// earlier from a session without a second factor is refused, as its session ended (ADR 0066,
+	// ADR 0120); one minted now from the enrolled session works.
 	enrollTOTP(t, member)
 	issueRequest(t, member, 200, "GET", issuePath, nil, "", "")
 	issueRequest(t, memberToken, 200, "GET", issuePath, nil, "", "")
-	wantTwoFactorRequired(t, native, "GET", issuePath)
+	// Turning on the first factor ended the person's other sessions, the native one included (ADR 0120).
+	issueRequest(t, native, 401, "GET", issuePath, nil, "", "")
 	issueRequest(t, nativeAccessToken(t, member), 200, "GET", issuePath, nil, "", "")
 	if res := mcpPost(t, owner.srv, personal["secret"].(string), nil); res.StatusCode != 200 {
 		t.Fatalf("mcp after enrolling: %d", res.StatusCode)

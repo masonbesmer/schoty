@@ -115,3 +115,9 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now (ADR 0113):** `GET /workspaces/{workspace}/approvals/issues` (`listIssuesAwaitingApproval`) pages the issues waiting for the caller's workflow approval; the web lists them on the Approvals page.
 - **iOS today:** approvals are given from issue detail only; nothing lists waiting issues.
 - **iOS needs:** optionally a "Waiting for your approval" list from the new endpoint (additive; nothing breaks without it).
+
+## QA fix run 2, batch F7 (2026-12-15): session methods, sessions end on factor changes (ADR 0120)
+
+- **Server/web now:** `GET /me/sessions` leaves out sessions waiting for their second step and its `authMethod` can now also be `totp`, `recovery_code`, `invite` and `setup` (the web names each). Turning on a person's first second factor (authenticator or passkey) ends their other sessions, browser and native; an administrator's second-factor reset ends all of the person's sessions. A password of white space only is refused with 422 and field error code `blank`; `PUT /me/password` names its error field `newPassword`; `PATCH /me/passkeys/{id}` without a name, or with one over 100 characters, is refused with 422 instead of clearing or cutting it; `POST /admin/invites` for an address with an open invitation is 409 `invite_exists`.
+- **iOS today:** the app (frozen) shows unknown `authMethod` values as text or not at all, and a native session can be ended by the new rules, which it already handles as any other revoked session (401, sign in again). Nothing breaks.
+- **iOS needs:** show the new `authMethod` values; read the `newPassword` field name and the `blank` code if the app sets passwords; send a passkey name on rename.
