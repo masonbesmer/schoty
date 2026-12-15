@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type SubmitEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { message } from "./api.ts";
 
 export function useAction() {
@@ -15,8 +15,18 @@ export function useAction() {
 }
 
 export function Form({ children, busy, submit }: { children: ReactNode; busy: boolean; submit: (fields: FormData) => void }) {
+  // The fieldset is disabled while the action runs, which drops focus to the page body. Once it has finished, focus
+  // goes back to the field or button it was on, unless something else took it or that control is gone (A15-17, A15-18).
+  const origin = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const element = origin.current;
+    if (busy || !element) return;
+    origin.current = null;
+    if (element.isConnected && (document.activeElement === null || document.activeElement === document.body)) element.focus();
+  }, [busy]);
   function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    origin.current = document.activeElement instanceof HTMLElement && event.currentTarget.contains(document.activeElement) ? document.activeElement : null;
     submit(new FormData(event.currentTarget));
   }
   return <form onSubmit={onSubmit}><fieldset disabled={busy}>{children}</fieldset></form>;
@@ -56,8 +66,8 @@ export function focusSoon(id: string) {
   requestAnimationFrame(() => { document.getElementById(id)?.focus(); });
 }
 
-export function Alert({ children }: { children: ReactNode }) {
-  return children ? <p className="notice error" role="alert">{children}</p> : null;
+export function Alert({ children, id }: { children: ReactNode; id?: string }) {
+  return children ? <p className="notice error" role="alert" id={id}>{children}</p> : null;
 }
 
 /** Task items done out of all in the description (ADR 0060); nothing when it has none. */

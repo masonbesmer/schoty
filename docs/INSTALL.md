@@ -143,6 +143,8 @@ Migrations only move forward. An older image refuses a database a newer release 
 
 **Workflows after an upgrade past ADR 0097.** Migration 00067 closes workflows with conditions or validators. A workflow without rules whose transitions only limit which moves exist stays open, so issues can move between any of its statuses (since ADR 0093 and migration 00064). Open each one in Settings › Workflows: a note says when its transitions do not join every pair of statuses. Untick "Open transitions" on any whose transition list must hold.
 
+**Session labels after an upgrade past ADR 0120.** Account › Sessions names the second step a sign-in finished with ("with password and authenticator code", "with recovery code") only since migration 00085. Migration 00092 (ADR 0127) names it for sessions from before that upgrade wherever the audit trail recorded the step; a session whose audit row is gone, and a native session, still says "with password" until it ends (at most 30 days) or you use **Sign out all other sessions**. Nothing else depends on the label.
+
 ### Which layout do you run?
 
 Not rehearsed end to end: the QA run reproduced the two layouts below on a test stack and read what the current `compose.yaml` changes, but did not migrate a real installation from them. Take and verify a backup first.

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
@@ -31,18 +32,40 @@ const (
 
 var ErrWeakPassword = errors.New("identity: password must be 12–256 characters")
 
-// ErrBlankPassword is a password of enough length that holds only whitespace (ADR 0120). It is an
-// ErrWeakPassword, so callers that only care whether the password was refused keep working.
-var ErrBlankPassword = fmt.Errorf("%w: a password cannot be only whitespace", ErrWeakPassword)
+// ErrBlankPassword is a password of enough length that holds nothing visible: only white space or
+// invisible characters (ADRs 0120, 0127). It is an ErrWeakPassword, so callers that only care whether
+// the password was refused keep working.
+var ErrBlankPassword = fmt.Errorf("%w: a password cannot be only spaces or invisible characters", ErrWeakPassword)
 
+// ValidatePassword applies the password policy: 12 to 256 characters (Unicode code points, ADR 0127),
+// not blank.
 func ValidatePassword(pw string) error {
-	if n := utf8.RuneCountInString(pw); n < MinPasswordLen || len(pw) > MaxPasswordLen {
+	if !passwordLength(pw) || utf8.RuneCountInString(pw) < MinPasswordLen {
 		return ErrWeakPassword
 	}
-	if strings.TrimSpace(pw) == "" {
+	if Blank(pw) {
 		return ErrBlankPassword
 	}
 	return nil
+}
+
+// passwordLength reports whether pw is at most MaxPasswordLen characters. The byte bound first
+// keeps hostile input cheap to refuse: no character is longer than 4 bytes in UTF-8.
+func passwordLength(pw string) bool {
+	return len(pw) <= 4*MaxPasswordLen && utf8.RuneCountInString(pw) <= MaxPasswordLen
+}
+
+// Blank reports whether s shows nothing: every character is Unicode white space, a control or
+// format character (zero-width space U+200B, BOM U+FEFF, Mongolian vowel separator U+180E),
+// another default-ignorable one (Hangul fillers U+115F, U+1160, U+3164, U+FFA0, variation
+// selectors) or the blank Braille pattern U+2800 (ADR 0127). The empty string is blank.
+func Blank(s string) bool {
+	for _, r := range s {
+		if !unicode.IsSpace(r) && !unicode.In(r, unicode.Cc, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) && r != '\u2800' {
+			return false
+		}
+	}
+	return true
 }
 
 func HashPassword(pw string) (string, error) {
@@ -58,7 +81,7 @@ func HashPassword(pw string) (string, error) {
 // VerifyPassword reports whether pw matches and whether the hash should be upgraded.
 func VerifyPassword(encoded, pw string) (ok, rehash bool) {
 	parts := strings.Split(encoded, "$")
-	if len(parts) != 6 || parts[1] != "argon2id" || len(pw) > MaxPasswordLen {
+	if len(parts) != 6 || parts[1] != "argon2id" || !passwordLength(pw) {
 		return false, false
 	}
 	var v int

@@ -118,6 +118,10 @@ func TestAccountSecuritySelfService(t *testing.T) {
 		t.Fatalf("rename to null: %d %v", status, out)
 	}
 	workspaceRequest(t, laptop, 422, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": strings.Repeat("n", 101)}, sameOrigin)
+	// Nor may a blank one: spaces, tabs, ideographic spaces or invisible characters only (A02-15).
+	for _, blank := range []string{"", "   ", "\t\n ", "\u3000\u3000", "\u200b\u200b"} {
+		workspaceRequest(t, laptop, 422, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": blank}, sameOrigin)
+	}
 	workspaceRequest(t, laptop, 204, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": strings.Repeat("n", 100)}, sameOrigin)
 	workspaceRequest(t, laptop, 204, "PATCH", "/api/v2/me/passkeys/"+key, map[string]string{"name": "  Work laptop  "}, sameOrigin)
 	keys, _ = workspaceRequest(t, laptop, 200, "GET", "/api/v2/me/passkeys", nil, nil)
