@@ -10,7 +10,7 @@ import { Value } from "./DatePicker.tsx";
 import { Alert } from "./forms.tsx";
 import { announce } from "./announce.tsx";
 import { lazyChunk } from "./chunk.tsx";
-import { imageSource, Relations, useAttach, useIssueKeys } from "./IssueLinks.tsx";
+import { imageSource, Relations, trackSave, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
 import { priorityLabel, useAssignable, useKey, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
 import { Popover } from "./Popover.tsx";
@@ -71,6 +71,7 @@ export function useSave(issue: Issue | undefined, reference: string): Save {
       return { saved };
     });
     queue.current = run;
+    if (issue) trackSave(issue.id, run);
     return run;
   };
 }
@@ -177,10 +178,16 @@ const drafts = new Map<string, { doc: RichTextDoc; base: Issue }>();
 // They live in this tab only: leaving the page while any is held asks first (A05-2).
 holdUnsaved(() => drafts.size > 0);
 
-/** The server's reason when the description itself is refused (422 invalid_document), said in words (A05-1). */
-const saveError = (error: unknown) => error instanceof APIError && error.problem?.fieldErrors?.some((item) => item.field === "description" && item.code === "invalid_document")
-  ? "The description contains something Schoty cannot store, such as a pasted image whose address is not https. Remove it and the description saves again."
-  : message(error);
+/**
+ * The server's reason when the description itself is refused (422 invalid_document), said in words (A05-1): the server's
+ * own reason when it gives one (A05-14), else a general one that does not guess at the cause.
+ */
+const saveError = (error: unknown) => {
+  const refused = error instanceof APIError ? error.problem?.fieldErrors?.find((item) => item.field === "description" && item.code === "invalid_document") : undefined;
+  if (!refused) return message(error);
+  return refused.message ? `The description could not be saved. ${refused.message.replace(/\.?$/u, ".")}`
+    : "The description contains something Schoty cannot store. Remove what you last pasted or inserted and the description saves again.";
+};
 
 const blank = (doc: RichTextDoc) => (doc.content as { type?: string; content?: unknown[] }[]).every((node) => node.type === "paragraph" && !node.content?.length);
 
@@ -194,6 +201,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
   const { workspace } = useScope();
   const { attach, error: attachError } = useAttach(issue);
+  const ownsAttachment = useOwnImages(issue.id);
   const resolveIssueKey = useIssueKeys();
   const [base, setBase] = useState(() => drafts.get(issue.id)?.base ?? issue);
   const [draft, setDraft] = useState(() => drafts.get(issue.id)?.doc);
@@ -251,7 +259,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
   return <div className="description-field">
     <Suspense fallback={<p role="status">Loading editor…</p>}>
       <DescriptionEditor key={editorKey} doc={draft ?? base.description} editable={editable} insert people={people} onAttach={attach}
-        imageSource={imageSource(workspace, issue.id)} resolveIssueKey={resolveIssueKey}
+        imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey}
         placeholder={editable ? "Add a description…" : undefined}
         onBlur={() => { if (now.current.draft && !now.current.problem) commit(); }}
         onChange={(description) => {
