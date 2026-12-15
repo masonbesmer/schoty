@@ -230,6 +230,32 @@ func (q *Queries) IssueParentCycle(ctx context.Context, arg IssueParentCyclePara
 	return exists, err
 }
 
+const issueRelationExists = `-- name: IssueRelationExists :one
+SELECT EXISTS (
+  SELECT FROM issue_relations
+  WHERE workspace_id = $1 AND kind = $2 AND from_issue_id = $3 AND to_issue_id = $4 AND removed_at IS NULL
+)
+`
+
+type IssueRelationExistsParams struct {
+	WorkspaceID uuid.UUID
+	Kind        string
+	FromIssueID uuid.UUID
+	ToIssueID   uuid.UUID
+}
+
+func (q *Queries) IssueRelationExists(ctx context.Context, arg IssueRelationExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, issueRelationExists,
+		arg.WorkspaceID,
+		arg.Kind,
+		arg.FromIssueID,
+		arg.ToIssueID,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listDirectIssueChildren = `-- name: ListDirectIssueChildren :many
 SELECT workspace_id, id, project_id, number, title, version, created_at, updated_at, deleted_at, type_key, status, priority, description, start_date, due_date, creator_id, parent_id, search_text, milestone_id, checklist_total, checklist_done FROM issues
 WHERE workspace_id = $1 AND project_id = $2 AND parent_id = $3 AND deleted_at IS NULL

@@ -226,6 +226,13 @@ func TestInaccessibleIssueRelationRedaction(t *testing.T) {
 	// A reversed symmetric relation has the same identity.
 	add(writer, secondPath, first["id"], "relates", "reverse-duplicate", 409)
 	add(writer, secondPath, first["id"], "duplicates", "dup", 201)
+	// Duplicate edges are antisymmetric (ADR 0099): the inverse is refused from either side.
+	for _, inverse := range []struct{ path, other, kind string }{{firstPath, second["id"].(string), "duplicates"}, {secondPath, first["id"].(string), "duplicated-by"}} {
+		if out := add(writer, inverse.path, inverse.other, inverse.kind, "inverse-"+inverse.kind, 409); out["code"] != "issue_relation_exists" ||
+			!strings.Contains(out["title"].(string), "other way round") {
+			t.Fatalf("inverse duplicate %s: %v", inverse.kind, out)
+		}
+	}
 	view, _ := issueRequest(t, writer, 200, "GET", firstPath+"/relations?limit=1", nil, "", "")
 	raw, _ := json.Marshal(view)
 	for _, hidden := range []string{secret["id"].(string), secret["key"].(string), secret["title"].(string), hiddenLink["id"].(string), leafID(privateProject)} {

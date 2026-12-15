@@ -34,6 +34,12 @@ WITH RECURSIVE reachable(id) AS (
 )
 SELECT EXISTS (SELECT FROM reachable WHERE id = sqlc.arg(source_id)::uuid);
 
+-- name: IssueRelationExists :one
+SELECT EXISTS (
+  SELECT FROM issue_relations
+  WHERE workspace_id = $1 AND kind = $2 AND from_issue_id = $3 AND to_issue_id = $4 AND removed_at IS NULL
+);
+
 -- name: CreateIssueRelation :one
 INSERT INTO issue_relations (workspace_id, kind, from_issue_id, to_issue_id)
 VALUES ($1, $2, $3, $4)

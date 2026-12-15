@@ -2509,7 +2509,7 @@ export interface paths {
         /** @description Paginates relations whose other endpoint is readable and live. */
         get: operations["listIssueRelations"];
         put?: never;
-        /** @description Links two writable issues in the workspace. If-Match applies to the route issue. */
+        /** @description Links two writable issues in the workspace. If-Match applies to the route issue. A relation that exists, or a `duplicates` link whose inverse exists (duplicate links are antisymmetric), is 409 `issue_relation_exists`. */
         post: operations["createIssueRelation"];
         delete?: never;
         options?: never;

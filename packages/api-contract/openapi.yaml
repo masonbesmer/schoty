@@ -3007,7 +3007,9 @@ paths:
     post:
       operationId: createIssueRelation
       tags: [issues]
-      description: Links two writable issues in the workspace. If-Match applies to the route issue.
+      description: >-
+        Links two writable issues in the workspace. If-Match applies to the route issue. A relation that exists, or a
+        `duplicates` link whose inverse exists (duplicate links are antisymmetric), is 409 `issue_relation_exists`.
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
         - { $ref: "#/components/parameters/IssueIdempotencyKey" }
