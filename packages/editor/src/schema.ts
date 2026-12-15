@@ -7,7 +7,7 @@ import Mention, { type MentionOptions } from "@tiptap/extension-mention";
 import { Mathematics } from "@tiptap/extension-mathematics";
 import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
-import { TableKit } from "@tiptap/extension-table";
+import { TableCell, TableHeader, TableKit } from "@tiptap/extension-table";
 import TextAlign from "@tiptap/extension-text-align";
 import { Fragment, Slice, type Node as PMNode, type NodeType } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
@@ -104,6 +104,68 @@ const IssueRef = Node.create({
 
 /** Text colors the toolbar offers; the server accepts any #rrggbb (ADR 0085). */
 export const TEXT_COLORS = ["#e5484d", "#f76b15", "#ffc53d", "#46a758", "#0090ff", "#8e4ec6", "#8b8d98"] as const;
+
+const hex2 = (n: number) => n.toString(16).padStart(2, "0");
+
+/**
+ * A CSS colour as the #rrggbb the server takes (ADR 0085), else undefined. Browsers put colours on the clipboard as
+ * `rgb(r, g, b)`, so copied coloured text keeps its colour (A05-21); #rgb and, where the page can compute it, a named
+ * colour are turned the same way. A colour that is not opaque has no #rrggbb and is left out.
+ */
+export function hexColor(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const color = value.trim();
+  if (/^#[0-9a-f]{6}$/iu.test(color)) return color;
+  if (/^#[0-9a-f]{3}$/iu.test(color)) return `#${[...color.slice(1)].map((digit) => digit + digit).join("")}`.toLowerCase();
+  const rgb = /^rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*(?:[,/]\s*(1|1\.0*|100%)\s*)?\)$/iu.exec(color);
+  if (rgb) {
+    const channels = rgb.slice(1, 4).map(Number);
+    return channels.every((n) => n <= 255) ? `#${channels.map(hex2).join("")}` : undefined;
+  }
+  // A named colour ("red"): the page computes it as rgb(); without a browser (or for "transparent") it is left out.
+  if (!/^[a-z]{3,20}$/iu.test(color) || typeof document === "undefined" || !document.body || typeof getComputedStyle === "undefined") return undefined;
+  const probe = document.createElement("span");
+  probe.style.color = color;
+  if (!probe.style.color) return undefined;
+  document.body.append(probe);
+  const computed = getComputedStyle(probe).color;
+  probe.remove();
+  return computed.startsWith("rgb(") ? hexColor(computed) : undefined;
+}
+
+/** The text colour, read from pasted HTML as #rrggbb (A05-21); the rest is Tiptap's Color. */
+const HexColor = Color.extend({
+  addGlobalAttributes() {
+    return (this.parent?.() ?? []).map((global) => {
+      const color = global.attributes["color"];
+      if (!color) return global;
+      return { ...global, attributes: { ...global.attributes, color: { ...color, parseHTML: (element: HTMLElement) => hexColor(color.parseHTML?.(element)) ?? null } } };
+    });
+  },
+});
+
+/** A pasted cell's colspan or rowspan as the server takes it (1–100); any other is 1 (ADR 0117). */
+const pastedSpan = (element: HTMLElement, name: string) => {
+  const span = Number(element.getAttribute(name) ?? 1);
+  return Number.isInteger(span) && span >= 1 && span <= 100 ? span : 1;
+};
+
+/**
+ * Table cells whose pasted span the server refuses are read as ordinary cells, before the table is laid out, so a cell
+ * with colspan 200 does not widen every other row to 200 cells (A05-23). Their column widths go with the span.
+ */
+const spannedCell = <T extends typeof TableCell | typeof TableHeader>(cell: T) => cell.extend({
+  addAttributes() {
+    const parent = (this.parent?.() ?? {}) as Record<string, { parseHTML?: (element: HTMLElement) => unknown }>;
+    const sane = (element: HTMLElement) => pastedSpan(element, "colspan") === Number(element.getAttribute("colspan") ?? 1);
+    return {
+      ...parent,
+      colspan: { default: 1, parseHTML: (element: HTMLElement) => pastedSpan(element, "colspan") },
+      rowspan: { default: 1, parseHTML: (element: HTMLElement) => pastedSpan(element, "rowspan") },
+      colwidth: { ...parent["colwidth"], default: null, parseHTML: (element: HTMLElement) => sane(element) ? parent["colwidth"]?.parseHTML?.(element) ?? null : null },
+    };
+  },
+});
 
 /** Read-only placeholders that carry unknown content verbatim so it is never silently removed. */
 const rawAttr = { raw: { default: null, rendered: false } };
@@ -309,13 +371,15 @@ export function schotyExtensions(behaviour: SchotyBehaviour = {}): Extensions {
     SchotyCodeBlock,
     TaskList,
     TaskItem.configure({ nested: true }),
-    TableKit.configure({ table: { resizable: false } }),
+    TableKit.configure({ table: { resizable: false }, tableCell: false, tableHeader: false }),
+    spannedCell(TableCell),
+    spannedCell(TableHeader),
     SafeImage.configure({ allowBase64: false, inline: false, source: behaviour.imageSource, ownsAttachment: behaviour.ownsAttachment }),
     Mention.configure({ HTMLAttributes: { class: "mention" }, ...(behaviour.mentionSuggestion && { suggestion: behaviour.mentionSuggestion }) }),
     // ADR 0085: the formats Huly's editor offers beyond StarterKit.
     Highlight,
     TextStyle,
-    Color,
+    HexColor,
     Subscript,
     Superscript,
     TextAlign.configure({ types: ["heading", "paragraph"], alignments: ["left", "center", "right"] }),

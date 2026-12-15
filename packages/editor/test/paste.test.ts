@@ -76,6 +76,27 @@ describe("canonical form (A05-10, ADR 0005)", () => {
     paste(e, '<p><span style="color:#e5484d">red</span></p>');
     expect(JSON.stringify(saved(e))).toContain('"color":"#e5484d"');
   });
+  it.each([
+    ["rgb()", "rgb(0, 144, 255)", "#0090ff"],
+    ["rgb() without commas", "rgb(229 72 77)", "#e5484d"],
+    ["opaque rgba()", "rgba(70, 167, 88, 1)", "#46a758"],
+    ["#rgb", "#F00", "#ff0000"],
+  ])("a pasted %s colour is kept as #rrggbb (A05-21)", (_, css, hex) => {
+    const e = mount();
+    paste(e, `<p><span style="color: ${css};">blue words</span> after</p>`);
+    expect(saved(e).content[0]?.content?.[0]).toEqual({ type: "text", marks: [{ type: "textStyle", attrs: { color: hex } }], text: "blue words" });
+  });
+  it("copied coloured text keeps its colour when pasted back, as the browser puts it on the clipboard (A05-21)", () => {
+    const e = mount({ type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", marks: [{ type: "textStyle", attrs: { color: "#0090ff" } }], text: "blue words" }] }] });
+    // Chrome's clipboard HTML for that paragraph.
+    paste(e, '<p><span style="color: rgb(0, 144, 255);">blue words</span></p>');
+    expect(saved(e).content[0]?.content).toEqual([{ type: "text", marks: [{ type: "textStyle", attrs: { color: "#0090ff" } }], text: "blue wordsblue words" }]);
+  });
+  it("a translucent colour, which has no #rrggbb, is left out", () => {
+    const e = mount();
+    paste(e, '<p><span style="color: rgba(0, 144, 255, 0.5)">faint</span></p>');
+    expect(JSON.stringify(saved(e))).not.toContain("color");
+  });
   it("align left is stored as no alignment; center and right are kept", () => {
     const e = mount({ type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text: "a" }] }] });
     e.chain().selectAll().setTextAlign("left").run();
@@ -134,5 +155,23 @@ describe("link field (A05-4)", () => {
   ])("%s links to %s", (input, href) => { expect(linkHref(input)).toBe(href); });
   it.each(["javascript:alert(1)", "data:text/html,x", "ftp://example.com", "", "https://"])("%s is refused", (input) => {
     expect(linkHref(input)).toBeUndefined();
+  });
+});
+
+describe("pasted table spans (A05-23, ADR 0117)", () => {
+  it("a cell with colspan over 100 is an ordinary cell and the table keeps its pasted size", () => {
+    const e = mount();
+    paste(e, '<table><tr><td colspan="200">wide cell</td></tr><tr><td>r</td></tr></table>');
+    const table = saved(e).content.find((node) => node.type === "table");
+    const rows = table?.content?.map((row) => row.content?.length);
+    expect(rows).toEqual([1, 1]);
+    expect(JSON.stringify(table)).not.toMatch(/colspan|rowspan|colwidth/u);
+  });
+  it("a rowspan over 100 is dropped too, and a span the server takes is kept", () => {
+    const e = mount();
+    paste(e, '<table><tr><td rowspan="500">tall</td><td>b</td></tr><tr><td colspan="2">two</td></tr></table>');
+    const table = JSON.stringify(saved(e).content.find((node) => node.type === "table"));
+    expect(table).not.toContain("rowspan");
+    expect(table).toContain('"colspan":2');
   });
 });
