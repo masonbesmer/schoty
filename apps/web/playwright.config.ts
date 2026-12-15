@@ -52,7 +52,15 @@ export default defineConfig({
     { name: "qa2-f5", testMatch: "qa2-f5.spec.ts", dependencies: ["qa2-f4"] },
     { name: "qa2-f6", testMatch: "qa2-f6.spec.ts", dependencies: ["qa2-f5"] },
     { name: "qa2-f7", testMatch: "qa2-f7.spec.ts", dependencies: ["qa2-f6"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa2-f7"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa2-f7"] },
+    // Journeys for the third 2026-12-15 QA run's fixes (fix run 3, batches G1–G6). qa3-g4 needs the owner without a
+    // second factor, so the chain runs before totp.
+    { name: "qa3-g1", testMatch: "qa3-g1.spec.ts", dependencies: ["qa2-f7"] },
+    { name: "qa3-g2", testMatch: "qa3-g2.spec.ts", dependencies: ["qa3-g1"] },
+    { name: "qa3-g3", testMatch: "qa3-g3.spec.ts", dependencies: ["qa3-g2"] },
+    { name: "qa3-g4", testMatch: "qa3-g4.spec.ts", dependencies: ["qa3-g3"] },
+    { name: "qa3-g5", testMatch: "qa3-g5.spec.ts", dependencies: ["qa3-g4"] },
+    { name: "qa3-g6", testMatch: "qa3-g6.spec.ts", dependencies: ["qa3-g5"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa3-g6"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa3-g6"] },
   ],
 });
