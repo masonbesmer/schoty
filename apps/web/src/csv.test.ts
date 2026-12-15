@@ -36,6 +36,10 @@ describe("assignee columns of names (A08-2)", () => {
 });
 
 describe("mapping", () => {
+  it("guesses an ID or Issue key column as the external key and a singular Assignee as assignees (ADR 0118)", () => {
+    expect(guessMapping(["ID", "Title", "Assignee", "Parent"])).toEqual({ ID: "externalKey", Title: "title", Assignee: "assignees", Parent: "parent" });
+    expect(guessMapping(["Issue key", "Summary", "Label"])).toEqual({ "Issue key": "externalKey", Summary: "title", Label: "labels" });
+  });
   it("guesses fields by id or label, once per field", () => {
     expect(guessMapping(["Title", "Due date", "labels", "Labels", "Notes", "title"])).toEqual({ Title: "title", "Due date": "dueDate", labels: "labels", Labels: "labels" });
   });

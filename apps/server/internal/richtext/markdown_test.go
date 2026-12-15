@@ -55,3 +55,37 @@ func TestMarkdownHulyFormats(t *testing.T) {
 		t.Fatalf("got\n%q\nwant\n%q", got, want)
 	}
 }
+
+func TestPlainTextRoundTrip(t *testing.T) {
+	var doc api.RichTextDoc
+	raw := `{"type":"doc","schemaVersion":1,"content":[
+	 {"type":"paragraph","content":[{"type":"text","text":"Set my_var_name to [1,2] when a > b, see C:\\temp\\x and 2*3=6 -> ` + "`" + `ok` + "`" + `."},
+	   {"type":"hardBreak"},{"type":"text","text":"bold","marks":[{"type":"bold"}]},{"type":"text","text":" and "},{"type":"text","text":"link","marks":[{"type":"link","attrs":{"href":"https://example.com"}}]}]},
+	 {"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"one"}]}]},
+	   {"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"two"}]}]}]},
+	 {"type":"codeBlock","content":[{"type":"text","text":"a_b *c*\nx"}]}
+	]}`
+	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		t.Fatal(err)
+	}
+	want := "Set my_var_name to [1,2] when a > b, see C:\\temp\\x and 2*3=6 -> `ok`.\nbold and link\n\n- one\n- two\n\na_b *c*\nx"
+	got := PlainText(doc)
+	if got != want {
+		t.Fatalf("plain text = %q, want %q", got, want)
+	}
+	// Two round trips through the importer's reader are stable.
+	for i := 0; i < 2; i++ {
+		got = PlainText(FromText(got))
+		if i == 0 {
+			want = got
+		}
+		if got != want {
+			t.Fatalf("round trip %d = %q, want %q", i, got, want)
+		}
+	}
+	// A hand-written plain text file comes back as it was written.
+	hand := "First line\nSecond line\n\nNew paragraph with _under_scores_"
+	if got := PlainText(FromText(hand)); got != hand {
+		t.Fatalf("hand-written = %q", got)
+	}
+}

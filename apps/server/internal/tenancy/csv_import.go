@@ -474,9 +474,12 @@ func linkCSVParents(ctx context.Context, q *tenantTx, current Workspace, meta Au
 		}
 	}
 	for i, row := range plan.rows {
-		if row.parent == "" || ids[i] == uuid.Nil {
+		if row.parent == "" {
 			continue
 		}
+		// A row that failed its first pass has no issue to link, but its parent is still checked
+		// so the preview reports all of its errors at once (QA A08-3).
+		created := ids[i] != uuid.Nil
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -496,6 +499,10 @@ func linkCSVParents(ctx context.Context, q *tenantTx, current Workspace, meta Au
 			continue
 		case len(same) == 1:
 			// A parent row that failed has its own errors, and the import fails anyway.
+			if same[0] == i {
+				fail("parent_cycle", false)
+				continue
+			}
 			if parent = ids[same[0]]; parent == uuid.Nil {
 				continue
 			}
@@ -509,6 +516,9 @@ func linkCSVParents(ctx context.Context, q *tenantTx, current Workspace, meta Au
 				continue
 			}
 			parent = found
+		}
+		if !created {
+			continue
 		}
 		if parent == ids[i] {
 			fail("parent_cycle", false)

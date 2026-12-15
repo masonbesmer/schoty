@@ -327,32 +327,45 @@ func (s *Service) ReleaseNotes(ctx context.Context, actor, workspace, project, i
 		if ms.Description != "" {
 			b.WriteString(mdText(ms.Description) + "\n\n")
 		}
-		rows, err := m.q.tx.Query(ctx, `SELECT i.number, i.title, `+issueCategory+`,
+		rows, err := m.q.tx.Query(ctx, `SELECT i.number, i.title, `+issueCategory+`, i.id, i.parent_id,
 				COALESCE(ot.name, gt.name, i.type_key)
 			FROM issues i `+categoryJoins+`
 			LEFT JOIN workspace_issue_types ot ON (ot.workspace_id, ot.key) = (i.workspace_id, i.type_key)
 			LEFT JOIN issue_types gt ON gt.key = i.type_key
 			WHERE i.workspace_id = $1 AND i.project_id = $2 AND i.milestone_id = $3 AND i.deleted_at IS NULL
-			ORDER BY 4, i.number LIMIT 2000`, workspace, project, id)
+			ORDER BY 6, i.number LIMIT 2000`, workspace, project, id)
 		if err != nil {
 			return err
 		}
 		type line struct {
 			number           int64
 			title, cat, kind string
+			id               uuid.UUID
+			parent           *uuid.UUID
 		}
 		lines, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (line, error) {
 			var l line
-			return l, r.Scan(&l.number, &l.title, &l.cat, &l.kind)
+			return l, r.Scan(&l.number, &l.title, &l.cat, &l.id, &l.parent, &l.kind)
 		})
 		if err != nil {
 			return err
 		}
 		item := func(l line) string { return fmt.Sprintf("- %s-%d %s\n", p.Key, l.number, mdText(l.title)) }
+		// A done issue whose sub-issues are listed as done in this milestone is left out: its work
+		// is listed once, under its sub-issues (ADR 0118).
+		parents := map[uuid.UUID]bool{}
+		for _, l := range lines {
+			if l.cat == "done" && l.parent != nil {
+				parents[*l.parent] = true
+			}
+		}
 		kind, open, canceled := "", []line{}, []line{}
 		for _, l := range lines {
 			switch l.cat {
 			case "done":
+				if parents[l.id] {
+					continue
+				}
 				if l.kind != kind {
 					if kind != "" {
 						b.WriteString("\n")

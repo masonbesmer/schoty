@@ -5,7 +5,7 @@ import { assign, csvRecords, distinctHeaders, downloadName, fieldLabel, guessMap
 import { Alert, useAction } from "./forms.tsx";
 import { isWorkspaceAdmin, useProjectTypes, useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
 import { href, follow } from "./route.ts";
-import { formatDateTime } from "./time.ts";
+import { formatStamp } from "./time.ts";
 
 type Result = components["schemas"]["CsvImportResult"];
 type Preset = "jira" | "linear";
@@ -65,7 +65,7 @@ export function CsvImport({ project }: { project: Project }) {
   const shown = result ?? preview;
   const ready = preview !== undefined && preview.rows.every((row) => row.outcome === "valid");
   const repeated = preview?.rows.filter((row) => row.importedAs).length ?? 0;
-  return <section aria-labelledby="import-title">
+  return <div>
     <h2 id="import-title">Import CSV</h2>
     <p className="instruction">Each row becomes an issue in {project.name}. Up to 1,000 rows and 5 MiB per file; split larger exports into several files.
       Assignees must be emails of members who can be assigned here. Nothing is created until you import, and an import creates every row or none.</p>
@@ -115,18 +115,18 @@ export function CsvImport({ project }: { project: Project }) {
       <div className="actions">
         <button type="button" className="secondary" disabled={!source || Boolean(problem)} onClick={() => { if (source) runPreview(source.file); }}>Preview</button>
         <button type="button" disabled={!source || !ready || result?.committed === true} onClick={() => { if (source) runImport(source.file); }}>
-          Import {preview ? `${String(preview.rows.length)} issues` : ""}</button>
+          Import {preview ? `${String(preview.rows.length)} ${preview.rows.length === 1 ? "issue" : "issues"}` : ""}</button>
       </div>
     </fieldset>
     <Alert>{action.error}</Alert>
     {preview && !ready && !result && <p className="notice error" role="alert">Fix the rows with errors in the file or the mapping, then preview again.</p>}
     {preview?.importedAt && !result && <p className="notice" role="status">
-      This file was already imported into {project.name} on {formatDateTime(preview.importedAt)}. Importing it again creates its issues again.</p>}
+      This file was already imported into {project.name} on {formatStamp(preview.importedAt)}. Importing it again creates its issues again.</p>}
     {repeated > 0 && !result && <p className="notice" role="status">
       {repeated === 1 ? "1 row has" : `${String(repeated)} rows have`} the external key of an issue an earlier import into {project.name} created. Importing creates {repeated === 1 ? "it" : "them"} again; remove {repeated === 1 ? "that row" : "those rows"} from the file to avoid duplicates.</p>}
     {result?.committed === false && <p className="notice error" role="alert">Nothing was imported: some rows have errors.</p>}
     {result?.committed && <div className="notice" role="status">
-      <p>Imported {result.rows.length} issues.</p>
+      <p>Imported {result.rows.length} {result.rows.length === 1 ? "issue" : "issues"}.</p>
       <ul className="records" aria-label="Imported issues">{result.rows.map((row) => row.key && <li key={row.row}>
         <a href={href({ workspace, project: project.id, issue: row.key })} onClick={(event) => { follow(event, { workspace, project: project.id, issue: row.key }); }}><code>{row.key}</code></a>{row.externalKey && <span className="muted"> from {row.externalKey}</span>}
       </li>)}</ul>
@@ -148,7 +148,7 @@ export function CsvImport({ project }: { project: Project }) {
         </ul></td>
       </tr>)}</tbody>
     </table>}
-  </section>;
+  </div>;
 }
 
 /** Downloads a saved view as CSV (up to 10,000 issues; X-Truncated says when more match). */

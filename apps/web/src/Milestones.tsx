@@ -1,6 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Dialog } from "./Dialog.tsx";
 import { api, check, data, versionTag } from "./api.ts";
 import { Alert, val } from "./forms.tsx";
@@ -175,6 +176,12 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
   const [releasing, setReleasing] = useState<Milestone>();
   const [notes, setNotes] = useState<Milestone>();
   const manage = project.capabilities.administer;
+  // A dialog's close returns focus to the button that opened it (A15-13); a removed opener leaves it where the browser puts it.
+  const opener = useRef<HTMLElement | null>(null);
+  const opening = () => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; };
+  const closing = (close: () => void) => () => { flushSync(close); if (opener.current?.isConnected) opener.current.focus(); };
+  // The release dialog counts open issues from the milestone as the list has it now, so closing epics from the dialog updates it (A17-2).
+  const releasingNow = releasing && (milestones.data?.find((m) => m.id === releasing.id) ?? releasing);
   // The project's Issues page filtered to the milestone, done and canceled issues included.
   const issuesOf = (m: Milestone): Route => ({ workspace, project: project.id, tab: "issues", filter: JSON.stringify({ kind: "milestone", id: m.id }) });
   return <section className="panel" aria-labelledby="milestones-title">
@@ -192,9 +199,9 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
         <progress max={Math.max(1, m.progress.total)} value={done} aria-label={`${m.name} progress`} />
         <div className="actions">
           <a href={href(issuesOf(m))} aria-label={`Issues in ${m.name}`} onClick={(event) => { event.preventDefault(); navigate(issuesOf(m)); }}>Issues</a>
-          <button className="quiet" onClick={() => { setNotes(m); }}>Release notes</button>
+          <button className="quiet" onClick={() => { opening(); setNotes(m); }}>Release notes</button>
           {manage && <>
-            {m.state === "open" && <button className="quiet" onClick={() => { setReleasing(m); }}>Release…</button>}
+            {m.state === "open" && <button className="quiet" onClick={() => { opening(); setReleasing(m); }}>Release…</button>}
             {m.state === "closed" && <button className="quiet" disabled={action.busy} onClick={() => {
               action.run(async () => {
                 data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
@@ -203,7 +210,7 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
                 await refresh();
               });
             }}>Reopen</button>}
-            <button className="quiet" onClick={() => { setEditing(m); }}>Edit</button>
+            <button className="quiet" onClick={() => { opening(); setEditing(m); }}>Edit</button>
             <button className="quiet danger" disabled={action.busy} onClick={() => {
               ask({ title: `Delete ${m.name}?`, detail: "Its issues stay and lose the milestone.", action: "Delete" }, () => {
                 action.run(async () => {
@@ -217,9 +224,9 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
         </div>
       </li>;
     })}</ul>
-    {manage && <button className="secondary" onClick={() => { setEditing("new"); }}>New milestone</button>}
-    {editing !== undefined && <MilestoneForm project={project} milestone={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}
-    {releasing && <ReleaseForm project={project} milestone={releasing} onClose={() => { setReleasing(undefined); }} />}
-    {notes && <Notes project={project} milestone={notes} onClose={() => { setNotes(undefined); }} />}
+    {manage && <button className="secondary" onClick={() => { opening(); setEditing("new"); }}>New milestone</button>}
+    {editing !== undefined && <MilestoneForm project={project} milestone={editing === "new" ? undefined : editing} onClose={closing(() => { setEditing(undefined); })} />}
+    {releasingNow && <ReleaseForm project={project} milestone={releasingNow} onClose={closing(() => { setReleasing(undefined); })} />}
+    {notes && <Notes project={project} milestone={notes} onClose={closing(() => { setNotes(undefined); })} />}
   </section>;
 }

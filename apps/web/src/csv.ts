@@ -9,8 +9,12 @@ export const fieldLabel: Record<CsvField, string> = {
   parent: "Parent (external or issue key)", milestone: "Milestone",
 };
 
-/** Other headers that name a field: a Schoty export's `key` and `milestones` columns (ADR 0105). */
-const fieldAliases: Record<string, CsvField> = { key: "externalKey", milestones: "milestone" };
+/** Other headers that name a field: a Schoty export's `key` and `milestones` columns (ADR 0105), an `ID` or `Issue key` column, and singular or common names (ADR 0118). */
+const fieldAliases: Record<string, CsvField> = {
+  key: "externalKey", id: "externalKey", "issue key": "externalKey", "issue id": "externalKey", milestones: "milestone",
+  assignee: "assignees", "assigned to": "assignees", label: "labels", summary: "title", "issue type": "type",
+  "parent id": "parent", "parent key": "parent",
+};
 
 /**
  * The first `limit` records of CSV text (RFC 4180: quotes, doubled quotes, CRLF or LF, leading BOM). A
