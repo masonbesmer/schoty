@@ -4339,8 +4339,10 @@ export interface components {
             occurredAt: string;
             /** Format: uuid */
             actorId?: string;
-            /** @description Present while the caller can see the actor. */
+            /** @description Present while the caller can see the actor: on the workspace route, while the actor is a member of the workspace or an instance administrator. */
             actorDisplayName?: string;
+            /** @description Workspace route only: true when the actor is named because they are an instance administrator who is not a member of the workspace (they acted without joining it). Absent otherwise. */
+            actorInstanceAdmin?: boolean;
             action: string;
             targetType?: string;
             targetId?: string;

@@ -3552,9 +3552,12 @@ type AttachmentPage struct {
 type AuditEvent struct {
 	Action string `json:"action"`
 
-	// ActorDisplayName Present while the caller can see the actor.
+	// ActorDisplayName Present while the caller can see the actor: on the workspace route, while the actor is a member of the workspace or an instance administrator.
 	ActorDisplayName *string             `json:"actorDisplayName,omitempty"`
 	ActorId          *openapi_types.UUID `json:"actorId,omitempty"`
+
+	// ActorInstanceAdmin Workspace route only: true when the actor is named because they are an instance administrator who is not a member of the workspace (they acted without joining it). Absent otherwise.
+	ActorInstanceAdmin *bool `json:"actorInstanceAdmin,omitempty"`
 
 	// ClientIp Instance route only; the workspace route omits client addresses.
 	ClientIp   *string            `json:"clientIp,omitempty"`

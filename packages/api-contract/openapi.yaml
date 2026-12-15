@@ -5798,7 +5798,16 @@ components:
         id: { type: string, format: uuid }
         occurredAt: { type: string, format: date-time }
         actorId: { type: string, format: uuid }
-        actorDisplayName: { type: string, description: Present while the caller can see the actor. }
+        actorDisplayName:
+          type: string
+          description: >-
+            Present while the caller can see the actor: on the workspace route, while the actor is a member of the
+            workspace or an instance administrator.
+        actorInstanceAdmin:
+          type: boolean
+          description: >-
+            Workspace route only: true when the actor is named because they are an instance administrator who is not a
+            member of the workspace (they acted without joining it). Absent otherwise.
         action: { type: string }
         targetType: { type: string }
         targetId: { type: string }
