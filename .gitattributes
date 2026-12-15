@@ -1,0 +1,20 @@
+# Files the Linux image, the containers and the shell scripts read keep LF on every checkout,
+# including a Windows clone with core.autocrlf=true (a CRLF shell script fails in the image
+# build with "set: illegal option -"). Only these patterns are listed: other files keep
+# whatever Git's own settings give them.
+*.sh text eol=lf
+*.bash text eol=lf
+*.py text eol=lf
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
+*.sql text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+Dockerfile text eol=lf
+*.Dockerfile text eol=lf
+deploy/** text eol=lf
+.github/** text eol=lf
+apps/agent/selfhosted/schoty-claude text eol=lf
+# Kept byte-exact: the CSV import test reads this file with CRLF line ends on purpose.
+apps/server/internal/tenancy/testdata/csv/jira.csv -text

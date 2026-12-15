@@ -83,6 +83,8 @@ docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile -t s
 docker buildx build --platform linux/arm64 -f deploy/Dockerfile -t schoty:local --load .        # for this host
 ```
 
+On Windows, build from a clone made after `.gitattributes` was added (2.1): it keeps shell scripts, the Dockerfile, YAML, SQL and Go sources with LF line ends even with `core.autocrlf=true`. A checkout made before then has CRLF copies, and the build stops at `sh deploy/install-pnpm.sh` with "set: illegal option -"; run `git rm -r --cached -q . && git reset --hard` once (it discards uncommitted changes) or clone again.
+
 `task image-oci` builds both platforms with SBOM and provenance into an OCI archive with `SHA256SUMS`, without pushing (the `image` workflow keeps it as an artifact).
 
 The image has no shell, makes no outbound requests, and needs no CDN or license server. For a host without internet access, pull (and verify) or build on another machine, then copy both images: `docker save ghcr.io/masonbesmer/schoty:2.0.0 postgres:18-alpine | gzip > schoty-images.tar.gz` (by tag, not digest: a loaded image keeps its tag but not its registry digest; or `schoty:local`), and on the target `docker load < schoty-images.tar.gz` followed by `docker compose up -d --no-build --wait` with `SCHOTY_IMAGE` set to that tag in `.env`.
