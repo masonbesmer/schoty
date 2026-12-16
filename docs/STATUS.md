@@ -2544,3 +2544,10 @@ Fixes from the independent v2.1 review (operator approved all decisions). Web on
 - GitHub release https://github.com/masonbesmer/schoty/releases/tag/v3.0.1 (Latest). Its `release` event ran `release-agent` run 49723138453 (success; first use of the trigger): four archives, `SHA256SUMS`, `SHA256SUMS.sigstore.json`. Checked on the linux/amd64 archive: `sha256sum -c` OK, `gh attestation verify` exit 0, binary prints `schoty-agent 3.0.1`; `cosign verify-blob` not run (cosign not installed on the checking host).
 - Backfill: `release-agent` dispatched from `main` with `ref: v3.0.0`, run 49723364457 success; v3.0.0 carries the same set.
 - Note: PR #52 merged while its `backend-web` check was still running (`main` has no required checks); the same tree passed `backend-web` on PR #51.
+
+### Agent pull request descriptions (2026-12-16, Claude Code)
+
+- Operator, after the first live self-hosted run (LYRA-1, lyra-sapphire PR #870): "the PR description on github is useless" (it held only the Schoty link and the merge gate). Branch `agent/pr-description`.
+- The PR body now starts with the agent's final message (local: Claude Code JSON `result`; self-hosted: the Stop hook's `last_assistant_message`), redacted and cut at 16,000 characters, then the issue link, run id and merge gate. The code-stage prompt asks for a Markdown summary of the change, how it was checked and what to review; the self-hosted prompt asks for it after the push. ADR 0048 amended; INSTALL "Agent adapter".
+- Checks: `gofmt -l` empty, `go vet ./...` with and without `-tags integration`, `go test -short ./...` PASS (new `TestParseResultText`, `TestPRBody`). Integration suite not run here (needs PostgreSQL and the server binary); its PR-body assertions (issue link, no token) still hold.
+

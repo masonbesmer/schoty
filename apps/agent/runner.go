@@ -635,9 +635,11 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 		env = append(env, fmt.Sprintf("MCP_TOOL_TIMEOUT=%d", st.TimeoutSeconds*1000))
 	}
 	var asked []exchange
+	var summary string
 	for turn := 0; ; turn++ {
 		// Each call gets the stage's timeout; waiting for an answer does not count.
 		stdout, stderr, err := runHarness(ctx, argv, vars, env, time.Duration(st.TimeoutSeconds)*time.Second)
+		summary = parseResultText(stdout)
 		u := parseClaudeUsage(stdout)
 		if u != nil {
 			x.reportUsage(ctx, usageID(st.ID, x.lease.Fence, attempt, turn), u)
@@ -687,20 +689,18 @@ func (x *execution) runStage(ctx context.Context, st stageDef, snap *snapshot, r
 	if err := w.push(ctx, repo.Remote); err != nil {
 		return nil, err
 	}
-	return x.openPR(ctx, repo, branch, base, key, title)
+	return x.openPR(ctx, repo, branch, base, key, title, summary)
 }
 
 // openPR opens the run's pull request once, with auto-merge when it applies (ADR 0080).
-func (x *execution) openPR(ctx context.Context, repo *RepoConfig, branch, base, key, title string) (*pullRequest, error) {
+// summary is the harness's final message (its description of the change); it is untrusted
+// model output, redacted and bounded by prBody.
+func (x *execution) openPR(ctx context.Context, repo *RepoConfig, branch, base, key, title, summary string) (*pullRequest, error) {
 	var err error
 	if x.pr == nil {
 		auto := x.wantsAutoMerge(ctx, repo)
-		gate := "The agent never merges: merging needs a person's review under the repository's branch protection."
-		if auto {
-			gate = "A person approved the agent's plan in Schoty (see the run), so this pull request is set to merge automatically once the repository's branch protection allows; the agent itself never merges."
-		}
-		body := fmt.Sprintf("Opened by the Schoty agent %q for issue %s: %s/?workspace=%s&issue=%s\n\nRun %s. %s",
-			x.run.AgentName, key, x.cfg.Server, url.QueryEscape(x.cfg.WorkspaceID), url.QueryEscape(key), x.run.ID, gate)
+		issueURL := fmt.Sprintf("%s/?workspace=%s&issue=%s", x.cfg.Server, url.QueryEscape(x.cfg.WorkspaceID), url.QueryEscape(key))
+		body := prBody(summary, x.red, x.run.AgentName, key, issueURL, x.run.ID, auto)
 		if x.pr, err = openPullRequest(ctx, x.cfg.http, repo, branch, base, truncate(key+": "+title, 250), body); err != nil {
 			return nil, err
 		}
@@ -715,6 +715,26 @@ func (x *execution) openPR(ctx context.Context, repo *RepoConfig, branch, base, 
 		}
 	}
 	return x.pr, nil
+}
+
+// prSummaryLimit bounds the agent's summary in a pull request body (GitHub allows 65,536
+// characters; the rest of the body is a few hundred).
+const prSummaryLimit = 16000
+
+// prBody is the pull request description: the agent's own summary of the change, then
+// where it came from and the merge gate. The summary is redacted of known secrets and
+// bounded; without one the body says so instead of being empty.
+func prBody(summary string, red *redactor, agent, key, issueURL, runID string, auto bool) string {
+	summary = strings.TrimSpace(red.redact(summary))
+	if summary == "" {
+		summary = "_The agent gave no summary of its change; see the commits and the Schoty run._"
+	}
+	gate := "The agent never merges: merging needs a person's review under the repository's branch protection."
+	if auto {
+		gate = "A person approved the agent's plan in Schoty (see the run), so this pull request is set to merge automatically once the repository's branch protection allows; the agent itself never merges."
+	}
+	return fmt.Sprintf("%s\n\n---\n\nOpened by the Schoty agent %q for issue [%s](%s) (run %s). The summary above is the agent's own account of its change: review the diff, not just the summary. %s",
+		truncate(summary, prSummaryLimit), agent, key, issueURL, runID, gate)
 }
 
 func tail(s string, n int) string {

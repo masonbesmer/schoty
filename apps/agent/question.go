@@ -147,3 +147,15 @@ func parseSessionID(stdout string) string {
 	}
 	return res.SessionID
 }
+
+// parseResultText reads the final message from Claude Code's --output-format json result
+// (its "result" field), "" when the output is not that JSON. Other harnesses give none.
+func parseResultText(stdout string) string {
+	var res struct {
+		Result string `json:"result"`
+	}
+	if json.Unmarshal([]byte(strings.TrimSpace(stdout)), &res) != nil {
+		return ""
+	}
+	return res.Result
+}

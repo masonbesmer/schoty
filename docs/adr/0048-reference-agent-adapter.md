@@ -25,6 +25,8 @@ docs/16 V4-5 and gate C07 call for a reference external adapter that takes an is
 
 **Logs.** Every log line goes through a redactor that removes the loaded tokens, lease secrets and common token shapes; event messages and completion errors are redacted and bounded before they are sent (the server redacts again).
 
+**Pull request description (amended 2026-12-16).** The body starts with the harness's final message, which the prompt asks to be a Markdown summary of the change (what and why, how it was checked, what a reviewer should look at or what was left undone): the `result` of Claude Code's JSON output on the local executor, the session's `last_assistant_message` from the Stop hook on the self-hosted executor (ADR 0079). It is untrusted model output: known secrets are redacted, it is cut at 16,000 characters, and the footer says it is the agent's own account and that the diff is what to review. Without one the body says the agent gave no summary. Then the link to the issue in Schoty, the run id and the merge gate as before.
+
 **Merge gate.** The adapter has no merge code path and needs no merge permission beyond pushing a branch. The gate is the repository's branch protection (required review by a person, no direct pushes to the default branch) and a person's review in the provider. The platform never merges.
 
 ## Consequences
