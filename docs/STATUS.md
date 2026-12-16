@@ -2539,4 +2539,8 @@ Fixes from the independent v2.1 review (operator approved all decisions). Web on
 
 - Operator, in chat: prepare a small v3.0.1 release so `release-agent` (ADR 0132) reaches `main`. Branch `release/3.0.1` off `develop` `d08e968`.
 - Versions 3.0.1 for server, Compose image and web; iOS stays 2.0.0 (200). COMPATIBILITY notes 3.0.1 (no server change). Release report `docs/evidence/v3.0/release-report-3.0.1.md`.
-- Awaiting the operator: merge of the `release/3.0.1` → `main` pull request, the signed `v3.0.1` tag, the GitHub release (which runs `release-agent`), then a `release-agent` dispatch for `v3.0.0`.
+- Released 2026-12-16. Operator, in chat: "merge it" (PR #52, merge commit `f43dff3`, tree identical to `develop` `03ba56c`), then the tag and the GitHub release.
+- Signed tag `v3.0.1` on `f43dff3`; `publish-image` run 49722645458 success: `ghcr.io/masonbesmer/schoty:3.0.1`, `:3.0`, `:latest`, index `sha256:8c158a807d0fe31e627f8c750c10484841973561ec4cb4e0491658876c3b6e13`.
+- GitHub release https://github.com/masonbesmer/schoty/releases/tag/v3.0.1 (Latest). Its `release` event ran `release-agent` run 49723138453 (success; first use of the trigger): four archives, `SHA256SUMS`, `SHA256SUMS.sigstore.json`. Checked on the linux/amd64 archive: `sha256sum -c` OK, `gh attestation verify` exit 0, binary prints `schoty-agent 3.0.1`; `cosign verify-blob` not run (cosign not installed on the checking host).
+- Backfill: `release-agent` dispatched from `main` with `ref: v3.0.0`, run 49723364457 success; v3.0.0 carries the same set.
+- Note: PR #52 merged while its `backend-web` check was still running (`main` has no required checks); the same tree passed `backend-web` on PR #51.
