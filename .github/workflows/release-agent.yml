@@ -1,0 +1,89 @@
+name: release-agent
+# Attaches the reference agent adapter to a GitHub release (ADR 0132): one archive per
+# platform from scripts/agent-dist.sh (schoty-agent, the self-hosted runner templates,
+# LICENSE, NOTICE), SHA256SUMS signed with cosign keyless (SHA256SUMS.sigstore.json, as
+# the image is in ADR 0070) and a GitHub build provenance attestation for each archive.
+# Runs when a release of a vX.Y.Z tag is published (the event takes this file from the
+# tag), or by hand from main for an existing release (ref input), to backfill or repair
+# one. A re-run replaces the assets. Nightly prereleases get unsigned archives from
+# nightly.yml instead.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Release tag to attach the adapter to (vX.Y.Z)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: release-agent-${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  agent:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # upload release assets
+      id-token: write # cosign keyless and attestations
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Release tag
+        id: release
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.release.tag_name }}
+          EVENT: ${{ github.event_name }}
+          WORKFLOW_REF: ${{ github.ref }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::the ref is not a release tag vX.Y.Z"; exit 1
+          fi
+          if [[ "$EVENT" == workflow_dispatch && "$WORKFLOW_REF" != refs/heads/main ]]; then
+            echo "::error::dispatch this workflow from main"; exit 1
+          fi
+          gh release view "$TAG" --json tagName >/dev/null || { echo "::error::no release for $TAG"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          persist-credentials: false
+      # Built from the tag; the build script comes from main on a dispatch, so tags made
+      # before it existed can be backfilled.
+      - name: Build script
+        if: github.event_name == 'workflow_dispatch'
+        run: git fetch --quiet --depth=1 origin main && git show FETCH_HEAD:scripts/agent-dist.sh > "$RUNNER_TEMP/agent-dist.sh"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: "1.27.5", cache: false }
+      - name: Build
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          if [[ -f "$RUNNER_TEMP/agent-dist.sh" ]]; then cp "$RUNNER_TEMP/agent-dist.sh" scripts/agent-dist.sh; fi
+          bash scripts/agent-dist.sh "$VERSION" out
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - name: Sign SHA256SUMS
+        run: cosign sign-blob --yes --bundle out/SHA256SUMS.sigstore.json out/SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/schoty-agent_*.tar.gz
+      - name: Upload
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          gh release upload "$TAG" out/schoty-agent_*.tar.gz out/SHA256SUMS out/SHA256SUMS.sigstore.json --clobber
+          {
+            echo "### schoty-agent ${TAG#v}"
+            echo '```'
+            cat out/SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
