@@ -5,7 +5,7 @@ import { useState } from "react";
 import { api, data, message, requestKey, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
-import { navigate, useRoute } from "../route.ts";
+import { href, navigate, useRoute } from "../route.ts";
 import { Forbidden, roleLabel, slugify, useAdminAction } from "./common.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
 
@@ -341,7 +341,7 @@ function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; 
           every field these rules read ({fieldNames(ruleFields(workflow.draft))}):</p>
         <ul>{preview.incompatibleBindings.map((binding) => <li key={`${binding.projectId}:${binding.type}`}>
           {projects.find((item) => item.id === binding.projectId)?.name ?? "A project you can't see"}, type <code>{binding.type}</code></li>)}</ul>
-        <p>Use the fields on these types in Settings › Projects, or change the rules.</p>
+        <p>Use the fields on these types in <ProjectsLink />, or change the rules.</p>
       </div>}
       {preview.changedRequiredFields.length > 0 && <p className="muted">Required-field rules change for {fieldNames(preview.changedRequiredFields)}.</p>}
       <button disabled={action.busy || blocked} onClick={() => {
@@ -442,7 +442,7 @@ export function Workflows() {
       <h2 id="workflows-title">Workflows</h2>
       <p className="instruction">Issue types without a workflow of their own use the built-in workflow (Backlog, To do, In progress, Done,
         Canceled), where issues can move between any statuses; it cannot be restricted. To restrict moves, create and publish a
-        workflow here, choose it for each issue type in Settings › Projects, and turn off its open transitions.</p>
+        workflow here, choose it for each issue type in <ProjectsLink />, and turn off its open transitions.</p>
       {workflows.error && <Alert>{message(workflows.error)}</Alert>}
       <nav className="chips" aria-label="Workflows">{(workflows.data ?? []).map((flow) =>
         <button key={flow.id} className="secondary" aria-current={flow.id === route.item ? "true" : undefined}
@@ -468,4 +468,11 @@ export function Workflows() {
     </section>
     {route.item && <WorkflowDetail key={route.item} id={route.item} />}
   </>;
+}
+
+/** The plain-text pointer to Settings › Projects as a link (IA-02). */
+function ProjectsLink() {
+  const { workspace } = useScope();
+  return <a href={href({ workspace, settings: "projects" })}
+    onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "projects" }); }}>Settings › Projects</a>;
 }

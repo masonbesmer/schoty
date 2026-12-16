@@ -12,6 +12,7 @@ import { priorityLabel, useRefresh, useScope, workflowStatus, type Issue, type P
 import { usePreference } from "./prefs.ts";
 import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
+import "./css/lists.css";
 
 type Names = ReturnType<typeof useNames>;
 type Category = WorkflowStatus["category"];
@@ -75,8 +76,8 @@ function Row({ issue, index, names, properties, blocked, grouped, parents, selec
     <span className="row-priority">{has("priority") && issue.priority !== "none" && <span className={`priority-${issue.priority}`} {...tip(`Priority: ${priority}`)}>
       <PriorityIcon priority={issue.priority} /><span className="visually-hidden">Priority: {priority}</span></span>}</span>
     <code className="row-key">{issue.key}</code>
-    {has("status") && (grouped && status ? <StatusMark status={status} /> : <IssueStatus types={types} issue={issue} />)}
-    {has("type") && issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}
+    {has("status") && (grouped && status ? <StatusMark status={status} /> : <span className="row-lozenge"><IssueStatus types={types} issue={issue} /></span>)}
+    {has("type") && <span className="row-type">{issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}</span>}
     <span className="row-title">
       <a href={href(target)} onClick={(event) => { follow(event, target); }} onKeyDown={keyboard}
         aria-describedby={reorder ? "backlog-help" : undefined} aria-keyshortcuts={reorder ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>{issue.title}</a>
@@ -85,13 +86,15 @@ function Row({ issue, index, names, properties, blocked, grouped, parents, selec
       {children && children.total > 0 && <span className="row-children" {...tip("Child issues done")}>
         {children.done}/{children.total}<span className="visually-hidden"> child issues done</span></span>}
       <Checklist checklist={issue.checklist} />
-      {has("labels") && <LabelChips names={issue.labelIds.map(names.label)} limit={3} />}
     </span>
+    {has("labels") && issue.labelIds.length > 0 && <span className="row-labels"><LabelChips names={issue.labelIds.map(names.label)} limit={3} /></span>}
+    {/* Each shown property keeps its slot, empty or not, so dates and avatars line up down the list (BRD-09); a row with none hides it. */}
     <span className="row-meta">
-      {has("start-date") && issue.startDate && <span className="row-start"><span className="visually-hidden">Start: </span><DateText value={issue.startDate} /></span>}
-      {has("due-date") && issue.dueDate && <span className="row-due"><span className="visually-hidden">Due: </span><DateText value={issue.dueDate} /></span>}
-      {has("updated-at") && <span><span className="visually-hidden">Updated: </span><DateText value={issue.updatedAt} /></span>}
-      {has("assignees") && <Avatars names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} />}
+      {has("start-date") && <span className="row-start">{issue.startDate && <><span className="visually-hidden">Start: </span><DateText value={issue.startDate} /></>}</span>}
+      {has("due-date") && <span className="row-due">{issue.dueDate && <><span className="visually-hidden">Due: </span><DateText value={issue.dueDate} /></>}</span>}
+      {has("updated-at") && <span className="row-updated"><span className="visually-hidden">Updated: </span><DateText value={issue.updatedAt} /></span>}
+      {has("assignees") && (issue.assigneeIds.length > 0
+        ? <Avatars names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} /> : <span className="row-people" />)}
     </span>
     {move && <button type="button" className="quiet row-move" disabled={backlog.busy} onClick={() => { move(issue); }}>
       Move to board<span className="visually-hidden"> {issue.key}</span></button>}

@@ -5,7 +5,7 @@ import { IssueRows } from "./IssueRows.tsx";
 import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
-import { navigate, follow, plainClick } from "./route.ts";
+import { href, navigate, follow, plainClick } from "./route.ts";
 import { formatDateTime, formatDay, useTimeZone } from "./time.ts";
 
 type Notification = components["schemas"]["Notification"];
@@ -27,7 +27,7 @@ export function useUnread() {
 
 function Bucket({ title, issues, empty }: { title: string; issues: Issue[]; empty: string }) {
   const id = `bucket-${title.toLowerCase().replace(/\W+/gu, "-")}`;
-  return <section className="panel" aria-labelledby={id}>
+  return <section className="panel home-bucket" aria-labelledby={id}>
     <h3 id={id}>{title} <span className="muted">{issues.length}</span></h3>
     {issues.length === 0 ? <p className="muted">{empty}</p> : <IssueRows issues={issues} label={title} />}
   </section>;
@@ -46,13 +46,22 @@ export function Home() {
   if (dashboard.error) return <Alert>{message(dashboard.error)}</Alert>;
   const d = dashboard.data;
   if (!d) return <p role="status">Loading your work…</p>;
+  const assigned = [
+    { title: "Overdue", issues: d.overdue, empty: "Nothing overdue." },
+    { title: "Due today", issues: d.dueToday, empty: "Nothing due today." },
+    { title: "Next 7 days", issues: d.upcoming, empty: "Nothing due this week." },
+    { title: "Later or no due date", issues: d.later, empty: "No other open issues are assigned to you." },
+  ];
+  const empty = assigned.filter((bucket) => bucket.issues.length === 0);
+  const all = { workspace, page: "issues" as const };
   return <>
     <p className="muted">Today is {formatDay(d.today, { weekday: "long", month: "long", day: "numeric" })} ·{" "}
       <a href="/?page=inbox" onClick={(event) => { follow(event, { workspace, page: "inbox" }); }}>{d.unreadNotifications} unread in your inbox</a></p>
-    <Bucket title="Overdue" issues={d.overdue} empty="Nothing overdue." />
-    <Bucket title="Due today" issues={d.dueToday} empty="Nothing due today." />
-    <Bucket title="Next 7 days" issues={d.upcoming} empty="Nothing due this week." />
-    <Bucket title="Later or no due date" issues={d.later} empty="No other open issues are assigned to you." />
+    {/* IA-10: a bucket shows only with issues in it; the empty ones fold into one line. */}
+    {empty.length > 0 && <p className="home-empty">{empty.length === assigned.length
+      ? <><span>No open issues are assigned to you.</span><a href={href(all)} onClick={(event) => { follow(event, all); }}>Browse all issues</a></>
+      : empty.map((bucket) => <span key={bucket.title}>{bucket.empty}</span>)}</p>}
+    {assigned.filter((bucket) => bucket.issues.length > 0).map((bucket) => <Bucket key={bucket.title} {...bucket} />)}
     <Bucket title="Recently created by you" issues={d.createdByMe} empty="You haven’t created open issues." />
   </>;
 }
@@ -166,7 +175,7 @@ export function Inbox() {
         <option value="">All</option>{(Object.keys(kindLabel) as Kind[]).map((k) => <option key={k} value={k}>{kindLabel[k]}</option>)}
       </select></label>
       <span className="muted">{list.data?.pages[0]?.unreadCount ?? 0} unread</span>
-      <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+      <button className="secondary" disabled={action.busy || !list.data?.pages[0]?.unreadCount} onClick={() => void action.run(async () => {
         data(await api.POST("/workspaces/{workspace}/notifications/read-all", { params: { path: { workspace } } }));
         await refresh();
       })}>Mark all read</button>

@@ -4,13 +4,13 @@
 /* Chip popovers, laid out like Huly's select popup: 236px (or 640px wide), 8px radius, a faint border and shadow. The
    popover sits in the top layer, outside .new-issue, so it carries its own --px. */
 .popover.select-pop { --px: calc(1rem / 14); width: auto; max-width: calc(100vw - 16px); max-height: min(70vh, calc(480 * var(--px))); padding: 0; overflow: hidden;
-  border-radius: calc(8 * var(--px)); box-shadow: 0 0 calc(8 * var(--px)) light-dark(rgb(0 0 0 / .2), rgb(0 0 0 / .5)); }
+  border-radius: var(--radius-md); background: var(--overlay-bg); box-shadow: var(--shadow-2); }
 .select-popup { display: flex; flex-direction: column; width: calc(234 * var(--px)); max-width: 100%; max-height: inherit; }
 .select-popup.wide { width: calc(638 * var(--px)); }
 /* Search: 8px around a 36px field with a 16px icon, a line under it, 8px before the rows. */
 .select-head { padding: calc(8 * var(--px)); margin-block-end: calc(8 * var(--px)); border-block-end: 1px solid var(--line); }
 .select-search { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(36 * var(--px)); padding: 0 calc(4 * var(--px)) 0 calc(8 * var(--px));
-  color: var(--muted); background: var(--hover); border-radius: calc(4 * var(--px)); box-shadow: 0 0 0 1px var(--focus); }
+  color: var(--faint); background: transparent; border-radius: var(--radius-sm); }
 .select-popup .select-search input { flex: 1; min-width: 0; min-height: 0; padding: 1px 2px; font-size: calc(14 * var(--px)); color: var(--ink); background: transparent; border: 0; }
 .select-popup .select-search input:focus { border: 0; outline: 0; }
 /* Rows: 36px, 8px in from the sides, 4px radius, 4px 8px inside; 16px icon, 8px, the name, the check on the right. */
@@ -27,17 +27,20 @@
 .select-check { flex: none; color: var(--muted); }
 /* People: 38px rows with a 28px initials tile; groups under 10px uppercase headings, split by a line. */
 .select-list [role="option"]:has(.select-avatar) { min-height: calc(38 * var(--px)); }
-.select-group { padding: calc(4 * var(--px)) calc(16 * var(--px)); font-size: calc(10 * var(--px)); font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--ink); }
+.select-group { padding: calc(4 * var(--px)) calc(16 * var(--px)); font-size: var(--text-xs); font-weight: 600; letter-spacing: .02em; color: var(--faint); }
 .select-line { height: 1px; margin: calc(8 * var(--px)) 0; background: var(--line); }
 .select-avatar { display: inline-grid; place-items: center; width: calc(28 * var(--px)); height: calc(28 * var(--px)); font-size: calc(11 * var(--px)); font-weight: 600;
-  border-radius: calc(6 * var(--px)); background: var(--status-backlog-bg); color: var(--status-backlog-fg); }
+  border-radius: 50%; background: var(--status-backlog-bg); color: var(--status-backlog-fg); }
 .select-dot { display: block; width: calc(8 * var(--px)); height: calc(8 * var(--px)); border-radius: 50%; background: var(--status-backlog-fg); }
 :is(.select-avatar, .select-dot)[data-tone="1"] { background: var(--status-done-bg); color: var(--status-done-fg); }
 :is(.select-avatar, .select-dot)[data-tone="2"] { background: var(--status-active-bg); color: var(--status-active-fg); }
 :is(.select-avatar, .select-dot)[data-tone="3"] { background: var(--notice); color: var(--accent); }
-.select-dot[data-tone="1"] { background: var(--status-done-fg); }
-.select-dot[data-tone="2"] { background: var(--status-active-fg); }
-.select-dot[data-tone="3"] { background: var(--warn); }
+/* Label dots draw from their own categorical hues, not the status colours (ADR 0133, VIS-07); the tone is still derived
+   from the label's name, so nothing is stored. */
+.select-dot { background: light-dark(#6f5bd6, #a594f5); }
+.select-dot[data-tone="1"] { background: light-dark(#0f8b8d, #4cc9c0); }
+.select-dot[data-tone="2"] { background: light-dark(#c2410c, #fb923c); }
+.select-dot[data-tone="3"] { background: light-dark(#be3b77, #f472b6); }
 .select-empty { margin: 0; padding: 0 calc(16 * var(--px)) calc(12 * var(--px)); color: var(--muted); }
 .select-fields { display: grid; gap: calc(8 * var(--px)); width: calc(320 * var(--px)); max-width: 100%; padding: calc(16 * var(--px)); overflow-y: auto; }
 

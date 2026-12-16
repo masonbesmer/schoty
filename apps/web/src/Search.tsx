@@ -5,6 +5,8 @@ import { api, data, message } from "./api.ts";
 import { Alert } from "./forms.tsx";
 import { useKey, useScope } from "./issues.ts";
 import { navigate, useRoute, type Route } from "./route.ts";
+import { tip } from "./tooltip.ts";
+import { NavIcon } from "@schoty/design-tokens";
 
 type Result = components["schemas"]["SearchResult"];
 const groups: { kind: Result["kind"]; title: string }[] = [
@@ -30,7 +32,8 @@ function open(route: Route, workspace: string, result: Result) {
 }
 
 /** Toolbar search with live suggestions. Enter opens the full grouped results. */
-export function SearchBox() {
+/** The top bar's search field; `onCommands` adds the ⌘K hint that opens the command palette (ADR 0133, discoverability). */
+export function SearchBox({ onCommands }: { onCommands?: (() => void) | undefined } = {}) {
   const { workspace } = useScope();
   const route = useRoute();
   const [text, setText] = useState(route.q ?? "");
@@ -48,10 +51,13 @@ export function SearchBox() {
     if (text.trim()) { setFocused(false); navigate({ workspace, q: text.trim() }); }
   }}>
     <label className="visually-hidden" htmlFor={`${list}-input`}>Search</label>
+    <span className="search-icon" aria-hidden="true"><NavIcon name="search" /></span>
     <input id={`${list}-input`} type="search" placeholder="Search issues, projects, people" value={text} maxLength={200}
       role="combobox" aria-expanded={items.length > 0} aria-controls={list} aria-autocomplete="list"
       onChange={(event) => { setText(event.target.value); }} onFocus={() => { setFocused(true); }}
       onBlur={() => { setTimeout(() => { setFocused(false); }, 150); }} />
+    {onCommands && <button type="button" className="search-commands" aria-keyshortcuts="Control+K Meta+K" {...tip("Commands")}
+      onClick={onCommands}><span className="visually-hidden">Commands</span><kbd aria-hidden="true">{/Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd></button>}
     {items.length > 0 && <ul id={list} role="listbox" className="suggestions" aria-label="Suggestions">
       {items.map((item) => <li key={`${item.kind}:${item.id}`} role="option" aria-selected={false}>
         <button type="button" className="quiet" onMouseDown={(event) => { event.preventDefault(); }}

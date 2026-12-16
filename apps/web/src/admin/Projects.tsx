@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
 import { Alert, useSuggested, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
-import { navigate, useRoute } from "../route.ts";
+import { href, navigate, useRoute } from "../route.ts";
 import { useMembers } from "./Access.tsx";
 import { grantRoles, roleLabel, useAdminAction, withArticle } from "./common.tsx";
 import { slugify, slugPattern, slugRule, suggestKey } from "../naming.ts";
@@ -68,6 +68,10 @@ function ProjectSettings({ project }: { project: Project }) {
       </fieldset>
     </form>
     <Alert>{action.error}</Alert>
+    <div className="settings-danger">
+    <h4>Danger zone</h4>
+    <p>{project.archivedAt ? "Archived: its issues are read-only until it is restored." : "Archiving makes its issues read-only."}
+      {(isWorkspaceAdmin(role) || instanceAdmin) && " Deleting hides it from everyone; owners and admins can restore it under Deleted projects."}</p>
     <div className="actions">
       {project.archivedAt
         ? <button className="secondary" disabled={action.busy} onClick={() => {
@@ -93,6 +97,7 @@ function ProjectSettings({ project }: { project: Project }) {
           });
         });
       }}>Delete project</button>}
+    </div>
     </div>
   </section>;
 }
@@ -276,7 +281,7 @@ function TypeConfig({ project, config }: { project: Project; config: ProjectType
 }
 
 function ProjectTypes({ project }: { project: Project }) {
-  const { workspace } = useScope();
+  const { workspace, role } = useScope();
   const key = useKey();
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
@@ -300,7 +305,9 @@ function ProjectTypes({ project }: { project: Project }) {
     <h3 id="types-title">Issue types, fields, and workflows</h3>
     <p className="instruction">A workflow change keeps existing statuses only when the new workflow has them in the same category. Use workflow publication to rename or remove statuses.
       The built-in default lets issues move between any statuses and cannot be restricted; to restrict moves, choose a published
-      workflow for the type and turn off its open transitions in Settings › Workflows.</p>
+      workflow for the type and turn off its open transitions in {isWorkspaceAdmin(role)
+        ? <a href={href({ workspace, settings: "workflows" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "workflows" }); }}>Settings › Workflows</a>
+        : "Settings › Workflows"}.</p>
     {types.error && <Alert>{message(types.error)}</Alert>}
     <ul className="records">{(types.data ?? []).map((config) =>
       <TypeConfig key={`${config.type.key}:${String(project.version)}`} project={project} config={config} />)}</ul>

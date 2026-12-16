@@ -301,11 +301,9 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
 }
 
 const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("") || "?";
-/** Initials on a tile whose colour follows the name (one of four themed tones). */
+/** The author's initials in the shared round avatar (BRD-12), at the entry's 28px size; the name is beside it. */
 function Avatar({ name }: { name: string }) {
-  let tone = 0;
-  for (let at = 0; at < name.length; at++) tone += name.charCodeAt(at);
-  return <span className="entry-avatar" data-tone={tone % 4} aria-hidden="true">{initials(name)}</span>;
+  return <span className="avatar entry-avatar" aria-hidden="true">{initials(name)}</span>;
 }
 const stamp = (at: string) => <time dateTime={at} {...tip(formatDateTime(at))}>
   {formatDateTime(at, { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</time>;
@@ -498,7 +496,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   return <section className="activity" aria-labelledby={`${id}-title`}>
     <div className="activity-head">
       <h3 id={`${id}-title`}><ActivityIcon name="activity" />Activity</h3>
-      <button {...menu.props} className="secondary activity-filter"><span className="visually-hidden">Show in activity: </span>{label}</button>
+      <button {...menu.props} className="quiet activity-filter"><span className="visually-hidden">Show in activity: </span>{label}</button>
       {menu.at && <Menu label="Show in activity" at={menu.at} trigger={menu.button} onClose={menu.close}>
         {filters.map((item) => <button key={item.id} type="button" role="menuitemradio" tabIndex={-1} aria-checked={filter === item.id}
           onClick={() => { setFilter(item.id); menu.close(true); }}>{item.label}</button>)}

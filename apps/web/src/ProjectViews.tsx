@@ -3,11 +3,12 @@ import { api, data, message, pages } from "./api.ts";
 import { Alert } from "./forms.tsx";
 import { Board } from "./Board.tsx";
 import { DateText, IssueStatus } from "./Badges.tsx";
-import { NavIcon } from "@schoty/design-tokens";
+import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { CreatedNotice, ProjectTabs } from "./IssueList.tsx";
-import { IssueRows, StatusMark } from "./IssueRows.tsx";
+import { IssueRows } from "./IssueRows.tsx";
 import { projectOfView, workflowStatus, useEpics, useKey, useProjectTypes, useScope, useViews, type Issue, type Project } from "./issues.ts";
 import { href, useRoute, follow } from "./route.ts";
+import { tip } from "./tooltip.ts";
 
 /** Done child issues out of all, as a bar and as text. */
 function Progress({ issue }: { issue: Issue }) {
@@ -32,15 +33,6 @@ export function ProjectBoard({ project }: { project: Project }) {
   </>;
 }
 
-/** Huly's sub-issue progress ring: a circle filled clockwise by the share of done children. Decoration only. */
-function Ring({ done, total }: { done: number; total: number }) {
-  const length = 2 * Math.PI * 5.5;
-  return <svg className="icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-    <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeOpacity=".3" strokeWidth="2" />
-    {total > 0 && done > 0 && <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray={`${String(length * done / total)} ${String(length)}`} transform="rotate(-90 8 8)" />}
-  </svg>;
-}
-
 /** The Epics tab: the project's epics with their progress (ADR 0083). */
 export function Epics({ project }: { project: Project }) {
   const { workspace } = useScope();
@@ -53,7 +45,7 @@ export function Epics({ project }: { project: Project }) {
       {epics.error && <Alert>{message(epics.error)}</Alert>}
       {epics.isPending && <p role="status">Loading epics…</p>}
       {epics.data && epics.data.length === 0 && <p className="muted">This project has no epics yet. Create an issue of type Epic to start one.</p>}
-      {/* Huly-style rows (ADR 0091): epic icon, key, status icon, title, then a progress ring with "done/total", a bar and the date. */}
+      {/* Rows (ADR 0091, BRD-14): epic icon, key, title, status as icon and text, one progress bar with "done/total", then the date. */}
       {epics.data && epics.data.length > 0 && <ul className="epic-rows">{epics.data.map((epic) => {
         const status = workflowStatus(types, epic);
         const { done = 0, total = 0 } = epic.childCounts ?? {};
@@ -61,13 +53,16 @@ export function Epics({ project }: { project: Project }) {
         return <li key={epic.id} className="epic-row" data-issue={epic.id}>
           <span className="epic-icon"><NavIcon name="epics" /></span>
           <span className="epic-key">{epic.key}</span>
-          {status && <StatusMark status={status} />}
           <a className="epic-title" href={href(to)} onClick={(event) => { follow(event, { workspace, project: project.id, tab: "epics", item: epic.id }); }}>{epic.title}</a>
-          <span className="epic-progress" title={total ? `${String(done)} of ${String(total)} child issues done` : "No child issues"}>
-            <Ring done={done} total={total} />{total ? `${String(done)}/${String(total)}` : "0"}
+          <span className="epic-status" {...tip(status?.name ?? epic.status)}>
+            {status && <span className={`row-status status-${status.category}`}><StatusIcon category={status.category} /></span>}
+            <span className="epic-status-name">{status?.name ?? epic.status}</span>
           </span>
-          <span className="epic-bar" aria-hidden="true"><span style={{ inlineSize: `${String(total ? Math.round(done / total * 100) : 0)}%` }} /></span>
-          <span className="epic-status">{status?.name ?? epic.status}</span>
+          {total > 0
+            ? <span className="epic-progress" title={`${String(done)} of ${String(total)} child issues done`}>
+              <span className="epic-bar" aria-hidden="true"><span style={{ inlineSize: `${String(Math.round(done / total * 100))}%` }} /></span>{`${String(done)}/${String(total)}`}
+            </span>
+            : <span className="epic-progress-none">No child issues</span>}
           <span className="epic-date">{epic.dueDate && <DateText value={epic.dueDate} />}</span>
         </li>;
       })}</ul>}

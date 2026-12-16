@@ -9,7 +9,10 @@ import { href, navigate, type ProjectTab, type Route, follow } from "./route.ts"
 import "./css/huly.css";
 import "./css/board.css";
 
-/** A project's "…" menu (ADR 0084), beside its name in the header and on its navigator row: Trash, and Import CSV for those who may create issues. */
+/**
+ * A project's "…" menu (ADR 0084), beside its name in the header and on its navigator row: Trash, Import CSV for those
+ * who may create issues, and Project settings for those who administer the project (ADR 0133).
+ */
 export function ProjectMenu({ project }: { project: Project }) {
   const { workspace } = useScope();
   const menu = useMenuButton();
@@ -18,6 +21,7 @@ export function ProjectMenu({ project }: { project: Project }) {
   const items: { label: string; to: Route }[] = [
     { label: "Trash", to: { ...base, trash: true } },
     ...(project.capabilities.mutateIssues ? [{ label: "Import CSV", to: { ...base, csv: true } }] : []),
+    ...(project.capabilities.administer ? [{ label: "Project settings", to: { workspace, settings: "projects", item: project.id } }] : []),
   ];
   return <>
     <button {...menu.props} className="quiet menu-button project-menu" aria-label={name}>…</button>

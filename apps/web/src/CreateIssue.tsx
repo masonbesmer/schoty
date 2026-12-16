@@ -106,6 +106,9 @@ function Head({ children, onClose }: { children: ReactNode; onClose: () => void 
   </header>;
 }
 
+/** The create shortcut as this platform writes it (ADR 0133). */
+const shortcut = /Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘ Enter" : "Ctrl Enter";
+
 function IssueForm({ project, parent, draft, update, projectChip, onClose, done }: {
   project: Project; parent: Issue | undefined; draft: Draft; update: (next: Partial<Draft>) => void; projectChip: ReactNode; onClose: () => void; done: (issue: Issue) => void;
 }) {
@@ -177,7 +180,16 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
   const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.label} /> }));
   const milestoneItems = [{ id: "", label: "No milestone", icon: <NavIcon name="milestones" /> }, ...milestones.map((item) => ({ id: item.id, label: item.name, icon: <NavIcon name="milestones" /> }))];
   const typeName = typeItems.find((item) => item.id === config?.type.key)?.label ?? "";
-  return <form className="new-issue-form" onSubmit={(event) => { event.preventDefault(); if (ready) submit(); }}>
+  // Ctrl+Enter (⌘+Enter on a Mac) creates the issue from anywhere in the dialog, the title or the description (INT-05).
+  return <form className="new-issue-form" aria-keyshortcuts="Control+Enter Meta+Enter" onSubmit={(event) => { event.preventDefault(); if (ready) submit(); }}
+    onKeyDownCapture={(event) => {
+      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing) return;
+      // A chip's open popup (a portal that bubbles through the form) keeps its own keys.
+      if (event.target instanceof Element && event.target.closest("[popover], [role=listbox]")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (ready && !action.busy) submit();
+    }}>
     <Head onClose={onClose}>
       {projectChip}
       {templates && templates.length > 0 && <Chip label="Template" small text={template?.name ?? ""} placeholder="No template" icon={<TemplateIcon />}
@@ -243,7 +255,10 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
           <button type="button" aria-label={`Remove ${file.name}`} title="Remove" onClick={() => { setStaged(staged.filter((_, index) => index !== at)); }}><CloseIcon /></button>
         </li>)}</ul>}
       </div>
-      <button type="submit" className="new-issue-create" disabled={!ready || action.busy}>Create issue</button>
+      {/* The shortcut, shown where there is a keyboard; the button names it to assistive tech (aria-keyshortcuts). */}
+      <kbd className="new-issue-shortcut" aria-hidden="true">{shortcut}</kbd>
+      <button type="submit" className="new-issue-create" disabled={!ready || action.busy} aria-keyshortcuts="Control+Enter Meta+Enter"
+        data-tooltip={shortcut}>Create issue</button>
     </footer>
   </form>;
 }

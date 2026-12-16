@@ -225,7 +225,7 @@ function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, o
   return <section className={`column${over ? " drop" : ""}${column === UNMAPPED ? " unmapped" : ""}`} aria-labelledby={`col-${column}`}
     onDragOver={(event) => { if (droppable) { event.preventDefault(); setOver(true); } }}
     onDragLeave={() => { setOver(false); }} onDrop={drop}>
-    {/* Huly's 40px header in the category's colour (ADR 0091): icon, name, count. */}
+    {/* The 40px header (ADR 0091; drawn as a quiet lane header by ADR 0133): icon, name, count. */}
     <h3 id={`col-${column}`} className="column-head" data-category={status?.category} tabIndex={-1}>
       {status && <StatusIcon category={status.category} />}<span className="column-name">{name}</span>
       <span className="count" aria-label={`${String(total ?? 0)} cards`}>{total ?? "…"}</span>
@@ -234,6 +234,8 @@ function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, o
     {cards.error ? <Alert>{message(cards.error)}</Alert> : null}
     <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
       manual={manual} fields={fields} onMove={onMove} />)}</ol>
+    {/* An empty lane says so, so an empty board reads as "nothing here yet", not as a page that failed to load (IA-05). */}
+    {total === 0 && !cards.error && <p className="column-empty">No issues</p>}
     {cards.more && <button className="secondary" onClick={cards.more}>Load more</button>}
   </section>;
 }
@@ -477,8 +479,9 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
       {view.canEdit && view.query && <CardProperties view={view} />}
   </>;
   const actions = <>
-    {/* New issues start in the backlog, which a project's default board leaves out. */}
-    {projectForAdd && !view.projectDefault && <button type="button" className="head-primary" onClick={() => { edit("issue"); }}>New issue</button>}
+    {/* The page's primary action, on every board and at every width (ADR 0133, RSP-01). On a project's default board a new
+        issue starts in the backlog, which the board leaves out; the "Created … in …" note then offers Move to board (A17-17). */}
+    {projectForAdd && <button type="button" className="head-primary" onClick={() => { edit("issue"); }}>New issue</button>}
     <ViewMenu view={view} editColumns={board?.canEdit} onEdit={edit} />
   </>;
   const projectPage = useScope().projects.find((item) => item.id === project);
