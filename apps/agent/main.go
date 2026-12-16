@@ -8,11 +8,13 @@
 //	schoty-agent permission-prompt <socket>   (started by Claude Code, ADR 0078)
 //	schoty-agent exec-wrapper …               (on self-hosted runners, ADR 0079)
 //	schoty-agent hook stop …                  (on self-hosted runners, ADR 0079)
+//	schoty-agent version                      (prints the release it was built from, ADR 0132)
 package main
 
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"os"
@@ -21,7 +23,15 @@ import (
 	"syscall"
 )
 
+// version is the release this binary was built from, set by scripts/agent-dist.sh
+// (-ldflags "-X main.version=…"); "dev" for other builds (ADR 0132).
+var version = "dev"
+
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "version" || os.Args[1] == "-version" || os.Args[1] == "--version") {
+		fmt.Println("schoty-agent", version)
+		return
+	}
 	// Started by Claude Code from a run's MCP config (ADR 0078).
 	if len(os.Args) == 3 && os.Args[1] == "permission-prompt" {
 		if err := permissionPrompt(os.Args[2], os.Stdin, os.Stdout); err != nil {
@@ -51,6 +61,7 @@ func main() {
 		os.Exit(2)
 	}
 	red.add(cfg.secrets()...)
+	logger.Printf("version %s", version)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	a := &agent{cfg: cfg, api: &client{base: cfg.Server, workspace: cfg.WorkspaceID, token: cfg.token, http: cfg.http}, red: red, log: logger}

@@ -12,7 +12,7 @@ docker compose up -d --build --wait
 curl -fsS http://localhost:8080/api/v2/ready
 ```
 
-To run the signed release image from `ghcr.io/masonbesmer/schoty` instead of building it, check out the release tag (`git checkout v3.0.0`), add `SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:3.0.0` to `.env`, verify it (see "Images, architectures, and offline installs"), and start with `docker compose pull && docker compose up -d --no-build --wait`.
+To run the signed release image from `ghcr.io/masonbesmer/schoty` instead of building it, check out the release tag (`git checkout v3.0.1`), add `SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:3.0.1` to `.env`, verify it (see "Images, architectures, and offline installs"), and start with `docker compose pull && docker compose up -d --no-build --wait`.
 
 - Four services: `db` (not published), `migrate` (applies migrations and exits on every `docker compose up`), `app` (port 8080 published) and `backup` (runs queued and scheduled backups). PostgreSQL data lives in `db-data` and attachment files live in `attachment-data`. Both volumes are needed for a consistent backup.
 - Only `migrate` and `backup` get the owner role (`SCHOTY_DB_OWNER_USER` and the `db_owner_password` secret), a PostgreSQL superuser in Compose. The `app` service has neither, nor the backup volume or S3 credentials; it connects only as `schoty_app` and, with `SCHOTY_BACKUP_RUNNER=worker`, only queues backups for the `backup` service (ADR 0069). Row-level security keeps a bug in a request from reaching another workspace's data. It is not a boundary against code running in the app container: `schoty_app` chooses the workspace for each transaction itself, so such code can read and change every workspace's data. What it cannot do any more is act as a superuser: no schema changes, no turning row-level security off, no role or password changes, no server-side file or program access, and no access to backup archives. Commands that need the owner role run as `docker compose run --rm --no-deps migrate …` (`migrate`, `admin migrate-atlas`) or in the `backup` service (`admin upgrade check` and every `admin backup` command: `docker compose exec backup /usr/local/bin/schoty admin backup …`, or offline `docker compose run --rm --no-deps backup admin backup …`).
@@ -51,7 +51,7 @@ When `SCHOTY_BASE_URL` is `https://`, every response carries `Strict-Transport-S
 Every release from v1.0.0 on is published to `ghcr.io/masonbesmer/schoty` for `linux/amd64` and `linux/arm64` by the `publish-image` workflow (ADR 0070). Tags: `X.Y.Z` for each release, `X.Y` for the newest release of that minor line, `latest` for the newest release. Pin `X.Y.Z`, or better its digest, and keep the checkout (which supplies `compose.yaml` and `deploy/init-secrets.sh`) at the same tag. In `.env`:
 
 ```sh
-SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:3.0.0
+SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:3.0.1
 ```
 
 Then `docker compose pull` and `docker compose up -d --no-build --wait`. Without `SCHOTY_IMAGE`, Compose builds `schoty:local` from the checkout as before.
@@ -59,15 +59,15 @@ Then `docker compose pull` and `docker compose up -d --no-build --wait`. Without
 Each image is signed with cosign keyless signing through GitHub's OIDC token; the certificate names this repository's `publish-image` workflow and the ref it ran from (the release tag, or `main` for a release published by hand). Verify before running it, with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) v3 or later (signatures and attestations are stored in the Sigstore bundle format, which cosign v2 does not read by default):
 
 ```sh
-cosign verify ghcr.io/masonbesmer/schoty:3.0.0 \
+cosign verify ghcr.io/masonbesmer/schoty:3.0.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/masonbesmer/schoty/\.github/workflows/publish-image\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/main)$'
 ```
 
-It prints the verified image digest (`"docker-manifest-digest"`); pin it with `SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:3.0.0@sha256:…`. Each platform image also carries two signed attestations from the same workflow: its SPDX SBOM and the BuildKit SLSA provenance. Check them on the platform image's digest:
+It prints the verified image digest (`"docker-manifest-digest"`); pin it with `SCHOTY_IMAGE=ghcr.io/masonbesmer/schoty:3.0.1@sha256:…`. Each platform image also carries two signed attestations from the same workflow: its SPDX SBOM and the BuildKit SLSA provenance. Check them on the platform image's digest:
 
 ```sh
-digest=$(docker buildx imagetools inspect --raw ghcr.io/masonbesmer/schoty:3.0.0 \
+digest=$(docker buildx imagetools inspect --raw ghcr.io/masonbesmer/schoty:3.0.1 \
   | jq -r '.manifests[] | select(.platform.architecture == "arm64") | .digest')   # or amd64
 for type in spdxjson slsaprovenance1; do
   cosign verify-attestation --type "$type" ghcr.io/masonbesmer/schoty@"$digest" \
@@ -87,7 +87,7 @@ On Windows, build from a clone made after `.gitattributes` was added (2.1): it k
 
 `task image-oci` builds both platforms with SBOM and provenance into an OCI archive with `SHA256SUMS`, without pushing (the `image` workflow keeps it as an artifact).
 
-The image has no shell, makes no outbound requests, and needs no CDN or license server. For a host without internet access, pull (and verify) or build on another machine, then copy both images: `docker save ghcr.io/masonbesmer/schoty:3.0.0 postgres:18-alpine | gzip > schoty-images.tar.gz` (by tag, not digest: a loaded image keeps its tag but not its registry digest; or `schoty:local`), and on the target `docker load < schoty-images.tar.gz` followed by `docker compose up -d --no-build --wait` with `SCHOTY_IMAGE` set to that tag in `.env`.
+The image has no shell, makes no outbound requests, and needs no CDN or license server. For a host without internet access, pull (and verify) or build on another machine, then copy both images: `docker save ghcr.io/masonbesmer/schoty:3.0.1 postgres:18-alpine | gzip > schoty-images.tar.gz` (by tag, not digest: a loaded image keeps its tag but not its registry digest; or `schoty:local`), and on the target `docker load < schoty-images.tar.gz` followed by `docker compose up -d --no-build --wait` with `SCHOTY_IMAGE` set to that tag in `.env`.
 
 ## Upgrades
 
@@ -325,6 +325,20 @@ People follow runs on the **Agents** page (left navigation): runs in the project
 
 `schoty-agent` (`apps/agent`, built by `task build` as `bin/schoty-agent`) is the reference adapter that takes an issue to a pull request (ADR 0048). It runs on your machine, not in the Schoty server: it polls the runs ready for its agent profile, claims one, heartbeats, and for each pipeline stage runs a harness command (Claude Code by default) in a fresh `git worktree` of a clone you provide, then commits, pushes a branch named by the V3-3 template, opens a pull request through the GitHub or GitLab API, reports events, the PR link and usage, asks for stage approvals where the pipeline has them, and completes the run.
 
+**Installing.** Each release from v3.1 on carries `schoty-agent_<version>_<os>_<arch>.tar.gz` for Linux and macOS (amd64, arm64), `SHA256SUMS` and its cosign signature `SHA256SUMS.sigstore.json` (ADR 0132); nightly prereleases carry unsigned archives. Download the archive for your platform with `SHA256SUMS` and the signature, then verify and install:
+
+```sh
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/masonbesmer/schoty/\.github/workflows/release-agent\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/main)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+tar -xzf schoty-agent_<version>_linux_amd64.tar.gz
+sudo install -m 0755 schoty-agent_<version>_linux_amd64/schoty-agent /usr/local/bin/schoty-agent
+schoty-agent version
+```
+
+Use cosign 3.x. `gh attestation verify <archive> -R masonbesmer/schoty` checks the build provenance instead. The archive's `selfhosted/` directory holds the runner templates (below). Install the same release on the adapter's host and on every self-hosted runner host. To build from source instead: `task build` (`bin/schoty-agent`, version `dev`) or `VERSION=<name> task agent-dist` for the archives.
+
 Set up an agent as in "Agents" above: a service identity with contributor access to the project, an agent profile with the capabilities your pipeline needs (add the repository to the profile if the project has a Git mapping), and a token with only the `agent` scope. Write the token to a file only you can read. Create a provider token that can push nothing and only open pull requests (GitHub fine-grained: Pull requests read/write on the repository; GitLab: `api` scope, Developer role) and write it to its own file. Pushing uses your normal Git credentials for the clone (SSH key or credential helper).
 
 ```json
@@ -364,7 +378,7 @@ Run `schoty-agent -config /home/me/.config/schoty-agent/config.json` (or set `SC
 
 1. On the adapter's host, log in with `claude` as the adapter's OS user (a person's claude.ai login; it expires after at most 30 days, and a dispatch then fails with "the dispatcher's Claude login expired") and note the `orgId` that `claude auth status` prints. Keep a clone of each mapped repository, and for stages without a repository one more clone for `workspaceRepository`: dispatching needs a checkout whose `origin` the environment can clone.
 2. In the adapter's config add `"executor": "self_hosted"` and `"selfHosted": {"environment": "ccpool_…", "organization": "<orgId>", "model": "claude-opus-5-5", "callbackListen": "0.0.0.0:8443", "callbackCertFile": "/etc/schoty/callback.pem", "callbackKeyFile": "/etc/schoty/callback-key.pem"}`, plus `"workspaceRepository"` if you have such stages. The callback listener must be reachable from the runner hosts only; it needs a TLS certificate unless it listens on loopback (runners on the same host). `permissionMode` (`acceptEdits`, the default, or `auto`) and `allow` set what code stages may do besides committing and pushing. With `acceptEdits` they may edit files in the clone, run the git commands to commit and push and what `allow` lists; anything else is denied, never asked (a question would wait for a person in claude.ai), so put the build and test commands the agent needs in `allow`.
-3. On each runner host, as the runner's user: copy a Linux build of the adapter (`cd apps/agent && GOOS=linux go build -o schoty-agent .`) to `/usr/local/bin/schoty-agent`; install `apps/agent/selfhosted/schoty-claude` with your callback URL, CA file and Claude Code path, and add `--exec-path /usr/local/bin/schoty-claude` to the runner's command; merge `apps/agent/selfhosted/settings.json` (the Stop hook) into `~/.claude/settings.json`, and keep its `permissions.allow` empty: those rules apply to every session on the runner, the adapter's included. Restart the runner: it reads `~/.claude` only at start.
+3. On each runner host, as the runner's user: install `schoty-agent` from the same release as the adapter's host ("Installing" above) to `/usr/local/bin/schoty-agent`; install the archive's `selfhosted/schoty-claude` with your callback URL, CA file and Claude Code path, and add `--exec-path /usr/local/bin/schoty-claude` to the runner's command; merge the archive's `selfhosted/settings.json` (the Stop hook) into `~/.claude/settings.json`, and keep its `permissions.allow` empty: those rules apply to every session on the runner, the adapter's included. Restart the runner: it reads `~/.claude` only at start.
 4. Install the MCP servers and skills agents need on the runner host (`claude mcp add --scope user`, `~/.claude/skills`); claude.ai connectors and account skills are not available in these sessions. Give the runner Git credentials for https (the runner clones over https, so a private repository fails setup without them; `gh auth setup-git` as the runner's user is one way), with push access to `claude/*` branches only; the adapter's provider token opens the pull request and never reaches the runner. Changing the Git configuration of the adapter's user while the adapter runs makes it refuse runs until it is restarted.
 
 The wrapper and hook act only on sessions the adapter dispatched; your other sessions on the same runner run unchanged. Run the runner as a dedicated user with a clean environment: its hooks and sessions inherit the service's environment, including anything your desktop session exports (an SSH agent, a password manager's unlock key). Cancelling a run cannot stop its session (there is no stop API): the run page links the session, and the runner's `--kill-session-after-min` is the backstop. A session that has not started within `selfHosted.startTimeoutSeconds` (default 900) fails its stage: no runner took it, or the runner's setup failed, which only the runner's log shows. When a stage ends, the adapter refuses the session's later callbacks and the wrapper refuses to start it. The adapter remembers its sessions in `workDir` (`self-hosted-sessions.json`) so that this holds after a restart too: set `workDir` to a directory that survives reboots (the default is under the system's temporary directory). Stage timeouts above 4 hours are refused (the session token's lifetime per runner assignment); keep the runner's `--release-idle-session-min` well under 4 hours too, so a session waiting for an answer is released and gets a fresh token when it resumes.
