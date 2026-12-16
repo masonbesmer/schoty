@@ -1,73 +1,73 @@
-/* Huly's colours (ADR 0091; docs/evidence/v2.1/huly-board): light and dark values of the board, the project header and the
-   navigator. Only those parts use them; the rest of the app keeps the ADR 0072/0084 tokens. */
+/* Layout-era names of the board, project header, navigator and issue view (ADR 0091). Since ADR 0133 they are aliases of the
+   design tokens (packages/design-tokens/src/tokens.css), so the whole app draws from one palette; new CSS uses the tokens
+   directly. */
 :root {
   --px: calc(1rem / 14);
   /* Frame. */
-  --h-workbench: light-dark(#fbfbfc, #0e0f10);
-  --h-card-frame: light-dark(rgb(0 0 0 / .06), rgb(255 255 255 / .06));
+  --h-workbench: var(--canvas);
+  --h-card-frame: var(--line);
   /* Text. */
-  --h-primary: light-dark(#0f121a, #ffffff);
-  --h-secondary: light-dark(#5a667e, #c1c9d6);
-  /* Huly's #7B879E is 3.5:1 on the workbench; darkened within its hue to 4.7:1 (ADR 0091). */
-  --h-tertiary: light-dark(#65718a, #8e99af);
-  --h-caption: light-dark(#000000, #ffffff);
-  --h-content: light-dark(rgb(0 0 0 / .8), rgb(255 255 255 / .8));
-  --h-dark: light-dark(rgb(0 0 0 / .6), rgb(255 255 255 / .6));
-  --h-accent-text: light-dark(#3566e2, #4d7ff5);
-  --h-divider: light-dark(rgb(0 0 0 / .06), rgb(255 255 255 / .06));
-  --h-nav-divider: light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .1));
-  /* Navigator rows and group pills. */
-  --h-nav-hover: light-dark(#a5bdff40, #a5bdff26);
-  --h-nav-current: light-dark(#a5bdff26, #a5bdff0d);
-  --h-pill: light-dark(#1530720d, #a5bdff0d);
-  --h-pill-hover: light-dark(#1530721a, #a5bdff1a);
-  --h-rail-current: light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .08));
-  --h-rail-border: light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .09));
-  --h-rail-icon: #7f7f7f;
-  /* Header controls: the view switcher and the 32px secondary icon buttons. */
-  --h-selector: light-dark(#1530720d, #a5bdff0d);
-  --h-selector-on: light-dark(#a5bdff40, #a5bdff26);
-  --h-secondary-bg: light-dark(#1725470d, #d1d5de0d);
-  --h-secondary-hover: light-dark(#1725471a, #a5bdff1a);
-  --h-secondary-border: light-dark(#1725471a, #d1d5de1a);
-  /* Regular buttons (Filter) and the card's bordered link buttons. */
-  --h-button: light-dark(rgb(0 0 0 / .02), rgb(255 255 255 / .03));
-  --h-button-hover: light-dark(rgb(0 0 0 / .04), rgb(255 255 255 / .07));
-  --h-button-pressed: light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .11));
-  --h-button-border: light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .09));
-  --h-link-button: light-dark(#e5e5e7, #22242a);
-  --h-link-button-hover: light-dark(#dcdcde, #2a2c33);
+  --h-primary: var(--ink);
+  --h-secondary: var(--muted);
+  --h-tertiary: var(--faint);
+  --h-caption: var(--ink);
+  --h-content: var(--ink);
+  --h-dark: var(--muted);
+  --h-accent-text: var(--accent);
+  --h-divider: var(--divider);
+  --h-nav-divider: var(--line);
+  /* Navigator rows and group headers. */
+  --h-nav-hover: var(--hover);
+  --h-nav-current: var(--accent-subtle);
+  --h-pill: transparent;
+  --h-pill-hover: var(--hover);
+  --h-rail-current: var(--pressed);
+  --h-rail-border: transparent;
+  --h-rail-icon: var(--muted);
+  /* Header controls: the view switcher and the 32px icon buttons. */
+  --h-selector: var(--hover);
+  --h-selector-on: var(--raised-bg);
+  --h-secondary-bg: transparent;
+  --h-secondary-hover: var(--hover);
+  --h-secondary-border: transparent;
+  /* Regular buttons (Filter) and the card's property buttons. */
+  --h-button: transparent;
+  --h-button-hover: var(--hover);
+  --h-button-pressed: var(--pressed);
+  --h-button-border: var(--line);
+  --h-link-button: transparent;
+  --h-link-button-hover: var(--hover);
   /* Cards. */
-  --h-card: light-dark(rgb(0 0 0 / .03), rgb(222 222 240 / .055));
-  --h-card-border: light-dark(rgb(0 0 0 / .04), rgb(255 255 255 / .06));
-  --h-card-footer: light-dark(rgb(0 0 0 / .04), rgb(217 217 217 / .07));
-  --h-card-hover: light-dark(#e8e8e9, #2a2e34);
-  /* Tooltips (ADR 0092): Huly's .tooltip, 12px in a 4px-radius bubble with a 1px popup border and shadow. */
-  --h-tooltip-bg: light-dark(#444248, #2c3139);
-  --h-tooltip-text: light-dark(#ffffff, rgb(255 255 255 / .8));
-  --h-popup-divider: light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .08));
-  --h-popup-shadow: 0 0 calc(8 * var(--px)) rgb(0 0 0 / .2);
+  --h-card: var(--raised-bg);
+  --h-card-border: var(--line);
+  --h-card-footer: transparent;
+  --h-card-hover: var(--raised-bg);
+  /* Tooltips (ADR 0092): a small dark bubble in both themes. */
+  --h-tooltip-bg: light-dark(#1b1f27, #2f333b);
+  --h-tooltip-text: light-dark(#ffffff, #e6e8ec);
+  --h-popup-divider: var(--line);
+  --h-popup-shadow: var(--shadow-2);
   /* Issue view (ADR 0092): the sub-issue list's container, group header and rows; the comment hover toolbar. */
-  --h-list-row: light-dark(#f7f7f8, #1d1f23);
-  --h-list-header: light-dark(#eeeef0, #22242a);
-  --h-list-header-end: light-dark(#f1f1f4, #161719);
-  --h-list-border: light-dark(rgb(0 0 0 / .09), rgb(255 255 255 / .05));
-  --h-list-hover: light-dark(#e8e8e9, #2a2e34);
-  --h-darker: light-dark(rgb(0 0 0 / .4), rgb(255 255 255 / .4));
-  --h-half: light-dark(rgb(0 0 0 / .5), rgb(255 255 255 / .5));
-  --h-panel: light-dark(#ffffff, #161719);
-  --h-surface-01: light-dark(#f8f9fa, #0e0f10);
-  --h-subtle-border: light-dark(#1530720d, #a5bdff0d);
-  --h-popover-shadow: light-dark(#0e131e1f, #0e131e59);
-  --h-tertiary-hover: light-dark(#1725471a, #d1d5de1a);
-  --h-tertiary-active: light-dark(#17254726, #d1d5de26);
-  --h-message-hover: light-dark(#1530720d, #a5bdff0d);
-  /* Column headers by status category: Huly's palette colour at 20% over #F1F1F4 (light) or a 15%-to-0 gradient over
-     #161719 (dark). Titles: Huly's, darkened within their hue to 4.6:1 in light (ADR 0091); white in dark. */
-  --h-backlog-bg: light-dark(#e1e1e3, #2b2c2d); --h-backlog-icon: #a1a1a1; --h-backlog-title: light-dark(#636363, #ffffff);
-  --h-todo-bg: light-dark(#d8dbe1, #24282c); --h-todo-icon: #758595; --h-todo-title: light-dark(#53606c, #ffffff);
-  --h-active-bg: light-dark(#d1dfee, #1f2a36); --h-active-icon: #5195d7; --h-active-title: light-dark(#24629e, #ffffff);
-  --h-done-bg: light-dark(#dbe4c7, #262e18); --h-done-icon: #83af12; --h-done-title: light-dark(#4e6b2c, #ffffff);
-  --h-canceled-bg: light-dark(#dedee1, #292a2c); --h-canceled-icon: #939395; --h-canceled-title: light-dark(#616163, #ffffff);
-  --h-column-end: light-dark(transparent, #161719);
+  --h-list-row: var(--panel);
+  --h-list-header: var(--lane);
+  --h-list-header-end: var(--lane);
+  --h-list-border: var(--line);
+  --h-list-hover: var(--hover);
+  --h-darker: var(--faint);
+  --h-half: var(--faint);
+  --h-panel: var(--panel);
+  --h-surface-01: var(--overlay-bg);
+  --h-subtle-border: var(--line);
+  --h-popover-shadow: transparent;
+  --h-tertiary-hover: var(--hover);
+  --h-tertiary-active: var(--pressed);
+  --h-message-hover: var(--hover);
+  /* Board column headers by status category (ADR 0133): no filled slab; the category shows as the icon's colour and a rule
+     along the top of the column. */
+  --h-backlog-bg: transparent; --h-backlog-icon: var(--cat-backlog); --h-backlog-title: var(--ink);
+  --h-todo-bg: transparent; --h-todo-icon: var(--cat-todo); --h-todo-title: var(--ink);
+  --h-active-bg: transparent; --h-active-icon: var(--cat-active); --h-active-title: var(--ink);
+  --h-done-bg: transparent; --h-done-icon: var(--cat-done); --h-done-title: var(--ink);
+  --h-canceled-bg: transparent; --h-canceled-icon: var(--cat-canceled); --h-canceled-title: var(--ink);
+  --h-column-end: transparent;
 }
