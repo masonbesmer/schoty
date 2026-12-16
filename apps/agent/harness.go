@@ -20,7 +20,8 @@ const outputLimit = 1 << 20
 // buildPrompt gives a code stage the stage and the issue.
 func buildPrompt(st stageDef, issue issueInput, repo string, red *redactor) string {
 	return issuePrompt(fmt.Sprintf(`You are a coding agent working in a git working tree of the repository %s, for the pipeline stage %q (%s).
-Make the changes this stage needs for the issue below, in this working tree only. Do not commit, push, merge or open pull requests: the adapter commits, pushes and opens a pull request for human review after you finish.`, repo, st.Name, st.ID), issue, red)
+Make the changes this stage needs for the issue below, in this working tree only. Do not commit, push, merge or open pull requests: the adapter commits, pushes and opens a pull request for human review after you finish.
+End your final reply with a summary of the change for the pull request description, in Markdown: what you changed and why, how you checked it (commands you ran and their results), and anything a reviewer should look at closely or that you left undone.`, repo, st.Name, st.ID), issue, red)
 }
 
 // planPrompt asks the plan stage (ADR 0078) for a plan a person approves.
