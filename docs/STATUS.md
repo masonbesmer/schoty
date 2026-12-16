@@ -2534,3 +2534,9 @@ Fixes from the independent v2.1 review (operator approved all decisions). Web on
 - Checks: `gofmt -l` empty, `go vet ./...` and `go test -short ./...` in `apps/agent` PASS (Go 1.27.5); `scripts/agent-dist.sh 0.0.0-test` twice gave identical `SHA256SUMS`; the linux/amd64 binary is static and prints `schoty-agent 0.0.0-test`; both workflow files parse as YAML.
 - Not done: actionlint not run (not installed on the build host); the workflows have not run on GitHub yet; whether the repository's Actions policy allows the `release` event is unverified (ADR 0070 lists push, pull_request, workflow_dispatch, pull_request_target), and a dispatch from `main` is the fallback; v3.0.0 gets archives only by a dispatch after this reaches `main`.
 
+
+### v3.0.1 release preparation (2026-12-16, Claude Code)
+
+- Operator, in chat: prepare a small v3.0.1 release so `release-agent` (ADR 0132) reaches `main`. Branch `release/3.0.1` off `develop` `d08e968`.
+- Versions 3.0.1 for server, Compose image and web; iOS stays 2.0.0 (200). COMPATIBILITY notes 3.0.1 (no server change). Release report `docs/evidence/v3.0/release-report-3.0.1.md`.
+- Awaiting the operator: merge of the `release/3.0.1` → `main` pull request, the signed `v3.0.1` tag, the GitHub release (which runs `release-agent`), then a `release-agent` dispatch for `v3.0.0`.
