@@ -2,7 +2,7 @@
 
 Schoty is a self-hosted issue tracker: fast like a modern tracker, configurable like an enterprise one, and run from two containers on your own machine. It is open source under Apache-2.0.
 
-**Schoty is the proposed public name (ADR 0067, pending operator review; trademark search and domain purchase are operator steps).** The current release is 3.0.0.
+**Schoty is the proposed public name (ADR 0067, pending operator review; trademark search and domain purchase are operator steps).** The current release is 3.0.1.
 
 ## What it does
 
