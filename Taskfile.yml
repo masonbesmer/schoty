@@ -223,6 +223,11 @@ tasks:
       - cd {{.AGENT}} && go build -trimpath -o ../../bin/schoty-agent .
       - pnpm -r --if-present build
 
+  agent-dist:
+    desc: schoty-agent release archives into dist/agent (ADR 0132; VERSION=… task agent-dist)
+    cmds:
+      - ./scripts/agent-dist.sh "${VERSION:-dev}" dist/agent
+
   compose-smoke:
     desc: Builds the image and runs the two-service Compose install
     cmds:

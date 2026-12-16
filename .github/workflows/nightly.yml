@@ -1,8 +1,9 @@
 name: nightly
 # One nightly build per pull request merged into develop: the closed event fires once per
 # PR, however many commits it brought, so a multi-commit merge builds once. Each PR gets
-# its own tag and prerelease nightly-<short sha of its merge commit> carrying an unsigned
-# IPA (paused during the iOS change freeze), and the image is pushed to ghcr.io/masonbesmer/schoty as :nightly-<short sha> and,
+# its own tag and prerelease nightly-<short sha of its merge commit> carrying unsigned
+# schoty-agent archives (ADR 0132) and, when the IPA is switched on, an unsigned IPA; the
+# image is pushed to ghcr.io/masonbesmer/schoty as :nightly-<short sha> and,
 # when it is still the head of develop, the moving :nightly. The tags do not match v* or vX.Y.Z, so image.yml and
 # publish-image.yml do not run for them. Nightly images are not cosign-signed.
 # Run it by hand (Actions › nightly › Run workflow) for a commit that reached develop
@@ -17,6 +18,11 @@ on:
         description: Full commit SHA on develop (empty for the head of develop)
         required: false
         default: ""
+      ipa:
+        description: Also build the unsigned iOS IPA (off during the iOS change freeze)
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 
@@ -72,10 +78,32 @@ jobs:
             --build-arg VERSION="nightly-${SHA::7}" --sbom=true --provenance=mode=min \
             "${args[@]}" --push .
 
+  # Unsigned schoty-agent archives for every platform (ADR 0132); release tags get signed
+  # ones from release-agent.yml.
+  agent:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ env.SHA }}", persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: "1.27.5", cache: false }
+      - run: bash scripts/agent-dist.sh "nightly-${SHA::7}" out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent
+          path: out/
+          if-no-files-found: error
+
   ipa:
-    # Skipped during the iOS change freeze (AGENTS.md, since 2026-12-11). When the operator
-    # lifts it, drop `false &&` here and restore `ipa` in release.needs and its IPA steps.
-    if: false && (github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true)
+    # Off by default: the iOS change freeze (AGENTS.md, since 2026-12-11) forbids iOS
+    # builds. It runs only when asked for: the `ipa` input of a manual run, or the
+    # repository variable NIGHTLY_IPA=true for every merge. Set either only once the
+    # operator has lifted the freeze.
+    if: >-
+      (github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true) &&
+      (inputs.ipa == true || vars.NIGHTLY_IPA == 'true')
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -107,11 +135,12 @@ jobs:
           if-no-files-found: error
 
   release:
-    # iOS freeze: no IPA, so the release carries only the image reference. When it is lifted,
-    # restore `needs: [image, ipa]`, the download-artifact step (name: ipa, path: out), and
-    # the IPA upload (`gh release upload "$tag" out/* --clobber` on re-runs, `out/*` and the
-    # "The IPA is unsigned; re-sign it to install." note on create).
-    needs: [image]
+    # Needs the image and the agent archives; the IPA only when its job ran. A skipped IPA
+    # job (the default) leaves it out of the release.
+    needs: [image, agent, ipa]
+    if: >-
+      always() && needs.image.result == 'success' && needs.agent.result == 'success' &&
+      (needs.ipa.result == 'success' || needs.ipa.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -119,14 +148,34 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      IPA: ${{ needs.ipa.result == 'success' }}
     steps:
-      # One tag and release per commit. A re-run leaves an existing release alone.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: agent, path: out/agent }
+      - if: needs.ipa.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: ipa, path: out/ipa }
+      # One tag and release per commit. A re-run keeps the release and its notes and
+      # replaces the assets.
       - name: Release
         run: |
           tag="nightly-${SHA::7}"
+          if [[ "$IPA" == true ]]; then
+            ipa_note="The IPA is unsigned; re-sign it to install."
+          else
+            ipa_note="No IPA: iOS builds are off (iOS change freeze)."
+          fi
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$SHA" --prerelease --title "Nightly ${SHA::7}" \
               --notes "develop at $SHA.
           Image: ghcr.io/masonbesmer/schoty:$tag
-          No IPA: iOS builds are paused by the iOS change freeze."
+          schoty-agent: unsigned archives for Linux and macOS (amd64, arm64); SHA256SUMS lists them.
+          $ipa_note"
           fi
+          # Both directories hold a SHA256SUMS; the IPA's is renamed so neither replaces the other.
+          files=(out/agent/*)
+          if [[ "$IPA" == true ]]; then
+            mv out/ipa/SHA256SUMS out/ipa/SHA256SUMS-ipa
+            files+=(out/ipa/*)
+          fi
+          gh release upload "$tag" "${files[@]}" --clobber
