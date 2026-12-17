@@ -80,9 +80,14 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 
 /* Properties panel: the whole column, a 1px line before it, 12px space on top, rows 16px 32px inside: a 128px label,
    16px, a 192px value; 36px rows; dividers run the full 400px. */
-.issue-view .issue-aside { grid-area: auto; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(2 * var(--px)) calc(32 * var(--px)) calc(32 * var(--px));
+/* Rows take their content height (max-content), so a long value such as a multi-line text field grows its row and the
+   panel scrolls; plain auto rows were squeezed to the rows' 36px minimum once the panel overflowed. */
+.issue-view .issue-aside { grid-auto-rows: max-content; grid-area: auto; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(2 * var(--px)) calc(32 * var(--px)) calc(32 * var(--px));
   border-inline-start: 1px solid var(--divider); }
 .issue-view .issue-aside .prop { grid-template-columns: calc(128 * var(--px)) minmax(0, calc(192 * var(--px))); column-gap: calc(16 * var(--px)); min-height: calc(36 * var(--px)); }
+/* A value taller than one line (a long text field, many labels) keeps its label level with its first line. */
+.issue-view .issue-aside .prop { align-items: start; padding-block: calc(2 * var(--px)); }
+.issue-view .issue-aside .prop > .prop-label { padding-block-start: calc(7 * var(--px)); }
 .issue-view .issue-aside .prop-label { font-size: var(--text-md); color: var(--muted); }
 .issue-view .issue-aside :is(.prop-value, .prop-static) { min-height: calc(32 * var(--px)); padding: 0 calc(12 * var(--px)); font-size: calc(13 * var(--px)); border-radius: calc(6 * var(--px)); }
 .issue-view .issue-aside .prop-divider { margin: calc(12 * var(--px)) calc(-32 * var(--px)); }
