@@ -1,0 +1,18 @@
+export const t = (text, marks) => ({ type: "text", text, ...(marks && { marks: marks.map((m) => typeof m === "string" ? { type: m } : m) }) });
+export const p = (...c) => ({ type: "paragraph", content: c.map((x) => typeof x === "string" ? t(x) : x) });
+export const h = (level, text) => ({ type: "heading", attrs: { level }, content: [t(text)] });
+export const ul = (...items) => ({ type: "bulletList", content: items.map((i) => ({ type: "listItem", content: [typeof i === "string" ? p(i) : i] })) });
+export const ol = (...items) => ({ type: "orderedList", attrs: { start: 1 }, content: items.map((i) => ({ type: "listItem", content: [typeof i === "string" ? p(i) : i] })) });
+export const tasks = (...items) => ({ type: "taskList", content: items.map(([text, checked]) => ({ type: "taskItem", attrs: { checked }, content: [p(text)] })) });
+export const code = (language, text) => ({ type: "codeBlock", attrs: { language }, content: [t(text)] });
+export const quote = (...c) => ({ type: "blockquote", content: c });
+export const hr = () => ({ type: "horizontalRule" });
+export const mention = (id, label) => ({ type: "mention", attrs: { id, label } });
+export const ref = (issue) => ({ type: "issueRef", attrs: { id: issue.id, key: issue.key } });
+export const link = (text, href) => t(text, [{ type: "link", attrs: { href } }]);
+export const math = (latex) => ({ type: "inlineMath", attrs: { latex } });
+export const bmath = (latex) => ({ type: "blockMath", attrs: { latex } });
+const cell = (kind) => (text) => ({ type: kind, attrs: { colspan: 1, rowspan: 1 }, content: [p(text)] });
+export const table = (head, ...rows) => ({ type: "table", content: [{ type: "tableRow", content: head.map(cell("tableHeader")) }, ...rows.map((r) => ({ type: "tableRow", content: r.map(cell("tableCell")) }))] });
+export const doc = (...content) => ({ type: "doc", schemaVersion: 1, content });
+export const plain = (text) => doc(...text.split(/\n{2,}/).map((x) => p(x)));
