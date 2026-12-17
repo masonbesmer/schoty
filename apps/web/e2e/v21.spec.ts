@@ -103,7 +103,8 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   await expect(page.locator(".project-pages").getByRole("link", { name: `Second ${run} (copy) in ${name}` })).toHaveCount(0);
   await expect(page.locator(".project-pages").getByRole("link", { name: `Second ${run} in ${name}` })).toBeVisible();
 
-  // The project's "…" menu next to its title: Trash, then Import CSV by keyboard; axe with it open.
+  // The project's "…" menu next to its title: Trash, then Import CSV by keyboard, then (the owner administers the
+  // project, ADR 0133) Project settings; axe with it open.
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await projectAction(page, "Trash");
   await expect(page).toHaveURL(/trash=1/u);
@@ -112,7 +113,7 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   const projectMenu = page.locator(".view-head").getByRole("button", { name: `Actions for project ${name}` });
   await projectMenu.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("menu", { name: `Actions for project ${name}` }).getByRole("menuitem")).toHaveText(["Trash", "Import CSV"]);
+  await expect(page.getByRole("menu", { name: `Actions for project ${name}` }).getByRole("menuitem")).toHaveText(["Trash", "Import CSV", "Project settings"]);
   await axe(page, "project menu");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
