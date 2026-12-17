@@ -2551,3 +2551,10 @@ Fixes from the independent v2.1 review (operator approved all decisions). Web on
 - The PR body now starts with the agent's final message (local: Claude Code JSON `result`; self-hosted: the Stop hook's `last_assistant_message`), redacted and cut at 16,000 characters, then the issue link, run id and merge gate. The code-stage prompt asks for a Markdown summary of the change, how it was checked and what to review; the self-hosted prompt asks for it after the push. ADR 0048 amended; INSTALL "Agent adapter".
 - Checks: `gofmt -l` empty, `go vet ./...` with and without `-tags integration`, `go test -short ./...` PASS (new `TestParseResultText`, `TestPRBody`). Integration suite not run here (needs PostgreSQL and the server binary); its PR-body assertions (issue link, no token) still hold.
 
+### UX modernization, one design language (2026-12-16, Claude Code)
+
+- Operator brief `schoty-ux-modernization.md` (repo root, untracked): human-centered UX modernization of the web app. Branch `feature/ux-modernization` off `develop` `e5cd2f1`. ADR 0133 (Proposed; supersedes the colour values of ADR 0072/0091). Web and `@schoty/design-tokens` only; no server, API, schema, auth or iOS change; no IOS-DEBT entry.
+- Work record: `docs/ux-modernization/` (audits, decisions D-01..D-46, acceptance, before/after screenshots, FINAL-REPORT with rubric 5.55 → 7.4 from independent reviewers). docs/06 updated where it described the superseded look.
+- Checks on Windows: `tsc -p .` and `eslint src` (apps/web) exit 0; vitest 134 pass, 6 fail (TZ tests; Node on Windows ignores `TZ`, same at baseline); design-tokens 14/14; `deploy/test-client-auth.sh browser` 161/161 (run 5; Git Bash needs `MSYS2_ARG_CONV_EXCL=/usr/local`). Visual specs compared against win32 images from the same run, since deleted.
+- Blocker before merge: refresh the darwin visual baselines on the Mac (`PLAYWRIGHT_ARGS=--update-snapshots task test-e2e`).
+- Next: date formats (VIS-10, with QA A08-10), board keyboard model (INT-03), navigator project click and landing (IA-06, IA-09).
