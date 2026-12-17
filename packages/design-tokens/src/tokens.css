@@ -25,6 +25,7 @@
   /* Edges: --line between controls and regions, --divider inside the panel (ADR 0084), --input-line for focusable edges
      (3:1 non-text contrast against --panel, WCAG 1.4.11). */
   --line: light-dark(#e3e5ea, #2c3038);
+  --line-hover: light-dark(#c9ccd3, #3d424b);
   --divider: light-dark(rgb(15 23 42 / .07), rgb(226 232 240 / .07));
   --input-line: light-dark(#8a909b, #6c7380);
   /* Accent pairs come from the web app's accent.ts (account preference), defaulting to blue. */

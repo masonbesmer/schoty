@@ -122,7 +122,7 @@
 .board .card.fixed { cursor: pointer; }
 /* On a background image cards keep an opaque surface (ADR 0061). */
 .board[data-image] .card:not(:hover, :focus-within) { background: var(--raised-bg); border-color: var(--line); }
-.board .card:is(:hover, :focus-within) { border-color: light-dark(#c9ccd3, #3d424b); box-shadow: var(--shadow-1); }
+.board .card:is(:hover, :focus-within) { border-color: var(--line-hover); box-shadow: var(--shadow-1); }
 .board .card:has(.card-link:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .board .card[aria-grabbed="true"], .board .card.dragging { opacity: .45; }
 .board .card-head { display: flex; align-items: center; gap: calc(6 * var(--px)); min-height: calc(32 * var(--px)); padding: calc(10 * var(--px)) calc(12 * var(--px)) 0; font-size: var(--text-sm); }
