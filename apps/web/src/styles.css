@@ -414,6 +414,8 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .public-card .card-meta dd { margin: 0; }
 .public-foot { margin-block-start: 2rem; }
 .details { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
+/* Details get a readable width; long target ids break instead (A15-8). The table scrolls inside its region when narrow. */
+.audit .details { min-width: 16rem; overflow-wrap: break-word; }
 .publication-issues { max-height: 20rem; overflow-y: auto; }
 .plugin-facts { grid-template-columns: minmax(0, 1fr); margin-block: 1rem; }
 .plugin-facts ul { margin: 0; padding-inline-start: 1.1rem; }
