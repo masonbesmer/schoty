@@ -274,6 +274,8 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .board-settings table { margin-block: .75rem; }
 /* Board columns: every row is the name field, ↑, ↓ and Remove on one line, the same at any width, so no control is pushed
    past the dialog's edge on a phone (A15-6). The arrows are named up and down, as drawn (A06-3). */
+/* A fieldset is as wide as its widest content by default; here the status tables scroll in their own area instead. */
+.board-settings fieldset { min-inline-size: 0; }
 .board-settings .column-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: end; gap: .25rem; }
 .board-settings .column-rows > li > .field { min-width: 0; }
 .board-settings .column-rows > li > button { min-inline-size: var(--target); }

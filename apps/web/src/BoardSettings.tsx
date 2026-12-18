@@ -91,7 +91,7 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
         </label>
         {included.map((project, at) => {
           const name = projects.find((p) => p.id === project)?.name ?? "Project";
-          return <table key={project} className="issues">
+          return <div key={project} className="table-scroll" tabIndex={0} role="region" aria-label={`Statuses of ${name}`}><table className="issues">
             <caption>{name}</caption>
             <thead><tr><th scope="col">Type and status</th><th scope="col">Column</th><th scope="col">Default for drops</th></tr></thead>
             <tbody>{(types[at]?.data ?? []).filter((t) => t.active).flatMap((t) => (t.statuses ?? []).map((status) => {
@@ -115,7 +115,7 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
                   }} /></td>
               </tr>;
             }))}</tbody>
-          </table>;
+          </table></div>;
         })}
         <Alert>{action.error}</Alert>
         <button type="submit">Save columns</button>
