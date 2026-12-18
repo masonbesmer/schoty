@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api, check, data, message, pages, versionTag } from "../api.ts";
 import { Alert, useSuggested, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
-import { href, navigate, useRoute } from "../route.ts";
+import { follow, href, navigate, useRoute } from "../route.ts";
 import { useMembers } from "./Access.tsx";
 import { grantRoles, roleLabel, useAdminAction, withArticle } from "./common.tsx";
 import { slugify, slugPattern, slugRule, suggestKey } from "../naming.ts";
@@ -355,6 +355,8 @@ export function Projects() {
     {(isWorkspaceAdmin(role) || instanceAdmin) && <DeletedProjects />}
     {selected && <div key={`${selected.id}:${String(selected.version)}`}>
       <h2><code>{selected.key}</code> {selected.name}</h2>
+      {/* From the project's settings to the project itself, e.g. right after creating it (A17-14 b). */}
+      <p><a href={href({ workspace, project: selected.id })} onClick={(event) => { follow(event, { workspace, project: selected.id }); }}>Open the project</a></p>
       <ProjectSettings project={selected} />
       <Grants project={selected} />
       <ProjectTypes project={selected} />

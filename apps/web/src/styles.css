@@ -258,6 +258,9 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 }
 .inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; margin-block: .75rem; }
 .inline-form .field { flex: 1 1 12rem; }
+/* A select keeps its longest option readable; a button in a field row keeps its own height (A17-14 b). */
+.inline-form .field:has(> select) { flex: 0 0 auto; }
+.row > button { align-self: end; }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
 .chips [aria-current] { background: var(--notice); color: var(--accent); outline: 1px solid var(--accent); }
 .checks { border: 1px solid var(--divider); border-radius: var(--radius); padding: .5rem .8rem; margin-block: .5rem; gap: .2rem; }
