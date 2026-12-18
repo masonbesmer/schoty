@@ -45,7 +45,7 @@ function BulkField({ fields, people, onSet }: { fields: FieldDefinition[]; peopl
     <label className="field"><span>Custom field</span><select value={id} onChange={(event) => { setId(event.target.value); setValue(null); }}>
       <option value="">Choose…</option>{fields.map((item) => <option key={item.id} value={item.id}>{item.definition.name}</option>)}
     </select></label>
-    {field && <FieldInput field={field} value={value ?? undefined} required={false} people={people} onChange={setValue} />}
+    {field && <FieldInput field={field} value={value ?? undefined} required={false} people={people} named={new Map(people.map((person) => [person.id, person.label]))} onChange={setValue} />}
     {field && <button type="button" className="secondary" disabled={!value} onClick={() => { if (value) onSet({ fieldId: field.id, value }); setValue(null); }}>
       Set {field.definition.name}</button>}
     {field && <button type="button" className="secondary" onClick={() => { onSet({ fieldId: field.id }); setValue(null); }}>Clear {field.definition.name}</button>}

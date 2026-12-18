@@ -1355,6 +1355,28 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/WorkspaceMemberPage" }
         default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/people:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: listWorkspacePeople
+      tags: [workspaces]
+      description: >-
+        Names of the workspace's members, people and service identities, in id order, for showing
+        who is assigned, who wrote or changed what, and dashboard groups (ADR 0143). Any member,
+        admin or owner gets all of them; a guest gets only themselves. No email or role is returned
+        (the member directory with emails stays with owners and admins). `active` is false for a
+        disabled account, whose assignments and field values are still shown, marked inactive.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspacePersonPage" }
+        default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/members/{user}:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -6000,6 +6022,22 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/WorkspaceMember" }
+        nextCursor: { type: string }
+    WorkspacePerson:
+      type: object
+      required: [id, displayName, active, kind]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        active: { type: boolean, description: False for a disabled account. }
+        kind: { type: string, enum: [person, service] }
+    WorkspacePersonPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/WorkspacePerson" }
         nextCursor: { type: string }
     WorkspaceMemberUpdate:
       type: object

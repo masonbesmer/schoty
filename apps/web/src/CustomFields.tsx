@@ -1,5 +1,5 @@
 import type { components } from "@schoty/sdk";
-import { useAssignable, type ProjectIssueType } from "./issues.ts";
+import { useAssignable, usePeople, type ProjectIssueType } from "./issues.ts";
 import { Picker } from "./Picker.tsx";
 import { formatDateTime, formatDay, fromZonedInput, toZonedInput } from "./time.ts";
 
@@ -24,8 +24,9 @@ export function fieldText(field: Definition, value: FieldValue | null | undefine
 }
 
 /** One field's input; also bulk edit's value input (QA A17-4). */
-export function FieldInput({ field, value, required, onChange, people }: {
+export function FieldInput({ field, value, required, onChange, people, named }: {
   field: Definition; value: FieldValue | undefined; required: boolean; onChange: (value: FieldValue | null) => void; people: { id: string; label: string }[];
+  named: Map<string, string>;
 }) {
   const { name, kind, options, maxLength, minimum, maximum } = field.definition;
   const label = <span>{name}{required && <span aria-hidden="true"> *</span>}</span>;
@@ -77,7 +78,7 @@ export function FieldInput({ field, value, required, onChange, people }: {
     }
     case "user": case "multi-user":
       return <Picker label={required ? `${name} (required)` : name} options={people} selected={value?.ids ?? []} single={kind === "user"}
-        nameOf={() => "Person without access"} onChange={(ids) => { onChange(ids.length ? { ids } : null); }} />;
+        nameOf={(id) => named.get(id) ?? "Person without access"} onChange={(ids) => { onChange(ids.length ? { ids } : null); }} />;
   }
 }
 
@@ -87,6 +88,8 @@ export function FieldInputs({ project, config, current, edits, onChange }: {
 }) {
   // Person fields offer the people who may be assigned in the project.
   const people = (useAssignable(project).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
+  // Names of everyone a value may hold, a disabled account included (A12-2).
+  const named = usePeople([project]);
   if (!config || config.fields.length === 0) return null;
   return <fieldset className="custom-fields"><legend>Fields</legend>
     {config.fields.map((binding) => {
@@ -97,11 +100,11 @@ export function FieldInputs({ project, config, current, edits, onChange }: {
         // An inactive field keeps its value readable and clearable but takes no new one (ADR 0015, A07b-1).
         if (!value && !(binding.fieldId in edits)) return null;
         return <div key={field.id} className="field"><span>{field.definition.name} (inactive)</span>
-          <p>{value ? fieldText(field, value, people) : "Cleared when you save."}</p>
+          <p>{value ? fieldText(field, value, [...named].map(([id, label]) => ({ id, label }))) : "Cleared when you save."}</p>
           {value && <button type="button" className="secondary" onClick={() => { onChange({ ...edits, [field.id]: null }); }}>Clear {field.definition.name}</button>}
         </div>;
       }
-      return <FieldInput key={field.id} field={field} value={value ?? undefined} required={binding.required} people={people}
+      return <FieldInput key={field.id} field={field} value={value ?? undefined} required={binding.required} people={people} named={named}
         onChange={(next) => { onChange({ ...edits, [field.id]: next }); }} />;
     })}
   </fieldset>;

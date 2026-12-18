@@ -184,3 +184,9 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now:** the CSV import form takes `fieldMapping` (header to custom field id) and the result echoes it; row errors can be `invalid_value`/`not_applicable` on `customFields.<id>`. `IssueBulkChanges.customFields` sets or clears custom fields on every selected issue. `ViewDisplay.fieldColumns` lists custom field columns of a list view. The issue query also sorts single-select fields (option order). All additions are optional; Go and TypeScript regenerated, Swift not.
 - **iOS today:** nothing breaks: the app ignores unknown properties, does not import CSV, and its bulk edit sends no custom fields. A list view with field columns shows only its built-in columns.
 - **iOS needs:** regenerate the Swift SDK; show `fieldColumns` in list views and optionally offer custom fields in bulk edit and sort.
+
+## 2026-12-18 — ADR 0143: member names and inactive assignees (QA 419a3f8a A17-6, A08-2, A12-2)
+
+- **Server/web now:** new `GET /workspaces/{workspace}/people` (`listWorkspacePeople`: id, displayName, active, kind; every member, admin and owner gets all, a guest only themselves; `issues:read` for tokens). Issue `assigneeIds` and person-field values now include disabled accounts that are still members; keeping them on an issue is allowed, adding them is not. The web names people from the new list and marks disabled ones "(inactive)".
+- **iOS today:** nothing breaks: the app ignores the new operation, and an id it cannot name falls back to its placeholder as before. It may now receive assignee ids of disabled people, which it shows as unnamed.
+- **iOS needs:** regenerate the Swift SDK and name people from `listWorkspacePeople`, marking `active: false` as inactive; send back assignee lists that include kept disabled people.

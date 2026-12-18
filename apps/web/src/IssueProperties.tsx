@@ -308,7 +308,8 @@ function Row({ children }: { children: ReactNode }) {
  */
 function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable: boolean }) {
   const config = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type);
-  const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
+  // Names of everyone a value may hold, a disabled account included (A12-2).
+  const people = [...usePeople([issue.projectId])].map(([person, label]) => ({ id: person, label }));
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
   const [edits, setEdits] = useState<FieldValues>({});
@@ -385,6 +386,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const types = useProjectTypes(issue.projectId).data;
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
   const unnamed = useUnnamed(issue.projectId);
+  const known = usePeople([issue.projectId]);
   const labels = (useProjectLabels(issue.projectId).data ?? []).map((item) => ({ id: item.id, label: item.name }));
   const milestones = useMilestones(issue.projectId).data?.filter((m) => m.state === "open" || m.id === issue.milestoneId) ?? [];
   const priority = useProperty<Issue["priority"]>(save, (value) => ({ priority: value }));
@@ -425,7 +427,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     </Row>
     <CreatedBy issue={issue} />
     <Row>
-      <Chip label="Assignees" text={names(shownAssignees, people, unnamed("Person without access"))} placeholder={editable ? "Add assignee" : ""} disabled={!editable} icon={<PersonIcon />}
+      <Chip label="Assignees" text={shownAssignees.map((id) => known.get(id) ?? unnamed("Person without access")).join(", ")} placeholder={editable ? "Add assignee" : ""} disabled={!editable} icon={<PersonIcon />}
         popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={shownAssignees} empty="No people"
           onPick={(value) => { assignees.send(toggle(shownAssignees, value)); }} />} />
       {assignees.trouble("assignees")}
