@@ -2,6 +2,8 @@ import type { components } from "@schoty/sdk";
 
 export type CsvField = components["schemas"]["CsvImportField"];
 export type CsvMapping = components["schemas"]["CsvImportMapping"];
+/** Column header to custom field id (QA A17-4). */
+export type CsvFieldMapping = components["schemas"]["CsvImportFieldMapping"];
 
 export const fieldLabel: Record<CsvField, string> = {
   title: "Title", description: "Description", type: "Type", status: "Status", priority: "Priority", labels: "Labels",
@@ -106,15 +108,16 @@ const codeText: Record<string, string> = {
   too_many: "has more than 50 values", status_unreachable: "names a status that can’t be reached from the initial status", invalid_document: "is not valid text",
   unknown_parent: "is neither the external key of a row nor the key of an issue in this project", ambiguous_parent: "is the external key of several rows",
   parent_cycle: "would make the issue its own ancestor", unknown_milestone: "is not a milestone of this project", milestone_closed: "is a closed milestone",
-  failed: "was refused",
+  failed: "was refused", invalid_value: "is not a value this field takes", not_applicable: "does not apply to the row’s type",
 };
 
 /** Priority names the import accepts, as the app shows them (the server also takes None, Highest and Lowest). */
 const priorityNames = "No priority, Urgent, High, Medium or Low";
 
 /** A row error as a sentence: the field's label and what is wrong with it, naming the cell's value when the server sends it. */
-export function rowError(error: { field: string; code: string; value?: string | undefined }): string {
-  const field = Object.hasOwn(fieldLabel, error.field) ? fieldLabel[error.field as CsvField] : error.field;
+export function rowError(error: { field: string; code: string; value?: string | undefined }, fieldNames?: ReadonlyMap<string, string>): string {
+  const custom = error.field.startsWith("customFields.") ? fieldNames?.get(error.field.slice(13)) ?? "Custom field" : undefined;
+  const field = custom ?? (Object.hasOwn(fieldLabel, error.field) ? fieldLabel[error.field as CsvField] : error.field);
   if (error.value !== undefined && error.code === "unknown_priority") return `${field} “${error.value}” is not a priority; use ${priorityNames}`;
   if (error.value !== undefined && error.code === "unknown_type") return `${field} “${error.value}” is not an issue type of this project`;
   if (error.value !== undefined && error.code === "unknown_label") return `Label “${error.value}” does not exist (only project managers create labels)`;
@@ -133,4 +136,26 @@ export function downloadName(header: string | null, fallback: string) {
     try { return decodeURIComponent(encoded); } catch { /* malformed: fall through */ }
   }
   return /filename="?([^";]+)"?/u.exec(header ?? "")?.[1] ?? fallback;
+}
+
+/**
+ * Maps headers not already mapped to a field to the custom field of the same name (any letter case, QA A17-4); a field
+ * comes from one column, the first that names it.
+ */
+export function guessFieldMapping(headers: string[], mapping: CsvMapping, fields: { id: string; definition: { name: string } }[]): CsvFieldMapping {
+  const next: CsvFieldMapping = {};
+  for (const header of distinctHeaders(headers)) {
+    if (Object.hasOwn(mapping, header) || headers.filter((name) => name === header).length > 1) continue;
+    const field = fields.find((item) => item.definition.name.trim().toLowerCase() === header.trim().toLowerCase());
+    if (field && !Object.values(next).includes(field.id)) next[header] = field.id;
+  }
+  return next;
+}
+
+/** Maps a header to a custom field, or unmaps it with ""; the field moves off any header that had it. */
+export function assignField(mapping: CsvFieldMapping, header: string, field: string): CsvFieldMapping {
+  const next: CsvFieldMapping = {};
+  for (const [name, value] of Object.entries(mapping)) if (name !== header && value !== field) next[name] = value;
+  if (field) next[header] = field;
+  return next;
 }

@@ -40,6 +40,8 @@
 .issue-list .row-title > a { font-weight: 500; }
 .row-labels { flex: 0 1 auto; display: flex; justify-content: flex-end; min-inline-size: 0; overflow: hidden; }
 .row-labels .label-chips { flex-wrap: nowrap; }
+/* A custom field shown as a property (QA A17-4): its value, named for the tooltip and assistive tech. */
+.row-field { flex: 0 1 auto; max-inline-size: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--muted); }
 .issue-list .row-meta { gap: .75rem; margin-inline-start: 0; font-size: var(--text-sm); color: var(--muted); }
 /* .row-title grows, so the labels and the meta sit flush right. */
 .issue-list .row-title { flex: 1 1 12rem; }

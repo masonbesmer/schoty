@@ -371,6 +371,16 @@ func (b *issueQueryBuilder) order(ctx context.Context, sort *api.IssueSort) (iss
 			expression = `to_char((v.value->>'dateTime')::timestamptz AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US') COLLATE "C"`
 		case "boolean":
 			expression = `(v.value->>'boolean') COLLATE "C"`
+		case "single-select":
+			// In the order of the field's options (QA A17-4).
+			var options []uuid.UUID
+			if def.Options != nil {
+				for _, o := range *def.Options {
+					options = append(options, o.Id)
+				}
+			}
+			expression = "array_position(" + b.arg(options, "uuid[]") + ", (v.value->'ids'->>0)::uuid)"
+			order.cast = "numeric"
 		default:
 			if !b.saved {
 				return order, ErrInvalidSort

@@ -127,8 +127,8 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
     {results.isPending && <p role="status">Loading view…</p>}
     {results.data && items.length === 0 && <p>{filter ? "No issues match these filters." : "No issues match this view."}</p>}
     {items.length > 0 && (route.display === "table"
-      ? <IssueTable issues={items} columns={columns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />
-      : <IssueRows issues={items} properties={view.display.columns.length > 0 ? view.display.columns : rowColumns} grouping={view.display.grouping}
+      ? <IssueTable issues={items} columns={columns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />
+      : <IssueRows issues={items} properties={view.display.columns.length > 0 ? view.display.columns : rowColumns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping}
         groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />)}
     {results.hasNextPage && <button className="secondary" disabled={results.isFetchingNextPage} onClick={() => void results.fetchNextPage()}>Load more</button>}
     {editing && <ViewSharing view={view} onClose={() => { flushSync(() => { setEditing(false); }); opener.current?.focus(); }} />}

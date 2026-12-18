@@ -104,3 +104,22 @@ describe("downloadName", () => {
     expect(downloadName("attachment; filename*=utf-8''%E0%A4%A.csv", "view.csv")).toBe("view.csv");
   });
 });
+
+describe("custom field columns (QA A17-4)", () => {
+  const fields = [{ id: "f1", definition: { name: "Severity" } }, { id: "f2", definition: { name: "Estimate (h)" } }];
+  it("guesses a field from a header of its name, once, leaving mapped and repeated headers alone", async () => {
+    const { guessFieldMapping } = await import("./csv.ts");
+    expect(guessFieldMapping(["Title", " severity ", "Estimate (h)", "Estimate (h)", "Severity"], { Title: "title" }, fields)).toEqual({ " severity ": "f1" });
+    expect(guessFieldMapping(["Severity"], { Severity: "priority" }, fields)).toEqual({});
+  });
+  it("moves a field off the header that had it", async () => {
+    const { assignField } = await import("./csv.ts");
+    expect(assignField({ A: "f1", B: "f2" }, "C", "f1")).toEqual({ B: "f2", C: "f1" });
+    expect(assignField({ A: "f1" }, "A", "")).toEqual({});
+  });
+  it("names a custom field in a row error", () => {
+    expect(rowError({ field: "customFields.f1", code: "invalid_value", value: "Medium" }, new Map([["f1", "Severity"]])))
+      .toBe("Severity “Medium” is not a value this field takes");
+    expect(rowError({ field: "customFields.f9", code: "not_applicable" })).toBe("Custom field does not apply to the row’s type");
+  });
+});

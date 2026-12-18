@@ -15,6 +15,7 @@ import (
 
 	"schoty/internal/api"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -62,12 +63,16 @@ type csvRow struct {
 	labels, assignees                                      []string
 	start, due                                             *pgtype.Date
 	errors                                                 []api.CsvRowError
+	fields                                                 map[uuid.UUID]string  // custom field cells (csv_fields.go)
+	values                                                 *api.IssueFieldValues // read from fields
 }
 
 type csvPlan struct {
-	headers []string
-	mapping api.CsvImportMapping
-	rows    []csvRow
+	headers      []string
+	mapping      api.CsvImportMapping
+	fieldMapping api.CsvImportFieldMapping
+	records      [][]string
+	rows         []csvRow
 }
 
 // parseCSV reads an RFC 4180 file (optional UTF-8 BOM, CRLF or LF) with a header row.
@@ -299,7 +304,7 @@ func planCSV(ctx context.Context, data []byte, rawMapping, preset *string) (csvP
 	if err != nil {
 		return csvPlan{}, err
 	}
-	plan := csvPlan{headers: headers, mapping: mapping, rows: make([]csvRow, len(records))}
+	plan := csvPlan{headers: headers, mapping: mapping, records: records, rows: make([]csvRow, len(records))}
 	emails := map[string]bool{}
 	for i, record := range records {
 		plan.rows[i] = csvRowOf(record, columns)

@@ -22,6 +22,7 @@ import (
 type CSVImportInput struct {
 	File           []byte
 	Mapping        *string
+	FieldMapping   *string // JSON CsvImportFieldMapping: custom field columns (QA A17-4)
 	Preset         *string
 	StatusFallback bool
 	Unfollow       bool // the importer does not follow the created issues (ADR 0105)
@@ -68,6 +69,9 @@ func (s *Service) runCSVImport(ctx context.Context, actor, workspace, project uu
 		return result, err
 	}
 	plan, err := planCSV(ctx, in.File, in.Mapping, in.Preset)
+	if err == nil {
+		err = plan.withFields(in.FieldMapping)
+	}
 	if err != nil {
 		return result, err
 	}
@@ -94,6 +98,9 @@ func (s *Service) runCSVImport(ctx context.Context, actor, workspace, project uu
 			}
 		}
 		result = api.CsvImportResult{Headers: plan.headers, Mapping: plan.mapping, Rows: make([]api.CsvRowResult, len(plan.rows))}
+		if plan.fieldMapping != nil {
+			result.FieldMapping = &plan.fieldMapping
+		}
 		lookups := csvLookups{m: m, project: p, labels: map[string]uuid.UUID{}, workflows: map[string]api.WorkflowDefinition{}}
 		if err := lookups.load(ctx, plan); err != nil {
 			return err
@@ -235,7 +242,8 @@ type csvLookups struct {
 	labels     map[string]uuid.UUID
 	assignees  map[string]uuid.UUID // normalized email -> assignable member
 	workflows  map[string]api.WorkflowDefinition
-	milestones map[string]csvMilestone // lower name -> the project's milestone (names are unique in any case, ADR 0106)
+	milestones map[string]csvMilestone                // lower name -> the project's milestone (names are unique in any case, ADR 0106)
+	fields     map[uuid.UUID]api.FieldDefinitionInput // the mapped custom fields (csv_fields.go)
 }
 
 type csvMilestone struct {
@@ -282,16 +290,19 @@ func (l *csvLookups) load(ctx context.Context, plan csvPlan) error {
 	}); err != nil {
 		return err
 	}
-	return l.loadAssignees(ctx, plan)
+	people, err := l.loadFields(ctx, plan)
+	if err != nil {
+		return err
+	}
+	return l.loadAssignees(ctx, plan, people)
 }
 
 // loadAssignees looks up the file's (at most 200) distinct emails among the workspace's
 // members in one query and keeps those who pass the normal assignee rule. Unknown
 // addresses and people who cannot be assigned are simply absent, so a row error reveals
 // nothing about other accounts.
-func (l *csvLookups) loadAssignees(ctx context.Context, plan csvPlan) error {
+func (l *csvLookups) loadAssignees(ctx context.Context, plan csvPlan, emails []string) error {
 	l.assignees = map[string]uuid.UUID{}
-	var emails []string
 	for _, row := range plan.rows {
 		for _, e := range row.assignees {
 			if _, normalized, err := emailaddr.Normalize(e); err == nil && !slices.Contains(emails, normalized) {
@@ -301,6 +312,9 @@ func (l *csvLookups) loadAssignees(ctx context.Context, plan csvPlan) error {
 	}
 	if len(emails) == 0 {
 		return nil
+	}
+	if len(emails) > csvMaxEmails {
+		return CSVFileError{"too_many_assignees", "The file names more than 200 different people's emails."}
 	}
 	rows, err := l.m.q.tx.Query(ctx, `SELECT u.email_normalized, m.user_id FROM workspace_memberships m JOIN users u ON u.id = m.user_id
 		WHERE m.workspace_id = $1 AND u.email_normalized = ANY($2::text[])`, l.m.workspace, emails)
@@ -423,6 +437,7 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 	if len(newLabels) > 0 {
 		out.NewLabels = &newLabels
 	}
+	row.values = l.csvFieldValues(row, failOn)
 	if len(out.Errors) > 0 {
 		return out, uuid.Nil, nil
 	}
@@ -578,7 +593,7 @@ func createCSVIssue(ctx context.Context, q *tenantTx, current Workspace, actor u
 ) (Issue, string, error) {
 	fallback := in.StatusFallback
 	changes := IssueChanges{Title: &row.title, StartDate: row.start, DueDate: row.due, Milestone: milestone,
-		IssueReferences: IssueReferences{LabelIDs: &labels, AssigneeIDs: &assignees}}
+		IssueReferences: IssueReferences{LabelIDs: &labels, AssigneeIDs: &assignees}, CustomFields: row.values}
 	if row.priority != "" {
 		changes.Priority = &row.priority
 	}

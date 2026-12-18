@@ -23,7 +23,8 @@ export function fieldText(field: Definition, value: FieldValue | null | undefine
   return (value.ids ?? []).map((id) => field.definition.options?.find((option) => option.id === id)?.name ?? people.find((person) => person.id === id)?.label ?? "Unknown").join(", ");
 }
 
-function Input({ field, value, required, onChange, people }: {
+/** One field's input; also bulk edit's value input (QA A17-4). */
+export function FieldInput({ field, value, required, onChange, people }: {
   field: Definition; value: FieldValue | undefined; required: boolean; onChange: (value: FieldValue | null) => void; people: { id: string; label: string }[];
 }) {
   const { name, kind, options, maxLength, minimum, maximum } = field.definition;
@@ -100,7 +101,7 @@ export function FieldInputs({ project, config, current, edits, onChange }: {
           {value && <button type="button" className="secondary" onClick={() => { onChange({ ...edits, [field.id]: null }); }}>Clear {field.definition.name}</button>}
         </div>;
       }
-      return <Input key={field.id} field={field} value={value ?? undefined} required={binding.required} people={people}
+      return <FieldInput key={field.id} field={field} value={value ?? undefined} required={binding.required} people={people}
         onChange={(next) => { onChange({ ...edits, [field.id]: next }); }} />;
     })}
   </fieldset>;

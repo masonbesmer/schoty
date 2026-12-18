@@ -26,6 +26,7 @@ type BulkChanges struct {
 	AddAssignees, RemoveAssignees []uuid.UUID
 	Milestone                     *MilestoneChange
 	Status                        *string
+	CustomFields                  *api.IssueFieldValues // set or cleared on every issue (QA A17-4)
 	AcknowledgedWarnings          *[]string
 	Trash                         bool
 }
@@ -57,7 +58,7 @@ type BulkResult struct {
 
 func (c BulkChanges) fields() bool {
 	return c.Priority != nil || c.StartDate != nil || c.DueDate != nil || c.AddLabels != nil || c.RemoveLabels != nil ||
-		c.AddAssignees != nil || c.RemoveAssignees != nil || c.Milestone != nil
+		c.AddAssignees != nil || c.RemoveAssignees != nil || c.Milestone != nil || c.CustomFields != nil
 }
 
 func validateBulk(in BulkEdit) error {
@@ -77,6 +78,9 @@ func validateBulk(in BulkEdit) error {
 	}
 	if c.Trash && (c.fields() || c.Status != nil) {
 		return IssueFieldError{Field: "changes", Code: "trash_exclusive"}
+	}
+	if c.CustomFields != nil && (len(*c.CustomFields) == 0 || len(*c.CustomFields) > 50) {
+		return IssueFieldError{Field: "changes", Code: "invalid_references"}
 	}
 	for _, ids := range [][]uuid.UUID{c.AddLabels, c.RemoveLabels, c.AddAssignees, c.RemoveAssignees} {
 		if !validReferenceIDs(ids) {
@@ -155,6 +159,10 @@ func bulkChange(ctx context.Context, item BulkItem, c BulkChanges, meta AuditMet
 				return row, p, p.ID, err
 			}
 			if err := m.applyMilestone(ctx, &row, p.ID, c.Milestone); err != nil {
+				return row, p, p.ID, err
+			}
+			// Custom fields go through the single-issue rules: applicable to the type, valid, required kept (QA A17-4).
+			if err := m.applyCustomFields(ctx, row, p.ID, c.CustomFields, false); err != nil {
 				return row, p, p.ID, err
 			}
 			if err := m.replaceReferences(ctx, row.ID, p.ID, changes.IssueReferences); err != nil {

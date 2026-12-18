@@ -2,6 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-03
+- Amended by — ADR 0144 (`customFields` in bulk changes)
 
 ## Context
 

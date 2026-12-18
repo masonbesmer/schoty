@@ -2,6 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-04
+- Amended by — ADR 0144 (`fieldColumns`: custom field list columns)
 
 ## Context
 

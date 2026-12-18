@@ -178,3 +178,9 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now:** `AgentRun.costUnknown` and `AgentUsageResult.costUnknown` (both required booleans) are new; usage without a cost no longer breaches a money budget or asks the run to cancel. The web shows "Cost unknown" instead of "Budget exceeded" for such runs. MCP `get_issue`/`update_issue` speak round-tripping Markdown and three agent tools were added (MCP only, not REST).
 - **iOS today:** the generated Swift client does not know `costUnknown`; decoding ignores unknown keys, so nothing breaks. A run of unknown cost no longer shows as budget-exceeded in the app either, because `budgetBreached` stays false.
 - **iOS needs:** regenerate the Swift SDK; show "Cost unknown" on runs with `costUnknown` where the app shows run budgets.
+
+## 2026-12-18 — ADR 0144: custom fields in CSV import, bulk edit, list columns and sort (QA A17-4)
+
+- **Server/web now:** the CSV import form takes `fieldMapping` (header to custom field id) and the result echoes it; row errors can be `invalid_value`/`not_applicable` on `customFields.<id>`. `IssueBulkChanges.customFields` sets or clears custom fields on every selected issue. `ViewDisplay.fieldColumns` lists custom field columns of a list view. The issue query also sorts single-select fields (option order). All additions are optional; Go and TypeScript regenerated, Swift not.
+- **iOS today:** nothing breaks: the app ignores unknown properties, does not import CSV, and its bulk edit sends no custom fields. A list view with field columns shows only its built-in columns.
+- **iOS needs:** regenerate the Swift SDK; show `fieldColumns` in list views and optionally offer custom fields in bulk edit and sort.
