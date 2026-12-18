@@ -113,7 +113,7 @@
 .milestone-progress progress::-webkit-progress-value { background: var(--cat-done); border-radius: 3px; }
 .milestone-progress progress::-moz-progress-bar { background: var(--cat-done); border-radius: 3px; }
 .milestone-progress p { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.actions.milestone-actions { justify-content: flex-end; gap: .125rem; margin: 0; }
+.actions.milestone-actions { justify-content: flex-start; gap: .125rem; margin: 0; }
 .milestone-actions :is(a, button) { display: inline-flex; align-items: center; min-block-size: 1.75rem; padding: 0 .5rem; border: 0; border-radius: var(--radius);
   background: transparent; color: var(--muted); font-size: var(--text-md); font-weight: 500; text-decoration: none; cursor: pointer; }
 .milestone-actions :is(a, button):not(:disabled):hover { background: var(--hover); color: var(--ink); filter: none; }
