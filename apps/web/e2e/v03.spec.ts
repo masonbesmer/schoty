@@ -116,7 +116,7 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   await page.getByRole("region", { name: "Issues" }).getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Milestone", exact: true }).click();
   await page.getByRole("dialog", { name: "Filter by Milestone" }).getByRole("option", { name: "Release 1", exact: true }).click();
-  await expect(page.getByText("1 issues")).toBeVisible();
+  await expect(page.getByText("1 issue", { exact: true })).toBeVisible();
 
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   await expect(item).toContainText("0 of 1 done");
@@ -136,7 +136,7 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   await expect(released).toContainText(/Released \d{4}-\d{2}-\d{2}/u);
   await released.getByRole("link", { name: "Issues in Release 1" }).click();
   await expect(page.getByRole("group", { name: "Filters" })).toContainText("Milestone: Release 1");
-  await expect(page.getByText("1 issues")).toBeVisible();
+  await expect(page.getByText("1 issue", { exact: true })).toBeVisible();
 });
 
 test("build, publish and dry run an automation, see it run, and export it (B06, B07, B08)", async ({ page }) => {

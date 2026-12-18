@@ -149,6 +149,11 @@ test("calendar shows dated issues, moves one by drag and by date fields (V5-4, D
   await dialog.getByLabel("Start date").fill(day(offset));
   await dialog.getByLabel("Due date").fill(day(offset + 2));
   await page.keyboard.press("Enter");
+  // Preview changes always shows the plan first, even when only this issue moves (A08-8).
+  const single = page.getByRole("dialog", { name: `Reschedule ${issue.key}` });
+  await expect(single.getByRole("button", { name: "Cancel" })).toBeVisible();
+  expect((await get<Issue>(page, `/workspaces/${workspace}/issues/${issue.id}`)).dueDate).toBe(day(offset + 1));
+  await single.getByRole("button", { name: "Apply 1 change" }).click();
   await expect.poll(async () => (await get<Issue>(page, `/workspaces/${workspace}/issues/${issue.id}`)).dueDate).toBe(day(offset + 2));
   await expect(dayButton(day(offset))).toBeFocused();
 
@@ -233,6 +238,7 @@ test("timeline drag previews a successor change and a locked conflict, survives 
   const dates = page.getByRole("dialog", { name: `Dates for ${b.key}` });
   await dates.getByLabel("Due date").fill(d(7));
   await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: `Reschedule ${b.key}` }).getByRole("button", { name: "Apply 1 change" }).click();
   await expect.poll(async () => (await get<Issue>(page, `/workspaces/${workspace}/issues/${b.id}`)).dueDate).toBe(d(7));
   await expect(datesB).toBeFocused();
 

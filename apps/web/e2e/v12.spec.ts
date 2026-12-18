@@ -1273,7 +1273,8 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   }
   await owner.keyboard.press("g");
   await owner.keyboard.press("b");
-  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("link", { name: /^Board of /u })).toBeFocused();
+  await expect(owner.locator(":focus")).toHaveAccessibleName(/^Board of /u);
+  await expect(owner.locator(":focus")).toHaveAttribute("aria-current", "page");
   // M alone, or G and M too far apart, goes nowhere.
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator(".issue-list")).toBeVisible();
@@ -1361,7 +1362,8 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.type("go to board");
   await expect(owner.getByRole("option", { name: /Go to Board.*G then B$/u })).toBeVisible();
   await owner.keyboard.press("Enter");
-  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("link", { name: /^Board of /u })).toBeFocused();
+  await expect(owner.locator(":focus")).toHaveAccessibleName(/^Board of /u);
+  await expect(owner.locator(":focus")).toHaveAttribute("aria-current", "page");
 
   // Vera only reads CORE, so her picker leaves it out and offers only projects she may create in.
   const pick = await project(`Vera writes ${run}`, `V${run.toUpperCase()}`);
