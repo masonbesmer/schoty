@@ -134,7 +134,8 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 }
 @media (max-width: 720px) {
   .issue-view { height: auto; overflow: visible; }
-  .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); }
+  /* The page scrolls here, so the body must not stay a scroll container: with `contain` it swallowed the wheel. */
+  .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); overflow: visible; overscroll-behavior: auto; }
   .issue-main, .issue-view .issue-aside { overflow: visible; }
 }
 @media (pointer: coarse) {
