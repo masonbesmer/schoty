@@ -26,3 +26,9 @@ secrets/
 /schoty-data/
 apps/ios/Config/ExportOptions.plist
 /apps/agent/schoty-agent
+
+# Per-machine Claude Code and Impeccable settings (shared ones in .claude/settings.json, .claude/launch.json and .impeccable/config.json are committed).
+.claude/settings.local.json
+.claude/*.local.json
+.impeccable/config.local.json
+**/.impeccable/config.local.json
