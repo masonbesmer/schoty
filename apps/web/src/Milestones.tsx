@@ -4,12 +4,12 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Dialog } from "./Dialog.tsx";
 import { api, check, data, versionTag } from "./api.ts";
-import { Alert, val } from "./forms.tsx";
+import { Alert, CopyButton, val } from "./forms.tsx";
 import { useKey, useMilestones, useProjectTypes, useRefresh, useScope, workflowStatus, type Project } from "./issues.ts";
 import { MarkDone } from "./Transitions.tsx";
 import { useAdminAction } from "./admin/common.tsx";
 import { ask } from "./confirm.tsx";
-import { dayIn, today } from "./time.ts";
+import { dayIn, timeZone, today } from "./time.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 import { href, navigate, type Route } from "./route.ts";
 
@@ -147,21 +147,25 @@ function Notes({ project, milestone, onClose }: { project: Project; milestone: M
   const { workspace } = useScope();
   const key = useKey();
   const notes = useQuery({
-    queryKey: key("milestones", project.id, milestone.id, "notes", milestone.version),
+    queryKey: key("milestones", project.id, milestone.id, "notes", milestone.version, timeZone()),
+    // The "Released" line names the day in the reader's display zone, as the list does (A17-8).
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes", {
-      params: { path: { workspace, project: project.id, milestone: milestone.id } }, signal })).markdown,
+      params: { path: { workspace, project: project.id, milestone: milestone.id }, query: { timeZone: timeZone() } }, signal })).markdown,
   });
   return <Dialog title={`Release notes: ${milestone.name}`} onClose={onClose}>
     {notes.data === undefined ? <p role="status">Loading…</p> : <>
       <pre className="release-notes" tabIndex={0} aria-label="Release notes in Markdown">{notes.data}</pre>
-      <button onClick={() => {
-        const url = URL.createObjectURL(new Blob([notes.data], { type: "text/markdown" }));
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${milestone.releaseName ?? milestone.name}.md`;
-        a.click();
-        URL.revokeObjectURL(url);
-      }}>Download Markdown</button>
+      <div className="actions">
+        <CopyButton text={notes.data}>Copy Markdown</CopyButton>
+        <button onClick={() => {
+          const url = URL.createObjectURL(new Blob([notes.data], { type: "text/markdown" }));
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `${milestone.releaseName ?? milestone.name}.md`;
+          a.click();
+          URL.revokeObjectURL(url);
+        }}>Download Markdown</button>
+      </div>
     </>}
   </Dialog>;
 }
@@ -197,7 +201,7 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
       const overdue = !m.releasedAt && m.state === "open" && m.targetDate !== undefined && m.targetDate < now;
       return <li key={m.id} className="milestone-row" aria-label={m.name}>
         <div>
-          <p className="milestone-name">{m.releaseName ?? m.name}{m.releaseName && <span className="muted"> ({m.name})</span>}</p>
+          <p className="milestone-name">{m.releaseName ?? m.name}{m.releaseName && m.releaseName !== m.name && <span className="muted"> ({m.name})</span>}</p>
           <p className="milestone-when">{m.releasedAt ? `Released ${dayIn(m.releasedAt)}`
             : m.state === "closed" ? "Closed"
             : m.targetDate ? <span className={overdue ? "overdue" : undefined}>{`Due ${m.targetDate}`}{overdue && " · Overdue"}</span> : "Open"}</p>

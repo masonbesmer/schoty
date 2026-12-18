@@ -113,7 +113,11 @@ func (h *handlers) ReleaseMilestone(ctx context.Context, req api.ReleaseMileston
 
 func (h *handlers) GetMilestoneReleaseNotes(ctx context.Context, req api.GetMilestoneReleaseNotesRequestObject) (api.GetMilestoneReleaseNotesResponseObject, error) {
 	return milestoneCall(h, ctx, func(user uuid.UUID) (api.GetMilestoneReleaseNotesResponseObject, error) {
-		md, err := h.tenancy.ReleaseNotes(ctx, user, req.Workspace, req.Project, req.Milestone)
+		zone := ""
+		if req.Params.TimeZone != nil {
+			zone = *req.Params.TimeZone
+		}
+		md, err := h.tenancy.ReleaseNotes(ctx, user, req.Workspace, req.Project, req.Milestone, zone)
 		return api.GetMilestoneReleaseNotes200JSONResponse{Markdown: md}, err
 	}, func(c int, pb api.Problem) api.GetMilestoneReleaseNotesResponseObject {
 		return api.GetMilestoneReleaseNotesdefaultApplicationProblemPlusJSONResponse{StatusCode: c, Body: pb}

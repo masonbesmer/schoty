@@ -172,3 +172,9 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now:** `AutomationStep.status` can also be `canceled` (a step a finished run no longer waits on). Only 429, 5xx and transport errors of an automation webhook are retried; `X-Schoty-Delivery` is derived from run and node. Agent, automation and service identity requests refused for a field now have the titles "Check the fields of the agent request.", "Check the automation fields." and "Check the service identity fields." instead of "Check the issue fields." (same code `validation_failed`).
 - **iOS today:** the app does not show automation runs, so the new step status reaches it nowhere; it shows problem titles as text. Nothing breaks.
 - **iOS needs:** accept `canceled` if it ever decodes automation run steps (regenerate the Swift SDK).
+
+## 2026-12-18 — ADR 0150: release-notes date in the reader's zone (QA 419a3f8a, A17-8)
+
+- **Server/web now:** `GET …/milestones/{milestone}/release-notes` takes an optional `timeZone` query parameter for the "Released" line's day (UTC without it); the title no longer repeats a milestone name equal to the release name. Go and TypeScript regenerated, Swift not.
+- **iOS today:** the app does not show release notes; nothing breaks.
+- **iOS needs:** regenerate the Swift SDK; if it shows release notes, pass the display time zone.
