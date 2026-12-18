@@ -204,8 +204,10 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 /* A touch screen's "…" stays a 24px glyph at the end of the last row, with no band under it (A15-9); its 44px touch area
    (docs/06) is an invisible box around the glyph, so the card does not grow to hold it. */
 @media (pointer: coarse) {
-  .board .card > .card-foot:not(:has(.checklist)) .card-actions .menu-button { position: relative; inline-size: calc(24 * var(--px)); block-size: calc(24 * var(--px)); }
-  .board .card > .card-foot:not(:has(.checklist)) .card-actions .menu-button::after { content: ""; position: absolute; inset: calc((24 * var(--px) - var(--target)) / 2); }
+  .board .card > .card-foot:not(:has(.checklist)) .card-actions .menu-button { position: relative; inline-size: calc(24 * var(--px)); min-inline-size: 0;
+    block-size: calc(24 * var(--px)); }
+  .board .card > .card-foot:not(:has(.checklist)) .card-actions .menu-button::after { content: ""; position: absolute; inset-block-start: 50%; inset-inline-start: 50%;
+    inline-size: var(--target); block-size: var(--target); translate: -50% -50%; }
 }
 .board .card-actions { position: relative; inset: auto; z-index: 1; display: flex; margin-inline-start: auto; }
 .board .card-actions .menu-button { display: grid; place-items: center; inline-size: max(calc(24 * var(--px)), var(--target)); block-size: max(calc(24 * var(--px)), var(--target));
