@@ -48,6 +48,7 @@ func (h *handlers) gitProblem(ctx context.Context, err error) (int, api.Problem,
 	case errors.Is(err, tenancy.ErrGitExists):
 		return 409, h.prob(ctx, 409, "git_repository_exists", "That repository was already added."), true
 	case errors.Is(err, tenancy.ErrGitRefreshBusy):
+		retryAfterMinute(ctx)
 		return 429, h.prob(ctx, 429, "rate_limited", "Too many refreshes. Try again in a minute."), true
 	case errors.Is(err, tenancy.ErrGitBranchDisabled):
 		return 409, h.prob(ctx, 409, "git_branch_creation_disabled", "Branch creation is not turned on for this repository's connection."), true

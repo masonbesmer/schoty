@@ -352,3 +352,39 @@ func TestNativeCodeFlow(t *testing.T) {
 		t.Fatal("access token valid after logout")
 	}
 }
+
+// A01-6, A01-9: a refused sign-in says when to retry, and a browser on this server under
+// another address than SCHOTY_BASE_URL is told which address to use.
+func TestSignInRefusalsExplainThemselves(t *testing.T) {
+	d := dbtest.New(t)
+	ids := identity.New(d.App)
+	base, _ := url.Parse(origin)
+	srv := httptest.NewServer(httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Version: "t",
+		Identity: ids, Sec: httpserver.Security{BaseURL: base}}))
+	defer srv.Close()
+	c := &client{t: t, srv: srv}
+	tok, _ := ids.CreateSetupToken(context.Background())
+	setup := `{"setupToken":"` + tok + `","email":"admin@example.com","displayName":"Admin","password":"correct horse battery staple"}`
+
+	if _, body, _ := c.do("POST", "/api/v2/setup", setup, map[string]string{"Origin": "https://evil.test"}); body["title"] != "Cross-site request refused." {
+		t.Fatalf("cross-site: %v", body)
+	}
+	other := map[string]string{"Origin": srv.URL} // the same server, opened by IP
+	if code, body, _ := c.do("POST", "/api/v2/setup", setup, other); code != 403 || body["code"] != "csrf_origin_mismatch" ||
+		!strings.Contains(body["title"].(string), origin+" (SCHOTY_BASE_URL)") {
+		t.Fatalf("other address: %d %v", code, body)
+	}
+	if code, _, _ := c.do("POST", "/api/v2/setup", setup, sameOrigin); code != 201 {
+		t.Fatalf("setup: %d", code)
+	}
+	wrong := `{"email":"admin@example.com","password":"not the password at all"}`
+	var last *http.Response
+	var code int
+	var body map[string]any
+	for range 6 {
+		code, body, last = c.do("POST", "/api/v2/auth/login", wrong, sameOrigin)
+	}
+	if code != 429 || body["code"] != "rate_limited" || last.Header.Get("Retry-After") != "60" {
+		t.Fatalf("sixth failure: %d %v %q", code, body, last.Header.Get("Retry-After"))
+	}
+}

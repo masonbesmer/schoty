@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useState, type ReactNode } from "react";
 import { api, check, data, safeNext } from "./api.ts";
-import { Alert, Field, Form, useAction, val } from "./forms.tsx";
+import { Alert, Field, Form, totpCode, useAction, val } from "./forms.tsx";
 import { passkeyLogin, supportsPasskeys } from "./passkeys.ts";
 import { useAdminAction } from "./admin/common.tsx";
 
@@ -54,7 +54,7 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
     {user && <p><a href={next}>Continue as {user.displayName}</a></p>}
     {mfa ? <>
       <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-        const body = { code: val(fields, "code") };
+        const body = { code: recovery ? val(fields, "code") : totpCode(val(fields, "code")) };
         check(await (recovery ? api.POST("/auth/recovery", { body }) : api.POST("/auth/totp/verify", { body })));
         finish(next);
       })}>
@@ -79,7 +79,8 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
         if (result.mfaRequired) location.replace(loginPath(next, true));
         else finish(next);
       })}>
-        <Field name="email" label="Email" type="email" autoComplete="username" />
+        {/* The first field takes focus, so typing starts at once (A01-6). */}
+        <Field name="email" label="Email" type="email" autoComplete="username" autoFocus />
         <Field name="password" label="Password" type="password" autoComplete="current-password" />
         <button>Sign in</button>
       </Form>
@@ -112,7 +113,7 @@ export function Setup({ instance }: { instance: Instance }) {
       }}));
       finish("/");
     })}>
-      <Field name="token" label="Setup token" type="password" autoComplete="off" />
+      <Field name="token" label="Setup token" type="password" autoComplete="off" autoFocus />
       <Field name="name" label="Display name" autoComplete="name" maxLength={200} />
       <Field name="email" label="Email" type="email" autoComplete="email" />
       <Field name="password" label="Password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
@@ -175,7 +176,7 @@ export function Reset() {
       check(await api.POST("/auth/password-reset", { body: { token: val(fields, "token").trim(), password: val(fields, "password") } }));
       location.replace("/login?reset=1");
     })}>
-      <Field name="token" label="Recovery token" type="password" autoComplete="off" />
+      <Field name="token" label="Recovery token" type="password" autoComplete="off" autoFocus />
       <Field name="password" label="New password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
       <button>Reset password</button>
     </Form>

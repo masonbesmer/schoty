@@ -1,8 +1,8 @@
 import type { components } from "@schoty/sdk";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Instance, Me } from "./Auth.tsx";
-import { api, check, data, message, pages, safeNext } from "./api.ts";
-import { Alert, CopyButton, Field, Form, useAction, val } from "./forms.tsx";
+import { api, check, data, message, pages, problemCode, safeNext } from "./api.ts";
+import { Alert, CopyButton, Field, Form, totpCode, useAction, val } from "./forms.tsx";
 import { registerPasskey, supportsPasskeys } from "./passkeys.ts";
 import { Workspaces } from "./Workspaces.tsx";
 import { Password } from "./Password.tsx";
@@ -33,6 +33,9 @@ const confirmPassword = async (fields: FormData) => {
   check(await api.POST("/auth/reauthenticate", { body: { password: val(fields, "password") } }));
 };
 
+/** The server keeps a confirmation for 10 minutes (RecentAuthWindow); Account stops asking a minute earlier (A02-9, ADR 0066). */
+const recentAuthMs = 9 * 60_000;
+
 function PasswordField({ label = "Current password" }: { label?: string }) {
   return <Field label={label} name="password" type="password" autoComplete="current-password" />;
 }
@@ -45,8 +48,28 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
   const [notice, setNotice] = useState(() =>
     new URLSearchParams(location.search).get("sso") === "linked" ? `${instance.oidcProvider ?? "Single sign-on"} is linked. You can now sign in with it.` : "");
   const account = useAction();
+  // One password confirmation covers the account changes that follow it while the server's recent-authentication
+  // window lasts; a refusal for want of it asks for the password again (A02-9).
+  const [recentAuth, setRecentAuth] = useState(false);
+  useEffect(() => {
+    if (!recentAuth) return;
+    const timer = setTimeout(() => { setRecentAuth(false); }, recentAuthMs);
+    return () => { clearTimeout(timer); };
+  }, [recentAuth]);
+  const confirm = async (fields: FormData) => {
+    if (recentAuth) return;
+    await confirmPassword(fields);
+    setRecentAuth(true);
+  };
   // A new action clears the last one's notice, so an old "Passkey added." never sits beside a new error (A02-1).
-  const action = { ...account, run: (task: () => Promise<void>) => { setNotice(""); return account.run(task); } };
+  const action = { ...account, run: (task: () => Promise<void>) => { setNotice(""); return account.run(async () => {
+    try {
+      await task();
+    } catch (error) {
+      if (problemCode(error) === "recent_auth_required") setRecentAuth(false);
+      throw error;
+    }
+  }); } };
   const refresh = async () => { setSecurity(await loadSecurity()); };
   // Only the account's first second factor ends the other sessions (ADR 0120 §4), so only then does Account warn
   // and report it (A01-15, A02-12, A02-13).
@@ -79,6 +102,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
     <p>{user.displayName} · {user.email}{user.isInstanceAdmin && <> · <a href="/admin">Instance administration</a></>}</p>
     <Alert>{action.error || loadError}</Alert>
     {notice && <p role="status" className="notice">{notice}</p>}
+    {recentAuth && <p className="muted">Password confirmed. Changes here do not ask for it again for the next few minutes.</p>}
     {!security && (loadError
       ? <button onClick={() => { setLoadError(""); void action.run(refresh); }}>Retry</button>
       : <p role="status">Loading account security…</p>)}
@@ -91,12 +115,12 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           <p>{security.recoveryLeft === 1 ? "1 recovery code left." : `${String(security.recoveryLeft)} recovery codes left.`}
             {security.recoveryLeft <= 3 && " Make new ones before you run out."}</p>
           <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-            await confirmPassword(fields);
+            await confirm(fields);
             setRecovery(data(await api.POST("/me/recovery-codes")).recoveryCodes);
             refocus.current = "recovery-title";
             await refresh();
           })}>
-            <PasswordField label="Password for new recovery codes" />
+            {!recentAuth && <PasswordField label="Password for new recovery codes" />}
             <button className="secondary">Make new recovery codes</button>
             <p className="muted">Your current codes stop working.</p>
           </Form>
@@ -107,7 +131,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           <code className="one-time">{enrollment.secret}</code>
           <div className="actions"><CopyButton text={enrollment.secret}>Copy setup key</CopyButton></div>
           <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-            const codes = data(await api.POST("/me/totp/confirm", { body: { code: val(fields, "code") } }));
+            const codes = data(await api.POST("/me/totp/confirm", { body: { code: totpCode(val(fields, "code")) } }));
             setEnrollment(undefined);
             setRecovery(codes.recoveryCodes);
             refocus.current = "recovery-title";
@@ -120,7 +144,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           </Form>
           <button className="quiet" disabled={action.busy} onClick={() => { refocus.current = "totp-setup"; setEnrollment(undefined); }}>Cancel enrollment</button>
         </> : recovery.length === 0 && <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-          await confirmPassword(fields);
+          await confirm(fields);
           refocus.current = "totp-setup";
           if (security.enabled) {
             check(await api.DELETE("/me/totp"));
@@ -132,7 +156,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
             setEnrollment({ secret: next.secret, uri: next.otpauthUri });
           }
         })}>
-          <PasswordField label="Password for two-step verification" />
+          {!recentAuth && <PasswordField label="Password for two-step verification" />}
           <button id="totp-setup" className="secondary">{security.enabled ? "Disable authenticator" : "Set up authenticator"}</button>
           {firstFactor && <p className="muted">Turning it on signs you out of your other sessions.</p>}
         </Form>}
@@ -162,25 +186,25 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
               <button className="secondary">Rename passkey</button>
             </Form>
             <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-              await confirmPassword(fields);
+              await confirm(fields);
               check(await api.DELETE("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } } }));
               refocus.current = "passkeys-title";
               setNotice("Passkey removed.");
               await refresh();
             })}>
-              <PasswordField label={`Password to remove ${key.name || "this passkey"}`} />
+              {!recentAuth && <PasswordField label={`Password to remove ${key.name || "this passkey"}`} />}
               <button className="secondary">Remove passkey</button>
             </Form>
           </li>)}
         </ul>}
         {instance.passkeysAvailable && supportsPasskeys() ? <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-          await confirmPassword(fields);
+          await confirm(fields);
           await registerPasskey(val(fields, "name"));
           setNotice(firstFactor ? "Passkey added. Any other sessions you had are signed out." : "Passkey added.");
           await refresh();
         })}>
           <Field name="name" label="Passkey name" maxLength={100} />
-          <PasswordField label="Password to add a passkey" />
+          {!recentAuth && <PasswordField label="Password to add a passkey" />}
           <button className="secondary">Add passkey</button>
           {firstFactor && <p className="muted">Adding your first passkey signs you out of your other sessions.</p>}
         </Form> : <p>Passkey enrollment requires HTTPS and a browser with passkey support.</p>}
@@ -191,19 +215,19 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           <p>Linked to {instance.oidcProvider}{security.sso.linkedAt && ` since ${formatDate(security.sso.linkedAt)}`}.
             If you did not link it, unlink it now and change your password.</p>
           <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-            await confirmPassword(fields);
+            await confirm(fields);
             check(await api.DELETE("/me/sso"));
             setNotice(`${instance.oidcProvider ?? "Single sign-on"} is unlinked.`);
             await refresh();
           })}>
-            <PasswordField label="Password to unlink single sign-on" />
+            {!recentAuth && <PasswordField label="Password to unlink single sign-on" />}
             <button className="secondary danger">Unlink {instance.oidcProvider}</button>
           </Form>
         </> : <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-          await confirmPassword(fields);
+          await confirm(fields);
           location.assign("/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "link", next: "/account" }).toString());
         })}>
-          <PasswordField label="Password to link single sign-on" />
+          {!recentAuth && <PasswordField label="Password to link single sign-on" />}
           <button className="secondary">Link {instance.oidcProvider}</button>
         </Form>}
       </section>}

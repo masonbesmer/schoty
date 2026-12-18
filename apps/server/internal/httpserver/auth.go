@@ -137,6 +137,27 @@ func isGitWebhook(r *http.Request) bool {
 // probeRoutes answer without a caller, so a failed credential lookup does not refuse them.
 var probeRoutes = map[string]bool{"/api/v2/health": true, "/api/v2/ready": true}
 
+// headerKey holds the response headers, so a strict handler can add one (Retry-After).
+type headerKey struct{}
+
+// retryAfterMinute marks a rate-limited answer: identity limits count per minute (A01-6).
+func retryAfterMinute(ctx context.Context) {
+	if h, ok := ctx.Value(headerKey{}).(http.Header); ok {
+		h.Set("Retry-After", "60")
+	}
+}
+
+// originRefusal names the cause when the browser is on this server under another address
+// than SCHOTY_BASE_URL (an IP, a second host name, http for https): the request's Origin
+// is its own Host. A real cross-site request gets the plain refusal (A01-9).
+func originRefusal(r *http.Request, origin string) string {
+	o, err := url.Parse(r.Header.Get("Origin"))
+	if err != nil || origin == "" || o.Host == "" || !strings.EqualFold(o.Host, r.Host) {
+		return "Cross-site request refused."
+	}
+	return "Schoty accepts changes only at its configured address, " + origin + " (SCHOTY_BASE_URL). Open it there and try again."
+}
+
 // authenticate attaches request metadata and, for API calls, the session principal.
 // Unsafe requests that are not bearer-authenticated must carry this instance's Origin:
 // this blocks cross-site form/fetch CSRF (including login CSRF) in every browser that
@@ -147,6 +168,7 @@ func authenticate(log *slog.Logger, sec Security, ids *identity.Service) func(ht
 			ctx := context.WithValue(r.Context(), metaKey{}, identity.Meta{
 				IP: sec.clientIP(r), RequestID: RequestID(r.Context()), UserAgent: r.UserAgent(),
 			})
+			ctx = context.WithValue(ctx, headerKey{}, w.Header())
 			if !strings.HasPrefix(r.URL.Path, "/api/") {
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
@@ -163,7 +185,7 @@ func authenticate(log *slog.Logger, sec Security, ids *identity.Service) func(ht
 			bearer := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
 			unsafe := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
 			if unsafe && !bearer && !csrfExempt[r.URL.Path] && !isGitWebhook(r) && r.Header.Get("Origin") != sec.origin() {
-				problem(w, r.WithContext(ctx), http.StatusForbidden, "csrf_origin_mismatch", "Cross-site request refused.")
+				problem(w, r.WithContext(ctx), http.StatusForbidden, "csrf_origin_mismatch", originRefusal(r, sec.origin()))
 				return
 			}
 			token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -227,6 +249,7 @@ func (h *handlers) identityProblem(ctx context.Context, err error) (int, api.Pro
 	case errors.Is(err, identity.ErrInvalidLogin):
 		return 401, h.prob(ctx, 401, "invalid_credentials", "Incorrect email or password.")
 	case errors.Is(err, identity.ErrRateLimited):
+		retryAfterMinute(ctx)
 		return 429, h.prob(ctx, 429, "rate_limited", "Too many attempts. Try again in a minute.")
 	case errors.Is(err, identity.ErrForbidden):
 		return 403, h.prob(ctx, 403, "forbidden", "You don't have permission to do that.")

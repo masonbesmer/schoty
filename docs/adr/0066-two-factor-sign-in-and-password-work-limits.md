@@ -53,3 +53,9 @@ v0.9 is a feature freeze (docs/22): a security fix may change a contract only wi
 - A session without a second factor cannot add a factor to an account that has one; the person signs in with the existing factor first. The same holds for removing one. Accounts without any factor are unaffected (anyone with their password could already act as them). A person whose only factor is a lost passkey can no longer change factors with the password alone; until a reset that removes passkeys exists (ADR 0065, ID-6), an operator deletes the person's `passkey_credentials` rows, after which the next factor they enroll is their first.
 - The limits are in-process, per replica, as before (ADR 0008).
 - ADR 0057's compliance rule is amended by this ADR; its note points here.
+
+## Amendment (3.1.0, QA findings A02-9 and A02-1)
+
+- **Only wrong passwords count toward the re-authentication limits.** A correct confirmation gives its attempt back to the 5-a-minute limit too, as it already did to the hourly and per-account caps (ID-5). Six correct confirmations in a minute are no longer refused; five wrong ones still are.
+- **Account reuses the recent-authentication window.** After one correct confirmation, Account hides its password fields and sends the next set up, disable, new recovery codes, add or remove passkey and link or unlink single sign-on without asking again, for 9 minutes (one less than the server's 10-minute `RecentAuthWindow`, so the server never refuses a request the page sent without a password). A `403 recent_auth_required` brings the fields back. The server rules are unchanged: every one of those actions still requires a recent authentication.
+- **Authenticator codes ignore white space.** `POST /auth/totp/verify` and `POST /me/totp/confirm` drop spaces and tabs before comparing, so "123 456" as apps show it is the same code; the web fields do the same. Recovery codes were already normalized.

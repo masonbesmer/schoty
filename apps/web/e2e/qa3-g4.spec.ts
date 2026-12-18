@@ -166,8 +166,9 @@ test("A15-17, A02-12: focus follows Verify and enable, I've saved my codes and D
     await expect(toggle).toBeFocused();
     await expect(account.getByText("Turning it on signs you out of your other sessions.")).toHaveCount(0);
 
-    await account.getByLabel("Password for two-step verification").fill(memberPassword);
-    await account.getByLabel("Password for two-step verification").press("Enter");
+    // The password confirmed for set-up still holds: no second prompt (A02-9).
+    await expect(account.getByLabel("Password for two-step verification")).toHaveCount(0);
+    await account.keyboard.press("Enter");
     await expect(account.getByRole("status").filter({ hasText: "Two-step verification disabled." })).toBeVisible();
     await expect(account.getByRole("button", { name: "Set up authenticator" })).toBeFocused();
   } finally {
