@@ -34,6 +34,9 @@
 .view-head :is(.head-button, .menu-button):is(:popover-open, [aria-expanded="true"]) { background: var(--h-secondary-hover); color: var(--h-primary); }
 /* The project's "…" beside its name is a ghost button: no fill or edge until hovered. */
 .view-head .view-head-title .project-menu:not(:hover, [aria-expanded="true"]) { border-color: transparent; background: transparent; }
+/* Beside the project's name its menu is a chevron, the usual sign that the name opens a menu (the "…" read as nothing). */
+.view-head .view-head-title .project-menu::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E"); }
 .view-head .head-primary { min-height: max(calc(32 * var(--px)), var(--target)); padding: 0 calc(12 * var(--px)); border-radius: calc(6 * var(--px)); font-size: calc(13 * var(--px)); font-weight: 400; }
 
 /* Second row: Huly's regular Filter button, the chips, the count and, on the right, All · Active · Backlog. */

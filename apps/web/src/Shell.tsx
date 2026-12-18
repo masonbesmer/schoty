@@ -571,7 +571,7 @@ export function Shell({ user }: { user: Me }) {
   const shell = <div className="shell">
     <header className="toolbar">
       {workspace && <button ref={menuToggle} className="quiet menu-toggle" aria-expanded={navOpen} aria-controls="workspace-nav"
-        onClick={() => { setNavOpenAt(navOpen ? undefined : here); }}>Menu</button>}
+        onClick={() => { setNavOpenAt(navOpen ? undefined : here); }}><NavIcon name="menu" />Menu</button>}
       <a className="brand" href="/"><span className="mark" aria-hidden="true">S</span>Schoty</a>
       {/* Without a navigator (no workspace open, or two-step verification refused) the switcher stays in the top bar. */}
       {(!workspace || refused) && workspaces && workspaces.length > 0 && <WorkspaceSwitcher workspaces={workspaces} current={workspace} />}

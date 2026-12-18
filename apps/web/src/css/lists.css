@@ -25,6 +25,9 @@
   .issue-list .group-head:not(:hover, :focus-within) .group-add:not([aria-expanded="true"]) { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .issue-list .group-toggle > .icon:first-child { transition: none; } }
+/* A status group's own "Show n more" (Issues page), under its last row. */
+.issue-list .group-more { margin-block: .25rem; margin-inline-start: .25rem; color: var(--accent); font-weight: 500; }
+.issue-list .group-more:not(:disabled):hover { color: var(--accent); }
 /* The bulk bar is sticky only on wide, tall screens (styles.css); there the headers stop under it. */
 @media (min-width: 651px) and (min-height: 601px) {
   .issue-list[data-selecting] .group-head { inset-block-start: var(--bulk-bar-size, 0px); }
@@ -36,7 +39,9 @@
 .issue-list .issue-row .row-key { min-inline-size: 4.75rem; font-size: var(--text-sm); color: var(--muted); }
 .issue-list .issue-row > .row-status { inline-size: 1.25rem; }
 .row-lozenge { flex: none; display: inline-flex; min-inline-size: 6.25rem; }
-.row-type { flex: none; display: inline-grid; place-items: center; inline-size: 1rem; color: var(--muted); }
+/* The type's icon and name (Task draws nothing); the slot keeps titles lined up on wide rows. */
+.row-type { flex: none; display: inline-flex; align-items: center; min-inline-size: 4.25rem; max-inline-size: 8rem; overflow: hidden; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
+.row-type .type { min-inline-size: 0; }
 .issue-list .row-title > a { font-weight: 500; }
 .row-labels { flex: 0 1 auto; display: flex; justify-content: flex-end; min-inline-size: 0; overflow: hidden; }
 /* Chips that do not fit drop whole onto a second line the slot clips, rather than being cut mid-word (A15-4). */
@@ -62,9 +67,15 @@
   .row-labels { flex: 0 1 auto; max-inline-size: 14rem; justify-content: flex-start; }
 }
 /* Narrow: the key, status and type make the first line, the title the full width under them (never a sliver beside them,
-   A15-4), then labels and meta, the meta flush right. */
+   A15-4), then labels and meta, the meta flush right. The checkbox sits in a gutter of its own, so every line of the row
+   (key, title, labels) starts at the same edge. */
 @container (max-width: 40rem) {
   .issue-list .row-title { flex-basis: 100%; }
+  .row-type { min-inline-size: 0; }
+  .row-type:empty { display: none; }
+  .issue-list .issue-row:has(> .row-check) { padding-inline-start: calc(var(--check-size) + .5rem); }
+  .issue-list .issue-row > .row-check { position: absolute; inset-block-start: .25rem; inset-inline-start: .25rem; }
+  .issue-list .group-more { margin-inline-start: calc(var(--check-size) + .25rem); }
   .row-lozenge { min-inline-size: 0; }
   .row-labels { justify-content: flex-start; }
   .issue-list .issue-row .row-key { min-inline-size: 3.75rem; }

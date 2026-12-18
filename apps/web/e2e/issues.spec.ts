@@ -26,7 +26,8 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   await openProject(page, "Starter", "Issues");
   await quickAdd(page, "Journey card");
   const row = page.getByRole("listitem", { name: /Journey card/u });
-  await expect(row).toContainText("Backlog");
+  // Inside its status group the row draws no status; its accessible name reads it.
+  await expect(row).toHaveAccessibleName(/Journey card, Backlog$/u);
   const key = (await row.locator("code").innerText()).trim();
 
   // Board with one column per workflow status.

@@ -180,10 +180,10 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   await expect(page.getByRole("button", { name: "Backlog 2" })).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("button", { name: "Backlog 2" }).click();
 
-  // A row reads key, title and status; inside a status group the status is an icon, ungrouped it is the lozenge.
+  // A row reads key, title and status; inside a status group the header names the status and the row draws none,
+  // ungrouped it is the lozenge.
   await expect(page.getByRole("listitem", { name: `${full.key} Full ${run}, Backlog` })).toBeVisible();
-  await expect(row(full).locator(".lozenge")).toHaveCount(0);
-  await expect(row(full).locator(".row-status")).toHaveAttribute("data-tooltip", "Backlog");
+  await expect(row(full).locator(".lozenge, .row-status")).toHaveCount(0);
   // Empty values draw nothing: no priority, due date, assignee or type text on the bare row.
   await expect(row(full).locator(".row-priority svg")).toHaveCount(1);
   await expect(row(full).locator("time")).toHaveAttribute("datetime", "2026-12-24");
@@ -791,6 +791,15 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   await page.goto(`/?workspace=${workspace}&project=${large}&tab=issues`);
   await expect(page.getByText("Showing 50 of 55 issues")).toBeVisible();
   await expect(page.locator(".view-group h3")).toHaveText(["Backlog 55", "To do 0", "In progress 0", "Done 0", "Canceled 0"]);
+  // Each status group pages on its own: Backlog's "Show 5 more" sits at its foot, and focus moves to the first issue it loads.
+  await page.getByRole("button", { name: "Backlog 55" }).click();
+  const backlogGroup = page.getByRole("region", { name: "Backlog", exact: true });
+  await expect(backlogGroup.locator(".issue-row")).toHaveCount(50);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  await backlogGroup.getByRole("button", { name: "Show 5 more in Backlog" }).click();
+  await expect(backlogGroup.locator(".issue-row")).toHaveCount(55);
+  await expect(backlogGroup.locator(".issue-row").nth(50).locator(".row-title > a")).toBeFocused();
+  await expect(page.getByText("55 issues", { exact: true })).toBeVisible();
   await page.getByRole("radio", { name: "Backlog" }).check();
   await expect(page.getByRole("region", { name: "Backlog", exact: true }).getByRole("button", { name: "Backlog 55" })).toBeVisible();
 });

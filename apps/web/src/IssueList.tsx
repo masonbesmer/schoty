@@ -2,7 +2,7 @@ import { useMilestones } from "./Milestones.tsx";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
 import { ProjectHeader, ViewOptions } from "./ProjectHeader.tsx";
 import { SaveAsView } from "./SaveView.tsx";
-import { combine, type IssueFilter } from "./filters.ts";
+import { MAX_VALUES, combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -27,6 +27,14 @@ import { columnsParam, groupParam, parseColumns, parseFieldColumns, parseFieldSo
 import { issueCount } from "./naming.ts";
 
 type IssuePage = components["schemas"]["IssueQueryPage"];
+
+/** Issues per page of one status group on the Issues page. */
+const groupPage = 50;
+
+/** `values` in runs of at most `size` (the server takes at most 16 children in one and/or node). */
+function chunks<T>(values: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(values.length / size) }, (_, at) => values.slice(at * size, (at + 1) * size));
+}
 type Transition = components["schemas"]["AvailableTransition"];
 type Pending = { issue: Issue; transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined };
 
@@ -444,7 +452,41 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       return next;
     });
   };
+  const types = useProjectTypes(project.id).data;
+  // Grouped by status, each status group pages on its own and has its own "Show more" at its foot, so a long Backlog never
+  // hides the In progress issues behind one Load more at the bottom of the page. Statuses no active type's workflow names
+  // (an issue left on a retired workflow) share one more query, paged by the page's Load more.
+  const perStatus = !backlogMode && grouping === "status";
+  const scope = combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter);
+  const modeStatuses = perStatus && types ? [...new Map(types.filter((type) => type.active).flatMap((type) => type.statuses ?? [])
+    .filter((status) => mode === "all" || status.category === "todo" || status.category === "active").map((status) => [status.id, status])).values()] : [];
+  const buckets: { id: string; filter: IssueFilter }[] = modeStatuses.length === 0 ? [] : [
+    ...modeStatuses.map((status) => ({ id: status.id, filter: { kind: "status" as const, value: status.id } })),
+    { id: "other", filter: { kind: "and", children: chunks(modeStatuses.map((status) => status.id), MAX_VALUES)
+      .map((ids) => ({ kind: "not", children: [{ kind: "or", children: ids.map((id) => ({ kind: "status", value: id })) }] })) } },
+  ];
+  // The cursors of each group's further pages; a new mode, sort or filter starts every group at its first page again.
+  const listAt = JSON.stringify([mode, route.sort ?? sort, filter]);
+  const [further, setFurther] = useState<{ at: string; cursors: Record<string, string[]> }>({ at: listAt, cursors: {} });
+  const cursors = further.at === listAt ? further.cursors : {};
+  const slots = buckets.flatMap((bucket) => [undefined, ...(cursors[bucket.id] ?? [])].map((cursor) => ({ bucket, cursor })));
+  const groupPages = useQueries({ queries: slots.map(({ bucket, cursor }) => ({
+    queryKey: key("issues", project.id, mode, route.sort ?? sort, filter, "status", bucket.id, cursor ?? ""),
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<IssuePage> => data(await api.POST("/workspaces/{workspace}/issues/query", {
+      params: { path: { workspace }, query: { limit: groupPage, childCounts: true, ...(cursor && { cursor }) } }, signal,
+      body: { filter: combine(scope, bucket.filter), sort: sortBody },
+    })),
+  })) });
+  const bucketState = buckets.map((bucket) => {
+    const pages = slots.flatMap((slot, at) => slot.bucket.id === bucket.id ? [groupPages[at]] : []);
+    const last = pages.at(-1);
+    return { bucket, pages, total: pages[0]?.data?.total, next: last?.data?.nextCursor, busy: pages.some((page) => page?.isFetching && !page.data) };
+  });
+  const loadGroup = (id: string, cursor: string) => {
+    setFurther({ at: listAt, cursors: { ...cursors, [id]: [...(cursors[id] ?? []), cursor] } });
+  };
   const issues = useInfiniteQuery({
+    enabled: !perStatus,
     queryKey: ranked ? key("backlog", project.id, route.epic ?? "") : key("issues", project.id, mode, route.sort ?? sort, filter),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
@@ -457,13 +499,38 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
         body: { filter: combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), sort: sortBody },
       })),
   });
-  const items = issues.data?.pages.flatMap((page) => page.items) ?? [];
-  const total = issues.data?.pages[0]?.total ?? 0;
-  const types = useProjectTypes(project.id).data;
+  const firstPages = bucketState.map((state) => state.pages[0]);
+  const list = perStatus ? {
+    ready: types !== undefined && firstPages.every((page) => page?.data),
+    pending: types === undefined || firstPages.some((page) => page?.isPending),
+    error: groupPages.find((page) => page.error)?.error ?? null,
+    items: [...new Map(groupPages.flatMap((page) => page.data?.items ?? []).map((issue) => [issue.id, issue])).values()],
+    total: bucketState.reduce((sum, state) => sum + (state.total ?? 0), 0),
+    more: bucketState.some((state) => state.next),
+  } : {
+    ready: issues.data !== undefined,
+    pending: issues.isPending,
+    error: issues.error,
+    items: issues.data?.pages.flatMap((page) => page.items) ?? [],
+    total: issues.data?.pages[0]?.total ?? 0,
+    more: issues.hasNextPage,
+  };
+  const { items, total } = list;
+  // The page's own Load more: every page of an ungrouped or otherwise grouped list, or the retired-status issues of a status grouping.
+  const other = bucketState.find((state) => state.bucket.id === "other");
+  const loadMore = perStatus ? other?.next !== undefined && (() => { if (other.next) loadGroup("other", other.next); })
+    : issues.hasNextPage && (() => void issues.fetchNextPage());
+  const loadingMore = perStatus ? Boolean(other?.busy) : issues.isFetchingNextPage;
+  const groupMore = Object.fromEntries(bucketState.flatMap((state) => state.bucket.id === "other" || state.total === undefined ? [] : [[`${project.id}:${state.bucket.id}`, {
+    remaining: state.total - state.pages.reduce((sum, page) => sum + (page?.data?.items.length ?? 0), 0),
+    page: groupPage,
+    busy: state.busy,
+    load: () => { if (state.next) loadGroup(state.bucket.id, state.next); },
+  }]]));
   // An issue a group's "+" adds is sorted past the loaded pages of a long list (oldest first): until "Load more" reaches it,
   // it shows at the end of its group, read afresh like any issue, while it still fits the mode and no filter is set (A14-1).
   const [added, setAdded] = useState<string[]>([]);
-  const unloaded = issues.hasNextPage && !filter ? added.filter((id) => !items.some((issue) => issue.id === id)) : [];
+  const unloaded = list.more && !filter ? added.filter((id) => !items.some((issue) => issue.id === id)) : [];
   const extra = useQueries({ queries: unloaded.map((id) => ({
     queryKey: key("issue", id),
     queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: id } }, signal })),
@@ -481,20 +548,10 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const taskStatuses = types?.find((type) => type.active && type.type.key === "task")?.statuses;
   // Empty status groups of the default type's workflow keep a "+" for every status of the mode while nothing is filtered out.
   const statuses = editable && !filter ? taskStatuses?.filter((status) => mode === "all" || status.category === "todo" || status.category === "active") : undefined;
-  // Loaded pages undercount a large project's groups (pages of 50), so while the list is partial each status group's
-  // header shows its full count: `issues/query` with limit 1 and the same filter plus the status. The Backlog mode's
-  // one group shows the backlog's total.
-  const partial = !backlogMode && grouping === "status" && items.length < total;
-  const counted = partial ? [...new Set([...items.map((issue) => issue.status), ...(statuses ?? []).map((status) => status.id)])] : [];
-  const statusTotals = useQueries({ queries: counted.map((status) => ({
-    queryKey: key("issues", project.id, "count", mode, filter, status),
-    queryFn: async ({ signal }) => data(await api.POST("/workspaces/{workspace}/issues/query", {
-      params: { path: { workspace }, query: { limit: 1 } }, signal,
-      body: { filter: combine(combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), { kind: "status", value: status }) },
-    })).total,
-  })) });
+  // Each status group's header counts its full total, from the first page of its own query; the Backlog mode's one group
+  // shows the backlog's total.
   const counts = backlogMode ? { [`backlog:${project.id}`]: total }
-    : Object.fromEntries(counted.flatMap((status, at) => { const count = statusTotals[at]?.data; return count === undefined ? [] : [[`${project.id}:${status}`, count]]; }));
+    : Object.fromEntries(bucketState.flatMap((state) => state.total === undefined || state.bucket.id === "other" ? [] : [[`${project.id}:${state.bucket.id}`, state.total]]));
   const actions = useBacklogActions(project, items);
   const backlog: BacklogRows = {
     status: taskStatuses?.find((status) => status.category === "backlog"),
@@ -537,15 +594,15 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       </>}
       actions={editable && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New issue</button>}>
       <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} epics={project.id} />
-      {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
+      {list.ready && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
       <ModeSwitch mode={mode} />
     </ProjectHeader>}
     {csv ? <CsvImport project={project} /> : trash ? <><h2 id="trash-title">Trash</h2><Trash project={project} /></> : <>
       {!editable && <p className="muted view-note">{viewOnly}</p>}
       {reorderOff && <p className="muted view-note">{reorderOff}</p>}
-      {issues.error && <Alert>{message(issues.error)}</Alert>}
+      {list.error && <Alert>{message(list.error)}</Alert>}
       <Alert>{actions.error}</Alert>
-      {issues.isPending && <p role="status">Loading issues…</p>}
+      {list.pending && <p role="status">Loading issues…</p>}
       {bulk && <BulkSummary outcome={bulk} keys={new Map(items.map((issue) => [issue.id, issue.key]))} />}
       {selected.size > 0 && <BulkBar project={project} issues={items.filter((issue) => selected.has(issue.id))}
         onAll={selected.size < items.length ? () => { select(items.map((issue) => issue.id), true); } : undefined}
@@ -553,12 +610,12 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           setBulk(result);
           setSelected(new Set(result?.result.results.filter((r) => r.outcome === "failed").map((r) => r.id)));
         }} />}
-      {issues.data && !backlogMode && items.length === 0 && (filter || !statuses || grouping !== "status") && <p>{filter ? "No issues match these filters." : "No issues yet."}</p>}
-      {issues.data && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={listed} properties={properties} fieldColumns={fieldColumns}
+      {list.ready && !backlogMode && items.length === 0 && (filter || !statuses || grouping !== "status") && <p>{filter ? "No issues match these filters." : "No issues yet."}</p>}
+      {list.ready && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={listed} properties={properties} fieldColumns={fieldColumns}
         grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }} blocked={route.blocked !== "hide"}
         project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts}
-        partial={issues.hasNextPage} onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
-      {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
+        more={perStatus ? groupMore : undefined} partial={list.more} onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
+      {loadMore && <button className="secondary" disabled={loadingMore} onClick={loadMore}>Load more</button>}
       {creating && <CreateIssue project={project} onClose={() => { setCreating(false); }} />}
       {actions.choice}
     </>}

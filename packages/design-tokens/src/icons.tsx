@@ -67,6 +67,7 @@ const nav = {
   plus: <path d="M8 3v10M3 8h10" />,
   search: <><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></>,
   sidebar: <><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M6 2.5v11" /></>,
+  menu: <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />,
   expand: <path d="M6 4l4 4-4 4" />,
 } as const;
 export type NavIconName = keyof typeof nav;
