@@ -2805,16 +2805,34 @@ func (e WorkspaceInvitedRole) Valid() bool {
 
 // Defines values for WorkspaceMemberKind.
 const (
-	Person  WorkspaceMemberKind = "person"
-	Service WorkspaceMemberKind = "service"
+	WorkspaceMemberKindPerson  WorkspaceMemberKind = "person"
+	WorkspaceMemberKindService WorkspaceMemberKind = "service"
 )
 
 // Valid indicates whether the value is a known member of the WorkspaceMemberKind enum.
 func (e WorkspaceMemberKind) Valid() bool {
 	switch e {
-	case Person:
+	case WorkspaceMemberKindPerson:
 		return true
-	case Service:
+	case WorkspaceMemberKindService:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkspacePersonKind.
+const (
+	WorkspacePersonKindPerson  WorkspacePersonKind = "person"
+	WorkspacePersonKindService WorkspacePersonKind = "service"
+)
+
+// Valid indicates whether the value is a known member of the WorkspacePersonKind enum.
+func (e WorkspacePersonKind) Valid() bool {
+	switch e {
+	case WorkspacePersonKindPerson:
+		return true
+	case WorkspacePersonKindService:
 		return true
 	default:
 		return false
@@ -6862,6 +6880,24 @@ type WorkspacePage struct {
 	NextCursor *string     `json:"nextCursor,omitempty"`
 }
 
+// WorkspacePerson defines model for WorkspacePerson.
+type WorkspacePerson struct {
+	// Active False for a disabled account.
+	Active      bool                `json:"active"`
+	DisplayName string              `json:"displayName"`
+	Id          openapi_types.UUID  `json:"id"`
+	Kind        WorkspacePersonKind `json:"kind"`
+}
+
+// WorkspacePersonKind defines model for WorkspacePerson.Kind.
+type WorkspacePersonKind string
+
+// WorkspacePersonPage defines model for WorkspacePersonPage.
+type WorkspacePersonPage struct {
+	Items      []WorkspacePerson `json:"items"`
+	NextCursor *string           `json:"nextCursor,omitempty"`
+}
+
 // WorkspaceRole defines model for WorkspaceRole.
 type WorkspaceRole string
 
@@ -7554,6 +7590,12 @@ type ListNotificationsParams struct {
 // MarkNotificationJSONBody defines body for MarkNotification for application/json ContentType.
 type MarkNotificationJSONBody struct {
 	Read bool `json:"read"`
+}
+
+// ListWorkspacePeopleParams defines parameters for ListWorkspacePeople.
+type ListWorkspacePeopleParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // UninstallPluginParams defines parameters for UninstallPlugin.
@@ -8935,6 +8977,9 @@ type ServerInterface interface {
 	// (PUT /workspaces/{workspace}/notifications/{notification})
 	MarkNotification(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, notification openapi_types.UUID)
 
+	// (GET /workspaces/{workspace}/people)
+	ListWorkspacePeople(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListWorkspacePeopleParams)
+
 	// (GET /workspaces/{workspace}/plugins)
 	ListPlugins(w http.ResponseWriter, r *http.Request, workspace WorkspaceID)
 
@@ -10265,6 +10310,11 @@ func (_ Unimplemented) MarkAllNotificationsRead(w http.ResponseWriter, r *http.R
 
 // (PUT /workspaces/{workspace}/notifications/{notification})
 func (_ Unimplemented) MarkNotification(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, notification openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /workspaces/{workspace}/people)
+func (_ Unimplemented) ListWorkspacePeople(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListWorkspacePeopleParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -18530,6 +18580,61 @@ func (siw *ServerInterfaceWrapper) MarkNotification(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListWorkspacePeople operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkspacePeople(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkspacePeopleParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkspacePeople(w, r, workspace, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPlugins operation middleware
 func (siw *ServerInterfaceWrapper) ListPlugins(w http.ResponseWriter, r *http.Request) {
 
@@ -25213,6 +25318,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspace}/members", wrapper.ListWorkspaceMembers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspace}/people", wrapper.ListWorkspacePeople)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspace}/members/{user}", wrapper.RemoveWorkspaceMember)
@@ -34393,6 +34501,46 @@ func (response MarkNotificationdefaultApplicationProblemPlusJSONResponse) VisitM
 	return err
 }
 
+type ListWorkspacePeopleRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Params    ListWorkspacePeopleParams
+}
+
+type ListWorkspacePeopleResponseObject interface {
+	VisitListWorkspacePeopleResponse(w http.ResponseWriter) error
+}
+
+type ListWorkspacePeople200JSONResponse WorkspacePersonPage
+
+func (response ListWorkspacePeople200JSONResponse) VisitListWorkspacePeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspacePeopledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListWorkspacePeopledefaultApplicationProblemPlusJSONResponse) VisitListWorkspacePeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPluginsRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 }
@@ -40857,6 +41005,9 @@ type StrictServerInterface interface {
 	// (PUT /workspaces/{workspace}/notifications/{notification})
 	MarkNotification(ctx context.Context, request MarkNotificationRequestObject) (MarkNotificationResponseObject, error)
 
+	// (GET /workspaces/{workspace}/people)
+	ListWorkspacePeople(ctx context.Context, request ListWorkspacePeopleRequestObject) (ListWorkspacePeopleResponseObject, error)
+
 	// (GET /workspaces/{workspace}/plugins)
 	ListPlugins(ctx context.Context, request ListPluginsRequestObject) (ListPluginsResponseObject, error)
 
@@ -46906,6 +47057,33 @@ func (sh *strictHandler) MarkNotification(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MarkNotificationResponseObject); ok {
 		if err := validResponse.VisitMarkNotificationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListWorkspacePeople operation middleware
+func (sh *strictHandler) ListWorkspacePeople(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListWorkspacePeopleParams) {
+	var request ListWorkspacePeopleRequestObject
+
+	request.Workspace = workspace
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListWorkspacePeople(ctx, request.(ListWorkspacePeopleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWorkspacePeople")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWorkspacePeopleResponseObject); ok {
+		if err := validResponse.VisitListWorkspacePeopleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

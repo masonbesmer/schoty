@@ -1247,6 +1247,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        /** @description Names of the workspace's members, people and service identities, in id order, for showing who is assigned, who wrote or changed what, and dashboard groups (ADR 0143). Any member, admin or owner gets all of them; a guest gets only themselves. No email or role is returned (the member directory with emails stays with owners and admins). `active` is false for a disabled account, whose assignments and field values are still shown, marked inactive. */
+        get: operations["listWorkspacePeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspace}/members/{user}": {
         parameters: {
             query?: never;
@@ -4438,6 +4457,19 @@ export interface components {
         };
         WorkspaceMemberPage: {
             items: components["schemas"]["WorkspaceMember"][];
+            nextCursor?: string;
+        };
+        WorkspacePerson: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+            /** @description False for a disabled account. */
+            active: boolean;
+            /** @enum {string} */
+            kind: "person" | "service";
+        };
+        WorkspacePersonPage: {
+            items: components["schemas"]["WorkspacePerson"][];
             nextCursor?: string;
         };
         WorkspaceMemberUpdate: {
@@ -9989,6 +10021,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceMemberPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWorkspacePeople: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                workspace: components["parameters"]["WorkspaceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operation completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspacePersonPage"];
                 };
             };
             default: components["responses"]["Problem"];
