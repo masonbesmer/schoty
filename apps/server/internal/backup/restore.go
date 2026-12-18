@@ -196,6 +196,11 @@ func Restore(ctx context.Context, open Opener, t Target) (*Manifest, error) {
 		if !bytes.Equal(raw, again) {
 			return fmt.Errorf("%w: archive changed during restore", ErrCorrupt)
 		}
+		// Deferred foreign keys (issue_field_values) leave trigger events pending, and
+		// ALTER TABLE refuses a table with pending events (SQLSTATE 55006): check them now.
+		if _, err := tx.Exec(ctx, `SET CONSTRAINTS ALL IMMEDIATE`); err != nil {
+			return err
+		}
 		for _, n := range names {
 			if _, err := tx.Exec(ctx, `ALTER TABLE `+n+` ENABLE TRIGGER USER`); err != nil {
 				return err

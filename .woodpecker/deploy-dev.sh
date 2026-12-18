@@ -37,7 +37,14 @@ if [ -z "$commit" ]; then
 fi
 printf '%s' "$commit" | grep -Eq '^[0-9a-f]{40}$' || { echo "Could not resolve a commit for $label." >&2; exit 1; }
 
-echo "Deploying $label: $branch @ $commit"
+# The version the dev build reports (/api/v2/health, the navigation footer): the deployed commit's own
+# SCHOTY_VERSION default from Taskfile.yml, marked as a dev build of that commit, e.g. 3.1.0-dev+419a3f8a.
+base=$(curl -fsS "https://raw.githubusercontent.com/$repo/$commit/Taskfile.yml" |
+  sed -n 's/^ *SCHOTY_VERSION: .*default "\([0-9][0-9.]*\)".*/\1/p' | head -n 1)
+printf '%s' "$base" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Could not read SCHOTY_VERSION from Taskfile.yml at $commit." >&2; exit 1; }
+version="$base-dev+$(printf '%.8s' "$commit")"
+
+echo "Deploying $label: $branch @ $commit as $version"
 
 komodo() { # komodo <read|execute> <Request> <json params>
   curl -fsS -X POST "$KOMODO_URL/$1/$2" \
@@ -46,8 +53,9 @@ komodo() { # komodo <read|execute> <Request> <json params>
     -d "$3"
 }
 
-params=$(jq -n --arg a "$KOMODO_ACTION" --arg b "$branch" --arg c "$commit" --arg l "$label" \
-  '{action: $a, args: {BRANCH: $b, COMMIT: $c, LABEL: $l}}')
+# VERSION is the Docker build argument the action passes to deploy/Dockerfile (ADR 0087).
+params=$(jq -n --arg a "$KOMODO_ACTION" --arg b "$branch" --arg c "$commit" --arg l "$label" --arg v "$version" \
+  '{action: $a, args: {BRANCH: $b, COMMIT: $c, LABEL: $l, VERSION: $v}}')
 id=$(komodo execute RunAction "$params" | jq -r '._id["$oid"]')
 [ -n "$id" ] && [ "$id" != null ] || { echo "Komodo did not start the action." >&2; exit 1; }
 echo "Komodo update $id started; waiting (the build takes several minutes)."
@@ -67,4 +75,4 @@ if [ "$(jq -r .success update.json)" != true ]; then
   echo "Deploy failed." >&2
   exit 1
 fi
-echo "Deployed $label ($branch @ $(printf '%.8s' "$commit"))."
+echo "Deployed $label ($branch @ $(printf '%.8s' "$commit")) as $version."

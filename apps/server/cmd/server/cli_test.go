@@ -41,6 +41,11 @@ func TestParseCommand(t *testing.T) {
 		{[]string{"admin", "upgrade", "check"}, "admin upgrade check", -1, ""},
 		{[]string{"backup-worker"}, "backup-worker", -1, ""},
 		{[]string{"admin", "backup", "list", "--bogus"}, "admin backup", -1, ""}, // parsed by parseBackupArgs
+		{[]string{"admin", "reset-password", "owner@example.test"}, "admin reset-password", -1, ""},
+		{[]string{"admin", "reset-password", "--help"}, "", 0, "usage: schoty admin reset-password\n  <email>"},
+		{[]string{"admin", "reset-password"}, "", 2, "takes one argument"},
+		{[]string{"admin", "reset-password", "a@example.test", "b@example.test"}, "", 2, "takes one argument"},
+		{[]string{"admin", "reset-password", "--email"}, "", 2, "takes one argument"},
 	} {
 		cmd, _, code, text := parseCommand(c.args)
 		if cmd != c.cmd || code != c.code || !strings.Contains(text, c.text) {

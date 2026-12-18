@@ -64,6 +64,9 @@ export function CopyButton({ text, quiet = false, children }: { text: string; qu
   </>;
 }
 
+/** An authenticator code as apps show it ("123 456") is the same code: drop white space (A02-1). */
+export const totpCode = (code: string) => code.replace(/\s/gu, "");
+
 export function val(fields: FormData, key: string) {
   const value = fields.get(key);
   return typeof value === "string" ? value : "";

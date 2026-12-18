@@ -22,3 +22,7 @@ The operator's Woodpecker agent can reach the Docker socket of the host that run
 - One dev instance: the last deploy wins. Every deploy starts from an empty database: the dev stack removes its volumes before deploying and then creates a dev administrator through `/setup`, with `SCHOTY_SEED_STARTER=true`. Migrations therefore always run from zero, and a branch with older migrations can follow a newer one (the server would otherwise refuse a newer schema, docs/INSTALL.md "Upgrades").
 - Branches created before this ADR can still be deployed, because the pipeline runs from `develop`.
 - Releases, signed images and the GitHub Actions gates are unchanged.
+
+## Amendment (3.1.0, QA finding A14-6)
+
+The dev build reported a stale version ("2.1.0-dev") set in the dev stack's own configuration. The script now also passes `VERSION`, read from the deployed commit's `SCHOTY_VERSION` default in `Taskfile.yml` and suffixed `-dev+<first 8 hex of the commit>` (for example `3.1.0-dev+419a3f8a`), and the Action must use it as the `VERSION` build argument of `deploy/Dockerfile` instead of a fixed value. The script refuses to deploy when it cannot read the version.

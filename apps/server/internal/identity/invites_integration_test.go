@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"schoty/internal/db/dbtest"
 	"schoty/internal/identity"
@@ -109,5 +110,40 @@ func TestAdminPasswordResetSignsOutEverywhere(t *testing.T) {
 	}
 	if _, err := s.Login(ctx, meta("10.0.0.3"), "user@example.com", newPW); err != nil {
 		t.Fatalf("new password: %v", err)
+	}
+}
+
+// A01-7, ADR 0134: the host CLI resets the sole administrator's lost password. It signs the
+// account out at once, audits without an actor, and the token works once at /reset.
+func TestHostPasswordReset(t *testing.T) {
+	d := dbtest.New(t)
+	s := identity.New(d.App)
+	ctx := context.Background()
+	admin := setupAdmin(t, s)
+	if _, _, err := s.HostPasswordReset(ctx, identity.Meta{}, "nobody@example.com"); !errors.Is(err, identity.ErrNotFound) {
+		t.Fatalf("unknown email: %v", err)
+	}
+	tok, exp, err := s.HostPasswordReset(ctx, identity.Meta{}, " Admin@Example.com ")
+	if err != nil || time.Until(exp) < 23*time.Hour {
+		t.Fatalf("reset: %v %v", err, exp)
+	}
+	if _, err := s.Authenticate(ctx, admin.Secret); !errors.Is(err, identity.ErrUnauthenticated) {
+		t.Fatal("the session survived a host reset")
+	}
+	var audited int
+	_ = d.Owner.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'password.reset_issued' AND actor_user_id IS NULL
+	  AND target_id = $1 AND details->>'via' = 'host_cli'`, admin.User.ID.String()).Scan(&audited)
+	if audited != 1 {
+		t.Fatalf("audit rows: %d", audited)
+	}
+	const newPW = "a different long passphrase"
+	if err := s.ResetPassword(ctx, meta("10.0.0.2"), tok, newPW); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Login(ctx, meta("10.0.0.3"), "admin@example.com", newPW); err != nil {
+		t.Fatalf("new password: %v", err)
+	}
+	if err := s.ResetPassword(ctx, meta("10.0.0.2"), tok, newPW); !errors.Is(err, identity.ErrInvalidToken) {
+		t.Fatal("reset token reused")
 	}
 }

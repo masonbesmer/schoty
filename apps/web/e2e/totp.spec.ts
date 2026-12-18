@@ -18,6 +18,8 @@ function totp(secret: string, offset = 0) {
   return String((mac.readUInt32BE((mac[19] ?? 0) & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
+const spaced = (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`;
+
 test("enrolls TOTP and signs in with authenticator and recovery codes", async ({ page }) => {
   await page.goto("/login");
   await login(page);
@@ -27,7 +29,8 @@ test("enrolls TOTP and signs in with authenticator and recovery codes", async ({
   await page.getByLabel("Password for two-step verification").fill(ownerPassword);
   await page.getByRole("button", { name: "Set up authenticator" }).click();
   const secret = await page.locator("code.one-time").innerText();
-  await page.getByLabel("Verify authenticator code").fill(totp(secret));
+  // Codes typed the way authenticator apps show them, "123 456", are accepted (A02-1).
+  await page.getByLabel("Verify authenticator code").fill(spaced(totp(secret)));
   await page.getByRole("button", { name: "Verify and enable" }).click();
   await expect(page.getByRole("heading", { name: "Recovery codes" })).toBeVisible();
   const recovery = await page.locator(".codes code").first().innerText();
@@ -35,7 +38,7 @@ test("enrolls TOTP and signs in with authenticator and recovery codes", async ({
   await page.getByRole("link", { name: "Workspace" }).click();
   await signOut(page);
   await login(page);
-  await page.getByLabel("Authenticator code").fill(totp(secret, 1));
+  await page.getByLabel("Authenticator code").fill(spaced(totp(secret, 1)));
   await page.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
   await signOut(page);

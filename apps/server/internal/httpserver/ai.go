@@ -47,6 +47,7 @@ func aiCall[T any](h *handlers, ctx context.Context, recent bool, fn func(uuid.U
 	case errors.Is(err, tenancy.ErrProviderDisabled):
 		return fail(409, h.prob(ctx, 409, "provider_disabled", "This provider is disabled.")), nil
 	case errors.Is(err, tenancy.ErrAIRateLimited):
+		retryAfterMinute(ctx)
 		return fail(429, h.prob(ctx, 429, "rate_limited", "Too many AI requests. Try again in a minute.")), nil
 	case errors.Is(err, ai.ErrAuth):
 		return fail(502, h.prob(ctx, 502, "provider_auth", "The provider rejected the API key.")), nil

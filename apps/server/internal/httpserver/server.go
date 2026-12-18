@@ -129,7 +129,7 @@ func New(d Deps) http.Handler {
 	r.Post("/api/v1/orgs/{workspace}/git/connections/{connection}/webhook", gitWebhook(service, limits))
 	r.Post("/api/v1/orgs/{workspace}/automations/{rule}/webhook", automationWebhook(service, limits))
 	r.HandleFunc("/api/v1/*", func(w http.ResponseWriter, r *http.Request) {
-		problem(w, r, http.StatusGone, "api_version_removed", "This server runs Schoty 2. Update the app or client.")
+		problem(w, r, http.StatusGone, "api_version_removed", "This server serves /api/v2 only; /api/v1 was removed in Schoty 2.0. Update the app or client.")
 	})
 
 	h := &handlers{Deps: d, tenancy: service}
@@ -459,7 +459,9 @@ func serveWeb(web fs.FS, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 	if f, err := fs.Stat(web, name); name == "" || err != nil || f.IsDir() {
-		if strings.HasPrefix(name, "assets/") {
+		// Client routes have no file extension at the top level: /robots.txt, /favicon.ico and
+		// the like are files the app does not have, not pages (QA A01-5).
+		if strings.HasPrefix(name, "assets/") || (!strings.Contains(name, "/") && path.Ext(name) != "") {
 			w.Header().Set("Cache-Control", "no-cache")
 			problem(w, r, http.StatusNotFound, "not_found", "Not found.")
 			return
@@ -472,6 +474,9 @@ func serveWeb(web fs.FS, w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(name, "assets/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable") // hashed filenames
+		if serveGzip(web, w, r, name) {
+			return
+		}
 	}
 	http.ServeFileFS(w, r, web, name)
 }
