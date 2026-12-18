@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	"schoty/internal/api"
@@ -152,9 +153,9 @@ func (s *Service) ExportViewCSV(ctx context.Context, actor, workspace, id uuid.U
 	return buf.Bytes(), name, truncated, err
 }
 
-// csvDescription is a description as plain text (ADR 0118), with references the reader cannot
-// see hidden as in every other read; empty for an empty description. The importer reads the
-// column as text.
+// csvDescription is a description as Markdown (ADR 0142, replacing ADR 0118's plain text), with
+// references the reader cannot see hidden as in every other read; empty for an empty
+// description. The importer parses the column as Markdown, so formatting survives a round trip.
 func csvDescription(ctx context.Context, m issueMutation, issue sqlcdb.Issue, raw []byte, cache map[richtext.Reference]documentReference) (string, error) {
 	var doc api.RichTextDoc
 	if err := json.Unmarshal(raw, &doc); err != nil {
@@ -166,7 +167,7 @@ func csvDescription(ctx context.Context, m issueMutation, issue sqlcdb.Issue, ra
 	if _, err := m.rewriteDocument(ctx, issue, &doc, false, false, cache); err != nil {
 		return "", err
 	}
-	return richtext.PlainText(doc), nil
+	return strings.TrimSuffix(richtext.Markdown(doc), "\n"), nil
 }
 
 func csvDate(d pgtype.Date) string {

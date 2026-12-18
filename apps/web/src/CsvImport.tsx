@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useEffect, useRef, useState } from "react";
 import { api, data, requestKey } from "./api.ts";
-import { assign, csvRecords, distinctHeaders, downloadName, fieldLabel, guessMapping, mappingProblem, nameColumns, rowError, type CsvField, type CsvMapping } from "./csv.ts";
+import { assign, csvRecords, distinctHeaders, downloadName, fieldLabel, guessMapping, mappingProblem, nameColumns, rowError, separatorHint, type CsvField, type CsvMapping } from "./csv.ts";
 import { assignField, guessFieldMapping, type CsvFieldMapping } from "./csv.ts";
 import { projectFields } from "./grouping.ts";
 import { Alert, useAction } from "./forms.tsx";
@@ -83,6 +83,7 @@ export function CsvImport({ project }: { project: Project }) {
     <h2 id="import-title">Import CSV</h2>
     <p className="instruction">Each row becomes an issue in {project.name}. Up to 1,000 rows and 5 MiB per file; split larger exports into several files.
       Assignees must be emails of members who can be assigned here. A column can also fill a custom field: options by name, people by email.
+      Rows go straight to the status and milestone the file names, open or closed: an import is not a workflow move. Descriptions are read as Markdown.
       Nothing is created until you import, and an import creates every row or none.</p>
     <fieldset disabled={action.busy} className="import-form">
       <label className="field"><span>CSV file</span><input type="file" accept=".csv,text/csv" onChange={(event) => {
@@ -93,7 +94,9 @@ export function CsvImport({ project }: { project: Project }) {
         void action.run(async () => {
           // The first 64 KiB hold the header row of any file the server accepts; the next rows show whether assignees are emails.
           const records = csvRecords(await file.slice(0, 65_536).text(), 51);
-          const headers = records[0] ?? [""];
+          // The server trims headers, so the mapping names them trimmed (QA A08-1).
+          const headers = (records[0] ?? [""]).map((header) => header.trim());
+          records[0] = headers;
           const names = nameColumns(records);
           setSource({ file, headers, names });
           const guessed = guessMapping(headers, names);
@@ -131,9 +134,10 @@ export function CsvImport({ project }: { project: Project }) {
         </tr>)}</tbody>
       </table>}
       <label className="check"><input type="checkbox" checked={fallback} onChange={(event) => { setFallback(event.target.checked); changed(); }} />
-        Import rows whose status can’t be reached at the workflow’s first status</label>
+        Import rows whose status is not in the workflow at the workflow’s first status</label>
       <label className="check"><input type="checkbox" checked={unfollow} onChange={(event) => { setUnfollow(event.target.checked); }} />
         Don’t follow imported issues (no notifications of their comments and status changes as their creator)</label>
+      {source && separatorHint(source.headers) && <p className="notice error" role="alert">{separatorHint(source.headers)}</p>}
       {problem && source && <p className="muted">{problem}</p>}
       <div className="actions">
         <button type="button" className="secondary" disabled={!source || Boolean(problem)} onClick={() => { if (source) runPreview(source.file); }}>Preview</button>
@@ -143,6 +147,8 @@ export function CsvImport({ project }: { project: Project }) {
     </fieldset>
     <Alert>{action.error}</Alert>
     {preview && !ready && !result && <p className="notice error" role="alert">Fix the rows with errors in the file or the mapping, then preview again.</p>}
+    {preview && !result && <p className="notice" role="status">
+      Importing runs {project.name}’s automations on each new issue, as for issues created by hand: they may change the assignees, labels, dates or status the file gives.</p>}
     {preview?.importedAt && !result && <p className="notice" role="status">
       This file was already imported into {project.name} on {formatStamp(preview.importedAt)}. Importing it again creates its issues again.</p>}
     {repeated > 0 && !result && <p className="notice" role="status">
@@ -164,7 +170,7 @@ export function CsvImport({ project }: { project: Project }) {
         <td>{row.status ? statuses.get(row.status) ?? row.status : "—"}</td>
         <td className="text"><ul className="notes">
           {row.errors.map((error, at) => <li key={`${String(at)}:${error.field}:${error.code}`} className="danger">{rowError(error, fieldNames)}</li>)}
-          {row.statusFallback && <li>Status can’t be reached; imported at the first status</li>}
+          {row.statusFallback && <li>Status is not in the workflow; imported at the first status</li>}
           {row.newLabels && row.newLabels.length > 0 && <li>Creates labels {row.newLabels.join(", ")}</li>}
           {row.externalKey && <li>External key {row.externalKey}</li>}
           {row.importedAs && <li>Already imported as {row.importedAs}; importing again creates a second issue</li>}

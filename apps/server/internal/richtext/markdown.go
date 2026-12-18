@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"schoty/internal/api"
 )
@@ -28,7 +29,10 @@ func MarkdownRefs(doc api.RichTextDoc) string {
 }
 
 // renderer writes Markdown; refs keeps references as links that name their targets.
-type renderer struct{ refs bool }
+type renderer struct {
+	refs  bool
+	table bool // inside a table cell, where | ends the cell
+}
 
 func (r renderer) document(doc api.RichTextDoc) string {
 	var b strings.Builder
@@ -135,12 +139,14 @@ func (r renderer) block(b *strings.Builder, n api.RichTextNode, prefix string) {
 		b.WriteString(prefix + "---\n")
 	case "table":
 		rows := children(n)
+		inCell := r
+		inCell.table = true
 		for i, row := range rows {
 			var cells []string
 			for _, cell := range children(row) {
 				var text []string
 				for _, p := range children(cell) {
-					text = append(text, r.inline(children(p)))
+					text = append(text, inCell.inline(children(p)))
 				}
 				cells = append(cells, strings.Join(text, " "))
 			}
@@ -158,6 +164,58 @@ func (r renderer) block(b *strings.Builder, n api.RichTextNode, prefix string) {
 	}
 }
 
+// escape backslash-escapes the characters of text that would otherwise read as Markdown, and
+// only those, so text reads back unchanged without filling with backslashes (ADR 0140): a
+// backslash before punctuation, backticks, emphasis characters that could open or close
+// emphasis (not a lone * or _ inside a word or between spaces), ~ next to ~, brackets that
+// could start a link (all of them in link text), < before a letter, ! or $ that could start an
+// image or math, and | in a table. Characters at a node's edge are escaped when in doubt, the
+// neighbouring node being unknown here. Line starts are handled by lines.
+func (r renderer) escape(text string, link bool) string {
+	var b strings.Builder
+	at := func(i int) byte {
+		if i < 0 || i >= len(text) {
+			return 0
+		}
+		return text[i]
+	}
+	isSpace := func(c byte) bool { return c == ' ' || c == '\t' || c == '\n' }
+	isWord := func(c byte) bool {
+		return c >= utf8.RuneSelf || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+	}
+	for i := 0; i < len(text); i++ {
+		c, prev, next := text[i], at(i-1), at(i+1)
+		need := false
+		switch c {
+		case '\\':
+			need = next == 0 || isPunct(next)
+		case '`':
+			need = true
+		case '*', '_':
+			inside := isWord(prev) && isWord(next) && (c == '_' || strings.Count(text, "*") == 1)
+			between := isSpace(prev) && isSpace(next)
+			need = !inside && !between
+		case '~':
+			need = prev == '~' || next == '~' || prev == 0 || next == 0
+		case '[', ']':
+			need = link || c == '[' && (strings.Contains(text[i:], "](") || strings.HasSuffix(text, "]"))
+		case '<':
+			need = next >= 'a' && next <= 'z' || next >= 'A' && next <= 'Z'
+		case '!':
+			need = next == '[' || next == 0
+		case '$':
+			need = next == '`' || next == 0
+		case '|':
+			need = r.table
+		}
+		if need {
+			b.WriteByte('\\')
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
 // lines writes the lines of a paragraph: each after the first gets the block's prefix, and a
 // line that would start a list or a setext heading has that marker escaped, so the text reads
 // back as text.
@@ -169,7 +227,7 @@ func lines(text, prefix string) string {
 		digits := len(trimmed) - len(strings.TrimLeft(trimmed, "0123456789"))
 		switch {
 		case trimmed == "":
-		case strings.ContainsRune("-+=", rune(trimmed[0])):
+		case strings.ContainsRune("-+=>#", rune(trimmed[0])):
 			line = lead + `\` + trimmed
 		case digits > 0 && digits < len(trimmed) && (trimmed[digits] == '.' || trimmed[digits] == ')'):
 			line = lead + trimmed[:digits] + `\` + trimmed[digits:]
@@ -256,11 +314,12 @@ func (r renderer) inline(nodes []api.RichTextNode) string {
 
 func (r renderer) marked(text string, marks *[]api.RichTextMark) string {
 	if marks == nil {
-		return escaper.Replace(text)
+		return r.escape(text, false)
 	}
-	code := false
+	code, link := false, false
 	for _, m := range *marks {
 		code = code || m.Type == "code"
+		link = link || m.Type == "link"
 	}
 	// Emphasis cannot start or end with a space in Markdown, so spaces go outside it.
 	core := strings.TrimSpace(text)
@@ -272,7 +331,7 @@ func (r renderer) marked(text string, marks *[]api.RichTextMark) string {
 		start := strings.Index(text, core)
 		lead, trail = text[:start], text[start+len(core):]
 	}
-	out := escaper.Replace(core)
+	out := r.escape(core, link)
 	if code {
 		fence := "`"
 		for strings.Contains(core, fence) {

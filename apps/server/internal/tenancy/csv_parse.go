@@ -159,6 +159,10 @@ func csvColumns(headers []string, rawMapping, preset *string) (api.CsvImportMapp
 		if err := json.Unmarshal([]byte(*rawMapping), &mapping); err != nil {
 			return nil, nil, invalid("The mapping is not a JSON object of header to field.")
 		}
+		var ok bool
+		if mapping, ok = trimmedKeys(mapping); !ok {
+			return nil, nil, invalid("Two mapped headers differ only in spaces.")
+		}
 		for h, field := range mapping {
 			if !field.Valid() {
 				return nil, nil, invalid("Unknown field " + strconv.Quote(string(field)) + ".")
@@ -183,6 +187,20 @@ func csvColumns(headers []string, rawMapping, preset *string) (api.CsvImportMapp
 		return nil, nil, invalid("Map a column to title.")
 	}
 	return mapping, columns, nil
+}
+
+// trimmedKeys trims the headers a mapping names, as the file's headers are trimmed (QA A08-1); false
+// when two of them are then the same.
+func trimmedKeys[V any](m map[string]V) (map[string]V, bool) {
+	out := make(map[string]V, len(m))
+	for k, v := range m {
+		k = strings.TrimSpace(k)
+		if _, dup := out[k]; dup {
+			return nil, false
+		}
+		out[k] = v
+	}
+	return out, true
 }
 
 func parseCSVDate(s string) (pgtype.Date, bool) {

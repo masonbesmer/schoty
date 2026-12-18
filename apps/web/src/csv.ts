@@ -50,6 +50,17 @@ export function csvRecords(text: string, limit: number): string[][] {
 /** Header names of a CSV file's first record. */
 export const csvHeaders = (text: string): string[] => csvRecords(text, 1)[0] ?? [""];
 
+/**
+ * Says the file must be comma-separated when its header row is one column holding semicolons or tabs, as Excel writes
+ * "CSV" in many locales (QA A08-5).
+ */
+export function separatorHint(headers: string[]): string | undefined {
+  const [only, ...rest] = headers;
+  if (rest.length > 0 || only === undefined) return undefined;
+  const separator = only.includes(";") ? "semicolons" : only.includes("\t") ? "tabs" : undefined;
+  return separator && `This file’s columns seem to be separated by ${separator}. Schoty reads comma-separated files: save it as “CSV (comma delimited)” and choose it again.`;
+}
+
 /** Distinct headers in file order; a repeated header (Jira's Labels) is mapped once and reads every column. */
 export const distinctHeaders = (headers: string[]) => [...new Set(headers)];
 
@@ -105,7 +116,7 @@ const codeText: Record<string, string> = {
   required: "is required", too_long: "is too long", invalid_title: "is not a valid title", invalid_date: "is not a date",
   before_start_date: "is before the start date", unknown_type: "names an unknown type", unknown_priority: "names an unknown priority",
   unknown_label: "names a label that does not exist (only project managers create labels)", unknown_assignee: "is not an email of a member who can be assigned here",
-  too_many: "has more than 50 values", status_unreachable: "names a status that can’t be reached from the initial status", invalid_document: "is not valid text",
+  too_many: "has more than 50 values", status_unreachable: "is not a status of this issue type’s workflow", invalid_document: "is not valid text",
   unknown_parent: "is neither the external key of a row nor the key of an issue in this project", ambiguous_parent: "is the external key of several rows",
   parent_cycle: "would make the issue its own ancestor", unknown_milestone: "is not a milestone of this project", milestone_closed: "is a closed milestone",
   failed: "was refused", invalid_value: "is not a value this field takes", not_applicable: "does not apply to the row’s type",

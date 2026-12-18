@@ -33,6 +33,10 @@ func csvFieldColumns(headers []string, mapping api.CsvImportMapping, raw *string
 	if err := json.Unmarshal([]byte(*raw), &fields); err != nil {
 		return nil, nil, invalid("The field mapping is not a JSON object of header to custom field id.")
 	}
+	fields, ok := trimmedKeys(fields)
+	if !ok {
+		return nil, nil, invalid("Two mapped headers differ only in spaces.")
+	}
 	if len(fields) > 50 {
 		return nil, nil, invalid("At most 50 columns may be custom fields.")
 	}

@@ -826,7 +826,7 @@ func (p *mdParser) inline(s string, marks []api.RichTextMark, nesting int) []api
 			n := runLength(s, i, c)
 			var add []api.RichTextMark
 			switch {
-			case c == '~' && n <= 2:
+			case c == '~' && n == 2:
 				add = []api.RichTextMark{{Type: "strike"}}
 			case c != '~' && n == 1:
 				add = []api.RichTextMark{{Type: "italic"}}

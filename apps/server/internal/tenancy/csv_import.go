@@ -425,13 +425,11 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 	}
 	var milestone *MilestoneChange
 	if row.milestone != "" {
-		switch found, ok := l.milestones[strings.ToLower(row.milestone)]; {
-		case !ok:
+		// Any milestone of the project, open or closed: an import is not planning (ADR 0142).
+		if found, ok := l.milestones[strings.ToLower(row.milestone)]; ok {
+			milestone = &MilestoneChange{ID: &found.id, Closed: true}
+		} else {
 			failOn(api.CsvImportFieldMilestone, "unknown_milestone", row.milestone)
-		case !found.open:
-			failOn(api.CsvImportFieldMilestone, "milestone_closed", row.milestone)
-		default:
-			milestone = &MilestoneChange{ID: &found.id}
 		}
 	}
 	if len(newLabels) > 0 {
@@ -461,9 +459,6 @@ func (s *Service) importCSVRow(ctx context.Context, q *tenantTx, current Workspa
 	case err == nil:
 	case errors.As(err, &field):
 		out.Errors = append(out.Errors, api.CsvRowError{Field: field.Field, Code: field.Code})
-		return out, uuid.Nil, nil
-	case errors.Is(err, ErrTransitionUnavailable), errors.Is(err, ErrTransitionValidator), errors.Is(err, ErrTransitionWarning):
-		failOn(api.CsvImportFieldStatus, "status_unreachable", row.status)
 		return out, uuid.Nil, nil
 	default:
 		return out, uuid.Nil, err
@@ -585,20 +580,20 @@ func (l *csvLookups) issueByKey(ctx context.Context, key string) (uuid.UUID, err
 	return id, err
 }
 
-// createCSVIssue creates the issue at the initial status and, when the row names another
-// status, applies the first transition from the initial status into it whose condition and
-// validator pass for the importer. With fallback the issue stays at the initial status.
+// createCSVIssue creates the issue and, when the row names another status of the workflow,
+// places it there directly: an import records where work stands, it is not a workflow move,
+// so transitions, their conditions and validators do not apply (ADR 0142).
 func createCSVIssue(ctx context.Context, q *tenantTx, current Workspace, actor uuid.UUID, meta AuditMeta, p Project, row csvRow,
 	typeKey, target string, labels, assignees []uuid.UUID, milestone *MilestoneChange, in CSVImportInput,
 ) (Issue, string, error) {
-	fallback := in.StatusFallback
 	changes := IssueChanges{Title: &row.title, StartDate: row.start, DueDate: row.due, Milestone: milestone,
 		IssueReferences: IssueReferences{LabelIDs: &labels, AssigneeIDs: &assignees}, CustomFields: row.values}
 	if row.priority != "" {
 		changes.Priority = &row.priority
 	}
 	if strings.TrimSpace(row.description) != "" {
-		doc := richtext.FromText(row.description)
+		// Descriptions are Markdown, as an agent's are (ADR 0140, 0142).
+		doc := richtext.FromMarkdown(row.description)
 		changes.Description = &doc
 	}
 	workspace := current.ID
@@ -619,35 +614,8 @@ func createCSVIssue(ctx context.Context, q *tenantTx, current Workspace, actor u
 			if err != nil {
 				return row, p, p.ID, err
 			}
-			def, open, err := m.boundFlow(ctx, p.ID, row.TypeKey, true)
-			if err != nil {
-				return row, p, p.ID, err
-			}
-			if slices.Contains(directStatuses(def, open, row.Status), target) {
-				moved, err := m.moveDirectly(ctx, row, p, target)
-				return moved, p, p.ID, err
-			}
-			err = ErrTransitionUnavailable
-			for _, edge := range def.Transitions {
-				if edge.From != row.Status || edge.To != target {
-					continue
-				}
-				state, serr := m.transitionState(ctx, row, p, def)
-				if serr != nil {
-					return row, p, p.ID, serr
-				}
-				var moved sqlcdb.Issue
-				if moved, err = m.applyTransition(ctx, row, p, edge, state, nil, nil); err == nil {
-					return moved, p, p.ID, nil
-				}
-				if !errors.Is(err, ErrTransitionUnavailable) && !errors.Is(err, ErrTransitionValidator) && !errors.Is(err, ErrTransitionWarning) {
-					return row, p, p.ID, err
-				}
-			}
-			return row, p, p.ID, err
+			moved, err := m.moveDirectly(ctx, row, p, target)
+			return moved, p, p.ID, err
 		})
-	if err != nil && fallback && (errors.Is(err, ErrTransitionUnavailable) || errors.Is(err, ErrTransitionValidator) || errors.Is(err, ErrTransitionWarning)) {
-		return issue, issue.Status, nil
-	}
 	return moved, moved.Status, err
 }
