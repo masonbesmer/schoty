@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slugify, slugPattern, suggestKey } from "./naming.ts";
+import { slugify, slugPattern, suggestKey, issueCount } from "./naming.ts";
 
 describe("slugify", () => {
   it("drops accents instead of splitting words at them (A03-11)", () => {
@@ -36,5 +36,13 @@ describe("suggestKey", () => {
     expect(suggestKey("2026 roadmap")).toBe("ROA");
     expect(suggestKey("Q")).toBe("");
     expect(suggestKey("Проект")).toBe("");
+  });
+});
+
+describe("issue counts (A01-10)", () => {
+  it("uses the singular for one issue", () => {
+    expect(issueCount(0)).toBe("0 issues");
+    expect(issueCount(1)).toBe("1 issue");
+    expect(issueCount(125)).toBe("125 issues");
   });
 });

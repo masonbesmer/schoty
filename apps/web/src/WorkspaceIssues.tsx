@@ -13,6 +13,7 @@ import { navigate, useRoute } from "./route.ts";
 import { parseSort, sortLabel, sorts } from "./display.ts";
 import "./css/huly.css";
 import "./css/board.css";
+import { issueCount } from "./naming.ts";
 
 type IssuePage = { items: Issue[]; nextCursor?: string | undefined; total?: number | undefined };
 
@@ -51,7 +52,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
         </label>
       </ViewOptions>}>
       <FilterBar chips={chips} onChange={setChips} base={base} projects={projects.map((item) => item.id)} />
-      {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
+      {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
       <ModeSwitch mode={mode} />
     </ViewHead>
     {issues.error && <Alert>{message(issues.error)}</Alert>}

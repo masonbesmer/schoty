@@ -167,8 +167,8 @@ function QuickAdd({ project, group, names, onClose, onCreated }: {
   </form>;
 }
 
-function Group({ group, count, names, collapsed, onToggle, project, children, selection, onCreated }: {
-  group: RowGroup; count: number; names: Names; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
+function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, project, children, selection, onCreated }: {
+  group: RowGroup; count: number; loadedOnly?: boolean | undefined; names: Names; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
   onCreated?: ((issue: Issue) => void) | undefined;
 }) {
   const id = useId();
@@ -181,9 +181,14 @@ function Group({ group, count, names, collapsed, onToggle, project, children, se
     <div className="group-head">
       {selection && group.issues.length > 0 && <label className="row-check"><input type="checkbox" aria-label={`Select all in ${group.label}`} checked={all}
         onChange={(event) => { selection.onSelect(group.issues.map((issue) => issue.id), event.target.checked); }} /></label>}
+      {/* An empty group keeps the checkbox's slot, so every group's name starts at the same place (A17-10). */}
+      {selection && group.issues.length === 0 && <span className="row-check" aria-hidden="true" />}
       <h3><button type="button" className="quiet group-toggle" aria-expanded={!collapsed} aria-controls={id} onClick={onToggle}>
         <NavIcon name="expand" />{category && <span className={`row-status status-${category}`}><StatusIcon category={category} /></span>}
-        <span>{group.label}</span> <span className="count">{count}</span>
+        <span>{group.label}</span> {loadedOnly
+          // Groups of a list still loading count only what has loaded: the header says so (A06-7).
+          ? <span className="count" {...tip("Counts the loaded issues only. Load more to count the rest.")}>{count} loaded</span>
+          : <span className="count">{count}</span>}
       </button></h3>
       {project && status && <button ref={add} type="button" className="quiet group-add" {...tip(`New issue in ${group.label}`)} aria-expanded={adding}
         onClick={() => { if (!adding && collapsed) onToggle(); setAdding(!adding); }}><NavIcon name="plus" /><span className="visually-hidden">New issue in {group.label}</span></button>}
@@ -200,14 +205,15 @@ function Group({ group, count, names, collapsed, onToggle, project, children, se
  * collapsible headers (collapsed state per device; the `closed` categories, Done and Canceled by default, collapsed at
  * first). `categories` groups a status grouping by status category. With `project`, each status group has a "+" that
  * adds an issue in its status, and `statuses` adds empty groups for them. `backlog` shows the Backlog mode's one group.
- * A header counts the group's loaded issues unless `counts` (by group key) has its full count. `onCreated` hears of each issue a "+" adds.
+ * A header counts the group's loaded issues unless `counts` (by group key) has its full count; with `partial` (more pages to
+ * load) such a loaded-only count reads "n loaded". `onCreated` hears of each issue a "+" adds.
  */
 export function IssueRows({ issues, properties = rowColumns, grouping = "none", groupFieldId, label, selection, blocked = true, project, statuses,
-  closed = ["done", "canceled"], categories = false, backlog, counts, onCreated }: {
+  closed = ["done", "canceled"], categories = false, backlog, counts, partial = false, onCreated }: {
   issues: Issue[]; properties?: Column[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined; label?: string | undefined;
   selection?: Selection | undefined; blocked?: boolean | undefined; project?: Project | undefined; statuses?: WorkflowStatus[] | undefined;
   closed?: Category[] | undefined; categories?: boolean | undefined; backlog?: BacklogRows | undefined; counts?: Record<string, number> | undefined;
-  onCreated?: ((issue: Issue) => void) | undefined;
+  partial?: boolean | undefined; onCreated?: ((issue: Issue) => void) | undefined;
 }) {
   const names = useNames(issues);
   const [stored, setStored] = usePreference("issue-groups", "{}");
@@ -241,7 +247,7 @@ export function IssueRows({ issues, properties = rowColumns, grouping = "none", 
     {groups.map((group) => {
       const key = backlog ? group.key : `${grouping}:${group.key}`;
       const collapsed = toggled[key] ?? (!backlog && group.category !== undefined && closed.includes(group.category));
-      return <Group key={group.key} group={group} count={counts?.[group.key] ?? group.issues.length} names={names} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated}
+      return <Group key={group.key} group={group} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} names={names} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated}
         onToggle={() => { setStored(JSON.stringify({ ...toggled, [key]: !collapsed })); }}>{group.issues.map(row)}</Group>;
     })}
   </div>;

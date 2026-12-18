@@ -23,6 +23,7 @@ import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { IssueRows, type BacklogRows } from "./IssueRows.tsx";
 import { groupableFields } from "./grouping.ts";
 import { columnsParam, groupParam, parseColumns, parseGroup, parseSort, rowColumns, sortLabel, sorts } from "./display.ts";
+import { issueCount } from "./naming.ts";
 
 type IssuePage = components["schemas"]["IssueQueryPage"];
 type Transition = components["schemas"]["AvailableTransition"];
@@ -160,7 +161,7 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
     {summary.length > 0 && <div className="bulk-pending">
       <p id="bulk-pending">Not applied yet: {summary.join("; ")}.</p>
       <button type="button" disabled={action.busy || issues.length === 0} aria-describedby="bulk-pending" onClick={() => { apply(pending, summary); }}>
-        Apply to {issues.length === 1 ? "1 issue" : `${String(issues.length)} issues`}</button>
+        Apply to {issueCount(issues.length)}</button>
       <button type="button" className="secondary" disabled={action.busy} onClick={() => { setPending({}); }}>Discard changes</button>
     </div>}
     <Alert>{action.error}</Alert>
@@ -475,7 +476,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       </>}
       actions={editable && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New issue</button>}>
       <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} epics={project.id} />
-      {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
+      {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
       <ModeSwitch mode={mode} />
     </ProjectHeader>}
     {csv ? <CsvImport project={project} /> : trash ? <><h2 id="trash-title">Trash</h2><Trash project={project} /></> : <>
@@ -495,7 +496,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       {issues.data && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={listed} properties={properties}
         grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }} blocked={route.blocked !== "hide"}
         project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts}
-        onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
+        partial={issues.hasNextPage} onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
       {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
       {creating && <CreateIssue project={project} onClose={() => { setCreating(false); }} />}
       {actions.choice}

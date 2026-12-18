@@ -9,6 +9,7 @@ import { Alert, useAction, val } from "./forms.tsx";
 import { isWorkspaceAdmin, priorityLabel, useKey, useRefresh, useScope, useViews } from "./issues.ts";
 import { href, navigate, useRoute, follow } from "./route.ts";
 import { useTimeZone } from "./time.ts";
+import { issueCount } from "./naming.ts";
 
 type Dashboard = components["schemas"]["Dashboard"];
 type Widget = components["schemas"]["DashboardWidget"];
@@ -203,7 +204,7 @@ function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) 
   const { list, count, calendar, myWork } = result;
   if (list) return <>
     {list.items.length === 0 ? <p className="muted">No matching issues.</p> : <IssueLinks items={list.items} />}
-    <p className="muted">{list.truncated ? `Showing ${String(list.items.length)} of ${String(list.total)} issues` : `${String(list.total)} issues`}</p>
+    <p className="muted">{list.truncated ? `Showing ${String(list.items.length)} of ${String(list.total)} issues` : issueCount(list.total)}</p>
     {list.filterRedacted && redactedNote}
   </>;
   if (count) {
