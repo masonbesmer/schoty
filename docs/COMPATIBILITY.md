@@ -1,10 +1,16 @@
 # Compatibility policy
 
-What Schoty keeps working across versions, and what it does not. Written for v0.8 (docs/21-v0.8.md); ADR 0062 (upgrade paths) holds the details; ADR 0063 holds client tolerance of newer server values (iOS, V8-5). The current release is **v3.0.1** (server, image and web app 3.0.0; the iOS app stays 2.0.0, build 200, under the iOS freeze). v2.0 broke compatibility on purpose ("Schoty 2.0" below, ADR 0083); v3.0 tightens some `/api/v2` behaviour without a deprecation period ("Schoty 3.0" below). Earlier releases were `0.x` and `1.x`, and the rules below applied to them too unless a release report said otherwise. Minor releases (2.x) follow the additive rules below again; a breaking API change needs a new major version or the deprecation period below.
+What Schoty keeps working across versions, and what it does not. Written for v0.8 (docs/21-v0.8.md); ADR 0062 (upgrade paths) holds the details; ADR 0063 holds client tolerance of newer server values (iOS, V8-5). The current release is **v3.1.0** (server, image and web app 3.1.0; the iOS app stays 2.0.0, build 200, under the iOS freeze). v2.0 broke compatibility on purpose ("Schoty 2.0" below, ADR 0083); v3.0 tightens some `/api/v2` behaviour without a deprecation period ("Schoty 3.0" below). Earlier releases were `0.x` and `1.x`, and the rules below applied to them too unless a release report said otherwise. Minor releases (2.x) follow the additive rules below again; a breaking API change needs a new major version or the deprecation period below.
 
 ## Schoty 3.0
 
 v3.0.0 is the first release after v2.0.0; v2.1.0 was prepared but never tagged, and its web changes ship in 3.0 (ADRs 0084–0131).
+
+v3.1.0 is a minor release under the additive rules below (docs/29-v3.1.md). It ships the web redesign (ADR 0133, docs/ux-modernization/) and the fixes from release QA run 419a3f8a, some of them in the server. It adds no migration, so it upgrades from 3.0.x by replacing the image, and setting the image back to 3.0.1 is a working rollback (INSTALL, "Upgrades"). iOS 2.0.0 (200) keeps working against it; docs/IOS-DEBT.md lists what it lacks. Server behaviour that changes:
+
+- **Restore** loads archives that hold custom field values (ADR 0029; 3.0.1 and earlier fail with SQLSTATE 55006 on them, INSTALL "Restore onto a clean installation" has the workaround for those versions).
+- **Sign-in and account.** Authenticator codes ignore white space; a correct re-authentication no longer counts toward its 5-a-minute limit, and Account reuses one confirmation for 9 minutes (ADR 0066 amendment); rate-limited identity, AI and Git refresh answers carry `Retry-After: 60`; a write from this server under another address than `SCHOTY_BASE_URL` gets a `csrf_origin_mismatch` title naming the configured address; `/api/v1/*` answers 410 with a version-neutral title (ADR 0083 amendment). Codes and statuses are unchanged.
+- **Operations.** `schoty admin reset-password <email>` (ADR 0134); hashed JavaScript and CSS are sent gzip-compressed to clients that accept it; top-level files the app lacks (`/robots.txt`, `/favicon.ico`) answer 404 instead of the app page, and the app has an icon (`/favicon.svg`); the app's queue no longer attempts River's nightly reindex.
 
 v3.0.1 changes no server, API, schema, web or iOS behavior. It adds signed `schoty-agent` release archives (ADR 0132; INSTALL "Agent adapter", "Installing") and `schoty-agent version`, and upgrades from 3.0.0 by replacing the image (no migrations).
 
