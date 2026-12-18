@@ -308,3 +308,21 @@ func TestEventStreamEndsWhenWorkspaceDeleted(t *testing.T) {
 		t.Fatalf("stream of a deleted workspace stayed open: %v", err)
 	}
 }
+
+// A17-7 (ADR 0155): a grant that changes only what the person may do in a project they could already read still tells
+// their open tabs to refetch, so the new rights show without a reload.
+func TestEventStreamSignalsRoleOnlyGrantChange(t *testing.T) {
+	owner, workspace := bootRealtimeServer(t, time.Minute)
+	member, memberID := registerWorkspaceMember(t, owner, workspace, "role-only@example.com", "member")
+	open := createProjectFixture(t, owner, workspace, "open", "OPEN", "Open")
+	workspaceRequest(t, owner, 200, "PATCH", open, map[string]string{"visibility": "workspace"}, workspacePrecondition(workspaceVersion(t, owner, open)))
+	live := openStream(t, member, workspace)
+	grant := grantFixture(t, owner, open, memberID, "manager")
+	if resync := live.next("resync_required"); resync["reason"] != "access_changed" {
+		t.Fatalf("role-only grant not signaled: %v", resync)
+	}
+	revokeGrantFixture(t, owner, open, grant)
+	if resync := live.next("resync_required"); resync["reason"] != "access_changed" {
+		t.Fatalf("role-only revoke not signaled: %v", resync)
+	}
+}
