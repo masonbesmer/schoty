@@ -79,10 +79,13 @@ export function Preferences({ open = false }: { open?: boolean }) {
   if (prefs.error) return <Alert>{`Notification settings could not be loaded: ${message(prefs.error)}`}</Alert>;
   if (!prefs.data) return <p role="status">Loading notification settings…</p>;
   const push = prefs.data.pushAvailable === true;
+  // Only the channel ticked changes: the row is read fresh first, so a tab or device that is out of date cannot turn the
+  // other channels back (A09-1). Preference changes raise no event (ADR 0056), so the page also shows what it read.
   const set = (kind: Kind, change: { inApp?: boolean; email?: boolean; push?: boolean }) => {
-    const current = prefs.data.items.find((item) => item.kind === kind);
-    if (!current) return;
     void action.run(async () => {
+      const fresh = data(await api.GET("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } } }));
+      const current = fresh.items.find((item) => item.kind === kind);
+      if (!current) { client.setQueryData(key("notifications", "preferences"), fresh); return; }
       const next = data(await api.PUT("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } }, body: { items: [{ ...current, ...change }] } }));
       client.setQueryData(key("notifications", "preferences"), next);
     });
