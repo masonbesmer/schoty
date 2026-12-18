@@ -64,10 +64,17 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
   const staged = issues.length > 1;
   function apply(changes: BulkChanges, sent: string[]) {
     void action.run(async () => {
-      const outcome = data(await api.POST("/workspaces/{workspace}/issues/bulk", {
-        params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
-        body: { items: issues.map((issue) => ({ id: issue.id, version: issue.version })), atomic: false, changes },
-      }));
+      // The server takes at most 100 issues a request (ADR 0036): a larger selection goes in batches, and their results
+      // are reported together (A07-3). Each issue still takes all of the changes or none.
+      const outcome: BulkResult = { committed: true, results: [] };
+      for (let at = 0; at < issues.length; at += BULK_LIMIT) {
+        const part = data(await api.POST("/workspaces/{workspace}/issues/bulk", {
+          params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
+          body: { items: issues.slice(at, at + BULK_LIMIT).map((issue) => ({ id: issue.id, version: issue.version })), atomic: false, changes },
+        }));
+        outcome.committed &&= part.committed;
+        outcome.results.push(...part.results);
+      }
       setPending({});
       await refresh();
       onDone({ result: outcome, changes: sent });
@@ -170,6 +177,8 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
 
 /** A bulk edit's result with the changes it sent, as the bar described them. */
 type BulkOutcome = { result: BulkResult; changes: string[] };
+/** Issues one bulk request may name (ADR 0036). */
+const BULK_LIMIT = 100;
 
 /**
  * Outcome of the last bulk edit; failed issues stay selected for another try. Each issue takes all of the changes or
