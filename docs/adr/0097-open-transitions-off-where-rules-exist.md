@@ -1,6 +1,6 @@
 # ADR 0097 — Open transitions are off where rules exist
 
-- Status — Proposed; §6 amended by ADR 0114: project moves into a closed workflow follow its rules
+- Status — Accepted 2026-12-18 (operator review); §6 amended by ADR 0114: project moves into a closed workflow follow its rules
 - Date — 2026-12-14
 - Amends — ADR 0093 (open transitions: the default and the Settings checkbox)
 

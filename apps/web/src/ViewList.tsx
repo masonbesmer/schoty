@@ -117,8 +117,8 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
         </fieldset>
       </ViewOptions>}
       actions={<>{chrome?.extra}<ViewMenu view={view} onEdit={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setEditing(true); }} /></>}>
-      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects}
-        unavailable={view.query ? undefined : "This view refers to things you can’t see, so it can’t be filtered."}>
+      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} saved={view.query?.filter} projects={projects}
+        unavailable={view.query ? undefined : "This view’s filter uses something you can’t see or a custom field that was turned off, so it can’t be filtered here."}>
         <SaveToView view={view} chips={chips} />
       </FilterBar>
       {results.data && <span className="muted view-count">{results.data.pages[0]?.total ?? 0} issues</span>}
@@ -127,8 +127,8 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
     {results.isPending && <p role="status">Loading view…</p>}
     {results.data && items.length === 0 && <p>{filter ? "No issues match these filters." : "No issues match this view."}</p>}
     {items.length > 0 && (route.display === "table"
-      ? <IssueTable issues={items} columns={columns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />
-      : <IssueRows issues={items} properties={view.display.columns.length > 0 ? view.display.columns : rowColumns} grouping={view.display.grouping}
+      ? <IssueTable issues={items} columns={columns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping} groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />
+      : <IssueRows issues={items} properties={view.display.columns.length > 0 ? view.display.columns : rowColumns} fieldColumns={view.display.fieldColumns} grouping={view.display.grouping}
         groupFieldId={view.display.groupFieldId} label={view.name} blocked={blocked} />)}
     {results.hasNextPage && <button className="secondary" disabled={results.isFetchingNextPage} onClick={() => void results.fetchNextPage()}>Load more</button>}
     {editing && <ViewSharing view={view} onClose={() => { flushSync(() => { setEditing(false); }); opener.current?.focus(); }} />}

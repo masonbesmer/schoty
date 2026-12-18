@@ -8,7 +8,7 @@
 .issue-head .crumbs li:first-child a { color: var(--ink); }
 .issue-head .crumbs li:nth-child(2)::before { content: "›"; }
 .issue-tools { display: flex; gap: .5rem; margin-inline-start: auto; }
-.issue-head :is(.icon-button, .menu-button) { display: inline-grid; place-items: center; inline-size: var(--target); min-width: var(--target); padding: 0; border-radius: var(--radius-lg); }
+.issue-head :is(.icon-button, .menu-button) { display: inline-grid; place-items: center; inline-size: var(--target); min-width: var(--target); padding: 0; border-radius: var(--radius); }
 .issue-tools [aria-pressed="true"] { background: var(--pressed); color: var(--ink); }
 
 /* The "…" menu's Watch issue checkbox. */
@@ -21,7 +21,7 @@
 .prop { display: grid; grid-template-columns: 8rem minmax(0, 12rem); align-items: center; column-gap: 1rem; min-height: 2.25rem; }
 .prop-label { color: var(--muted); font-size: .875rem; }
 .prop-value, .prop-static { display: flex; align-items: center; gap: .5rem; min-height: 2rem; padding: 0 .75rem; font-size: .8125rem; }
-.prop-value { justify-content: start; text-align: start; font-weight: 400; color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: var(--radius-lg); }
+.prop-value { justify-content: start; text-align: start; font-weight: 400; color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: var(--radius); }
 @media (hover: hover) { .prop-value:not(:disabled):hover { background: var(--hover); } }
 .prop-value:disabled { opacity: 1; cursor: default; }
 .prop-value .icon, .prop-static .icon { flex: none; }

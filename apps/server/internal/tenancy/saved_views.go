@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -139,6 +140,11 @@ func (m issueMutation) proposedView(ctx context.Context, owner uuid.UUID, input 
 				fields[f] = true
 			}
 		}
+		if ok, err := builder.fieldColumnsValid(ctx, display, stored); err != nil {
+			return row, err
+		} else if !ok {
+			return row, ErrInvalidView
+		}
 		// The image is set and cleared only by the background-image endpoints (ADR 0061):
 		// a save may send back the stored id or omit it, and keeps it either way.
 		if stored == nil || stored.BackgroundImage == nil {
@@ -180,6 +186,31 @@ func (b *issueQueryBuilder) groupingValid(ctx context.Context, d api.ViewDisplay
 		return false, err
 	}
 	return customfield.IsSelection(def.Kind) || customfield.IsUser(def.Kind) || def.Kind == "boolean", nil
+}
+
+// fieldColumnsValid: at most 10 distinct custom field columns, each active and applicable in a project the
+// caller can read, or already stored in the view (a field deactivated since stays; QA A17-4).
+func (b *issueQueryBuilder) fieldColumnsValid(ctx context.Context, d api.ViewDisplay, stored *api.ViewDisplay) (bool, error) {
+	if d.FieldColumns == nil {
+		return true, nil
+	}
+	if len(*d.FieldColumns) > 10 {
+		return false, nil
+	}
+	seen := map[uuid.UUID]bool{}
+	for _, id := range *d.FieldColumns {
+		if seen[id] {
+			return false, nil
+		}
+		seen[id] = true
+		if stored != nil && stored.FieldColumns != nil && slices.Contains(*stored.FieldColumns, id) {
+			continue
+		}
+		if _, active, err := b.readableField(ctx, id); err != nil || !active {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // viewDisplay reads a stored display; anything unreadable falls back to the default board.

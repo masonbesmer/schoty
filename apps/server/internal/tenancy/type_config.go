@@ -68,6 +68,10 @@ func (s *Service) SaveIssueType(ctx context.Context, actor, workspace uuid.UUID,
 		if !typeKeyPattern.MatchString(key) || !valid || !typeKeyPattern.MatchString(settings.Icon) {
 			return customfield.ErrDefinition
 		}
+		if err := checkNameFree(ctx, q, "issue type", `SELECT FROM workspace_issue_types WHERE workspace_id = $1 AND lower(name) = lower($2) AND key <> $3`,
+			workspace, name, key); err != nil {
+			return err
+		}
 		var row sqlcdb.WorkspaceIssueType
 		action := "issue_type.created"
 		if create {
@@ -187,7 +191,8 @@ func (s *Service) SetProjectIssueType(ctx context.Context, actor, workspace, pro
 		if err := checkVersion(tag, p.Version); err != nil {
 			return err
 		}
-		if input.Fields == nil || len(input.Fields) > 50 {
+		// Left-out fields keep the bindings as they are (A07-1): a form that could not load them must not clear them.
+		if input.Fields != nil && len(*input.Fields) > 50 {
 			return ErrInvalidBinding
 		}
 		t, err := q.GetWorkspaceIssueType(ctx, sqlcdb.GetWorkspaceIssueTypeParams{WorkspaceID: workspace, Key: typeKey})
@@ -210,42 +215,8 @@ func (s *Service) SetProjectIssueType(ctx context.Context, actor, workspace, pro
 		if err := q.SetProjectTypeActive(ctx, typeParams); err != nil {
 			return err
 		}
-		if err := q.ClearTypeFieldBindings(ctx, sqlcdb.ClearTypeFieldBindingsParams{WorkspaceID: workspace, ProjectID: project, TypeKey: typeKey}); err != nil {
+		if err := replaceTypeFieldBindings(ctx, q, workspace, project, typeKey, input.Fields); err != nil {
 			return err
-		}
-		m := issueMutation{q: q, workspace: workspace}
-		seen := map[uuid.UUID]bool{}
-		for _, field := range input.Fields {
-			if seen[field.FieldId] {
-				return ErrInvalidBinding
-			}
-			seen[field.FieldId] = true
-			row, err := q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{WorkspaceID: workspace, ID: field.FieldId})
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrInvalidBinding
-			}
-			if err != nil {
-				return err
-			}
-			def, err := fieldDefinition(row)
-			if err != nil {
-				return err
-			}
-			var raw []byte
-			if field.Default != nil {
-				value, err := m.normalizeFieldValue(ctx, project, def.Definition, *field.Default, nil)
-				if err != nil {
-					return err
-				}
-				raw, err = json.Marshal(value)
-				if err != nil {
-					return err
-				}
-			}
-			if err := q.CreateTypeFieldBinding(ctx, sqlcdb.CreateTypeFieldBindingParams{WorkspaceID: workspace, ProjectID: project,
-				TypeKey: typeKey, FieldID: field.FieldId, Required: field.Required, DefaultValue: raw}); err != nil {
-				return err
-			}
 		}
 		bindings, err := q.ListTypeFieldBindings(ctx, sqlcdb.ListTypeFieldBindingsParams{WorkspaceID: workspace, ProjectID: project, TypeKey: &typeKey})
 		if err != nil {
@@ -281,4 +252,49 @@ func (s *Service) SetProjectIssueType(ctx context.Context, actor, workspace, pro
 		return record(ctx, q, actor, meta, workspace, "project.updated", "project", project, version)
 	})
 	return result, version, err
+}
+
+// replaceTypeFieldBindings replaces a project type's field bindings with fields; nil leaves them unchanged.
+func replaceTypeFieldBindings(ctx context.Context, q *tenantTx, workspace, project uuid.UUID, typeKey string, fields *[]api.FieldBindingInput) error {
+	if fields == nil {
+		return nil
+	}
+	if err := q.ClearTypeFieldBindings(ctx, sqlcdb.ClearTypeFieldBindingsParams{WorkspaceID: workspace, ProjectID: project, TypeKey: typeKey}); err != nil {
+		return err
+	}
+	m := issueMutation{q: q, workspace: workspace}
+	seen := map[uuid.UUID]bool{}
+	for _, field := range *fields {
+		if seen[field.FieldId] {
+			return ErrInvalidBinding
+		}
+		seen[field.FieldId] = true
+		row, err := q.GetFieldDefinition(ctx, sqlcdb.GetFieldDefinitionParams{WorkspaceID: workspace, ID: field.FieldId})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrInvalidBinding
+		}
+		if err != nil {
+			return err
+		}
+		def, err := fieldDefinition(row)
+		if err != nil {
+			return err
+		}
+		var raw []byte
+		if field.Default != nil {
+			value, err := m.normalizeFieldValue(ctx, project, def.Definition, *field.Default, nil)
+			if err != nil {
+				return err
+			}
+			raw, err = json.Marshal(value)
+			if err != nil {
+				return err
+			}
+		}
+		if err := q.CreateTypeFieldBinding(ctx, sqlcdb.CreateTypeFieldBindingParams{WorkspaceID: workspace, ProjectID: project,
+			TypeKey: typeKey, FieldID: field.FieldId, Required: field.Required, DefaultValue: raw}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

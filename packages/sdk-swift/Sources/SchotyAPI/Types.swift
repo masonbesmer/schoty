@@ -28,7 +28,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /public/boards/s/{slug}`.
     /// - Remark: Generated from `#/paths//public/boards/s/{slug}/get(getPublicBoardBySlug)`.
     func getPublicBoardBySlug(_ input: Operations.GetPublicBoardBySlug.Input) async throws -> Operations.GetPublicBoardBySlug.Output
-    /// Creates the first instance administrator, workspace, and private project with a one-time token from `schoty admin setup-token`.
+    /// Creates the first instance administrator with a one-time token from `schoty admin setup-token`. It creates no workspace or project, except that an instance configured with `SCHOTY_SEED_STARTER=true` also gets a starter workspace with a private project.
     ///
     /// - Remark: HTTP `POST /setup`.
     /// - Remark: Generated from `#/paths//setup/post(completeSetup)`.
@@ -42,7 +42,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /me`.
     /// - Remark: Generated from `#/paths//me/get(getMe)`.
     func getMe(_ input: Operations.GetMe.Input) async throws -> Operations.GetMe.Output
-    /// The signed-in account's appearance preferences. API tokens cannot call it.
+    /// The signed-in account's appearance and time zone preferences. API tokens cannot call it.
     ///
     /// - Remark: HTTP `GET /me/preferences`.
     /// - Remark: Generated from `#/paths//me/preferences/get(getMyPreferences)`.
@@ -83,6 +83,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /me/sessions/{session}`.
     /// - Remark: Generated from `#/paths//me/sessions/{session}/delete(revokeMySession)`.
     func revokeMySession(_ input: Operations.RevokeMySession.Input) async throws -> Operations.RevokeMySession.Output
+    /// Ends every session of the signed-in account except the calling one, browser and native, in one transaction (ADR 0102). API tokens are not sessions and stay. Audited as auth.other_sessions_revoked. `revoked` counts the ended sessions `GET /me/sessions` listed; sign-ins waiting at the code prompt end too but are not counted (ADR 0127).
+    ///
+    /// - Remark: HTTP `POST /me/sessions/revoke-others`.
+    /// - Remark: Generated from `#/paths//me/sessions/revoke-others/post(revokeMyOtherSessions)`.
+    func revokeMyOtherSessions(_ input: Operations.RevokeMyOtherSessions.Input) async throws -> Operations.RevokeMyOtherSessions.Output
     /// - Remark: HTTP `GET /admin/invites`.
     /// - Remark: Generated from `#/paths//admin/invites/get(listInvites)`.
     func listInvites(_ input: Operations.ListInvites.Input) async throws -> Operations.ListInvites.Output
@@ -102,7 +107,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PATCH /admin/users/{user}`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/patch(updateUser)`.
     func updateUser(_ input: Operations.UpdateUser.Input) async throws -> Operations.UpdateUser.Output
-    /// Sets a person's password without email and signs them out everywhere. Requires recent authentication.
+    /// Sets a person's password without email and signs them out everywhere. Requires recent authentication. On your own account that has a second factor, the session must have signed in with it (403 `second_factor_required`).
     ///
     /// - Remark: HTTP `PUT /admin/users/{user}/password`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/password/put(setUserPassword)`.
@@ -112,7 +117,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /admin/users/{user}/sign-out`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/sign-out/post(signOutUser)`.
     func signOutUser(_ input: Operations.SignOutUser.Input) async throws -> Operations.SignOutUser.Output
-    /// Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication.
+    /// Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication. On your own account, the session must have signed in with a second factor when the account has one (403 `second_factor_required`).
     ///
     /// - Remark: HTTP `DELETE /admin/users/{user}/two-factor`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/two-factor/delete(resetUserTwoFactor)`.
@@ -155,7 +160,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /admin/audit-events`.
     /// - Remark: Generated from `#/paths//admin/audit-events/get(listInstanceAuditEvents)`.
     func listInstanceAuditEvents(_ input: Operations.ListInstanceAuditEvents.Input) async throws -> Operations.ListInstanceAuditEvents.Output
-    /// Every workspace on the instance, with whether the caller is a member. Instance administrators only; others get 403.
+    /// Every workspace on the instance, with whether the caller is a member and, for a deleted one, when and by whom (ADR 0104). Instance administrators only; others get 403.
     ///
     /// - Remark: HTTP `GET /admin/workspaces`.
     /// - Remark: Generated from `#/paths//admin/workspaces/get(listAllWorkspaces)`.
@@ -198,6 +203,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /me/totp/confirm`.
     /// - Remark: Generated from `#/paths//me/totp/confirm/post(confirmTotp)`.
     func confirmTotp(_ input: Operations.ConfirmTotp.Input) async throws -> Operations.ConfirmTotp.Output
+    /// How many of the account's recovery codes are unused (0 without an authenticator; ADR 0102).
+    ///
+    /// - Remark: HTTP `GET /me/recovery-codes`.
+    /// - Remark: Generated from `#/paths//me/recovery-codes/get(getMyRecoveryCodes)`.
+    func getMyRecoveryCodes(_ input: Operations.GetMyRecoveryCodes.Input) async throws -> Operations.GetMyRecoveryCodes.Output
+    /// Replaces every recovery code with a new set (ADR 0102). Needs a confirmed authenticator (else 409 `totp_state`), recent authentication, and a session that signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). Audited as mfa.recovery_codes_regenerated.
+    ///
+    /// - Remark: HTTP `POST /me/recovery-codes`.
+    /// - Remark: Generated from `#/paths//me/recovery-codes/post(regenerateMyRecoveryCodes)`.
+    func regenerateMyRecoveryCodes(_ input: Operations.RegenerateMyRecoveryCodes.Input) async throws -> Operations.RegenerateMyRecoveryCodes.Output
     /// - Remark: HTTP `GET /me/passkeys`.
     /// - Remark: Generated from `#/paths//me/passkeys/get(listMyPasskeys)`.
     func listMyPasskeys(_ input: Operations.ListMyPasskeys.Input) async throws -> Operations.ListMyPasskeys.Output
@@ -211,6 +226,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /me/passkeys/options`.
     /// - Remark: Generated from `#/paths//me/passkeys/options/post(passkeyRegistrationOptions)`.
     func passkeyRegistrationOptions(_ input: Operations.PasskeyRegistrationOptions.Input) async throws -> Operations.PasskeyRegistrationOptions.Output
+    /// Renames one of the account's passkeys (ADR 0102). Audited as passkey.renamed; no recent authentication needed.
+    ///
+    /// - Remark: HTTP `PATCH /me/passkeys/{passkey}`.
+    /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/patch(renameMyPasskey)`.
+    func renameMyPasskey(_ input: Operations.RenameMyPasskey.Input) async throws -> Operations.RenameMyPasskey.Output
     /// When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
     ///
     /// - Remark: HTTP `DELETE /me/passkeys/{passkey}`.
@@ -383,6 +403,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /workspaces/{workspace}/members`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/members/get(listWorkspaceMembers)`.
     func listWorkspaceMembers(_ input: Operations.ListWorkspaceMembers.Input) async throws -> Operations.ListWorkspaceMembers.Output
+    /// Names of the workspace's members, people and service identities, in id order, for showing who is assigned, who wrote or changed what, and dashboard groups (ADR 0143). Any member, admin or owner gets all of them; a guest gets only themselves. No email or role is returned (the member directory with emails stays with owners and admins). `active` is false for a disabled account, whose assignments and field values are still shown, marked inactive.
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/people`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/people/get(listWorkspacePeople)`.
+    func listWorkspacePeople(_ input: Operations.ListWorkspacePeople.Input) async throws -> Operations.ListWorkspacePeople.Output
     /// Requires recent authentication and the current workspace ETag. Only owners can appoint or change owners and admins.
     ///
     /// - Remark: HTTP `PATCH /workspaces/{workspace}/members/{user}`.
@@ -721,11 +746,21 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/grants`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grants/post(createProjectGrant)`.
     func createProjectGrant(_ input: Operations.CreateProjectGrant.Input) async throws -> Operations.CreateProjectGrant.Output
+    /// Changes a grant's role in place (ADR 0103), for project managers, with the project ETag and recent sign-in. The same role answers the grant unchanged; a guest takes only viewer or guest-commenter (422 `ineligible_member`), and a plugin identity's grants are its install's. Audited as project.grant_updated with {userId, from, to}.
+    ///
+    /// - Remark: HTTP `PATCH /workspaces/{workspace}/projects/{project}/grants/{grant}`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grants/{grant}/patch(updateProjectGrant)`.
+    func updateProjectGrant(_ input: Operations.UpdateProjectGrant.Input) async throws -> Operations.UpdateProjectGrant.Output
     /// Revokes a project grant using the project ETag and recent sign-in.
     ///
     /// - Remark: HTTP `DELETE /workspaces/{workspace}/projects/{project}/grants/{grant}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grants/{grant}/delete(revokeProjectGrant)`.
     func revokeProjectGrant(_ input: Operations.RevokeProjectGrant.Input) async throws -> Operations.RevokeProjectGrant.Output
+    /// The people a project's managers may grant access (ADR 0103, narrowing ADR 0010's member directory): active workspace members and guests, with id, display name and workspace role, never email; plugin identities are left out. In id order. Callers who administer the project only (else 403, or 404 when it is hidden).
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/grantable-users`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grantable-users/get(listGrantableUsers)`.
+    func listGrantableUsers(_ input: Operations.ListGrantableUsers.Input) async throws -> Operations.ListGrantableUsers.Output
     /// - Remark: HTTP `GET /workspaces/{workspace}/issues`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/get(listIssues)`.
     func listIssues(_ input: Operations.ListIssues.Input) async throws -> Operations.ListIssues.Output
@@ -794,7 +829,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /workspaces/{workspace}/issues/by-key/{issueKey}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/by-key/{issueKey}/get(getIssueByKey)`.
     func getIssueByKey(_ input: Operations.GetIssueByKey.Input) async throws -> Operations.GetIssueByKey.Output
-    /// Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination.
+    /// Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination. The issue keeps its status. When the destination type's workflow has open transitions off, that status must be its initial status or one the caller could reach from it through defined transitions whose condition and validator pass (the destination project's role, the issue's fields including `customFields` given here, no approvals, since the move clears them, except that approvals count as given when both projects use the same workflow version); otherwise 422 `move_status_unreachable` with `failedRules` (ADR 0114, ADR 0121).
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/issues/{issue}/move`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/move/post(moveIssue)`.
@@ -817,7 +852,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /workspaces/{workspace}/issues/{issue}/relations`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/relations/get(listIssueRelations)`.
     func listIssueRelations(_ input: Operations.ListIssueRelations.Input) async throws -> Operations.ListIssueRelations.Output
-    /// Links two writable issues in the workspace. If-Match applies to the route issue.
+    /// Links two writable issues in the workspace. If-Match applies to the route issue. A relation that exists, or a `duplicates` link whose inverse exists (duplicate links are antisymmetric), is 409 `issue_relation_exists`.
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/issues/{issue}/relations`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/relations/post(createIssueRelation)`.
@@ -850,7 +885,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/publications/{publication}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/publications/{publication}/get(getPublication)`.
     func getPublication(_ input: Operations.GetPublication.Input) async throws -> Operations.GetPublication.Output
-    /// Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged. Reactivating (`active` false → true) or turning `indexable` on requires recent authentication (403 `recent_auth_required`); revoking does not.
+    /// Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged. Reactivating (`active` false → true) or turning `indexable` on requires recent authentication (403 `recent_auth_required`); revoking does not. `active` is required here (422 `invalid_publication` with an `active` field error when it is missing), so a change that leaves it out cannot republish a revoked board.
     ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/projects/{project}/publications/{publication}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/publications/{publication}/put(updatePublication)`.
@@ -858,7 +893,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /workspaces/{workspace}/projects/{project}/publications/{publication}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/publications/{publication}/delete(deletePublication)`.
     func deletePublication(_ input: Operations.DeletePublication.Input) async throws -> Operations.DeletePublication.Output
-    /// Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
+    /// Replaces the token and clears the slug; the old URL and the slug URL stop working at once (ADR 0052 amendment). The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token/post(rotatePublicationToken)`.
@@ -888,7 +923,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/milestones`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/get(listMilestones)`.
     func listMilestones(_ input: Operations.ListMilestones.Input) async throws -> Operations.ListMilestones.Output
-    /// Project administrators create milestones. Names are unique per project.
+    /// Project administrators create milestones. Names are unique per project in any letter case (409 `milestone_name_taken`).
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/milestones`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/post(createMilestone)`.
@@ -896,7 +931,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/milestones/{milestone}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/get(getMilestone)`.
     func getMilestone(_ input: Operations.GetMilestone.Input) async throws -> Operations.GetMilestone.Output
-    /// Replaces every value. Reopening a released milestone clears its release.
+    /// Replaces every value; an omitted `releaseNotes` keeps the current introduction. Reopening a released milestone clears its release.
     ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/projects/{project}/milestones/{milestone}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/put(updateMilestone)`.
@@ -906,12 +941,12 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /workspaces/{workspace}/projects/{project}/milestones/{milestone}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/delete(deleteMilestone)`.
     func deleteMilestone(_ input: Operations.DeleteMilestone.Input) async throws -> Operations.DeleteMilestone.Output
-    /// Closes the milestone and records when it was released, with an optional release name (for example a version).
+    /// Closes the milestone and records when it was released, with an optional release name (for example a version) and, when given, a new release-notes introduction.
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/release/post(releaseMilestone)`.
     func releaseMilestone(_ input: Operations.ReleaseMilestone.Input) async throws -> Operations.ReleaseMilestone.Output
-    /// CommonMark release notes. Done issues are grouped by type; open issues are listed as not included; canceled issues are left out.
+    /// CommonMark release notes: the milestone's release-notes introduction (verbatim), then done issues grouped by type, open issues as not included and canceled issues as canceled (ADR 0106). The title is the release name, followed by the milestone's name in parentheses when the two differ (ADR 0150).
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes/get(getMilestoneReleaseNotes)`.
@@ -1138,7 +1173,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /workspaces/import`.
     /// - Remark: Generated from `#/paths//workspaces/import/post(importWorkspace)`.
     func importWorkspace(_ input: Operations.ImportWorkspace.Input) async throws -> Operations.ImportWorkspace.Output
-    /// The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
+    /// The issue's title, details (milestone and parent among them), relations to issues the caller can read, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/issues/{issue}/markdown`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/markdown/get(exportIssueMarkdown)`.
@@ -1154,12 +1189,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /workspaces/{workspace}/fields`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/fields/get(listFieldDefinitions)`.
     func listFieldDefinitions(_ input: Operations.ListFieldDefinitions.Input) async throws -> Operations.ListFieldDefinitions.Output
+    /// Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
+    ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/fields`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/fields/post(createFieldDefinition)`.
     func createFieldDefinition(_ input: Operations.CreateFieldDefinition.Input) async throws -> Operations.CreateFieldDefinition.Output
     /// - Remark: HTTP `GET /workspaces/{workspace}/fields/{field}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/fields/{field}/get(getFieldDefinition)`.
     func getFieldDefinition(_ input: Operations.GetFieldDefinition.Input) async throws -> Operations.GetFieldDefinition.Output
+    /// Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
+    ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/fields/{field}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/fields/{field}/put(updateFieldDefinition)`.
     func updateFieldDefinition(_ input: Operations.UpdateFieldDefinition.Input) async throws -> Operations.UpdateFieldDefinition.Output
@@ -1196,6 +1235,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PUT /workspaces/{workspace}/workflows/{workflow}/draft`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/workflows/{workflow}/draft/put(updateWorkflowDraft)`.
     func updateWorkflowDraft(_ input: Operations.UpdateWorkflowDraft.Input) async throws -> Operations.UpdateWorkflowDraft.Output
+    /// Changes the workflow's settings, which apply at once to every project and type bound to any of its versions (ADR 0093). Workspace owners and admins; If-Match takes the workflow revision.
+    ///
+    /// - Remark: HTTP `PUT /workspaces/{workspace}/workflows/{workflow}/settings`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/workflows/{workflow}/settings/put(updateWorkflowSettings)`.
+    func updateWorkflowSettings(_ input: Operations.UpdateWorkflowSettings.Input) async throws -> Operations.UpdateWorkflowSettings.Output
     /// - Remark: HTTP `POST /workspaces/{workspace}/workflows/{workflow}/preview`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/workflows/{workflow}/preview/post(previewWorkflowPublication)`.
     func previewWorkflowPublication(_ input: Operations.PreviewWorkflowPublication.Input) async throws -> Operations.PreviewWorkflowPublication.Output
@@ -1205,6 +1249,8 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /workspaces/{workspace}/workflows/{workflow}/versions`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/workflows/{workflow}/versions/get(listWorkflowVersions)`.
     func listWorkflowVersions(_ input: Operations.ListWorkflowVersions.Input) async throws -> Operations.ListWorkflowVersions.Output
+    /// Binds the project's issue type to a published workflow version. Every issue of the type keeps its status, which the version must have in the same category (409 `incompatible_workflow_binding`). When the workflow has open transitions off and the caller is not a workspace owner or admin, each issue's status must also be one the caller could put it in there: the initial status, or one reached from it through defined transitions whose rules pass (the caller's role in the project, the issue's fields and links, no approvals); otherwise 409 `binding_status_unreachable` naming the issues in `detail`, with `failedRules` (ADR 0121). Rebinding the same version is not checked.
+    ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow/put(bindProjectWorkflow)`.
     func bindProjectWorkflow(_ input: Operations.BindProjectWorkflow.Input) async throws -> Operations.BindProjectWorkflow.Output
@@ -1249,6 +1295,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /workspaces/{workspace}/issues/{issue}/activity`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/activity/get(listIssueActivity)`.
     func listIssueActivity(_ input: Operations.ListIssueActivity.Input) async throws -> Operations.ListIssueActivity.Output
+    /// The statuses the issue has been in, newest first, for anyone who can read the issue (ADR 0093). The current status has no leftAt. History before 2.1 is partial: it starts at the issue's last recorded transition.
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/issues/{issue}/status-history`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/status-history/get(getIssueStatusHistory)`.
+    func getIssueStatusHistory(_ input: Operations.GetIssueStatusHistory.Input) async throws -> Operations.GetIssueStatusHistory.Output
     /// - Remark: HTTP `GET /workspaces/{workspace}/issues/{issue}/attachments`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/attachments/get(listIssueAttachments)`.
     func listIssueAttachments(_ input: Operations.ListIssueAttachments.Input) async throws -> Operations.ListIssueAttachments.Output
@@ -1313,7 +1364,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /workspaces/{workspace}/views/{view}/results`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/views/{view}/results/get(listSavedViewResults)`.
     func listSavedViewResults(_ input: Operations.ListSavedViewResults.Input) async throws -> Operations.ListSavedViewResults.Output
-    /// The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names (no emails); lists are comma-separated. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`.
+    /// The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names, or emails with `emails=true` (workspace owners and administrators only, others 403; ADR 0105); lists are comma-separated. The description is Markdown. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`.
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/views/{view}/export.csv`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/views/{view}/export.csv/get(exportSavedViewCsv)`.
@@ -1343,6 +1394,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /workspaces/{workspace}/views/{view}/reorder`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/views/{view}/reorder/post(reorderBoardCard)`.
     func reorderBoardCard(_ input: Operations.ReorderBoardCard.Input) async throws -> Operations.ReorderBoardCard.Output
+    /// Issues waiting for the caller's workflow approval (ADR 0113), by id: live issues in projects where the caller is a contributor or manager, of a type whose bound workflow has a defined transition from the issue's status with an `approvals` rule the caller's role counts for, that have fewer approvals than the rule needs and that the caller has not approved. Approvers' roles are not weighed here; the transition evaluates the rule (ADR 0055). People only: a service identity gets an empty list, and API tokens may not call it.
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/approvals/issues`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/approvals/issues/get(listIssuesAwaitingApproval)`.
+    func listIssuesAwaitingApproval(_ input: Operations.ListIssuesAwaitingApproval.Input) async throws -> Operations.ListIssuesAwaitingApproval.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -1388,7 +1444,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Creates the first instance administrator, workspace, and private project with a one-time token from `schoty admin setup-token`.
+    /// Creates the first instance administrator with a one-time token from `schoty admin setup-token`. It creates no workspace or project, except that an instance configured with `SCHOTY_SEED_STARTER=true` also gets a starter workspace with a private project.
     ///
     /// - Remark: HTTP `POST /setup`.
     /// - Remark: Generated from `#/paths//setup/post(completeSetup)`.
@@ -1422,7 +1478,7 @@ extension APIProtocol {
     public func getMe(headers: Operations.GetMe.Input.Headers = .init()) async throws -> Operations.GetMe.Output {
         try await getMe(Operations.GetMe.Input(headers: headers))
     }
-    /// The signed-in account's appearance preferences. API tokens cannot call it.
+    /// The signed-in account's appearance and time zone preferences. API tokens cannot call it.
     ///
     /// - Remark: HTTP `GET /me/preferences`.
     /// - Remark: Generated from `#/paths//me/preferences/get(getMyPreferences)`.
@@ -1505,6 +1561,13 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Ends every session of the signed-in account except the calling one, browser and native, in one transaction (ADR 0102). API tokens are not sessions and stay. Audited as auth.other_sessions_revoked. `revoked` counts the ended sessions `GET /me/sessions` listed; sign-ins waiting at the code prompt end too but are not counted (ADR 0127).
+    ///
+    /// - Remark: HTTP `POST /me/sessions/revoke-others`.
+    /// - Remark: Generated from `#/paths//me/sessions/revoke-others/post(revokeMyOtherSessions)`.
+    public func revokeMyOtherSessions(headers: Operations.RevokeMyOtherSessions.Input.Headers = .init()) async throws -> Operations.RevokeMyOtherSessions.Output {
+        try await revokeMyOtherSessions(Operations.RevokeMyOtherSessions.Input(headers: headers))
+    }
     /// - Remark: HTTP `GET /admin/invites`.
     /// - Remark: Generated from `#/paths//admin/invites/get(listInvites)`.
     public func listInvites(headers: Operations.ListInvites.Input.Headers = .init()) async throws -> Operations.ListInvites.Output {
@@ -1560,7 +1623,7 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Sets a person's password without email and signs them out everywhere. Requires recent authentication.
+    /// Sets a person's password without email and signs them out everywhere. Requires recent authentication. On your own account that has a second factor, the session must have signed in with it (403 `second_factor_required`).
     ///
     /// - Remark: HTTP `PUT /admin/users/{user}/password`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/password/put(setUserPassword)`.
@@ -1588,7 +1651,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication.
+    /// Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication. On your own account, the session must have signed in with a second factor when the account has one (403 `second_factor_required`).
     ///
     /// - Remark: HTTP `DELETE /admin/users/{user}/two-factor`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/two-factor/delete(resetUserTwoFactor)`.
@@ -1691,7 +1754,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Every workspace on the instance, with whether the caller is a member. Instance administrators only; others get 403.
+    /// Every workspace on the instance, with whether the caller is a member and, for a deleted one, when and by whom (ADR 0104). Instance administrators only; others get 403.
     ///
     /// - Remark: HTTP `GET /admin/workspaces`.
     /// - Remark: Generated from `#/paths//admin/workspaces/get(listAllWorkspaces)`.
@@ -1804,6 +1867,20 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// How many of the account's recovery codes are unused (0 without an authenticator; ADR 0102).
+    ///
+    /// - Remark: HTTP `GET /me/recovery-codes`.
+    /// - Remark: Generated from `#/paths//me/recovery-codes/get(getMyRecoveryCodes)`.
+    public func getMyRecoveryCodes(headers: Operations.GetMyRecoveryCodes.Input.Headers = .init()) async throws -> Operations.GetMyRecoveryCodes.Output {
+        try await getMyRecoveryCodes(Operations.GetMyRecoveryCodes.Input(headers: headers))
+    }
+    /// Replaces every recovery code with a new set (ADR 0102). Needs a confirmed authenticator (else 409 `totp_state`), recent authentication, and a session that signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). Audited as mfa.recovery_codes_regenerated.
+    ///
+    /// - Remark: HTTP `POST /me/recovery-codes`.
+    /// - Remark: Generated from `#/paths//me/recovery-codes/post(regenerateMyRecoveryCodes)`.
+    public func regenerateMyRecoveryCodes(headers: Operations.RegenerateMyRecoveryCodes.Input.Headers = .init()) async throws -> Operations.RegenerateMyRecoveryCodes.Output {
+        try await regenerateMyRecoveryCodes(Operations.RegenerateMyRecoveryCodes.Input(headers: headers))
+    }
     /// - Remark: HTTP `GET /me/passkeys`.
     /// - Remark: Generated from `#/paths//me/passkeys/get(listMyPasskeys)`.
     public func listMyPasskeys(headers: Operations.ListMyPasskeys.Input.Headers = .init()) async throws -> Operations.ListMyPasskeys.Output {
@@ -1828,6 +1905,21 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//me/passkeys/options/post(passkeyRegistrationOptions)`.
     public func passkeyRegistrationOptions(headers: Operations.PasskeyRegistrationOptions.Input.Headers = .init()) async throws -> Operations.PasskeyRegistrationOptions.Output {
         try await passkeyRegistrationOptions(Operations.PasskeyRegistrationOptions.Input(headers: headers))
+    }
+    /// Renames one of the account's passkeys (ADR 0102). Audited as passkey.renamed; no recent authentication needed.
+    ///
+    /// - Remark: HTTP `PATCH /me/passkeys/{passkey}`.
+    /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/patch(renameMyPasskey)`.
+    public func renameMyPasskey(
+        path: Operations.RenameMyPasskey.Input.Path,
+        headers: Operations.RenameMyPasskey.Input.Headers = .init(),
+        body: Operations.RenameMyPasskey.Input.Body
+    ) async throws -> Operations.RenameMyPasskey.Output {
+        try await renameMyPasskey(Operations.RenameMyPasskey.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
     }
     /// When the account has a confirmed authenticator or a passkey, the session must have signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066).
     ///
@@ -2286,6 +2378,21 @@ extension APIProtocol {
         headers: Operations.ListWorkspaceMembers.Input.Headers = .init()
     ) async throws -> Operations.ListWorkspaceMembers.Output {
         try await listWorkspaceMembers(Operations.ListWorkspaceMembers.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Names of the workspace's members, people and service identities, in id order, for showing who is assigned, who wrote or changed what, and dashboard groups (ADR 0143). Any member, admin or owner gets all of them; a guest gets only themselves. No email or role is returned (the member directory with emails stays with owners and admins). `active` is false for a disabled account, whose assignments and field values are still shown, marked inactive.
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/people`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/people/get(listWorkspacePeople)`.
+    public func listWorkspacePeople(
+        path: Operations.ListWorkspacePeople.Input.Path,
+        query: Operations.ListWorkspacePeople.Input.Query = .init(),
+        headers: Operations.ListWorkspacePeople.Input.Headers = .init()
+    ) async throws -> Operations.ListWorkspacePeople.Output {
+        try await listWorkspacePeople(Operations.ListWorkspacePeople.Input(
             path: path,
             query: query,
             headers: headers
@@ -3263,6 +3370,21 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// Changes a grant's role in place (ADR 0103), for project managers, with the project ETag and recent sign-in. The same role answers the grant unchanged; a guest takes only viewer or guest-commenter (422 `ineligible_member`), and a plugin identity's grants are its install's. Audited as project.grant_updated with {userId, from, to}.
+    ///
+    /// - Remark: HTTP `PATCH /workspaces/{workspace}/projects/{project}/grants/{grant}`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grants/{grant}/patch(updateProjectGrant)`.
+    public func updateProjectGrant(
+        path: Operations.UpdateProjectGrant.Input.Path,
+        headers: Operations.UpdateProjectGrant.Input.Headers = .init(),
+        body: Operations.UpdateProjectGrant.Input.Body
+    ) async throws -> Operations.UpdateProjectGrant.Output {
+        try await updateProjectGrant(Operations.UpdateProjectGrant.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
     /// Revokes a project grant using the project ETag and recent sign-in.
     ///
     /// - Remark: HTTP `DELETE /workspaces/{workspace}/projects/{project}/grants/{grant}`.
@@ -3273,6 +3395,21 @@ extension APIProtocol {
     ) async throws -> Operations.RevokeProjectGrant.Output {
         try await revokeProjectGrant(Operations.RevokeProjectGrant.Input(
             path: path,
+            headers: headers
+        ))
+    }
+    /// The people a project's managers may grant access (ADR 0103, narrowing ADR 0010's member directory): active workspace members and guests, with id, display name and workspace role, never email; plugin identities are left out. In id order. Callers who administer the project only (else 403, or 404 when it is hidden).
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/grantable-users`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grantable-users/get(listGrantableUsers)`.
+    public func listGrantableUsers(
+        path: Operations.ListGrantableUsers.Input.Path,
+        query: Operations.ListGrantableUsers.Input.Query = .init(),
+        headers: Operations.ListGrantableUsers.Input.Headers = .init()
+    ) async throws -> Operations.ListGrantableUsers.Output {
+        try await listGrantableUsers(Operations.ListGrantableUsers.Input(
+            path: path,
+            query: query,
             headers: headers
         ))
     }
@@ -3496,7 +3633,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination.
+    /// Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination. The issue keeps its status. When the destination type's workflow has open transitions off, that status must be its initial status or one the caller could reach from it through defined transitions whose condition and validator pass (the destination project's role, the issue's fields including `customFields` given here, no approvals, since the move clears them, except that approvals count as given when both projects use the same workflow version); otherwise 422 `move_status_unreachable` with `failedRules` (ADR 0114, ADR 0121).
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/issues/{issue}/move`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/move/post(moveIssue)`.
@@ -3567,7 +3704,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Links two writable issues in the workspace. If-Match applies to the route issue.
+    /// Links two writable issues in the workspace. If-Match applies to the route issue. A relation that exists, or a `duplicates` link whose inverse exists (duplicate links are antisymmetric), is 409 `issue_relation_exists`.
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/issues/{issue}/relations`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/relations/post(createIssueRelation)`.
@@ -3666,7 +3803,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged. Reactivating (`active` false → true) or turning `indexable` on requires recent authentication (403 `recent_auth_required`); revoking does not.
+    /// Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged. Reactivating (`active` false → true) or turning `indexable` on requires recent authentication (403 `recent_auth_required`); revoking does not. `active` is required here (422 `invalid_publication` with an `active` field error when it is missing), so a change that leaves it out cannot republish a revoked board.
     ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/projects/{project}/publications/{publication}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/publications/{publication}/put(updatePublication)`.
@@ -3692,7 +3829,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
+    /// Replaces the token and clears the slug; the old URL and the slug URL stop working at once (ADR 0052 amendment). The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token/post(rotatePublicationToken)`.
@@ -3778,7 +3915,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Project administrators create milestones. Names are unique per project.
+    /// Project administrators create milestones. Names are unique per project in any letter case (409 `milestone_name_taken`).
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/milestones`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/post(createMilestone)`.
@@ -3804,7 +3941,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Replaces every value. Reopening a released milestone clears its release.
+    /// Replaces every value; an omitted `releaseNotes` keeps the current introduction. Reopening a released milestone clears its release.
     ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/projects/{project}/milestones/{milestone}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/put(updateMilestone)`.
@@ -3832,7 +3969,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Closes the milestone and records when it was released, with an optional release name (for example a version).
+    /// Closes the milestone and records when it was released, with an optional release name (for example a version) and, when given, a new release-notes introduction.
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/release/post(releaseMilestone)`.
@@ -3847,16 +3984,18 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// CommonMark release notes. Done issues are grouped by type; open issues are listed as not included; canceled issues are left out.
+    /// CommonMark release notes: the milestone's release-notes introduction (verbatim), then done issues grouped by type, open issues as not included and canceled issues as canceled (ADR 0106). The title is the release name, followed by the milestone's name in parentheses when the two differ (ADR 0150).
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes/get(getMilestoneReleaseNotes)`.
     public func getMilestoneReleaseNotes(
         path: Operations.GetMilestoneReleaseNotes.Input.Path,
+        query: Operations.GetMilestoneReleaseNotes.Input.Query = .init(),
         headers: Operations.GetMilestoneReleaseNotes.Input.Headers = .init()
     ) async throws -> Operations.GetMilestoneReleaseNotes.Output {
         try await getMilestoneReleaseNotes(Operations.GetMilestoneReleaseNotes.Input(
             path: path,
+            query: query,
             headers: headers
         ))
     }
@@ -4512,7 +4651,7 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
+    /// The issue's title, details (milestone and parent among them), relations to issues the caller can read, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/issues/{issue}/markdown`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/markdown/get(exportIssueMarkdown)`.
@@ -4566,6 +4705,8 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
+    ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/fields`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/fields/post(createFieldDefinition)`.
     public func createFieldDefinition(
@@ -4590,6 +4731,8 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
+    ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/fields/{field}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/fields/{field}/put(updateFieldDefinition)`.
     public func updateFieldDefinition(
@@ -4742,6 +4885,21 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// Changes the workflow's settings, which apply at once to every project and type bound to any of its versions (ADR 0093). Workspace owners and admins; If-Match takes the workflow revision.
+    ///
+    /// - Remark: HTTP `PUT /workspaces/{workspace}/workflows/{workflow}/settings`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/workflows/{workflow}/settings/put(updateWorkflowSettings)`.
+    public func updateWorkflowSettings(
+        path: Operations.UpdateWorkflowSettings.Input.Path,
+        headers: Operations.UpdateWorkflowSettings.Input.Headers = .init(),
+        body: Operations.UpdateWorkflowSettings.Input.Body
+    ) async throws -> Operations.UpdateWorkflowSettings.Output {
+        try await updateWorkflowSettings(Operations.UpdateWorkflowSettings.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
     /// - Remark: HTTP `POST /workspaces/{workspace}/workflows/{workflow}/preview`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/workflows/{workflow}/preview/post(previewWorkflowPublication)`.
     public func previewWorkflowPublication(
@@ -4781,6 +4939,8 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Binds the project's issue type to a published workflow version. Every issue of the type keeps its status, which the version must have in the same category (409 `incompatible_workflow_binding`). When the workflow has open transitions off and the caller is not a workspace owner or admin, each issue's status must also be one the caller could put it in there: the initial status, or one reached from it through defined transitions whose rules pass (the caller's role in the project, the issue's fields and links, no approvals); otherwise 409 `binding_status_unreachable` naming the issues in `detail`, with `failedRules` (ADR 0121). Rebinding the same version is not checked.
+    ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow/put(bindProjectWorkflow)`.
     public func bindProjectWorkflow(
@@ -4930,6 +5090,19 @@ extension APIProtocol {
         try await listIssueActivity(Operations.ListIssueActivity.Input(
             path: path,
             query: query,
+            headers: headers
+        ))
+    }
+    /// The statuses the issue has been in, newest first, for anyone who can read the issue (ADR 0093). The current status has no leftAt. History before 2.1 is partial: it starts at the issue's last recorded transition.
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/issues/{issue}/status-history`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/status-history/get(getIssueStatusHistory)`.
+    public func getIssueStatusHistory(
+        path: Operations.GetIssueStatusHistory.Input.Path,
+        headers: Operations.GetIssueStatusHistory.Input.Headers = .init()
+    ) async throws -> Operations.GetIssueStatusHistory.Output {
+        try await getIssueStatusHistory(Operations.GetIssueStatusHistory.Input(
+            path: path,
             headers: headers
         ))
     }
@@ -5165,16 +5338,18 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names (no emails); lists are comma-separated. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`.
+    /// The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names, or emails with `emails=true` (workspace owners and administrators only, others 403; ADR 0105); lists are comma-separated. The description is Markdown. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`.
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/views/{view}/export.csv`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/views/{view}/export.csv/get(exportSavedViewCsv)`.
     public func exportSavedViewCsv(
         path: Operations.ExportSavedViewCsv.Input.Path,
+        query: Operations.ExportSavedViewCsv.Input.Query = .init(),
         headers: Operations.ExportSavedViewCsv.Input.Headers = .init()
     ) async throws -> Operations.ExportSavedViewCsv.Output {
         try await exportSavedViewCsv(Operations.ExportSavedViewCsv.Input(
             path: path,
+            query: query,
             headers: headers
         ))
     }
@@ -5269,6 +5444,21 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// Issues waiting for the caller's workflow approval (ADR 0113), by id: live issues in projects where the caller is a contributor or manager, of a type whose bound workflow has a defined transition from the issue's status with an `approvals` rule the caller's role counts for, that have fewer approvals than the rule needs and that the caller has not approved. Approvers' roles are not weighed here; the transition evaluates the rule (ADR 0055). People only: a service identity gets an empty list, and API tokens may not call it.
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/approvals/issues`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/approvals/issues/get(listIssuesAwaitingApproval)`.
+    public func listIssuesAwaitingApproval(
+        path: Operations.ListIssuesAwaitingApproval.Input.Path,
+        query: Operations.ListIssuesAwaitingApproval.Input.Query = .init(),
+        headers: Operations.ListIssuesAwaitingApproval.Input.Headers = .init()
+    ) async throws -> Operations.ListIssuesAwaitingApproval.Output {
+        try await listIssuesAwaitingApproval(Operations.ListIssuesAwaitingApproval.Input(
+            path: path,
+            query: query,
+            headers: headers
         ))
     }
 }

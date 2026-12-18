@@ -15,6 +15,7 @@ import (
 
 	"schoty/internal/api"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -62,12 +63,16 @@ type csvRow struct {
 	labels, assignees                                      []string
 	start, due                                             *pgtype.Date
 	errors                                                 []api.CsvRowError
+	fields                                                 map[uuid.UUID]string  // custom field cells (csv_fields.go)
+	values                                                 *api.IssueFieldValues // read from fields
 }
 
 type csvPlan struct {
-	headers []string
-	mapping api.CsvImportMapping
-	rows    []csvRow
+	headers      []string
+	mapping      api.CsvImportMapping
+	fieldMapping api.CsvImportFieldMapping
+	records      [][]string
+	rows         []csvRow
 }
 
 // parseCSV reads an RFC 4180 file (optional UTF-8 BOM, CRLF or LF) with a header row.
@@ -154,6 +159,10 @@ func csvColumns(headers []string, rawMapping, preset *string) (api.CsvImportMapp
 		if err := json.Unmarshal([]byte(*rawMapping), &mapping); err != nil {
 			return nil, nil, invalid("The mapping is not a JSON object of header to field.")
 		}
+		var ok bool
+		if mapping, ok = trimmedKeys(mapping); !ok {
+			return nil, nil, invalid("Two mapped headers differ only in spaces.")
+		}
 		for h, field := range mapping {
 			if !field.Valid() {
 				return nil, nil, invalid("Unknown field " + strconv.Quote(string(field)) + ".")
@@ -178,6 +187,20 @@ func csvColumns(headers []string, rawMapping, preset *string) (api.CsvImportMapp
 		return nil, nil, invalid("Map a column to title.")
 	}
 	return mapping, columns, nil
+}
+
+// trimmedKeys trims the headers a mapping names, as the file's headers are trimmed (QA A08-1); false
+// when two of them are then the same.
+func trimmedKeys[V any](m map[string]V) (map[string]V, bool) {
+	out := make(map[string]V, len(m))
+	for k, v := range m {
+		k = strings.TrimSpace(k)
+		if _, dup := out[k]; dup {
+			return nil, false
+		}
+		out[k] = v
+	}
+	return out, true
 }
 
 func parseCSVDate(s string) (pgtype.Date, bool) {
@@ -299,7 +322,7 @@ func planCSV(ctx context.Context, data []byte, rawMapping, preset *string) (csvP
 	if err != nil {
 		return csvPlan{}, err
 	}
-	plan := csvPlan{headers: headers, mapping: mapping, rows: make([]csvRow, len(records))}
+	plan := csvPlan{headers: headers, mapping: mapping, records: records, rows: make([]csvRow, len(records))}
 	emails := map[string]bool{}
 	for i, record := range records {
 		plan.rows[i] = csvRowOf(record, columns)

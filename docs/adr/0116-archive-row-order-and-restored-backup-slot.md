@@ -1,6 +1,6 @@
 # ADR 0116 — Workspace archives list parents first and import in any order; a restored installation backs up its own day
 
-- Status — Proposed; §2 and Consequences amended by ADR 0123: new ids keep the archive's order, a missing parent is named when its table ends, and archives of other schema versions stay refused
+- Status — Accepted 2026-12-18 (operator review); §2 and Consequences amended by ADR 0123: new ids keep the archive's order, a missing parent is named when its table ends, and archives of other schema versions stay refused
 - Date — 2026-12-15
 - Amends — ADR 0038 (workspace archive export and import), ADR 0100 §2 (scheduled backup after a restore)
 

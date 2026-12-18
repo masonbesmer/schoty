@@ -3,7 +3,9 @@ import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import type { Me } from "./Auth.tsx";
+import { AuthFrame, type Me } from "./Auth.tsx";
+import { useSessionEnded } from "./session.ts";
+import { unsentTexts } from "./unsaved.ts";
 import { Board } from "./Board.tsx";
 import { EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
 import { IssueView } from "./IssueDetail.tsx";
@@ -30,8 +32,8 @@ import { CreateIssue } from "./CreateIssue.tsx";
 import { ariaKeys, ShortcutList, useShortcuts, type ShortcutAction } from "./shortcuts.tsx";
 import { Resizer } from "./Resizer.tsx";
 import { applyTheme, usePreference, type Theme } from "./prefs.ts";
-import { APIError, api, check, data, message, pages } from "./api.ts";
-import { Alert, useAction } from "./forms.tsx";
+import { APIError, api, check, data, message, pages, safeNext } from "./api.ts";
+import { Alert, CopyButton, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useScope, useViews, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
 import { href, navigate, useRoute, type Route, follow } from "./route.ts";
@@ -80,6 +82,8 @@ function WorkspaceBadge({ workspaces, current }: { workspaces: Workspace[]; curr
     {menu.at && <Menu label="Workspaces" at={menu.at} trigger={menu.button} onClose={menu.close}>
       {workspaces.map((item) => <button key={item.id} type="button" role="menuitemradio" tabIndex={-1} aria-checked={item.id === current.id}
         onClick={() => { menu.close(true); navigate({ workspace: item.id }); }}>{item.name}</button>)}
+      {/* Any active person can create a workspace (ADR 0081); the form is on the Account page (A03-6). */}
+      <a role="menuitem" tabIndex={-1} href={"/account?" + new URLSearchParams({ next: location.pathname + location.search }).toString() + "#new-workspace"}>Create workspace…</a>
     </Menu>}
   </>;
 }
@@ -112,6 +116,9 @@ function AccountMenu({ user, theme, setTheme, openPalette, signOut, busy, beside
   </>;
 }
 
+/** The projects whose pages are unfolded in the sidebar, for this tab. */
+const openProjects = new Set<string>();
+
 /**
  * A project in the navigator (ADR 0086): a header that collapses its pages, Board, Issues, Epics and Milestones, then its
  * saved views (V21-9). It opens by itself when the user enters the project or one of its views and otherwise stays as the
@@ -122,7 +129,13 @@ function ProjectLink({ project, views }: { project: Project; views: SavedView[] 
   const route = useRoute();
   const here = route.project === project.id && !route.view && !route.q && !route.page && !route.settings;
   const inView = views.some((view) => view.id === route.view);
-  const [open, setOpen] = useState(here || inView);
+  // Remembered for the tab, so a page that draws the sidebar anew (Settings) does not fold the project (A17-14 h).
+  if (here || inView) openProjects.add(project.id);
+  const [open, setOpenState] = useState(openProjects.has(project.id));
+  const setOpen = (value: boolean) => {
+    if (value) openProjects.add(project.id); else openProjects.delete(project.id);
+    setOpenState(value);
+  };
   const [wasHere, setWasHere] = useState(here || inView);
   if ((here || inView) !== wasHere) {
     setWasHere(here || inView);
@@ -241,7 +254,7 @@ function Sidebar({ title, open, collapsed, onCollapse, badge, account, onNewIssu
         {views.error && <Alert>{message(views.error)}</Alert>}
         {loose.length > 0 && <nav aria-labelledby="nav-views">
           <h2 id="nav-views" className="nav-group-label">Views</h2>
-          {loose.map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon="boards" label={item.name} />)}
+          {loose.map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon={item.display.layout === "list" ? "issues" : "boards"} label={item.name} />)}
         </nav>}
       </div>
       {/* Huly's footer (ADR 0091): the server's version, with the build's commit shortened to 7 characters. */}
@@ -400,6 +413,7 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
       <h1>{workspace.name}</h1>
       <p className="notice error" role="alert">Your access to this workspace changed, the workspace was deleted, or your session ended. Cached data was cleared.</p>
       <button onClick={() => { location.reload(); }}>Reload</button>
+      <UnsentTexts texts={unsentTexts()} />
     </article>;
   }
   if (!projects.data) {
@@ -427,6 +441,7 @@ function Shortcuts({ workspace, title, layout }: { workspace: string; title: str
   const [open, setOpen] = useState<"new-issue" | "help">();
   const opener = useRef<HTMLElement | null>(null);
   const creatable = projects.some((item) => item.capabilities.mutateIssues);
+  const here = useRoute().project;
   const run = useCallback((action: ShortcutAction) => {
     if (action === "new-issue" ? creatable : action === "help") {
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -434,9 +449,15 @@ function Shortcuts({ workspace, title, layout }: { workspace: string; title: str
     }
     else if (action === "home" || action === "inbox") navigate({ workspace, page: action });
     else if (action === "settings") navigate({ workspace, settings: "projects" });
-    // The first project, or Your projects when it is collapsed. On narrow screens the navigator is closed, so this moves nothing there.
-    else if (action === "boards") (document.querySelector<HTMLElement>(".nav-project-head") ?? document.getElementById("nav-projects"))?.focus();
-  }, [workspace, creatable]);
+    // The board of the project on screen, else of the first project; focus goes to that project's Board link in the
+    // navigator, which opens it (A17-12). On narrow screens the navigator is closed: the board opens and focus stays.
+    else if (action === "boards") {
+      const project = projects.find((item) => item.id === here) ?? projects[0];
+      if (!project) { document.getElementById("nav-projects")?.focus(); return; }
+      navigate({ workspace, project: project.id });
+      requestAnimationFrame(() => { document.querySelector<HTMLElement>(`#pages-${CSS.escape(project.id)} .nav-row[aria-current="page"]`)?.focus(); });
+    }
+  }, [workspace, creatable, projects, here]);
   useShortcuts(run);
   // The dialog leaves the page before focus goes back to what opened it (the button, or the page for a key).
   const close = () => {
@@ -541,6 +562,11 @@ export function Shell({ user }: { user: Me }) {
     return () => { document.removeEventListener("keydown", escape); };
   }, [navOpen]);
   const account = <AccountMenu user={user} theme={theme} setTheme={setTheme} openPalette={workspace && !refused ? openPalette : undefined} signOut={signOut} busy={action.busy} beside={Boolean(workspace) && !refused && !narrow} />;
+  // A data request answered "sign in required": the whole tab says so, drops its cached data and ends its event stream
+  // (the provider unmounts), instead of an alert on every panel under a "Live" badge (A01-1, A09-3).
+  const ended = useSessionEnded();
+  useEffect(() => { if (ended) client.clear(); }, [ended, client]);
+  if (ended) return <SessionEnded />;
 
   const shell = <div className="shell">
     <header className="toolbar">
@@ -549,7 +575,7 @@ export function Shell({ user }: { user: Me }) {
       <a className="brand" href="/"><span className="mark" aria-hidden="true">S</span>Schoty</a>
       {/* Without a navigator (no workspace open, or two-step verification refused) the switcher stays in the top bar. */}
       {(!workspace || refused) && workspaces && workspaces.length > 0 && <WorkspaceSwitcher workspaces={workspaces} current={workspace} />}
-      {workspace && !refused && <ScopeContext value={{ user: user.id, workspace: workspace.id, role: workspace.role, projects: [] }}><SearchBox key={workspace.id} /></ScopeContext>}
+      {workspace && !refused && <ScopeContext value={{ user: user.id, workspace: workspace.id, role: workspace.role, projects: [] }}><SearchBox key={workspace.id} onCommands={openPalette} /></ScopeContext>}
       <nav aria-label="Account" className="toolbar-actions">
         {workspace && !refused && <StreamIndicator />}
         {/* One account button at a time: the rail's when the navigator shows on a wide screen, this one otherwise. */}
@@ -575,6 +601,34 @@ export function Shell({ user }: { user: Me }) {
   return <QueryClientProvider client={client}>
     {workspace && !refused ? <RealtimeProvider key={`${user.id}:${workspace.id}`} user={user.id} workspace={workspace.id}>{shell}</RealtimeProvider> : shell}
   </QueryClientProvider>;
+}
+
+/**
+ * The tab's session ended (A01-1): a sign-in link that comes back to this address, and every text typed here and not
+ * saved, to copy before leaving (A09-3). An unsent New issue is kept on this device and comes back with the dialog.
+ */
+export function SessionEnded({ title = "Your session ended" }: { title?: string }) {
+  const [texts] = useState(unsentTexts);
+  const next = safeNext(location.pathname + location.search);
+  return <AuthFrame title={title}>
+    <p role="alert">You were signed out, for example from another tab or device, or your session expired. Sign in again to go on where you were.</p>
+    <p><a className="button" href={"/login?" + new URLSearchParams({ next }).toString()}>Sign in again</a></p>
+    <UnsentTexts texts={texts} />
+  </AuthFrame>;
+}
+
+/** Text typed in this tab and not saved, each in a read-only box with Copy, so it is not lost with the tab (A09-3). */
+export function UnsentTexts({ texts }: { texts: { label: string; text: string }[] }) {
+  if (texts.length === 0) return null;
+  return <section aria-labelledby="unsent-title" className="unsent">
+    <h2 id="unsent-title">Not saved yet</h2>
+    <p>This text was typed here and not saved. Copy it before you leave this page.</p>
+    {texts.map((item, at) => <div key={`${item.label}-${String(at)}`} className="field">
+      <label htmlFor={`unsent-${String(at)}`}>{item.label}</label>
+      <textarea id={`unsent-${String(at)}`} readOnly rows={Math.min(8, item.text.split("\n").length + 1)} value={item.text} />
+      <div><CopyButton text={item.text}>Copy</CopyButton></div>
+    </div>)}
+  </section>;
 }
 
 /** Whether the screen is narrow enough (650px, as in navigator.css) that the rail hides and the top bar keeps the account button. */

@@ -111,7 +111,7 @@ func (s *Service) InitiateIssueAttachment(ctx context.Context, actor, workspace,
 			return err
 		}
 		if input.ByteSize > s.attachments.QuotaBytes-used {
-			return ErrAttachmentQuota
+			return AttachmentQuotaError{Free: max(0, s.attachments.QuotaBytes-used), Quota: s.attachments.QuotaBytes}
 		}
 		// Like the quota above, the count is serialized by the workspace lock every write
 		// takes (inWorkspace), so concurrent reservations cannot pass the cap together.
@@ -355,3 +355,10 @@ func (s *Service) OpenIssueAttachment(ctx context.Context, actor, workspace, id,
 	}
 	return value, file, err
 }
+
+// AttachmentQuotaError is ErrAttachmentQuota for one file, with the space left and the quota, so the refusal can say how
+// much does fit (A05-8).
+type AttachmentQuotaError struct{ Free, Quota int64 }
+
+func (e AttachmentQuotaError) Error() string { return ErrAttachmentQuota.Error() }
+func (e AttachmentQuotaError) Unwrap() error { return ErrAttachmentQuota }

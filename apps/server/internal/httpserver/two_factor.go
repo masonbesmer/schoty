@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-const twoFactorRequiredTitle = "This workspace requires two-factor authentication. Set up an authenticator app or a passkey in your account security settings; " +
+const twoFactorRequiredTitle = "This workspace requires two-step verification. Set up an authenticator app or a passkey in your account security settings; " +
 	"if you have one, sign out and sign in again with your passkey, or with your password and authenticator code."
 
 // workspaceRoutePrefix marks the workspace-scoped routes of the generated API.

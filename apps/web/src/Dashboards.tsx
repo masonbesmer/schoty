@@ -6,9 +6,11 @@ import { ScheduleFlags } from "./Schedule.tsx";
 import { APIError, api, check, data, message, pages, problemCode, versionTag } from "./api.ts";
 import { adjust, freeSpot, type Box } from "./grid.ts";
 import { Alert, useAction, val } from "./forms.tsx";
-import { isWorkspaceAdmin, priorityLabel, useKey, useRefresh, useScope, useViews } from "./issues.ts";
+import { isWorkspaceAdmin, priorityLabel, useKey, usePeople, useRefresh, useScope, useViews } from "./issues.ts";
 import { href, navigate, useRoute, follow } from "./route.ts";
 import { useTimeZone } from "./time.ts";
+import { issueCount } from "./naming.ts";
+import { dateRange } from "./dates.ts";
 
 type Dashboard = components["schemas"]["Dashboard"];
 type Widget = components["schemas"]["DashboardWidget"];
@@ -179,23 +181,24 @@ function DeleteDashboard({ dashboard, onClose }: { dashboard: Dashboard; onClose
   </Dialog>;
 }
 
-function IssueLinks({ items }: { items: { id: string; key: string; title: string; dueDate?: string | null | undefined }[] }) {
+type Linked = { id: string; key: string; title: string; startDate?: string | null | undefined; dueDate?: string | null | undefined };
+
+function IssueLinks({ items, range = false }: { items: Linked[]; range?: boolean }) {
   const route = useRoute();
-  return <ul className="widget-issues">{items.map((issue) => <li key={issue.id}>
-    <a className="key-title" href={href({ ...route, issue: issue.key })} onClick={(event) => { follow(event, { ...route, issue: issue.key }); }}>
-      <code>{issue.key}</code> {issue.title}</a>{issue.dueDate && <span className="muted"> · {issue.dueDate}</span>}
-  </li>)}</ul>;
+  return <ul className="widget-issues">{items.map((issue) => {
+    const when = range ? dateRange(issue) : issue.dueDate;
+    return <li key={issue.id}>
+      <a className="key-title" href={href({ ...route, issue: issue.key })} onClick={(event) => { follow(event, { ...route, issue: issue.key }); }}>
+        <code>{issue.key}</code> {issue.title}</a>{when && <span className="muted"> · {when}</span>}
+    </li>;
+  })}</ul>;
 }
 
 const redactedNote = <p className="muted">The view’s filter refers to things you can’t see; those conditions match nothing for you.</p>;
 
 function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) {
-  const { user, workspace, role } = useScope();
-  const key = useKey();
-  const members = useQuery({
-    queryKey: key("admin", "members"), enabled: widget.groupBy === "assignee" && isWorkspaceAdmin(role),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/members", { params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal }))),
-  });
+  const { user } = useScope();
+  const people = usePeople([]);
   if (result.status === "forbidden") return <p className="notice">You don’t have access to this widget’s view.</p>;
   if (result.status === "error") {
     return <p className="notice error">{result.reason === "invalid_filter" ? "This widget can’t be shown: its view’s filter or sort is no longer valid." : "This widget can’t be shown: its settings are not valid."}</p>;
@@ -203,12 +206,12 @@ function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) 
   const { list, count, calendar, myWork } = result;
   if (list) return <>
     {list.items.length === 0 ? <p className="muted">No matching issues.</p> : <IssueLinks items={list.items} />}
-    <p className="muted">{list.truncated ? `Showing ${String(list.items.length)} of ${String(list.total)} issues` : `${String(list.total)} issues`}</p>
+    <p className="muted">{list.truncated ? `Showing ${String(list.items.length)} of ${String(list.total)} issues` : issueCount(list.total)}</p>
     {list.filterRedacted && redactedNote}
   </>;
   if (count) {
     const label = (key: string) => widget.groupBy === "status_category" ? categoryLabel[key] ?? key : widget.groupBy === "priority" ? priorityLabel[key] ?? key
-      : key === "none" ? "Unassigned" : key === user ? "You" : members.data?.find((m) => m.userId === key)?.displayName ?? `Person ${key.slice(-4)}`;
+      : key === "none" ? "Unassigned" : key === user ? "You" : people.get(key) ?? `Person ${key.slice(-4)}`;
     return <>
       <p className="widget-total">{count.total} <span className="muted">issues</span></p>
       {count.groups && <table className="issues"><tbody>{count.groups.map((g) => <tr key={g.key}><th scope="row">{label(g.key)}</th><td>{g.count}</td></tr>)}</tbody></table>}
@@ -217,7 +220,7 @@ function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) 
   }
   if (calendar) return <>
     <ScheduleFlags schedule={calendar} />
-    {calendar.issues.length === 0 ? <p className="muted">Nothing scheduled from {calendar.from} to {calendar.to}.</p> : <IssueLinks items={calendar.issues} />}
+    {calendar.issues.length === 0 ? <p className="muted">Nothing scheduled from {calendar.from} to {calendar.to}.</p> : <IssueLinks items={calendar.issues} range />}
   </>;
   if (myWork) return <dl className="facts">
     <dt>Overdue</dt><dd>{myWork.overdue.length}</dd>

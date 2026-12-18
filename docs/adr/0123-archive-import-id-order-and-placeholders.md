@@ -1,6 +1,6 @@
 # ADR 0123 — Workspace archive import keeps id order, reuses its placeholders, and names a missing parent
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-15
 - Amends — ADR 0038 (workspace archive import), ADR 0116 §2 (import in any order)
 

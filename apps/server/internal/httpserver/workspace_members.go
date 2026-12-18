@@ -33,6 +33,20 @@ func (h *handlers) ListWorkspaceMembers(ctx context.Context, req api.ListWorkspa
 	}, nil
 }
 
+func (h *handlers) ListWorkspacePeople(ctx context.Context, req api.ListWorkspacePeopleRequestObject) (api.ListWorkspacePeopleResponseObject, error) {
+	p, problem, status := h.signedIn(ctx)
+	if problem != nil {
+		return api.ListWorkspacePeopledefaultApplicationProblemPlusJSONResponse{StatusCode: status, Body: *problem}, nil
+	}
+	page, err := h.tenancy.ListWorkspacePeople(ctx, p.UserID, req.Workspace, req.Params.Cursor, pageLimit(req.Params.Limit))
+	if code, problem := h.tenancyProblem(ctx, err); code != 0 {
+		return api.ListWorkspacePeopledefaultApplicationProblemPlusJSONResponse{StatusCode: code, Body: problem}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return api.ListWorkspacePeople200JSONResponse(page), nil
+}
+
 func (h *handlers) UpdateWorkspaceMember(ctx context.Context, req api.UpdateWorkspaceMemberRequestObject) (api.UpdateWorkspaceMemberResponseObject, error) {
 	p, problem, status := h.recentlySignedIn(ctx)
 	if problem != nil {

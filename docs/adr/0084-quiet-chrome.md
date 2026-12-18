@@ -1,6 +1,6 @@
 # ADR 0084 — Quiet chrome: canvas, grouped lists and read-first issues
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-11
 
 ## Context

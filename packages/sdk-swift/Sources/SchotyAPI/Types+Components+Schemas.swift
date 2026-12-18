@@ -81,10 +81,14 @@ extension Components {
             public var occurredAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/AuditEvent/actorId`.
             public var actorId: Swift.String?
-            /// Present while the caller can see the actor.
+            /// Present while the caller can see the actor: on the workspace route, while the actor is a member of the workspace or an instance administrator.
             ///
             /// - Remark: Generated from `#/components/schemas/AuditEvent/actorDisplayName`.
             public var actorDisplayName: Swift.String?
+            /// Workspace route only: true when the actor is named because they are an instance administrator who is not a member of the workspace (they acted without joining it). Absent otherwise.
+            ///
+            /// - Remark: Generated from `#/components/schemas/AuditEvent/actorInstanceAdmin`.
+            public var actorInstanceAdmin: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/AuditEvent/action`.
             public var action: Swift.String
             /// - Remark: Generated from `#/components/schemas/AuditEvent/targetType`.
@@ -123,7 +127,8 @@ extension Components {
             ///   - id:
             ///   - occurredAt:
             ///   - actorId:
-            ///   - actorDisplayName: Present while the caller can see the actor.
+            ///   - actorDisplayName: Present while the caller can see the actor: on the workspace route, while the actor is a member of the workspace or an instance administrator.
+            ///   - actorInstanceAdmin: Workspace route only: true when the actor is named because they are an instance administrator who is not a member of the workspace (they acted without joining it). Absent otherwise.
             ///   - action:
             ///   - targetType:
             ///   - targetId:
@@ -135,6 +140,7 @@ extension Components {
                 occurredAt: Foundation.Date,
                 actorId: Swift.String? = nil,
                 actorDisplayName: Swift.String? = nil,
+                actorInstanceAdmin: Swift.Bool? = nil,
                 action: Swift.String,
                 targetType: Swift.String? = nil,
                 targetId: Swift.String? = nil,
@@ -146,6 +152,7 @@ extension Components {
                 self.occurredAt = occurredAt
                 self.actorId = actorId
                 self.actorDisplayName = actorDisplayName
+                self.actorInstanceAdmin = actorInstanceAdmin
                 self.action = action
                 self.targetType = targetType
                 self.targetId = targetId
@@ -158,6 +165,7 @@ extension Components {
                 case occurredAt
                 case actorId
                 case actorDisplayName
+                case actorInstanceAdmin
                 case action
                 case targetType
                 case targetId
@@ -202,6 +210,71 @@ extension Components {
             ///   - nextCursor:
             public init(
                 items: [Components.Schemas.WorkspaceMember],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkspacePerson`.
+        public struct WorkspacePerson: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspacePerson/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkspacePerson/displayName`.
+            public var displayName: Swift.String
+            /// False for a disabled account.
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkspacePerson/active`.
+            public var active: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/WorkspacePerson/kind`.
+            @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case person = "person"
+                case service = "service"
+            }
+            /// - Remark: Generated from `#/components/schemas/WorkspacePerson/kind`.
+            public var kind: Components.Schemas.WorkspacePerson.KindPayload
+            /// Creates a new `WorkspacePerson`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - displayName:
+            ///   - active: False for a disabled account.
+            ///   - kind:
+            public init(
+                id: Swift.String,
+                displayName: Swift.String,
+                active: Swift.Bool,
+                kind: Components.Schemas.WorkspacePerson.KindPayload
+            ) {
+                self.id = id
+                self.displayName = displayName
+                self.active = active
+                self.kind = kind
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case displayName
+                case active
+                case kind
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkspacePersonPage`.
+        public struct WorkspacePersonPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspacePersonPage/items`.
+            public var items: [Components.Schemas.WorkspacePerson]
+            /// - Remark: Generated from `#/components/schemas/WorkspacePersonPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `WorkspacePersonPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.WorkspacePerson],
                 nextCursor: Swift.String? = nil
             ) {
                 self.items = items
@@ -544,6 +617,52 @@ extension Components {
                 case active
             }
         }
+        /// A publication's new values; unlike on create, `active` must be sent.
+        ///
+        /// - Remark: Generated from `#/components/schemas/PublicationUpdate`.
+        public struct PublicationUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PublicationUpdate/value1`.
+            public var value1: Components.Schemas.PublicationInput
+            /// - Remark: Generated from `#/components/schemas/PublicationUpdate/value2`.
+            public struct Value2Payload: Codable, Hashable, Sendable {
+                /// False revokes the public URLs.
+                ///
+                /// - Remark: Generated from `#/components/schemas/PublicationUpdate/value2/active`.
+                public var active: Swift.Bool
+                /// Creates a new `Value2Payload`.
+                ///
+                /// - Parameters:
+                ///   - active: False revokes the public URLs.
+                public init(active: Swift.Bool) {
+                    self.active = active
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case active
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/PublicationUpdate/value2`.
+            public var value2: Components.Schemas.PublicationUpdate.Value2Payload
+            /// Creates a new `PublicationUpdate`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.PublicationInput,
+                value2: Components.Schemas.PublicationUpdate.Value2Payload
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                self.value1 = try .init(from: decoder)
+                self.value2 = try .init(from: decoder)
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try self.value1.encode(to: encoder)
+                try self.value2.encode(to: encoder)
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Publication`.
         public struct Publication: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Publication/id`.
@@ -816,6 +935,14 @@ extension Components {
             public struct ItemsPayloadPayload: Codable, Hashable, Sendable {
                 /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/ItemsPayload/deletedAt`.
                 public var deletedAt: Foundation.Date?
+                /// Who deleted the workspace (ADR 0104); absent when it is not deleted or that account is gone.
+                ///
+                /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/ItemsPayload/deletedById`.
+                public var deletedById: Swift.String?
+                /// That person's display name.
+                ///
+                /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/ItemsPayload/deletedByName`.
+                public var deletedByName: Swift.String?
                 /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/ItemsPayload/id`.
                 public var id: Swift.String
                 /// - Remark: Generated from `#/components/schemas/AdminWorkspacePage/ItemsPayload/slug`.
@@ -828,18 +955,24 @@ extension Components {
                 ///
                 /// - Parameters:
                 ///   - deletedAt:
+                ///   - deletedById: Who deleted the workspace (ADR 0104); absent when it is not deleted or that account is gone.
+                ///   - deletedByName: That person's display name.
                 ///   - id:
                 ///   - slug:
                 ///   - name:
                 ///   - isMember:
                 public init(
                     deletedAt: Foundation.Date? = nil,
+                    deletedById: Swift.String? = nil,
+                    deletedByName: Swift.String? = nil,
                     id: Swift.String,
                     slug: Swift.String,
                     name: Swift.String,
                     isMember: Swift.Bool
                 ) {
                     self.deletedAt = deletedAt
+                    self.deletedById = deletedById
+                    self.deletedByName = deletedByName
                     self.id = id
                     self.slug = slug
                     self.name = name
@@ -847,6 +980,8 @@ extension Components {
                 }
                 public enum CodingKeys: String, CodingKey {
                     case deletedAt
+                    case deletedById
+                    case deletedByName
                     case id
                     case slug
                     case name
@@ -1256,25 +1391,33 @@ extension Components {
             public var userId: Swift.String
             /// - Remark: Generated from `#/components/schemas/ProjectGrant/role`.
             public var role: Components.Schemas.ProjectGrantRole
+            /// Set when the grant belongs to an installed plugin's service identity: the plugin's name. Such a grant is managed under Settings › Plugins (ADR 0053); changing or revoking it here is refused or takes the project from the plugin.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ProjectGrant/pluginName`.
+            public var pluginName: Swift.String?
             /// Creates a new `ProjectGrant`.
             ///
             /// - Parameters:
             ///   - id:
             ///   - userId:
             ///   - role:
+            ///   - pluginName: Set when the grant belongs to an installed plugin's service identity: the plugin's name. Such a grant is managed under Settings › Plugins (ADR 0053); changing or revoking it here is refused or takes the project from the plugin.
             public init(
                 id: Swift.String,
                 userId: Swift.String,
-                role: Components.Schemas.ProjectGrantRole
+                role: Components.Schemas.ProjectGrantRole,
+                pluginName: Swift.String? = nil
             ) {
                 self.id = id
                 self.userId = userId
                 self.role = role
+                self.pluginName = pluginName
             }
             public enum CodingKeys: String, CodingKey {
                 case id
                 case userId
                 case role
+                case pluginName
             }
         }
         /// - Remark: Generated from `#/components/schemas/ProjectGrantPage`.
@@ -1323,6 +1466,73 @@ extension Components {
                 case role
             }
         }
+        /// - Remark: Generated from `#/components/schemas/ProjectGrantUpdate`.
+        public struct ProjectGrantUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectGrantUpdate/role`.
+            public var role: Components.Schemas.ProjectGrantRole
+            /// Creates a new `ProjectGrantUpdate`.
+            ///
+            /// - Parameters:
+            ///   - role:
+            public init(role: Components.Schemas.ProjectGrantRole) {
+                self.role = role
+            }
+            public enum CodingKeys: String, CodingKey {
+                case role
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/GrantableUser`.
+        public struct GrantableUser: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GrantableUser/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GrantableUser/displayName`.
+            public var displayName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/GrantableUser/role`.
+            public var role: Components.Schemas.WorkspaceRole
+            /// Creates a new `GrantableUser`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - displayName:
+            ///   - role:
+            public init(
+                id: Swift.String,
+                displayName: Swift.String,
+                role: Components.Schemas.WorkspaceRole
+            ) {
+                self.id = id
+                self.displayName = displayName
+                self.role = role
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case displayName
+                case role
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/GrantableUserPage`.
+        public struct GrantableUserPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GrantableUserPage/items`.
+            public var items: [Components.Schemas.GrantableUser]
+            /// - Remark: Generated from `#/components/schemas/GrantableUserPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `GrantableUserPage`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            ///   - nextCursor:
+            public init(
+                items: [Components.Schemas.GrantableUser],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.items = items
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case nextCursor
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Health`.
         public struct Health: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Health/status`.
@@ -1368,6 +1578,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Instance/publicBoardsEnabled`.
             public var publicBoardsEnabled: Swift.Bool?
+            /// The instance serves the /seed page, which fills a workspace with demo data through this API (SCHOTY_SEED_UI, ADR 0090; dev and demo instances only). Always sent since v2.1 (optional so clients still read older servers).
+            ///
+            /// - Remark: Generated from `#/components/schemas/Instance/seedUiEnabled`.
+            public var seedUiEnabled: Swift.Bool?
             /// Largest attachment file the instance accepts (SCHOTY_ATTACHMENT_MAX_BYTES), so clients can refuse a larger file before hashing or uploading it; initiate still enforces it (422 `invalid_file_size`). Absent when attachment storage is not configured (ADR 0075).
             ///
             /// - Remark: Generated from `#/components/schemas/Instance/attachmentMaxBytes`.
@@ -1385,6 +1599,7 @@ extension Components {
             ///   - passkeysAvailable:
             ///   - pushEnabled: The server has APNs credentials and accepts push and Live Activity tokens. Always sent since v0.5 (optional so clients still read older servers).
             ///   - publicBoardsEnabled: The instance allows public boards (SCHOTY_PUBLIC_BOARDS). Always sent since v0.6 (optional so clients still read older servers).
+            ///   - seedUiEnabled: The instance serves the /seed page, which fills a workspace with demo data through this API (SCHOTY_SEED_UI, ADR 0090; dev and demo instances only). Always sent since v2.1 (optional so clients still read older servers).
             ///   - attachmentMaxBytes: Largest attachment file the instance accepts (SCHOTY_ATTACHMENT_MAX_BYTES), so clients can refuse a larger file before hashing or uploading it; initiate still enforces it (422 `invalid_file_size`). Absent when attachment storage is not configured (ADR 0075).
             ///   - oidcProvider: Display name of the configured single sign-on provider, if any.
             public init(
@@ -1394,6 +1609,7 @@ extension Components {
                 passkeysAvailable: Swift.Bool,
                 pushEnabled: Swift.Bool? = nil,
                 publicBoardsEnabled: Swift.Bool? = nil,
+                seedUiEnabled: Swift.Bool? = nil,
                 attachmentMaxBytes: Swift.Int64? = nil,
                 oidcProvider: Swift.String? = nil
             ) {
@@ -1403,6 +1619,7 @@ extension Components {
                 self.passkeysAvailable = passkeysAvailable
                 self.pushEnabled = pushEnabled
                 self.publicBoardsEnabled = publicBoardsEnabled
+                self.seedUiEnabled = seedUiEnabled
                 self.attachmentMaxBytes = attachmentMaxBytes
                 self.oidcProvider = oidcProvider
             }
@@ -1413,6 +1630,7 @@ extension Components {
                 case passkeysAvailable
                 case pushEnabled
                 case publicBoardsEnabled
+                case seedUiEnabled
                 case attachmentMaxBytes
                 case oidcProvider
             }
@@ -1499,6 +1717,10 @@ extension Components {
             public var createdAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/ServiceIdentity/version`.
             public var version: Swift.Int64
+            /// True when an installed plugin manages this identity (ADR 0053): it cannot be granted projects, run automations or be edited here. Identities of uninstalled plugins are not listed (ADR 0160).
+            ///
+            /// - Remark: Generated from `#/components/schemas/ServiceIdentity/plugin`.
+            public var plugin: Swift.Bool?
             /// Creates a new `ServiceIdentity`.
             ///
             /// - Parameters:
@@ -1511,6 +1733,7 @@ extension Components {
             ///   - createdBy:
             ///   - createdAt:
             ///   - version:
+            ///   - plugin: True when an installed plugin manages this identity (ADR 0053): it cannot be granted projects, run automations or be edited here. Identities of uninstalled plugins are not listed (ADR 0160).
             public init(
                 id: Swift.String,
                 name: Swift.String,
@@ -1520,7 +1743,8 @@ extension Components {
                 disabledAt: Foundation.Date? = nil,
                 createdBy: Swift.String,
                 createdAt: Foundation.Date,
-                version: Swift.Int64
+                version: Swift.Int64,
+                plugin: Swift.Bool? = nil
             ) {
                 self.id = id
                 self.name = name
@@ -1531,6 +1755,7 @@ extension Components {
                 self.createdBy = createdBy
                 self.createdAt = createdAt
                 self.version = version
+                self.plugin = plugin
             }
             public enum CodingKeys: String, CodingKey {
                 case id
@@ -1542,6 +1767,7 @@ extension Components {
                 case createdBy
                 case createdAt
                 case version
+                case plugin
             }
         }
         /// - Remark: Generated from `#/components/schemas/ServiceIdentityList`.
@@ -3442,30 +3668,50 @@ extension Components {
         public struct UserPreferences: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/UserPreferences/accent`.
             public var accent: Components.Schemas.Accent
+            /// IANA time zone clients show date-times in (ADR 0095), e.g. Europe/Berlin; null means the device's own system time zone. Timestamps are stored and sent in UTC either way; calendar dates (YYYY-MM-DD) never shift.
+            ///
+            /// - Remark: Generated from `#/components/schemas/UserPreferences/timeZone`.
+            public var timeZone: Swift.String?
             /// Creates a new `UserPreferences`.
             ///
             /// - Parameters:
             ///   - accent:
-            public init(accent: Components.Schemas.Accent) {
+            ///   - timeZone: IANA time zone clients show date-times in (ADR 0095), e.g. Europe/Berlin; null means the device's own system time zone. Timestamps are stored and sent in UTC either way; calendar dates (YYYY-MM-DD) never shift.
+            public init(
+                accent: Components.Schemas.Accent,
+                timeZone: Swift.String? = nil
+            ) {
                 self.accent = accent
+                self.timeZone = timeZone
             }
             public enum CodingKeys: String, CodingKey {
                 case accent
+                case timeZone
             }
         }
         /// - Remark: Generated from `#/components/schemas/UserPreferencesPatch`.
         public struct UserPreferencesPatch: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/UserPreferencesPatch/accent`.
             public var accent: Components.Schemas.Accent?
+            /// An IANA time zone name the server knows, or null to use the device's time zone. Omit to keep the current value.
+            ///
+            /// - Remark: Generated from `#/components/schemas/UserPreferencesPatch/timeZone`.
+            public var timeZone: Swift.String?
             /// Creates a new `UserPreferencesPatch`.
             ///
             /// - Parameters:
             ///   - accent:
-            public init(accent: Components.Schemas.Accent? = nil) {
+            ///   - timeZone: An IANA time zone name the server knows, or null to use the device's time zone. Omit to keep the current value.
+            public init(
+                accent: Components.Schemas.Accent? = nil,
+                timeZone: Swift.String? = nil
+            ) {
                 self.accent = accent
+                self.timeZone = timeZone
             }
             public enum CodingKeys: String, CodingKey {
                 case accent
+                case timeZone
             }
         }
         /// - Remark: Generated from `#/components/schemas/UpgradeNotice`.
@@ -4887,6 +5133,53 @@ extension Components {
                 case recoveryCodes
             }
         }
+        /// - Remark: Generated from `#/components/schemas/RecoveryCodeStatus`.
+        public struct RecoveryCodeStatus: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RecoveryCodeStatus/remaining`.
+            public var remaining: Swift.Int32
+            /// Creates a new `RecoveryCodeStatus`.
+            ///
+            /// - Parameters:
+            ///   - remaining:
+            public init(remaining: Swift.Int32) {
+                self.remaining = remaining
+            }
+            public enum CodingKeys: String, CodingKey {
+                case remaining
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RevokedSessions`.
+        public struct RevokedSessions: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RevokedSessions/revoked`.
+            public var revoked: Swift.Int64
+            /// Creates a new `RevokedSessions`.
+            ///
+            /// - Parameters:
+            ///   - revoked:
+            public init(revoked: Swift.Int64) {
+                self.revoked = revoked
+            }
+            public enum CodingKeys: String, CodingKey {
+                case revoked
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PasskeyRename`.
+        public struct PasskeyRename: Codable, Hashable, Sendable {
+            /// Trimmed; empty shows as "Passkey". A missing or null name, or one over 100 characters, is refused with 422.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PasskeyRename/name`.
+            public var name: Swift.String
+            /// Creates a new `PasskeyRename`.
+            ///
+            /// - Parameters:
+            ///   - name: Trimmed; empty shows as "Passkey". A missing or null name, or one over 100 characters, is refused with 422.
+            public init(name: Swift.String) {
+                self.name = name
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/PasskeyCeremony`.
         public struct PasskeyCeremony: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/PasskeyCeremony/ceremony`.
@@ -5323,7 +5616,7 @@ extension Components {
             public var fieldErrors: [Components.Schemas.FieldError]?
             /// - Remark: Generated from `#/components/schemas/Problem/transitions`.
             public var transitions: [Components.Schemas.AvailableTransition]?
-            /// With transition_unavailable and transition_validation_failed, the kinds of the workflow rules that decided the failure.
+            /// With transition_unavailable, transition_validation_failed, move_status_unreachable and binding_status_unreachable, the kinds of the workflow rules that decided the failure.
             ///
             /// - Remark: Generated from `#/components/schemas/Problem/failedRules`.
             public var failedRules: [Swift.String]?
@@ -5342,7 +5635,7 @@ extension Components {
             ///   - warnings:
             ///   - fieldErrors:
             ///   - transitions:
-            ///   - failedRules: With transition_unavailable and transition_validation_failed, the kinds of the workflow rules that decided the failure.
+            ///   - failedRules: With transition_unavailable, transition_validation_failed, move_status_unreachable and binding_status_unreachable, the kinds of the workflow rules that decided the failure.
             public init(
                 _type: Swift.String,
                 title: Swift.String,
@@ -5683,6 +5976,10 @@ extension Components {
             public var latestVersion: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/Workflow/draft`.
             public var draft: Components.Schemas.WorkflowDefinition?
+            /// Issues may move from any status to any other status of the workflow (ADR 0093). Between two statuses that a defined transition joins, that transition and its rules still apply.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Workflow/openTransitions`.
+            public var openTransitions: Swift.Bool
             /// Creates a new `Workflow`.
             ///
             /// - Parameters:
@@ -5691,18 +5988,21 @@ extension Components {
             ///   - revision:
             ///   - latestVersion:
             ///   - draft:
+            ///   - openTransitions: Issues may move from any status to any other status of the workflow (ADR 0093). Between two statuses that a defined transition joins, that transition and its rules still apply.
             public init(
                 id: Swift.String,
                 name: Swift.String,
                 revision: Swift.Int64,
                 latestVersion: Swift.Int64,
-                draft: Components.Schemas.WorkflowDefinition? = nil
+                draft: Components.Schemas.WorkflowDefinition? = nil,
+                openTransitions: Swift.Bool
             ) {
                 self.id = id
                 self.name = name
                 self.revision = revision
                 self.latestVersion = latestVersion
                 self.draft = draft
+                self.openTransitions = openTransitions
             }
             public enum CodingKeys: String, CodingKey {
                 case id
@@ -5710,6 +6010,22 @@ extension Components {
                 case revision
                 case latestVersion
                 case draft
+                case openTransitions
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/WorkflowSettings`.
+        public struct WorkflowSettings: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkflowSettings/openTransitions`.
+            public var openTransitions: Swift.Bool
+            /// Creates a new `WorkflowSettings`.
+            ///
+            /// - Parameters:
+            ///   - openTransitions:
+            public init(openTransitions: Swift.Bool) {
+                self.openTransitions = openTransitions
+            }
+            public enum CodingKeys: String, CodingKey {
+                case openTransitions
             }
         }
         /// - Remark: Generated from `#/components/schemas/WorkflowPage`.
@@ -5988,10 +6304,14 @@ extension Components {
                 case missingBoardMappings
             }
         }
+        /// Exactly one of transitionId and toStatus. toStatus takes the single defined transition from the current status to it (its rules apply; several answer 409 transition_choice_required), else, when the workflow has open transitions, moves the issue directly (ADR 0093).
+        ///
         /// - Remark: Generated from `#/components/schemas/IssueTransition`.
         public struct IssueTransition: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/IssueTransition/transitionId`.
-            public var transitionId: Swift.String
+            public var transitionId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueTransition/toStatus`.
+            public var toStatus: Swift.String?
             /// - Remark: Generated from `#/components/schemas/IssueTransition/fields`.
             public var fields: Components.Schemas.IssueFieldValues?
             /// - Remark: Generated from `#/components/schemas/IssueTransition/acknowledgedWarnings`.
@@ -6000,19 +6320,23 @@ extension Components {
             ///
             /// - Parameters:
             ///   - transitionId:
+            ///   - toStatus:
             ///   - fields:
             ///   - acknowledgedWarnings:
             public init(
-                transitionId: Swift.String,
+                transitionId: Swift.String? = nil,
+                toStatus: Swift.String? = nil,
                 fields: Components.Schemas.IssueFieldValues? = nil,
                 acknowledgedWarnings: [Swift.String]? = nil
             ) {
                 self.transitionId = transitionId
+                self.toStatus = toStatus
                 self.fields = fields
                 self.acknowledgedWarnings = acknowledgedWarnings
             }
             public enum CodingKeys: String, CodingKey {
                 case transitionId
+                case toStatus
                 case fields
                 case acknowledgedWarnings
             }
@@ -6046,6 +6370,43 @@ extension Components {
                 case to
             }
         }
+        /// - Remark: Generated from `#/components/schemas/UnavailableTransition`.
+        public struct UnavailableTransition: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UnavailableTransition/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UnavailableTransition/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/UnavailableTransition/to`.
+            public var to: Swift.String
+            /// The kinds of the workflow rules whose failure keeps the transition unavailable (as Problem.failedRules).
+            ///
+            /// - Remark: Generated from `#/components/schemas/UnavailableTransition/failedRules`.
+            public var failedRules: [Swift.String]
+            /// Creates a new `UnavailableTransition`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - to:
+            ///   - failedRules: The kinds of the workflow rules whose failure keeps the transition unavailable (as Problem.failedRules).
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                to: Swift.String,
+                failedRules: [Swift.String]
+            ) {
+                self.id = id
+                self.name = name
+                self.to = to
+                self.failedRules = failedRules
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case to
+                case failedRules
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/WorkflowTransitionPage`.
         public struct WorkflowTransitionPage: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/WorkflowTransitionPage/items`.
@@ -6054,25 +6415,57 @@ extension Components {
             public var statuses: [Components.Schemas.WorkflowStatus]
             /// - Remark: Generated from `#/components/schemas/WorkflowTransitionPage/warnings`.
             public var warnings: [Swift.String]
+            /// The issue's workflow has open transitions (ADR 0093).
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkflowTransitionPage/openTransitions`.
+            public var openTransitions: Swift.Bool?
+            /// Statuses the caller can move the issue to directly (toStatus): with open transitions, every other status that no defined transition from the current status leads to. Empty for read-only callers.
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkflowTransitionPage/directStatuses`.
+            public var directStatuses: [Swift.String]?
+            /// A defined transition from the issue's current status has an approvals rule (ADR 0055), so approving the current status can count for someone's move. Clients offer Approve only then (ADR 0122).
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkflowTransitionPage/approvalsNeeded`.
+            public var approvalsNeeded: Swift.Bool?
+            /// Defined transitions from the issue's current status whose condition the caller does not meet now, each with the kinds of the rules that failed, so clients can show them disabled with the reason (ADR 0155). Empty for read-only callers.
+            ///
+            /// - Remark: Generated from `#/components/schemas/WorkflowTransitionPage/unavailable`.
+            public var unavailable: [Components.Schemas.UnavailableTransition]?
             /// Creates a new `WorkflowTransitionPage`.
             ///
             /// - Parameters:
             ///   - items:
             ///   - statuses:
             ///   - warnings:
+            ///   - openTransitions: The issue's workflow has open transitions (ADR 0093).
+            ///   - directStatuses: Statuses the caller can move the issue to directly (toStatus): with open transitions, every other status that no defined transition from the current status leads to. Empty for read-only callers.
+            ///   - approvalsNeeded: A defined transition from the issue's current status has an approvals rule (ADR 0055), so approving the current status can count for someone's move. Clients offer Approve only then (ADR 0122).
+            ///   - unavailable: Defined transitions from the issue's current status whose condition the caller does not meet now, each with the kinds of the rules that failed, so clients can show them disabled with the reason (ADR 0155). Empty for read-only callers.
             public init(
                 items: [Components.Schemas.AvailableTransition],
                 statuses: [Components.Schemas.WorkflowStatus],
-                warnings: [Swift.String]
+                warnings: [Swift.String],
+                openTransitions: Swift.Bool? = nil,
+                directStatuses: [Swift.String]? = nil,
+                approvalsNeeded: Swift.Bool? = nil,
+                unavailable: [Components.Schemas.UnavailableTransition]? = nil
             ) {
                 self.items = items
                 self.statuses = statuses
                 self.warnings = warnings
+                self.openTransitions = openTransitions
+                self.directStatuses = directStatuses
+                self.approvalsNeeded = approvalsNeeded
+                self.unavailable = unavailable
             }
             public enum CodingKeys: String, CodingKey {
                 case items
                 case statuses
                 case warnings
+                case openTransitions
+                case directStatuses
+                case approvalsNeeded
+                case unavailable
             }
         }
         /// - Remark: Generated from `#/components/schemas/SearchResultKind`.
@@ -6425,6 +6818,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ViewDisplay/columns`.
             public var columns: Components.Schemas.ViewDisplay.ColumnsPayload
+            /// Custom fields shown as list columns after `columns`, in order (QA A17-4). Each is active and applicable in at least one project the view's author can read when saved; a field deactivated or unbound later stays stored and clients leave its column out.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/fieldColumns`.
+            public var fieldColumns: [Swift.String]?
             /// - Remark: Generated from `#/components/schemas/ViewDisplay/CardFieldsPayload`.
             @frozen public enum CardFieldsPayloadPayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case _type = "type"
@@ -6443,6 +6840,14 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ViewDisplay/cardFields`.
             public var cardFields: Components.Schemas.ViewDisplay.CardFieldsPayload?
+            /// Boards only (ADR 0112): the board's cards and column counts leave out issues whose status is in the done or canceled category and that entered it more than this many days ago (the latest status change, or creation). Absent shows them all. Lists and public boards ignore it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/hideClosedAfterDays`.
+            public var hideClosedAfterDays: Swift.Int32?
+            /// Boards only (ADR 0119): with true, the board's cards and column counts also leave out issues whose status is in the done or canceled category and whose milestone is released, at once, whatever `hideClosedAfterDays` says. Absent or false shows them. Lists and public boards ignore it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ViewDisplay/hideReleased`.
+            public var hideReleased: Swift.Bool?
             /// - Remark: Generated from `#/components/schemas/ViewDisplay/background`.
             public var background: Components.Schemas.ViewBackground?
             /// Opaque id of the view's uploaded background image (ADR 0061), served by `getViewBackgroundImage`. At most one of `background` and `backgroundImage` is set (422 `invalid_saved_view` otherwise). Set and cleared only by the background-image endpoints: saving a view may send back the stored id or omit it (both keep it); any other id is 422. Public boards never show it.
@@ -6456,7 +6861,10 @@ extension Components {
             ///   - grouping:
             ///   - groupFieldId: Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
             ///   - columns: List columns in order. Empty means the default set.
+            ///   - fieldColumns: Custom fields shown as list columns after `columns`, in order (QA A17-4). Each is active and applicable in at least one project the view's author can read when saved; a field deactivated or unbound later stays stored and clients leave its column out.
             ///   - cardFields: What board cards show besides the key and title (ADR 0074). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none.
+            ///   - hideClosedAfterDays: Boards only (ADR 0112): the board's cards and column counts leave out issues whose status is in the done or canceled category and that entered it more than this many days ago (the latest status change, or creation). Absent shows them all. Lists and public boards ignore it.
+            ///   - hideReleased: Boards only (ADR 0119): with true, the board's cards and column counts also leave out issues whose status is in the done or canceled category and whose milestone is released, at once, whatever `hideClosedAfterDays` says. Absent or false shows them. Lists and public boards ignore it.
             ///   - background:
             ///   - backgroundImage: Opaque id of the view's uploaded background image (ADR 0061), served by `getViewBackgroundImage`. At most one of `background` and `backgroundImage` is set (422 `invalid_saved_view` otherwise). Set and cleared only by the background-image endpoints: saving a view may send back the stored id or omit it (both keep it); any other id is 422. Public boards never show it.
             public init(
@@ -6464,7 +6872,10 @@ extension Components {
                 grouping: Components.Schemas.ViewDisplay.GroupingPayload,
                 groupFieldId: Swift.String? = nil,
                 columns: Components.Schemas.ViewDisplay.ColumnsPayload,
+                fieldColumns: [Swift.String]? = nil,
                 cardFields: Components.Schemas.ViewDisplay.CardFieldsPayload? = nil,
+                hideClosedAfterDays: Swift.Int32? = nil,
+                hideReleased: Swift.Bool? = nil,
                 background: Components.Schemas.ViewBackground? = nil,
                 backgroundImage: Swift.String? = nil
             ) {
@@ -6472,7 +6883,10 @@ extension Components {
                 self.grouping = grouping
                 self.groupFieldId = groupFieldId
                 self.columns = columns
+                self.fieldColumns = fieldColumns
                 self.cardFields = cardFields
+                self.hideClosedAfterDays = hideClosedAfterDays
+                self.hideReleased = hideReleased
                 self.background = background
                 self.backgroundImage = backgroundImage
             }
@@ -6481,7 +6895,10 @@ extension Components {
                 case grouping
                 case groupFieldId
                 case columns
+                case fieldColumns
                 case cardFields
+                case hideClosedAfterDays
+                case hideReleased
                 case background
                 case backgroundImage
             }
@@ -7060,6 +7477,18 @@ extension Components {
             public var version: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/IssueActivity/occurredAt`.
             public var occurredAt: Foundation.Date
+            /// When this entry changed the status, the status before it, if recorded (ADR 0093).
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueActivity/fromStatus`.
+            public var fromStatus: Swift.String?
+            /// When this entry changed the status, the status after it (ADR 0093).
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueActivity/toStatus`.
+            public var toStatus: Swift.String?
+            /// On `issue.updated` entries written since ADR 0111, what the edit changed, in a fixed order. Absent on older entries and on other kinds.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueActivity/changes`.
+            public var changes: [Components.Schemas.IssueActivityChange]?
             /// Creates a new `IssueActivity`.
             ///
             /// - Parameters:
@@ -7068,18 +7497,27 @@ extension Components {
             ///   - kind:
             ///   - version:
             ///   - occurredAt:
+            ///   - fromStatus: When this entry changed the status, the status before it, if recorded (ADR 0093).
+            ///   - toStatus: When this entry changed the status, the status after it (ADR 0093).
+            ///   - changes: On `issue.updated` entries written since ADR 0111, what the edit changed, in a fixed order. Absent on older entries and on other kinds.
             public init(
                 id: Swift.String,
                 actorId: Swift.String,
                 kind: Swift.String,
                 version: Swift.Int64,
-                occurredAt: Foundation.Date
+                occurredAt: Foundation.Date,
+                fromStatus: Swift.String? = nil,
+                toStatus: Swift.String? = nil,
+                changes: [Components.Schemas.IssueActivityChange]? = nil
             ) {
                 self.id = id
                 self.actorId = actorId
                 self.kind = kind
                 self.version = version
                 self.occurredAt = occurredAt
+                self.fromStatus = fromStatus
+                self.toStatus = toStatus
+                self.changes = changes
             }
             public enum CodingKeys: String, CodingKey {
                 case id
@@ -7087,6 +7525,98 @@ extension Components {
                 case kind
                 case version
                 case occurredAt
+                case fromStatus
+                case toStatus
+                case changes
+            }
+        }
+        /// One field an issue edit changed (ADR 0111).
+        ///
+        /// - Remark: Generated from `#/components/schemas/IssueActivityChange`.
+        public struct IssueActivityChange: Codable, Hashable, Sendable {
+            /// `title`, `description`, `priority`, `startDate`, `dueDate`, `assignees`, `labels`, `customFields`, `parent` or `milestone`. Clients show a field they do not know as a plain edit.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueActivityChange/field`.
+            public var field: Swift.String
+            /// The new value where it is not content: the priority, the date (YYYY-MM-DD), the parent issue's id or the milestone's id. Absent when the field was cleared, and for title, description, assignees, labels and custom fields.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueActivityChange/to`.
+            public var to: Swift.String?
+            /// Creates a new `IssueActivityChange`.
+            ///
+            /// - Parameters:
+            ///   - field: `title`, `description`, `priority`, `startDate`, `dueDate`, `assignees`, `labels`, `customFields`, `parent` or `milestone`. Clients show a field they do not know as a plain edit.
+            ///   - to: The new value where it is not content: the priority, the date (YYYY-MM-DD), the parent issue's id or the milestone's id. Absent when the field was cleared, and for title, description, assignees, labels and custom fields.
+            public init(
+                field: Swift.String,
+                to: Swift.String? = nil
+            ) {
+                self.field = field
+                self.to = to
+            }
+            public enum CodingKeys: String, CodingKey {
+                case field
+                case to
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueStatusPeriod`.
+        public struct IssueStatusPeriod: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueStatusPeriod/status`.
+            public var status: Swift.String
+            /// The status's name in the issue's workflow; absent if it is no longer in it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueStatusPeriod/statusName`.
+            public var statusName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/IssueStatusPeriod/statusCategory`.
+            public var statusCategory: Components.Schemas.StatusCategory?
+            /// - Remark: Generated from `#/components/schemas/IssueStatusPeriod/enteredAt`.
+            public var enteredAt: Foundation.Date
+            /// Absent for the current status.
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueStatusPeriod/leftAt`.
+            public var leftAt: Foundation.Date?
+            /// Creates a new `IssueStatusPeriod`.
+            ///
+            /// - Parameters:
+            ///   - status:
+            ///   - statusName: The status's name in the issue's workflow; absent if it is no longer in it.
+            ///   - statusCategory:
+            ///   - enteredAt:
+            ///   - leftAt: Absent for the current status.
+            public init(
+                status: Swift.String,
+                statusName: Swift.String? = nil,
+                statusCategory: Components.Schemas.StatusCategory? = nil,
+                enteredAt: Foundation.Date,
+                leftAt: Foundation.Date? = nil
+            ) {
+                self.status = status
+                self.statusName = statusName
+                self.statusCategory = statusCategory
+                self.enteredAt = enteredAt
+                self.leftAt = leftAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case status
+                case statusName
+                case statusCategory
+                case enteredAt
+                case leftAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/IssueStatusHistory`.
+        public struct IssueStatusHistory: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/IssueStatusHistory/items`.
+            public var items: [Components.Schemas.IssueStatusPeriod]
+            /// Creates a new `IssueStatusHistory`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            public init(items: [Components.Schemas.IssueStatusPeriod]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
             }
         }
         /// - Remark: Generated from `#/components/schemas/IssueActivityPage`.
@@ -7373,8 +7903,12 @@ extension Components {
             public var active: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/FieldDefinitionInput/maxLength`.
             public var maxLength: Swift.Int32?
+            /// Inclusive lower bound for integer, decimal, date (YYYY-MM-DD) and datetime (RFC 3339, stored in UTC) fields; other kinds take none.
+            ///
             /// - Remark: Generated from `#/components/schemas/FieldDefinitionInput/minimum`.
             public var minimum: Swift.String?
+            /// Inclusive upper bound; the same kinds and forms as minimum.
+            ///
             /// - Remark: Generated from `#/components/schemas/FieldDefinitionInput/maximum`.
             public var maximum: Swift.String?
             /// - Remark: Generated from `#/components/schemas/FieldDefinitionInput/options`.
@@ -7386,8 +7920,8 @@ extension Components {
             ///   - kind:
             ///   - active:
             ///   - maxLength:
-            ///   - minimum:
-            ///   - maximum:
+            ///   - minimum: Inclusive lower bound for integer, decimal, date (YYYY-MM-DD) and datetime (RFC 3339, stored in UTC) fields; other kinds take none.
+            ///   - maximum: Inclusive upper bound; the same kinds and forms as minimum.
             ///   - options:
             public init(
                 name: Swift.String,
@@ -7640,22 +8174,24 @@ extension Components {
                 case _default = "default"
             }
         }
-        /// Replaces the bindings for this project and type. Removing a binding preserves its stored issue values.
+        /// Sets whether the type accepts new issues and, when `fields` is given, replaces its bindings. Removing a binding preserves its stored issue values.
         ///
         /// - Remark: Generated from `#/components/schemas/ProjectIssueTypeInput`.
         public struct ProjectIssueTypeInput: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/ProjectIssueTypeInput/active`.
             public var active: Swift.Bool
+            /// The complete list of field bindings. When present it replaces the bindings (an empty list removes them all); when left out the bindings stay as they are and only `active` changes.
+            ///
             /// - Remark: Generated from `#/components/schemas/ProjectIssueTypeInput/fields`.
-            public var fields: [Components.Schemas.FieldBindingInput]
+            public var fields: [Components.Schemas.FieldBindingInput]?
             /// Creates a new `ProjectIssueTypeInput`.
             ///
             /// - Parameters:
             ///   - active:
-            ///   - fields:
+            ///   - fields: The complete list of field bindings. When present it replaces the bindings (an empty list removes them all); when left out the bindings stay as they are and only `active` changes.
             public init(
                 active: Swift.Bool,
-                fields: [Components.Schemas.FieldBindingInput]
+                fields: [Components.Schemas.FieldBindingInput]? = nil
             ) {
                 self.active = active
                 self.fields = fields
@@ -7865,6 +8401,10 @@ extension Components {
             public var updatedAt: Foundation.Date
             /// - Remark: Generated from `#/components/schemas/Issue/deletedAt`.
             public var deletedAt: Foundation.Date?
+            /// The person who created the issue; absent for issues created before creators were recorded.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Issue/creatorId`.
+            public var creatorId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Issue/version`.
             public var version: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/Issue/description`.
@@ -7900,6 +8440,7 @@ extension Components {
             ///   - createdAt:
             ///   - updatedAt:
             ///   - deletedAt:
+            ///   - creatorId: The person who created the issue; absent for issues created before creators were recorded.
             ///   - version:
             ///   - description:
             ///   - assigneeIds:
@@ -7924,6 +8465,7 @@ extension Components {
                 createdAt: Foundation.Date,
                 updatedAt: Foundation.Date,
                 deletedAt: Foundation.Date? = nil,
+                creatorId: Swift.String? = nil,
                 version: Swift.Int64,
                 description: Components.Schemas.RichTextDoc,
                 assigneeIds: Components.Schemas.IssueReferenceIDs,
@@ -7948,6 +8490,7 @@ extension Components {
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
                 self.deletedAt = deletedAt
+                self.creatorId = creatorId
                 self.version = version
                 self.description = description
                 self.assigneeIds = assigneeIds
@@ -7973,6 +8516,7 @@ extension Components {
                 case createdAt
                 case updatedAt
                 case deletedAt
+                case creatorId
                 case version
                 case description
                 case assigneeIds
@@ -9424,12 +9968,17 @@ extension Components {
         public struct AutomationStep: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/AutomationStep/nodeId`.
             public var nodeId: Swift.String
+            /// canceled (ADR 0131): the run finished while the step was waiting (a delay, or a webhook between attempts).
+            ///
             /// - Remark: Generated from `#/components/schemas/AutomationStep/status`.
             @frozen public enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
                 case succeeded = "succeeded"
                 case failed = "failed"
                 case waiting = "waiting"
+                case canceled = "canceled"
             }
+            /// canceled (ADR 0131): the run finished while the step was waiting (a delay, or a webhook between attempts).
+            ///
             /// - Remark: Generated from `#/components/schemas/AutomationStep/status`.
             public var status: Components.Schemas.AutomationStep.StatusPayload
             /// - Remark: Generated from `#/components/schemas/AutomationStep/outcome`.
@@ -9446,7 +9995,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - nodeId:
-            ///   - status:
+            ///   - status: canceled (ADR 0131): the run finished while the step was waiting (a delay, or a webhook between attempts).
             ///   - outcome:
             ///   - attempts:
             ///   - error:
@@ -9620,6 +10169,10 @@ extension Components {
             public var releasedAt: Foundation.Date?
             /// - Remark: Generated from `#/components/schemas/Milestone/releaseName`.
             public var releaseName: Swift.String?
+            /// Markdown placed at the top of the release notes; empty when none (ADR 0106).
+            ///
+            /// - Remark: Generated from `#/components/schemas/Milestone/releaseNotes`.
+            public var releaseNotes: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Milestone/progress`.
             public var progress: Components.Schemas.MilestoneProgress
             /// - Remark: Generated from `#/components/schemas/Milestone/createdAt`.
@@ -9640,6 +10193,7 @@ extension Components {
             ///   - state:
             ///   - releasedAt:
             ///   - releaseName:
+            ///   - releaseNotes: Markdown placed at the top of the release notes; empty when none (ADR 0106).
             ///   - progress:
             ///   - createdAt:
             ///   - updatedAt:
@@ -9654,6 +10208,7 @@ extension Components {
                 state: Components.Schemas.MilestoneState,
                 releasedAt: Foundation.Date? = nil,
                 releaseName: Swift.String? = nil,
+                releaseNotes: Swift.String? = nil,
                 progress: Components.Schemas.MilestoneProgress,
                 createdAt: Foundation.Date,
                 updatedAt: Foundation.Date,
@@ -9668,6 +10223,7 @@ extension Components {
                 self.state = state
                 self.releasedAt = releasedAt
                 self.releaseName = releaseName
+                self.releaseNotes = releaseNotes
                 self.progress = progress
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
@@ -9683,6 +10239,7 @@ extension Components {
                 case state
                 case releasedAt
                 case releaseName
+                case releaseNotes
                 case progress
                 case createdAt
                 case updatedAt
@@ -9752,6 +10309,10 @@ extension Components {
             public var targetDate: Swift.String?
             /// - Remark: Generated from `#/components/schemas/MilestoneInput/state`.
             public var state: Components.Schemas.MilestoneState?
+            /// Release-notes introduction (Markdown). Omitted keeps the current one; empty clears it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/MilestoneInput/releaseNotes`.
+            public var releaseNotes: Swift.String?
             /// Creates a new `MilestoneInput`.
             ///
             /// - Parameters:
@@ -9760,18 +10321,21 @@ extension Components {
             ///   - startDate:
             ///   - targetDate:
             ///   - state:
+            ///   - releaseNotes: Release-notes introduction (Markdown). Omitted keeps the current one; empty clears it.
             public init(
                 name: Swift.String,
                 description: Swift.String? = nil,
                 startDate: Swift.String? = nil,
                 targetDate: Swift.String? = nil,
-                state: Components.Schemas.MilestoneState? = nil
+                state: Components.Schemas.MilestoneState? = nil,
+                releaseNotes: Swift.String? = nil
             ) {
                 self.name = name
                 self.description = description
                 self.startDate = startDate
                 self.targetDate = targetDate
                 self.state = state
+                self.releaseNotes = releaseNotes
             }
             public enum CodingKeys: String, CodingKey {
                 case name
@@ -9779,21 +10343,32 @@ extension Components {
                 case startDate
                 case targetDate
                 case state
+                case releaseNotes
             }
         }
         /// - Remark: Generated from `#/components/schemas/MilestoneRelease`.
         public struct MilestoneRelease: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/MilestoneRelease/releaseName`.
             public var releaseName: Swift.String?
+            /// Release-notes introduction (Markdown) to store with the release. Omitted keeps the current one.
+            ///
+            /// - Remark: Generated from `#/components/schemas/MilestoneRelease/releaseNotes`.
+            public var releaseNotes: Swift.String?
             /// Creates a new `MilestoneRelease`.
             ///
             /// - Parameters:
             ///   - releaseName:
-            public init(releaseName: Swift.String? = nil) {
+            ///   - releaseNotes: Release-notes introduction (Markdown) to store with the release. Omitted keeps the current one.
+            public init(
+                releaseName: Swift.String? = nil,
+                releaseNotes: Swift.String? = nil
+            ) {
                 self.releaseName = releaseName
+                self.releaseNotes = releaseNotes
             }
             public enum CodingKeys: String, CodingKey {
                 case releaseName
+                case releaseNotes
             }
         }
         /// - Remark: Generated from `#/components/schemas/ReleaseNotes`.
@@ -10356,6 +10931,30 @@ extension Components {
             public var acknowledgedWarnings: Components.Schemas.IssueBulkChanges.AcknowledgedWarningsPayload?
             /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/trash`.
             public var trash: Swift.Bool?
+            /// Custom field values set (or cleared, without `value`) on every issue, through the same rules as a single issue's update: a field that does not apply to an issue's type fails that issue with `not_applicable`, a required field cannot be cleared (QA A17-4).
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/customFields`.
+            public struct CustomFieldsPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/customFields/value1`.
+                public var value1: Components.Schemas.IssueFieldValues
+                /// Creates a new `CustomFieldsPayload`.
+                ///
+                /// - Parameters:
+                ///   - value1:
+                public init(value1: Components.Schemas.IssueFieldValues) {
+                    self.value1 = value1
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeToSingleValueContainer(self.value1)
+                }
+            }
+            /// Custom field values set (or cleared, without `value`) on every issue, through the same rules as a single issue's update: a field that does not apply to an issue's type fails that issue with `not_applicable`, a required field cannot be cleared (QA A17-4).
+            ///
+            /// - Remark: Generated from `#/components/schemas/IssueBulkChanges/customFields`.
+            public var customFields: Components.Schemas.IssueBulkChanges.CustomFieldsPayload?
             /// Creates a new `IssueBulkChanges`.
             ///
             /// - Parameters:
@@ -10370,6 +10969,7 @@ extension Components {
             ///   - status:
             ///   - acknowledgedWarnings:
             ///   - trash:
+            ///   - customFields: Custom field values set (or cleared, without `value`) on every issue, through the same rules as a single issue's update: a field that does not apply to an issue's type fails that issue with `not_applicable`, a required field cannot be cleared (QA A17-4).
             public init(
                 priority: Components.Schemas.Priority? = nil,
                 addLabelIds: Components.Schemas.IssueReferenceIDs? = nil,
@@ -10381,7 +10981,8 @@ extension Components {
                 milestoneId: Components.Schemas.NullableMilestoneUpdate? = nil,
                 status: Swift.String? = nil,
                 acknowledgedWarnings: Components.Schemas.IssueBulkChanges.AcknowledgedWarningsPayload? = nil,
-                trash: Swift.Bool? = nil
+                trash: Swift.Bool? = nil,
+                customFields: Components.Schemas.IssueBulkChanges.CustomFieldsPayload? = nil
             ) {
                 self.priority = priority
                 self.addLabelIds = addLabelIds
@@ -10394,6 +10995,7 @@ extension Components {
                 self.status = status
                 self.acknowledgedWarnings = acknowledgedWarnings
                 self.trash = trash
+                self.customFields = customFields
             }
             public enum CodingKeys: String, CodingKey {
                 case priority
@@ -10407,6 +11009,7 @@ extension Components {
                 case status
                 case acknowledgedWarnings
                 case trash
+                case customFields
             }
         }
         /// - Remark: Generated from `#/components/schemas/IssueBulkItemResult`.
@@ -10491,8 +11094,10 @@ extension Components {
             case startDate = "startDate"
             case dueDate = "dueDate"
             case externalKey = "externalKey"
+            case parent = "parent"
+            case milestone = "milestone"
         }
-        /// Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored.
+        /// Column header to field. Every column with a mapped header is read (repeated headers, such as Jira's `Labels`, all count); only `labels` may come from several columns. `title` is required; unmapped columns are ignored. `parent` is the external key of another row of the file, else the key of an issue in the project; `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
         ///
         /// - Remark: Generated from `#/components/schemas/CsvImportMapping`.
         public struct CsvImportMapping: Codable, Hashable, Sendable {
@@ -10503,6 +11108,26 @@ extension Components {
             /// - Parameters:
             ///   - additionalProperties: A container of undocumented properties.
             public init(additionalProperties: [String: Components.Schemas.CsvImportField] = .init()) {
+                self.additionalProperties = additionalProperties
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeAdditionalProperties(additionalProperties)
+            }
+        }
+        /// Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`.
+        ///
+        /// - Remark: Generated from `#/components/schemas/CsvImportFieldMapping`.
+        public struct CsvImportFieldMapping: Codable, Hashable, Sendable {
+            /// A container of undocumented properties.
+            public var additionalProperties: [String: Swift.String]
+            /// Creates a new `CsvImportFieldMapping`.
+            ///
+            /// - Parameters:
+            ///   - additionalProperties: A container of undocumented properties.
+            public init(additionalProperties: [String: Swift.String] = .init()) {
                 self.additionalProperties = additionalProperties
             }
             public init(from decoder: any Swift.Decoder) throws {
@@ -10554,6 +11179,18 @@ extension Components {
                 }
             }
             case mapping(OpenAPIRuntime.MultipartPart<Components.Schemas.CsvImportForm.MappingPayload>)
+            /// - Remark: Generated from `#/components/schemas/CsvImportForm/fieldMapping`.
+            public struct FieldMappingPayload: Sendable, Hashable {
+                public var body: OpenAPIRuntime.HTTPBody
+                /// Creates a new `FieldMappingPayload`.
+                ///
+                /// - Parameters:
+                ///   - body:
+                public init(body: OpenAPIRuntime.HTTPBody) {
+                    self.body = body
+                }
+            }
+            case fieldMapping(OpenAPIRuntime.MultipartPart<Components.Schemas.CsvImportForm.FieldMappingPayload>)
             /// - Remark: Generated from `#/components/schemas/CsvImportForm/preset`.
             public struct PresetPayload: Sendable, Hashable {
                 public var body: OpenAPIRuntime.HTTPBody
@@ -10578,6 +11215,18 @@ extension Components {
                 }
             }
             case statusFallback(OpenAPIRuntime.MultipartPart<Components.Schemas.CsvImportForm.StatusFallbackPayload>)
+            /// - Remark: Generated from `#/components/schemas/CsvImportForm/unfollow`.
+            public struct UnfollowPayload: Sendable, Hashable {
+                public var body: OpenAPIRuntime.HTTPBody
+                /// Creates a new `UnfollowPayload`.
+                ///
+                /// - Parameters:
+                ///   - body:
+                public init(body: OpenAPIRuntime.HTTPBody) {
+                    self.body = body
+                }
+            }
+            case unfollow(OpenAPIRuntime.MultipartPart<Components.Schemas.CsvImportForm.UnfollowPayload>)
             case undocumented(OpenAPIRuntime.MultipartRawPart)
         }
         /// - Remark: Generated from `#/components/schemas/CsvRowError`.
@@ -10586,25 +11235,33 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/CsvRowError/field`.
             public var field: Swift.String
-            /// `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
+            /// `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed` (another rule refused the row).
             ///
             /// - Remark: Generated from `#/components/schemas/CsvRowError/code`.
             public var code: Swift.String
+            /// The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone`, `milestone_closed` and `invalid_value`, so a client can name it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowError/value`.
+            public var value: Swift.String?
             /// Creates a new `CsvRowError`.
             ///
             /// - Parameters:
             ///   - field: The mapped field
-            ///   - code: `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, or `failed` (another rule refused the row).
+            ///   - code: `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed` (another rule refused the row).
+            ///   - value: The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone`, `milestone_closed` and `invalid_value`, so a client can name it.
             public init(
                 field: Swift.String,
-                code: Swift.String
+                code: Swift.String,
+                value: Swift.String? = nil
             ) {
                 self.field = field
                 self.code = code
+                self.value = value
             }
             public enum CodingKeys: String, CodingKey {
                 case field
                 case code
+                case value
             }
         }
         /// - Remark: Generated from `#/components/schemas/CsvRowResult`.
@@ -10646,6 +11303,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/CsvRowResult/key`.
             public var key: Swift.String?
+            /// Preview only: the current key of an issue in this project that an earlier CSV import created from a row with the same external key, so importing again would duplicate it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvRowResult/importedAs`.
+            public var importedAs: Swift.String?
             /// Creates a new `CsvRowResult`.
             ///
             /// - Parameters:
@@ -10659,6 +11320,7 @@ extension Components {
             ///   - newLabels: Labels the import creates in the project for this row (project managers only).
             ///   - issueId:
             ///   - key: The created issue's key.
+            ///   - importedAs: Preview only: the current key of an issue in this project that an earlier CSV import created from a row with the same external key, so importing again would duplicate it.
             public init(
                 row: Swift.Int32,
                 outcome: Components.Schemas.CsvRowResult.OutcomePayload,
@@ -10669,7 +11331,8 @@ extension Components {
                 statusFallback: Swift.Bool? = nil,
                 newLabels: [Swift.String]? = nil,
                 issueId: Swift.String? = nil,
-                key: Swift.String? = nil
+                key: Swift.String? = nil,
+                importedAs: Swift.String? = nil
             ) {
                 self.row = row
                 self.outcome = outcome
@@ -10681,6 +11344,7 @@ extension Components {
                 self.newLabels = newLabels
                 self.issueId = issueId
                 self.key = key
+                self.importedAs = importedAs
             }
             public enum CodingKeys: String, CodingKey {
                 case row
@@ -10693,6 +11357,7 @@ extension Components {
                 case newLabels
                 case issueId
                 case key
+                case importedAs
             }
         }
         /// - Remark: Generated from `#/components/schemas/CsvImportResult`.
@@ -10701,34 +11366,48 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/CsvImportResult/committed`.
             public var committed: Swift.Bool
+            /// Preview only: when the same file (by SHA-256) was last imported into this project, by anyone, so a client can warn before it is imported again (ADR 0105).
+            ///
+            /// - Remark: Generated from `#/components/schemas/CsvImportResult/importedAt`.
+            public var importedAt: Foundation.Date?
             /// - Remark: Generated from `#/components/schemas/CsvImportResult/headers`.
             public var headers: [Swift.String]
             /// - Remark: Generated from `#/components/schemas/CsvImportResult/mapping`.
             public var mapping: Components.Schemas.CsvImportMapping
+            /// - Remark: Generated from `#/components/schemas/CsvImportResult/fieldMapping`.
+            public var fieldMapping: Components.Schemas.CsvImportFieldMapping?
             /// - Remark: Generated from `#/components/schemas/CsvImportResult/rows`.
             public var rows: [Components.Schemas.CsvRowResult]
             /// Creates a new `CsvImportResult`.
             ///
             /// - Parameters:
             ///   - committed: True when the issues were created; always false for a preview.
+            ///   - importedAt: Preview only: when the same file (by SHA-256) was last imported into this project, by anyone, so a client can warn before it is imported again (ADR 0105).
             ///   - headers:
             ///   - mapping:
+            ///   - fieldMapping:
             ///   - rows:
             public init(
                 committed: Swift.Bool,
+                importedAt: Foundation.Date? = nil,
                 headers: [Swift.String],
                 mapping: Components.Schemas.CsvImportMapping,
+                fieldMapping: Components.Schemas.CsvImportFieldMapping? = nil,
                 rows: [Components.Schemas.CsvRowResult]
             ) {
                 self.committed = committed
+                self.importedAt = importedAt
                 self.headers = headers
                 self.mapping = mapping
+                self.fieldMapping = fieldMapping
                 self.rows = rows
             }
             public enum CodingKeys: String, CodingKey {
                 case committed
+                case importedAt
                 case headers
                 case mapping
+                case fieldMapping
                 case rows
             }
         }
@@ -10762,7 +11441,7 @@ extension Components {
             public var actorId: Swift.String
             /// - Remark: Generated from `#/components/schemas/Notification/actorName`.
             public var actorName: Swift.String
-            /// Text from an automation rule (kind automation).
+            /// Text from an automation rule (kind automation), or the name of the status the issue moved to (kind status_changed, ADR 0155).
             ///
             /// - Remark: Generated from `#/components/schemas/Notification/message`.
             public var message: Swift.String?
@@ -10781,7 +11460,7 @@ extension Components {
             ///   - commentId:
             ///   - actorId:
             ///   - actorName:
-            ///   - message: Text from an automation rule (kind automation).
+            ///   - message: Text from an automation rule (kind automation), or the name of the status the issue moved to (kind status_changed, ADR 0155).
             ///   - createdAt:
             ///   - readAt:
             public init(
@@ -13345,8 +14024,14 @@ extension Components {
             public var pullRequestUrl: Swift.String?
             /// - Remark: Generated from `#/components/schemas/AgentRun/pullRequestNumber`.
             public var pullRequestNumber: Swift.Int32?
+            /// A money or token limit was passed by reported spend.
+            ///
             /// - Remark: Generated from `#/components/schemas/AgentRun/budgetBreached`.
             public var budgetBreached: Swift.Bool
+            /// Usage was reported without a cost, so money limits cannot be checked for that usage; it is not a breach (ADR 0141).
+            ///
+            /// - Remark: Generated from `#/components/schemas/AgentRun/costUnknown`.
+            public var costUnknown: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/AgentRun/error`.
             public var error: Swift.String?
             /// - Remark: Generated from `#/components/schemas/AgentRun/createdAt`.
@@ -13411,7 +14096,8 @@ extension Components {
             ///   - automationRunId:
             ///   - pullRequestUrl:
             ///   - pullRequestNumber:
-            ///   - budgetBreached:
+            ///   - budgetBreached: A money or token limit was passed by reported spend.
+            ///   - costUnknown: Usage was reported without a cost, so money limits cannot be checked for that usage; it is not a breach (ADR 0141).
             ///   - error:
             ///   - createdAt:
             ///   - updatedAt:
@@ -13442,6 +14128,7 @@ extension Components {
                 pullRequestUrl: Swift.String? = nil,
                 pullRequestNumber: Swift.Int32? = nil,
                 budgetBreached: Swift.Bool,
+                costUnknown: Swift.Bool,
                 error: Swift.String? = nil,
                 createdAt: Foundation.Date,
                 updatedAt: Foundation.Date,
@@ -13472,6 +14159,7 @@ extension Components {
                 self.pullRequestUrl = pullRequestUrl
                 self.pullRequestNumber = pullRequestNumber
                 self.budgetBreached = budgetBreached
+                self.costUnknown = costUnknown
                 self.error = error
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
@@ -13503,6 +14191,7 @@ extension Components {
                 case pullRequestUrl
                 case pullRequestNumber
                 case budgetBreached
+                case costUnknown
                 case error
                 case createdAt
                 case updatedAt
@@ -14128,7 +14817,7 @@ extension Components {
             public var inputTokens: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/AgentUsageInput/outputTokens`.
             public var outputTokens: Swift.Int64
-            /// Omit when the cost is unknown (never send 0 for unknown).
+            /// Omit when the cost is unknown (never send 0 for unknown): the usage is recorded as cost unknown, counts against token limits only and is never a money-limit breach (ADR 0141).
             ///
             /// - Remark: Generated from `#/components/schemas/AgentUsageInput/costMinor`.
             public var costMinor: Swift.Int64?
@@ -14144,7 +14833,7 @@ extension Components {
             ///   - usageId: Unique per run; replays are idempotent.
             ///   - inputTokens:
             ///   - outputTokens:
-            ///   - costMinor: Omit when the cost is unknown (never send 0 for unknown).
+            ///   - costMinor: Omit when the cost is unknown (never send 0 for unknown): the usage is recorded as cost unknown, counts against token limits only and is never a money-limit breach (ADR 0141).
             ///   - currency: Required with costMinor; the run's currency.
             public init(
                 fence: Swift.Int64,
@@ -14179,21 +14868,29 @@ extension Components {
             public var cancelRequested: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/AgentUsageResult/budgetBreached`.
             public var budgetBreached: Swift.Bool
+            /// Some usage of the run came without a cost: money limits do not apply to it (ADR 0141).
+            ///
+            /// - Remark: Generated from `#/components/schemas/AgentUsageResult/costUnknown`.
+            public var costUnknown: Swift.Bool
             /// Creates a new `AgentUsageResult`.
             ///
             /// - Parameters:
             ///   - cancelRequested:
             ///   - budgetBreached:
+            ///   - costUnknown: Some usage of the run came without a cost: money limits do not apply to it (ADR 0141).
             public init(
                 cancelRequested: Swift.Bool,
-                budgetBreached: Swift.Bool
+                budgetBreached: Swift.Bool,
+                costUnknown: Swift.Bool
             ) {
                 self.cancelRequested = cancelRequested
                 self.budgetBreached = budgetBreached
+                self.costUnknown = costUnknown
             }
             public enum CodingKeys: String, CodingKey {
                 case cancelRequested
                 case budgetBreached
+                case costUnknown
             }
         }
         /// - Remark: Generated from `#/components/schemas/AgentApprovalRequest`.

@@ -437,7 +437,7 @@ func (s *Service) ExecuteAutomationRun(ctx context.Context, workspace, runID uui
 		switch {
 		case errors.As(err, &lost):
 			if lost.twoFactor {
-				reason, lostMessage = "owner_two_factor", "The workspace requires two-factor authentication and the rule's owner has none; the rule was disabled."
+				reason, lostMessage = "owner_two_factor", "The workspace requires two-step verification and the rule's owner has none; the rule was disabled."
 			}
 			if err := s.disableRule(ctx, workspace, l.rule, reason); err != nil {
 				return err

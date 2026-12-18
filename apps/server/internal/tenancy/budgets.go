@@ -205,10 +205,10 @@ func Settle(ctx context.Context, tx pgx.Tx, workspace, reservation uuid.UUID, ac
 
 // growReservation raises an open reservation's estimate to cover the usage reported so far
 // (minor nil: unknown cost, which leaves the money estimate as it is) and returns the
-// applicable budgets whose spend is now over a limit, plus, when unknownCost (the latest
-// usage came without a cost), every applicable budget with a money limit: spend it cannot
-// measure counts as a breach. A finished reservation is left alone.
-func growReservation(ctx context.Context, tx pgx.Tx, workspace, reservation uuid.UUID, minor *int64, tokens int64, unknownCost bool) ([]api.Budget, error) {
+// applicable budgets whose measured spend is now over a limit. Usage without a cost is
+// recorded as cost unknown and never breaches a money limit (ADR 0141). A finished
+// reservation is left alone.
+func growReservation(ctx context.Context, tx pgx.Tx, workspace, reservation uuid.UUID, minor *int64, tokens int64) ([]api.Budget, error) {
 	var scopes BudgetScopes
 	err := tx.QueryRow(ctx, `UPDATE ai_reservations SET estimate_minor = GREATEST(estimate_minor, coalesce($3, 0)), estimate_tokens = GREATEST(estimate_tokens, $4)
 		WHERE workspace_id = $1 AND id = $2 AND status = 'reserved' RETURNING project_id, user_id, agent_id`, workspace, reservation, minor, tokens).
@@ -228,7 +228,7 @@ func growReservation(ctx context.Context, tx pgx.Tx, workspace, reservation uuid
 	}
 	var over []api.Budget
 	for _, b := range budgets {
-		if b.LimitMinor != nil && (unknownCost || b.SpentMinor > *b.LimitMinor) || b.LimitTokens != nil && b.SpentTokens > *b.LimitTokens {
+		if b.LimitMinor != nil && b.SpentMinor > *b.LimitMinor || b.LimitTokens != nil && b.SpentTokens > *b.LimitTokens {
 			over = append(over, b)
 		}
 	}

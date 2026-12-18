@@ -244,6 +244,10 @@ func TestMCPServer(t *testing.T) {
 	if len(found["issues"].([]any)) != 1 || len(filtered["issues"].([]any)) != 1 || len(none["issues"].([]any)) != 0 {
 		t.Fatalf("search: %v %v %v", found, filtered, none)
 	}
+	// A status name instead of an id is named in the refusal (A11-7).
+	if _, msg := mcpCall(t, cs, "search_issues", map[string]any{"status": "In progress"}, true); !strings.Contains(msg, `status "In progress" is not a workflow status id`) {
+		t.Fatalf("status name: %s", msg)
+	}
 	if _, msg := mcpCall(t, cs, "search_issues", map[string]any{"limit": 51}, true); !strings.Contains(msg, "limit") {
 		t.Fatalf("limit: %s", msg)
 	}
@@ -381,7 +385,7 @@ func TestMCPAgentProtocol(t *testing.T) {
 	runID := run["id"].(string)
 
 	cs := mcpConnect(t, owner.srv, token)
-	if names := mcpToolNames(t, cs); !slices.Equal(names, []string{"claim_agent_run", "complete_agent_run", "heartbeat_agent_run", "list_agent_runs", "report_agent_run"}) {
+	if names := mcpToolNames(t, cs); !slices.Equal(names, []string{"ask_question", "claim_agent_run", "complete_agent_run", "heartbeat_agent_run", "list_agent_runs", "report_agent_run", "report_usage", "request_approval"}) {
 		t.Fatalf("agent token's tools: %v", names)
 	}
 	ready, _ := mcpCall(t, cs, "list_agent_runs", map[string]any{"state": "ready"}, false)
@@ -424,6 +428,34 @@ func TestMCPAgentProtocol(t *testing.T) {
 	issueRequest(t, owner, 200, "POST", workspace+"/approvals/"+asked["id"].(string)+"/approve", fieldObject{"answer": "Use eu-west"}, "", "")
 	if beat, _ := mcpCall(t, cs, "heartbeat_agent_run", proof, false); beat["approval"].(map[string]any)["answer"] != "Use eu-west" {
 		t.Fatalf("heartbeat after an answered question: %v", beat)
+	}
+	// The same over MCP (QA A11-10): ask_question, then the answer arrives with the heartbeat.
+	q, _ := mcpCall(t, cs, "ask_question", map[string]any{"runId": runID, "fence": l["fence"], "leaseSecret": l["leaseSecret"], "stageId": "triage", "question": "Which **database**?"}, false)
+	if q["kind"] != "question" || q["state"] != "pending" || q["stageId"] != "triage" {
+		t.Fatalf("ask_question: %v", q)
+	}
+	issueRequest(t, owner, 200, "POST", workspace+"/approvals/"+q["id"].(string)+"/approve", fieldObject{"answer": "PostgreSQL"}, "", "")
+	if beat, _ := mcpCall(t, cs, "heartbeat_agent_run", proof, false); beat["approval"].(map[string]any)["answer"] != "PostgreSQL" {
+		t.Fatalf("heartbeat after an MCP question: %v", beat)
+	}
+	ask, _ := mcpCall(t, cs, "request_approval", map[string]any{"runId": runID, "fence": l["fence"], "leaseSecret": l["leaseSecret"], "kind": "custom", "summary": "Deploy to staging?"}, false)
+	if ask["kind"] != "custom" || ask["state"] != "pending" {
+		t.Fatalf("request_approval: %v", ask)
+	}
+	issueRequest(t, owner, 200, "POST", workspace+"/approvals/"+ask["id"].(string)+"/approve", fieldObject{}, "", "")
+	if _, msg := mcpCall(t, cs, "request_approval", map[string]any{"runId": runID, "fence": l["fence"], "leaseSecret": "wrong", "kind": "custom", "summary": "x"}, true); !strings.Contains(msg, "stale_lease") {
+		t.Fatalf("request_approval with a wrong secret: %s", msg)
+	}
+	usage := map[string]any{"runId": runID, "fence": l["fence"], "leaseSecret": l["leaseSecret"], "usageId": "mcp-u1", "inputTokens": 10, "outputTokens": 5}
+	if u, _ := mcpCall(t, cs, "report_usage", usage, false); u["costUnknown"] != true || u["budgetBreached"] != false || u["cancelRequested"] != false {
+		t.Fatalf("report_usage: %v", u)
+	}
+	if again, _ := mcpCall(t, cs, "report_usage", usage, false); again["costUnknown"] != true {
+		t.Fatalf("report_usage replay: %v", again)
+	}
+	usage["inputTokens"] = 11
+	if _, msg := mcpCall(t, cs, "report_usage", usage, true); !strings.Contains(msg, "409") {
+		t.Fatalf("report_usage conflict: %s", msg)
 	}
 	if _, msg := mcpCall(t, cs, "report_agent_run", report(3, "succeeded"), true); !strings.Contains(msg, "event_sequence_gap") {
 		t.Fatalf("gap: %s", msg)
@@ -518,5 +550,68 @@ func TestMCPSessionLimits(t *testing.T) {
 	if len(comments) != 10 || !strings.Contains(comments[0].(map[string]any)["body"].(string), "Comment 2") ||
 		!strings.Contains(comments[9].(map[string]any)["body"].(string), "Comment 11") {
 		t.Fatalf("recent comments: %v", comments)
+	}
+}
+
+// What get_issue reads, update_issue writes back unchanged: formatting, mentions and issue
+// references survive, and literal Markdown characters gain no escapes (QA A11-1, ADR 0140).
+func TestMCPDescriptionRoundTrip(t *testing.T) {
+	_, owner, workspace, _, ownerID := bootServer(t, httpserver.Deps{})
+	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
+	bot, _ := issueRequest(t, owner, 201, "POST", workspace+"/service-identities", fieldObject{"name": "Assistant"}, "", "")
+	grantFixture(t, owner, eng, bot["id"].(string), "contributor")
+	_, rw := serviceToken(t, owner, workspace, bot["id"].(string), []string{"mcp", "issues:read", "issues:write"})
+	target, _ := createGraphIssue(t, owner, workspace, eng, "Target", nil)
+	text := func(s string, marks ...string) fieldObject {
+		node := fieldObject{"type": "text", "text": s}
+		var ms []fieldObject
+		for _, m := range marks {
+			ms = append(ms, fieldObject{"type": m})
+		}
+		if ms != nil {
+			node["marks"] = ms
+		}
+		return node
+	}
+	flagship := document(
+		fieldObject{"type": "heading", "attrs": fieldObject{"level": 2}, "content": []fieldObject{text("Release plan")}},
+		paragraph(text("Ask "), fieldObject{"type": "mention", "attrs": fieldObject{"id": ownerID, "label": "Owner"}}, text(" about "),
+			fieldObject{"type": "issueRef", "attrs": fieldObject{"id": target["id"], "key": target["key"]}}, text(" and "), text("bold", "bold"),
+			text(" "), fieldObject{"type": "text", "text": "spec", "marks": []fieldObject{{"type": "link", "attrs": fieldObject{"href": "https://example.test/spec"}}}},
+			text(" in file_name.go with * and [x]")),
+		fieldObject{"type": "taskList", "content": []fieldObject{{"type": "taskItem", "attrs": fieldObject{"checked": true}, "content": []fieldObject{paragraph(text("Checked"))}}}},
+		fieldObject{"type": "bulletList", "content": []fieldObject{{"type": "listItem", "content": []fieldObject{paragraph(text("Point"))}}}},
+		fieldObject{"type": "codeBlock", "attrs": fieldObject{"language": "go"}, "content": []fieldObject{text("x := *y")}},
+		fieldObject{"type": "table", "content": []fieldObject{
+			{"type": "tableRow", "content": []fieldObject{{"type": "tableHeader", "content": []fieldObject{paragraph(text("Head"))}}}},
+			{"type": "tableRow", "content": []fieldObject{{"type": "tableCell", "content": []fieldObject{paragraph(text("Cell"))}}}}}},
+	)
+	issue, _ := createGraphIssue(t, owner, workspace, eng, "Flagship", fieldObject{"description": flagship})
+	before, _ := issueRequest(t, owner, 200, "GET", workspace+"/issues/"+issue["id"].(string), nil, "", "")
+
+	cs := mcpConnect(t, owner.srv, rw)
+	got, _ := mcpCall(t, cs, "get_issue", map[string]any{"issue": issue["key"]}, false)
+	read := got["description"].(string)
+	mcpCall(t, cs, "update_issue", map[string]any{"issue": issue["key"], "expectedVersion": got["version"], "description": read + "\nAgent note: verified."}, false)
+	after, _ := issueRequest(t, owner, 200, "GET", workspace+"/issues/"+issue["id"].(string), nil, "", "")
+	desc := before["description"].(map[string]any)
+	desc["content"] = append(desc["content"].([]any), map[string]any{"type": "paragraph", "content": []any{map[string]any{"type": "text", "text": "Agent note: verified."}}})
+	wantDoc, _ := json.Marshal(desc)
+	afterDoc, _ := json.Marshal(after["description"])
+	if want := string(wantDoc); string(afterDoc) != want {
+		t.Fatalf("read\n%s\nafter update\n%s\nwant\n%s", read, afterDoc, want)
+	}
+
+	// Plain text with Markdown characters is stable under read-modify-write.
+	created, _ := mcpCall(t, cs, "create_issue", map[string]any{"projectId": leafID(eng), "title": "Escapes", "idempotencyKey": "esc-1",
+		"description": "Use **bold** and _x_ in file_name.go [link](http://x.example) 1. item\nnot # heading"}, false)
+	first, _ := mcpCall(t, cs, "get_issue", map[string]any{"issue": created["key"]}, false)
+	for range 3 {
+		now, _ := mcpCall(t, cs, "get_issue", map[string]any{"issue": created["key"]}, false)
+		mcpCall(t, cs, "update_issue", map[string]any{"issue": created["key"], "expectedVersion": now["version"], "description": now["description"]}, false)
+	}
+	last, _ := mcpCall(t, cs, "get_issue", map[string]any{"issue": created["key"]}, false)
+	if last["description"] != first["description"] || strings.Contains(first["description"].(string), `\\`) || !strings.Contains(first["description"].(string), "**bold**") {
+		t.Fatalf("description drifted:\n%q\n%q", first["description"], last["description"])
 	}
 }

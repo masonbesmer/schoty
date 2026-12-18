@@ -23,6 +23,8 @@ import { StatusHistory } from "./StatusHistory.tsx";
 import { StatusProperty } from "./Transitions.tsx";
 import { formatDateTime, formatDay } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
+import { plainText, sameDoc } from "./richtext.ts";
+import { useRoute } from "./route.ts";
 
 /** A date as Huly's chips show it ("Dec 12, 2026"), or nothing. */
 const shortDay = (day: string) => day ? formatDay(day) : "";
@@ -93,10 +95,11 @@ function Trouble({ problem, field, kept = `Your ${field} edit is still here.`, o
     </div>
   </div>;
   return <div className="notice error" role="alert">
-    <p>Someone else changed this issue. {kept} Review the latest version, then save again or discard your edit.</p>
+    {/* The newer version may be the reader's own, from another tab (A09-4): the text blames no one. */}
+    <p>This issue changed since you started editing, in another tab or by someone else. {kept} Review the latest version, then save again or discard your edit.</p>
     {children}
     <div className="actions">
-      <button type="button" onClick={() => { onRetry(problem.conflict); }}>Save my edits over theirs</button>
+      <button type="button" onClick={() => { onRetry(problem.conflict); }}>Save my edits over the newer version</button>
       <button type="button" className="secondary" onClick={onDiscard}>Discard my edits</button>
     </div>
   </div>;
@@ -166,7 +169,7 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
       }}
       onBlur={() => { if (!problem && !stale) commit(); }} />
     {stale && !problem && <div className="notice" role="status">
-      <p>Someone else updated this issue while you were editing. Your edits are kept; saving will ask you to review the change.</p>
+      <p>This issue changed while you were editing, in another tab or by someone else. Your edits are kept; saving will ask you to review the change.</p>
       <button type="button" className="secondary" onClick={() => { setBase(issue); setDraft(issue.title); }}>Discard my edits and load the update</button>
     </div>}
     {problem && <Trouble problem={problem} field="title" onRetry={commit} onDiscard={() => { setProblem(undefined); setBase(issue); setDraft(issue.title); }} />}
@@ -176,7 +179,7 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
 /** Unsaved descriptions by issue, with the version each started from, so closing the view loses no text. */
 const drafts = new Map<string, { doc: RichTextDoc; base: Issue }>();
 // They live in this tab only: leaving the page while any is held asks first (A05-2).
-holdUnsaved(() => drafts.size > 0);
+holdUnsaved(() => drafts.size > 0, () => [...drafts.values()].map(({ doc, base }) => ({ label: `Description of ${base.key}`, text: plainText(doc) })));
 
 /**
  * The server's reason when the description itself is refused (422 invalid_document), said in words (A05-1): the server's
@@ -203,12 +206,14 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
   const { attach, error: attachError } = useAttach(issue);
   const ownsAttachment = useOwnImages(issue.id);
   const resolveIssueKey = useIssueKeys();
+  const route = useRoute();
   const [base, setBase] = useState(() => drafts.get(issue.id)?.base ?? issue);
   const [draft, setDraft] = useState(() => drafts.get(issue.id)?.doc);
   const [problem, setProblem] = useState<Problem>();
   const [saving, setSaving] = useState<"saving" | "saved">();
   const [editorKey, setEditorKey] = useState(0);
-  const same = (a: RichTextDoc, b: RichTextDoc) => JSON.stringify(a) === JSON.stringify(b);
+  // Compared as text, not as JSON strings: the server answers in its canonical form with keys in another order (A05-4).
+  const same = sameDoc;
   if (issue.version > base.version && draft === undefined) {
     setBase(issue);
     if (!same(issue.description, base.description)) setEditorKey(editorKey + 1);
@@ -231,7 +236,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
       setSaving("saved");
       // Typing while the save ran is still a draft, now against the saved version.
       const latest = now.current.draft;
-      if (!latest || same(latest, outcome.saved.description)) { drafts.delete(issue.id); setDraft(undefined); }
+      if (!latest || latest === doc || same(latest, outcome.saved.description)) { drafts.delete(issue.id); setDraft(undefined); }
       else drafts.set(issue.id, { doc: latest, base: outcome.saved });
     }, (error: unknown) => { setProblem({ error: saveError(error) }); setSaving(undefined); });
   };
@@ -260,7 +265,7 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
     <Suspense fallback={<p role="status">Loading editor…</p>}>
       <DescriptionEditor revision={editorKey} doc={draft ?? base.description} editable={editable} insert people={people} onAttach={attach}
         imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey}
-        placeholder={editable ? "Add a description…" : undefined}
+        issueRoute={(key) => ({ ...route, issue: key })} placeholder={editable ? "Add a description…" : undefined}
         onBlur={() => { if (now.current.draft && !now.current.problem) commit(); }}
         onChange={(description) => {
           // The editor fills an empty document with an empty paragraph; that, or getting back to the saved text, is no edit.
@@ -282,7 +287,9 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
         }} />
     </Suspense>
     <Alert>{attachError}</Alert>
-    {editable && saving && !problem && <p className="save-state muted" role="status">{saving === "saving" ? "Saving…" : "Saved"}</p>}
+    {/* Seen, not only heard: an edit not yet sent says so and how it is saved (A17-14 d). */}
+    {editable && !problem && (saving ? <p className="save-state muted" role="status">{saving === "saving" ? "Saving…" : "Saved"}</p>
+      : draft && <p className="save-state muted">Not saved yet: saves by itself in a moment, or when you leave the description.</p>)}
     {problem && <Trouble problem={problem} field="description"
       kept={`Your description edit is still here, in this tab only: reloading or closing the page loses it.${"error" in problem ? " Editing it tries again." : ""}`}
       onRetry={(version) => { commit(version); }} onDiscard={() => {
@@ -308,7 +315,8 @@ function Row({ children }: { children: ReactNode }) {
  */
 function Fields({ issue, save, editable }: { issue: Issue; save: Save; editable: boolean }) {
   const config = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type);
-  const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
+  // Names of everyone a value may hold, a disabled account included (A12-2).
+  const people = [...usePeople([issue.projectId])].map(([person, label]) => ({ id: person, label }));
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
   const [edits, setEdits] = useState<FieldValues>({});
@@ -385,6 +393,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const types = useProjectTypes(issue.projectId).data;
   const people = (useAssignable(issue.projectId).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
   const unnamed = useUnnamed(issue.projectId);
+  const known = usePeople([issue.projectId]);
   const labels = (useProjectLabels(issue.projectId).data ?? []).map((item) => ({ id: item.id, label: item.name }));
   const milestones = useMilestones(issue.projectId).data?.filter((m) => m.state === "open" || m.id === issue.milestoneId) ?? [];
   const priority = useProperty<Issue["priority"]>(save, (value) => ({ priority: value }));
@@ -425,7 +434,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
     </Row>
     <CreatedBy issue={issue} />
     <Row>
-      <Chip label="Assignees" text={names(shownAssignees, people, unnamed("Person without access"))} placeholder={editable ? "Add assignee" : ""} disabled={!editable} icon={<PersonIcon />}
+      <Chip label="Assignees" text={shownAssignees.map((id) => known.get(id) ?? unnamed("Person without access")).join(", ")} placeholder={editable ? "Add assignee" : ""} disabled={!editable} icon={<PersonIcon />}
         popup={() => <SelectPopup label="Assignees" search="Assignee" multi items={personItems} selected={shownAssignees} empty="No people"
           onPick={(value) => { assignees.send(toggle(shownAssignees, value)); }} />} />
       {assignees.trouble("assignees")}

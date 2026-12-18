@@ -165,6 +165,10 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 			t.Fatalf("%s: %v", body, out)
 		}
 	}
+	// The refusal names what the agent lacks (A11-7).
+	if out, _ := issueRequest(t, dev, 422, "POST", queue, runBody(codePipeline, triagerProfile), "", ""); !strings.Contains(fmt.Sprint(out["fieldErrors"]), "capability this pipeline needs") {
+		t.Fatalf("missing capability title: %v", out)
+	}
 	budget, _ := issueRequest(t, owner, 201, "POST", workspace+"/budgets", fieldObject{"scope": "project", "scopeId": leafID(eng), "period": "total",
 		"limitTokens": 1000, "currency": "USD"}, "", "")
 	over := runBody(codePipeline, coderProfile)
@@ -565,6 +569,16 @@ func TestAutomationQueuesAgentRun(t *testing.T) {
 		t.Fatalf("draft problems: %v", probs)
 	}
 	path := eng + "/automations/" + r["id"].(string)
+	// A profile or pipeline that is not the workspace's or the project's is a draft problem, and
+	// the rule cannot be published (QA A16-2).
+	unknown := "01a28800-0000-7000-8000-000000000001"
+	broken := rule(t, owner, eng+"/automations", "Unknown agent", definition(map[string]any{"type": "issue.created"}, []map[string]any{
+		{"id": "queue", "type": "action", "action": map[string]any{"type": "agent.queue", "agentProfileId": unknown, "pipelineId": unknown}},
+	}, [3]string{"trigger", "queue", ""}))
+	if probs := fmt.Sprint(broken["draftProblems"]); !strings.Contains(probs, "agentProfile:"+unknown) || !strings.Contains(probs, "pipeline:"+unknown) {
+		t.Fatalf("unknown agent references: %v", broken["draftProblems"])
+	}
+	issueRequest(t, owner, 422, "POST", eng+"/automations/"+broken["id"].(string)+"/publish", nil, fmt.Sprintf(`"%v"`, broken["version"]), "")
 	before, _ := issueRequest(t, owner, 201, "POST", workspace+"/issues", fieldObject{"projectId": leafID(eng), "title": "Before the rule"}, "", "a0")
 	dry, _ := issueRequest(t, owner, 200, "POST", path+"/dry-run", fieldObject{"issueId": before["id"]}, "", "")
 	if steps := dry["steps"].([]any); len(steps) != 1 || steps[0].(map[string]any)["outcome"] != "would_run" {

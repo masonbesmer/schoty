@@ -85,6 +85,8 @@ func readCSVForm(r *multipart.Reader) (tenancy.CSVImportInput, error) {
 			in.File, file = value, true
 		case "mapping":
 			in.Mapping = &text
+		case "fieldMapping":
+			in.FieldMapping = &text
 		case "preset":
 			in.Preset = &text
 		case "statusFallback":

@@ -5,6 +5,9 @@
 # emulation (on a Mac: Docker Desktop's). Data and the attachment checksum are checked.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# The drill data goes into the Workspace workspace and its Starter project, which new instances
+# only get with SCHOTY_SEED_STARTER (Taskfile.yml sets it too; this script also runs on its own).
+export SCHOTY_SEED_STARTER=true
 work="$PWD/.build/restore-cross-arch"
 port_a=${SCHOTY_XARCH_PORT_A:-18096} port_b=${SCHOTY_XARCH_PORT_B:-18097}
 # inst ARCH PROJECT PORT SECRETS compose-args...: one install of the given architecture.

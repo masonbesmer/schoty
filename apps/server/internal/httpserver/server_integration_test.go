@@ -3,6 +3,7 @@
 package httpserver_test
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"io"
@@ -60,9 +61,11 @@ func TestSystemEndpoints(t *testing.T) {
 	// Schoty 2 serves /api/v2 only (ADR 0083): old clients get 410, not a 404 or the web app.
 	for _, path := range []string{"/api/v1/health", "/api/v1/orgs", "/api/v1/orgs/" + uuid.NewString() + "/issues"} {
 		resp, body = get(t, srv, path, "")
-		p = struct{ Code, RequestId string }{}
-		_ = json.Unmarshal([]byte(body), &p)
-		if resp.StatusCode != 410 || resp.Header.Get("Content-Type") != "application/problem+json" || p.Code != "api_version_removed" {
+		var gone struct{ Code, Title string }
+		_ = json.Unmarshal([]byte(body), &gone)
+		// The title holds for every later major version too (A01-4): no "Schoty 2".
+		if resp.StatusCode != 410 || resp.Header.Get("Content-Type") != "application/problem+json" || gone.Code != "api_version_removed" ||
+			gone.Title != "This server serves /api/v2 only; /api/v1 was removed in Schoty 2.0. Update the app or client." {
 			t.Fatalf("%s: %d %s", path, resp.StatusCode, body)
 		}
 	}
@@ -93,7 +96,8 @@ func TestSystemEndpoints(t *testing.T) {
 
 func TestWebFallbackServesIndex(t *testing.T) {
 	d := dbtest.New(t)
-	web := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Schoty</title>")}, "assets/app-abc.js": {Data: []byte("x")}}
+	web := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Schoty</title>")}, "assets/app-abc.js": {Data: []byte("x")},
+		"favicon.svg": {Data: []byte("<svg/>")}}
 	srv := httptest.NewServer(httpserver.New(httpserver.Deps{Log: slog.New(slog.DiscardHandler), Pool: d.App, Web: web}))
 	defer srv.Close()
 	resp, body := get(t, srv, "/workspaces/a/board", "")
@@ -103,10 +107,41 @@ func TestWebFallbackServesIndex(t *testing.T) {
 	if resp, _ = get(t, srv, "/assets/app-abc.js", ""); !strings.Contains(resp.Header.Get("Cache-Control"), "immutable") {
 		t.Fatal("hashed assets must be immutable-cached")
 	}
+	// Scripts and styles go out gzip-compressed to clients that accept it (A14-2).
+	req, _ := http.NewRequest("GET", srv.URL+"/assets/app-abc.js", nil)
+	req.Header.Set("Accept-Encoding", "br, gzip")
+	zipped, err := (&http.Transport{DisableCompression: true}).RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := gzip.NewReader(zipped.Body)
+	if err != nil {
+		t.Fatalf("not gzip: %v %v", err, zipped.Header)
+	}
+	plain, _ := io.ReadAll(zr)
+	_ = zipped.Body.Close()
+	if string(plain) != "x" || zipped.Header.Get("Content-Encoding") != "gzip" || zipped.Header.Get("Vary") != "Accept-Encoding" ||
+		!strings.HasPrefix(zipped.Header.Get("Content-Type"), "text/javascript") || !strings.Contains(zipped.Header.Get("Cache-Control"), "immutable") {
+		t.Fatalf("gzip asset: %q %v", plain, zipped.Header)
+	}
+	req.Header.Set("Accept-Encoding", "identity")
+	if resp, err = (&http.Transport{DisableCompression: true}).RoundTrip(req); err != nil || resp.Header.Get("Content-Encoding") != "" {
+		t.Fatalf("identity: %v %v", err, resp.Header)
+	}
+	_ = resp.Body.Close()
 	// A chunk from before a deploy is gone: 404, never the page as JavaScript (QA A14-2).
 	resp, body = get(t, srv, "/assets/Editor-oldhash123.js", "")
 	if resp.StatusCode != 404 || strings.Contains(body, "<title>Schoty</title>") || strings.Contains(resp.Header.Get("Cache-Control"), "immutable") {
 		t.Fatalf("missing asset: %d %q %s", resp.StatusCode, resp.Header.Get("Cache-Control"), body)
+	}
+	// Top-level files the app lacks are 404, not the page (QA A01-5); the icon it has is served.
+	for _, p := range []string{"/robots.txt", "/favicon.ico", "/sitemap.xml"} {
+		if resp, body = get(t, srv, p, ""); resp.StatusCode != 404 || strings.Contains(body, "<title>Schoty</title>") {
+			t.Fatalf("%s: %d %s", p, resp.StatusCode, body)
+		}
+	}
+	if resp, body = get(t, srv, "/favicon.svg", ""); resp.StatusCode != 200 || body != "<svg/>" {
+		t.Fatalf("favicon: %d %s", resp.StatusCode, body)
 	}
 	// Traversal never escapes the embedded FS: rejected (400) or answered with index.html.
 	resp, body = get(t, srv, "/../../etc/passwd", "")

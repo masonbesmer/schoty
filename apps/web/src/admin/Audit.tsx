@@ -10,6 +10,8 @@ import { formatDateTime, fromZonedInput, useTimeZone } from "../time.ts";
 type Page = components["schemas"]["AuditEventPage"];
 type Filters = { actor?: string; action?: string; targetType?: string; from?: string; to?: string };
 
+const commonTargetTypes = ["issue", "project", "workspace", "workspace_membership", "workspace_invite", "view", "field", "user"];
+
 /** A datetime-local value (in the display time zone, ADR 0095) as an RFC 3339 instant. */
 const instant = (local: string) => local ? fromZonedInput(local) : undefined;
 
@@ -23,6 +25,7 @@ export function AuditLog() {
   const workspaceAdmin = isWorkspaceAdmin(role);
   const [scope, setScope] = useState<"workspace" | "instance">(workspaceAdmin ? "workspace" : "instance");
   const [filters, setFilters] = useState<Filters>({});
+  const [filterError, setFilterError] = useState("");
   const form = useRef<HTMLFormElement>(null);
   const members = useMembers(workspaceAdmin);
   // The actor filter picks a person by name (A03-9): workspace members, or for instance events everyone on the instance.
@@ -50,6 +53,8 @@ export function AuditLog() {
     },
   });
   const items = events.data?.pages.flatMap((page) => page.items) ?? [];
+  // Target types seen so far, plus the common ones, offered as suggestions (A03-7).
+  const targetTypes = [...new Set([...commonTargetTypes, ...items.map((item) => item.targetType).filter((type): type is string => Boolean(type))])].sort();
   if (!workspaceAdmin && !instanceAdmin) return <p className="notice">Only workspace owners and admins and instance administrators can read the audit log.</p>;
 
   return <section className="panel" aria-labelledby="audit-title">
@@ -58,8 +63,13 @@ export function AuditLog() {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const pick = (name: string) => val(fields, name).trim() || undefined;
+      const from = instant(val(fields, "from")), to = instant(val(fields, "to"));
+      // An empty range would only say "No events match." (A03-7).
+      if (from && to && from >= to) { setFilterError("From must be earlier than Before."); return; }
+      setFilterError("");
       setFilters(Object.fromEntries(Object.entries({
-        actor: pick("actor"), action: pick("action"), targetType: pick("targetType"), from: instant(val(fields, "from")), to: instant(val(fields, "to")),
+        // Actions are lower case (ADR 0054); the prefix is matched as typed, so it is lowered here.
+        actor: pick("actor"), action: pick("action")?.toLowerCase(), targetType: pick("targetType"), from, to,
       }).filter(([, value]) => value !== undefined)));
     }}>
       {workspaceAdmin && instanceAdmin && <label className="field"><span>Events of</span>
@@ -73,15 +83,18 @@ export function AuditLog() {
         {actor && !listed(actor) && <option value={actor}>{items.find((item) => item.actorId === actor)?.actorDisplayName ?? `Former member ${actor.slice(0, 8)}…`}</option>}
       </select></label>
       <label className="field"><span>Action starts with</span><input name="action" maxLength={100} placeholder="plugin." /></label>
-      <label className="field"><span>Target type</span><input name="targetType" maxLength={100} /></label>
+      <label className="field"><span>Target type (exact)</span><input name="targetType" maxLength={100} list="audit-target-types" placeholder="project" /></label>
+      <datalist id="audit-target-types">{targetTypes.map((type) => <option key={type} value={type} />)}</datalist>
       <label className="field"><span>From</span><input name="from" type="datetime-local" /></label>
       <label className="field"><span>Before</span><input name="to" type="datetime-local" /></label>
       <button type="submit">Apply filters</button>
     </form>
-    <p className="muted">Times are in your time zone ({zone}).</p>
+    <p className="muted">Times are in your time zone ({zone}). The action matches its start (<code>project.</code> finds every project event);
+      the target type matches exactly, as listed.</p>
+    <Alert>{filterError}</Alert>
     {events.error && <Alert>{message(events.error)}</Alert>}
     {events.isPending && <p role="status">Loading events…</p>}
-    {events.data && items.length === 0 && <p className="muted">No events match.</p>}
+    {events.data && items.length === 0 && <p className="muted">{Object.keys(filters).length > 0 ? "No events match these filters. A target type must match exactly." : "No events yet."}</p>}
     {items.length > 0 && <div className="table-scroll" tabIndex={0} role="region" aria-label="Audit events"><table className="issues audit">
       <caption className="visually-hidden">Audit events, newest first</caption>
       <thead><tr><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Details</th></tr></thead>

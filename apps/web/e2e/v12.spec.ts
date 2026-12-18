@@ -445,7 +445,14 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await touch.goto(`/?workspace=${workspace}&view=${view}`);
   await expect(touch.locator(".board .card")).toHaveCount(5);
   await expect(touch.locator(".board .card .card-actions .menu-button").first()).toBeVisible();
-  expect(await touch.locator(".card-actions .menu-button").first().evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  // The "…" is a 24px glyph with a 44px touch area around it, and a card without a checklist has no band under its last row (A15-9).
+  const target = await touch.locator(".card-actions .menu-button").first().evaluate((el) => {
+    const area = getComputedStyle(el, "::after");
+    const card = el.closest(".card")?.getBoundingClientRect();
+    return { width: parseFloat(area.width), height: parseFloat(area.height), below: card ? card.bottom - el.getBoundingClientRect().bottom : Infinity };
+  });
+  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+  expect(target.below).toBeLessThanOrEqual(12);
   expect(await movesOverTitles(touch)).toEqual([]);
   await touch.context().close();
 
@@ -533,11 +540,12 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await owner.keyboard.press("Enter");
   const status = owner.getByRole("dialog", { name: `Change status: ${issue.key}` });
   expect(allowed).toEqual(["Plan"]);
-  await expect(status.getByRole("button", { name: "Plan" })).toBeVisible();
-  expect(await status.locator(".transitions button").allTextContents()).toEqual(allowed);
+  // Each button names the status it leads to (A17-2); the transition's own name is its tooltip.
+  await expect(status.getByRole("button", { name: "Move to To do" })).toBeVisible();
+  expect(await status.locator(".transitions button").allTextContents()).toEqual(["Move to To do"]);
   await noViolations(owner, "status dialog");
-  for (let tabs = 0; tabs < 10 && await focused(owner) !== "Plan"; tabs++) await owner.keyboard.press("Tab");
-  expect(await focused(owner)).toBe("Plan");
+  for (let tabs = 0; tabs < 10 && await focused(owner) !== "Move to To do"; tabs++) await owner.keyboard.press("Tab");
+  expect(await focused(owner)).toBe("Move to To do");
   await owner.keyboard.press("Enter");
   await expect(status).toBeHidden();
   await expect(title).toBeFocused();
@@ -853,11 +861,11 @@ test("issue view: properties save on change with app popovers, and a stale versi
   await view.getByRole("button", { name: "Priority Urgent" }).click();
   await option("Low").click();
   const conflict = view.getByRole("alert").filter({ hasText: "Your priority edit is still here" });
-  await expect(conflict).toContainText("Someone else changed this issue.");
+  await expect(conflict).toContainText("This issue changed since you started editing");
   await expect(view.getByRole("button", { name: "Priority Low" })).toBeVisible();
   expect((await saved()).priority).toBe("urgent");
   await noViolations(owner, "property conflict");
-  await conflict.getByRole("button", { name: "Save my edits over theirs" }).click();
+  await conflict.getByRole("button", { name: "Save my edits over the newer version" }).click();
   await expect(conflict).toHaveCount(0);
   await expect.poll(async () => (await saved()).priority).toBe("low");
   await owner.unroute("**/api/v2/workspaces/*/issues/*");
@@ -879,7 +887,7 @@ test("issue view: two sessions edit the same title, and description text survive
   await theirs.getByLabel("Title").press("Enter");
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).title).toBe(`Theirs ${run}`);
   await mine.getByLabel("Title").press("Enter");
-  const conflict = mine.getByRole("alert").filter({ hasText: "Someone else changed this issue" });
+  const conflict = mine.getByRole("alert").filter({ hasText: "This issue changed since you started editing" });
   await expect(conflict).toContainText("Your title edit is still here");
   await expect(mine.getByLabel("Title")).toHaveValue(`Mine ${run}`);
   await conflict.getByRole("button", { name: "Discard my edits" }).click();
@@ -1139,7 +1147,7 @@ test("attachments, relations and children: each works for permitted users only, 
   const reserved: string[] = [];
   dana.on("request", (request) => { if (request.url().includes("/attachments/initiate")) reserved.push(request.url()); });
   await attachForm.getByLabel("Choose files").setInputFiles({ name: "big.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(limit + 1) });
-  await expect(attachForm.getByRole("alert")).toContainText(`big.bin is 1.0 MB; files can be at most ${String(limit / (1 << 20))} MB.`);
+  await expect(attachForm.getByRole("alert")).toContainText(`big.bin is ${(limit + 1).toLocaleString("en")} bytes; files can be at most ${limit.toLocaleString("en")} bytes (${String(limit / (1 << 20))} MB).`);
   expect(reserved).toEqual([]);
   const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
   const big = Buffer.alloc(limit + 1);
@@ -1257,7 +1265,8 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.press("Escape");
   await expect(list).toHaveCount(0);
 
-  // G then M, I, S go to My work, Inbox and Settings; G then B moves to the first project in the navigator (V21-9, ADR 0086).
+  // G then M, I, S go to My work, Inbox and Settings; G then B opens the first project's board and focuses its Board link
+  // in the navigator (V21-9, ADR 0086, A17-12).
   for (const [second, name] of [["m", "My work"], ["i", "Inbox"], ["s", "Settings"]] as const) {
     await owner.keyboard.press("g");
     await owner.keyboard.press(second);
@@ -1265,7 +1274,8 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   }
   await owner.keyboard.press("g");
   await owner.keyboard.press("b");
-  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^Pages of /u }).first()).toBeFocused();
+  await expect(owner.locator(":focus")).toHaveAccessibleName(/^Board of /u);
+  await expect(owner.locator(":focus")).toHaveAttribute("aria-current", "page");
   // M alone, or G and M too far apart, goes nowhere.
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator(".issue-list")).toBeVisible();
@@ -1350,10 +1360,11 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.press("Escape");
   await expect(create).toHaveCount(0);
   await owner.keyboard.press("ControlOrMeta+k");
-  await owner.keyboard.type("go to projects");
-  await expect(owner.getByRole("option", { name: /Go to Projects.*G then B$/u })).toBeVisible();
+  await owner.keyboard.type("go to board");
+  await expect(owner.getByRole("option", { name: /Go to Board.*G then B$/u })).toBeVisible();
   await owner.keyboard.press("Enter");
-  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^Pages of /u }).first()).toBeFocused();
+  await expect(owner.locator(":focus")).toHaveAccessibleName(/^Board of /u);
+  await expect(owner.locator(":focus")).toHaveAttribute("aria-current", "page");
 
   // Vera only reads CORE, so her picker leaves it out and offers only projects she may create in.
   const pick = await project(`Vera writes ${run}`, `V${run.toUpperCase()}`);

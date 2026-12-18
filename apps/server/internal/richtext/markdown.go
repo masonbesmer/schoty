@@ -2,7 +2,9 @@ package richtext
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"schoty/internal/api"
 )
@@ -15,8 +17,26 @@ import (
 // syntaxes), because plain $…$ and $$…$$ leave the LaTeX as live Markdown in renderers
 // without math support, and escaping it would change the LaTeX.
 func Markdown(doc api.RichTextDoc) string {
+	return renderer{}.document(doc)
+}
+
+// MarkdownRefs renders a document as Markdown that FromMarkdown reads back into the same
+// document (ADR 0140): as Markdown, except that mentions are written [@label](mention:id),
+// issue references [KEY-1](issue:id) and attached images ![alt](schoty-attachment:id), so
+// they keep what they point to.
+func MarkdownRefs(doc api.RichTextDoc) string {
+	return renderer{refs: true}.document(doc)
+}
+
+// renderer writes Markdown; refs keeps references as links that name their targets.
+type renderer struct {
+	refs  bool
+	table bool // inside a table cell, where | ends the cell
+}
+
+func (r renderer) document(doc api.RichTextDoc) string {
 	var b strings.Builder
-	blocks(&b, doc.Content, "")
+	r.blocks(&b, doc.Content, "")
 	return strings.TrimRight(b.String(), "\n") + "\n"
 }
 
@@ -40,27 +60,27 @@ func attrString(n api.RichTextNode, key string) string {
 }
 
 var escaper = strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", `\<`, ">", `\>`,
-	"#", `\#`, "|", `\|`, "!", `\!`)
+	"#", `\#`, "|", `\|`, "!", `\!`, "~", `\~`)
 
-func blocks(b *strings.Builder, nodes []api.RichTextNode, prefix string) {
+func (r renderer) blocks(b *strings.Builder, nodes []api.RichTextNode, prefix string) {
 	for i, n := range nodes {
 		if i > 0 {
 			b.WriteString(strings.TrimRight(prefix, " ") + "\n")
 		}
-		block(b, n, prefix)
+		r.block(b, n, prefix)
 	}
 }
 
-func block(b *strings.Builder, n api.RichTextNode, prefix string) {
+func (r renderer) block(b *strings.Builder, n api.RichTextNode, prefix string) {
 	switch n.Type {
 	case "paragraph":
-		b.WriteString(prefix + inline(children(n)) + "\n")
+		b.WriteString(prefix + lines(r.inline(children(n)), prefix) + "\n")
 	case "heading":
 		level := 1
 		if l, ok := attr(n, "level").(float64); ok && l >= 1 && l <= 6 {
 			level = int(l)
 		}
-		b.WriteString(prefix + strings.Repeat("#", level) + " " + inline(children(n)) + "\n")
+		b.WriteString(prefix + strings.Repeat("#", level) + " " + r.inline(children(n)) + "\n")
 	case "codeBlock":
 		var text strings.Builder
 		for _, c := range children(n) {
@@ -95,7 +115,7 @@ func block(b *strings.Builder, n api.RichTextNode, prefix string) {
 		}
 		b.WriteString(prefix + fence + "\n")
 	case "blockquote":
-		blocks(b, children(n), prefix+"> ")
+		r.blocks(b, children(n), prefix+"> ")
 	case "bulletList", "orderedList", "taskList":
 		start := 1
 		if s, ok := attr(n, "start").(float64); ok && s >= 0 {
@@ -113,18 +133,20 @@ func block(b *strings.Builder, n api.RichTextNode, prefix string) {
 					marker = "- [ ] "
 				}
 			}
-			listItem(b, item, prefix, marker)
+			r.listItem(b, item, prefix, marker)
 		}
 	case "horizontalRule":
 		b.WriteString(prefix + "---\n")
 	case "table":
 		rows := children(n)
+		inCell := r
+		inCell.table = true
 		for i, row := range rows {
 			var cells []string
 			for _, cell := range children(row) {
 				var text []string
 				for _, p := range children(cell) {
-					text = append(text, inline(children(p)))
+					text = append(text, inCell.inline(children(p)))
 				}
 				cells = append(cells, strings.Join(text, " "))
 			}
@@ -135,34 +157,110 @@ func block(b *strings.Builder, n api.RichTextNode, prefix string) {
 		}
 	default:
 		if n.Content != nil {
-			blocks(b, children(n), prefix)
+			r.blocks(b, children(n), prefix)
 		} else {
-			b.WriteString(prefix + inline([]api.RichTextNode{n}) + "\n")
+			b.WriteString(prefix + r.inline([]api.RichTextNode{n}) + "\n")
 		}
 	}
 }
 
-func listItem(b *strings.Builder, item api.RichTextNode, prefix, marker string) {
+// escape backslash-escapes the characters of text that would otherwise read as Markdown, and
+// only those, so text reads back unchanged without filling with backslashes (ADR 0140): a
+// backslash before punctuation, backticks, emphasis characters that could open or close
+// emphasis (not a lone * or _ inside a word or between spaces), ~ next to ~, brackets that
+// could start a link (all of them in link text), < before a letter, ! or $ that could start an
+// image or math, and | in a table. Characters at a node's edge are escaped when in doubt, the
+// neighbouring node being unknown here. Line starts are handled by lines.
+func (r renderer) escape(text string, link bool) string {
+	var b strings.Builder
+	at := func(i int) byte {
+		if i < 0 || i >= len(text) {
+			return 0
+		}
+		return text[i]
+	}
+	isSpace := func(c byte) bool { return c == ' ' || c == '\t' || c == '\n' }
+	isWord := func(c byte) bool {
+		return c >= utf8.RuneSelf || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+	}
+	for i := 0; i < len(text); i++ {
+		c, prev, next := text[i], at(i-1), at(i+1)
+		need := false
+		switch c {
+		case '\\':
+			need = next == 0 || isPunct(next)
+		case '`':
+			need = true
+		case '*', '_':
+			inside := isWord(prev) && isWord(next) && (c == '_' || strings.Count(text, "*") == 1)
+			between := isSpace(prev) && isSpace(next)
+			need = !inside && !between
+		case '~':
+			need = prev == '~' || next == '~' || prev == 0 || next == 0
+		case '[', ']':
+			need = link || c == '[' && (strings.Contains(text[i:], "](") || strings.HasSuffix(text, "]"))
+		case '<':
+			need = next >= 'a' && next <= 'z' || next >= 'A' && next <= 'Z'
+		case '!':
+			need = next == '[' || next == 0
+		case '$':
+			need = next == '`' || next == 0
+		case '|':
+			need = r.table
+		}
+		if need {
+			b.WriteByte('\\')
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
+// lines writes the lines of a paragraph: each after the first gets the block's prefix, and a
+// line that would start a list or a setext heading has that marker escaped, so the text reads
+// back as text.
+func lines(text, prefix string) string {
+	parts := strings.Split(text, "\n")
+	for i, line := range parts {
+		trimmed := strings.TrimLeft(line, " ")
+		lead := line[:len(line)-len(trimmed)]
+		digits := len(trimmed) - len(strings.TrimLeft(trimmed, "0123456789"))
+		switch {
+		case trimmed == "":
+		case strings.ContainsRune("-+=>#", rune(trimmed[0])):
+			line = lead + `\` + trimmed
+		case digits > 0 && digits < len(trimmed) && (trimmed[digits] == '.' || trimmed[digits] == ')'):
+			line = lead + trimmed[:digits] + `\` + trimmed[digits:]
+		}
+		if i > 0 {
+			line = prefix + line
+		}
+		parts[i] = line
+	}
+	return strings.Join(parts, "\n")
+}
+
+func (r renderer) listItem(b *strings.Builder, item api.RichTextNode, prefix, marker string) {
 	indent := prefix + strings.Repeat(" ", len(marker))
 	for j, c := range children(item) {
 		if j == 0 && (c.Type == "paragraph" || c.Type == "heading") {
-			b.WriteString(prefix + marker + inline(children(c)) + "\n")
+			b.WriteString(prefix + marker + lines(r.inline(children(c)), indent) + "\n")
 			continue
 		}
-		block(b, c, indent)
+		r.block(b, c, indent)
 	}
 	if len(children(item)) == 0 {
 		b.WriteString(prefix + strings.TrimRight(marker, " ") + "\n")
 	}
 }
 
-func inline(nodes []api.RichTextNode) string {
+func (r renderer) inline(nodes []api.RichTextNode) string {
 	var b strings.Builder
 	for _, n := range nodes {
 		switch n.Type {
 		case "text":
 			if n.Text != nil {
-				b.WriteString(marked(*n.Text, n.Marks))
+				b.WriteString(r.marked(*n.Text, n.Marks))
 			}
 		case "hardBreak":
 			b.WriteString("\\\n")
@@ -171,9 +269,17 @@ func inline(nodes []api.RichTextNode) string {
 			if label == "" {
 				label = "someone"
 			}
-			b.WriteString("@" + escaper.Replace(label))
+			if id := attrString(n, "id"); r.refs && id != "" {
+				b.WriteString("[@" + escaper.Replace(label) + "](mention:" + id + ")")
+			} else {
+				b.WriteString("@" + escaper.Replace(label))
+			}
 		case "issueRef":
-			b.WriteString(escaper.Replace(attrString(n, "key")))
+			if id := attrString(n, "id"); r.refs && id != "" {
+				b.WriteString("[" + escaper.Replace(attrString(n, "key")) + "](issue:" + id + ")")
+			} else {
+				b.WriteString(escaper.Replace(attrString(n, "key")))
+			}
 		case "inlineMath":
 			// A line break could end the paragraph or start a block, so it becomes a space
 			// (the same thing to LaTeX).
@@ -191,36 +297,59 @@ func inline(nodes []api.RichTextNode) string {
 			b.WriteString("$" + fence + latex + fence + "$")
 		case "image":
 			src := attrString(n, "src")
-			if strings.HasPrefix(src, attachmentPrefix) || !urlAllowed(src, true) {
+			if r.refs && strings.HasPrefix(src, attachmentPrefix) {
+				b.WriteString("![" + escaper.Replace(attrString(n, "alt")) + "](" + src + ")")
+			} else if strings.HasPrefix(src, attachmentPrefix) || !urlAllowed(src, true) {
 				// Attachment URLs need a session; the export names the file instead.
 				b.WriteString("[image: " + escaper.Replace(attrString(n, "alt")) + "]")
 			} else {
 				b.WriteString("![" + escaper.Replace(attrString(n, "alt")) + "](<" + strings.ReplaceAll(src, ">", "%3E") + ">)")
 			}
 		default:
-			b.WriteString(inline(children(n)))
+			b.WriteString(r.inline(children(n)))
 		}
 	}
 	return b.String()
 }
 
-func marked(text string, marks *[]api.RichTextMark) string {
+func (r renderer) marked(text string, marks *[]api.RichTextMark) string {
 	if marks == nil {
-		return escaper.Replace(text)
+		return r.escape(text, false)
 	}
-	code := false
+	code, link := false, false
 	for _, m := range *marks {
 		code = code || m.Type == "code"
+		link = link || m.Type == "link"
 	}
-	out := escaper.Replace(text)
+	// Emphasis cannot start or end with a space in Markdown, so spaces go outside it.
+	core := strings.TrimSpace(text)
+	if core == "" {
+		core = text
+	}
+	lead, trail := "", ""
+	if core != text {
+		start := strings.Index(text, core)
+		lead, trail = text[:start], text[start+len(core):]
+	}
+	out := r.escape(core, link)
 	if code {
 		fence := "`"
-		for strings.Contains(text, fence) {
+		for strings.Contains(core, fence) {
 			fence += "`"
 		}
-		out = fence + text + fence
+		pad := ""
+		if strings.HasPrefix(core, "`") || strings.HasSuffix(core, "`") {
+			pad = " "
+		}
+		out = fence + pad + core + pad + fence
 	}
-	for _, m := range *marks {
+	// Marks apply in one order whatever order they are stored in, so the same text always
+	// reads the same (ADR 0140).
+	ordered := slices.Clone(*marks)
+	slices.SortStableFunc(ordered, func(a, b api.RichTextMark) int {
+		return slices.Index(markOrder, a.Type) - slices.Index(markOrder, b.Type)
+	})
+	for _, m := range ordered {
 		switch m.Type {
 		case "bold":
 			out = "**" + out + "**"
@@ -236,8 +365,10 @@ func marked(text string, marks *[]api.RichTextMark) string {
 			}
 		}
 	}
-	return out
+	return lead + out + trail
 }
+
+var markOrder = []string{"code", "bold", "italic", "strike", "link"}
 
 // FromText turns plain text or Markdown source into paragraphs with hard breaks; the text
 // is kept verbatim.

@@ -732,7 +732,7 @@ public enum Operations {
             }
         }
     }
-    /// Creates the first instance administrator, workspace, and private project with a one-time token from `schoty admin setup-token`.
+    /// Creates the first instance administrator with a one-time token from `schoty admin setup-token`. It creates no workspace or project, except that an instance configured with `SCHOTY_SEED_STARTER=true` also gets a starter workspace with a private project.
     ///
     /// - Remark: HTTP `POST /setup`.
     /// - Remark: Generated from `#/paths//setup/post(completeSetup)`.
@@ -1321,7 +1321,7 @@ public enum Operations {
             }
         }
     }
-    /// The signed-in account's appearance preferences. API tokens cannot call it.
+    /// The signed-in account's appearance and time zone preferences. API tokens cannot call it.
     ///
     /// - Remark: HTTP `GET /me/preferences`.
     /// - Remark: Generated from `#/paths//me/preferences/get(getMyPreferences)`.
@@ -2525,6 +2525,141 @@ public enum Operations {
             }
         }
     }
+    /// Ends every session of the signed-in account except the calling one, browser and native, in one transaction (ADR 0102). API tokens are not sessions and stay. Audited as auth.other_sessions_revoked. `revoked` counts the ended sessions `GET /me/sessions` listed; sign-ins waiting at the code prompt end too but are not counted (ADR 0127).
+    ///
+    /// - Remark: HTTP `POST /me/sessions/revoke-others`.
+    /// - Remark: Generated from `#/paths//me/sessions/revoke-others/post(revokeMyOtherSessions)`.
+    public enum RevokeMyOtherSessions {
+        public static let id: Swift.String = "revokeMyOtherSessions"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/me/sessions/revoke-others/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.RevokeMyOtherSessions.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.RevokeMyOtherSessions.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.RevokeMyOtherSessions.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            public init(headers: Operations.RevokeMyOtherSessions.Input.Headers = .init()) {
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/me/sessions/revoke-others/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/me/sessions/revoke-others/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.RevokedSessions)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.RevokedSessions {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.RevokeMyOtherSessions.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.RevokeMyOtherSessions.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// How many listed sessions were ended.
+            ///
+            /// - Remark: Generated from `#/paths//me/sessions/revoke-others/post(revokeMyOtherSessions)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.RevokeMyOtherSessions.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.RevokeMyOtherSessions.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//me/sessions/revoke-others/post(revokeMyOtherSessions)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// - Remark: HTTP `GET /admin/invites`.
     /// - Remark: Generated from `#/paths//admin/invites/get(listInvites)`.
     public enum ListInvites {
@@ -3231,7 +3366,7 @@ public enum Operations {
             }
         }
     }
-    /// Sets a person's password without email and signs them out everywhere. Requires recent authentication.
+    /// Sets a person's password without email and signs them out everywhere. Requires recent authentication. On your own account that has a second factor, the session must have signed in with it (403 `second_factor_required`).
     ///
     /// - Remark: HTTP `PUT /admin/users/{user}/password`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/password/put(setUserPassword)`.
@@ -3517,7 +3652,7 @@ public enum Operations {
             }
         }
     }
-    /// Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication.
+    /// Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication. On your own account, the session must have signed in with a second factor when the account has one (403 `second_factor_required`).
     ///
     /// - Remark: HTTP `DELETE /admin/users/{user}/two-factor`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/two-factor/delete(resetUserTwoFactor)`.
@@ -4801,7 +4936,7 @@ public enum Operations {
             }
         }
     }
-    /// Every workspace on the instance, with whether the caller is a member. Instance administrators only; others get 403.
+    /// Every workspace on the instance, with whether the caller is a member and, for a deleted one, when and by whom (ADR 0104). Instance administrators only; others get 403.
     ///
     /// - Remark: HTTP `GET /admin/workspaces`.
     /// - Remark: Generated from `#/paths//admin/workspaces/get(listAllWorkspaces)`.
@@ -6358,6 +6493,276 @@ public enum Operations {
             }
         }
     }
+    /// How many of the account's recovery codes are unused (0 without an authenticator; ADR 0102).
+    ///
+    /// - Remark: HTTP `GET /me/recovery-codes`.
+    /// - Remark: Generated from `#/paths//me/recovery-codes/get(getMyRecoveryCodes)`.
+    public enum GetMyRecoveryCodes {
+        public static let id: Swift.String = "getMyRecoveryCodes"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/me/recovery-codes/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetMyRecoveryCodes.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetMyRecoveryCodes.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetMyRecoveryCodes.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            public init(headers: Operations.GetMyRecoveryCodes.Input.Headers = .init()) {
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/me/recovery-codes/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/me/recovery-codes/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.RecoveryCodeStatus)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.RecoveryCodeStatus {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetMyRecoveryCodes.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetMyRecoveryCodes.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Unused recovery codes.
+            ///
+            /// - Remark: Generated from `#/paths//me/recovery-codes/get(getMyRecoveryCodes)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetMyRecoveryCodes.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetMyRecoveryCodes.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//me/recovery-codes/get(getMyRecoveryCodes)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Replaces every recovery code with a new set (ADR 0102). Needs a confirmed authenticator (else 409 `totp_state`), recent authentication, and a session that signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). Audited as mfa.recovery_codes_regenerated.
+    ///
+    /// - Remark: HTTP `POST /me/recovery-codes`.
+    /// - Remark: Generated from `#/paths//me/recovery-codes/post(regenerateMyRecoveryCodes)`.
+    public enum RegenerateMyRecoveryCodes {
+        public static let id: Swift.String = "regenerateMyRecoveryCodes"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/me/recovery-codes/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.RegenerateMyRecoveryCodes.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.RegenerateMyRecoveryCodes.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.RegenerateMyRecoveryCodes.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            public init(headers: Operations.RegenerateMyRecoveryCodes.Input.Headers = .init()) {
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/me/recovery-codes/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/me/recovery-codes/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.RecoveryCodes)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.RecoveryCodes {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.RegenerateMyRecoveryCodes.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.RegenerateMyRecoveryCodes.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The new codes, shown only in this response; the old ones stop working.
+            ///
+            /// - Remark: Generated from `#/paths//me/recovery-codes/post(regenerateMyRecoveryCodes)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.RegenerateMyRecoveryCodes.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.RegenerateMyRecoveryCodes.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//me/recovery-codes/post(regenerateMyRecoveryCodes)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// - Remark: HTTP `GET /me/passkeys`.
     /// - Remark: Generated from `#/paths//me/passkeys/get(listMyPasskeys)`.
     public enum ListMyPasskeys {
@@ -6745,6 +7150,148 @@ public enum Operations {
             public static var allCases: [Self] {
                 [
                     .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Renames one of the account's passkeys (ADR 0102). Audited as passkey.renamed; no recent authentication needed.
+    ///
+    /// - Remark: HTTP `PATCH /me/passkeys/{passkey}`.
+    /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/patch(renameMyPasskey)`.
+    public enum RenameMyPasskey {
+        public static let id: Swift.String = "renameMyPasskey"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/me/passkeys/{passkey}/PATCH/path`.
+            public struct Path: Sendable, Hashable {
+                /// Credential id, base64url.
+                ///
+                /// - Remark: Generated from `#/paths/me/passkeys/{passkey}/PATCH/path/passkey`.
+                public var passkey: Swift.String
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - passkey: Credential id, base64url.
+                public init(passkey: Swift.String) {
+                    self.passkey = passkey
+                }
+            }
+            public var path: Operations.RenameMyPasskey.Input.Path
+            /// - Remark: Generated from `#/paths/me/passkeys/{passkey}/PATCH/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.RenameMyPasskey.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.RenameMyPasskey.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.RenameMyPasskey.Input.Headers
+            /// - Remark: Generated from `#/paths/me/passkeys/{passkey}/PATCH/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/me/passkeys/{passkey}/PATCH/requestBody/content/application\/json`.
+                case json(Components.Schemas.PasskeyRename)
+            }
+            public var body: Operations.RenameMyPasskey.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.RenameMyPasskey.Input.Path,
+                headers: Operations.RenameMyPasskey.Input.Headers = .init(),
+                body: Operations.RenameMyPasskey.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct NoContent: Sendable, Hashable {
+                /// Creates a new `NoContent`.
+                public init() {}
+            }
+            /// Renamed.
+            ///
+            /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/patch(renameMyPasskey)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            case noContent(Operations.RenameMyPasskey.Output.NoContent)
+            /// Renamed.
+            ///
+            /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/patch(renameMyPasskey)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            public static var noContent: Self {
+                .noContent(.init())
+            }
+            /// The associated value of the enum case if `self` is `.noContent`.
+            ///
+            /// - Throws: An error if `self` is not `.noContent`.
+            /// - SeeAlso: `.noContent`.
+            public var noContent: Operations.RenameMyPasskey.Output.NoContent {
+                get throws {
+                    switch self {
+                    case let .noContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "noContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/patch(renameMyPasskey)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
                     .applicationProblemJson
                 ]
             }
@@ -12373,6 +12920,182 @@ public enum Operations {
             /// RFC 9457 problem details.
             ///
             /// - Remark: Generated from `#/paths//workspaces/{workspace}/members/get(listWorkspaceMembers)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Names of the workspace's members, people and service identities, in id order, for showing who is assigned, who wrote or changed what, and dashboard groups (ADR 0143). Any member, admin or owner gets all of them; a guest gets only themselves. No email or role is returned (the member directory with emails stays with owners and admins). `active` is false for a disabled account, whose assignments and field values are still shown, marked inactive.
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/people`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/people/get(listWorkspacePeople)`.
+    public enum ListWorkspacePeople {
+        public static let id: Swift.String = "listWorkspacePeople"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/people/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/people/GET/path/workspace`.
+                public var workspace: Components.Parameters.WorkspaceID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - workspace:
+                public init(workspace: Components.Parameters.WorkspaceID) {
+                    self.workspace = workspace
+                }
+            }
+            public var path: Operations.ListWorkspacePeople.Input.Path
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/people/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/people/GET/query/cursor`.
+                public var cursor: Components.Parameters.Cursor?
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/people/GET/query/limit`.
+                public var limit: Components.Parameters.Limit?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - cursor:
+                ///   - limit:
+                public init(
+                    cursor: Components.Parameters.Cursor? = nil,
+                    limit: Components.Parameters.Limit? = nil
+                ) {
+                    self.cursor = cursor
+                    self.limit = limit
+                }
+            }
+            public var query: Operations.ListWorkspacePeople.Input.Query
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/people/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListWorkspacePeople.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListWorkspacePeople.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListWorkspacePeople.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            public init(
+                path: Operations.ListWorkspacePeople.Input.Path,
+                query: Operations.ListWorkspacePeople.Input.Query = .init(),
+                headers: Operations.ListWorkspacePeople.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/people/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/workspaces/{workspace}/people/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.WorkspacePersonPage)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.WorkspacePersonPage {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListWorkspacePeople.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListWorkspacePeople.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/people/get(listWorkspacePeople)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListWorkspacePeople.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListWorkspacePeople.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/people/get(listWorkspacePeople)/responses/default`.
             ///
             /// HTTP response code: `default`.
             case `default`(statusCode: Swift.Int, Components.Responses.Problem)
@@ -24481,6 +25204,210 @@ public enum Operations {
             }
         }
     }
+    /// Changes a grant's role in place (ADR 0103), for project managers, with the project ETag and recent sign-in. The same role answers the grant unchanged; a guest takes only viewer or guest-commenter (422 `ineligible_member`), and a plugin identity's grants are its install's. Audited as project.grant_updated with {userId, from, to}.
+    ///
+    /// - Remark: HTTP `PATCH /workspaces/{workspace}/projects/{project}/grants/{grant}`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grants/{grant}/patch(updateProjectGrant)`.
+    public enum UpdateProjectGrant {
+        public static let id: Swift.String = "updateProjectGrant"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grants/{grant}/PATCH/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grants/{grant}/PATCH/path/workspace`.
+                public var workspace: Components.Parameters.WorkspaceID
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grants/{grant}/PATCH/path/project`.
+                public var project: Components.Parameters.ProjectID
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grants/{grant}/PATCH/path/grant`.
+                public var grant: Components.Parameters.GrantID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - workspace:
+                ///   - project:
+                ///   - grant:
+                public init(
+                    workspace: Components.Parameters.WorkspaceID,
+                    project: Components.Parameters.ProjectID,
+                    grant: Components.Parameters.GrantID
+                ) {
+                    self.workspace = workspace
+                    self.project = project
+                    self.grant = grant
+                }
+            }
+            public var path: Operations.UpdateProjectGrant.Input.Path
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grants/{grant}/PATCH/header`.
+            public struct Headers: Sendable, Hashable {
+                /// Required strong version ETag. Omit to receive 428 Precondition Required.
+                ///
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grants/{grant}/PATCH/header/If-Match`.
+                public var ifMatch: Components.Parameters.VersionPrecondition?
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UpdateProjectGrant.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - ifMatch: Required strong version ETag. Omit to receive 428 Precondition Required.
+                ///   - accept:
+                public init(
+                    ifMatch: Components.Parameters.VersionPrecondition? = nil,
+                    accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UpdateProjectGrant.AcceptableContentType>] = .defaultValues()
+                ) {
+                    self.ifMatch = ifMatch
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.UpdateProjectGrant.Input.Headers
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grants/{grant}/PATCH/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grants/{grant}/PATCH/requestBody/content/application\/json`.
+                case json(Components.Schemas.ProjectGrantUpdate)
+            }
+            public var body: Operations.UpdateProjectGrant.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.UpdateProjectGrant.Input.Path,
+                headers: Operations.UpdateProjectGrant.Input.Headers = .init(),
+                body: Operations.UpdateProjectGrant.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grants/{grant}/PATCH/responses/200/headers`.
+                public struct Headers: Sendable, Hashable {
+                    /// Strong version tag, e.g. "17".
+                    ///
+                    /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grants/{grant}/PATCH/responses/200/headers/ETag`.
+                    public var eTag: Components.Headers.ETag?
+                    /// Creates a new `Headers`.
+                    ///
+                    /// - Parameters:
+                    ///   - eTag: Strong version tag, e.g. "17".
+                    public init(eTag: Components.Headers.ETag? = nil) {
+                        self.eTag = eTag
+                    }
+                }
+                /// Received HTTP response headers
+                public var headers: Operations.UpdateProjectGrant.Output.Ok.Headers
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grants/{grant}/PATCH/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grants/{grant}/PATCH/responses/200/content/application\/json`.
+                    case json(Components.Schemas.ProjectGrant)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ProjectGrant {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.UpdateProjectGrant.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - headers: Received HTTP response headers
+                ///   - body: Received HTTP response body
+                public init(
+                    headers: Operations.UpdateProjectGrant.Output.Ok.Headers = .init(),
+                    body: Operations.UpdateProjectGrant.Output.Ok.Body
+                ) {
+                    self.headers = headers
+                    self.body = body
+                }
+            }
+            /// The grant with its new role.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grants/{grant}/patch(updateProjectGrant)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.UpdateProjectGrant.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.UpdateProjectGrant.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grants/{grant}/patch(updateProjectGrant)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// Revokes a project grant using the project ETag and recent sign-in.
     ///
     /// - Remark: HTTP `DELETE /workspaces/{workspace}/projects/{project}/grants/{grant}`.
@@ -24641,6 +25568,189 @@ public enum Operations {
             }
             public static var allCases: [Self] {
                 [
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// The people a project's managers may grant access (ADR 0103, narrowing ADR 0010's member directory): active workspace members and guests, with id, display name and workspace role, never email; plugin identities are left out. In id order. Callers who administer the project only (else 403, or 404 when it is hidden).
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/grantable-users`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grantable-users/get(listGrantableUsers)`.
+    public enum ListGrantableUsers {
+        public static let id: Swift.String = "listGrantableUsers"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grantable-users/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grantable-users/GET/path/workspace`.
+                public var workspace: Components.Parameters.WorkspaceID
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grantable-users/GET/path/project`.
+                public var project: Components.Parameters.ProjectID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - workspace:
+                ///   - project:
+                public init(
+                    workspace: Components.Parameters.WorkspaceID,
+                    project: Components.Parameters.ProjectID
+                ) {
+                    self.workspace = workspace
+                    self.project = project
+                }
+            }
+            public var path: Operations.ListGrantableUsers.Input.Path
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grantable-users/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grantable-users/GET/query/cursor`.
+                public var cursor: Components.Parameters.Cursor?
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grantable-users/GET/query/limit`.
+                public var limit: Components.Parameters.Limit?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - cursor:
+                ///   - limit:
+                public init(
+                    cursor: Components.Parameters.Cursor? = nil,
+                    limit: Components.Parameters.Limit? = nil
+                ) {
+                    self.cursor = cursor
+                    self.limit = limit
+                }
+            }
+            public var query: Operations.ListGrantableUsers.Input.Query
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grantable-users/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListGrantableUsers.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListGrantableUsers.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListGrantableUsers.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            public init(
+                path: Operations.ListGrantableUsers.Input.Path,
+                query: Operations.ListGrantableUsers.Input.Query = .init(),
+                headers: Operations.ListGrantableUsers.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grantable-users/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/grantable-users/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.GrantableUserPage)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.GrantableUserPage {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListGrantableUsers.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListGrantableUsers.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grantable-users/get(listGrantableUsers)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListGrantableUsers.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListGrantableUsers.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grantable-users/get(listGrantableUsers)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
                     .applicationProblemJson
                 ]
             }
@@ -27545,7 +28655,7 @@ public enum Operations {
             }
         }
     }
-    /// Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination.
+    /// Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination. The issue keeps its status. When the destination type's workflow has open transitions off, that status must be its initial status or one the caller could reach from it through defined transitions whose condition and validator pass (the destination project's role, the issue's fields including `customFields` given here, no approvals, since the move clears them, except that approvals count as given when both projects use the same workflow version); otherwise 422 `move_status_unreachable` with `failedRules` (ADR 0114, ADR 0121).
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/issues/{issue}/move`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/move/post(moveIssue)`.
@@ -28495,7 +29605,7 @@ public enum Operations {
             }
         }
     }
-    /// Links two writable issues in the workspace. If-Match applies to the route issue.
+    /// Links two writable issues in the workspace. If-Match applies to the route issue. A relation that exists, or a `duplicates` link whose inverse exists (duplicate links are antisymmetric), is 409 `issue_relation_exists`.
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/issues/{issue}/relations`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/relations/post(createIssueRelation)`.
@@ -29803,7 +30913,7 @@ public enum Operations {
             }
         }
     }
-    /// Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged. Reactivating (`active` false → true) or turning `indexable` on requires recent authentication (403 `recent_auth_required`); revoking does not.
+    /// Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged. Reactivating (`active` false → true) or turning `indexable` on requires recent authentication (403 `recent_auth_required`); revoking does not. `active` is required here (422 `invalid_publication` with an `active` field error when it is missing), so a change that leaves it out cannot republish a revoked board.
     ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/projects/{project}/publications/{publication}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/publications/{publication}/put(updatePublication)`.
@@ -29859,7 +30969,7 @@ public enum Operations {
             /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/publications/{publication}/PUT/requestBody`.
             @frozen public enum Body: Sendable, Hashable {
                 /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/publications/{publication}/PUT/requestBody/content/application\/json`.
-                case json(Components.Schemas.PublicationInput)
+                case json(Components.Schemas.PublicationUpdate)
             }
             public var body: Operations.UpdatePublication.Input.Body
             /// Creates a new `Input`.
@@ -30157,7 +31267,7 @@ public enum Operations {
             }
         }
     }
-    /// Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
+    /// Replaces the token and clears the slug; the old URL and the slug URL stop working at once (ADR 0052 amendment). The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token/post(rotatePublicationToken)`.
@@ -31295,7 +32405,7 @@ public enum Operations {
             }
         }
     }
-    /// Project administrators create milestones. Names are unique per project.
+    /// Project administrators create milestones. Names are unique per project in any letter case (409 `milestone_name_taken`).
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/milestones`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/post(createMilestone)`.
@@ -31669,7 +32779,7 @@ public enum Operations {
             }
         }
     }
-    /// Replaces every value. Reopening a released milestone clears its release.
+    /// Replaces every value; an omitted `releaseNotes` keeps the current introduction. Reopening a released milestone clears its release.
     ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/projects/{project}/milestones/{milestone}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/put(updateMilestone)`.
@@ -32025,7 +33135,7 @@ public enum Operations {
             }
         }
     }
-    /// Closes the milestone and records when it was released, with an optional release name (for example a version).
+    /// Closes the milestone and records when it was released, with an optional release name (for example a version) and, when given, a new release-notes introduction.
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/release/post(releaseMilestone)`.
@@ -32229,7 +33339,7 @@ public enum Operations {
             }
         }
     }
-    /// CommonMark release notes. Done issues are grouped by type; open issues are listed as not included; canceled issues are left out.
+    /// CommonMark release notes: the milestone's release-notes introduction (verbatim), then done issues grouped by type, open issues as not included and canceled issues as canceled (ADR 0106). The title is the release name, followed by the milestone's name in parentheses when the two differ (ADR 0150).
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes/get(getMilestoneReleaseNotes)`.
@@ -32261,6 +33371,21 @@ public enum Operations {
                 }
             }
             public var path: Operations.GetMilestoneReleaseNotes.Input.Path
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// IANA time zone whose calendar day the "Released" line names, so it matches the date the reader's milestone list shows (ADR 0150). UTC when absent; an unknown zone is 422 `validation_failed` (field `timeZone`, code `invalid_time_zone`).
+                ///
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes/GET/query/timeZone`.
+                public var timeZone: Swift.String?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: IANA time zone whose calendar day the "Released" line names, so it matches the date the reader's milestone list shows (ADR 0150). UTC when absent; an unknown zone is 422 `validation_failed` (field `timeZone`, code `invalid_time_zone`).
+                public init(timeZone: Swift.String? = nil) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.GetMilestoneReleaseNotes.Input.Query
             /// - Remark: Generated from `#/paths/workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes/GET/header`.
             public struct Headers: Sendable, Hashable {
                 public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetMilestoneReleaseNotes.AcceptableContentType>]
@@ -32277,12 +33402,15 @@ public enum Operations {
             ///
             /// - Parameters:
             ///   - path:
+            ///   - query:
             ///   - headers:
             public init(
                 path: Operations.GetMilestoneReleaseNotes.Input.Path,
+                query: Operations.GetMilestoneReleaseNotes.Input.Query = .init(),
                 headers: Operations.GetMilestoneReleaseNotes.Input.Headers = .init()
             ) {
                 self.path = path
+                self.query = query
                 self.headers = headers
             }
         }
@@ -40670,7 +41798,7 @@ public enum Operations {
             }
         }
     }
-    /// The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
+    /// The issue's title, details (milestone and parent among them), relations to issues the caller can read, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/issues/{issue}/markdown`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/markdown/get(exportIssueMarkdown)`.
@@ -41364,6 +42492,8 @@ public enum Operations {
             }
         }
     }
+    /// Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
+    ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/fields`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/fields/post(createFieldDefinition)`.
     public enum CreateFieldDefinition {
@@ -41724,6 +42854,8 @@ public enum Operations {
             }
         }
     }
+    /// Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
+    ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/fields/{field}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/fields/{field}/put(updateFieldDefinition)`.
     public enum UpdateFieldDefinition {
@@ -43974,6 +45106,205 @@ public enum Operations {
             }
         }
     }
+    /// Changes the workflow's settings, which apply at once to every project and type bound to any of its versions (ADR 0093). Workspace owners and admins; If-Match takes the workflow revision.
+    ///
+    /// - Remark: HTTP `PUT /workspaces/{workspace}/workflows/{workflow}/settings`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/workflows/{workflow}/settings/put(updateWorkflowSettings)`.
+    public enum UpdateWorkflowSettings {
+        public static let id: Swift.String = "updateWorkflowSettings"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/workflows/{workflow}/settings/PUT/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/workflows/{workflow}/settings/PUT/path/workspace`.
+                public var workspace: Components.Parameters.WorkspaceID
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/workflows/{workflow}/settings/PUT/path/workflow`.
+                public var workflow: Components.Parameters.WorkflowID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - workspace:
+                ///   - workflow:
+                public init(
+                    workspace: Components.Parameters.WorkspaceID,
+                    workflow: Components.Parameters.WorkflowID
+                ) {
+                    self.workspace = workspace
+                    self.workflow = workflow
+                }
+            }
+            public var path: Operations.UpdateWorkflowSettings.Input.Path
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/workflows/{workflow}/settings/PUT/header`.
+            public struct Headers: Sendable, Hashable {
+                /// Required strong version ETag. Omit to receive 428 Precondition Required.
+                ///
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/workflows/{workflow}/settings/PUT/header/If-Match`.
+                public var ifMatch: Components.Parameters.VersionPrecondition?
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UpdateWorkflowSettings.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - ifMatch: Required strong version ETag. Omit to receive 428 Precondition Required.
+                ///   - accept:
+                public init(
+                    ifMatch: Components.Parameters.VersionPrecondition? = nil,
+                    accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UpdateWorkflowSettings.AcceptableContentType>] = .defaultValues()
+                ) {
+                    self.ifMatch = ifMatch
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.UpdateWorkflowSettings.Input.Headers
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/workflows/{workflow}/settings/PUT/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/workflows/{workflow}/settings/PUT/requestBody/content/application\/json`.
+                case json(Components.Schemas.WorkflowSettings)
+            }
+            public var body: Operations.UpdateWorkflowSettings.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.UpdateWorkflowSettings.Input.Path,
+                headers: Operations.UpdateWorkflowSettings.Input.Headers = .init(),
+                body: Operations.UpdateWorkflowSettings.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/workflows/{workflow}/settings/PUT/responses/200/headers`.
+                public struct Headers: Sendable, Hashable {
+                    /// Strong version tag, e.g. "17".
+                    ///
+                    /// - Remark: Generated from `#/paths/workspaces/{workspace}/workflows/{workflow}/settings/PUT/responses/200/headers/ETag`.
+                    public var eTag: Components.Headers.ETag?
+                    /// Creates a new `Headers`.
+                    ///
+                    /// - Parameters:
+                    ///   - eTag: Strong version tag, e.g. "17".
+                    public init(eTag: Components.Headers.ETag? = nil) {
+                        self.eTag = eTag
+                    }
+                }
+                /// Received HTTP response headers
+                public var headers: Operations.UpdateWorkflowSettings.Output.Ok.Headers
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/workflows/{workflow}/settings/PUT/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/workspaces/{workspace}/workflows/{workflow}/settings/PUT/responses/200/content/application\/json`.
+                    case json(Components.Schemas.Workflow)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.Workflow {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.UpdateWorkflowSettings.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - headers: Received HTTP response headers
+                ///   - body: Received HTTP response body
+                public init(
+                    headers: Operations.UpdateWorkflowSettings.Output.Ok.Headers = .init(),
+                    body: Operations.UpdateWorkflowSettings.Output.Ok.Body
+                ) {
+                    self.headers = headers
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/workflows/{workflow}/settings/put(updateWorkflowSettings)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.UpdateWorkflowSettings.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.UpdateWorkflowSettings.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/workflows/{workflow}/settings/put(updateWorkflowSettings)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// - Remark: HTTP `POST /workspaces/{workspace}/workflows/{workflow}/preview`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/workflows/{workflow}/preview/post(previewWorkflowPublication)`.
     public enum PreviewWorkflowPublication {
@@ -44535,6 +45866,8 @@ public enum Operations {
             }
         }
     }
+    /// Binds the project's issue type to a published workflow version. Every issue of the type keeps its status, which the version must have in the same category (409 `incompatible_workflow_binding`). When the workflow has open transitions off and the caller is not a workspace owner or admin, each issue's status must also be one the caller could put it in there: the initial status, or one reached from it through defined transitions whose rules pass (the caller's role in the project, the issue's fields and links, no approvals); otherwise 409 `binding_status_unreachable` naming the issues in `detail`, with `failedRules` (ADR 0121). Rebinding the same version is not checked.
+    ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow/put(bindProjectWorkflow)`.
     public enum BindProjectWorkflow {
@@ -46758,6 +48091,166 @@ public enum Operations {
             }
         }
     }
+    /// The statuses the issue has been in, newest first, for anyone who can read the issue (ADR 0093). The current status has no leftAt. History before 2.1 is partial: it starts at the issue's last recorded transition.
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/issues/{issue}/status-history`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/status-history/get(getIssueStatusHistory)`.
+    public enum GetIssueStatusHistory {
+        public static let id: Swift.String = "getIssueStatusHistory"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/issues/{issue}/status-history/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/issues/{issue}/status-history/GET/path/workspace`.
+                public var workspace: Components.Parameters.WorkspaceID
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/issues/{issue}/status-history/GET/path/issue`.
+                public var issue: Components.Parameters.IssueID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - workspace:
+                ///   - issue:
+                public init(
+                    workspace: Components.Parameters.WorkspaceID,
+                    issue: Components.Parameters.IssueID
+                ) {
+                    self.workspace = workspace
+                    self.issue = issue
+                }
+            }
+            public var path: Operations.GetIssueStatusHistory.Input.Path
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/issues/{issue}/status-history/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetIssueStatusHistory.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetIssueStatusHistory.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetIssueStatusHistory.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.GetIssueStatusHistory.Input.Path,
+                headers: Operations.GetIssueStatusHistory.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/issues/{issue}/status-history/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/workspaces/{workspace}/issues/{issue}/status-history/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.IssueStatusHistory)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.IssueStatusHistory {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetIssueStatusHistory.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetIssueStatusHistory.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/status-history/get(getIssueStatusHistory)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetIssueStatusHistory.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetIssueStatusHistory.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/status-history/get(getIssueStatusHistory)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
     /// - Remark: HTTP `GET /workspaces/{workspace}/issues/{issue}/attachments`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/attachments/get(listIssueAttachments)`.
     public enum ListIssueAttachments {
@@ -48369,20 +49862,34 @@ public enum Operations {
                 ///
                 /// - Remark: Generated from `#/paths/workspaces/{workspace}/issues/query/POST/query/childCounts`.
                 public var childCounts: Swift.Bool?
+                /// A board's display option applied to this query (ADR 0112): leaves out issues whose status is in the done or canceled category and that entered it more than this many days ago. Clients pass the board's `ViewDisplay.hideClosedAfterDays` when they show the board with extra filters or a sort. Outside 1–365 is 422 `invalid_hide_closed_after_days`.
+                ///
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/issues/query/POST/query/hideClosedAfterDays`.
+                public var hideClosedAfterDays: Swift.Int32?
+                /// A board's display option applied to this query (ADR 0119): with true, leaves out issues whose status is in the done or canceled category and whose milestone is released. Clients pass the board's `ViewDisplay.hideReleased` when they show the board with extra filters or a sort.
+                ///
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/issues/query/POST/query/hideReleased`.
+                public var hideReleased: Swift.Bool?
                 /// Creates a new `Query`.
                 ///
                 /// - Parameters:
                 ///   - cursor:
                 ///   - limit:
                 ///   - childCounts: With true, each issue carries childCounts (ADR 0083).
+                ///   - hideClosedAfterDays: A board's display option applied to this query (ADR 0112): leaves out issues whose status is in the done or canceled category and that entered it more than this many days ago. Clients pass the board's `ViewDisplay.hideClosedAfterDays` when they show the board with extra filters or a sort. Outside 1–365 is 422 `invalid_hide_closed_after_days`.
+                ///   - hideReleased: A board's display option applied to this query (ADR 0119): with true, leaves out issues whose status is in the done or canceled category and whose milestone is released. Clients pass the board's `ViewDisplay.hideReleased` when they show the board with extra filters or a sort.
                 public init(
                     cursor: Components.Parameters.Cursor? = nil,
                     limit: Components.Parameters.Limit? = nil,
-                    childCounts: Swift.Bool? = nil
+                    childCounts: Swift.Bool? = nil,
+                    hideClosedAfterDays: Swift.Int32? = nil,
+                    hideReleased: Swift.Bool? = nil
                 ) {
                     self.cursor = cursor
                     self.limit = limit
                     self.childCounts = childCounts
+                    self.hideClosedAfterDays = hideClosedAfterDays
+                    self.hideReleased = hideReleased
                 }
             }
             public var query: Operations.QueryIssues.Input.Query
@@ -50235,7 +51742,7 @@ public enum Operations {
             }
         }
     }
-    /// The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names (no emails); lists are comma-separated. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`.
+    /// The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names, or emails with `emails=true` (workspace owners and administrators only, others 403; ADR 0105); lists are comma-separated. The description is Markdown. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`.
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/views/{view}/export.csv`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/views/{view}/export.csv/get(exportSavedViewCsv)`.
@@ -50262,6 +51769,21 @@ public enum Operations {
                 }
             }
             public var path: Operations.ExportSavedViewCsv.Input.Path
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/views/{view}/export.csv/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// List assignees by email address instead of display name, so the file imports with its assignees. Workspace owners and administrators only.
+                ///
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/views/{view}/export.csv/GET/query/emails`.
+                public var emails: Swift.Bool?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - emails: List assignees by email address instead of display name, so the file imports with its assignees. Workspace owners and administrators only.
+                public init(emails: Swift.Bool? = nil) {
+                    self.emails = emails
+                }
+            }
+            public var query: Operations.ExportSavedViewCsv.Input.Query
             /// - Remark: Generated from `#/paths/workspaces/{workspace}/views/{view}/export.csv/GET/header`.
             public struct Headers: Sendable, Hashable {
                 public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ExportSavedViewCsv.AcceptableContentType>]
@@ -50278,12 +51800,15 @@ public enum Operations {
             ///
             /// - Parameters:
             ///   - path:
+            ///   - query:
             ///   - headers:
             public init(
                 path: Operations.ExportSavedViewCsv.Input.Path,
+                query: Operations.ExportSavedViewCsv.Input.Query = .init(),
                 headers: Operations.ExportSavedViewCsv.Input.Headers = .init()
             ) {
                 self.path = path
+                self.query = query
                 self.headers = headers
             }
         }
@@ -51689,6 +53214,182 @@ public enum Operations {
             /// RFC 9457 problem details.
             ///
             /// - Remark: Generated from `#/paths//workspaces/{workspace}/views/{view}/reorder/post(reorderBoardCard)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.Problem)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.Problem {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case applicationProblemJson
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                case "application/problem+json":
+                    self = .applicationProblemJson
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                case .applicationProblemJson:
+                    return "application/problem+json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json,
+                    .applicationProblemJson
+                ]
+            }
+        }
+    }
+    /// Issues waiting for the caller's workflow approval (ADR 0113), by id: live issues in projects where the caller is a contributor or manager, of a type whose bound workflow has a defined transition from the issue's status with an `approvals` rule the caller's role counts for, that have fewer approvals than the rule needs and that the caller has not approved. Approvers' roles are not weighed here; the transition evaluates the rule (ADR 0055). People only: a service identity gets an empty list, and API tokens may not call it.
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/approvals/issues`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/approvals/issues/get(listIssuesAwaitingApproval)`.
+    public enum ListIssuesAwaitingApproval {
+        public static let id: Swift.String = "listIssuesAwaitingApproval"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/approvals/issues/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/approvals/issues/GET/path/workspace`.
+                public var workspace: Components.Parameters.WorkspaceID
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - workspace:
+                public init(workspace: Components.Parameters.WorkspaceID) {
+                    self.workspace = workspace
+                }
+            }
+            public var path: Operations.ListIssuesAwaitingApproval.Input.Path
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/approvals/issues/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/approvals/issues/GET/query/cursor`.
+                public var cursor: Components.Parameters.Cursor?
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/approvals/issues/GET/query/limit`.
+                public var limit: Components.Parameters.Limit?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - cursor:
+                ///   - limit:
+                public init(
+                    cursor: Components.Parameters.Cursor? = nil,
+                    limit: Components.Parameters.Limit? = nil
+                ) {
+                    self.cursor = cursor
+                    self.limit = limit
+                }
+            }
+            public var query: Operations.ListIssuesAwaitingApproval.Input.Query
+            /// - Remark: Generated from `#/paths/workspaces/{workspace}/approvals/issues/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListIssuesAwaitingApproval.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListIssuesAwaitingApproval.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListIssuesAwaitingApproval.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            public init(
+                path: Operations.ListIssuesAwaitingApproval.Input.Path,
+                query: Operations.ListIssuesAwaitingApproval.Input.Query = .init(),
+                headers: Operations.ListIssuesAwaitingApproval.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/workspaces/{workspace}/approvals/issues/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/workspaces/{workspace}/approvals/issues/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.IssuePage)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.IssuePage {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListIssuesAwaitingApproval.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListIssuesAwaitingApproval.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Operation completed.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/approvals/issues/get(listIssuesAwaitingApproval)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListIssuesAwaitingApproval.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListIssuesAwaitingApproval.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// RFC 9457 problem details.
+            ///
+            /// - Remark: Generated from `#/paths//workspaces/{workspace}/approvals/issues/get(listIssuesAwaitingApproval)/responses/default`.
             ///
             /// HTTP response code: `default`.
             case `default`(statusCode: Swift.Int, Components.Responses.Problem)

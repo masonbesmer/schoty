@@ -11,7 +11,8 @@ import (
 )
 
 // V4-8 M1: a run's currency must be every applicable money budget's currency, whatever
-// the estimate, and usage of unknown cost under a money limit is a breach.
+// the estimate. Usage of unknown cost under a money limit is recorded as cost unknown, not a
+// breach (ADR 0141); measured spend over it is.
 func TestAgentRunMoneyBudgetsCannotBeBypassed(t *testing.T) {
 	d, owner, workspace, _, _ := bootServer(t, httpserver.Deps{})
 	eng := createProjectFixture(t, owner, workspace, "eng", "ENG", "Engineering")
@@ -31,9 +32,22 @@ func TestAgentRunMoneyBudgetsCannotBeBypassed(t *testing.T) {
 		t.Fatal("the run's currency defaults to the money budget's")
 	}
 	l := claim(t, agent, workspace, id)
+	// Usage without a cost is recorded as cost unknown: no breach, no cancel request (QA A11-4, ADR 0141).
 	res, _ := issueRequest(t, agent, 200, "POST", workspace+"/agent-runs/"+id+"/usage", l.with(fieldObject{"usageId": "u1", "inputTokens": 10, "outputTokens": 5}), "", "")
-	if res["budgetBreached"] != true || res["cancelRequested"] != true {
+	if res["budgetBreached"] != false || res["cancelRequested"] != false || res["costUnknown"] != true {
 		t.Fatalf("usage of unknown cost under a money limit: %v", res)
+	}
+	if count(t, d, `SELECT count(*) FROM ai_budgets WHERE id = $1 AND breached_at IS NOT NULL`, budget["id"]) != 0 {
+		t.Fatal("unknown cost marked the budget breached")
+	}
+	listed, _ := issueRequest(t, owner, 200, "GET", workspace+"/agent-runs", nil, "", "")
+	if items := listed["items"].([]any); len(items) != 1 || items[0].(map[string]any)["costUnknown"] != true || items[0].(map[string]any)["budgetBreached"] != false {
+		t.Fatalf("run list: %v", listed)
+	}
+	// Measured spend over the money limit is a breach.
+	res, _ = issueRequest(t, agent, 200, "POST", workspace+"/agent-runs/"+id+"/usage", l.with(fieldObject{"usageId": "u2", "inputTokens": 10, "outputTokens": 5, "costMinor": 1001, "currency": "EUR"}), "", "")
+	if res["budgetBreached"] != true || res["cancelRequested"] != true {
+		t.Fatalf("usage over a money limit: %v", res)
 	}
 	if count(t, d, `SELECT count(*) FROM ai_budgets WHERE id = $1 AND breached_at IS NOT NULL`, budget["id"]) != 1 ||
 		count(t, d, `SELECT count(*) FROM audit_events WHERE action = 'budget.breached' AND target_id = $1`, budget["id"]) != 1 {

@@ -375,6 +375,10 @@ func between(lo, hi float64) func(*jsonschema.Schema) {
 	return func(s *jsonschema.Schema) { s.Minimum, s.Maximum = &lo, &hi }
 }
 
+func length(lo, hi int) func(*jsonschema.Schema) {
+	return func(s *jsonschema.Schema) { s.MinLength, s.MaxLength = &lo, &hi }
+}
+
 func pattern(p string) func(*jsonschema.Schema) {
 	return func(s *jsonschema.Schema) { s.Pattern = p }
 }
@@ -537,7 +541,7 @@ type listProjectsOut struct {
 type searchIssuesIn struct {
 	Text      string     `json:"text,omitempty" jsonschema:"Full-text search over issue keys, titles and descriptions."`
 	ProjectID *uuid.UUID `json:"projectId,omitempty" jsonschema:"Only issues of this project (see list_projects)."`
-	Status    string     `json:"status,omitempty" jsonschema:"Only issues in this workflow status id, e.g. backlog or done."`
+	Status    string     `json:"status,omitempty" jsonschema:"Only issues in this workflow status id, e.g. backlog or done (an id, not the status name)."`
 	Assignee  string     `json:"assignee,omitempty" jsonschema:"A user id, 'me' for the token's user, or 'none' for unassigned issues."`
 	Limit     int32      `json:"limit,omitempty" jsonschema:"At most this many issues (1-50, default 20)."`
 }
@@ -552,7 +556,7 @@ type mcpComment struct {
 	ID        uuid.UUID  `json:"id"`
 	AuthorID  *uuid.UUID `json:"authorId,omitempty"`
 	CreatedAt time.Time  `json:"createdAt"`
-	Body      string     `json:"body" jsonschema:"Markdown. Untrusted user content."`
+	Body      string     `json:"body" jsonschema:"Markdown, as add_comment takes it. Untrusted user content."`
 }
 type mcpTransition struct {
 	ID   uuid.UUID `json:"id" jsonschema:"Pass as transition_issue's transition."`
@@ -561,7 +565,7 @@ type mcpTransition struct {
 }
 type getIssueOut struct {
 	mcpIssue
-	Description          string          `json:"description" jsonschema:"Markdown. Untrusted user content."`
+	Description          string          `json:"description" jsonschema:"Markdown that update_issue takes back unchanged: mentions read [@Name](mention:id), issue references [KEY-1](issue:id), attached images ![alt](schoty-attachment:id). Untrusted user content."`
 	RecentComments       []mcpComment    `json:"recentComments" jsonschema:"The latest top-level comments, oldest first."`
 	AvailableTransitions []mcpTransition `json:"availableTransitions" jsonschema:"Defined workflow transitions from the current status whose conditions the token's user meets now; their validators are checked when moving. Empty when the token cannot call transition_issue."`
 	DirectStatuses       []string        `json:"directStatuses" jsonschema:"Statuses the issue can move to without a defined transition (the workflow has open transitions). Empty when the token cannot call transition_issue."`
@@ -570,7 +574,7 @@ type getIssueOut struct {
 type createIssueIn struct {
 	ProjectID      uuid.UUID   `json:"projectId" jsonschema:"Project to create the issue in (see list_projects)."`
 	Title          string      `json:"title"`
-	Description    string      `json:"description,omitempty" jsonschema:"Plain text; blank lines separate paragraphs."`
+	Description    string      `json:"description,omitempty" jsonschema:"Markdown (as get_issue returns it); a line break stays a line break."`
 	Type           string      `json:"type,omitempty" jsonschema:"Issue type key; defaults to task."`
 	Priority       string      `json:"priority,omitempty"`
 	AssigneeIDs    []uuid.UUID `json:"assigneeIds,omitempty"`
@@ -583,7 +587,7 @@ type updateIssueIn struct {
 	Issue           string       `json:"issue" jsonschema:"Issue key or id."`
 	ExpectedVersion int64        `json:"expectedVersion" jsonschema:"The issue version you read; the update is refused if the issue changed since."`
 	Title           *string      `json:"title,omitempty"`
-	Description     *string      `json:"description,omitempty" jsonschema:"Replaces the whole description. Plain text; blank lines separate paragraphs."`
+	Description     *string      `json:"description,omitempty" jsonschema:"Replaces the whole description. Markdown: send get_issue's description with your changes; a line break stays a line break."`
 	Priority        *string      `json:"priority,omitempty"`
 	LabelIDs        *[]uuid.UUID `json:"labelIds,omitempty" jsonschema:"Replaces all labels."`
 	AssigneeIDs     *[]uuid.UUID `json:"assigneeIds,omitempty" jsonschema:"Replaces all assignees."`
@@ -600,7 +604,7 @@ type transitionIssueIn struct {
 
 type addCommentIn struct {
 	Issue           string `json:"issue" jsonschema:"Issue key or id."`
-	Body            string `json:"body" jsonschema:"Plain text; blank lines separate paragraphs."`
+	Body            string `json:"body" jsonschema:"Markdown; a line break stays a line break."`
 	ExpectedVersion int64  `json:"expectedVersion" jsonschema:"The issue version you read."`
 	IdempotencyKey  string `json:"idempotencyKey,omitempty" jsonschema:"Optional key to retry safely."`
 }
@@ -692,6 +696,45 @@ type completeAgentRunIn struct {
 	Outcome     string         `json:"outcome"`
 	Error       string         `json:"error,omitempty" jsonschema:"Why the run failed."`
 	Outputs     map[string]any `json:"outputs,omitempty" jsonschema:"Run outputs, at most 16 KiB of JSON."`
+}
+
+type askQuestionIn struct {
+	RunID       uuid.UUID `json:"runId"`
+	Fence       int64     `json:"fence"`
+	LeaseSecret string    `json:"leaseSecret"`
+	StageID     string    `json:"stageId" jsonschema:"The running stage the question is about."`
+	Question    string    `json:"question" jsonschema:"The question as Markdown, 1-8000 characters."`
+	Summary     string    `json:"summary,omitempty" jsonschema:"One line for lists, at most 1000 characters; defaults to the question's start."`
+}
+
+type requestApprovalIn struct {
+	RunID       uuid.UUID      `json:"runId"`
+	Fence       int64          `json:"fence"`
+	LeaseSecret string         `json:"leaseSecret"`
+	Kind        string         `json:"kind" jsonschema:"stage, merge, custom, plan or permission."`
+	StageID     string         `json:"stageId,omitempty" jsonschema:"Required for stage, plan and permission (see the agent protocol)."`
+	Summary     string         `json:"summary" jsonschema:"What is to be approved, 1-1000 characters."`
+	Payload     map[string]any `json:"payload,omitempty" jsonschema:"At most 16 KiB of JSON. For plan: summary, steps and grants; for permission: tool and input."`
+}
+
+type reportUsageIn struct {
+	RunID        uuid.UUID `json:"runId"`
+	Fence        int64     `json:"fence"`
+	LeaseSecret  string    `json:"leaseSecret"`
+	UsageID      string    `json:"usageId" jsonschema:"Unique per run; resending the same usage is idempotent."`
+	InputTokens  int64     `json:"inputTokens"`
+	OutputTokens int64     `json:"outputTokens"`
+	CostMinor    *int64    `json:"costMinor,omitempty" jsonschema:"Cost in minor units of the run's currency. Leave out when unknown, never 0: it is then recorded as cost unknown and only token limits apply."`
+	Currency     string    `json:"currency,omitempty" jsonschema:"Required with costMinor: the run's currency."`
+}
+type reportUsageOut struct {
+	CancelRequested bool `json:"cancelRequested" jsonschema:"True when a budget was exceeded: stop and complete the run as canceled."`
+	BudgetBreached  bool `json:"budgetBreached"`
+	CostUnknown     bool `json:"costUnknown" jsonschema:"Some usage of the run came without a cost; money limits do not apply to it."`
+}
+
+func approvalOut(a api.Approval) mcpApprovalState {
+	return mcpApprovalState{a.Id, string(a.Kind), string(a.State), deref(a.StageId), deref(a.Answer)}
 }
 
 type agentProblem struct {
@@ -806,6 +849,10 @@ func (t *mcpTools) register(server *mcp.Server) {
 					query.Filter = &api.IssueFilter{Kind: api.IssueFilterKindAnd, Children: &filters}
 				}
 				page, err := t.h.tenancy.QueryIssues(ctx, p.UserID, p.TokenWorkspace, query, nil, limit, false, tenancy.ClosedHiding{})
+				if errors.Is(err, tenancy.ErrInvalidFilter) && in.Status != "" {
+					// The one filter a caller types freely; say which it is and what it takes (A11-7).
+					return nil, out, fmt.Errorf("status %q is not a workflow status id. Give an id such as backlog or done (get_issue lists them as directStatuses and availableTransitions), not a status name. (invalid_issue_filter, 422)", in.Status)
+				}
 				if err != nil {
 					return nil, out, t.fail(ctx, err, t.h.viewProblem)
 				}
@@ -845,7 +892,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 		})
 
 	addTool(s, tenancy.ScopeIssuesRead, &mcp.Tool{Name: "get_issue", Title: "Get issue", Annotations: hints(true, false, true),
-		Description: "Reads one issue with its description as Markdown and its recent comments. Needs the issues:read scope." + mcpUntrusted},
+		Description: "Reads one issue with its description as Markdown and its recent comments. The description can be edited and sent back with update_issue: it keeps its formatting, mentions and issue references. Needs the issues:read scope." + mcpUntrusted},
 		nil, func(ctx context.Context, req *mcp.CallToolRequest, in getIssueIn) (*mcp.CallToolResult, getIssueOut, error) {
 			var out getIssueOut
 			ctx, p, err := t.begin(ctx, req, false)
@@ -860,7 +907,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 			if err := json.Unmarshal(row.Description, &doc); err != nil {
 				return nil, out, t.fail(ctx, err, t.h.fieldProblem)
 			}
-			out = getIssueOut{mcpIssue: issueOut(row), Description: richtext.Markdown(doc), RecentComments: []mcpComment{},
+			out = getIssueOut{mcpIssue: issueOut(row), Description: richtext.MarkdownRefs(doc), RecentComments: []mcpComment{},
 				AvailableTransitions: []mcpTransition{}, DirectStatuses: []string{}}
 			comments, err := t.h.tenancy.RecentIssueComments(ctx, p.UserID, p.TokenWorkspace, row.ID, mcpRecentComments)
 			if err != nil {
@@ -868,7 +915,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 			}
 			for _, c := range comments {
 				if c.Body != nil {
-					out.RecentComments = append(out.RecentComments, mcpComment{ID: c.Id, AuthorID: c.AuthorId, CreatedAt: c.CreatedAt, Body: richtext.Markdown(*c.Body)})
+					out.RecentComments = append(out.RecentComments, mcpComment{ID: c.Id, AuthorID: c.AuthorId, CreatedAt: c.CreatedAt, Body: richtext.MarkdownRefs(*c.Body)})
 				}
 			}
 			// Where the issue can move, as REST GET …/transitions says (QA A11-2): only for a token
@@ -907,7 +954,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 				input.Changes.Priority = &in.Priority
 			}
 			if in.Description != "" {
-				doc := richtext.FromText(in.Description)
+				doc := richtext.FromMarkdown(in.Description)
 				input.Changes.Description = &doc
 			}
 			if in.AssigneeIDs != nil {
@@ -929,7 +976,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 		})
 
 	addTool(s, tenancy.ScopeIssuesWrite, &mcp.Tool{Name: "update_issue", Title: "Update issue", Annotations: hints(false, true, true),
-		Description: "Changes an issue's title, description, priority, labels, assignees or due date. Overwrites the given fields (destructive); refused when expectedVersion is stale. Needs the issues:write scope."},
+		Description: "Changes an issue's title, description, priority, labels, assignees or due date. Overwrites the given fields (destructive); refused when expectedVersion is stale. The description is Markdown: edit the text get_issue returned and send it back whole. Text colour, highlight, underline, sub- and superscript, alignment, merged table cells and image sizes are not kept. Needs the issues:write scope."},
 		map[string]func(*jsonschema.Schema){"priority": enum(priorities...), "expectedVersion": between(1, 1<<53)},
 		func(ctx context.Context, req *mcp.CallToolRequest, in updateIssueIn) (*mcp.CallToolResult, mcpIssue, error) {
 			ctx, p, err := t.begin(ctx, req, true)
@@ -939,7 +986,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 			changes := tenancy.IssueChanges{Title: in.Title, Priority: in.Priority,
 				IssueReferences: tenancy.IssueReferences{AssigneeIDs: in.AssigneeIDs, LabelIDs: in.LabelIDs}}
 			if in.Description != nil {
-				doc := richtext.FromText(*in.Description)
+				doc := richtext.FromMarkdown(*in.Description)
 				changes.Description = &doc
 			}
 			if in.DueDate != nil {
@@ -1029,7 +1076,7 @@ func (t *mcpTools) register(server *mcp.Server) {
 				return nil, addCommentOut{}, t.fail(ctx, err, t.h.fieldProblem)
 			}
 			c, err := t.h.tenancy.CreateIssueComment(ctx, p.UserID, p.TokenWorkspace, row.ID, tenancyMeta(ctx), version(in.ExpectedVersion),
-				idempotency(in.IdempotencyKey), api.CommentCreate{Body: richtext.FromText(in.Body)})
+				idempotency(in.IdempotencyKey), api.CommentCreate{Body: richtext.FromMarkdown(in.Body)})
 			if err != nil {
 				return nil, addCommentOut{}, t.fail(ctx, err, t.h.fieldProblem)
 			}
@@ -1152,6 +1199,74 @@ func (t *mcpTools) register(server *mcp.Server) {
 			out, err := agent(t, ctx, func(user uuid.UUID) (mcpAgentRun, error) {
 				r, err := t.h.tenancy.CompleteAgentRun(ctx, user, p.TokenWorkspace, in.RunID, tenancyMeta(ctx), body)
 				return runOut(r), err
+			})
+			return nil, out, err
+		})
+
+	// Questions, approvals and usage as the REST agent protocol takes them (ADR 0140, QA A11-10).
+	addTool(s, tenancy.ScopeAgent, &mcp.Tool{Name: "ask_question", Title: "Ask a question", Annotations: hints(false, false, false),
+		Description: "Asks the person who requested the run a question about a running stage; the run waits. heartbeat_agent_run returns the answer (approval.answer) once given. Needs the agent scope."},
+		map[string]func(*jsonschema.Schema){"question": length(1, 8000), "summary": length(0, 1000)},
+		func(ctx context.Context, req *mcp.CallToolRequest, in askQuestionIn) (*mcp.CallToolResult, mcpApprovalState, error) {
+			ctx, p, err := t.begin(ctx, req, true)
+			if err != nil {
+				return nil, mcpApprovalState{}, err
+			}
+			summary := strings.TrimSpace(in.Summary)
+			if summary == "" {
+				summary = strings.TrimSpace(in.Question)
+				if r := []rune(summary); len(r) > 200 {
+					summary = string(r[:199]) + "…"
+				}
+			}
+			stage := in.StageID
+			body := api.AgentApprovalRequest{Fence: in.Fence, LeaseSecret: in.LeaseSecret, Kind: api.AgentApprovalRequestKindQuestion, StageId: &stage,
+				Summary: summary, Payload: &map[string]any{"question": in.Question}}
+			out, err := agent(t, ctx, func(user uuid.UUID) (mcpApprovalState, error) {
+				a, err := t.h.tenancy.RequestAgentApproval(ctx, user, p.TokenWorkspace, in.RunID, tenancyMeta(ctx), body)
+				return approvalOut(a), err
+			})
+			return nil, out, err
+		})
+
+	addTool(s, tenancy.ScopeAgent, &mcp.Tool{Name: "request_approval", Title: "Request approval", Annotations: hints(false, false, false),
+		Description: "Requests a stage, merge, custom, plan or permission approval for a claimed run; the run waits until a person decides. heartbeat_agent_run reports the decision (approval.state). The payload is immutable once requested. Needs the agent scope."},
+		map[string]func(*jsonschema.Schema){"kind": enum("stage", "merge", "custom", "plan", "permission"), "summary": length(1, 1000)},
+		func(ctx context.Context, req *mcp.CallToolRequest, in requestApprovalIn) (*mcp.CallToolResult, mcpApprovalState, error) {
+			ctx, p, err := t.begin(ctx, req, true)
+			if err != nil {
+				return nil, mcpApprovalState{}, err
+			}
+			body := api.AgentApprovalRequest{Fence: in.Fence, LeaseSecret: in.LeaseSecret, Kind: api.AgentApprovalRequestKind(in.Kind), Summary: in.Summary}
+			if in.StageID != "" {
+				body.StageId = &in.StageID
+			}
+			if in.Payload != nil {
+				body.Payload = &in.Payload
+			}
+			out, err := agent(t, ctx, func(user uuid.UUID) (mcpApprovalState, error) {
+				a, err := t.h.tenancy.RequestAgentApproval(ctx, user, p.TokenWorkspace, in.RunID, tenancyMeta(ctx), body)
+				return approvalOut(a), err
+			})
+			return nil, out, err
+		})
+
+	addTool(s, tenancy.ScopeAgent, &mcp.Tool{Name: "report_usage", Title: "Report usage", Annotations: hints(false, false, true),
+		Description: "Reports model usage of a claimed run against its budgets; idempotent per usageId. When cancelRequested comes back true a budget was exceeded: stop and complete the run as canceled. Needs the agent scope."},
+		map[string]func(*jsonschema.Schema){"usageId": length(1, 200), "currency": pattern("^[A-Z]{3}$")},
+		func(ctx context.Context, req *mcp.CallToolRequest, in reportUsageIn) (*mcp.CallToolResult, reportUsageOut, error) {
+			ctx, p, err := t.begin(ctx, req, true)
+			if err != nil {
+				return nil, reportUsageOut{}, err
+			}
+			body := api.AgentUsageInput{Fence: in.Fence, LeaseSecret: in.LeaseSecret, UsageId: in.UsageID, InputTokens: in.InputTokens, OutputTokens: in.OutputTokens,
+				CostMinor: in.CostMinor}
+			if in.Currency != "" {
+				body.Currency = &in.Currency
+			}
+			out, err := agent(t, ctx, func(user uuid.UUID) (reportUsageOut, error) {
+				u, err := t.h.tenancy.ReportAgentRunUsage(ctx, user, p.TokenWorkspace, in.RunID, tenancyMeta(ctx), body)
+				return reportUsageOut{CancelRequested: u.CancelRequested, BudgetBreached: u.BudgetBreached, CostUnknown: u.CostUnknown}, err
 			})
 			return nil, out, err
 		})

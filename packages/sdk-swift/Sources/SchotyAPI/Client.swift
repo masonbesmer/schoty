@@ -406,7 +406,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Creates the first instance administrator, workspace, and private project with a one-time token from `schoty admin setup-token`.
+    /// Creates the first instance administrator with a one-time token from `schoty admin setup-token`. It creates no workspace or project, except that an instance configured with `SCHOTY_SEED_STARTER=true` also gets a starter workspace with a private project.
     ///
     /// - Remark: HTTP `POST /setup`.
     /// - Remark: Generated from `#/paths//setup/post(completeSetup)`.
@@ -727,7 +727,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// The signed-in account's appearance preferences. API tokens cannot call it.
+    /// The signed-in account's appearance and time zone preferences. API tokens cannot call it.
     ///
     /// - Remark: HTTP `GET /me/preferences`.
     /// - Remark: Generated from `#/paths//me/preferences/get(getMyPreferences)`.
@@ -1358,6 +1358,83 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Ends every session of the signed-in account except the calling one, browser and native, in one transaction (ADR 0102). API tokens are not sessions and stay. Audited as auth.other_sessions_revoked. `revoked` counts the ended sessions `GET /me/sessions` listed; sign-ins waiting at the code prompt end too but are not counted (ADR 0127).
+    ///
+    /// - Remark: HTTP `POST /me/sessions/revoke-others`.
+    /// - Remark: Generated from `#/paths//me/sessions/revoke-others/post(revokeMyOtherSessions)`.
+    public func revokeMyOtherSessions(_ input: Operations.RevokeMyOtherSessions.Input) async throws -> Operations.RevokeMyOtherSessions.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.RevokeMyOtherSessions.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/me/sessions/revoke-others",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.RevokeMyOtherSessions.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.RevokedSessions.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
     /// - Remark: HTTP `GET /admin/invites`.
     /// - Remark: Generated from `#/paths//admin/invites/get(listInvites)`.
     public func listInvites(_ input: Operations.ListInvites.Input) async throws -> Operations.ListInvites.Output {
@@ -1733,7 +1810,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Sets a person's password without email and signs them out everywhere. Requires recent authentication.
+    /// Sets a person's password without email and signs them out everywhere. Requires recent authentication. On your own account that has a second factor, the session must have signed in with it (403 `second_factor_required`).
     ///
     /// - Remark: HTTP `PUT /admin/users/{user}/password`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/password/put(setUserPassword)`.
@@ -1860,7 +1937,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication.
+    /// Removes a person's authenticator app, recovery codes and passkeys. Requires recent authentication. On your own account, the session must have signed in with a second factor when the account has one (403 `second_factor_required`).
     ///
     /// - Remark: HTTP `DELETE /admin/users/{user}/two-factor`.
     /// - Remark: Generated from `#/paths//admin/users/{user}/two-factor/delete(resetUserTwoFactor)`.
@@ -2539,7 +2616,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Every workspace on the instance, with whether the caller is a member. Instance administrators only; others get 403.
+    /// Every workspace on the instance, with whether the caller is a member and, for a deleted one, when and by whom (ADR 0104). Instance administrators only; others get 403.
     ///
     /// - Remark: HTTP `GET /admin/workspaces`.
     /// - Remark: Generated from `#/paths//admin/workspaces/get(listAllWorkspaces)`.
@@ -3388,6 +3465,160 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// How many of the account's recovery codes are unused (0 without an authenticator; ADR 0102).
+    ///
+    /// - Remark: HTTP `GET /me/recovery-codes`.
+    /// - Remark: Generated from `#/paths//me/recovery-codes/get(getMyRecoveryCodes)`.
+    public func getMyRecoveryCodes(_ input: Operations.GetMyRecoveryCodes.Input) async throws -> Operations.GetMyRecoveryCodes.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.GetMyRecoveryCodes.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/me/recovery-codes",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.GetMyRecoveryCodes.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.RecoveryCodeStatus.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Replaces every recovery code with a new set (ADR 0102). Needs a confirmed authenticator (else 409 `totp_state`), recent authentication, and a session that signed in with a passkey or a TOTP or recovery code (else 403 `second_factor_required`, ADR 0066). Audited as mfa.recovery_codes_regenerated.
+    ///
+    /// - Remark: HTTP `POST /me/recovery-codes`.
+    /// - Remark: Generated from `#/paths//me/recovery-codes/post(regenerateMyRecoveryCodes)`.
+    public func regenerateMyRecoveryCodes(_ input: Operations.RegenerateMyRecoveryCodes.Input) async throws -> Operations.RegenerateMyRecoveryCodes.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.RegenerateMyRecoveryCodes.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/me/recovery-codes",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.RegenerateMyRecoveryCodes.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.RecoveryCodes.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
     /// - Remark: HTTP `GET /me/passkeys`.
     /// - Remark: Generated from `#/paths//me/passkeys/get(listMyPasskeys)`.
     public func listMyPasskeys(_ input: Operations.ListMyPasskeys.Input) async throws -> Operations.ListMyPasskeys.Output {
@@ -3577,6 +3808,74 @@ public struct Client: APIProtocol {
                         preconditionFailure("bestContentType chose an invalid content type.")
                     }
                     return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Renames one of the account's passkeys (ADR 0102). Audited as passkey.renamed; no recent authentication needed.
+    ///
+    /// - Remark: HTTP `PATCH /me/passkeys/{passkey}`.
+    /// - Remark: Generated from `#/paths//me/passkeys/{passkey}/patch(renameMyPasskey)`.
+    public func renameMyPasskey(_ input: Operations.RenameMyPasskey.Input) async throws -> Operations.RenameMyPasskey.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.RenameMyPasskey.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/me/passkeys/{}",
+                    parameters: [
+                        input.path.passkey
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .patch
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
                 default:
                     let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
                     let body: Components.Responses.Problem.Body
@@ -6472,6 +6771,99 @@ public struct Client: APIProtocol {
                         headers: headers,
                         body: body
                     ))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Names of the workspace's members, people and service identities, in id order, for showing who is assigned, who wrote or changed what, and dashboard groups (ADR 0143). Any member, admin or owner gets all of them; a guest gets only themselves. No email or role is returned (the member directory with emails stays with owners and admins). `active` is false for a disabled account, whose assignments and field values are still shown, marked inactive.
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/people`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/people/get(listWorkspacePeople)`.
+    public func listWorkspacePeople(_ input: Operations.ListWorkspacePeople.Input) async throws -> Operations.ListWorkspacePeople.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.ListWorkspacePeople.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/workspaces/{}/people",
+                    parameters: [
+                        input.path.workspace
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "cursor",
+                    value: input.query.cursor
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "limit",
+                    value: input.query.limit
+                )
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.ListWorkspacePeople.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.WorkspacePersonPage.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
                 default:
                     let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
                     let body: Components.Responses.Problem.Body
@@ -12607,6 +12999,109 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Changes a grant's role in place (ADR 0103), for project managers, with the project ETag and recent sign-in. The same role answers the grant unchanged; a guest takes only viewer or guest-commenter (422 `ineligible_member`), and a plugin identity's grants are its install's. Audited as project.grant_updated with {userId, from, to}.
+    ///
+    /// - Remark: HTTP `PATCH /workspaces/{workspace}/projects/{project}/grants/{grant}`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grants/{grant}/patch(updateProjectGrant)`.
+    public func updateProjectGrant(_ input: Operations.UpdateProjectGrant.Input) async throws -> Operations.UpdateProjectGrant.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.UpdateProjectGrant.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/workspaces/{}/projects/{}/grants/{}",
+                    parameters: [
+                        input.path.workspace,
+                        input.path.project,
+                        input.path.grant
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .patch
+                )
+                suppressMutabilityWarning(&request)
+                try converter.setHeaderFieldAsURI(
+                    in: &request.headerFields,
+                    name: "If-Match",
+                    value: input.headers.ifMatch
+                )
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let headers: Operations.UpdateProjectGrant.Output.Ok.Headers = .init(eTag: try converter.getOptionalHeaderFieldAsURI(
+                        in: response.headerFields,
+                        name: "ETag",
+                        as: Components.Headers.ETag.self
+                    ))
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.UpdateProjectGrant.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ProjectGrant.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(
+                        headers: headers,
+                        body: body
+                    ))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
     /// Revokes a project grant using the project ETag and recent sign-in.
     ///
     /// - Remark: HTTP `DELETE /workspaces/{workspace}/projects/{project}/grants/{grant}`.
@@ -12649,6 +13144,100 @@ public struct Client: APIProtocol {
                         as: Components.Headers.ETag.self
                     ))
                     return .noContent(.init(headers: headers))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// The people a project's managers may grant access (ADR 0103, narrowing ADR 0010's member directory): active workspace members and guests, with id, display name and workspace role, never email; plugin identities are left out. In id order. Callers who administer the project only (else 403, or 404 when it is hidden).
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/grantable-users`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/grantable-users/get(listGrantableUsers)`.
+    public func listGrantableUsers(_ input: Operations.ListGrantableUsers.Input) async throws -> Operations.ListGrantableUsers.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.ListGrantableUsers.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/workspaces/{}/projects/{}/grantable-users",
+                    parameters: [
+                        input.path.workspace,
+                        input.path.project
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "cursor",
+                    value: input.query.cursor
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "limit",
+                    value: input.query.limit
+                )
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.ListGrantableUsers.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.GrantableUserPage.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
                 default:
                     let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
                     let body: Components.Responses.Problem.Body
@@ -14164,7 +14753,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination.
+    /// Moves within the workspace. Provide replacement assignees or labels if existing values are incompatible with the destination. The issue keeps its status. When the destination type's workflow has open transitions off, that status must be its initial status or one the caller could reach from it through defined transitions whose condition and validator pass (the destination project's role, the issue's fields including `customFields` given here, no approvals, since the move clears them, except that approvals count as given when both projects use the same workflow version); otherwise 422 `move_status_unreachable` with `failedRules` (ADR 0114, ADR 0121).
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/issues/{issue}/move`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/move/post(moveIssue)`.
@@ -14649,7 +15238,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Links two writable issues in the workspace. If-Match applies to the route issue.
+    /// Links two writable issues in the workspace. If-Match applies to the route issue. A relation that exists, or a `duplicates` link whose inverse exists (duplicate links are antisymmetric), is 409 `issue_relation_exists`.
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/issues/{issue}/relations`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/relations/post(createIssueRelation)`.
@@ -15301,7 +15890,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged. Reactivating (`active` false → true) or turning `indexable` on requires recent authentication (403 `recent_auth_required`); revoking does not.
+    /// Replaces every value; `active: false` revokes the public URLs until it is set again. Issues already listed may stay even if they were trashed since; newly listed issues are checked as on create. An issue moved to another project is removed from the list. The caller becomes the publisher. The token is unchanged. Reactivating (`active` false → true) or turning `indexable` on requires recent authentication (403 `recent_auth_required`); revoking does not. `active` is required here (422 `invalid_publication` with an `active` field error when it is missing), so a change that leaves it out cannot republish a revoked board.
     ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/projects/{project}/publications/{publication}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/publications/{publication}/put(updatePublication)`.
@@ -15468,7 +16057,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
+    /// Replaces the token and clears the slug; the old URL and the slug URL stop working at once (ADR 0052 amendment). The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token/post(rotatePublicationToken)`.
@@ -16051,7 +16640,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Project administrators create milestones. Names are unique per project.
+    /// Project administrators create milestones. Names are unique per project in any letter case (409 `milestone_name_taken`).
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/milestones`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/post(createMilestone)`.
@@ -16235,7 +16824,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Replaces every value. Reopening a released milestone clears its release.
+    /// Replaces every value; an omitted `releaseNotes` keeps the current introduction. Reopening a released milestone clears its release.
     ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/projects/{project}/milestones/{milestone}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/put(updateMilestone)`.
@@ -16404,7 +16993,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Closes the milestone and records when it was released, with an optional release name (for example a version).
+    /// Closes the milestone and records when it was released, with an optional release name (for example a version) and, when given, a new release-notes introduction.
     ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/release/post(releaseMilestone)`.
@@ -16507,7 +17096,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// CommonMark release notes. Done issues are grouped by type; open issues are listed as not included; canceled issues are left out.
+    /// CommonMark release notes: the milestone's release-notes introduction (verbatim), then done issues grouped by type, open issues as not included and canceled issues as canceled (ADR 0106). The title is the release name, followed by the milestone's name in parentheses when the two differ (ADR 0150).
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes/get(getMilestoneReleaseNotes)`.
@@ -16529,6 +17118,13 @@ public struct Client: APIProtocol {
                     method: .get
                 )
                 suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "timeZone",
+                    value: input.query.timeZone
+                )
                 converter.setAcceptHeader(
                     in: &request.headerFields,
                     contentTypes: input.headers.accept
@@ -20654,7 +21250,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// The issue's title, details, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
+    /// The issue's title, details (milestone and parent among them), relations to issues the caller can read, description and comments as CommonMark. Lossy for formatting Markdown cannot express.
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/issues/{issue}/markdown`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/markdown/get(exportIssueMarkdown)`.
@@ -21019,6 +21615,8 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
+    ///
     /// - Remark: HTTP `POST /workspaces/{workspace}/fields`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/fields/post(createFieldDefinition)`.
     public func createFieldDefinition(_ input: Operations.CreateFieldDefinition.Input) async throws -> Operations.CreateFieldDefinition.Output {
@@ -21199,6 +21797,8 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Field names are unique per workspace in any letter case; a taken name is 409 `field_name_taken` (ADR 0122).
+    ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/fields/{field}`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/fields/{field}/put(updateFieldDefinition)`.
     public func updateFieldDefinition(_ input: Operations.UpdateFieldDefinition.Input) async throws -> Operations.UpdateFieldDefinition.Output {
@@ -22344,6 +22944,108 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Changes the workflow's settings, which apply at once to every project and type bound to any of its versions (ADR 0093). Workspace owners and admins; If-Match takes the workflow revision.
+    ///
+    /// - Remark: HTTP `PUT /workspaces/{workspace}/workflows/{workflow}/settings`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/workflows/{workflow}/settings/put(updateWorkflowSettings)`.
+    public func updateWorkflowSettings(_ input: Operations.UpdateWorkflowSettings.Input) async throws -> Operations.UpdateWorkflowSettings.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.UpdateWorkflowSettings.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/workspaces/{}/workflows/{}/settings",
+                    parameters: [
+                        input.path.workspace,
+                        input.path.workflow
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .put
+                )
+                suppressMutabilityWarning(&request)
+                try converter.setHeaderFieldAsURI(
+                    in: &request.headerFields,
+                    name: "If-Match",
+                    value: input.headers.ifMatch
+                )
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let headers: Operations.UpdateWorkflowSettings.Output.Ok.Headers = .init(eTag: try converter.getOptionalHeaderFieldAsURI(
+                        in: response.headerFields,
+                        name: "ETag",
+                        as: Components.Headers.ETag.self
+                    ))
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.UpdateWorkflowSettings.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Workflow.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(
+                        headers: headers,
+                        body: body
+                    ))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
     /// - Remark: HTTP `POST /workspaces/{workspace}/workflows/{workflow}/preview`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/workflows/{workflow}/preview/post(previewWorkflowPublication)`.
     public func previewWorkflowPublication(_ input: Operations.PreviewWorkflowPublication.Input) async throws -> Operations.PreviewWorkflowPublication.Output {
@@ -22633,6 +23335,8 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// Binds the project's issue type to a published workflow version. Every issue of the type keeps its status, which the version must have in the same category (409 `incompatible_workflow_binding`). When the workflow has open transitions off and the caller is not a workspace owner or admin, each issue's status must also be one the caller could put it in there: the initial status, or one reached from it through defined transitions whose rules pass (the caller's role in the project, the issue's fields and links, no approvals); otherwise 409 `binding_status_unreachable` naming the issues in `detail`, with `failedRules` (ADR 0121). Rebinding the same version is not checked.
+    ///
     /// - Remark: HTTP `PUT /workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/projects/{project}/issue-types/{typeId}/workflow/put(bindProjectWorkflow)`.
     public func bindProjectWorkflow(_ input: Operations.BindProjectWorkflow.Input) async throws -> Operations.BindProjectWorkflow.Output {
@@ -23737,6 +24441,86 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// The statuses the issue has been in, newest first, for anyone who can read the issue (ADR 0093). The current status has no leftAt. History before 2.1 is partial: it starts at the issue's last recorded transition.
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/issues/{issue}/status-history`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/status-history/get(getIssueStatusHistory)`.
+    public func getIssueStatusHistory(_ input: Operations.GetIssueStatusHistory.Input) async throws -> Operations.GetIssueStatusHistory.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.GetIssueStatusHistory.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/workspaces/{}/issues/{}/status-history",
+                    parameters: [
+                        input.path.workspace,
+                        input.path.issue
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.GetIssueStatusHistory.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.IssueStatusHistory.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
     /// - Remark: HTTP `GET /workspaces/{workspace}/issues/{issue}/attachments`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/issues/{issue}/attachments/get(listIssueAttachments)`.
     public func listIssueAttachments(_ input: Operations.ListIssueAttachments.Input) async throws -> Operations.ListIssueAttachments.Output {
@@ -24548,6 +25332,20 @@ public struct Client: APIProtocol {
                     explode: true,
                     name: "childCounts",
                     value: input.query.childCounts
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "hideClosedAfterDays",
+                    value: input.query.hideClosedAfterDays
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "hideReleased",
+                    value: input.query.hideReleased
                 )
                 converter.setAcceptHeader(
                     in: &request.headerFields,
@@ -25481,7 +26279,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names (no emails); lists are comma-separated. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`.
+    /// The view's issues that the caller can read, in the view's sort, as RFC 4180 CSV (UTF-8, CRLF) with the header `key,title,project,type,status,priority,assignees,labels,milestones,parent,startDate,dueDate,createdAt,updatedAt,description`. At most 10,000 rows; `X-Truncated: true` when more issues match. Assignees are display names, or emails with `emails=true` (workspace owners and administrators only, others 403; ADR 0105); lists are comma-separated. The description is Markdown. A cell starting with `=`, `+`, `-`, `@` (or their full-width forms), tab, carriage return or line feed is prefixed with `'`; importing such a file keeps the `'`. At most 60 requests a minute per caller, then 429 `rate_limited`.
     ///
     /// - Remark: HTTP `GET /workspaces/{workspace}/views/{view}/export.csv`.
     /// - Remark: Generated from `#/paths//workspaces/{workspace}/views/{view}/export.csv/get(exportSavedViewCsv)`.
@@ -25502,6 +26300,13 @@ public struct Client: APIProtocol {
                     method: .get
                 )
                 suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "emails",
+                    value: input.query.emails
+                )
                 converter.setAcceptHeader(
                     in: &request.headerFields,
                     contentTypes: input.headers.accept
@@ -25614,9 +26419,11 @@ public struct Client: APIProtocol {
                         ],
                         requiredAtLeastOncePartNames: [],
                         atMostOncePartNames: [
+                            "fieldMapping",
                             "mapping",
                             "preset",
-                            "statusFallback"
+                            "statusFallback",
+                            "unfollow"
                         ],
                         zeroOrMoreTimesPartNames: [],
                         encoding: { part in
@@ -25649,6 +26456,20 @@ public struct Client: APIProtocol {
                                     headerFields: headerFields,
                                     body: body
                                 )
+                            case let .fieldMapping(wrapped):
+                                var headerFields: HTTPTypes.HTTPFields = .init()
+                                let value = wrapped.payload
+                                let body = try converter.setRequiredRequestBodyAsBinary(
+                                    value.body,
+                                    headerFields: &headerFields,
+                                    contentType: "text/plain"
+                                )
+                                return .init(
+                                    name: "fieldMapping",
+                                    filename: wrapped.filename,
+                                    headerFields: headerFields,
+                                    body: body
+                                )
                             case let .preset(wrapped):
                                 var headerFields: HTTPTypes.HTTPFields = .init()
                                 let value = wrapped.payload
@@ -25673,6 +26494,20 @@ public struct Client: APIProtocol {
                                 )
                                 return .init(
                                     name: "statusFallback",
+                                    filename: wrapped.filename,
+                                    headerFields: headerFields,
+                                    body: body
+                                )
+                            case let .unfollow(wrapped):
+                                var headerFields: HTTPTypes.HTTPFields = .init()
+                                let value = wrapped.payload
+                                let body = try converter.setRequiredRequestBodyAsBinary(
+                                    value.body,
+                                    headerFields: &headerFields,
+                                    contentType: "text/plain"
+                                )
+                                return .init(
+                                    name: "unfollow",
                                     filename: wrapped.filename,
                                     headerFields: headerFields,
                                     body: body
@@ -25781,9 +26616,11 @@ public struct Client: APIProtocol {
                         ],
                         requiredAtLeastOncePartNames: [],
                         atMostOncePartNames: [
+                            "fieldMapping",
                             "mapping",
                             "preset",
-                            "statusFallback"
+                            "statusFallback",
+                            "unfollow"
                         ],
                         zeroOrMoreTimesPartNames: [],
                         encoding: { part in
@@ -25816,6 +26653,20 @@ public struct Client: APIProtocol {
                                     headerFields: headerFields,
                                     body: body
                                 )
+                            case let .fieldMapping(wrapped):
+                                var headerFields: HTTPTypes.HTTPFields = .init()
+                                let value = wrapped.payload
+                                let body = try converter.setRequiredRequestBodyAsBinary(
+                                    value.body,
+                                    headerFields: &headerFields,
+                                    contentType: "text/plain"
+                                )
+                                return .init(
+                                    name: "fieldMapping",
+                                    filename: wrapped.filename,
+                                    headerFields: headerFields,
+                                    body: body
+                                )
                             case let .preset(wrapped):
                                 var headerFields: HTTPTypes.HTTPFields = .init()
                                 let value = wrapped.payload
@@ -25840,6 +26691,20 @@ public struct Client: APIProtocol {
                                 )
                                 return .init(
                                     name: "statusFallback",
+                                    filename: wrapped.filename,
+                                    headerFields: headerFields,
+                                    body: body
+                                )
+                            case let .unfollow(wrapped):
+                                var headerFields: HTTPTypes.HTTPFields = .init()
+                                let value = wrapped.payload
+                                let body = try converter.setRequiredRequestBodyAsBinary(
+                                    value.body,
+                                    headerFields: &headerFields,
+                                    contentType: "text/plain"
+                                )
+                                return .init(
+                                    name: "unfollow",
                                     filename: wrapped.filename,
                                     headerFields: headerFields,
                                     body: body
@@ -26371,6 +27236,99 @@ public struct Client: APIProtocol {
                         headers: headers,
                         body: body
                     ))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.Problem.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/problem+json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/problem+json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Problem.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .applicationProblemJson(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Issues waiting for the caller's workflow approval (ADR 0113), by id: live issues in projects where the caller is a contributor or manager, of a type whose bound workflow has a defined transition from the issue's status with an `approvals` rule the caller's role counts for, that have fewer approvals than the rule needs and that the caller has not approved. Approvers' roles are not weighed here; the transition evaluates the rule (ADR 0055). People only: a service identity gets an empty list, and API tokens may not call it.
+    ///
+    /// - Remark: HTTP `GET /workspaces/{workspace}/approvals/issues`.
+    /// - Remark: Generated from `#/paths//workspaces/{workspace}/approvals/issues/get(listIssuesAwaitingApproval)`.
+    public func listIssuesAwaitingApproval(_ input: Operations.ListIssuesAwaitingApproval.Input) async throws -> Operations.ListIssuesAwaitingApproval.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.ListIssuesAwaitingApproval.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/workspaces/{}/approvals/issues",
+                    parameters: [
+                        input.path.workspace
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "cursor",
+                    value: input.query.cursor
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "limit",
+                    value: input.query.limit
+                )
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.ListIssuesAwaitingApproval.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.IssuePage.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
                 default:
                     let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
                     let body: Components.Responses.Problem.Body

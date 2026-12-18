@@ -67,6 +67,12 @@ func seedBackupFixture(t *testing.T) backupFixture {
 	removed := upload("removed.bin", []byte("removed later"), "a2")
 	issueRequest(t, owner, 204, "DELETE", removed, nil, `"3"`, "")
 	issueRequest(t, owner, 201, "POST", path+"/attachments/initiate", attachmentInput("pending.bin", []byte("never sent")), `"1"`, "a3")
+	// A custom field value: its deferred foreign key once made restore fail (SQLSTATE 55006).
+	if _, err := d.Owner.Exec(t.Context(), `WITH i AS (SELECT workspace_id, id FROM issues WHERE title = 'Restorable'),
+	  f AS (INSERT INTO custom_field_defs (workspace_id, kind, definition) SELECT workspace_id, 'short-text', '{"kind":"short-text","name":"Customer"}' FROM i RETURNING workspace_id, id)
+	  INSERT INTO issue_field_values (workspace_id, issue_id, field_id, kind, value) SELECT i.workspace_id, i.id, f.id, 'short-text', '{"text":"Acme"}' FROM i JOIN f USING (workspace_id)`); err != nil {
+		t.Fatal(err)
+	}
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
 	return backupFixture{d: d, owner: owner, files: files, masterKey: key, issuePath: path, assetPath: asset, assetBytes: kept}
@@ -135,7 +141,7 @@ func TestBackupRestoresCleanInstallation(t *testing.T) {
 			t.Errorf("table %s differs after restore", name)
 		}
 	}
-	if before["issue_comments"] == "" || before["users"] == "" {
+	if before["issue_comments"] == "" || before["users"] == "" || before["issue_field_values"] == "" {
 		t.Fatal("fixture did not produce data")
 	}
 	for _, obj := range m.Files {

@@ -6,6 +6,7 @@ import { announce } from "./announce.tsx";
 import { api, data, message, requestKey } from "./api.ts";
 import { lazyChunk } from "./chunk.tsx";
 import { FieldInputs, fieldChanges, type FieldValues } from "./CustomFields.tsx";
+import { missingRequired } from "./fieldErrors.ts";
 import { Dialog } from "./Dialog.tsx";
 import { Alert, useAction } from "./forms.tsx";
 import { CalendarIcon, CloseIcon, NoPriorityIcon, PersonIcon, TagIcon } from "./icons/issue-chrome.tsx";
@@ -106,6 +107,9 @@ function Head({ children, onClose }: { children: ReactNode; onClose: () => void 
   </header>;
 }
 
+/** The create shortcut as this platform writes it (ADR 0133). */
+const shortcut = /Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘ Enter" : "Ctrl Enter";
+
 function IssueForm({ project, parent, draft, update, projectChip, onClose, done }: {
   project: Project; parent: Issue | undefined; draft: Draft; update: (next: Partial<Draft>) => void; projectChip: ReactNode; onClose: () => void; done: (issue: Issue) => void;
 }) {
@@ -133,6 +137,9 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
   const [due, setDue] = useState("");
   const [parentRef, setParentRef] = useState<Ref>();
   const [staged, setStaged] = useState<File[]>([]);
+  // A required field left empty, said before anything is sent (A07-2).
+  const [missing, setMissing] = useState("");
+  const fieldsChip = useRef<HTMLDivElement>(null);
   const template = templates?.find((item) => item.id === templateId);
   const config = types?.find((item) => item.type.key === typeKey) ?? types?.find((item) => item.type.key === "task") ?? types?.[0];
   // Until the user types, the title shows the template's title; only typed text is a draft or sent.
@@ -142,6 +149,16 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
   const names = (ids: string[], options: { id: string; label: string }[]) => ids.map((id) => options.find((option) => option.id === id)?.label ?? "Unknown").join(", ");
   const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
   const submit = () => {
+    // The Fields popover holds the required inputs, so the browser's own check could not show them (A07-2): name each
+    // empty one here and open the popover on it.
+    const empty = missingRequired(config, fields, template?.customFields.map((item) => item.fieldId));
+    if (empty.length > 0) {
+      setMissing(`${empty.join(", ")} ${empty.length > 1 ? "are" : "is"} required for this type. Fill ${empty.length > 1 ? "them" : "it"} in under Fields.`);
+      const chip = fieldsChip.current?.querySelector<HTMLButtonElement>(".prop-value");
+      if (chip && !fieldsChip.current?.querySelector(":popover-open")) chip.click();
+      return;
+    }
+    setMissing("");
     void action.run(async () => {
       const name = (draft.title ?? "").trim();
       const parentId = parent?.id ?? parentRef?.id;
@@ -152,7 +169,8 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
           ...(Object.keys(fields).length > 0 && { customFields: fieldChanges(fields) }),
           priority, ...(due && { dueDate: due }), ...(milestone && { milestoneId: milestone }),
           ...(!isEmpty(draft.description) && { description: draft.description }),
-          ...(assignees.length > 0 && { assigneeIds: assignees }), ...(labelIds.length > 0 && { labelIds }),
+          // With a template the lists are always sent: the chips show its values, and an emptied chip wins (ADR 0034, A04-5).
+          ...((template || assignees.length > 0) && { assigneeIds: assignees }), ...((template || labelIds.length > 0) && { labelIds }),
         },
       }));
       // Files chosen before the issue existed go up now, each against the issue's latest version.
@@ -177,7 +195,16 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
   const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.label} /> }));
   const milestoneItems = [{ id: "", label: "No milestone", icon: <NavIcon name="milestones" /> }, ...milestones.map((item) => ({ id: item.id, label: item.name, icon: <NavIcon name="milestones" /> }))];
   const typeName = typeItems.find((item) => item.id === config?.type.key)?.label ?? "";
-  return <form className="new-issue-form" onSubmit={(event) => { event.preventDefault(); if (ready) submit(); }}>
+  // Ctrl+Enter (⌘+Enter on a Mac) creates the issue from anywhere in the dialog, the title or the description (INT-05).
+  return <form className="new-issue-form" noValidate aria-keyshortcuts="Control+Enter Meta+Enter" onSubmit={(event) => { event.preventDefault(); if (ready) submit(); }}
+    onKeyDownCapture={(event) => {
+      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing) return;
+      // A chip's open popup (a portal that bubbles through the form) keeps its own keys.
+      if (event.target instanceof Element && event.target.closest("[popover], [role=listbox]")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (ready && !action.busy) submit();
+    }}>
     <Head onClose={onClose}>
       {projectChip}
       {templates && templates.length > 0 && <Chip label="Template" small text={template?.name ?? ""} placeholder="No template" icon={<TemplateIcon />}
@@ -185,6 +212,9 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
           const next = templates.find((item) => item.id === value);
           setTemplateId(value); setFields({});
           setPriority(next?.priority ?? "none");
+          // The template's people and labels show as chips and can be changed before creating (A04-5).
+          setAssignees(next?.assigneeIds ?? []);
+          setLabelIds(next?.labelIds ?? []);
           setDue(next?.dueOffsetDays === undefined ? "" : dateAfter(next.dueOffsetDays));
           if (next) setTypeKey(next.type);
           close();
@@ -198,8 +228,14 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
     {/* The fields scroll in a div: a fieldset does not shrink to the dialog, so a long description covered the chips and
         Create issue (A05-20). */}
     <div className="new-issue-body"><fieldset className="new-issue-fields" disabled={action.busy}>
-      <input className="new-issue-title" aria-label="Title" placeholder="Issue title" maxLength={500} value={title} data-autofocus
-        onChange={(event) => { update({ title: event.target.value }); }} />
+      {/* A text area so a long title wraps instead of scrolling out of sight (A17-14 c); it stays one line of text: line
+          breaks become spaces and Enter submits, as the field it replaces did. */}
+      <textarea className="new-issue-title" aria-label="Title" placeholder="Issue title" maxLength={500} value={title} data-autofocus rows={1}
+        onChange={(event) => { update({ title: event.target.value.replace(/[\r\n]+/gu, " ") }); }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+          event.preventDefault(); event.currentTarget.form?.requestSubmit();
+        }} />
       <div className="new-issue-description">
         <Suspense fallback={<p role="status">Loading editor…</p>}>
           {/* The editor reads its placeholder once, so a template change remounts it (the text is the draft's). */}
@@ -227,9 +263,10 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
       {parent ? <Chip label="Parent" text={parent.key} placeholder="" icon={<ParentIcon />} disabled popup={() => null} />
         : <Chip label="Parent" over text={parentRef?.key ?? ""} placeholder="Set parent issue…" icon={<ParentIcon />}
           popup={(close) => <ParentPopup project={project.id} value={parentRef} onPick={setParentRef} close={close} />} />}
-      <FieldsChip project={project.id} config={config} fields={fields} onChange={setFields} />
+      <div ref={fieldsChip} className="new-issue-fields-chip"><FieldsChip project={project.id} config={config} fields={fields}
+        provided={template?.customFields.map((item) => item.fieldId)} onChange={(next) => { setFields(next); setMissing(""); }} /></div>
     </fieldset>
-    <Alert>{action.error}</Alert>
+    <Alert>{missing || action.error}</Alert>
     <footer className="new-issue-foot">
       <div className="new-issue-files">
         <button type="button" className="new-issue-attach" aria-label="Attach files" title="Attach files" disabled={action.busy} onClick={() => { files.current?.click(); }}><PaperclipIcon /></button>
@@ -243,17 +280,23 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
           <button type="button" aria-label={`Remove ${file.name}`} title="Remove" onClick={() => { setStaged(staged.filter((_, index) => index !== at)); }}><CloseIcon /></button>
         </li>)}</ul>}
       </div>
-      <button type="submit" className="new-issue-create" disabled={!ready || action.busy}>Create issue</button>
+      {/* The shortcut, shown where there is a keyboard; the button names it to assistive tech (aria-keyshortcuts). */}
+      <kbd className="new-issue-shortcut" aria-hidden="true">{shortcut}</kbd>
+      <button type="submit" className="new-issue-create" disabled={!ready || action.busy} aria-keyshortcuts="Control+Enter Meta+Enter"
+        data-tooltip={shortcut}>Create issue</button>
     </footer>
   </form>;
 }
 
 /** Custom fields of the chosen type: one chip whose popover holds every field; values are sent with the issue. */
-function FieldsChip({ project, config, fields, onChange }: {
-  project: string; config: ProjectTypes[number] | undefined; fields: FieldValues; onChange: (fields: FieldValues) => void;
+function FieldsChip({ project, config, fields, provided, onChange }: {
+  project: string; config: ProjectTypes[number] | undefined; fields: FieldValues; provided: string[] | undefined; onChange: (fields: FieldValues) => void;
 }) {
   if (!config || config.fields.length === 0) return null;
-  const count = Object.keys(fields).length;
-  return <Chip label="Fields" text={count > 0 ? `${String(count)} set` : ""} placeholder="Fields" icon={<FieldsIcon />}
+  const count = Object.values(fields).filter((value) => value !== null).length;
+  // The chip says when something in it must be filled (A07-2).
+  const required = missingRequired(config, fields, provided).length;
+  return <Chip label="Fields" text={count > 0 ? `${String(count)} set${required > 0 ? `, ${String(required)} required` : ""}` : ""}
+    placeholder={required > 0 ? `Fields (${String(required)} required)` : "Fields"} icon={<FieldsIcon />}
     popup={() => <div className="select-fields"><FieldInputs project={project} config={config} current={{}} edits={fields} onChange={onChange} /></div>} />;
 }

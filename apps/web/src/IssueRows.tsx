@@ -5,13 +5,14 @@ import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, Checklist, useAction } from "./forms.tsx";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, TypeLabel } from "./Badges.tsx";
 import { useIssueMenu } from "./IssueMenu.tsx";
-import { useNames, type Selection } from "./IssueTable.tsx";
-import { groupIssues, type Grouping } from "./grouping.ts";
+import { fieldValueText, shownFields, useNames, type Selection } from "./IssueTable.tsx";
+import { groupIssues, type FieldDefinition, type Grouping } from "./grouping.ts";
 import { rowColumns, type Column } from "./display.ts";
 import { priorityLabel, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { usePreference } from "./prefs.ts";
 import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
+import "./css/lists.css";
 
 type Names = ReturnType<typeof useNames>;
 type Category = WorkflowStatus["category"];
@@ -34,8 +35,8 @@ export function StatusMark({ status }: { status: WorkflowStatus }) {
  * One issue on one line (ADR 0084): priority, key, status, title, then only the properties that are set, then dates and
  * avatars on the right, and the actions menu. Empty values draw nothing. Its label reads key, title and status.
  */
-function Row({ issue, index, names, properties, blocked, grouped, parents, selection, backlog }: {
-  issue: Issue; index: number; names: Names; properties: Column[]; blocked: boolean; grouped: boolean; parents: Map<string, string>;
+function Row({ issue, index, names, properties, fields, blocked, grouped, parents, selection, backlog }: {
+  issue: Issue; index: number; names: Names; properties: Column[]; fields: FieldDefinition[]; blocked: boolean; grouped: boolean; parents: Map<string, string>;
   selection: Selection | undefined; backlog: BacklogRows | undefined;
 }) {
   const route = useRoute();
@@ -75,8 +76,8 @@ function Row({ issue, index, names, properties, blocked, grouped, parents, selec
     <span className="row-priority">{has("priority") && issue.priority !== "none" && <span className={`priority-${issue.priority}`} {...tip(`Priority: ${priority}`)}>
       <PriorityIcon priority={issue.priority} /><span className="visually-hidden">Priority: {priority}</span></span>}</span>
     <code className="row-key">{issue.key}</code>
-    {has("status") && (grouped && status ? <StatusMark status={status} /> : <IssueStatus types={types} issue={issue} />)}
-    {has("type") && issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}
+    {has("status") && (grouped && status ? <StatusMark status={status} /> : <span className="row-lozenge"><IssueStatus types={types} issue={issue} /></span>)}
+    {has("type") && <span className="row-type">{issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}</span>}
     <span className="row-title">
       <a href={href(target)} onClick={(event) => { follow(event, target); }} onKeyDown={keyboard}
         aria-describedby={reorder ? "backlog-help" : undefined} aria-keyshortcuts={reorder ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>{issue.title}</a>
@@ -85,13 +86,19 @@ function Row({ issue, index, names, properties, blocked, grouped, parents, selec
       {children && children.total > 0 && <span className="row-children" {...tip("Child issues done")}>
         {children.done}/{children.total}<span className="visually-hidden"> child issues done</span></span>}
       <Checklist checklist={issue.checklist} />
-      {has("labels") && <LabelChips names={issue.labelIds.map(names.label)} limit={3} />}
     </span>
+    {has("labels") && issue.labelIds.length > 0 && <span className="row-labels"><LabelChips names={issue.labelIds.map(names.label)} limit={3} /></span>}
+    {fields.map((field) => {
+      const text = fieldValueText(issue, field.id, names);
+      return text && <span key={field.id} className="row-field" {...tip(field.definition.name)}><span className="visually-hidden">{field.definition.name}: </span>{text}</span>;
+    })}
+    {/* Each shown property keeps its slot, empty or not, so dates and avatars line up down the list (BRD-09); a row with none hides it. */}
     <span className="row-meta">
-      {has("start-date") && issue.startDate && <span className="row-start"><span className="visually-hidden">Start: </span><DateText value={issue.startDate} /></span>}
-      {has("due-date") && issue.dueDate && <span className="row-due"><span className="visually-hidden">Due: </span><DateText value={issue.dueDate} /></span>}
-      {has("updated-at") && <span><span className="visually-hidden">Updated: </span><DateText value={issue.updatedAt} /></span>}
-      {has("assignees") && <Avatars names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} />}
+      {has("start-date") && <span className="row-start">{issue.startDate && <><span className="visually-hidden">Start: </span><DateText value={issue.startDate} /></>}</span>}
+      {has("due-date") && <span className="row-due">{issue.dueDate && <><span className="visually-hidden">Due: </span><DateText value={issue.dueDate} /></>}</span>}
+      {has("updated-at") && <span className="row-updated"><span className="visually-hidden">Updated: </span><DateText value={issue.updatedAt} /></span>}
+      {has("assignees") && (issue.assigneeIds.length > 0
+        ? <Avatars names={issue.assigneeIds.map(names.person)} full={issue.assigneeIds.map(names.fullName)} /> : <span className="row-people" />)}
     </span>
     {move && <button type="button" className="quiet row-move" disabled={backlog.busy} onClick={() => { move(issue); }}>
       Move to board<span className="visually-hidden"> {issue.key}</span></button>}
@@ -164,8 +171,8 @@ function QuickAdd({ project, group, names, onClose, onCreated }: {
   </form>;
 }
 
-function Group({ group, count, names, collapsed, onToggle, project, children, selection, onCreated }: {
-  group: RowGroup; count: number; names: Names; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
+function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, project, children, selection, onCreated }: {
+  group: RowGroup; count: number; loadedOnly?: boolean | undefined; names: Names; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
   onCreated?: ((issue: Issue) => void) | undefined;
 }) {
   const id = useId();
@@ -178,9 +185,14 @@ function Group({ group, count, names, collapsed, onToggle, project, children, se
     <div className="group-head">
       {selection && group.issues.length > 0 && <label className="row-check"><input type="checkbox" aria-label={`Select all in ${group.label}`} checked={all}
         onChange={(event) => { selection.onSelect(group.issues.map((issue) => issue.id), event.target.checked); }} /></label>}
+      {/* An empty group keeps the checkbox's slot, so every group's name starts at the same place (A17-10). */}
+      {selection && group.issues.length === 0 && <span className="row-check" aria-hidden="true" />}
       <h3><button type="button" className="quiet group-toggle" aria-expanded={!collapsed} aria-controls={id} onClick={onToggle}>
         <NavIcon name="expand" />{category && <span className={`row-status status-${category}`}><StatusIcon category={category} /></span>}
-        <span>{group.label}</span> <span className="count">{count}</span>
+        <span>{group.label}</span> {loadedOnly
+          // Groups of a list still loading count only what has loaded: the header says so (A06-7).
+          ? <span className="count" {...tip("Counts the loaded issues only. Load more to count the rest.")}>{count} loaded</span>
+          : <span className="count">{count}</span>}
       </button></h3>
       {project && status && <button ref={add} type="button" className="quiet group-add" {...tip(`New issue in ${group.label}`)} aria-expanded={adding}
         onClick={() => { if (!adding && collapsed) onToggle(); setAdding(!adding); }}><NavIcon name="plus" /><span className="visually-hidden">New issue in {group.label}</span></button>}
@@ -197,16 +209,18 @@ function Group({ group, count, names, collapsed, onToggle, project, children, se
  * collapsible headers (collapsed state per device; the `closed` categories, Done and Canceled by default, collapsed at
  * first). `categories` groups a status grouping by status category. With `project`, each status group has a "+" that
  * adds an issue in its status, and `statuses` adds empty groups for them. `backlog` shows the Backlog mode's one group.
- * A header counts the group's loaded issues unless `counts` (by group key) has its full count. `onCreated` hears of each issue a "+" adds.
+ * A header counts the group's loaded issues unless `counts` (by group key) has its full count; with `partial` (more pages to
+ * load) such a loaded-only count reads "n loaded". `onCreated` hears of each issue a "+" adds.
  */
-export function IssueRows({ issues, properties = rowColumns, grouping = "none", groupFieldId, label, selection, blocked = true, project, statuses,
-  closed = ["done", "canceled"], categories = false, backlog, counts, onCreated }: {
-  issues: Issue[]; properties?: Column[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined; label?: string | undefined;
+export function IssueRows({ issues, properties = rowColumns, fieldColumns, grouping = "none", groupFieldId, label, selection, blocked = true, project, statuses,
+  closed = ["done", "canceled"], categories = false, backlog, counts, partial = false, onCreated }: {
+  issues: Issue[]; properties?: Column[] | undefined; fieldColumns?: string[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined; label?: string | undefined;
   selection?: Selection | undefined; blocked?: boolean | undefined; project?: Project | undefined; statuses?: WorkflowStatus[] | undefined;
   closed?: Category[] | undefined; categories?: boolean | undefined; backlog?: BacklogRows | undefined; counts?: Record<string, number> | undefined;
-  onCreated?: ((issue: Issue) => void) | undefined;
+  partial?: boolean | undefined; onCreated?: ((issue: Issue) => void) | undefined;
 }) {
   const names = useNames(issues);
+  const fields = shownFields(fieldColumns, names);
   const [stored, setStored] = usePreference("issue-groups", "{}");
   const toggled = ((): Record<string, boolean> => { try { return JSON.parse(stored) as Record<string, boolean>; } catch { return {}; } })();
   const parents = new Map(issues.map((issue) => [issue.id, issue.key]));
@@ -227,7 +241,7 @@ export function IssueRows({ issues, properties = rowColumns, grouping = "none", 
     }
   }
   groups.sort((a, b) => a.order - b.order);
-  const row = (issue: Issue, index: number) => <Row key={issue.id} issue={issue} index={index} names={names} properties={properties} blocked={blocked}
+  const row = (issue: Issue, index: number) => <Row key={issue.id} issue={issue} index={index} names={names} properties={properties} fields={fields} blocked={blocked}
     grouped={grouping === "status" || Boolean(backlog)} parents={parents} selection={selection} backlog={backlog} />;
   const selecting = selection && selection.selected.size > 0 ? "" : undefined;
   if (groups.length === 1 && !groups[0]?.label) {
@@ -238,7 +252,7 @@ export function IssueRows({ issues, properties = rowColumns, grouping = "none", 
     {groups.map((group) => {
       const key = backlog ? group.key : `${grouping}:${group.key}`;
       const collapsed = toggled[key] ?? (!backlog && group.category !== undefined && closed.includes(group.category));
-      return <Group key={group.key} group={group} count={counts?.[group.key] ?? group.issues.length} names={names} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated}
+      return <Group key={group.key} group={group} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} names={names} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated}
         onToggle={() => { setStored(JSON.stringify({ ...toggled, [key]: !collapsed })); }}>{group.issues.map(row)}</Group>;
     })}
   </div>;

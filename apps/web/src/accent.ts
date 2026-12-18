@@ -21,10 +21,10 @@ export const accents: Record<Accent, { label: string; light: Pair; dark: Pair }>
   graphite: { label: "Graphite", light: { accent: "#3f4a54", onAccent: "#ffffff" }, dark: { accent: "#cbd5e1", onAccent: "#111a14" } },
 };
 
-/** Surfaces accent text appears on, as in @schoty/design-tokens (bg, panel, rail, sunken, notice). */
+/** Surfaces accent text appears on, as in @schoty/design-tokens (bg, panel, rail, sunken, notice, lane, overlay-bg). */
 export const surfaces = {
-  light: ["#ffffff", "#ffffff", "#f7f8f9", "#f1f2f4", "#e9f2ff"],
-  dark: ["#1d2125", "#22272b", "#1a1e21", "#161a1d", "#1c2b41"],
+  light: ["#ffffff", "#ffffff", "#f4f5f7", "#f4f5f7", "#eef3fd", "#f6f7f9", "#ffffff"],
+  dark: ["#181a1f", "#181a1f", "#111316", "#111316", "#1a2333", "#15171b", "#23262d"],
 };
 
 export const isAccent = (value: string | undefined): value is Accent => value !== undefined && Object.hasOwn(accents, value);

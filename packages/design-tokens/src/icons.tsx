@@ -65,6 +65,7 @@ const nav = {
   projects: <path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.5M2.5 8h.5M2.5 12h.5" />,
   labels: <><path d="M2.5 2.5h5.2l5.8 5.8-5.2 5.2-5.8-5.8z" /><circle cx="5.3" cy="5.3" r=".9" /></>,
   plus: <path d="M8 3v10M3 8h10" />,
+  search: <><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></>,
   sidebar: <><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M6 2.5v11" /></>,
   expand: <path d="M6 4l4 4-4 4" />,
 } as const;

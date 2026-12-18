@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-18 — QA fixes W3 (ADR 0160): optional project type bindings
+
+- **Server/contract now:** `ProjectIssueTypeInput.fields` is optional; left out, `PUT …/projects/{project}/issue-types/{typeId}` changes only `active` and keeps the field bindings. `ServiceIdentity.plugin` (optional) marks an identity an installed plugin manages, `ProjectGrant.pluginName` (optional) names the plugin holding a grant, and `GET …/service-identities` no longer lists identities of uninstalled plugins. New refusals: 409 `name_taken` for duplicate issue type, workflow, Git connection, service identity and pipeline names; select field choices with the same name are 422 `invalid_definition`; field-definition refusals now have specific titles. The Go server and TypeScript SDK were regenerated; the Swift SDK in `packages/sdk-swift` was not (freeze), so `check-generated` on a Mac shows that diff until it is.
+- **iOS today:** the app has no project type settings; nothing it sends changes.
+- **iOS needs:** regenerate the Swift SDK.
+
 ## 2026-12-14 — QA proposals batch P1 (ADRs 0098, 0099, 0100): server tightenings
 
 - **Server/contract now:** `PUT …/publications/{publication}` takes `PublicationUpdate` and requires `active` (422 `invalid_publication`, field `active`, when missing). A `duplicates` relation whose inverse exists is 409 `issue_relation_exists`. `AuditEvent.actorInstanceAdmin` (optional) marks an instance administrator named in a workspace's audit log. An administrator's own `DELETE /admin/users/{user}/two-factor` and `PUT /admin/users/{user}/password` need a second-factor session when the account has a factor (403 `second_factor_required`). MCP `tools/list` lists only the tools the token may call. The issue Markdown export adds Milestone, Parent and a Relations section. Deleting a workspace ends its event streams at once (`permission_revoked`). The Go server and TypeScript SDK were regenerated; the Swift SDK in `packages/sdk-swift` was not (freeze), so it lacks `PublicationUpdate`, `actorInstanceAdmin` and the new descriptions.
@@ -123,7 +129,7 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **iOS needs:** regenerate the Swift SDK (descriptions only); optionally phrase `move_status_unreachable` with `failedRules` as the web does.
 ## 2026-12-15 — ADR 0118: CSV description column is plain text (QA run 2, batch F5)
 
-- **Server/web now:** the `description` column of the saved-view CSV export is plain text (no Markdown escaping or markup) so an export imports back unchanged; no contract change. The release notes of a milestone leave out a done issue whose sub-issues are listed as done.
+- **Server/web now:** the `description` column of the saved-view CSV export is plain text (no Markdown escaping or markup) so an export imports back unchanged; no contract change. The release notes of a milestone leave out a done issue whose sub-issues are listed as done. (Reversed 2026-12-17, ADR 0118 amendment: they now list the done parent and leave out its done sub-issues.)
 - **iOS today:** the app has no CSV import or export; its release-notes view shows the server's text.
 - **iOS needs:** nothing.
 ## QA fix run 2, batch F7 (2026-12-15): session methods, sessions end on factor changes (ADR 0120)
@@ -172,3 +178,37 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now:** `AutomationStep.status` can also be `canceled` (a step a finished run no longer waits on). Only 429, 5xx and transport errors of an automation webhook are retried; `X-Schoty-Delivery` is derived from run and node. Agent, automation and service identity requests refused for a field now have the titles "Check the fields of the agent request.", "Check the automation fields." and "Check the service identity fields." instead of "Check the issue fields." (same code `validation_failed`).
 - **iOS today:** the app does not show automation runs, so the new step status reaches it nowhere; it shows problem titles as text. Nothing breaks.
 - **iOS needs:** accept `canceled` if it ever decodes automation run steps (regenerate the Swift SDK).
+
+## 2026-12-17 — ADR 0140, 0141: MCP Markdown, agent MCP tools, cost unknown (QA 419a3f8a, S2)
+
+- **Server/web now:** `AgentRun.costUnknown` and `AgentUsageResult.costUnknown` (both required booleans) are new; usage without a cost no longer breaches a money budget or asks the run to cancel. The web shows "Cost unknown" instead of "Budget exceeded" for such runs. MCP `get_issue`/`update_issue` speak round-tripping Markdown and three agent tools were added (MCP only, not REST).
+- **iOS today:** the generated Swift client does not know `costUnknown`; decoding ignores unknown keys, so nothing breaks. A run of unknown cost no longer shows as budget-exceeded in the app either, because `budgetBreached` stays false.
+- **iOS needs:** regenerate the Swift SDK; show "Cost unknown" on runs with `costUnknown` where the app shows run budgets.
+
+## 2026-12-18 — ADR 0144: custom fields in CSV import, bulk edit, list columns and sort (QA A17-4)
+
+- **Server/web now:** the CSV import form takes `fieldMapping` (header to custom field id) and the result echoes it; row errors can be `invalid_value`/`not_applicable` on `customFields.<id>`. `IssueBulkChanges.customFields` sets or clears custom fields on every selected issue. `ViewDisplay.fieldColumns` lists custom field columns of a list view. The issue query also sorts single-select fields (option order). All additions are optional; Go and TypeScript regenerated, Swift not.
+- **iOS today:** nothing breaks: the app ignores unknown properties, does not import CSV, and its bulk edit sends no custom fields. A list view with field columns shows only its built-in columns.
+- **iOS needs:** regenerate the Swift SDK; show `fieldColumns` in list views and optionally offer custom fields in bulk edit and sort.
+
+## 2026-12-18 — ADR 0143: member names and inactive assignees (QA 419a3f8a A17-6, A08-2, A12-2)
+
+- **Server/web now:** new `GET /workspaces/{workspace}/people` (`listWorkspacePeople`: id, displayName, active, kind; every member, admin and owner gets all, a guest only themselves; `issues:read` for tokens). Issue `assigneeIds` and person-field values now include disabled accounts that are still members; keeping them on an issue is allowed, adding them is not. The web names people from the new list and marks disabled ones "(inactive)".
+- **iOS today:** nothing breaks: the app ignores the new operation, and an id it cannot name falls back to its placeholder as before. It may now receive assignee ids of disabled people, which it shows as unnamed.
+- **iOS needs:** regenerate the Swift SDK and name people from `listWorkspacePeople`, marking `active: false` as inactive; send back assignee lists that include kept disabled people.
+## 2026-12-18 — ADR 0150: release-notes date in the reader's zone (QA 419a3f8a, A17-8)
+
+- **Server/web now:** `GET …/milestones/{milestone}/release-notes` takes an optional `timeZone` query parameter for the "Released" line's day (UTC without it); the title no longer repeats a milestone name equal to the release name. Go and TypeScript regenerated, Swift not.
+- **iOS today:** the app does not show release notes; nothing breaks.
+- **iOS needs:** regenerate the Swift SDK; if it shows release notes, pass the display time zone.
+## 2026-12-17 — ADR 0155: unmet transitions, role-aware resync, named status, quota detail (3.1.0 QA fixes, W2)
+
+- **Server/web now:** `WorkflowTransitionPage.unavailable` (new `UnavailableTransition`: `id`, `name`, `to`, `failedRules`) lists the transitions from the current status whose rules are not met; the web shows them disabled in the Status menu. A grant or revoke that only changes someone's role in a project they can read now sends `resync_required` (`access_changed`). A `status_changed` notification carries the new status's name in `message`. An `attachment_quota` refusal's `detail` says how much of the quota is left. Go and TypeScript clients regenerated; Swift not.
+- **iOS today:** nothing breaks: the new array is optional to read, `resync_required` was already handled by refetching, `message` is optional, and problem details are shown as text.
+- **iOS needs:** regenerate the Swift SDK; optionally show unavailable transitions disabled with their reason, and show the status name in status-change notifications.
+
+## 2026-12-18 — Swift SDK regenerated in packages/sdk-swift (3.1.0 integration)
+
+- **Done:** `packages/sdk-swift/Sources/SchotyAPI` regenerated from the current contract with the pinned generator (swift-openapi-generator 1.14.4, `Generator/Package.resolved`), on Linux in Docker: `docker run --rm -v "$PWD/packages:/packages" swift:6.2 bash -c 'cp -r /packages/sdk-swift/Generator /tmp/gen && cd /tmp/gen && swift run -c release swift-openapi-generator generate --config /packages/sdk-swift/Generator/openapi-generator-config.yaml --output-directory /packages/sdk-swift/Sources/SchotyAPI /packages/api-contract/openapi.yaml'` (Swift 6.0 cannot resolve the generator, which needs tools version 6.2). It closes the drift every entry since 2026-12-10 recorded as "Swift not regenerated". `apps/ios/` is untouched. The SDK's own tests pass on Linux (`swift test`, 21 of 21, after `preferencesPatchSendsAccent` sends the fixture's `timeZone`; on the stale SDK 19 of 21 passed).
+- **Not verified:** the iOS app was not built against the regenerated SDK (no Xcode here, freeze). New enum cases and new operations are additive; an app `switch` over a generated enum without `default` may now need one.
+- **iOS needs:** when the freeze lifts, `task test-ios` first; fix any compile error from the new enum cases before other iOS work.

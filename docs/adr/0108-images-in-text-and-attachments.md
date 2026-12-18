@@ -1,6 +1,6 @@
 # ADR 0108 — Images in text: attachment images load, external images do not
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
 - Amends — ADR 0005 (sanitizing: how a stored image is shown), ADR 0086 (the insert row's Attach)
 - Amended by — ADR 0117 (another issue's image pasted into text becomes its file name)

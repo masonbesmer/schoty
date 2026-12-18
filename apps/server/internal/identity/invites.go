@@ -201,6 +201,36 @@ func (s *Service) CreatePasswordReset(ctx context.Context, m Meta, p Principal, 
 	return token, exp, err
 }
 
+// HostPasswordReset is the recovery path for a lost password when no administrator can sign
+// in (ADR 0134): `schoty admin reset-password <email>`, run on the host, issues the same
+// one-time reset token an administrator would and signs the account out of every session at
+// once. Access to the host (database credentials) is the authority, so there is no principal;
+// the reset row names the account itself as its creator and the audit row has no actor.
+func (s *Service) HostPasswordReset(ctx context.Context, m Meta, email string) (string, time.Time, error) {
+	_, normalized, err := NormalizeEmail(email)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	u, err := s.q.GetUserByEmail(ctx, normalized)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && u.Kind != "person" {
+		return "", time.Time{}, ErrNotFound
+	} else if err != nil {
+		return "", time.Time{}, err
+	}
+	token, hash := NewSecret()
+	exp := s.now().Add(PasswordResetTTL)
+	err = s.tx(ctx, func(q *sqlcdb.Queries) error {
+		if err := q.InsertPasswordReset(ctx, sqlcdb.InsertPasswordResetParams{TokenHash: hash, UserID: u.ID, CreatedBy: u.ID, ExpiresAt: exp}); err != nil {
+			return err
+		}
+		if err := q.RevokeAllUserSessions(ctx, u.ID); err != nil {
+			return err
+		}
+		return s.audit(ctx, q, m, nil, "password.reset_issued", "user", u.ID.String(), map[string]any{"via": "host_cli", "sessions_revoked": true})
+	})
+	return token, exp, err
+}
+
 // ResetPassword sets a new password and signs the account out everywhere.
 func (s *Service) ResetPassword(ctx context.Context, m Meta, token, password string) error {
 	if !s.credentialIP.Allow("ip:" + m.IP.String()) {

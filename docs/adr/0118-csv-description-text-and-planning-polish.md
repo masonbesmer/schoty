@@ -1,6 +1,6 @@
 # ADR 0118 — CSV descriptions as plain text, header guesses, and release notes without duplicated epics
 
-- Status — Proposed; §1 and §5 amended by ADR 0129: the importer drops the formula guard, links keep their address, "Next:" names the rule's zone
+- Status — Accepted 2026-12-18 (operator review); §1 superseded by ADR 0142: the description column is Markdown again, with minimal escaping; §1 and §5 amended by ADR 0129: the importer drops the formula guard, links keep their address, "Next:" names the rule's zone
 - Date — 2026-12-15
 - Amends — ADR 0105 §2 (the export's `description` column is Markdown), ADR 0058 (importer's column guesses, row errors), ADR 0106 §3 (release notes), ADR 0042
 
@@ -24,3 +24,7 @@ The QA run of 2026-12-15 found that a CSV exported from Schoty and imported back
 - An export now loses bold, links and code styling in the description column; Markdown fidelity stays with the issue Markdown export.
 - Existing files exported before this change (with backslashes) import as they are written; nothing rewrites them.
 - No API contract, schema or migration change. docs/IOS-DEBT.md notes the changed export content.
+
+## Amendment 2026-12-17: §7 reversed (QA 419a3f8a A17-9)
+
+Readers of release notes want the parent: a finished bug or epic is the line that says what shipped, and its sub-issues are usually internal steps ("Reproduce on Firefox", "Add an e2e spec"). §7 now reads: **a done issue whose parent is done in the same milestone is left out; the parent is listed in its type's section and stands for its sub-issues' work.** A sub-issue whose parent is not done, or not in the milestone, stays in its own type's section, so no done work disappears. A deeper sub-issue is left out when its own parent is done in the milestone. The milestone's "n of m done" count is unchanged and still counts every issue.

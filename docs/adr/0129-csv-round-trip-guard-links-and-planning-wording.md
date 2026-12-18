@@ -1,6 +1,6 @@
 # ADR 0129 — CSV round trip through the formula guard, link addresses, named row errors and planning wording
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-15
 - Amends — ADR 0118 §1 (plain-text description column) and §5 (the recurring rule's "Next:"), ADR 0105 §2 and docs/20-v0.7.md ("importing an exported file keeps the `'`"), ADR 0058 (row errors), ADR 0091 §9 (Labels page)
 

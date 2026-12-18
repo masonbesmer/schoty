@@ -1,6 +1,6 @@
 # ADR 0112 — Boards can hide issues closed long ago
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
 - Amends — ADR 0083 and ADR 0096 (the default board shows Done and Canceled), ADR 0074 (view display)
 - Amended by — ADR 0119 (boards can also hide closed issues of released milestones; age choices from 1 day)

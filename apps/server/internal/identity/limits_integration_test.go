@@ -162,3 +162,26 @@ func TestReauthenticationLongWindowCap(t *testing.T) {
 		t.Fatalf("sign-in after re-authentication failures: %v", err)
 	}
 }
+
+// A02-9: confirming the right password does not use up the 5-a-minute re-authentication limit;
+// wrong ones still do.
+func TestReauthenticationCountsOnlyFailures(t *testing.T) {
+	d := dbtest.New(t)
+	s := identity.New(d.App)
+	ctx := context.Background()
+	admin := setupAdmin(t, s)
+	p, _ := s.Authenticate(ctx, admin.Secret)
+	for i := range 8 {
+		if err := s.Reauthenticate(ctx, meta("10.0.0.1"), p, pw); err != nil {
+			t.Fatalf("correct confirmation %d: %v", i, err)
+		}
+	}
+	for i := range 5 {
+		if err := s.Reauthenticate(ctx, meta("10.0.0.1"), p, "a wrong password guess"); !errors.Is(err, identity.ErrInvalidLogin) {
+			t.Fatalf("failure %d: %v", i, err)
+		}
+	}
+	if err := s.Reauthenticate(ctx, meta("10.0.0.1"), p, pw); !errors.Is(err, identity.ErrRateLimited) {
+		t.Fatalf("after five failures: %v", err)
+	}
+}

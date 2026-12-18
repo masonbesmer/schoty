@@ -139,6 +139,9 @@ func (h *handlers) ListProjectGrants(ctx context.Context, req api.ListProjectGra
 	items := make([]api.ProjectGrant, len(page.Items))
 	for i, row := range page.Items {
 		items[i] = grantValue(row)
+		if name, ok := page.Plugins[row.UserID]; ok {
+			items[i].PluginName = &name
+		}
 	}
 	return api.ListProjectGrants200JSONResponse{
 		Body:    api.ProjectGrantPage{Items: items, NextCursor: page.NextCursor},

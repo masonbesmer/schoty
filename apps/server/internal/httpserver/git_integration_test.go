@@ -349,6 +349,24 @@ func TestGitHubIntegration(t *testing.T) {
 		t.Fatalf("second poll did not send If-None-Match: %v", err)
 	}
 
+	// A key link someone removed stays removed: a later delivery for the same pull request does not
+	// link it again, while linking it explicitly does (QA A11-2).
+	keyLink := gitLinks(t, owner, eng1Path)[0]["id"].(string)
+	issueRequest(t, owner, 204, "DELETE", eng1Path+"/git-links/"+keyLink, nil, "", "")
+	again := map[string]any{"repository": map[string]any{"id": 42}, "pull_request": fake.pull(7, "ENG-1 Fix login, see SEC-1", "eng-1-login", headSHA, now.Add(2*time.Hour))}
+	if code := signedDelivery(t, owner, hook, secret, "pull_request", "aaaaaaaa-0010", again); code != 202 {
+		t.Fatalf("delivery after unlink: %d", code)
+	}
+	if l := gitLinks(t, owner, eng1Path); len(l) != 0 {
+		t.Fatalf("an unlinked pull request was linked again by its key: %v", l)
+	}
+	if relinked, _ := issueRequest(t, owner, 201, "POST", eng1Path+"/git-links", fieldObject{"repositoryId": repoID, "pullRequest": 7}, "", ""); relinked["source"] != "explicit" {
+		t.Fatalf("explicit link after unlink: %v", relinked)
+	}
+	if n := count(t, d, `SELECT count(*) FROM git_link_dismissals`); n != 0 {
+		t.Fatalf("explicit link kept the dismissal: %d", n)
+	}
+
 	// Rate limit: recorded, and the repository is not polled until it passes.
 	fake.mu.Lock()
 	fake.rateLimited = true
@@ -448,7 +466,10 @@ func TestGitBranchCreation(t *testing.T) {
 		t.Fatalf("disabled: %v", out)
 	}
 	for _, bad := range []string{"{title}", "{key}~", "../{key}", "{key}{x}"} {
-		issueRequest(t, owner, 422, "PATCH", connPath, fieldObject{"branchTemplate": bad}, "", "")
+		// The refusal is about the template, not the connection settings (A11-5).
+		if out, _ := issueRequest(t, owner, 422, "PATCH", connPath, fieldObject{"branchTemplate": bad}, "", ""); out["code"] != "invalid_branch_template" {
+			t.Fatalf("branch template %q: %v", bad, out)
+		}
 	}
 	issueRequest(t, owner, 200, "PATCH", connPath, fieldObject{"branchCreation": true, "branchTemplate": "feature/{key}-{title}"}, "", "")
 	issueRequest(t, viewer, 403, "POST", branches, fieldObject{"repositoryId": repoID}, "", "")

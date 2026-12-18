@@ -2,7 +2,7 @@
 
 - Status — Accepted; amended by ADR 0105: `parent` and `milestone` import fields, a `description` export column, assignees by email for workspace administrators (`emails=true`), a same-file notice in the preview, no notifications for the import's initial transitions, and "Don't follow imported issues"
 - Date — 2026-12-04
-- Amended by — ADR 0118 (description column as plain text, header guesses); ADR 0129 (row errors name their value; the importer drops the formula guard's `'`)
+- Amended by — ADR 0118 (description column as plain text, header guesses); ADR 0129 (row errors name their value; the importer drops the formula guard's `'`); ADR 0144 (custom field columns through `fieldMapping`); ADR 0142 (statuses and milestones placed directly, no transition; Markdown descriptions; trimmed mapping headers)
 
 ## Context
 

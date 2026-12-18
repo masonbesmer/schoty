@@ -18,6 +18,7 @@ test("guarded setup, workspace switch, and password sign-in", async ({ page }) =
   await page.goto("/");
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByLabel("Setup token")).toBeVisible();
+  await expect(page.getByLabel("Setup token")).toBeFocused(); // typing starts at once (A01-6)
   await noViolations(page);
   await page.getByLabel("Setup token").fill(requiredEnv("SCHOTY_E2E_SETUP_TOKEN"));
   await page.getByLabel("Display name").fill("Workspace Owner");

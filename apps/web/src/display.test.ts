@@ -38,3 +38,21 @@ describe("cardFieldsOf", () => {
     expect(cardFieldsOf({ cardFields: ["labels", "later" as never, "blocked"] })).toEqual(["labels", "blocked"]);
   });
 });
+
+describe("custom fields in the URL (QA A17-4)", () => {
+  const id = "3db91f66-ebb0-43e0-b54a-af8bd80109e4";
+  it("reads field sorts in both directions", async () => {
+    const { parseFieldSort } = await import("./display.ts");
+    expect(parseFieldSort(`field:${id}`)).toEqual({ field: "custom-field", fieldId: id, direction: "asc" });
+    expect(parseFieldSort(`field:${id}:desc`)).toEqual({ field: "custom-field", fieldId: id, direction: "desc" });
+    expect(parseFieldSort("due")).toBeUndefined();
+    expect(parseSort(`field:${id}`)).toBeUndefined();
+  });
+  it("keeps field columns after the built-in ones", async () => {
+    const { parseFieldColumns } = await import("./display.ts");
+    expect(columnsParam(defaultColumns, defaultColumns, [id])).toBe(`field:${id}`);
+    expect(columnsParam(["key", "labels"], defaultColumns, [id])).toBe(`key,labels,field:${id}`);
+    expect(parseColumns(`field:${id}`)).toEqual(defaultColumns);
+    expect(parseFieldColumns(`key,field:${id},field:bogus,field:${id}`)).toEqual([id]);
+  });
+});

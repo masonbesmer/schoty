@@ -1,6 +1,6 @@
 # ADR 0047 — MCP server
 
-- Status — Accepted; amended by ADR 0098: `tools/list` shows only the tools the token's scopes and run grants allow; by ADR 0115: `get_issue` lists where the issue can move, `transition_issue` sends the move as asked (replayable) and takes an optional `transition`, `tools/list` is `cacheScope: "private"`
+- Status — Accepted; amended by ADR 0098: `tools/list` shows only the tools the token's scopes and run grants allow; by ADR 0115: `get_issue` lists where the issue can move, `transition_issue` sends the move as asked (replayable) and takes an optional `transition`, `tools/list` is `cacheScope: "private"`; by ADR 0140: descriptions and comments are read and written as round-tripping Markdown, and `ask_question`, `request_approval` and `report_usage` are added
 - Date — 2026-12-03
 
 ## Context
@@ -29,8 +29,11 @@ docs/16 V4-4 and docs/08 ("MCP later") call for a Model Context Protocol endpoin
 | `heartbeat_agent_run` | agent | idempotent | `HeartbeatAgentRun` (extends the lease, reports `cancelRequested` and the claim's latest approval; not a write for rate limits); `report_agent_run` accepts the stage state `canceled` |
 | `report_agent_run` | agent | idempotent | `ReportAgentRunEvent` |
 | `complete_agent_run` | agent | destructive | `CompleteAgentRun` |
+| `ask_question` | agent | — | `RequestAgentApproval` kind question (ADR 0140) |
+| `request_approval` | agent | — | `RequestAgentApproval` (ADR 0140) |
+| `report_usage` | agent | idempotent | `ReportAgentRunUsage` (ADR 0140, 0141) |
 
-Text written through tools becomes paragraphs and hard breaks, kept verbatim (no Markdown parsing). Transitions and comments take an optional idempotency key and use a random one otherwise.
+Text written through tools is Markdown, parsed into rich text; `get_issue` returns Markdown that `update_issue` takes back unchanged (ADR 0140, superseding verbatim paragraphs). Transitions and comments take an optional idempotency key and use a random one otherwise.
 
 **Authorization.** A tool needs the token's REST scope for its operation in addition to `mcp` (a token with only `mcp` reaches nothing). `tools/list` lists only the tools the token may call: those whose scope it holds and, for a run token, those its approved plan grants (ADR 0098); the call-time checks stay. It then calls the tenancy service with the token's user, organization and request metadata exactly as the REST handler does, so project grants, workflow validation, optimistic versions, idempotency receipts, audit records (with `tokenId`) and outbox events are the same code. Agent tools go through the same `agentCall` path as the REST agent protocol. Errors are tool errors (`isError`) whose text is the REST problem's safe title, code, status, field codes and current version (for example `Not found. (not_found, 404)`); internal errors are logged and reported as `Internal error.`.
 

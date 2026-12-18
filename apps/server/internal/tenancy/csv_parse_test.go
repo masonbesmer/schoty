@@ -63,6 +63,13 @@ func TestCSVMapping(t *testing.T) {
 	if _, cols, err := csvColumns(headers, mapping(`{"Summary":"title","Labels":"labels"}`), nil); err != nil || !slices.Equal(cols["labels"], []int{1, 2}) {
 		t.Fatalf("repeated label columns: %v %v", cols, err)
 	}
+	// A mapping names headers as the file has them, padded or not (QA A08-1): headers are trimmed on both sides.
+	if m, cols, err := csvColumns(headers, mapping(`{" Summary ":"title"}`), nil); err != nil || !slices.Equal(cols["title"], []int{0}) || m["Summary"] != "title" {
+		t.Fatalf("padded header: %v %v %v", m, cols, err)
+	}
+	if _, _, err := csvColumns(headers, mapping(`{"Summary":"title"," Summary":"labels"}`), nil); csvCode(err) != "invalid_mapping" {
+		t.Errorf("two headers that trim alike: %v", err)
+	}
 	for name, raw := range map[string]string{
 		"no title":          `{"Labels":"labels"}`,
 		"unknown header":    `{"Summary":"title","Missing":"labels"}`,

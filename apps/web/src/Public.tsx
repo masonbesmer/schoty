@@ -2,6 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useEffect, useState } from "react";
 import { priorityLabel } from "./issues.ts";
 import { StatusLozenge } from "./Badges.tsx";
+import { issueCount } from "./naming.ts";
 
 type Board = components["schemas"]["PublicBoard"];
 type PublicIssue = components["schemas"]["PublicIssue"];
@@ -81,6 +82,9 @@ function List({ board }: { board: Board }) {
   </table>;
 }
 
+const categoryOrder = ["backlog", "todo", "active", "done", "canceled"];
+const categoryRank = (status: PublicIssue["status"]) => status ? categoryOrder.indexOf(status.category) : categoryOrder.length;
+
 function Columns({ board }: { board: Board }) {
   const columns = new Map<string, { name: string; status: PublicIssue["status"]; issues: PublicIssue[] }>();
   for (const issue of board.issues) {
@@ -90,8 +94,12 @@ function Columns({ board }: { board: Board }) {
     columns.set(name, column);
   }
   const fields = board.fields.filter((field) => field !== "status");
-  return <div className="board">{[...columns.values()].map((column) =>
-    <section key={column.name} className="column" aria-label={`${column.name} ${String(column.issues.length)} issues`}>
+  // Columns follow the workflow's category order (Backlog, To do, In progress, Done, Canceled), keeping the order statuses
+  // first appear in within a category, not the order issues were published in (A10-11).
+  const ordered = [...columns.values()].sort((a, b) => categoryRank(a.status) - categoryRank(b.status));
+  // The columns scroll sideways in their own area, which takes focus so the keyboard can scroll it (WCAG 2.1.1, A10-10).
+  return <div className="board" role="region" aria-label="Board columns" tabIndex={0}>{ordered.map((column) =>
+    <section key={column.name} className="column" aria-label={`${column.name} ${issueCount(column.issues.length)}`}>
       <h2 className="column-title">{column.status ? <StatusLozenge status={column.status}>{column.name}</StatusLozenge> : column.name} <span className="muted">{column.issues.length}</span></h2>
       <ul className="cards">{column.issues.map((issue, index) => <li key={index} className="card public-card">
         <span className="card-title">{issue.title}</span>

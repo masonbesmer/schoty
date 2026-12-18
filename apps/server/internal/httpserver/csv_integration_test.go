@@ -159,16 +159,17 @@ func TestCSVImport(t *testing.T) {
 	if e := rows[0].(map[string]any)["errors"].([]any)[0].(map[string]any); e["value"] != "reports" {
 		t.Fatalf("unknown_label names no label: %v", e)
 	}
-	if r := rows[1].(map[string]any); r["statusFallback"] != true || r["status"] != "backlog" || r["title"] != "Login page crashes on empty password" || r["key"] != nil {
-		t.Fatalf("fallback row: %v", r)
+	// An import places a row in its status directly, however far along the workflow (ADR 0142).
+	if r := rows[1].(map[string]any); r["statusFallback"] != nil || r["status"] != "active" || r["title"] != "Login page crashes on empty password" || r["key"] != nil {
+		t.Fatalf("direct status row: %v", r)
 	}
 	if m := out["mapping"].(map[string]any); m["Summary"] != "title" || m["Issue key"] != "externalKey" || m["Assignee"] != nil || len(out["headers"].([]any)) != 20 {
 		t.Fatalf("preset mapping: %v", out["mapping"])
 	}
-	// Without the fallback "In Progress" (one step past "To do") and "Done" are unreachable.
-	out = csvImport(t, writer, 200, preview, "", jira, map[string]string{"preset": "jira"})
-	if _, errs = csvRows(t, out); !slices.Equal(errs[1], []string{"status:status_unreachable"}) || !slices.Equal(errs[2], []string{"status:status_unreachable"}) {
-		t.Fatalf("unreachable statuses: %v", errs)
+	// Without the fallback only a status the workflow does not have is refused.
+	out = csvImport(t, lead, 200, preview, "", strings.Replace(jira, ",To Do,", ",Nowhere,", 1), map[string]string{"preset": "jira"})
+	if _, errs = csvRows(t, out); !slices.Equal(errs[0], []string{"status:status_unreachable"}) || errs[1] != nil || errs[2] != nil {
+		t.Fatalf("unknown status: %v", errs)
 	}
 	// A manager's preview shows the label it would create, still without writing.
 	out = csvImport(t, lead, 200, preview, "", jira, fallback)
@@ -215,13 +216,13 @@ func TestCSVImport(t *testing.T) {
 		t.Fatalf("imported issue: %v %s", first, desc)
 	}
 	second, _ := issueRequest(t, lead, 200, "GET", a+"/issues/"+out["rows"].([]any)[1].(map[string]any)["issueId"].(string), nil, "", "")
-	if second["status"] != "backlog" || second["priority"] != "urgent" || second["type"] != "bug" {
-		t.Fatalf("fallback issue: %v", second)
+	if second["status"] != "active" || second["priority"] != "urgent" || second["type"] != "bug" {
+		t.Fatalf("second issue: %v", second)
 	}
 	if n := countRows(t, d, `SELECT count(*) FROM audit_events WHERE action = 'issue.created' AND actor_user_id = $1`, leadID); n != 3 {
 		t.Fatalf("issue.created audit %d", n)
 	}
-	if n := countRows(t, d, `SELECT count(*) FROM audit_events WHERE action IN ('issue.transitioned', 'label.created') AND actor_user_id = $1`, leadID); n != 2 {
+	if n := countRows(t, d, `SELECT count(*) FROM audit_events WHERE action IN ('issue.transitioned', 'label.created') AND actor_user_id = $1`, leadID); n != 4 {
 		t.Fatalf("transition and label audit %d", n)
 	}
 	var stored string
@@ -324,10 +325,11 @@ func TestCSVImport(t *testing.T) {
 	}
 }
 
-// Workflow conditions and validators decide whether a row's status is reachable.
+// An import places rows in their status directly: workflow transitions, their conditions and validators do not
+// apply (ADR 0142, QA A08-6); a status the workflow does not have is refused or, with the fallback, the initial one.
 func TestCSVImportWorkflowRules(t *testing.T) {
 	_, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
-	lead, leadID := registerWorkspaceMember(t, owner, a, "lead@example.test", "member")
+	_, leadID := registerWorkspaceMember(t, owner, a, "lead@example.test", "member")
 	writer, writerID := registerWorkspaceMember(t, owner, a, "writer@example.test", "member")
 	project := createProjectFixture(t, owner, a, "ops", "OPS", "Operations")
 	grantFixture(t, owner, project, leadID, "manager")
@@ -342,29 +344,29 @@ func TestCSVImportWorkflowRules(t *testing.T) {
 	file := "Title,Status\nOne,review\nTwo,Done\nThree,backlog\n"
 	mapping := map[string]string{"mapping": `{"Title":"title","Status":"status"}`}
 
+	statusesOf := func(out map[string]any) []string {
+		var got []string
+		for _, r := range out["rows"].([]any) {
+			got = append(got, fmt.Sprint(r.(map[string]any)["status"]))
+		}
+		return got
+	}
 	out := csvImport(t, writer, 200, project+"/imports/csv/preview", "", file, mapping)
-	if _, errs := csvRows(t, out); !slices.Equal(errs[0], []string{"status:status_unreachable"}) || !slices.Equal(errs[1], []string{"status:status_unreachable"}) || errs[2] != nil {
+	if _, errs := csvRows(t, out); errs[0] != nil || errs[1] != nil || errs[2] != nil {
 		t.Fatalf("contributor: %v", errs)
 	}
-	out = csvImport(t, lead, 200, project+"/imports/csv/preview", "", file, mapping)
-	if _, errs := csvRows(t, out); errs[0] != nil || !slices.Equal(errs[1], []string{"status:status_unreachable"}) {
-		t.Fatalf("manager: %v", errs)
+	out = csvImport(t, writer, 200, project+"/imports/csv", "writer-1", file, mapping)
+	if out["committed"] != true || !slices.Equal(statusesOf(out), []string{"review", "done", "backlog"}) {
+		t.Fatalf("contributor import: %v", out)
 	}
-	out = csvImport(t, owner, 200, project+"/imports/csv", "owner-1", file, mapping)
-	var got []string
-	for _, r := range out["rows"].([]any) {
-		got = append(got, r.(map[string]any)["status"].(string))
-	}
-	if out["committed"] != true || !slices.Equal(got, []string{"review", "done", "backlog"}) {
-		t.Fatalf("owner import: %v", out)
+	unknown := "Title,Status\nFour,Nowhere\n"
+	out = csvImport(t, writer, 200, project+"/imports/csv/preview", "", unknown, mapping)
+	if _, errs := csvRows(t, out); !slices.Equal(errs[0], []string{"status:status_unreachable"}) {
+		t.Fatalf("unknown status: %v", errs)
 	}
 	mapping["statusFallback"] = "initial"
-	out = csvImport(t, writer, 200, project+"/imports/csv", "writer-1", file, mapping)
-	got = nil
-	for _, r := range out["rows"].([]any) {
-		got = append(got, r.(map[string]any)["status"].(string))
-	}
-	if out["committed"] != true || !slices.Equal(got, []string{"backlog", "backlog", "backlog"}) {
+	out = csvImport(t, writer, 200, project+"/imports/csv", "writer-2", unknown, mapping)
+	if out["committed"] != true || !slices.Equal(statusesOf(out), []string{"backlog"}) {
 		t.Fatalf("contributor fallback: %v", out)
 	}
 }
@@ -510,7 +512,8 @@ func TestCSVExport(t *testing.T) {
 	if len(original) != 4 || !slices.Equal(original, copied) {
 		t.Fatalf("round trip changed cells:\n%q\n%q", original, copied)
 	}
-	if !slices.Contains(original, "'-1 day|'- one\n\nSee the docs (https://example.com/docs)") {
+	// Descriptions are Markdown (ADR 0142): the list and the link survive as formatting.
+	if !slices.Contains(original, "'-1 day|'- one\n\nSee [the docs](<https://example.com/docs>)") {
 		t.Fatalf("export cells %q", original)
 	}
 
@@ -609,11 +612,12 @@ func TestCSVImportParentsMilestonesAndFollowing(t *testing.T) {
 		"Two errors,S-10,NOPE-2,old,,\n"
 	out := csvImport(t, owner, 200, preview, "", bad, mapping)
 	outcomes, errs := csvRows(t, out)
-	if !slices.Equal(outcomes, []string{"failed", "failed", "valid", "failed", "valid", "valid", "failed", "failed", "failed", "failed", "failed"}) ||
-		!slices.Equal(errs[10], []string{"milestone:milestone_closed", "parent:unknown_parent"}) ||
+	// A closed milestone is not an error: an import places issues in any milestone (ADR 0142, QA A08-6).
+	if !slices.Equal(outcomes, []string{"failed", "failed", "valid", "failed", "valid", "valid", "failed", "valid", "failed", "failed", "failed"}) ||
+		!slices.Equal(errs[10], []string{"parent:unknown_parent"}) ||
 		!slices.Equal(errs[0], []string{"parent:parent_cycle"}) || !slices.Equal(errs[1], []string{"parent:unknown_parent"}) ||
 		!slices.Equal(errs[3], []string{"parent:parent_cycle"}) || !slices.Equal(errs[6], []string{"parent:ambiguous_parent"}) ||
-		!slices.Equal(errs[7], []string{"milestone:milestone_closed"}) || !slices.Equal(errs[8], []string{"milestone:unknown_milestone"}) ||
+		errs[7] != nil || !slices.Equal(errs[8], []string{"milestone:unknown_milestone"}) ||
 		!slices.Equal(errs[9], []string{"parent:unknown_parent"}) {
 		t.Fatalf("bad parents and milestones: %v %v", outcomes, errs)
 	}
@@ -695,8 +699,8 @@ func TestCSVImportParentsMilestonesAndFollowing(t *testing.T) {
 	}
 }
 
-// A08-1 (ADR 0118): a description survives export and import as the same text, with no backslashes added, and a second
-// round trip changes nothing. A hand-written plain-text file keeps importing as before.
+// A08-1 (ADR 0118, 0142): a description survives export and import with its formatting, with no backslashes added to
+// ordinary text, and a second round trip changes nothing.
 func TestCSVDescriptionRoundTrip(t *testing.T) {
 	_, owner, a, _, _ := bootServer(t, httpserver.Deps{CSVImportsPerMinute: 1000})
 	from := createProjectFixture(t, owner, a, "src", "SRC", "Source")
@@ -720,7 +724,7 @@ func TestCSVDescriptionRoundTrip(t *testing.T) {
 		t.Fatal("exported issue missing")
 		return ""
 	}
-	want := "Set my_var_name to [1,2] when a > b, see C:\\temp\\x and 2*3=6 -> #1 | !\nbold\n\n- one\n- two\n\na_b *c*"
+	want := "Set my_var_name to [1,2] when a > b, see C:\\temp\\x and 2*3=6 -> #1 | \\!\\\n**bold**\n\n- one\n- two\n\n```\na_b *c*\n```"
 	if got := export(); got != want {
 		t.Fatalf("export %q, want %q", got, want)
 	}

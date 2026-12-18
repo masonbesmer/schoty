@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 /** `keywords` are matched by the search too, unseen (a time zone's old name, A02-3). */
 export type Option = { id: string; label: string; keywords?: string };
@@ -18,6 +18,9 @@ export function Picker({ label, options, selected, onChange, single = false, nam
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const picked = useRef(false);
+  // An opened list is scrolled into view, so one under the last control of a page is not cut off (A02-4).
+  useEffect(() => { if (open) document.getElementById(`${id}-list`)?.scrollIntoView({ block: "nearest" }); }, [open, id]);
   const wanted = searchable(query.trim());
   const matches = options.filter((option) => searchable(`${option.label} ${option.keywords ?? ""}`).includes(wanted));
   const current = matches[Math.min(active, matches.length - 1)];
@@ -26,7 +29,7 @@ export function Picker({ label, options, selected, onChange, single = false, nam
     if (single) onChange(selected.includes(value) ? [] : [value]);
     else onChange(selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value]);
     setQuery("");
-    if (single) setOpen(false);
+    if (single) { setOpen(false); picked.current = true; }
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     switch (event.key) {
@@ -51,7 +54,8 @@ export function Picker({ label, options, selected, onChange, single = false, nam
     <input id={`${id}-input`} role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-list`}
       aria-activedescendant={open && current ? `${id}-${current.id}` : undefined} value={query} placeholder={single ? "Choose…" : "Add…"}
       onChange={(event) => { setQuery(event.target.value); setOpen(true); setActive(0); }} onKeyDown={onKeyDown}
-      onFocus={() => { setOpen(true); }} onBlur={() => { setOpen(false); }} />
+      // Focus coming back after a single pick (a save re-enables the form) does not reopen the list; a click does (A02-4).
+      onFocus={() => { if (picked.current) picked.current = false; else setOpen(true); }} onClick={() => { setOpen(true); }} onBlur={() => { setOpen(false); }} />
     <ul id={`${id}-list`} role="listbox" aria-label={label} aria-multiselectable={!single} hidden={!open} className="picker-options"
       // A scrolling list is a tab stop in Chromium; focus stays in the input (aria-activedescendant).
       tabIndex={-1}>

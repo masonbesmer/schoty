@@ -1,6 +1,6 @@
 # ADR 0114 — Project moves follow the destination's closed workflow
 
-- Status — Proposed; §1, §3 and §4 amended by ADR 0121: a same-version move follows the destination's rules with approvals counted as given, binding a closed workflow is checked, `failedRules` names blocking rules further back
+- Status — Accepted 2026-12-18 (operator review); §1, §3 and §4 amended by ADR 0121: a same-version move follows the destination's rules with approvals counted as given, binding a closed workflow is checked, `failedRules` names blocking rules further back
 - Date — 2026-12-15
 - Amends — ADR 0055 (§Reset: a moved issue keeps its status id) and ADR 0097 (§6: the paths that follow the setting)
 

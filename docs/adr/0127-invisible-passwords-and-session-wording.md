@@ -1,6 +1,6 @@
 # ADR 0127 — Invisible passwords, password length in characters, and what Account says about sessions
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-15
 - Amends — ADR 0120 (§1 method of a session, §2 pending sessions, §4 what Account says, §5 blank passwords), ADR 0008 (password length), ADR 0102 (passkey rename, sign out other sessions)
 

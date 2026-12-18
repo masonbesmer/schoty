@@ -109,7 +109,7 @@ func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, d
 		if node.Id != nil || node.Value != nil || node.Operator != nil {
 			return "", ErrInvalidFilter
 		}
-		active := "EXISTS (SELECT FROM issue_assignees a JOIN users u ON u.id=a.user_id AND u.status='active' JOIN workspace_memberships m USING (workspace_id,user_id) " +
+		active := "EXISTS (SELECT FROM issue_assignees a JOIN workspace_memberships m USING (workspace_id,user_id) " +
 			"WHERE (a.workspace_id,a.issue_id)=(i.workspace_id,i.id) AND m.role<>'guest'"
 		if node.Kind == "unassigned" {
 			return "(NOT " + active + "))", nil
@@ -164,7 +164,7 @@ func (b *issueQueryBuilder) filter(ctx context.Context, node *api.IssueFilter, d
 		if !ok {
 			return b.unavailable(ErrInvalidFilter)
 		}
-		return "EXISTS (SELECT FROM issue_assignees a JOIN users u ON u.id=a.user_id AND u.status='active' JOIN workspace_memberships m USING (workspace_id,user_id) WHERE (a.workspace_id,a.issue_id)=(i.workspace_id,i.id) AND m.role<>'guest' AND a.user_id=" + b.arg(*node.Id, "uuid") + ")", nil
+		return "EXISTS (SELECT FROM issue_assignees a JOIN workspace_memberships m USING (workspace_id,user_id) WHERE (a.workspace_id,a.issue_id)=(i.workspace_id,i.id) AND m.role<>'guest' AND a.user_id=" + b.arg(*node.Id, "uuid") + ")", nil
 	case "status-category":
 		if node.Id != nil || node.Operator != nil || node.Value == nil || !api.StatusCategory(*node.Value).Valid() {
 			return "", ErrInvalidFilter
@@ -371,6 +371,16 @@ func (b *issueQueryBuilder) order(ctx context.Context, sort *api.IssueSort) (iss
 			expression = `to_char((v.value->>'dateTime')::timestamptz AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US') COLLATE "C"`
 		case "boolean":
 			expression = `(v.value->>'boolean') COLLATE "C"`
+		case "single-select":
+			// In the order of the field's options (QA A17-4).
+			var options []uuid.UUID
+			if def.Options != nil {
+				for _, o := range *def.Options {
+					options = append(options, o.Id)
+				}
+			}
+			expression = "array_position(" + b.arg(options, "uuid[]") + ", (v.value->'ids'->>0)::uuid)"
+			order.cast = "numeric"
 		default:
 			if !b.saved {
 				return order, ErrInvalidSort

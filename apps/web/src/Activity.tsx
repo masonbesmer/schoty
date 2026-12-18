@@ -18,6 +18,7 @@ import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
 import { formatDateTime, formatDay } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
+import { blank, plainText } from "./richtext.ts";
 
 const CommentEditor = lazyChunk(() => import("./Editor.tsx"));
 type Comment = components["schemas"]["IssueComment"];
@@ -81,7 +82,8 @@ export function RichText({ doc, issue }: { doc: RichTextDoc; issue?: string }) {
         return link ? <a href={link} target="_blank" rel="noopener noreferrer nofollow">{inner}</a> : inner;
       }, node.text ?? "")}</Fragment>;
       case "paragraph": return <p key={at} style={align(node)}>{children}</p>;
-      case "heading": return <p key={at} style={align(node)}><strong>{children}</strong></p>;
+      // A heading reads as one in the comment box and once posted, without entering the page's outline (A05-1).
+      case "heading": return <p key={at} style={align(node)} className="rich-heading" data-level={typeof node.attrs?.level === "number" ? node.attrs.level : 1}>{children}</p>;
       case "inlineMath": return <code key={at}>{text(node.attrs?.latex) ?? ""}</code>;
       case "blockMath": return <pre key={at}><code>{text(node.attrs?.latex) ?? ""}</code></pre>;
       case "bulletList": return <ul key={at}>{children}</ul>;
@@ -192,14 +194,15 @@ function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Com
 }
 
 /** Only whitespace in plain paragraphs: nothing to send. */
-const blank = (node: Node): boolean => node.type === "text" ? !node.text?.trim() : (node.type === "doc" || node.type === "paragraph") && (node.content ?? []).every(blank);
-
 /**
  * Unsent comments and replies by issue (and parent), kept for the session like the description's draft (ADR 0085), so
  * closing the view, switching issues or going Back loses no text; leaving the page while any is held asks first (A05-3).
  */
 const commentDrafts = new Map<string, RichTextDoc>();
-holdUnsaved(() => commentDrafts.size > 0);
+/** What each held draft is for ("Reply on ATL-9"), for the session-ended screen. */
+const commentLabels = new Map<string, string>();
+holdUnsaved(() => commentDrafts.size > 0,
+  () => [...commentDrafts].map(([id, doc]) => ({ label: commentLabels.get(id) ?? "Comment", text: plainText(doc) })));
 
 /** The text of the paragraph's last line: what follows its last line break (Shift+Enter). */
 const lastLine = (paragraph: Element | null | undefined) => {
@@ -250,6 +253,7 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
   const files = useAttach(issue);
   const ownsAttachment = useOwnImages(issue.id);
   const resolveIssueKey = useIssueKeys();
+  const route = useRoute();
   const key = useKey();
   const client = useQueryClient();
   const action = useAction();
@@ -261,7 +265,7 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
   const change = (doc: RichTextDoc) => {
     setBody(doc);
     if (blank(doc)) commentDrafts.delete(draft);
-    else commentDrafts.set(draft, doc);
+    else { commentDrafts.set(draft, doc); commentLabels.set(draft, `${parent ? "Reply" : "Comment"} on ${issue.key}`); }
   };
   return <form className="composer" onKeyDownCapture={enterSends} onKeyDown={(event) => {
     // Escape closes an empty reply box; with text it does nothing, so typed text is never lost. An IME composition keeps its Escape.
@@ -286,11 +290,12 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
     <fieldset disabled={action.busy}>
       <div className="composer-box">
         <Suspense fallback={<p role="status" className="muted">Loading editor…</p>}>
-          <CommentEditor key={round} doc={commentDrafts.get(draft) ?? textDoc("")} label={label} placeholder="Start typing…" insert people={people}
+          <CommentEditor key={round} doc={commentDrafts.get(draft) ?? textDoc("")} label={label} placeholder="Start typing… Enter sends, Shift+Enter starts a new line" insert people={people}
             autoFocus={onDone !== undefined || round > 0} onChange={change} onAttach={attach ? files.attach : undefined}
-            imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey} />
+            imageSource={imageSource(workspace, issue.id)} ownsAttachment={ownsAttachment} resolveIssueKey={resolveIssueKey}
+            issueRoute={(issueKey) => ({ ...route, issue: issueKey })} />
         </Suspense>
-        <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} {...tip("Send")}
+        <button type="submit" className="quiet icon-button composer-send" aria-label={parent ? "Reply" : "Send comment"} aria-keyshortcuts="Enter" {...tip("Send (Enter)")}
           disabled={empty}><ActivityIcon name="send" /></button>
       </div>
       <Alert>{files.error}</Alert>
@@ -301,11 +306,9 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
 }
 
 const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("") || "?";
-/** Initials on a tile whose colour follows the name (one of four themed tones). */
+/** The author's initials in the shared round avatar (BRD-12), at the entry's 28px size; the name is beside it. */
 function Avatar({ name }: { name: string }) {
-  let tone = 0;
-  for (let at = 0; at < name.length; at++) tone += name.charCodeAt(at);
-  return <span className="entry-avatar" data-tone={tone % 4} aria-hidden="true">{initials(name)}</span>;
+  return <span className="avatar entry-avatar" aria-hidden="true">{initials(name)}</span>;
 }
 const stamp = (at: string) => <time dateTime={at} {...tip(formatDateTime(at))}>
   {formatDateTime(at, { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</time>;
@@ -498,7 +501,7 @@ export function Activity({ issue, can }: { issue: Issue; can: Capabilities }) {
   return <section className="activity" aria-labelledby={`${id}-title`}>
     <div className="activity-head">
       <h3 id={`${id}-title`}><ActivityIcon name="activity" />Activity</h3>
-      <button {...menu.props} className="secondary activity-filter"><span className="visually-hidden">Show in activity: </span>{label}</button>
+      <button {...menu.props} className="quiet activity-filter"><span className="visually-hidden">Show in activity: </span>{label}</button>
       {menu.at && <Menu label="Show in activity" at={menu.at} trigger={menu.button} onClose={menu.close}>
         {filters.map((item) => <button key={item.id} type="button" role="menuitemradio" tabIndex={-1} aria-checked={filter === item.id}
           onClick={() => { setFilter(item.id); menu.close(true); }}>{item.label}</button>)}

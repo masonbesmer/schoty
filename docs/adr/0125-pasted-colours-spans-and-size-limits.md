@@ -1,6 +1,6 @@
 # ADR 0125 — Pasted colours, table spans and the server's size limits
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-15
 - Amends — ADR 0117 (§2 the editor saves only what the server takes, §3 a refusal says why), ADR 0085 (text colour)
 
