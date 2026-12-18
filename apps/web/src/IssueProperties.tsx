@@ -287,7 +287,9 @@ export function DescriptionField({ issue, save, editable }: { issue: Issue; save
         }} />
     </Suspense>
     <Alert>{attachError}</Alert>
-    {editable && saving && !problem && <p className="save-state muted" role="status">{saving === "saving" ? "Saving…" : "Saved"}</p>}
+    {/* Seen, not only heard: an edit not yet sent says so and how it is saved (A17-14 d). */}
+    {editable && !problem && (saving ? <p className="save-state muted" role="status">{saving === "saving" ? "Saving…" : "Saved"}</p>
+      : draft && <p className="save-state muted">Not saved yet: saves by itself in a moment, or when you leave the description.</p>)}
     {problem && <Trouble problem={problem} field="description"
       kept={`Your description edit is still here, in this tab only: reloading or closing the page loses it.${"error" in problem ? " Editing it tries again." : ""}`}
       onRetry={(version) => { commit(version); }} onDiscard={() => {

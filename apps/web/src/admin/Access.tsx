@@ -147,7 +147,7 @@ export function Members() {
       </div>}
       <p className="muted">Workspace ID <code>{workspace}</code> <CopyButton text={workspace} quiet>Copy ID</CopyButton></p>
       <ul className="records">{(invites.data ?? []).map((invite) => <li key={invite.id} className="trash-row">
-        <span>{invite.email} · {roleLabel[invite.role]} · expires <time dateTime={invite.expiresAt}>{formatDate(invite.expiresAt)}</time></span>
+        <span>{invite.email} · {roleLabel[invite.role]} · expires <time dateTime={invite.expiresAt}>{formatDate(invite.expiresAt, { dateStyle: "medium" })}</time></span>
         <button className="quiet danger" disabled={action.busy} onClick={() => {
           action.run(async () => {
             check(await api.DELETE("/workspaces/{workspace}/invites/{invite}", { params: { path: { workspace, invite: invite.id } } }));

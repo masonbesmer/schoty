@@ -42,7 +42,7 @@
    shrink below its content in a flex column. */
 .new-issue .new-issue-body { padding: calc(8 * var(--px)) calc(24 * var(--px)) calc(12 * var(--px)); overflow-y: auto; overscroll-behavior: contain; min-height: 0; flex: 1 1 auto; }
 .new-issue .new-issue-fields { display: grid; gap: calc(24 * var(--px)); padding: 0; }
-.new-issue .new-issue-title { height: auto; min-height: 0; padding: 0; font: 600 var(--text-xl) / 1.35 var(--display); letter-spacing: -.01em; color: var(--ink); background: transparent; border: 0; border-radius: 2px; }
+.new-issue .new-issue-title { display: block; width: 100%; height: auto; min-height: 0; padding: 0; resize: none; overflow: hidden; field-sizing: content; overflow-wrap: anywhere; font: 600 var(--text-xl) / 1.35 var(--display); letter-spacing: -.01em; color: var(--ink); background: transparent; border: 0; border-radius: 2px; }
 /* The caret is the focus indicator of the borderless title; the dialog opens with focus there. */
 .new-issue .new-issue-title:focus { border: 0; outline: 0; box-shadow: none; }
 .new-issue .new-issue-title::placeholder { color: var(--faint); opacity: 1; }

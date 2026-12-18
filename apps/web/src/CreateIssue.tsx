@@ -228,8 +228,14 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
     {/* The fields scroll in a div: a fieldset does not shrink to the dialog, so a long description covered the chips and
         Create issue (A05-20). */}
     <div className="new-issue-body"><fieldset className="new-issue-fields" disabled={action.busy}>
-      <input className="new-issue-title" aria-label="Title" placeholder="Issue title" maxLength={500} value={title} data-autofocus
-        onChange={(event) => { update({ title: event.target.value }); }} />
+      {/* A text area so a long title wraps instead of scrolling out of sight (A17-14 c); it stays one line of text: line
+          breaks become spaces and Enter submits, as the field it replaces did. */}
+      <textarea className="new-issue-title" aria-label="Title" placeholder="Issue title" maxLength={500} value={title} data-autofocus rows={1}
+        onChange={(event) => { update({ title: event.target.value.replace(/[\r\n]+/gu, " ") }); }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+          event.preventDefault(); event.currentTarget.form?.requestSubmit();
+        }} />
       <div className="new-issue-description">
         <Suspense fallback={<p role="status">Loading editor…</p>}>
           {/* The editor reads its placeholder once, so a template change remounts it (the text is the draft's). */}

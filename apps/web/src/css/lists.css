@@ -95,8 +95,9 @@
 
 /* Milestones (BRD-15): one row per milestone; name and date, a flexible bar with counts, quiet actions. */
 .panel.milestones-page { border-block-start: 0; padding-block-start: .5rem; }
-.milestone-list { display: grid; margin: 0 0 1rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
-.milestone-list > li.milestone-row { display: grid; grid-template-columns: minmax(12rem, 1.2fr) minmax(10rem, 1fr) auto; align-items: center; gap: .5rem 1.5rem;
+/* The rows share the list's columns (subgrid), so every progress bar starts at the same place whatever actions a row has (A17-14 g). */
+.milestone-list { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; column-gap: 1.5rem; margin: 0 0 1rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
+.milestone-list > li.milestone-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: .5rem 1.5rem;
   padding: .75rem 1rem; border-block-end: 1px solid var(--divider); }
 .milestone-list > li.milestone-row:last-child { border-block-end: 0; }
 .milestone-list li.milestone-row p { margin: 0; }

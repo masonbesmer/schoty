@@ -60,8 +60,8 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
         +{child.labelIds.length - 2}<span className="visually-hidden"> more labels: {extraLabels}</span></span>}
       {props.has("milestone") && milestone && <span className="subissue-pill subissue-milestone" {...tip(`Milestone: ${milestone}`)}>
         <NavIcon name="milestones" /><span className="visually-hidden">Milestone: </span><span className="subissue-pill-text">{milestone}</span></span>}
-      {props.has("due") && child.dueDate && <span className="subissue-pill subissue-due"><span className="visually-hidden">Due: </span>
-        <DateText value={child.dueDate} tooltip="Due" /></span>}
+      {props.has("due") && child.dueDate && <span className="subissue-pill subissue-due">
+        <DateText value={child.dueDate} prefix="Due " tooltip="Due" /></span>}
     </span>
     {props.has("updated") && <>
       <span className="subissue-divider" aria-hidden="true" />
