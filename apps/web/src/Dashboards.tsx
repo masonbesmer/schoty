@@ -10,6 +10,7 @@ import { isWorkspaceAdmin, priorityLabel, useKey, useRefresh, useScope, useViews
 import { href, navigate, useRoute, follow } from "./route.ts";
 import { useTimeZone } from "./time.ts";
 import { issueCount } from "./naming.ts";
+import { dateRange } from "./dates.ts";
 
 type Dashboard = components["schemas"]["Dashboard"];
 type Widget = components["schemas"]["DashboardWidget"];
@@ -180,12 +181,17 @@ function DeleteDashboard({ dashboard, onClose }: { dashboard: Dashboard; onClose
   </Dialog>;
 }
 
-function IssueLinks({ items }: { items: { id: string; key: string; title: string; dueDate?: string | null | undefined }[] }) {
+type Linked = { id: string; key: string; title: string; startDate?: string | null | undefined; dueDate?: string | null | undefined };
+
+function IssueLinks({ items, range = false }: { items: Linked[]; range?: boolean }) {
   const route = useRoute();
-  return <ul className="widget-issues">{items.map((issue) => <li key={issue.id}>
-    <a className="key-title" href={href({ ...route, issue: issue.key })} onClick={(event) => { follow(event, { ...route, issue: issue.key }); }}>
-      <code>{issue.key}</code> {issue.title}</a>{issue.dueDate && <span className="muted"> · {issue.dueDate}</span>}
-  </li>)}</ul>;
+  return <ul className="widget-issues">{items.map((issue) => {
+    const when = range ? dateRange(issue) : issue.dueDate;
+    return <li key={issue.id}>
+      <a className="key-title" href={href({ ...route, issue: issue.key })} onClick={(event) => { follow(event, { ...route, issue: issue.key }); }}>
+        <code>{issue.key}</code> {issue.title}</a>{when && <span className="muted"> · {when}</span>}
+    </li>;
+  })}</ul>;
 }
 
 const redactedNote = <p className="muted">The view’s filter refers to things you can’t see; those conditions match nothing for you.</p>;
@@ -218,7 +224,7 @@ function WidgetBody({ widget, result }: { widget: Widget; result: WidgetData }) 
   }
   if (calendar) return <>
     <ScheduleFlags schedule={calendar} />
-    {calendar.issues.length === 0 ? <p className="muted">Nothing scheduled from {calendar.from} to {calendar.to}.</p> : <IssueLinks items={calendar.issues} />}
+    {calendar.issues.length === 0 ? <p className="muted">Nothing scheduled from {calendar.from} to {calendar.to}.</p> : <IssueLinks items={calendar.issues} range />}
   </>;
   if (myWork) return <dl className="facts">
     <dt>Overdue</dt><dd>{myWork.overdue.length}</dd>

@@ -103,3 +103,10 @@ export function shortDate(value: string, now = new Date(), zone = timeZone()): {
     ? { short: formatDay(value, short), full: formatDay(value, { dateStyle: "full" }) }
     : { short: formatDate(value, short, zone), full: formatDate(value, { dateStyle: "full" }, zone) };
 }
+
+/** "start → due", or the one date set: the Upcoming dates widget lists issues in start-date order, so it shows that date (A08-3). */
+export function dateRange({ startDate, dueDate }: { startDate?: string | null | undefined; dueDate?: string | null | undefined }) {
+  if (startDate && dueDate) return startDate === dueDate ? startDate : `${startDate} → ${dueDate}`;
+  if (startDate) return `starts ${startDate}`;
+  return dueDate ? `due ${dueDate}` : undefined;
+}

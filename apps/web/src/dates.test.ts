@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isDay, shortDate } from "./dates.ts";
+import { isDay, shortDate, dateRange } from "./dates.ts";
 import { formatDay } from "./time.ts";
 
 describe("shortDate", () => {
@@ -39,5 +39,15 @@ describe("typed dates (A04-1)", () => {
   });
   it("formats a value that is not a date without throwing", () => {
     expect(formatDay("20270-0-01", { month: "long", year: "numeric" })).toBe("20270-0-01");
+  });
+});
+
+describe("date ranges (A08-3)", () => {
+  it("shows the start date the widget sorts by", () => {
+    expect(dateRange({ startDate: "2026-11-27", dueDate: "2027-01-11" })).toBe("2026-11-27 → 2027-01-11");
+    expect(dateRange({ startDate: "2026-12-17", dueDate: "2026-12-17" })).toBe("2026-12-17");
+    expect(dateRange({ startDate: "2026-12-17", dueDate: null })).toBe("starts 2026-12-17");
+    expect(dateRange({ dueDate: "2026-12-23" })).toBe("due 2026-12-23");
+    expect(dateRange({})).toBeUndefined();
   });
 });
