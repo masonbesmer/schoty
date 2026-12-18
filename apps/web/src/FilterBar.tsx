@@ -3,14 +3,14 @@ import { FilterIcon } from "./icons/board.tsx";
 import { Popover } from "./Popover.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { MAX_VALUES, ME, UNASSIGNED, chipsFromParam, combine, filterProjects, fits, paramFromChips, toFilter, withFilter, type Chip, type ChipField, type IssueFilter, type Operator } from "./filters.ts";
+import { MAX_VALUES, ME, UNASSIGNED, chipsFromParam, combine, filterProjects, fits, invalidValue, paramFromChips, toFilter, withFilter, type Chip, type ChipField, type IssueFilter, type Operator } from "./filters.ts";
 import { priorities, priorityLabel, useEpics, useLabelsOf, useMilestonesOf, usePeople, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { Picker } from "./Picker.tsx";
 import { navigate, useRoute } from "./route.ts";
 import { formatDateTime, fromZonedInput, toZonedInput } from "./time.ts";
 
-type Input = "values" | "date" | "datetime" | "number" | "text";
+type Input = "values" | "date" | "datetime" | "number" | "text" | "url";
 /** A field the bar can filter on, with the values the reader may see. */
 type Spec = { field: ChipField; id?: string | undefined; label: string; input: Input; options?: Option[]; operators: Operator[] };
 
@@ -61,7 +61,8 @@ function useSpecs(projects: string[], epics: string | undefined): Spec[] {
         break;
       case "boolean": specs.push({ ...base, input: "values", operators: ["eq"], options: [{ id: "true", label: "Yes" }, { id: "false", label: "No" }] }); break;
       case "short-text": case "long-text": specs.push({ ...base, input: "text", operators: ["contains", "eq"] }); break;
-      case "url": specs.push({ ...base, input: "text", operators: ["eq"] }); break;
+      // The server matches a URL field exactly, so the popup asks for a whole address (A06-5).
+      case "url": specs.push({ ...base, input: "url", operators: ["eq"] }); break;
       case "integer": case "decimal": specs.push({ ...base, input: "number", operators: ordered }); break;
       case "date": specs.push({ ...base, input: "date", operators: ordered }); break;
       case "datetime": specs.push({ ...base, input: "datetime", operators: ordered }); break;
@@ -80,8 +81,9 @@ function summary(spec: Spec | undefined, chip: Chip) {
   }
   const value = spec.input === "datetime" ? formatDateTime(chip.values[0] ?? "") : chip.values[0] ?? "";
   const words = spec.input === "date" || spec.input === "datetime" ? dateWords : numberWords;
-  return `${label} ${words[chip.operator ?? "eq"] ?? ""} ${spec.input === "text" ? `“${value}”` : value}`;
+  return `${label} ${words[chip.operator ?? "eq"] ?? ""} ${spec.input === "text" || spec.input === "url" ? `“${value}”` : value}`;
 }
+
 
 /** Operator and value for a date, number or text chip; applied on submit. */
 function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (chip: Chip) => void }) {
@@ -90,9 +92,14 @@ function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (
   const words = spec.input === "date" || spec.input === "datetime" ? dateWords : numberWords;
   // A div, not a form: the bar also sits inside the View settings form.
   const ref = useRef<HTMLDivElement>(null);
+  const [problem, setProblem] = useState<string>();
+  const errorId = useId();
   const apply = () => {
     const raw = value.trim();
     if (!raw) return;
+    const invalid = invalidValue(spec.input, raw);
+    setProblem(invalid);
+    if (invalid) return;
     ref.current?.closest<HTMLElement>("[popover]")?.hidePopover();
     onApply({ ...chip, operator, values: [spec.input === "datetime" ? fromZonedInput(raw) ?? raw : raw] });
   };
@@ -102,10 +109,13 @@ function ValueForm({ spec, chip, onApply }: { spec: Spec; chip: Chip; onApply: (
         {spec.operators.map((item) => <option key={item} value={item}>{words[item] ?? item}</option>)}
       </select></label>}
     <label className="field"><span>{spec.label}</span>
-      <input value={value} onChange={(event) => { setValue(event.target.value); }}
+      <input value={value} onChange={(event) => { setValue(event.target.value); setProblem(undefined); }}
         onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); apply(); } }}
         type={spec.input === "date" ? "date" : spec.input === "datetime" ? "datetime-local" : "text"}
-        inputMode={spec.input === "number" ? "decimal" : undefined} maxLength={4096} /></label>
+        inputMode={spec.input === "number" ? "decimal" : spec.input === "url" ? "url" : undefined} maxLength={4096}
+        placeholder={spec.input === "url" ? "https://…" : undefined}
+        aria-invalid={problem ? true : undefined} aria-describedby={problem ? errorId : undefined} /></label>
+    {problem && <p id={errorId} className="field-error" role="alert">{problem}</p>}
     <button type="button" onClick={apply}>Apply</button>
   </div>;
 }

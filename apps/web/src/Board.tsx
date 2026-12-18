@@ -481,7 +481,8 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
   const actions = <>
     {/* The page's primary action, on every board and at every width (ADR 0133, RSP-01). On a project's default board a new
         issue starts in the backlog, which the board leaves out; the "Created … in …" note then offers Move to board (A17-17). */}
-    {projectForAdd && <button type="button" className="head-primary" onClick={() => { edit("issue"); }}>New issue</button>}
+    {/* Only where the reader may create issues: a project viewer or guest commenter gets none (A03-1). */}
+    {projectForAdd?.capabilities.mutateIssues && <button type="button" className="head-primary" onClick={() => { edit("issue"); }}>New issue</button>}
     <ViewMenu view={view} editColumns={board?.canEdit} onEdit={edit} />
   </>;
   const projectPage = useScope().projects.find((item) => item.id === project);
@@ -525,7 +526,7 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
       onChoose={(next) => { if (pending.warning) acknowledged.current = true; move({ ...next, focus: true }); }} />}
     {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={closeEdit} />}
     {editing === "view" && <ViewSharing view={view} onClose={closeEdit} />}
-    {editing === "issue" && projectForAdd && <CreateIssue project={projectForAdd} onClose={closeEdit} />}
+    {editing === "issue" && projectForAdd?.capabilities.mutateIssues && <CreateIssue project={projectForAdd} onClose={closeEdit} />}
   </section>;
 }
 

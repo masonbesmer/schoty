@@ -270,6 +270,11 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .preview { margin-top: 1rem; display: grid; gap: .75rem; }
 .danger-fill { background: var(--danger); color: var(--panel); }
 .board-settings table { margin-block: .75rem; }
+/* Board columns: every row is the name field, ↑, ↓ and Remove on one line, the same at any width, so no control is pushed
+   past the dialog's edge on a phone (A15-6). The arrows are named up and down, as drawn (A06-3). */
+.board-settings .column-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: end; gap: .25rem; }
+.board-settings .column-rows > li > .field { min-width: 0; }
+.board-settings .column-rows > li > button { min-inline-size: var(--target); }
 .issues caption { text-align: start; font-weight: 600; padding-block: .4rem; }
 .issues td > input:not([type=checkbox]):not([type=radio]), .issues td > select { min-width: 9rem; }
 .dialog { max-height: calc(100svh - 2rem); overflow: auto; }
@@ -474,6 +479,7 @@ a.key-title { gap: .35em; }
 .filter-fields { display: grid; }
 .filter-fields button { justify-content: start; text-align: start; color: var(--ink); }
 .filter-value { display: grid; gap: .75rem; }
+.filter-value .field-error { max-inline-size: 18rem; margin: 0; color: var(--danger); font-size: var(--text-sm); }
 .filter-editor legend { font-weight: 600; font-size: .857em; color: var(--muted); padding: 0; }
 .filter-editor .filter-bar { margin-block: .25rem 0; }
 

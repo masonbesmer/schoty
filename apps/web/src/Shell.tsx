@@ -241,7 +241,7 @@ function Sidebar({ title, open, collapsed, onCollapse, badge, account, onNewIssu
         {views.error && <Alert>{message(views.error)}</Alert>}
         {loose.length > 0 && <nav aria-labelledby="nav-views">
           <h2 id="nav-views" className="nav-group-label">Views</h2>
-          {loose.map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon="boards" label={item.name} />)}
+          {loose.map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon={item.display.layout === "list" ? "issues" : "boards"} label={item.name} />)}
         </nav>}
       </div>
       {/* Huly's footer (ADR 0091): the server's version, with the build's commit shortened to 7 characters. */}

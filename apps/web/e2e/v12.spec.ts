@@ -445,7 +445,14 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   await touch.goto(`/?workspace=${workspace}&view=${view}`);
   await expect(touch.locator(".board .card")).toHaveCount(5);
   await expect(touch.locator(".board .card .card-actions .menu-button").first()).toBeVisible();
-  expect(await touch.locator(".card-actions .menu-button").first().evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  // The "…" is a 24px glyph with a 44px touch area around it, and a card without a checklist has no band under its last row (A15-9).
+  const target = await touch.locator(".card-actions .menu-button").first().evaluate((el) => {
+    const area = getComputedStyle(el, "::after");
+    const card = el.closest(".card")?.getBoundingClientRect();
+    return { width: parseFloat(area.width), height: parseFloat(area.height), below: card ? card.bottom - el.getBoundingClientRect().bottom : Infinity };
+  });
+  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+  expect(target.below).toBeLessThanOrEqual(12);
   expect(await movesOverTitles(touch)).toEqual([]);
   await touch.context().close();
 
