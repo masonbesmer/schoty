@@ -7,6 +7,8 @@
   border-radius: var(--radius-md); background: var(--overlay-bg); box-shadow: var(--shadow-2); }
 .select-popup { display: flex; flex-direction: column; width: calc(234 * var(--px)); max-width: 100%; max-height: inherit; }
 .select-popup.wide { width: calc(638 * var(--px)); }
+/* Inside a dialog (Set parent…) the list takes the dialog's width, so nothing is clipped or scrolled sideways (A04-2). */
+.dialog fieldset > .select-popup.wide { width: auto; max-width: 100%; }
 /* Search: 8px around a 36px field with a 16px icon, a line under it, 8px before the rows. */
 .select-head { padding: calc(8 * var(--px)); margin-block-end: calc(8 * var(--px)); border-block-end: 1px solid var(--line); }
 .select-search { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(36 * var(--px)); padding: 0 calc(4 * var(--px)) 0 calc(8 * var(--px));
