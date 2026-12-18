@@ -43,9 +43,10 @@ export function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement>
   const hintId = useId();
   // A new password's minimum is said up front, not learnt from the browser's refusal (A17-14 a).
   const hint = props.type === "password" && props.autoComplete === "new-password" && props.minLength ? `At least ${String(props.minLength)} characters.` : undefined;
-  return <label className="field"><span>{label}</span><input required aria-describedby={hint ? hintId : undefined} {...props} />
-    {/* Out of the label's name (aria-hidden) but read as the field's description. */}
-    {hint && <span id={hintId} className="hint" aria-hidden="true">{hint}</span>}</label>;
+  // With a hint, the name comes from the label text alone (aria-labelledby): a wrapping label would also take in the hint.
+  return <label className="field"><span id={hint ? `${hintId}-label` : undefined}>{label}</span>
+    <input required aria-labelledby={hint ? `${hintId}-label` : undefined} aria-describedby={hint ? hintId : undefined} {...props} />
+    {hint && <span id={hintId} className="hint">{hint}</span>}</label>;
 }
 
 /**

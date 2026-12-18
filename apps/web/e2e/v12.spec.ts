@@ -1147,7 +1147,7 @@ test("attachments, relations and children: each works for permitted users only, 
   const reserved: string[] = [];
   dana.on("request", (request) => { if (request.url().includes("/attachments/initiate")) reserved.push(request.url()); });
   await attachForm.getByLabel("Choose files").setInputFiles({ name: "big.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(limit + 1) });
-  await expect(attachForm.getByRole("alert")).toContainText(`big.bin is 1.0 MB; files can be at most ${String(limit / (1 << 20))} MB.`);
+  await expect(attachForm.getByRole("alert")).toContainText(`big.bin is ${(limit + 1).toLocaleString("en")} bytes; files can be at most ${limit.toLocaleString("en")} bytes (${String(limit / (1 << 20))} MB).`);
   expect(reserved).toEqual([]);
   const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
   const big = Buffer.alloc(limit + 1);

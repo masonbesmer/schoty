@@ -183,7 +183,7 @@ test("keyboard-only publishing: two issues, two fields; public page shows exactl
   await expect(once).toBeFocused();
   publicURL = (await once.locator("code").textContent()) ?? "";
   expect(publicURL).toMatch(new RegExp(`^${base}/p/schoty_pub_[A-Za-z0-9_-]{43}$`, "u"));
-  await expect(section.getByRole("row", { name: /Roadmap/u })).toContainText("2 issues as a list; key, priority");
+  await expect(section.getByRole("row", { name: /Roadmap/u })).toContainText("2 issues as a list; Key, Priority");
   await noViolations(page, "public boards settings", ".settings");
   await pressOn(page, once.getByRole("button", { name: "Done" }));
   await expect(page.getByText(publicURL)).toHaveCount(0);

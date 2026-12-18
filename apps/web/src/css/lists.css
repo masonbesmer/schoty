@@ -53,15 +53,17 @@
 .row-meta:not(:has(> :not(:empty))) { visibility: hidden; }
 .row-meta .row-start:has(+ .row-due:empty)::after, .row-meta .row-start:empty::after { content: none; }
 /* Wider than 40rem a row is one line (docs/06): the title keeps at least 12rem and the labels give way (cut at their end)
-   before anything wraps, so dates and avatars stay in their slots down the list (A15-4). */
-@media (min-width: 40.0625rem) {
+   before anything wraps, so dates and avatars stay in their slots down the list (A15-4). The list's own width decides
+   (a container query, whose rem follows the page's text size), so 200% text on a wide window gets the narrow layout. */
+.issue-list { container-type: inline-size; }
+@container (min-width: 40.0625rem) {
   .issue-list .issue-row { flex-wrap: nowrap; }
   .issue-list .row-title { min-inline-size: 12rem; }
   .row-labels { flex: 0 1 auto; max-inline-size: 14rem; justify-content: flex-start; }
 }
 /* Narrow: the key, status and type make the first line, the title the full width under them (never a sliver beside them,
    A15-4), then labels and meta, the meta flush right. */
-@media (max-width: 40rem) {
+@container (max-width: 40rem) {
   .issue-list .row-title { flex-basis: 100%; }
   .row-lozenge { min-inline-size: 0; }
   .row-labels { justify-content: flex-start; }
