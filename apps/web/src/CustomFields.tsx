@@ -80,9 +80,9 @@ function Input({ field, value, required, onChange, people }: {
   }
 }
 
-/** Inputs for the active field bindings of one project issue type. */
-export function FieldInputs({ project, config, current, edits, onChange }: {
-  project: string; config: ProjectIssueType | undefined; current: FieldValues; edits: FieldValues; onChange: (edits: FieldValues) => void;
+/** Inputs for the active field bindings of one project issue type; `optional` drops the required marks (templates, A04-1). */
+export function FieldInputs({ project, config, current, edits, onChange, optional = false }: {
+  project: string; config: ProjectIssueType | undefined; current: FieldValues; edits: FieldValues; onChange: (edits: FieldValues) => void; optional?: boolean;
 }) {
   // Person fields offer the people who may be assigned in the project.
   const people = (useAssignable(project).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
@@ -100,7 +100,7 @@ export function FieldInputs({ project, config, current, edits, onChange }: {
           {value && <button type="button" className="secondary" onClick={() => { onChange({ ...edits, [field.id]: null }); }}>Clear {field.definition.name}</button>}
         </div>;
       }
-      return <Input key={field.id} field={field} value={value ?? undefined} required={binding.required} people={people}
+      return <Input key={field.id} field={field} value={value ?? undefined} required={!optional && binding.required} people={people}
         onChange={(next) => { onChange({ ...edits, [field.id]: next }); }} />;
     })}
   </fieldset>;
