@@ -147,7 +147,7 @@ export function Members() {
       </div>}
       <p className="muted">Workspace ID <code>{workspace}</code> <CopyButton text={workspace} quiet>Copy ID</CopyButton></p>
       <ul className="records">{(invites.data ?? []).map((invite) => <li key={invite.id} className="trash-row">
-        <span>{invite.email} · {roleLabel[invite.role]} · expires <time dateTime={invite.expiresAt}>{formatDate(invite.expiresAt)}</time></span>
+        <span>{invite.email} · {roleLabel[invite.role]} · expires <time dateTime={invite.expiresAt}>{formatDate(invite.expiresAt, { dateStyle: "medium" })}</time></span>
         <button className="quiet danger" disabled={action.busy} onClick={() => {
           // The token is shown only once, so a revoke cannot be undone; ask as instance invitations do (A03-5).
           ask({ title: `Revoke the invitation for ${invite.email}?`, detail: "Its token stops working at once.", action: "Revoke" }, () => {

@@ -89,7 +89,8 @@ export function Users({ self }: { self: string }) {
         });
       }}>
         <fieldset disabled={action.busy}>
-          <label className="field"><span>New password</span><input name="password" type="password" required minLength={12} maxLength={256} autoComplete="new-password" /></label>
+          <label className="field"><span>New password</span><input name="password" type="password" required minLength={12} maxLength={256} autoComplete="new-password" />
+            <span className="hint" aria-hidden="true">At least 12 characters.</span></label>
           <button type="submit" className="secondary">Set password</button>
         </fieldset>
       </form>

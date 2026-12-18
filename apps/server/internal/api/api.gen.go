@@ -5404,7 +5404,7 @@ type Notification struct {
 	IssueTitle string              `json:"issueTitle"`
 	Kind       NotificationKind    `json:"kind"`
 
-	// Message Text from an automation rule (kind automation).
+	// Message Text from an automation rule (kind automation), or the name of the status the issue moved to (kind status_changed, ADR 0155).
 	Message *string    `json:"message,omitempty"`
 	ReadAt  *time.Time `json:"readAt,omitempty"`
 }
@@ -6531,6 +6531,15 @@ type TotpStatus struct {
 	Enabled bool `json:"enabled"`
 }
 
+// UnavailableTransition defines model for UnavailableTransition.
+type UnavailableTransition struct {
+	// FailedRules The kinds of the workflow rules whose failure keeps the transition unavailable (as Problem.failedRules).
+	FailedRules []string           `json:"failedRules"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        string             `json:"name"`
+	To          string             `json:"to"`
+}
+
 // UpgradeNotice defines model for UpgradeNotice.
 type UpgradeNotice struct {
 	CreatedAt time.Time          `json:"createdAt"`
@@ -6761,7 +6770,10 @@ type WorkflowTransitionPage struct {
 	// OpenTransitions The issue's workflow has open transitions (ADR 0093).
 	OpenTransitions *bool            `json:"openTransitions,omitempty"`
 	Statuses        []WorkflowStatus `json:"statuses"`
-	Warnings        []string         `json:"warnings"`
+
+	// Unavailable Defined transitions from the issue's current status whose condition the caller does not meet now, each with the kinds of the rules that failed, so clients can show them disabled with the reason (ADR 0155). Empty for read-only callers.
+	Unavailable *[]UnavailableTransition `json:"unavailable,omitempty"`
+	Warnings    []string                 `json:"warnings"`
 }
 
 // WorkflowVersion defines model for WorkflowVersion.

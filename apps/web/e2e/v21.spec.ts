@@ -934,7 +934,7 @@ test("V21-10: QA fixes in the editor, comments and attachments (A05, A14-2, A15-
     data: { description: { type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text: `Theirs ${run}` }] }] } },
   });
   expect(theirs.status()).toBe(200);
-  const conflict = view.getByRole("alert").filter({ hasText: "Someone else changed this issue" });
+  const conflict = view.getByRole("alert").filter({ hasText: "This issue changed since you started editing" });
   await conflict.getByText("Show the latest version").click();
   await expect(conflict).toContainText(`Theirs ${run}`);
   await expect(editor).toContainText(`mine ${run}`);

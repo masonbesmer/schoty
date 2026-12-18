@@ -266,6 +266,9 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 }
 .inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; margin-block: .75rem; }
 .inline-form .field { flex: 1 1 12rem; }
+/* A select keeps its longest option readable; a button in a field row keeps its own height (A17-14 b). */
+.inline-form .field:has(> select) { flex: 0 0 auto; }
+.row > button { align-self: end; }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
 .chips [aria-current] { background: var(--notice); color: var(--accent); outline: 1px solid var(--accent); }
 .checks { border: 1px solid var(--divider); border-radius: var(--radius); padding: .5rem .8rem; margin-block: .5rem; gap: .2rem; }
@@ -311,6 +314,17 @@ kbd { font: 500 var(--text-xs)/1.6 var(--mono); border: 1px solid var(--line); b
 .badge { margin-inline-start: auto; min-width: 1.4rem; padding: 0 .4rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: .75rem; font-weight: 700; text-align: center; }
 .inbox li.unread { border-inline-start: 3px solid var(--accent); padding-inline-start: .6rem; }
 .inbox li.read a { color: var(--muted); }
+/* A17-13: a notification is one line where it fits, its time and Mark read at the end; a group opens to its issues. */
+.records.inbox > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; padding-block: .5rem; }
+.records.inbox > li > :first-child { flex: 1 1 24rem; min-width: 0; }
+.records.inbox > li p { margin: 0; max-width: none; }
+.records.inbox .inbox-meta { flex: none; }
+.records.inbox .inbox-message { flex-basis: 100%; }
+.inbox-group summary { cursor: pointer; }
+.inbox-group ul { list-style: none; margin: .25rem 0 0; padding-inline-start: 1rem; }
+.inbox-group li { padding-block: .125rem; }
+/* A17-14 (d): text in descriptions and comments uses the column's width like the title and code above it. */
+:is(.ProseMirror, .rich-text) p { max-width: none; }
 button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: none; cursor: pointer; font: inherit; }
 button.link:hover { text-decoration: underline; filter: none; }
 .view-group h3 { margin-block: 1.2rem .4rem; }
@@ -516,6 +530,12 @@ a.key-title { gap: .35em; }
 .attachments .records a { overflow-wrap: anywhere; }
 .rich-text .task-list { list-style: none; padding-inline-start: .5rem; }
 .rich-text blockquote { margin-inline: 0; padding-inline-start: .75rem; border-inline-start: 3px solid var(--line); color: var(--muted); }
+/* A05-1: headings in the text, in the editor and as posted, stand out above body text and never go under it; the issue
+   view's own section headings (.issue-view h3) do not reach into the text. */
+.ProseMirror.ProseMirror :is(h1, h2, h3, h4, h5, h6), .rich-text .rich-heading { margin-block: 1em .5em; color: var(--ink); font: 600 var(--text-base) / 1.35 var(--display); letter-spacing: -.011em; }
+.ProseMirror.ProseMirror h1, .rich-text .rich-heading[data-level="1"] { font-size: var(--text-xl); }
+.ProseMirror.ProseMirror h2, .rich-text .rich-heading[data-level="2"] { font-size: var(--text-lg); }
+.ProseMirror.ProseMirror h3, .rich-text .rich-heading[data-level="3"] { font-size: 1.071rem; }
 .mention { color: var(--accent); font-weight: 600; }
 .activity-list .history time { display: inline-block; min-width: 12rem; text-align: end; }
 /* V21-7 (ADR 0084): the issue view reads first. The description is text until asked to edit; under it one quiet

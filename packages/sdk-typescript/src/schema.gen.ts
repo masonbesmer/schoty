@@ -5817,6 +5817,14 @@ export interface components {
             name: string;
             to: string;
         };
+        UnavailableTransition: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            to: string;
+            /** @description The kinds of the workflow rules whose failure keeps the transition unavailable (as Problem.failedRules). */
+            failedRules: string[];
+        };
         WorkflowTransitionPage: {
             items: components["schemas"]["AvailableTransition"][];
             statuses: components["schemas"]["WorkflowStatus"][];
@@ -5827,6 +5835,8 @@ export interface components {
             directStatuses?: string[];
             /** @description A defined transition from the issue's current status has an approvals rule (ADR 0055), so approving the current status can count for someone's move. Clients offer Approve only then (ADR 0122). */
             approvalsNeeded?: boolean;
+            /** @description Defined transitions from the issue's current status whose condition the caller does not meet now, each with the kinds of the rules that failed, so clients can show them disabled with the reason (ADR 0155). Empty for read-only callers. */
+            unavailable?: components["schemas"]["UnavailableTransition"][];
         };
         /** @enum {string} */
         SearchResultKind: "issue" | "project" | "label" | "user";
@@ -6976,7 +6986,7 @@ export interface components {
             /** Format: uuid */
             actorId: string;
             actorName: string;
-            /** @description Text from an automation rule (kind automation). */
+            /** @description Text from an automation rule (kind automation), or the name of the status the issue moved to (kind status_changed, ADR 0155). */
             message?: string;
             /** Format: date-time */
             createdAt: string;

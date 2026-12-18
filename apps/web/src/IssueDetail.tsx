@@ -179,8 +179,13 @@ export function IssueView({ reference }: { reference: string }) {
     queryFn: async ({ signal }) => isUUID(reference)
       ? data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: reference } }, signal }))
       : data(await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey: reference } }, signal })),
+    // A 404 is an answer (trashed, deleted or no longer readable), not a failure to retry.
+    retry: (count, error) => problemCode(error) !== "not_found" && count < 1,
   });
-  const current = issue.data;
+  // An issue someone trashed while it was open: its last data is not shown as if it could still be edited, with an
+  // alert on every panel; the view says once that it is gone (A09-2).
+  const gone = problemCode(issue.error) === "not_found";
+  const current = gone ? undefined : issue.data;
   const viewers = usePresence(current?.id, user);
   const listed = projects.find((item) => item.id === current?.projectId);
   // The workspace's project list leaves archived projects out; the issue's own project is read when it is not listed, so
@@ -267,7 +272,7 @@ export function IssueView({ reference }: { reference: string }) {
       </div>
       {aside === "shown" && <PropertiesAside key={current.id} issue={current} save={save} editable={editable} projectName={project ? `${project.name}${archived ? " (archived)" : ""}` : "—"} />}
     </div> : <div className="issue-column">
-      {issue.error && <Alert>{problemCode(issue.error) === "not_found" ? "This issue is not available." : message(issue.error)}</Alert>}
+      {issue.error && <Alert>{gone ? "This issue is not available. It was moved to the trash or deleted, or you can no longer see it." : message(issue.error)}</Alert>}
       {issue.isPending && <p role="status">Loading issue…</p>}
     </div>}
   </section>;

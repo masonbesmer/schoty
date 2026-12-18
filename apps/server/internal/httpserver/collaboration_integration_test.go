@@ -204,6 +204,10 @@ func TestAttachmentQuotaConcurrentAndAuthorizedRetrieval(t *testing.T) {
 			kept = result
 		} else if result.code == 409 && result.body["code"] == "attachment_quota" {
 			conflicts++
+			// The refusal says how much space is left (A05-8).
+			if detail, _ := result.body["detail"].(string); !strings.Contains(detail, "attachment quota is left") {
+				t.Fatalf("quota refusal detail: %v", result.body)
+			}
 		}
 	}
 	if kept.body == nil || conflicts != 1 {

@@ -9,7 +9,7 @@ import { useKey, useMilestones, useProjectTypes, useRefresh, useScope, workflowS
 import { MarkDone } from "./Transitions.tsx";
 import { useAdminAction } from "./admin/common.tsx";
 import { ask } from "./confirm.tsx";
-import { dayIn, timeZone, today } from "./time.ts";
+import { dayIn, formatDay, timeZone, today } from "./time.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 import { href, navigate, type Route } from "./route.ts";
 
@@ -202,9 +202,9 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
       return <li key={m.id} className="milestone-row" aria-label={m.name}>
         <div>
           <p className="milestone-name">{m.releaseName ?? m.name}{m.releaseName && m.releaseName !== m.name && <span className="muted"> ({m.name})</span>}</p>
-          <p className="milestone-when">{m.releasedAt ? `Released ${dayIn(m.releasedAt)}`
+          <p className="milestone-when">{m.releasedAt ? `Released ${formatDay(dayIn(m.releasedAt))}`
             : m.state === "closed" ? "Closed"
-            : m.targetDate ? <span className={overdue ? "overdue" : undefined}>{`Due ${m.targetDate}`}{overdue && " · Overdue"}</span> : "Open"}</p>
+            : m.targetDate ? <span className={overdue ? "overdue" : undefined}>{`Due ${formatDay(m.targetDate)}`}{overdue && " · Overdue"}</span> : "Open"}</p>
         </div>
         <div className="milestone-progress">
           <progress max={Math.max(1, m.progress.total)} value={done} aria-label={`${m.name} progress`} />

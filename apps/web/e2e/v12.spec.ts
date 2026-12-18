@@ -540,11 +540,12 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await owner.keyboard.press("Enter");
   const status = owner.getByRole("dialog", { name: `Change status: ${issue.key}` });
   expect(allowed).toEqual(["Plan"]);
-  await expect(status.getByRole("button", { name: "Plan" })).toBeVisible();
-  expect(await status.locator(".transitions button").allTextContents()).toEqual(allowed);
+  // Each button names the status it leads to (A17-2); the transition's own name is its tooltip.
+  await expect(status.getByRole("button", { name: "Move to To do" })).toBeVisible();
+  expect(await status.locator(".transitions button").allTextContents()).toEqual(["Move to To do"]);
   await noViolations(owner, "status dialog");
-  for (let tabs = 0; tabs < 10 && await focused(owner) !== "Plan"; tabs++) await owner.keyboard.press("Tab");
-  expect(await focused(owner)).toBe("Plan");
+  for (let tabs = 0; tabs < 10 && await focused(owner) !== "Move to To do"; tabs++) await owner.keyboard.press("Tab");
+  expect(await focused(owner)).toBe("Move to To do");
   await owner.keyboard.press("Enter");
   await expect(status).toBeHidden();
   await expect(title).toBeFocused();
@@ -860,11 +861,11 @@ test("issue view: properties save on change with app popovers, and a stale versi
   await view.getByRole("button", { name: "Priority Urgent" }).click();
   await option("Low").click();
   const conflict = view.getByRole("alert").filter({ hasText: "Your priority edit is still here" });
-  await expect(conflict).toContainText("Someone else changed this issue.");
+  await expect(conflict).toContainText("This issue changed since you started editing");
   await expect(view.getByRole("button", { name: "Priority Low" })).toBeVisible();
   expect((await saved()).priority).toBe("urgent");
   await noViolations(owner, "property conflict");
-  await conflict.getByRole("button", { name: "Save my edits over theirs" }).click();
+  await conflict.getByRole("button", { name: "Save my edits over the newer version" }).click();
   await expect(conflict).toHaveCount(0);
   await expect.poll(async () => (await saved()).priority).toBe("low");
   await owner.unroute("**/api/v2/workspaces/*/issues/*");
@@ -886,7 +887,7 @@ test("issue view: two sessions edit the same title, and description text survive
   await theirs.getByLabel("Title").press("Enter");
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).title).toBe(`Theirs ${run}`);
   await mine.getByLabel("Title").press("Enter");
-  const conflict = mine.getByRole("alert").filter({ hasText: "Someone else changed this issue" });
+  const conflict = mine.getByRole("alert").filter({ hasText: "This issue changed since you started editing" });
   await expect(conflict).toContainText("Your title edit is still here");
   await expect(mine.getByLabel("Title")).toHaveValue(`Mine ${run}`);
   await conflict.getByRole("button", { name: "Discard my edits" }).click();

@@ -201,3 +201,8 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now:** `GET …/milestones/{milestone}/release-notes` takes an optional `timeZone` query parameter for the "Released" line's day (UTC without it); the title no longer repeats a milestone name equal to the release name. Go and TypeScript regenerated, Swift not.
 - **iOS today:** the app does not show release notes; nothing breaks.
 - **iOS needs:** regenerate the Swift SDK; if it shows release notes, pass the display time zone.
+## 2026-12-17 — ADR 0155: unmet transitions, role-aware resync, named status, quota detail (3.1.0 QA fixes, W2)
+
+- **Server/web now:** `WorkflowTransitionPage.unavailable` (new `UnavailableTransition`: `id`, `name`, `to`, `failedRules`) lists the transitions from the current status whose rules are not met; the web shows them disabled in the Status menu. A grant or revoke that only changes someone's role in a project they can read now sends `resync_required` (`access_changed`). A `status_changed` notification carries the new status's name in `message`. An `attachment_quota` refusal's `detail` says how much of the quota is left. Go and TypeScript clients regenerated; Swift not.
+- **iOS today:** nothing breaks: the new array is optional to read, `resync_required` was already handled by refetching, `message` is optional, and problem details are shown as text.
+- **iOS needs:** regenerate the Swift SDK; optionally show unavailable transitions disabled with their reason, and show the status name in status-change notifications.

@@ -26,6 +26,12 @@ export function blockedText(problem: Problem | undefined): string | undefined {
   return reasons ? `This transition is blocked: ${reasons}.` : undefined;
 }
 
+/** Why a transition is not available now, from its failed rule kinds, as a short note ("Needs more approvals from other people", A07-10). */
+export function unmetNote(kinds: string[]): string {
+  const text = [...new Set(kinds.map((kind) => ruleText[kind] ?? `the workflow rule “${kind}” is not met`))].join("; ");
+  return text ? `Not available: ${text}` : "Not available now";
+}
+
 /** What the problem's failedRules ask for, joined, or "" when it names none; wording may replace a kind's text. */
 export function ruleReasons(problem: Problem, wording: Record<string, string> = {}): string {
   return [...new Set((problem.failedRules ?? []).map((kind) => wording[kind] ?? ruleText[kind] ?? `the workflow rule “${kind}” is not met`))].join("; ");

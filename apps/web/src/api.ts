@@ -1,6 +1,16 @@
 import { createSchotyClient, type Problem } from "@schoty/sdk";
+import { endSession, endsSession } from "./session.ts";
 
 export const api = createSchotyClient({ cache: "no-store" });
+// A data request refused because the session ended switches the tab to the "session ended" screen (A01-1).
+api.use({
+  async onResponse({ request, response }) {
+    if (response.status !== 401) return undefined;
+    const code = await response.clone().json().then((body: { code?: unknown }) => typeof body.code === "string" ? body.code : undefined, () => undefined);
+    if (endsSession(new URL(request.url, location.origin).pathname, response.status, code)) endSession();
+    return undefined;
+  },
+});
 
 /** Field names as people read them, where turning the camelCase name into words is not enough. */
 const fieldNames: Record<string, string> = {

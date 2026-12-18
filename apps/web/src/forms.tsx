@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type SubmitEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type SubmitEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { message } from "./api.ts";
 
 /**
@@ -40,7 +40,12 @@ export function Form({ children, busy, submit }: { children: ReactNode; busy: bo
 }
 
 export function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
-  return <label className="field"><span>{label}</span><input required {...props} /></label>;
+  const hintId = useId();
+  // A new password's minimum is said up front, not learnt from the browser's refusal (A17-14 a).
+  const hint = props.type === "password" && props.autoComplete === "new-password" && props.minLength ? `At least ${String(props.minLength)} characters.` : undefined;
+  return <label className="field"><span>{label}</span><input required aria-describedby={hint ? hintId : undefined} {...props} />
+    {/* Out of the label's name (aria-hidden) but read as the field's description. */}
+    {hint && <span id={hintId} className="hint" aria-hidden="true">{hint}</span>}</label>;
 }
 
 /**

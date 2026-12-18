@@ -245,15 +245,24 @@ function Trash({ project }: { project: Project }) {
   if (trash.data.length === 0) return <p>Trash is empty.</p>;
   return <>
     <Alert>{action.error}</Alert>
-    <ul className="records">{trash.data.map((issue) => <li key={issue.id} className="trash-row">
-      <span><code>{issue.key}</code> {issue.title}</span>
-      <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-        data(await api.POST("/workspaces/{workspace}/issues/{issue}/restore", {
-          params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
-        }));
-        await refresh();
-      })}>Restore {issue.key}</button>
-    </li>)}</ul>
+    <ul className="records">{trash.data.map((issue) => {
+      // A sub-issue whose parent is in the trash too waits for its parent (ADR 0016); the row and the refusal name it (A04-4).
+      const parent = trash.data.find((item) => item.id === issue.parentId);
+      return <li key={issue.id} className="trash-row">
+        <span><code>{issue.key}</code> {issue.title}{parent && <span className="muted"> · sub-issue of {parent.key}</span>}</span>
+        <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+          const result = await api.POST("/workspaces/{workspace}/issues/{issue}/restore", {
+            params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+          });
+          if (result.error?.code === "issue_hierarchy_conflict") {
+            throw new Error(parent ? `Restore ${parent.key} first: ${issue.key} is its sub-issue, and its parent is in the trash too.`
+              : `${issue.key}'s parent issue is in the trash. Restore the parent first.`);
+          }
+          data(result);
+          await refresh();
+        })}>Restore {issue.key}</button>
+      </li>;
+    })}</ul>
   </>;
 }
 

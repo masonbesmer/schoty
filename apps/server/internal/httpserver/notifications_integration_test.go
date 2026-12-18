@@ -100,6 +100,10 @@ func TestNotifications(t *testing.T) {
 	if len(items) != 1 || unread != 3 {
 		t.Fatalf("filter: %v %v", kinds(items), unread)
 	}
+	// A status change names the status the issue moved to (A17-13).
+	if name, _ := items[0]["message"].(string); name == "" {
+		t.Fatalf("status change without the status: %v", items[0])
+	}
 	n := a + "/notifications/" + items[0]["id"].(string)
 	read, _ := issueRequest(t, member, 200, "PUT", n, map[string]any{"read": true}, "", "")
 	if read["readAt"] == nil {
