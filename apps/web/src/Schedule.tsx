@@ -63,8 +63,9 @@ function useOpen() {
 }
 
 /**
- * Changes an issue's dates through the reschedule preview. A plan that changes only that issue and
- * reports no conflicts is applied at once; any other plan is shown for confirmation first.
+ * Changes an issue's dates through the reschedule preview. A drag whose plan changes only that issue and reports no
+ * conflicts is applied at once; any other plan, and every change from the Dates dialog's "Preview changes" (A08-8), is
+ * shown with Apply and Cancel first.
  * `restore` puts focus back where the change started once it has been applied.
  */
 function useReschedule(restore: (item: Item) => void) {
@@ -96,7 +97,7 @@ function useReschedule(restore: (item: Item) => void) {
     await refresh();
     setApplied(item);
   };
-  const start = (item: Item, dates: Dates) => {
+  const start = (item: Item, dates: Dates, confirmFirst = false) => {
     if (action.busy || plan) { setNotice("Wait for the current change to finish."); return; }
     void action.run(async () => {
       setNotice("");
@@ -104,7 +105,7 @@ function useReschedule(restore: (item: Item) => void) {
       const next = await preview(item, dates);
       setEditing(undefined);
       if (next.changes.length === 0 && next.conflicts.length === 0) { setNotice("No dates changed."); return; }
-      if (next.conflicts.length === 0 && next.changes.every((c) => c.issue.id === item.id)) await apply(item, next.token);
+      if (!confirmFirst && next.conflicts.length === 0 && next.changes.every((c) => c.issue.id === item.id)) await apply(item, next.token);
       else setPlan({ item, dates, preview: next });
     });
   };
@@ -143,7 +144,7 @@ function useReschedule(restore: (item: Item) => void) {
     {!plan && !editing && <Alert>{action.error}</Alert>}
     {dialog}
     {editing && <DatesDialog item={editing} busy={action.busy} error={dialogTried ? action.error : ""} onClose={() => { setEditing(undefined); }}
-      onSubmit={(dates) => { setDialogTried(true); start(editing, dates); }} />}
+      onSubmit={(dates) => { setDialogTried(true); start(editing, dates, true); }} />}
   </>;
   const edit = (item: Item) => { setDialogTried(false); setEditing(item); };
   return { start, edit, notify: setNotice, busy: action.busy || Boolean(plan), status };
