@@ -22,7 +22,7 @@ import { href, navigate, useRoute, follow } from "./route.ts";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter, type IssueFilter } from "./filters.ts";
-import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort } from "./display.ts";
+import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort, type SortKey } from "./display.ts";
 import { tip } from "./tooltip.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
@@ -453,11 +453,15 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
     {/* The Epic chip is the `epic=` link, not part of the view's filter, so it is never saved into the view. */}
     <SaveToView view={view} chips={chips.filter((chip) => chip.field !== "epic")} />
   </FilterBar>;
+  const stored = view.query?.sort;
+  const savedSort = stored && (Object.keys(sorts) as SortKey[]).find((item) => sorts[item].field === stored.field && sorts[item].direction === stored.direction);
+  const savedSortName = stored && (savedSort ? sortLabel[savedSort] : `${stored.field}, ${stored.direction === "desc" ? "descending" : "ascending"}`);
   const tools = <>
       <ViewOptions>
         <label className="field"><span>Sort</span>
           <select value={view.query ? sortKey ?? "" : ""} disabled={!view.query} onChange={(event) => { navigate({ ...route, sort: event.target.value || undefined }, true); }}>
-            <option value="">Board order</option>
+            {/* A view that stores its own sort is drawn in that order: the default choice says so (A06-6). */}
+            <option value="">{savedSortName ? `View's sort: ${savedSortName}` : "Board order"}</option>
             {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
