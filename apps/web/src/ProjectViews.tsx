@@ -4,7 +4,8 @@ import { Alert } from "./forms.tsx";
 import { Board } from "./Board.tsx";
 import { DateText, IssueStatus } from "./Badges.tsx";
 import { NavIcon, StatusIcon } from "@schoty/design-tokens";
-import { CreatedNotice, ProjectTabs } from "./IssueList.tsx";
+import { CreatedNotice, ProjectTabs, modeFilter } from "./IssueList.tsx";
+import { combine } from "./filters.ts";
 import { IssueRows } from "./IssueRows.tsx";
 import { projectOfView, workflowStatus, useEpics, useKey, useProjectTypes, useScope, useViews, type Issue, type Project } from "./issues.ts";
 import { href, useRoute, follow } from "./route.ts";
@@ -25,12 +26,30 @@ export function ProjectBoard({ project }: { project: Project }) {
   const views = useViews();
   const main = views.data?.find((view) => projectOfView(view) === project.id && view.projectDefault);
   // The board draws the project's header itself, with its tools (ADR 0091); until then the header stands alone.
-  if (main) return <Board key={main.id} view={main} labelledBy="tab-board" project={project.id} notice={<CreatedNotice project={project} />} />;
+  if (main) return <Board key={main.id} view={main} labelledBy="tab-board" project={project.id} notice={<CreatedNotice project={project} />}
+    emptyNote={<BacklogPointer project={project} />} />;
   return <>
     <ProjectTabs project={project} current="board" />
     {views.error && <Alert>{message(views.error)}</Alert>}
     {!views.data ? !views.error && <p role="status">Loading board…</p> : <p className="muted">This project has no board.</p>}
   </>;
+}
+
+/** An empty project board says how many issues wait in the backlog, which the board leaves out, and links to it (A17-10). */
+function BacklogPointer({ project }: { project: Project }) {
+  const { workspace } = useScope();
+  const key = useKey();
+  const backlog = useQuery({
+    queryKey: key("issues", project.id, "count", "backlog"),
+    queryFn: async ({ signal }) => data(await api.POST("/workspaces/{workspace}/issues/query", {
+      params: { path: { workspace }, query: { limit: 1 } }, signal,
+      body: { filter: combine({ kind: "project", id: project.id }, modeFilter.backlog) },
+    })).total,
+  });
+  if (!backlog.data) return null;
+  const to = { workspace, project: project.id, tab: "issues" as const, mode: "backlog" as const };
+  return <p className="muted view-note">{backlog.data === 1 ? "1 issue is" : `${String(backlog.data)} issues are`} in the backlog, which this board leaves out.{" "}
+    <a href={href(to)} onClick={(event) => { follow(event, to); }}>Open the backlog</a></p>;
 }
 
 /** The Epics tab: the project's epics with their progress (ADR 0083). */

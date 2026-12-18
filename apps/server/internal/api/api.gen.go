@@ -7770,6 +7770,12 @@ type ReleaseMilestoneParams struct {
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
 }
 
+// GetMilestoneReleaseNotesParams defines parameters for GetMilestoneReleaseNotes.
+type GetMilestoneReleaseNotesParams struct {
+	// TimeZone IANA time zone whose calendar day the "Released" line names, so it matches the date the reader's milestone list shows (ADR 0150). UTC when absent; an unknown zone is 422 `validation_failed` (field `timeZone`, code `invalid_time_zone`).
+	TimeZone *string `form:"timeZone,omitempty" json:"timeZone,omitempty"`
+}
+
 // UpdatePipelineParams defines parameters for UpdatePipeline.
 type UpdatePipelineParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -9145,7 +9151,7 @@ type ServerInterface interface {
 	ReleaseMilestone(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID, params ReleaseMilestoneParams)
 
 	// (GET /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes)
-	GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID)
+	GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID, params GetMilestoneReleaseNotesParams)
 
 	// (GET /workspaces/{workspace}/projects/{project}/pipelines)
 	ListPipelines(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID)
@@ -10587,7 +10593,7 @@ func (_ Unimplemented) ReleaseMilestone(w http.ResponseWriter, r *http.Request, 
 }
 
 // (GET /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes)
-func (_ Unimplemented) GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID) {
+func (_ Unimplemented) GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID, params GetMilestoneReleaseNotesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -21388,8 +21394,24 @@ func (siw *ServerInterfaceWrapper) GetMilestoneReleaseNotes(w http.ResponseWrite
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMilestoneReleaseNotesParams
+
+	// ------------- Optional query parameter "timeZone" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "timeZone", r.URL.Query(), &params.TimeZone, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "timeZone"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "timeZone", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetMilestoneReleaseNotes(w, r, workspace, project, milestone)
+		siw.Handler.GetMilestoneReleaseNotes(w, r, workspace, project, milestone, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -37082,6 +37104,7 @@ type GetMilestoneReleaseNotesRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Project   ProjectID   `json:"project"`
 	Milestone MilestoneID `json:"milestone"`
+	Params    GetMilestoneReleaseNotesParams
 }
 
 type GetMilestoneReleaseNotesResponseObject interface {
@@ -48695,12 +48718,13 @@ func (sh *strictHandler) ReleaseMilestone(w http.ResponseWriter, r *http.Request
 }
 
 // GetMilestoneReleaseNotes operation middleware
-func (sh *strictHandler) GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID) {
+func (sh *strictHandler) GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID, params GetMilestoneReleaseNotesParams) {
 	var request GetMilestoneReleaseNotesRequestObject
 
 	request.Workspace = workspace
 	request.Project = project
 	request.Milestone = milestone
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetMilestoneReleaseNotes(ctx, request.(GetMilestoneReleaseNotesRequestObject))

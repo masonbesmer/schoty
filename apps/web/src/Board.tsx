@@ -22,7 +22,7 @@ import { href, navigate, useRoute, follow } from "./route.ts";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter, type IssueFilter } from "./filters.ts";
-import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort } from "./display.ts";
+import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort, type SortKey } from "./display.ts";
 import { tip } from "./tooltip.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
@@ -313,10 +313,12 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
  * A board. On a project's Board page the tab names it (`labelledBy`), its filter bar offers the project's Epic chip and
  * its View options "Save as view…" (`project`, ADR 0084).
  */
-export function Board({ view, labelledBy, project, chrome, notice }: {
+export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: {
   view: SavedView; labelledBy?: string | undefined; project?: string | undefined; chrome?: ViewChrome | undefined;
   /** Shown under the header (the project Board page's note about a new issue in the backlog, A17-17). */
   notice?: ReactNode;
+  /** Shown under the header while every column is loaded and empty (the project Board page's pointer to the backlog, A17-10). */
+  emptyNote?: ReactNode;
 }) {
   const { workspace } = useScope();
   const key = useKey();
@@ -453,11 +455,15 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
     {/* The Epic chip is the `epic=` link, not part of the view's filter, so it is never saved into the view. */}
     <SaveToView view={view} chips={chips.filter((chip) => chip.field !== "epic")} />
   </FilterBar>;
+  const stored = view.query?.sort;
+  const savedSort = stored && (Object.keys(sorts) as SortKey[]).find((item) => sorts[item].field === stored.field && sorts[item].direction === stored.direction);
+  const savedSortName = stored && (savedSort ? sortLabel[savedSort] : `${stored.field}, ${stored.direction === "desc" ? "descending" : "ascending"}`);
   const tools = <>
       <ViewOptions>
         <label className="field"><span>Sort</span>
           <select value={view.query ? sortKey ?? "" : ""} disabled={!view.query} onChange={(event) => { navigate({ ...route, sort: event.target.value || undefined }, true); }}>
-            <option value="">Board order</option>
+            {/* A view that stores its own sort is drawn in that order: the default choice says so (A06-6). */}
+            <option value="">{savedSortName ? `View's sort: ${savedSortName}` : "Board order"}</option>
             {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
@@ -481,7 +487,8 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
   const actions = <>
     {/* The page's primary action, on every board and at every width (ADR 0133, RSP-01). On a project's default board a new
         issue starts in the backlog, which the board leaves out; the "Created … in …" note then offers Move to board (A17-17). */}
-    {projectForAdd && <button type="button" className="head-primary" onClick={() => { edit("issue"); }}>New issue</button>}
+    {/* Only where the reader may create issues: a project viewer or guest commenter gets none (A03-1). */}
+    {projectForAdd?.capabilities.mutateIssues && <button type="button" className="head-primary" onClick={() => { edit("issue"); }}>New issue</button>}
     <ViewMenu view={view} editColumns={board?.canEdit} onEdit={edit} />
   </>;
   const projectPage = useScope().projects.find((item) => item.id === project);
@@ -491,6 +498,7 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
     {notice}
+    {board && board.columns.length > 0 && !queried && board.unmappedCount === 0 && board.columns.every((column) => order[column.id]?.length === 0) && emptyNote}
     {/* A project viewer's cards do not move; this says why and what to ask for (A17-3). */}
     {projectPage && !projectPage.capabilities.mutateIssues && <p className="muted view-note">{viewOnly}</p>}
     {note && <p className="muted view-note">{note}</p>}
@@ -525,7 +533,7 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
       onChoose={(next) => { if (pending.warning) acknowledged.current = true; move({ ...next, focus: true }); }} />}
     {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={closeEdit} />}
     {editing === "view" && <ViewSharing view={view} onClose={closeEdit} />}
-    {editing === "issue" && projectForAdd && <CreateIssue project={projectForAdd} onClose={closeEdit} />}
+    {editing === "issue" && projectForAdd?.capabilities.mutateIssues && <CreateIssue project={projectForAdd} onClose={closeEdit} />}
   </section>;
 }
 

@@ -145,6 +145,8 @@ textarea { resize: vertical; }
 .issues th { color: var(--muted); font-weight: 500; font-size: var(--text-sm); border-bottom-color: var(--line); white-space: nowrap; }
 /* Headers and dates never break mid-value (V12-3); titles take the remaining width. */
 .issues td.date { white-space: nowrap; }
+/* The title column keeps room to read a title in a line or two, however many columns the table shows (A15-4). */
+.issues .title-cell { min-inline-size: min(18rem, 60vw); }
 /* ADR 0084: one toolbar row per view (Filter, View options, the view's "…" menu and primary action). */
 .view-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: 0 .75rem; }
 .view-toolbar .filter-bar { flex: 1 1 16rem; margin-block: 0; }
@@ -276,6 +278,13 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .preview { margin-top: 1rem; display: grid; gap: .75rem; }
 .danger-fill { background: var(--danger); color: var(--panel); }
 .board-settings table { margin-block: .75rem; }
+/* Board columns: every row is the name field, ↑, ↓ and Remove on one line, the same at any width, so no control is pushed
+   past the dialog's edge on a phone (A15-6). The arrows are named up and down, as drawn (A06-3). */
+/* A fieldset is as wide as its widest content by default; here the status tables scroll in their own area instead. */
+.board-settings fieldset { min-inline-size: 0; }
+.board-settings .column-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: end; gap: .25rem; }
+.board-settings .column-rows > li > .field { min-width: 0; }
+.board-settings .column-rows > li > button { min-inline-size: var(--target); }
 .issues caption { text-align: start; font-weight: 600; padding-block: .4rem; }
 .issues td > input:not([type=checkbox]):not([type=radio]), .issues td > select { min-width: 9rem; }
 .dialog { max-height: calc(100svh - 2rem); overflow: auto; }
@@ -362,11 +371,13 @@ table.events td.message { white-space: pre-wrap; overflow-wrap: anywhere; }
 .day[aria-current] { text-decoration: underline 2px; }
 .day[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .chips-day { list-style: none; margin: .2rem 0 0; padding: 0; display: grid; gap: .15rem; font-size: .78rem; }
-.chips-day li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chip { background: var(--notice); border-radius: 4px; padding: .1rem .3rem; cursor: grab; }
-.chip a { color: var(--ink); text-decoration: none; }
-.chip.closed a { text-decoration: line-through; }
-.chip.closed { cursor: default; }
+/* A day's issues are one line each, cut with an ellipsis inside the cell (A15-3; "day-chip", not the filter bar's "chip"). */
+.chips-day li { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.day-chip { background: var(--notice); border-radius: 4px; padding: .1rem .3rem; cursor: grab; }
+.day-chip a { display: inline; color: var(--ink); text-decoration: none; }
+.day-chip.closed a { text-decoration: line-through; }
+.day-chip.closed { cursor: default; }
+.day-more button { min-height: 0; padding: 0 .3rem; font-size: inherit; }
 .milestone, .milestone-mark { color: var(--danger); }
 .timeline { --label: 16rem; position: relative; overflow-x: auto; margin-block: 1rem; }
 .timeline-rows { list-style: none; margin: 0; padding: 0; }
@@ -381,7 +392,11 @@ table.events td.message { white-space: pre-wrap; overflow-wrap: anywhere; }
   border-radius: 6px; font-size: .75rem; overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
 .bar.closed { background: var(--muted); cursor: default; }
 .handle { width: 8px; align-self: stretch; flex: none; cursor: ew-resize; }
-.bar-text { overflow: hidden; white-space: nowrap; pointer-events: none; }
+/* The key, or nothing when the bar is too short for all of it (A15-15): it is one unbreakable box after a zero-width
+   space, so when it does not fit it wraps onto a second line that the one-line box clips away. */
+.bar-text { position: absolute; inset-inline: 2px; inset-block-start: 50%; translate: 0 -50%; block-size: 1.2em; overflow: hidden; line-height: 1.2; text-align: center;
+  white-space: normal; pointer-events: none; }
+.bar-text > span { display: inline-block; white-space: nowrap; }
 .timeline-links { position: absolute; top: var(--row); left: var(--label); z-index: 1; pointer-events: none; overflow: visible; }
 .timeline-links path { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .timeline-links marker path { fill: var(--ink); stroke: none; }
@@ -490,6 +505,7 @@ a.key-title { gap: .35em; }
 .filter-fields { display: grid; }
 .filter-fields button { justify-content: start; text-align: start; color: var(--ink); }
 .filter-value { display: grid; gap: .75rem; }
+.filter-value .field-error { max-inline-size: 18rem; margin: 0; color: var(--danger); font-size: var(--text-sm); }
 .filter-editor legend { font-weight: 600; font-size: .857em; color: var(--muted); padding: 0; }
 .filter-editor .filter-bar { margin-block: .25rem 0; }
 

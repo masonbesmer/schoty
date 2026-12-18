@@ -264,7 +264,7 @@ test("public boards: reactivate, rotate shows a new URL once, slug, slow down, d
   await reauthIfAsked(page, section.getByRole("status").filter({ hasText: "won’t be shown again" }));
   const slug = await openPublic(browser, `${base}/p/s/pub-status`);
   await expect(slug.visitor.getByRole("heading", { level: 1 })).toHaveText("Status board");
-  await expect(slug.visitor.getByRole("region", { name: / 1 issues$/u })).toContainText("Public roadmap item");
+  await expect(slug.visitor.getByRole("region", { name: / 1 issue$/u })).toContainText("Public roadmap item");
   await expectAnonymous(slug.recording);
   const boardBody = await expectProjection(slug.recording, ["status", "priority"]);
   expect([boardBody.layout, boardBody.fields]).toEqual(["board", ["status", "priority"]]);

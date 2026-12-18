@@ -24,6 +24,7 @@ import { IssueRows, type BacklogRows } from "./IssueRows.tsx";
 import { groupableFields, projectFields, type FieldDefinition } from "./grouping.ts";
 import { FieldInput, fieldText } from "./CustomFields.tsx";
 import { columnsParam, groupParam, parseColumns, parseFieldColumns, parseFieldSort, parseGroup, parseSort, rowColumns, sortLabel, sortableKinds, sorts } from "./display.ts";
+import { issueCount } from "./naming.ts";
 
 type IssuePage = components["schemas"]["IssueQueryPage"];
 type Transition = components["schemas"]["AvailableTransition"];
@@ -87,10 +88,17 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
   const staged = issues.length > 1;
   function apply(changes: BulkChanges, sent: string[]) {
     void action.run(async () => {
-      const outcome = data(await api.POST("/workspaces/{workspace}/issues/bulk", {
-        params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
-        body: { items: issues.map((issue) => ({ id: issue.id, version: issue.version })), atomic: false, changes },
-      }));
+      // The server takes at most 100 issues a request (ADR 0036): a larger selection goes in batches, and their results
+      // are reported together (A07-3). Each issue still takes all of the changes or none.
+      const outcome: BulkResult = { committed: true, results: [] };
+      for (let at = 0; at < issues.length; at += BULK_LIMIT) {
+        const part = data(await api.POST("/workspaces/{workspace}/issues/bulk", {
+          params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
+          body: { items: issues.slice(at, at + BULK_LIMIT).map((issue) => ({ id: issue.id, version: issue.version })), atomic: false, changes },
+        }));
+        outcome.committed &&= part.committed;
+        outcome.results.push(...part.results);
+      }
       setPending({});
       await refresh();
       onDone({ result: outcome, changes: sent });
@@ -192,7 +200,7 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
     {summary.length > 0 && <div className="bulk-pending">
       <p id="bulk-pending">Not applied yet: {summary.join("; ")}.</p>
       <button type="button" disabled={action.busy || issues.length === 0} aria-describedby="bulk-pending" onClick={() => { apply(pending, summary); }}>
-        Apply to {issues.length === 1 ? "1 issue" : `${String(issues.length)} issues`}</button>
+        Apply to {issueCount(issues.length)}</button>
       <button type="button" className="secondary" disabled={action.busy} onClick={() => { setPending({}); }}>Discard changes</button>
     </div>}
     <Alert>{action.error}</Alert>
@@ -201,6 +209,8 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
 
 /** A bulk edit's result with the changes it sent, as the bar described them. */
 type BulkOutcome = { result: BulkResult; changes: string[] };
+/** Issues one bulk request may name (ADR 0036). */
+const BULK_LIMIT = 100;
 
 /**
  * Outcome of the last bulk edit; failed issues stay selected for another try. Each issue takes all of the changes or
@@ -518,7 +528,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       </>}
       actions={editable && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New issue</button>}>
       <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} epics={project.id} />
-      {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
+      {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
       <ModeSwitch mode={mode} />
     </ProjectHeader>}
     {csv ? <CsvImport project={project} /> : trash ? <><h2 id="trash-title">Trash</h2><Trash project={project} /></> : <>
@@ -538,7 +548,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       {issues.data && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={listed} properties={properties} fieldColumns={fieldColumns}
         grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }} blocked={route.blocked !== "hide"}
         project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts}
-        onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
+        partial={issues.hasNextPage} onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
       {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
       {creating && <CreateIssue project={project} onClose={() => { setCreating(false); }} />}
       {actions.choice}

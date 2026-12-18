@@ -309,8 +309,16 @@ func (s *Service) DeleteMilestone(ctx context.Context, actor, workspace, project
 }
 
 // ReleaseNotes renders CommonMark: the introduction as written, then done issues by type, open
-// issues not included and canceled issues, each heading after a blank line (ADR 0106).
-func (s *Service) ReleaseNotes(ctx context.Context, actor, workspace, project, id uuid.UUID) (string, error) {
+// issues not included and canceled issues, each heading after a blank line (ADR 0106). The release
+// date is the calendar day in zone (UTC when empty), as the reader's milestone list shows it (ADR 0150).
+func (s *Service) ReleaseNotes(ctx context.Context, actor, workspace, project, id uuid.UUID, zone string) (string, error) {
+	loc := time.UTC
+	if zone != "" {
+		var err error
+		if loc, err = time.LoadLocation(zone); err != nil || zone == "Local" || len(zone) > 64 {
+			return "", IssueFieldError{Field: "timeZone", Code: "invalid_time_zone"}
+		}
+	}
 	var b strings.Builder
 	err := s.inMilestones(ctx, actor, workspace, project, false, func(m issueMutation, p Project) error {
 		ms, err := m.milestone(ctx, project, id, false)
@@ -318,12 +326,12 @@ func (s *Service) ReleaseNotes(ctx context.Context, actor, workspace, project, i
 			return err
 		}
 		title := ms.Name
-		if ms.ReleaseName != nil {
+		if ms.ReleaseName != nil && *ms.ReleaseName != ms.Name {
 			title = *ms.ReleaseName + " (" + ms.Name + ")"
 		}
 		b.WriteString("# " + mdText(title) + "\n\n")
 		if ms.ReleasedAt != nil {
-			b.WriteString("Released " + ms.ReleasedAt.UTC().Format("2006-01-02") + ".\n\n")
+			b.WriteString("Released " + ms.ReleasedAt.In(loc).Format("2006-01-02") + ".\n\n")
 		}
 		if ms.ReleaseNotes != "" {
 			b.WriteString(ms.ReleaseNotes + "\n\n")

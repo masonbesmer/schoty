@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chipsFromParam, combine, filterProjects, fits, fromFilter, joinFilter, paramFromChips, splitFilter, toFilter, type Chip, type IssueFilter } from "./filters.ts";
+import { chipsFromParam, combine, filterProjects, fits, fromFilter, invalidValue, joinFilter, paramFromChips, splitFilter, toFilter, type Chip, type IssueFilter } from "./filters.ts";
 
 const project: IssueFilter = { kind: "project", id: "p1" };
 
@@ -79,5 +79,17 @@ describe("filter chips", () => {
     expect(filterProjects({ kind: "and", children: [{ kind: "status", value: "todo" }, project] })).toEqual(["p1"]);
     expect(filterProjects({ kind: "or", children: [project, { kind: "project", id: "p2" }] })).toEqual(["p1", "p2"]);
     expect(filterProjects({ kind: "status", value: "todo" })).toEqual([]);
+  });
+});
+
+describe("typed chip values (A06-5)", () => {
+  it("refuses text in a number field and a partial address in a URL field", () => {
+    expect(invalidValue("number", "abc")).toMatch(/number/u);
+    expect(invalidValue("number", "1e3")).toBeDefined();
+    expect(invalidValue("number", "3")).toBeUndefined();
+    expect(invalidValue("number", "-2.5")).toBeUndefined();
+    expect(invalidValue("url", "figma")).toMatch(/whole address/u);
+    expect(invalidValue("url", "https://figma.com/file/1")).toBeUndefined();
+    expect(invalidValue("text", "anything")).toBeUndefined();
   });
 });

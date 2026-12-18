@@ -146,3 +146,13 @@ export function filterProjects(filter: IssueFilter | undefined): string[] {
   }
   return [];
 }
+
+/**
+ * Why a value typed into a number or URL chip cannot filter its field, or undefined when the server will take it (A06-5):
+ * a number field compares numbers, and a URL field matches the whole address exactly.
+ */
+export function invalidValue(input: string, raw: string): string | undefined {
+  if (input === "number" && !/^-?\d+(\.\d+)?$/u.test(raw)) return "Enter a number, such as 3 or 2.5.";
+  if (input === "url" && !/^https?:\/\/[^\s/]+\S*$/iu.test(raw)) return "Enter the whole address, starting with https://. This field matches the exact address.";
+  return undefined;
+}

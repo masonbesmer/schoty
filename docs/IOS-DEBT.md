@@ -196,3 +196,8 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now:** new `GET /workspaces/{workspace}/people` (`listWorkspacePeople`: id, displayName, active, kind; every member, admin and owner gets all, a guest only themselves; `issues:read` for tokens). Issue `assigneeIds` and person-field values now include disabled accounts that are still members; keeping them on an issue is allowed, adding them is not. The web names people from the new list and marks disabled ones "(inactive)".
 - **iOS today:** nothing breaks: the app ignores the new operation, and an id it cannot name falls back to its placeholder as before. It may now receive assignee ids of disabled people, which it shows as unnamed.
 - **iOS needs:** regenerate the Swift SDK and name people from `listWorkspacePeople`, marking `active: false` as inactive; send back assignee lists that include kept disabled people.
+## 2026-12-18 — ADR 0150: release-notes date in the reader's zone (QA 419a3f8a, A17-8)
+
+- **Server/web now:** `GET …/milestones/{milestone}/release-notes` takes an optional `timeZone` query parameter for the "Released" line's day (UTC without it); the title no longer repeats a milestone name equal to the release name. Go and TypeScript regenerated, Swift not.
+- **iOS today:** the app does not show release notes; nothing breaks.
+- **iOS needs:** regenerate the Swift SDK; if it shows release notes, pass the display time zone.

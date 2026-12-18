@@ -6,10 +6,11 @@ import { cardFieldsOf, defaultColumns, type Column } from "./display.ts";
 import { CardFieldChoices, ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { api, data, message, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
-import { useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
+import { projectOfView, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { groupableFields, projectFields } from "./grouping.ts";
 import { FilterBar, useViewProjects } from "./FilterBar.tsx";
 import { joinFilter, splitFilter, withFilter } from "./filters.ts";
+import { tip } from "./tooltip.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Mapping = components["schemas"]["BoardColumnMapping"];
@@ -73,11 +74,11 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
     }}>
       <fieldset disabled={action.busy}>
         <legend className="visually-hidden">Columns</legend>
-        <ol className="records">{columns.map((column, at) => <li key={column.key} className="inline-form">
+        <ol className="records column-rows">{columns.map((column, at) => <li key={column.key} className="inline-form">
           <label className="field"><span>Column {at + 1}</span><input value={column.name} required maxLength={100}
             onChange={(event) => { setColumns(columns.map((item) => item.key === column.key ? { ...item, name: event.target.value } : item)); }} /></label>
-          <button type="button" className="quiet" disabled={at === 0} aria-label={`Move ${column.name} left`} onClick={() => { move(at, -1); }}>↑</button>
-          <button type="button" className="quiet" disabled={at === columns.length - 1} aria-label={`Move ${column.name} right`} onClick={() => { move(at, 1); }}>↓</button>
+          <button type="button" className="quiet" disabled={at === 0} aria-label={`Move ${column.name} up`} {...tip("Earlier on the board (further left)")} onClick={() => { move(at, -1); }}>↑</button>
+          <button type="button" className="quiet" disabled={at === columns.length - 1} aria-label={`Move ${column.name} down`} {...tip("Later on the board (further right)")} onClick={() => { move(at, 1); }}>↓</button>
           <button type="button" className="quiet danger" onClick={() => { setColumns(columns.filter((item) => item.key !== column.key)); }}>Remove {column.name}</button>
         </li>)}</ol>
         <button type="button" className="secondary" onClick={() => { setColumns([...columns, { key: crypto.randomUUID(), name: "New column" }]); }}>Add column</button>
@@ -90,7 +91,7 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
         </label>
         {included.map((project, at) => {
           const name = projects.find((p) => p.id === project)?.name ?? "Project";
-          return <table key={project} className="issues">
+          return <div key={project} className="table-scroll" tabIndex={0} role="region" aria-label={`Statuses of ${name}`}><table className="issues">
             <caption>{name}</caption>
             <thead><tr><th scope="col">Type and status</th><th scope="col">Column</th><th scope="col">Default for drops</th></tr></thead>
             <tbody>{(types[at]?.data ?? []).filter((t) => t.active).flatMap((t) => (t.statuses ?? []).map((status) => {
@@ -114,7 +115,7 @@ export function BoardSettings({ view, board, onClose }: { view: SavedView; board
                   }} /></td>
               </tr>;
             }))}</tbody>
-          </table>;
+          </table></div>;
         })}
         <Alert>{action.error}</Alert>
         <button type="submit">Save columns</button>
@@ -240,7 +241,8 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
           <option value="personal">Only the owner</option>
           <option value="project">Everyone in a project</option><option value="workspace">Everyone in the workspace</option>
         </select></label>
-        {scope === "project" && <label className="field"><span>Project</span><select name="scopeId" defaultValue={view.scope === "project" ? view.scopeId : undefined}>
+        {/* A personal or workspace view whose filter names one project starts on that project (A06-4). */}
+        {scope === "project" && <label className="field"><span>Project</span><select name="scopeId" defaultValue={projectOfView(view)}>
           {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
         </select></label>}
         {view.query && <fieldset className="filter-editor"><legend>Filter</legend>

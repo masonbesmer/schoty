@@ -2853,7 +2853,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description CommonMark release notes: the milestone's release-notes introduction (verbatim), then done issues grouped by type, open issues as not included and canceled issues as canceled (ADR 0106). */
+        /** @description CommonMark release notes: the milestone's release-notes introduction (verbatim), then done issues grouped by type, open issues as not included and canceled issues as canceled (ADR 0106). The title is the release name, followed by the milestone's name in parentheses when the two differ (ADR 0150). */
         get: operations["getMilestoneReleaseNotes"];
         put?: never;
         post?: never;
@@ -13208,7 +13208,10 @@ export interface operations {
     };
     getMilestoneReleaseNotes: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description IANA time zone whose calendar day the "Released" line names, so it matches the date the reader's milestone list shows (ADR 0150). UTC when absent; an unknown zone is 422 `validation_failed` (field `timeZone`, code `invalid_time_zone`). */
+                timeZone?: string;
+            };
             header?: never;
             path: {
                 workspace: components["parameters"]["WorkspaceID"];

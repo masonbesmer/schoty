@@ -113,9 +113,12 @@
 .board .column-empty { margin: calc(8 * var(--px)) calc(8 * var(--px)) 0; padding: calc(16 * var(--px)) 0; border: 1px dashed var(--line); border-radius: var(--radius);
   color: var(--faint); font-size: var(--text-sm); text-align: center; }
 .board .cards { display: grid; gap: calc(6 * var(--px)); padding: 0 calc(8 * var(--px)); }
+/* One track as wide as the lane: an auto track would take the widest card's min-content width, and a long "› parent" chip
+   would push every card of the column past its edge and under the next column (A06-1, A17-1). */
+.board .cards { grid-template-columns: minmax(0, 1fr); }
 
 /* ── Card: a raised surface on the lane. Hover lifts it a little; only keyboard focus draws the accent ring (ADR 0133). ── */
-.board .card { position: relative; display: flex; flex-direction: column; min-height: 0; padding: 0 0 calc(10 * var(--px)); border: 1px solid var(--line);
+.board .card { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 0 calc(10 * var(--px)); border: 1px solid var(--line);
   border-radius: var(--radius-md); background: var(--raised-bg); box-shadow: 0 1px 1px light-dark(rgb(15 23 42 / .03), rgb(0 0 0 / .2)); color: var(--ink); cursor: grab;
   transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
 /* A card the reader cannot move (a read-only viewer's, or an Unmapped one) does not look draggable; a click still opens it. */
@@ -198,9 +201,14 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 .board .card:has(> .card-foot):not(:has(> .card-foot .checklist)) { padding-block-end: calc(10 * var(--px)); }
 .board .card > .card-foot:not(:has(.checklist)) { position: absolute; inset: auto calc(6 * var(--px)) calc(6 * var(--px)) auto; min-height: 0; margin: 0; padding: 0; border: 0; background: transparent; }
 .board .card:not(:has(> .card-foot .checklist)) > :has(+ .card-foot) { padding-inline-end: calc(28 * var(--px)); }
-/* A touch screen's "…" is a 44px target, taller than a card row: the card keeps room for it below the last row, so it never
-   covers the title (V12). */
-@media (pointer: coarse) { .board .card:has(> .card-foot):not(:has(> .card-foot .checklist)) { padding-block-end: calc(var(--target) + 12 * var(--px)); } }
+/* A touch screen's "…" stays a 24px glyph at the end of the last row, with no band under it (A15-9); its 44px touch area
+   (docs/06) is an invisible box around the glyph, so the card does not grow to hold it. */
+@media (pointer: coarse) {
+  .board .card > .card-foot:not(:has(.checklist)) .card-actions .menu-button { position: relative; inline-size: calc(24 * var(--px)); min-inline-size: 0;
+    block-size: calc(24 * var(--px)); }
+  .board .card > .card-foot:not(:has(.checklist)) .card-actions .menu-button::after { content: ""; position: absolute; inset-block-start: 50%; inset-inline-start: 50%;
+    inline-size: var(--target); block-size: var(--target); translate: -50% -50%; }
+}
 .board .card-actions { position: relative; inset: auto; z-index: 1; display: flex; margin-inline-start: auto; }
 .board .card-actions .menu-button { display: grid; place-items: center; inline-size: max(calc(24 * var(--px)), var(--target)); block-size: max(calc(24 * var(--px)), var(--target));
   min-height: 0; padding: 0; border-radius: var(--radius); background: transparent; color: var(--muted); }
@@ -212,8 +220,9 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 @media (max-width: 650px) {
   .view-head { margin-inline: -1rem; }
   .view-head.top { margin-block-start: -1rem; }
-  .board { flex-direction: column; align-items: stretch; margin-inline: 0; }
-  .board .column { inline-size: auto; }
+  /* Stacked columns share both edges and sit 8px apart: the sideways row's outer margins do not apply here (A15-11). */
+  .board { flex-direction: column; align-items: stretch; gap: calc(8 * var(--px)); margin-inline: 0; }
+  .board .column, .board .column:is(:first-child, :last-child) { inline-size: auto; margin-inline: 0; }
   .board .column-head { margin-inline: 0; }
   .board .cards { padding: 0; }
 }

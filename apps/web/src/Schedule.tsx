@@ -11,6 +11,7 @@ import { usePreference } from "./prefs.ts";
 import { href, navigate, useRoute, follow } from "./route.ts";
 import { formatDay } from "./time.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
+import { tip } from "./tooltip.ts";
 
 export type Schedule = components["schemas"]["Schedule"];
 type Item = components["schemas"]["ScheduleIssue"];
@@ -32,6 +33,9 @@ const milestoneDay = (m: Milestone) => m.targetDate ?? m.startDate;
 const dateLabels: Record<string, string> = { startDate: "Start date", dueDate: "Due date", body: "Dates" };
 const dateCodes: Record<string, string> = { empty_patch: "are missing: choose a start or a due date", invalid_date: "is not a valid date (years 1 to 9999)",
   before_start_date: "is before the start date" };
+
+/** Issues drawn in one calendar day before "+n more" (A15-3). */
+const DAY_CHIPS = 4;
 
 function useSchedule(view: string, range: Range) {
   const { workspace } = useScope();
@@ -63,8 +67,9 @@ function useOpen() {
 }
 
 /**
- * Changes an issue's dates through the reschedule preview. A plan that changes only that issue and
- * reports no conflicts is applied at once; any other plan is shown for confirmation first.
+ * Changes an issue's dates through the reschedule preview. A drag whose plan changes only that issue and reports no
+ * conflicts is applied at once; any other plan, and every change from the Dates dialog's "Preview changes" (A08-8), is
+ * shown with Apply and Cancel first.
  * `restore` puts focus back where the change started once it has been applied.
  */
 function useReschedule(restore: (item: Item) => void) {
@@ -96,7 +101,7 @@ function useReschedule(restore: (item: Item) => void) {
     await refresh();
     setApplied(item);
   };
-  const start = (item: Item, dates: Dates) => {
+  const start = (item: Item, dates: Dates, confirmFirst = false) => {
     if (action.busy || plan) { setNotice("Wait for the current change to finish."); return; }
     void action.run(async () => {
       setNotice("");
@@ -104,7 +109,7 @@ function useReschedule(restore: (item: Item) => void) {
       const next = await preview(item, dates);
       setEditing(undefined);
       if (next.changes.length === 0 && next.conflicts.length === 0) { setNotice("No dates changed."); return; }
-      if (next.conflicts.length === 0 && next.changes.every((c) => c.issue.id === item.id)) await apply(item, next.token);
+      if (!confirmFirst && next.conflicts.length === 0 && next.changes.every((c) => c.issue.id === item.id)) await apply(item, next.token);
       else setPlan({ item, dates, preview: next });
     });
   };
@@ -143,7 +148,7 @@ function useReschedule(restore: (item: Item) => void) {
     {!plan && !editing && <Alert>{action.error}</Alert>}
     {dialog}
     {editing && <DatesDialog item={editing} busy={action.busy} error={dialogTried ? action.error : ""} onClose={() => { setEditing(undefined); }}
-      onSubmit={(dates) => { setDialogTried(true); start(editing, dates); }} />}
+      onSubmit={(dates) => { setDialogTried(true); start(editing, dates, true); }} />}
   </>;
   const edit = (item: Item) => { setDialogTried(false); setEditing(item); };
   return { start, edit, notify: setNotice, busy: action.busy || Boolean(plan), status };
@@ -283,10 +288,14 @@ export function Calendar({ view }: { view: SavedView }) {
             onClick={() => { setSelected(day); }} onKeyDown={(event) => { keyboard(event, day); }}>{Number(day.slice(8))}</button>
           <ul className="chips-day">
             {marks.map((m) => <li key={m.id} className="milestone" title={m.name}>◆ {m.name}</li>)}
-            {items.map((item) => <li key={item.id} className={closed(item) ? "chip closed" : "chip"} draggable={!closed(item)} title={`${item.key} ${item.title}`}
+            {items.slice(0, DAY_CHIPS).map((item) => <li key={item.id} className={closed(item) ? "day-chip closed" : "day-chip"} draggable={!closed(item)} title={`${item.key} ${item.title}`}
               onDragStart={(event) => { event.dataTransfer.setData("text/plain", `${item.id}|${day}`); event.dataTransfer.effectAllowed = "move"; }}>
               <a tabIndex={-1} {...open(item)}>{item.key} {item.title}</a>
             </li>)}
+            {/* A busy day shows its first few issues and a count; the day's panel below lists them all (A15-3). */}
+            {items.length > DAY_CHIPS && <li className="day-more"><button type="button" className="link" tabIndex={-1}
+              onClick={() => { setSelected(day); document.getElementById("day-title")?.scrollIntoView({ block: "nearest" }); }}
+              aria-label={`${String(items.length - DAY_CHIPS)} more on ${longDate(day)}`} {...tip(`${String(items.length - DAY_CHIPS)} more`)}>+{items.length - DAY_CHIPS}</button></li>}
           </ul>
         </td>;
       })}</tr>)}</tbody>
@@ -388,7 +397,7 @@ export function Timeline({ view }: { view: SavedView }) {
               <div className={closed(item) ? "bar closed" : "bar"} data-issue={item.key} style={geometry} aria-hidden="true"
                 onPointerDown={(event) => { down(event, item); }} onPointerMove={moveTo} onPointerUp={() => { up(item); }} onPointerCancel={() => { setDrag(undefined); }}>
                 <span className="handle" data-edge="start" />
-                <span className="bar-text">{item.key}</span>
+                <span className="bar-text">{"\u200B"}<span>{item.key}</span></span>
                 <span className="handle" data-edge="due" />
               </div>
             </div>
