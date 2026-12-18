@@ -158,6 +158,13 @@ func (m issueMutation) missingReferences(ctx context.Context, project uuid.UUID,
 	for _, id := range compact(refs.Templates) {
 		check("template", exists(`SELECT 1 FROM issue_templates WHERE workspace_id = $1 AND project_id = $2 AND id = $3`, m.workspace, project, id), nil, id.String())
 	}
+	// An agent step's profile is the workspace's and its pipeline the project's (QA A16-2).
+	for _, id := range compact(refs.AgentProfiles) {
+		check("agentProfile", exists(`SELECT 1 FROM agent_profiles WHERE workspace_id = $1 AND id = $2`, m.workspace, id), nil, id.String())
+	}
+	for _, id := range compact(refs.Pipelines) {
+		check("pipeline", exists(`SELECT 1 FROM pipelines WHERE workspace_id = $1 AND project_id = $2 AND id = $3`, m.workspace, project, id), nil, id.String())
+	}
 	statuses := map[string]bool{}
 	types := map[string]bool{}
 	rows, err := m.q.tx.Query(ctx, `SELECT t.type_key, s.id FROM project_type_configs t
