@@ -8,7 +8,7 @@
 # fails with error 23 under pipefail.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export COMPOSE_PROJECT_NAME=schoty-smoke SCHOTY_PORT=${SCHOTY_SMOKE_PORT:-18080}
+export COMPOSE_PROJECT_NAME=schoty-smoke SCHOTY_PORT=${SCHOTY_SMOKE_PORT:-18080} SCHOTY_SEED_STARTER=true # the Starter project check below; also standalone
 export SCHOTY_BASE_URL="http://localhost:$SCHOTY_PORT" SCHOTY_SECRETS_DIR="$PWD/.build/smoke-secrets"
 dc() { docker compose -p "$COMPOSE_PROJECT_NAME" "$@"; }
 cleanup() { status=$?; [ $status -ne 0 ] && dc logs --no-color --tail 80 migrate app backup || true; dc down -v --remove-orphans >/dev/null 2>&1 || true; rm -rf "$SCHOTY_SECRETS_DIR"; exit $status; }

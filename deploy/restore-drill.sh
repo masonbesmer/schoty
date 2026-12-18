@@ -7,6 +7,9 @@
 # Backup commands run in the backup service, which holds the owner role (ADR 0069).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# The drill data goes into the Workspace workspace and its Starter project, which new instances
+# only get with SCHOTY_SEED_STARTER (Taskfile.yml sets it too; this script also runs on its own).
+export SCHOTY_SEED_STARTER=true
 work="$PWD/.build/restore-drill"
 port_a=${SCHOTY_DRILL_PORT_A:-18090} port_b=${SCHOTY_DRILL_PORT_B:-18091}
 dc() { docker compose -p "$1" "${@:2}"; }

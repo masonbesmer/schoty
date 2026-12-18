@@ -9,6 +9,9 @@
 # holds the owner role: `app` up to v0.9, `migrate` and `backup` since (ADR 0069).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# The drill data goes into the Workspace workspace and its Starter project, which new instances
+# only get with SCHOTY_SEED_STARTER (Taskfile.yml sets it too; this script also runs on its own).
+export SCHOTY_SEED_STARTER=true
 work="$PWD/.build/rollback-test"
 port=${SCHOTY_ROLLBACK_PORT:-18094}
 from=${SCHOTY_ROLLBACK_FROM:-$(git describe --tags --abbrev=0)}
