@@ -6323,6 +6323,11 @@ components:
         id: { type: string, format: uuid }
         userId: { type: string, format: uuid }
         role: { $ref: "#/components/schemas/ProjectGrantRole" }
+        pluginName:
+          type: string
+          description: >-
+            Set when the grant belongs to an installed plugin's service identity: the plugin's name. Such a grant is managed
+            under Settings › Plugins (ADR 0053); changing or revoking it here is refused or takes the project from the plugin.
     ProjectGrantPage:
       type: object
       required: [items]
@@ -6403,6 +6408,11 @@ components:
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         version: { type: integer, format: int64 }
+        plugin:
+          type: boolean
+          description: >-
+            True when an installed plugin manages this identity (ADR 0053): it cannot be granted projects, run automations or be
+            edited here. Identities of uninstalled plugins are not listed (ADR 0160).
     ServiceIdentityList:
       type: object
       required: [items]
@@ -8014,14 +8024,17 @@ components:
         default: { $ref: "#/components/schemas/FieldValue" }
     ProjectIssueTypeInput:
       type: object
-      required: [active, fields]
+      required: [active]
       properties:
         active: { type: boolean }
         fields:
           type: array
           maxItems: 50
           items: { $ref: "#/components/schemas/FieldBindingInput" }
-      description: Replaces the bindings for this project and type. Removing a binding preserves its stored issue values.
+          description: >-
+            The complete list of field bindings. When present it replaces the bindings (an empty list removes them all);
+            when left out the bindings stay as they are and only `active` changes.
+      description: Sets whether the type accepts new issues and, when `fields` is given, replaces its bindings. Removing a binding preserves its stored issue values.
     ProjectIssueType:
       type: object
       required: [type, active, fields, definitions]

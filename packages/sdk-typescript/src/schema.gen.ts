@@ -4710,6 +4710,8 @@ export interface components {
             /** Format: uuid */
             userId: string;
             role: components["schemas"]["ProjectGrantRole"];
+            /** @description Set when the grant belongs to an installed plugin's service identity: the plugin's name. Such a grant is managed under Settings › Plugins (ADR 0053); changing or revoking it here is refused or takes the project from the plugin. */
+            pluginName?: string;
         };
         ProjectGrantPage: {
             items: components["schemas"]["ProjectGrant"][];
@@ -4787,6 +4789,8 @@ export interface components {
             createdAt: string;
             /** Format: int64 */
             version: number;
+            /** @description True when an installed plugin manages this identity (ADR 0053): it cannot be granted projects, run automations or be edited here. Identities of uninstalled plugins are not listed (ADR 0160). */
+            plugin?: boolean;
         };
         ServiceIdentityList: {
             items: components["schemas"]["ServiceIdentity"][];
@@ -6207,10 +6211,11 @@ export interface components {
             required: boolean;
             default?: components["schemas"]["FieldValue"];
         };
-        /** @description Replaces the bindings for this project and type. Removing a binding preserves its stored issue values. */
+        /** @description Sets whether the type accepts new issues and, when `fields` is given, replaces its bindings. Removing a binding preserves its stored issue values. */
         ProjectIssueTypeInput: {
             active: boolean;
-            fields: components["schemas"]["FieldBindingInput"][];
+            /** @description The complete list of field bindings. When present it replaces the bindings (an empty list removes them all); when left out the bindings stay as they are and only `active` changes. */
+            fields?: components["schemas"]["FieldBindingInput"][];
         };
         ProjectIssueType: {
             workflow?: components["schemas"]["WorkflowBinding"];

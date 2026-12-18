@@ -79,10 +79,13 @@ export function Preferences({ open = false }: { open?: boolean }) {
   if (prefs.error) return <Alert>{`Notification settings could not be loaded: ${message(prefs.error)}`}</Alert>;
   if (!prefs.data) return <p role="status">Loading notification settings…</p>;
   const push = prefs.data.pushAvailable === true;
+  // Only the channel ticked changes: the row is read fresh first, so a tab or device that is out of date cannot turn the
+  // other channels back (A09-1). Preference changes raise no event (ADR 0056), so the page also shows what it read.
   const set = (kind: Kind, change: { inApp?: boolean; email?: boolean; push?: boolean }) => {
-    const current = prefs.data.items.find((item) => item.kind === kind);
-    if (!current) return;
     void action.run(async () => {
+      const fresh = data(await api.GET("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } } }));
+      const current = fresh.items.find((item) => item.kind === kind);
+      if (!current) { client.setQueryData(key("notifications", "preferences"), fresh); return; }
       const next = data(await api.PUT("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } }, body: { items: [{ ...current, ...change }] } }));
       client.setQueryData(key("notifications", "preferences"), next);
     });
@@ -91,13 +94,13 @@ export function Preferences({ open = false }: { open?: boolean }) {
     <summary>Notification settings</summary>
     {!prefs.data.emailAvailable && <p className="muted">This server does not send email; email settings take effect once an administrator configures it.</p>}
     {push && <p className="muted">Push goes to the Schoty iOS app on devices where you allowed notifications. A kind is pushed only while “In Schoty” is also on for it.</p>}
-    <table className="issues"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th>{push && <th scope="col">Push</th>}</tr></thead>
+    <div className="table-scroll"><table className="issues"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th>{push && <th scope="col">Push</th>}</tr></thead>
       <tbody>{prefs.data.items.map((p) => <tr key={p.kind}>
         <th scope="row">{kindLabel[p.kind]}</th>
         <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} in Schoty`} checked={p.inApp} disabled={action.busy} onChange={(e) => { set(p.kind, { inApp: e.target.checked }); }} /></td>
         <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} by email`} checked={p.email} disabled={action.busy} onChange={(e) => { set(p.kind, { email: e.target.checked }); }} /></td>
         {push && <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} by push`} checked={p.push ?? false} disabled={action.busy} onChange={(e) => { set(p.kind, { push: e.target.checked }); }} /></td>}
-      </tr>)}</tbody></table>
+      </tr>)}</tbody></table></div>
     <Alert>{action.error}</Alert>
   </details>;
 }
@@ -127,7 +130,7 @@ export function ProjectLevels() {
       in the project. Mute: only mentions, assignments and agent approval requests.</p>
     {rules.error && <Alert>{message(rules.error)}</Alert>}
     {rules.data && (projects.length === 0 ? <p>No projects are available to this account.</p> :
-      <table className="issues"><thead><tr><th scope="col">Project</th><th scope="col">Notify me about</th></tr></thead>
+      <div className="table-scroll"><table className="issues"><thead><tr><th scope="col">Project</th><th scope="col">Notify me about</th></tr></thead>
         <tbody>{projects.map((project) => <tr key={project.id}>
           <th scope="row">{project.name}</th>
           <td><select aria-label={`Notifications for ${project.name}`} disabled={action.busy}
@@ -135,7 +138,7 @@ export function ProjectLevels() {
             onChange={(event) => { set(project.id, event.target.value as Level); }}>
             {Object.entries(levelLabel).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
           </select></td>
-        </tr>)}</tbody></table>)}
+        </tr>)}</tbody></table></div>)}
     {rules.isPending && <p role="status">Loading project notifications…</p>}
     <Alert>{action.error}</Alert>
   </section>;

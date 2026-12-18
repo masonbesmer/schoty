@@ -37,7 +37,7 @@ func tokenCall[T any](h *handlers, ctx context.Context, recent bool, fn func(uui
 
 func serviceIdentityValue(v tenancy.ServiceIdentity) api.ServiceIdentity {
 	return api.ServiceIdentity{Id: v.UserID, Name: v.Name, Description: v.Description, Email: v.Email, Active: v.DisabledAt == nil,
-		DisabledAt: v.DisabledAt, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt, Version: v.Version}
+		DisabledAt: v.DisabledAt, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt, Version: v.Version, Plugin: &v.Plugin}
 }
 
 func tokenValue(t tenancy.APIToken) api.APIToken {

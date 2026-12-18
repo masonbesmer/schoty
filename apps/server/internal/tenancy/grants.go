@@ -20,6 +20,8 @@ type GrantPage struct {
 	Items      []sqlcdb.ProjectGrant
 	NextCursor *string
 	Version    int64
+	// Plugins names the installed plugins whose service identities hold grants here (ADR 0053), by user id.
+	Plugins map[uuid.UUID]string
 }
 
 func (s *Service) ListProjectGrants(ctx context.Context, actor, workspace, project uuid.UUID, cursor *string, limit int32) (GrantPage, error) {
@@ -41,7 +43,16 @@ func (s *Service) ListProjectGrants(ctx context.Context, actor, workspace, proje
 			result.NextCursor = encodeCursor(rows[limit-1].ID)
 		}
 		result.Items, result.Version = rows, current.Version
-		return nil
+		result.Plugins = map[uuid.UUID]string{}
+		plugins, err := q.tx.Query(ctx, `SELECT p.user_id, u.display_name FROM plugin_installs p JOIN users u ON u.id = p.user_id
+			WHERE p.workspace_id = $1 AND p.uninstalled_at IS NULL`, workspace)
+		if err != nil {
+			return err
+		}
+		var user uuid.UUID
+		var name string
+		_, err = pgx.ForEachRow(plugins, []any{&user, &name}, func() error { result.Plugins[user] = name; return nil })
+		return err
 	})
 	return result, err
 }

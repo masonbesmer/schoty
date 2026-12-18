@@ -47,8 +47,10 @@ test("connect a private Git host, see checks, and create a branch (B02, B03, B05
   await page.getByRole("checkbox", { name: "Link acme/widgets to Starter" }).click();
   await expect(page.getByRole("checkbox", { name: "Link acme/widgets to Starter" })).toBeChecked();
 
-  page.once("dialog", (dialog) => { void dialog.accept("{type}/{key}-{title}"); });
   await page.getByRole("button", { name: "Allow branches…" }).click();
+  await page.getByRole("checkbox", { name: "Contributors can create branches from an issue" }).check();
+  await page.getByLabel("Branch name template").fill("{type}/{key}-{title}");
+  await page.getByRole("button", { name: "Save branch settings" }).click();
   await expect(page.getByText("Creates branches as {type}/{key}-{title}")).toBeVisible();
 
   const issue = await createIssue(page, workspace, project, "Checkout: retry payments");

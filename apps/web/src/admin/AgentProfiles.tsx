@@ -6,6 +6,7 @@ import { api, check, data, message, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
+import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { ask } from "../confirm.tsx";
 
 type ProfileBody = components["schemas"]["AgentProfileUpdate"] & { serviceIdentityId?: string };
@@ -17,11 +18,7 @@ export function AgentProfiles() {
   const action = useAdminAction();
   const [editing, setEditing] = useState<AgentProfile | "new">();
   const profiles = useAgentProfiles();
-  const identities = useQuery({
-    queryKey: useKey()("admin", "service-identities"),
-    enabled: isWorkspaceAdmin(role),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/service-identities", { params: { path: { workspace } }, signal })).items,
-  });
+  const identities = useServiceIdentities(isWorkspaceAdmin(role));
   const repositories = useQuery({
     queryKey: useKey()("admin", "git-repositories"),
     enabled: isWorkspaceAdmin(role),
@@ -32,7 +29,7 @@ export function AgentProfiles() {
   });
   if (!isWorkspaceAdmin(role)) return <Forbidden />;
   const refresh = () => client.invalidateQueries({ queryKey: ["schoty"] });
-  const free = (identities.data ?? []).filter((i) => i.active && !profiles.data?.some((p) => p.serviceIdentityId === i.id));
+  const free = (identities.data ?? []).filter((i) => i.active && !i.plugin && !profiles.data?.some((p) => p.serviceIdentityId === i.id));
 
   return <section className="panel" aria-labelledby="agent-profiles-title">
     {action.dialog}
@@ -41,7 +38,7 @@ export function AgentProfiles() {
       Schoty never runs agents: it leases runs to them and records their progress.</p>
     <Alert>{action.error}</Alert>
     {profiles.error && <Alert>{message(profiles.error)}</Alert>}
-    {profiles.data && profiles.data.length > 0 && <table className="issues">
+    {profiles.data && profiles.data.length > 0 && <div className="table-scroll"><table className="issues">
       <thead><tr><th scope="col">Agent</th><th scope="col">Service identity</th><th scope="col">Capabilities</th><th scope="col">Concurrency</th>
         <th scope="col">Start approval</th><th scope="col">Merge</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{profiles.data.map((p) => <tr key={p.id}>
@@ -64,7 +61,7 @@ export function AgentProfiles() {
           }}>Delete<span className="visually-hidden"> {p.displayName}</span></button>
         </td>
       </tr>)}</tbody>
-    </table>}
+    </table></div>}
     {profiles.data?.length === 0 && <p className="muted">No agent profiles yet.</p>}
     {editing === undefined
       ? <button type="button" onClick={() => { setEditing("new"); }} disabled={free.length === 0}>Add agent profile</button>

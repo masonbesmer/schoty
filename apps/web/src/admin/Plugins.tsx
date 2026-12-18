@@ -24,12 +24,20 @@ const eventLabel: Record<string, string> = {
   "issue.created": "Issue created", "issue.updated": "Issue updated", "issue.transitioned": "Issue status changed",
   "issue.deleted": "Issue deleted or trashed", "comment.created": "Comment added", "plugin.ping": "Ping",
 };
-const fieldErrorText: Record<string, string> = { required: "Required.", invalid: "Not a valid value for this field.", unknown: "Not a field of this plugin." };
+// Refusal codes in words (A10-8); the server's own message wins when it sends one.
+const fieldErrorText: Record<string, string> = { required: "Required.", invalid: "Not a valid value for this field.", unknown: "Not a field of this plugin.",
+  https_url_required: "Must be an https:// address.", not_allowed: "Is a private or loopback address, which Schoty does not send webhooks to.",
+  unsupported: "Is not a plugin API version this Schoty supports.", unknown_or_duplicate: "Lists a scope or event this Schoty does not know, or one twice." };
+const manifestFieldLabel: Record<string, string> = { endpoint: "Endpoint", apiVersion: "API version", scopes: "Scopes", events: "Events", manifest: "Manifest",
+  name: "Name", publisher: "Publisher", version: "Version", configSchema: "Settings schema" };
+/** A refusal of a whole project list empty or not: installing with no project means the plugin reads and receives nothing (A10-7). */
+const noProjectQuestion = (name: string, action: string) => ({ title: `${action} with no project?`,
+  detail: `${name} will not be able to read any project, and no events will be sent to it, until you give it a project.`, action });
 
 /** Field errors of a 422 answer, keyed by field (`config.name`, `projects`, `grant`, `endpoint`, …). */
 function fieldErrors(error: unknown): FieldErrors {
   if (!(error instanceof APIError)) return {};
-  return Object.fromEntries((error.problem?.fieldErrors ?? []).map((item) => [item.field, item.message ?? fieldErrorText[item.code] ?? item.code]));
+  return Object.fromEntries((error.problem?.fieldErrors ?? []).map((item) => [item.field, fieldErrorText[item.code] ?? item.message ?? item.code]));
 }
 
 /** Moves focus to a region that replaces the control the user just used. */
@@ -161,6 +169,7 @@ export function Plugins() {
   const key = useKey()("admin", "plugins");
   const client = useQueryClient();
   const action = useAdminAction();
+  const installing = useAdminAction();
   const [pasted, setPasted] = useState<{ manifest: Record<string, unknown>; review: Review }>();
   const [pasteError, setPasteError] = useState<{ text: string; fields: FieldErrors }>({ text: "", fields: {} });
   const [installed, setInstalled] = useState<components["schemas"]["PluginInstallCreated"]>();
@@ -186,7 +195,7 @@ export function Plugins() {
         focusSoon("plugin-detail-title");
       }} />}
       {list.data?.length === 0 && <p className="muted">No plugins installed.</p>}
-      {list.data && list.data.length > 0 && <table className="issues">
+      {list.data && list.data.length > 0 && <div className="table-scroll"><table className="issues">
         <caption className="visually-hidden">Installed plugins</caption>
         <thead><tr><th scope="col">Plugin</th><th scope="col">Publisher</th><th scope="col">Sends data to</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{list.data.map((item) => <tr key={item.id}>
@@ -197,7 +206,7 @@ export function Plugins() {
           <td><button className="secondary" aria-current={item.id === route.item ? "true" : undefined}
             onClick={() => { navigate({ workspace, settings: "plugins", item: item.id }); }}>Manage<span className="visually-hidden"> {item.manifest.name}</span></button></td>
         </tr>)}</tbody>
-      </table>}
+      </table></div>}
     </section>
     {!pasted && !installed && <section className="panel" aria-labelledby="plugin-install-title">
       <h3 id="plugin-install-title">Install a plugin</h3>
@@ -217,7 +226,7 @@ export function Plugins() {
           } catch (error) {
             const fields = fieldErrors(error);
             if (Object.keys(fields).length === 0) throw error;
-            setPasteError({ text: message(error), fields });
+            setPasteError({ text: "Schoty can’t install this manifest:", fields });
           }
         });
       }}>
@@ -228,7 +237,7 @@ export function Plugins() {
           <p id="plugin-manifest-help" className="muted">Paste the manifest the plugin’s publisher gives you. Schoty does not fetch it and never runs plugin code; you review what it asks for before installing.</p>
           {pasteError.text && <div className="notice error" role="alert"><p>{pasteError.text}</p>
             {Object.keys(pasteError.fields).length > 0 && <ul>{Object.entries(pasteError.fields).map(([field, text]) =>
-              <li key={field}><code>{field}</code>: {text}</li>)}</ul>}</div>}
+              <li key={field}>{manifestFieldLabel[field] ?? field}: {text.charAt(0).toLowerCase() + text.slice(1)}</li>)}</ul>}</div>}
           <Alert>{action.error}</Alert>
           <button type="submit">Review plugin</button>
         </fieldset>
@@ -242,7 +251,7 @@ export function Plugins() {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         const { manifest, review } = pasted;
-        action.run(async () => {
+        const install = () => { installing.run(async () => {
           try {
             const created = data(await api.POST("/workspaces/{workspace}/plugins", {
               params: { path: { workspace } },
@@ -257,12 +266,15 @@ export function Plugins() {
             setErrors(fieldErrors(error));
             throw error;
           }
-        });
+        }); };
+        if (chosenProjects(fields).length === 0) ask(noProjectQuestion(review.manifest.name, "Install"), install); else install();
       }}>
-        <fieldset disabled={action.busy}>
+        {/* Its own action: Cancel drops the review and its error with it (A10-9). */}
+        {installing.dialog}
+        <fieldset disabled={installing.busy}>
           <ProjectPicker projects={pasted.review.projects} chosen={[]} grant="viewer" errors={errors} />
           <ConfigFields schema={pasted.review.manifest.configSchema} values={{}} errors={errors} />
-          <Alert>{action.error}</Alert>
+          <Alert>{installing.error}</Alert>
           <div className="actions">
             <button type="submit">Install {pasted.review.manifest.name}</button>
             <button type="button" className="secondary" onClick={() => { setPasted(undefined); setErrors({}); focusSoon("plugin-manifest"); }}>Cancel</button>
@@ -358,7 +370,8 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     <form onSubmit={(event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
-      patch({ projects: chosenProjects(fields), grant: chosenGrant(fields) }, "Project access saved.");
+      const save = () => { patch({ projects: chosenProjects(fields), grant: chosenGrant(fields) }, "Project access saved."); };
+      if (chosenProjects(fields).length === 0) ask(noProjectQuestion(name, "Save project access"), save); else save();
     }}>
       <fieldset disabled={action.busy}>
         {projects.error && <Alert>{message(projects.error)}</Alert>}
@@ -369,14 +382,14 @@ function PluginDetail({ install, onChanged }: { install: Install; onChanged: () 
     <h4>Recent deliveries</h4>
     {deliveries.error && <Alert>{message(deliveries.error)}</Alert>}
     {deliveries.data?.length === 0 && <p className="muted">No deliveries yet.</p>}
-    {deliveries.data && deliveries.data.length > 0 && <table className="issues">
+    {deliveries.data && deliveries.data.length > 0 && <div className="table-scroll"><table className="issues">
       <caption className="visually-hidden">Recent deliveries of {name}</caption>
       <thead><tr><th scope="col">Event</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Response</th><th scope="col">Updated</th></tr></thead>
       <tbody>{deliveries.data.map((item) => <tr key={item.id}>
         <td>{eventLabel[item.eventType] ?? item.eventType}</td><td>{item.status}{item.dropReason === "backlog_full" && " (backlog full)"}</td><td>{item.attempts}</td>
         <td>{item.responseCode ?? "—"}</td><td><time dateTime={item.updatedAt}>{formatDateTime(item.updatedAt)}</time></td>
       </tr>)}</tbody>
-    </table>}
+    </table></div>}
     <button className="secondary" disabled={deliveries.isFetching} onClick={() => void deliveries.refetch()}>Refresh deliveries</button>
     <form className="danger-zone" onSubmit={(event) => {
       event.preventDefault();

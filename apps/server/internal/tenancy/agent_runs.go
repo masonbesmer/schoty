@@ -260,7 +260,8 @@ func (m issueMutation) planAgentRun(ctx context.Context, issue, pipeline, profil
 	}
 	for _, c := range plan.def.Capabilities() {
 		if !slices.Contains(plan.profile.Capabilities, c) {
-			return plan, IssueFieldError{Field: "agentProfileId", Code: "missing_capability"}
+			return plan, IssueFieldError{Field: "agentProfileId", Code: "missing_capability",
+				Message: fmt.Sprintf("Does not have the %q capability this pipeline needs. Choose another agent, or add the capability to its profile", c)}
 		}
 	}
 	plan.pipelineID = pipeline

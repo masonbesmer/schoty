@@ -466,7 +466,10 @@ func TestGitBranchCreation(t *testing.T) {
 		t.Fatalf("disabled: %v", out)
 	}
 	for _, bad := range []string{"{title}", "{key}~", "../{key}", "{key}{x}"} {
-		issueRequest(t, owner, 422, "PATCH", connPath, fieldObject{"branchTemplate": bad}, "", "")
+		// The refusal is about the template, not the connection settings (A11-5).
+		if out, _ := issueRequest(t, owner, 422, "PATCH", connPath, fieldObject{"branchTemplate": bad}, "", ""); out["code"] != "invalid_branch_template" {
+			t.Fatalf("branch template %q: %v", bad, out)
+		}
 	}
 	issueRequest(t, owner, 200, "PATCH", connPath, fieldObject{"branchCreation": true, "branchTemplate": "feature/{key}-{title}"}, "", "")
 	issueRequest(t, viewer, 403, "POST", branches, fieldObject{"repositoryId": repoID}, "", "")

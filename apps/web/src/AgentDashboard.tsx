@@ -14,8 +14,8 @@ type State = AgentRun["state"];
 const states = Object.keys(runStateLabel) as State[];
 const when = (iso: string | undefined) => iso ? <time dateTime={iso}>{formatDateTime(iso)}</time> : "—";
 
-function Go({ to, children }: { to: Route; children: ReactNode }) {
-  return <a href={href(to)} onClick={(e) => { follow(e, to); }}>{children}</a>;
+function Go({ to, children, className }: { to: Route; children: ReactNode; className?: string }) {
+  return <a className={className} href={href(to)} onClick={(e) => { follow(e, to); }}>{children}</a>;
 }
 
 /** Who asked for the run: "You", an automation, or a member name (members see names; ADR 0143). */
@@ -113,7 +113,7 @@ function RunDetail({ id }: { id: string }) {
     <h2 id="run-title" ref={heading} tabIndex={-1}>{run.agentName} · {run.pipelineName} v{run.pipelineVersion} on <code>{run.issueKey}</code></h2>
     <p><RunState run={run} />{run.error && <span className="muted"> — {run.error}</span>}</p>
     <dl className="run-facts">
-      <dt>Issue</dt><dd><Go to={{ workspace, project: run.projectId, issue: run.issueId }}><code>{run.issueKey}</code> {run.issueTitle}</Go></dd>
+      <dt>Issue</dt><dd><Go className="key-title" to={{ workspace, project: run.projectId, issue: run.issueId }}><code>{run.issueKey}</code> {run.issueTitle}</Go></dd>
       <dt>Requested by</dt><dd>{requester(run)}</dd>
       <dt>Pull request</dt><dd>{isHttps(run.pullRequestUrl) ? <a href={run.pullRequestUrl} target="_blank" rel="noreferrer">Pull request #{run.pullRequestNumber}</a> : "None yet"}</dd>
       <dt>Created</dt><dd>{when(run.createdAt)}</dd>

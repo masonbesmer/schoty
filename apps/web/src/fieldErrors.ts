@@ -14,3 +14,15 @@ export function withFieldErrors(error: unknown, labels: Record<string, string>, 
     `${labels[item.field] ?? item.field} ${codes[item.code] ?? item.message ?? `is not valid (${item.code})`}`);
   return parts.length > 0 ? new Error(`${parts.join(". ")}.`, { cause: error }) : error;
 }
+
+/**
+ * What is wrong with a typed decimal value, named for its field (A07-8): the server's syntax (up to 12 decimal places) and
+ * the field's bounds. Empty when it is fine or empty.
+ */
+export function decimalProblem(name: string, raw: string, minimum?: string, maximum?: string): string {
+  if (!raw) return "";
+  if (!/^-?(0|[1-9][0-9]{0,23})(\.[0-9]{1,12})?$/u.test(raw)) return `${name} takes a number with at most 12 decimal places.`;
+  if (minimum !== undefined && Number(raw) < Number(minimum)) return `${name} is at least ${minimum}.`;
+  if (maximum !== undefined && Number(raw) > Number(maximum)) return `${name} is at most ${maximum}.`;
+  return "";
+}

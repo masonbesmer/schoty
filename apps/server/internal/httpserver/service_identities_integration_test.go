@@ -71,7 +71,10 @@ func TestServiceIdentitiesAndTokens(t *testing.T) {
 		t.Fatalf("recent auth: %v", out)
 	}
 	workspaceRequest(t, owner, 204, "POST", "/api/v2/auth/reauthenticate", map[string]string{"password": workspaceFixturePassword}, sameOrigin)
-	issueRequest(t, owner, 422, "POST", tokens, fieldObject{"name": "ci", "scopes": []string{"issues:read"}, "expiresAt": time.Now().AddDate(1, 1, 0)}, "", "")
+	// The field error says what an expiry may be (A11-7).
+	if out, _ := issueRequest(t, owner, 422, "POST", tokens, fieldObject{"name": "ci", "scopes": []string{"issues:read"}, "expiresAt": time.Now().AddDate(1, 1, 0)}, "", ""); !strings.Contains(fmt.Sprint(out["fieldErrors"]), "Choose an expiry date") {
+		t.Fatalf("expiry title: %v", out)
+	}
 	issueRequest(t, owner, 422, "POST", tokens, fieldObject{"name": "ci", "scopes": []string{"admin"}}, "", "")
 	created, _ := issueRequest(t, owner, 201, "POST", tokens, fieldObject{"name": "ci", "scopes": []string{"issues:read", "issues:write"}}, "", "")
 	secret := created["secret"].(string)

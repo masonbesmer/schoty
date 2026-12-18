@@ -47,6 +47,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); inline-si
 /* Forms read at a comfortable measure instead of stretching across a wide panel. */
 .settings form:not(.inline-form):not(:has(table, .automation-editor, .workflow-editor)) { max-width: 44rem; }
 fieldset { min-width: 0; border: 0; padding: 0; margin: 0; display: grid; align-items: start; gap: 1rem; }
+/* A form's grid gap spaces its rows; a paragraph adds no margins of its own, and a hint sits close under its field (A01-2). */
+fieldset > p { margin: 0; }
+fieldset > :is(.field, .check, button) + p.muted { margin-block-start: -.5rem; }
 form + form { margin-top: 1rem; }
 form button { justify-self: start; }
 .field { display: grid; gap: .375rem; font-weight: 500; font-size: var(--text-sm); color: var(--muted); }
@@ -107,6 +110,9 @@ code { font-family: var(--mono); }
 .records li p { margin-block: .2rem .6rem; }
 .one-time, .command { display: block; padding: .75rem; margin-block: .75rem; background: var(--sunken); border-radius: var(--radius); overflow-wrap: anywhere; user-select: all; }
 .codes { columns: 2; }
+/* A code stays on one line; a phone gets one column (A02-7). */
+.codes code { white-space: nowrap; }
+@media (max-width: 30rem) { .codes { columns: 1; } }
 textarea { resize: vertical; }
 .muted { color: var(--muted); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -309,6 +315,14 @@ details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
 @media (max-width: 900px) { .automation-layout { grid-template-columns: minmax(0, 1fr); } }
 .automation-panel select { max-width: 100%; }
 .automation-canvas { height: 28rem; border: 1px solid var(--divider); border-radius: var(--radius-lg); }
+/* The canvas controls are icon buttons in the panel colours, not accent-filled text buttons: the app's button padding left
+   their icons 3 px wide (A10-2, A15-12). */
+.react-flow__controls { box-shadow: var(--shadow-1); border-radius: var(--radius); overflow: hidden; }
+.react-flow__controls .react-flow__controls-button { padding: 0; min-width: var(--target); min-height: var(--target); border: 0; border-radius: 0;
+  border-block-end: 1px solid var(--divider); background: var(--panel); color: var(--ink); display: grid; place-items: center; }
+.react-flow__controls .react-flow__controls-button:last-child { border-block-end: 0; }
+.react-flow__controls .react-flow__controls-button:hover { background: var(--sunken); }
+.react-flow__controls .react-flow__controls-button svg { inline-size: .875rem; block-size: .875rem; max-width: none; max-height: none; fill: currentColor; }
 .automation-panel { display: grid; gap: .5rem; align-content: start; }
 .automation-test { align-items: end; }
 .flow-node { background: var(--panel); color: var(--ink); border: 1px solid var(--input-line); border-radius: var(--radius-lg); padding: .4rem .6rem; display: grid; min-width: 9rem; font-size: .85rem; }
@@ -320,7 +334,7 @@ details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
 .agent-run { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .35rem 0; }
 .stages { list-style: none; padding: 0; display: grid; gap: 1rem; }
 .stage { border: 1px solid var(--divider); border-radius: var(--radius); padding: .75rem 1rem; }
-.badge.warn { margin-inline-start: 0; background: var(--danger); color: var(--panel); }
+.badge.warn { margin-inline-start: 0; background: var(--danger); color: var(--panel); white-space: nowrap; }
 .run-state { font-weight: 600; }
 .filters { flex-wrap: wrap; gap: 1rem; }
 /* relative: a visually hidden header label inside is clipped with the table instead of widening the page (A15-20). */
@@ -408,6 +422,8 @@ button[aria-disabled="true"] { opacity: .62; cursor: not-allowed; }
 .public-card .card-meta dd { margin: 0; }
 .public-foot { margin-block-start: 2rem; }
 .details { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
+/* Details get a readable width; long target ids break instead (A15-8). The table scrolls inside its region when narrow. */
+.audit .details { min-width: 16rem; overflow-wrap: break-word; }
 .publication-issues { max-height: 20rem; overflow-y: auto; }
 .plugin-facts { grid-template-columns: minmax(0, 1fr); margin-block: 1rem; }
 .plugin-facts ul { margin: 0; padding-inline-start: 1.1rem; }

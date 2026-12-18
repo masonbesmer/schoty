@@ -303,6 +303,9 @@ func (s *Service) CreateGitConnection(ctx context.Context, actor, workspace uuid
 	now := time.Now()
 	c.LastOkAt = &now
 	err = s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
+		if err := checkNameFree(ctx, q, "Git connection", `SELECT FROM git_connections WHERE workspace_id = $1 AND lower(name) = lower($2)`, workspace, c.Name); err != nil {
+			return err
+		}
 		row := q.tx.QueryRow(ctx, `INSERT INTO git_connections (workspace_id, id, name, kind, base_url, credential, webhook_secret, app_id,
 			installation_id, poll_interval_seconds, last_ok_at, created_by, provider) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING `+connectionColumns,
 			workspace, c.ID, c.Name, c.Kind, c.BaseURL, c.Credential, c.WebhookSecret, c.AppID, c.InstallationID, c.PollInterval, now, actor, c.Provider)
@@ -388,9 +391,12 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, workspace, id 
 			return api.GitConnection{}, err
 		}
 	}
+	// A bad branch template gets its own message (A11-5).
+	if in.BranchTemplate != nil && git.ValidateBranchTemplate(*in.BranchTemplate) != nil {
+		return api.GitConnection{}, git.ErrBranchTemplate
+	}
 	if in.Name != nil && (strings.TrimSpace(*in.Name) == "" || len(*in.Name) > 100) ||
-		in.PollIntervalSeconds != nil && (*in.PollIntervalSeconds < 60 || *in.PollIntervalSeconds > 86400) ||
-		in.BranchTemplate != nil && git.ValidateBranchTemplate(*in.BranchTemplate) != nil {
+		in.PollIntervalSeconds != nil && (*in.PollIntervalSeconds < 60 || *in.PollIntervalSeconds > 86400) {
 		return api.GitConnection{}, ErrGitInvalid
 	}
 	var out gitConnection
@@ -399,6 +405,9 @@ func (s *Service) UpdateGitConnection(ctx context.Context, actor, workspace, id 
 		if in.Name != nil {
 			n := strings.TrimSpace(*in.Name)
 			name = &n
+			if err := checkNameFree(ctx, q, "Git connection", `SELECT FROM git_connections WHERE workspace_id = $1 AND lower(name) = lower($2) AND id <> $3`, workspace, n, id); err != nil {
+				return err
+			}
 		}
 		row := q.tx.QueryRow(ctx, `UPDATE git_connections SET name = COALESCE($3, name), paused = COALESCE($4, paused),
 			poll_interval_seconds = COALESCE($5, poll_interval_seconds), credential = COALESCE($6, credential),

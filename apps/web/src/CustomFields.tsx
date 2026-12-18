@@ -1,9 +1,11 @@
 import type { components } from "@schoty/sdk";
 import { useAssignable, usePeople, type ProjectIssueType } from "./issues.ts";
 import { Picker } from "./Picker.tsx";
+import { decimalProblem } from "./fieldErrors.ts";
 import { formatDateTime, formatDay, fromZonedInput, toZonedInput } from "./time.ts";
 
 type FieldValue = components["schemas"]["FieldValue"];
+const maxSafe = Number.MAX_SAFE_INTEGER;
 type Definition = components["schemas"]["FieldDefinition"];
 export type FieldValues = Record<string, FieldValue | null>;
 
@@ -39,11 +41,15 @@ export function FieldInput({ field, value, required, onChange, people, named }: 
       return <label className="field">{label}<textarea rows={3} required={required} maxLength={maxLength}
         value={value?.text ?? ""} onChange={(event) => { text("text")(event.target.value); }} /></label>;
     case "integer":
-      return <label className="field">{label}<input type="number" step={1} required={required} min={minimum} max={maximum}
+      // Without bounds of its own the field still takes only safe integers, which the server can read (A07-8).
+      return <label className="field">{label}<input type="number" step={1} required={required} min={minimum ?? -maxSafe} max={maximum ?? maxSafe}
         value={value?.integer ?? ""} onChange={(event) => { onChange(event.target.value ? { integer: Number(event.target.value) } : null); }} /></label>;
     case "decimal":
-      return <label className="field">{label}<input inputMode="decimal" pattern="-?[0-9]+(\.[0-9]+)?" required={required}
-        value={value?.decimal ?? ""} onChange={(event) => { text("decimal")(event.target.value); }} /></label>;
+      return <label className="field">{label}<input inputMode="decimal" required={required}
+        value={value?.decimal ?? ""} onChange={(event) => {
+          event.target.setCustomValidity(decimalProblem(name, event.target.value, minimum, maximum));
+          text("decimal")(event.target.value);
+        }} /></label>;
     case "date":
       return <label className="field">{label}<input type="date" required={required} min={minimum} max={maximum}
         value={value?.date ?? ""} onChange={(event) => { text("date")(event.target.value); }} /></label>;
@@ -82,9 +88,9 @@ export function FieldInput({ field, value, required, onChange, people, named }: 
   }
 }
 
-/** Inputs for the active field bindings of one project issue type. */
-export function FieldInputs({ project, config, current, edits, onChange }: {
-  project: string; config: ProjectIssueType | undefined; current: FieldValues; edits: FieldValues; onChange: (edits: FieldValues) => void;
+/** Inputs for the active field bindings of one project issue type; `optional` drops the required marks (templates, A04-1). */
+export function FieldInputs({ project, config, current, edits, onChange, optional = false }: {
+  project: string; config: ProjectIssueType | undefined; current: FieldValues; edits: FieldValues; onChange: (edits: FieldValues) => void; optional?: boolean;
 }) {
   // Person fields offer the people who may be assigned in the project.
   const people = (useAssignable(project).data ?? []).map((person) => ({ id: person.id, label: person.displayName }));
@@ -104,7 +110,7 @@ export function FieldInputs({ project, config, current, edits, onChange }: {
           {value && <button type="button" className="secondary" onClick={() => { onChange({ ...edits, [field.id]: null }); }}>Clear {field.definition.name}</button>}
         </div>;
       }
-      return <FieldInput key={field.id} field={field} value={value ?? undefined} required={binding.required} people={people} named={named}
+      return <FieldInput key={field.id} field={field} value={value ?? undefined} required={!optional && binding.required} people={people} named={named}
         onChange={(next) => { onChange({ ...edits, [field.id]: next }); }} />;
     })}
   </fieldset>;

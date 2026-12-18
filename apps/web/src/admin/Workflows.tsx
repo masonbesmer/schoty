@@ -1,12 +1,15 @@
 import { defaultStatusColor } from "@schoty/design-tokens";
 import type { components } from "@schoty/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, data, message, requestKey, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
-import { href, navigate, useRoute } from "../route.ts";
-import { Forbidden, roleLabel, slugify, useAdminAction } from "./common.tsx";
+import { guardLeave, href, navigate, useRoute } from "../route.ts";
+import { ask } from "../confirm.tsx";
+import { holdUnsaved } from "../unsaved.ts";
+import { draftProblems, newStatusId } from "./workflowDraft.ts";
+import { Forbidden, roleLabel, useAdminAction } from "./common.tsx";
 import { useFields, useWorkflows } from "./Config.tsx";
 
 type Workflow = components["schemas"]["Workflow"];
@@ -142,13 +145,13 @@ function PublishedVersion({ id, latest }: { id: string; latest: number }) {
     </select></label>}
     {version.error && <Alert>{message(version.error)}</Alert>}
     {!def ? <p role="status">Loading version…</p> : <>
-      <table className="issues">
+      <div className="table-scroll"><table className="issues">
         <thead><tr><th scope="col">Status</th><th scope="col">Category</th></tr></thead>
         <tbody>{def.statuses.map((status) => <tr key={status.id}>
           <td>{status.name}{status.id === def.initialStatus && <span className="muted"> (new issues start here)</span>}</td>
           <td>{categories.find((item) => item.id === status.category)?.label ?? status.category}</td>
         </tr>)}</tbody>
-      </table>
+      </table></div>
       <h4>Transitions</h4>
       {def.transitions.length === 0 ? <p className="muted">No transitions.</p> : <ul className="records">{def.transitions.map((edge) => {
         const rules = ruleText(edge, fieldName);
@@ -224,29 +227,62 @@ function TransitionRow({ edge, statuses, onChange, onRemove }: {
 
 function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: Definition; onSaved: () => Promise<void> }) {
   const { workspace } = useScope();
+  const route = useRoute();
   const action = useAdminAction();
+  // The draft this form started from. A refetch (another admin or tab saved) does not replace unsaved edits (A07-6): an
+  // untouched form takes the new draft, an edited one says so and saves against its own revision, which the server refuses.
+  const [base, setBase] = useState({ revision: workflow.revision, name: workflow.name, def: draft });
   const [name, setName] = useState(workflow.name);
   const [def, setDef] = useState(draft);
   const [newStatus, setNewStatus] = useState("");
-  const tag = versionTag(workflow.revision);
+  const dirty = name !== base.name || JSON.stringify(def) !== JSON.stringify(base.def);
+  const moved = workflow.revision !== base.revision;
+  const load = () => { setBase({ revision: workflow.revision, name: workflow.name, def: draft }); setName(workflow.name); setDef(draft); };
+  if (moved && !dirty) load();
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const release = holdUnsaved(() => true);
+    const unguard = guardLeave((to, leave) => {
+      if (to.workspace === route.workspace && to.settings === route.settings && to.item === route.item) return false;
+      ask({ title: "Leave without saving the draft?", detail: "Your changes to this workflow draft are not saved.", action: "Discard and leave" }, leave);
+      return true;
+    });
+    return () => { release(); unguard(); };
+  }, [dirty, route.workspace, route.settings, route.item]);
+  const tag = versionTag(base.revision);
   const setStatus = (id: string, patch: Partial<Status>) => { setDef({ ...def, statuses: def.statuses.map((item) => item.id === id ? { ...item, ...patch } : item) }); };
   const removeStatus = (id: string) => {
-    setDef({ ...def, statuses: def.statuses.filter((item) => item.id !== id),
+    const statuses = def.statuses.filter((item) => item.id !== id);
+    // The initial status moves to the first one left, so a row is always marked (A07-8).
+    setDef({ ...def, statuses, initialStatus: def.initialStatus === id ? statuses[0]?.id ?? "" : def.initialStatus,
       transitions: def.transitions.filter((edge) => edge.from !== id && edge.to !== id) });
   };
+  const statusId = newStatusId(newStatus, def.statuses.map((item) => item.id));
   return <form onSubmit={(event) => {
     event.preventDefault();
     action.run(async () => {
-      data(await api.PUT("/workspaces/{workspace}/workflows/{workflow}/draft", {
+      const problems = draftProblems(def);
+      if (problems.length > 0) throw new Error(problems.join(" "));
+      const result = await api.PUT("/workspaces/{workspace}/workflows/{workflow}/draft", {
         params: { path: { workspace, workflow: workflow.id }, header: { "If-Match": tag } }, body: { name: name.trim(), definition: def },
-      }));
+      });
+      if (result.error?.code === "stale_version") {
+        throw new Error("Someone saved this draft after you opened it. Load their draft to see it (your changes here are dropped), or copy your changes first.");
+      }
+      const saved = data(result);
+      setBase({ revision: saved.revision, name: name.trim(), def });
+      setName(name.trim());
       await onSaved();
     });
   }}>
     <fieldset disabled={action.busy}>
+      {moved && dirty && <div className="notice" role="status">
+        <p>This draft was saved elsewhere (revision {workflow.revision}) while you were editing it. Your changes are kept here; saving them is refused until you load the newer draft.</p>
+        <button type="button" className="secondary" onClick={() => { ask({ title: "Load the newer draft?", detail: "Your unsaved changes here are dropped.", action: "Load newer draft" }, load); }}>Load newer draft</button>
+      </div>}
       <label className="field"><span>Workflow name</span><input value={name} required maxLength={100} onChange={(event) => { setName(event.target.value); }} /></label>
       <h3>Statuses</h3>
-      <table className="issues">
+      <div className="table-scroll"><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Initial</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{def.statuses.map((status) => <tr key={status.id}>
           <td><input aria-label={`Name of status ${status.id}`} value={status.name} required maxLength={100}
@@ -263,12 +299,11 @@ function DraftEditor({ workflow, draft, onSaved }: { workflow: Workflow; draft: 
             onChange={() => { setDef({ ...def, initialStatus: status.id }); }} /></td>
           <td>{def.statuses.length > 1 && <button type="button" className="quiet danger" onClick={() => { removeStatus(status.id); }}>Remove {status.name}</button>}</td>
         </tr>)}</tbody>
-      </table>
+      </table></div>
       <div className="inline-form">
         <label className="field"><span>New status</span><input value={newStatus} maxLength={100} onChange={(event) => { setNewStatus(event.target.value); }} /></label>
-        <button type="button" className="secondary" disabled={!slugify(newStatus) || def.statuses.some((item) => item.id === slugify(newStatus).slice(0, 40))} onClick={() => {
-          const id = slugify(newStatus).replace(/^[^a-z]+/u, "").slice(0, 40) || "status";
-          setDef({ ...def, statuses: [...def.statuses, { id, name: newStatus.trim(), category: "active", color: defaultStatusColor.active }] });
+        <button type="button" className="secondary" disabled={!statusId} onClick={() => {
+          setDef({ ...def, statuses: [...def.statuses, { id: statusId, name: newStatus.trim(), category: "active", color: defaultStatusColor.active }] });
           setNewStatus("");
         }}>Add status</button>
       </div>
@@ -297,6 +332,8 @@ function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; 
   const [mappings, setMappings] = useState<Record<string, string>>({});
   const [disabled, setDisabled] = useState<string[]>([]);
   const [preview, setPreview] = useState<Preview>();
+  // A changed choice keeps the table so the next one can be made; Publish waits for one refresh (A07-9).
+  const [stale, setStale] = useState(false);
   const tag = versionTag(workflow.revision);
   const body = () => ({
     mappings: Object.entries(mappings).filter(([, to]) => to).map(([from, to]) => ({ from, to })),
@@ -305,6 +342,7 @@ function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; 
   const run = () => {
     action.run(async () => {
       setPreview(data(await api.POST("/workspaces/{workspace}/workflows/{workflow}/preview", { params: { path: { workspace, workflow: workflow.id }, header: { "If-Match": tag } }, body: body() })));
+      setStale(false);
     });
   };
   const blocked = preview && (preview.missingMappings.length > 0 || preview.missingBoardMappings.length > 0 || preview.incompatibleBindings.length > 0);
@@ -315,24 +353,24 @@ function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; 
     <button className="secondary" disabled={action.busy} onClick={run}>{preview ? "Refresh preview" : "Preview changes"}</button>
     {preview && <div className="preview" role="region" aria-label="Publication preview">
       <p>{preview.bindingCount} project issue types and {preview.issueCount} issues use this workflow.</p>
-      {preview.removedStatuses.length > 0 && <table className="issues">
+      {preview.removedStatuses.length > 0 && <div className="table-scroll"><table className="issues">
         <thead><tr><th scope="col">Removed status</th><th scope="col">Issues</th><th scope="col">Board mappings</th><th scope="col">Move issues to</th><th scope="col">On boards</th></tr></thead>
         <tbody>{preview.removedStatuses.map((removed) => {
           const boards = preview.boardMappings.find((item) => item.status === removed.status)?.count ?? 0;
           return <tr key={removed.status}>
             <td><code>{removed.status}</code></td><td>{removed.count}</td><td>{boards}</td>
             <td><select aria-label={`Move issues from ${removed.status} to`} value={mappings[removed.status] ?? ""}
-              onChange={(event) => { setMappings({ ...mappings, [removed.status]: event.target.value }); setPreview(undefined); }}>
+              onChange={(event) => { setMappings({ ...mappings, [removed.status]: event.target.value }); setStale(true); }}>
               <option value="">{removed.count > 0 || boards > 0 ? "Choose a status" : "No mapping needed"}</option>
               {statuses.map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
             </select></td>
             <td>{boards > 0 && <label className="check"><input type="checkbox" checked={disabled.includes(removed.status)} onChange={(event) => {
               setDisabled(event.target.checked ? [...disabled, removed.status] : disabled.filter((item) => item !== removed.status));
-              setPreview(undefined);
+              setStale(true);
             }} /> Remove from boards</label>}</td>
           </tr>;
         })}</tbody>
-      </table>}
+      </table></div>}
       {preview.missingMappings.length > 0 && <p className="notice error">Choose where issues in {preview.missingMappings.join(", ")} should go.</p>}
       {preview.missingBoardMappings.length > 0 && <p className="notice error">Map or remove board columns for {preview.missingBoardMappings.join(", ")}.</p>}
       {/* A07b-3: name the project types and the fields, which the preview returns. */}
@@ -344,7 +382,8 @@ function Publication({ workflow, statuses, onPublished }: { workflow: Workflow; 
         <p>Use the fields on these types in <ProjectsLink />, or change the rules.</p>
       </div>}
       {preview.changedRequiredFields.length > 0 && <p className="muted">Required-field rules change for {fieldNames(preview.changedRequiredFields)}.</p>}
-      <button disabled={action.busy || blocked} onClick={() => {
+      {stale && <p className="muted" role="status">Your choices changed. Refresh the preview to check them before publishing.</p>}
+      <button disabled={action.busy || blocked || stale} onClick={() => {
         action.run(async () => {
           const published = data(await api.POST("/workspaces/{workspace}/workflows/{workflow}/publish", {
             params: { path: { workspace, workflow: workflow.id }, header: { "If-Match": tag, "Idempotency-Key": requestKey() } },
@@ -413,7 +452,7 @@ function WorkflowDetail({ id }: { id: string }) {
       This draft adds rules. Publishing it turns open transitions off, since a rule guards only its own from→to move; you can turn them on again afterwards.
     </p>}
     {current.draft
-      ? <><DraftEditor key={current.revision} workflow={current} draft={current.draft} onSaved={refresh} />
+      ? <><DraftEditor key={current.id} workflow={current} draft={current.draft} onSaved={refresh} />
         <Publication key={`p${String(current.revision)}`} workflow={current} statuses={current.draft.statuses}
           onPublished={(published) => { setClosedByPublication(current.openTransitions && !published.openTransitions); }} /></>
       : <button disabled={action.busy} onClick={() => {

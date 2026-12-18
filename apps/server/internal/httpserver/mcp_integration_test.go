@@ -244,6 +244,10 @@ func TestMCPServer(t *testing.T) {
 	if len(found["issues"].([]any)) != 1 || len(filtered["issues"].([]any)) != 1 || len(none["issues"].([]any)) != 0 {
 		t.Fatalf("search: %v %v %v", found, filtered, none)
 	}
+	// A status name instead of an id is named in the refusal (A11-7).
+	if _, msg := mcpCall(t, cs, "search_issues", map[string]any{"status": "In progress"}, true); !strings.Contains(msg, `status "In progress" is not a workflow status id`) {
+		t.Fatalf("status name: %s", msg)
+	}
 	if _, msg := mcpCall(t, cs, "search_issues", map[string]any{"limit": 51}, true); !strings.Contains(msg, "limit") {
 		t.Fatalf("limit: %s", msg)
 	}

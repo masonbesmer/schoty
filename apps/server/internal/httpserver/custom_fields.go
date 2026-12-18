@@ -10,6 +10,8 @@ import (
 )
 
 func (h *handlers) fieldProblem(ctx context.Context, err error) (int, api.Problem) {
+	var definition customfield.DefinitionError
+	var binding tenancy.WorkflowBindingError
 	switch {
 	case errors.Is(err, tenancy.ErrViewNotCopyable):
 		return 409, h.prob(ctx, 409, "view_not_copyable", "This view refers to things you cannot see, so it cannot be copied.")
@@ -17,6 +19,10 @@ func (h *handlers) fieldProblem(ctx context.Context, err error) (int, api.Proble
 		return 409, h.prob(ctx, 409, "recurrence_state_conflict", "The rule is already in that state or has nothing to catch up.")
 	case errors.Is(err, tenancy.ErrTemplateInUse):
 		return 409, h.prob(ctx, 409, "template_in_use", "A recurring issue rule uses this template. Delete or change the rule first.")
+	case errors.As(err, &definition):
+		// The refusal names the input and the limit (A07-8).
+		msg := definition.Message
+		return 422, h.prob(ctx, 422, "invalid_definition", msg, api.FieldError{Field: definition.Field, Code: "invalid", Message: &msg})
 	case errors.Is(err, customfield.ErrDefinition):
 		return 422, h.prob(ctx, 422, "invalid_definition", "The field or issue type definition is invalid.")
 	case errors.Is(err, customfield.ErrValue):
@@ -35,6 +41,8 @@ func (h *handlers) fieldProblem(ctx context.Context, err error) (int, api.Proble
 		return 422, h.prob(ctx, 422, "field_option_ids_immutable", "Keep existing option IDs and deactivate unused options.")
 	case errors.Is(err, tenancy.ErrFieldName):
 		return 409, h.prob(ctx, 409, "field_name_taken", "Another field has this name. Field names are unique in any letter case.")
+	case errors.As(err, &binding):
+		return 409, h.prob(ctx, 409, "incompatible_workflow_binding", binding.Message)
 	case errors.Is(err, tenancy.ErrWorkflowBinding):
 		return 409, h.prob(ctx, 409, "incompatible_workflow_binding", "The workflow conflicts with the project type, its fields, or existing issue statuses.")
 	case errors.Is(err, tenancy.ErrConfigLimit):

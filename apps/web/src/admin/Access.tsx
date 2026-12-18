@@ -89,7 +89,7 @@ export function Members() {
       <h2 id="members-title">Members</h2>
       <Alert>{action.error}</Alert>
       {members.error && <Alert>{message(members.error)}</Alert>}
-      <table className="issues">
+      <div className="table-scroll"><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{(members.data ?? []).map((member) => <tr key={member.userId}>
           <td>{member.displayName}{member.kind === "service" && <span className="muted"> (service identity)</span>}{!member.active && <span className="muted"> (inactive)</span>}</td>
@@ -109,7 +109,7 @@ export function Members() {
             });
           }}>Remove</button>}</td>
         </tr>)}</tbody>
-      </table>
+      </table></div>
       {!owner && <p className="muted">Only owners change or remove owners and admins, and invite or appoint admins.</p>}
     </section>
     <section className="panel" aria-labelledby="invites-title">
@@ -149,11 +149,14 @@ export function Members() {
       <ul className="records">{(invites.data ?? []).map((invite) => <li key={invite.id} className="trash-row">
         <span>{invite.email} · {roleLabel[invite.role]} · expires <time dateTime={invite.expiresAt}>{formatDate(invite.expiresAt)}</time></span>
         <button className="quiet danger" disabled={action.busy} onClick={() => {
-          action.run(async () => {
-            check(await api.DELETE("/workspaces/{workspace}/invites/{invite}", { params: { path: { workspace, invite: invite.id } } }));
-            await refresh();
+          // The token is shown only once, so a revoke cannot be undone; ask as instance invitations do (A03-5).
+          ask({ title: `Revoke the invitation for ${invite.email}?`, detail: "Its token stops working at once.", action: "Revoke" }, () => {
+            action.run(async () => {
+              check(await api.DELETE("/workspaces/{workspace}/invites/{invite}", { params: { path: { workspace, invite: invite.id } } }));
+              await refresh();
+            });
           });
-        }}>Revoke</button>
+        }}>Revoke<span className="visually-hidden"> the invitation for {invite.email}</span></button>
       </li>)}</ul>
       {invites.data?.length === 0 && <p className="muted">No open invitations.</p>}
     </section>
