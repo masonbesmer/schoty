@@ -4170,8 +4170,14 @@ type CreatedInvite struct {
 // CsvImportField defines model for CsvImportField.
 type CsvImportField string
 
+// CsvImportFieldMapping Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`.
+type CsvImportFieldMapping map[string]openapi_types.UUID
+
 // CsvImportForm Send exactly one of `mapping` and `preset`.
 type CsvImportForm struct {
+	// FieldMapping A JSON-encoded CsvImportFieldMapping: further columns read as custom field values (QA A17-4). A column may be in `mapping` or here, not both.
+	FieldMapping *string `json:"fieldMapping,omitempty"`
+
 	// File UTF-8 CSV (RFC 4180, optional BOM), header row first; at most 5 MiB, 1,000 rows, 1,000 columns, 64 KiB per cell and 200 different assignee emails.
 	File openapi_types.File `json:"file"`
 
@@ -4203,8 +4209,11 @@ type CsvImportMapping map[string]CsvImportField
 // CsvImportResult defines model for CsvImportResult.
 type CsvImportResult struct {
 	// Committed True when the issues were created; always false for a preview.
-	Committed bool     `json:"committed"`
-	Headers   []string `json:"headers"`
+	Committed bool `json:"committed"`
+
+	// FieldMapping Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`.
+	FieldMapping *CsvImportFieldMapping `json:"fieldMapping,omitempty"`
+	Headers      []string               `json:"headers"`
 
 	// ImportedAt Preview only: when the same file (by SHA-256) was last imported into this project, by anyone, so a client can warn before it is imported again (ADR 0105).
 	ImportedAt *time.Time `json:"importedAt,omitempty"`
@@ -4216,13 +4225,13 @@ type CsvImportResult struct {
 
 // CsvRowError defines model for CsvRowError.
 type CsvRowError struct {
-	// Code `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, or `failed` (another rule refused the row).
+	// Code `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed` (another rule refused the row).
 	Code string `json:"code"`
 
 	// Field The mapped field
 	Field string `json:"field"`
 
-	// Value The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone` and `milestone_closed`, so a client can name it.
+	// Value The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone`, `milestone_closed` and `invalid_value`, so a client can name it.
 	Value *string `json:"value,omitempty"`
 }
 
@@ -4853,6 +4862,9 @@ type IssueBulkChanges struct {
 	AcknowledgedWarnings *[]IssueBulkChangesAcknowledgedWarnings `json:"acknowledgedWarnings,omitempty"`
 	AddAssigneeIds       *IssueReferenceIDs                      `json:"addAssigneeIds,omitempty"`
 	AddLabelIds          *IssueReferenceIDs                      `json:"addLabelIds,omitempty"`
+
+	// CustomFields Custom field values set (or cleared, without `value`) on every issue, through the same rules as a single issue's update: a field that does not apply to an issue's type fails that issue with `not_applicable`, a required field cannot be cleared (QA A17-4).
+	CustomFields *IssueFieldValues `json:"customFields,omitempty"`
 
 	// DueDate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
 	DueDate *NullableDateUpdate `json:"dueDate,omitempty"`
@@ -6543,6 +6555,9 @@ type ViewDisplay struct {
 
 	// Columns List columns in order. Empty means the default set.
 	Columns []ViewDisplayColumns `json:"columns"`
+
+	// FieldColumns Custom fields shown as list columns after `columns`, in order (QA A17-4). Each is active and applicable in at least one project the view's author can read when saved; a field deactivated or unbound later stays stored and clients leave its column out.
+	FieldColumns *[]openapi_types.UUID `json:"fieldColumns,omitempty"`
 
 	// GroupFieldId Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
 	GroupFieldId *openapi_types.UUID `json:"groupFieldId,omitempty"`

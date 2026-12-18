@@ -2671,7 +2671,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`). */
+        /** @description Replaces the token and clears the slug; the old URL and the slug URL stop working at once (ADR 0052 amendment). The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`). */
         post: operations["rotatePublicationToken"];
         delete?: never;
         options?: never;
@@ -5866,6 +5866,8 @@ export interface components {
             groupFieldId?: string;
             /** @description List columns in order. Empty means the default set. */
             columns: ("key" | "title" | "type" | "status" | "priority" | "assignees" | "labels" | "start-date" | "due-date" | "updated-at")[];
+            /** @description Custom fields shown as list columns after `columns`, in order (QA A17-4). Each is active and applicable in at least one project the view's author can read when saved; a field deactivated or unbound later stays stored and clients leave its column out. */
+            fieldColumns?: string[];
             /** @description What board cards show besides the key and title (ADR 0074). `blocked` also marks blocked issues in list rows; lists otherwise follow `columns`. Absent means all of them; empty means none. */
             cardFields?: ("type" | "status" | "priority" | "assignees" | "labels" | "dates" | "blocked")[];
             /**
@@ -6814,6 +6816,8 @@ export interface components {
             acknowledgedWarnings?: "blocked"[];
             /** @enum {boolean} */
             trash?: true;
+            /** @description Custom field values set (or cleared, without `value`) on every issue, through the same rules as a single issue's update: a field that does not apply to an issue's type fails that issue with `not_applicable`, a required field cannot be cleared (QA A17-4). */
+            customFields?: components["schemas"]["IssueFieldValues"];
         };
         IssueBulkItemResult: {
             /** Format: uuid */
@@ -6837,6 +6841,10 @@ export interface components {
         CsvImportMapping: {
             [key: string]: components["schemas"]["CsvImportField"];
         };
+        /** @description Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`. */
+        CsvImportFieldMapping: {
+            [key: string]: string;
+        };
         BackgroundImageForm: {
             /**
              * Format: binary
@@ -6853,6 +6861,8 @@ export interface components {
             file: string;
             /** @description A JSON-encoded CsvImportMapping. */
             mapping?: string;
+            /** @description A JSON-encoded CsvImportFieldMapping: further columns read as custom field values (QA A17-4). A column may be in `mapping` or here, not both. */
+            fieldMapping?: string;
             /**
              * @description Mapping from the tool's CSV export headers (ADR 0058).
              * @enum {string}
@@ -6872,9 +6882,9 @@ export interface components {
         CsvRowError: {
             /** @description The mapped field */
             field: string;
-            /** @description `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, or `failed` (another rule refused the row). */
+            /** @description `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed` (another rule refused the row). */
             code: string;
-            /** @description The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone` and `milestone_closed`, so a client can name it. */
+            /** @description The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone`, `milestone_closed` and `invalid_value`, so a client can name it. */
             value?: string;
         };
         CsvRowResult: {
@@ -6911,6 +6921,7 @@ export interface components {
             importedAt?: string;
             headers: string[];
             mapping: components["schemas"]["CsvImportMapping"];
+            fieldMapping?: components["schemas"]["CsvImportFieldMapping"];
             rows: components["schemas"]["CsvRowResult"][];
         };
         /** @enum {string} */
