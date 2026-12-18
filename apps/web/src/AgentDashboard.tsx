@@ -164,7 +164,7 @@ function RunDetail({ id }: { id: string }) {
         <dt>Tokens</dt><dd>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out</dd>
         <dt>Cost</dt><dd>{usage.costUnknown || usage.costMinor === undefined ? "unknown" : money(usage.costMinor, usage.currency)}</dd>
         <dt>Reserved estimate</dt><dd>{money(usage.estimateMinor, usage.currency)} · {usage.estimateTokens.toLocaleString()} tokens{usage.reservation && <> ({usage.reservation})</>}</dd>
-        <dt>Budget</dt><dd>{run.budgetBreached ? "Exceeded; cancellation requested" : "Within budget"}</dd>
+        <dt>Budget</dt><dd>{run.budgetBreached ? "Exceeded; cancellation requested" : usage.costUnknown ? "Cost unknown: money limits cannot be checked; token limits apply" : "Within budget"}</dd>
       </dl> : <p className="muted">No usage reported.</p>}
     </section>
 

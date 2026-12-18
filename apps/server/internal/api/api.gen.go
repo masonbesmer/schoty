@@ -3292,27 +3292,32 @@ type AgentRun struct {
 	AgentProfileId openapi_types.UUID `json:"agentProfileId"`
 
 	// Approvals Only on a single run.
-	Approvals         *[]Approval         `json:"approvals,omitempty"`
-	AutomationRunId   *openapi_types.UUID `json:"automationRunId,omitempty"`
-	AvatarColor       string              `json:"avatarColor"`
-	BudgetBreached    bool                `json:"budgetBreached"`
-	CreatedAt         time.Time           `json:"createdAt"`
-	Error             *string             `json:"error,omitempty"`
-	FinishedAt        *time.Time          `json:"finishedAt,omitempty"`
-	Id                openapi_types.UUID  `json:"id"`
-	IssueId           openapi_types.UUID  `json:"issueId"`
-	IssueKey          string              `json:"issueKey"`
-	IssueTitle        string              `json:"issueTitle"`
-	LastSeq           *int64              `json:"lastSeq,omitempty"`
-	Lease             *AgentRunLease      `json:"lease,omitempty"`
-	Outputs           *map[string]any     `json:"outputs,omitempty"`
-	PipelineId        openapi_types.UUID  `json:"pipelineId"`
-	PipelineName      string              `json:"pipelineName"`
-	PipelineVersion   int32               `json:"pipelineVersion"`
-	ProjectId         openapi_types.UUID  `json:"projectId"`
-	PullRequestNumber *int32              `json:"pullRequestNumber,omitempty"`
-	PullRequestUrl    *string             `json:"pullRequestUrl,omitempty"`
-	RequestedBy       openapi_types.UUID  `json:"requestedBy"`
+	Approvals       *[]Approval         `json:"approvals,omitempty"`
+	AutomationRunId *openapi_types.UUID `json:"automationRunId,omitempty"`
+	AvatarColor     string              `json:"avatarColor"`
+
+	// BudgetBreached A money or token limit was passed by reported spend.
+	BudgetBreached bool `json:"budgetBreached"`
+
+	// CostUnknown Usage was reported without a cost, so money limits cannot be checked for that usage; it is not a breach (ADR 0141).
+	CostUnknown       bool               `json:"costUnknown"`
+	CreatedAt         time.Time          `json:"createdAt"`
+	Error             *string            `json:"error,omitempty"`
+	FinishedAt        *time.Time         `json:"finishedAt,omitempty"`
+	Id                openapi_types.UUID `json:"id"`
+	IssueId           openapi_types.UUID `json:"issueId"`
+	IssueKey          string             `json:"issueKey"`
+	IssueTitle        string             `json:"issueTitle"`
+	LastSeq           *int64             `json:"lastSeq,omitempty"`
+	Lease             *AgentRunLease     `json:"lease,omitempty"`
+	Outputs           *map[string]any    `json:"outputs,omitempty"`
+	PipelineId        openapi_types.UUID `json:"pipelineId"`
+	PipelineName      string             `json:"pipelineName"`
+	PipelineVersion   int32              `json:"pipelineVersion"`
+	ProjectId         openapi_types.UUID `json:"projectId"`
+	PullRequestNumber *int32             `json:"pullRequestNumber,omitempty"`
+	PullRequestUrl    *string            `json:"pullRequestUrl,omitempty"`
+	RequestedBy       openapi_types.UUID `json:"requestedBy"`
 
 	// Stages Only on a single run.
 	Stages *[]AgentRunStage `json:"stages,omitempty"`
@@ -3437,7 +3442,7 @@ type AgentRunUsageReservation string
 
 // AgentUsageInput defines model for AgentUsageInput.
 type AgentUsageInput struct {
-	// CostMinor Omit when the cost is unknown (never send 0 for unknown).
+	// CostMinor Omit when the cost is unknown (never send 0 for unknown): the usage is recorded as cost unknown, counts against token limits only and is never a money-limit breach (ADR 0141).
 	CostMinor *int64 `json:"costMinor,omitempty"`
 
 	// Currency Required with costMinor; the run's currency.
@@ -3455,6 +3460,9 @@ type AgentUsageInput struct {
 type AgentUsageResult struct {
 	BudgetBreached  bool `json:"budgetBreached"`
 	CancelRequested bool `json:"cancelRequested"`
+
+	// CostUnknown Some usage of the run came without a cost: money limits do not apply to it (ADR 0141).
+	CostUnknown bool `json:"costUnknown"`
 }
 
 // Approval defines model for Approval.

@@ -172,3 +172,9 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **Server/web now:** `AutomationStep.status` can also be `canceled` (a step a finished run no longer waits on). Only 429, 5xx and transport errors of an automation webhook are retried; `X-Schoty-Delivery` is derived from run and node. Agent, automation and service identity requests refused for a field now have the titles "Check the fields of the agent request.", "Check the automation fields." and "Check the service identity fields." instead of "Check the issue fields." (same code `validation_failed`).
 - **iOS today:** the app does not show automation runs, so the new step status reaches it nowhere; it shows problem titles as text. Nothing breaks.
 - **iOS needs:** accept `canceled` if it ever decodes automation run steps (regenerate the Swift SDK).
+
+## 2026-12-17 — ADR 0140, 0141: MCP Markdown, agent MCP tools, cost unknown (QA 419a3f8a, S2)
+
+- **Server/web now:** `AgentRun.costUnknown` and `AgentUsageResult.costUnknown` (both required booleans) are new; usage without a cost no longer breaches a money budget or asks the run to cancel. The web shows "Cost unknown" instead of "Budget exceeded" for such runs. MCP `get_issue`/`update_issue` speak round-tripping Markdown and three agent tools were added (MCP only, not REST).
+- **iOS today:** the generated Swift client does not know `costUnknown`; decoding ignores unknown keys, so nothing breaks. A run of unknown cost no longer shows as budget-exceeded in the app either, because `budgetBreached` stays false.
+- **iOS needs:** regenerate the Swift SDK; show "Cost unknown" on runs with `costUnknown` where the app shows run budgets.

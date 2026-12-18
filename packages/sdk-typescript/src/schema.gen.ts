@@ -7553,7 +7553,10 @@ export interface components {
             pullRequestUrl?: string;
             /** Format: int32 */
             pullRequestNumber?: number;
+            /** @description A money or token limit was passed by reported spend. */
             budgetBreached: boolean;
+            /** @description Usage was reported without a cost, so money limits cannot be checked for that usage; it is not a breach (ADR 0141). */
+            costUnknown: boolean;
             error?: string;
             /** Format: date-time */
             createdAt: string;
@@ -7717,7 +7720,7 @@ export interface components {
             outputTokens: number;
             /**
              * Format: int64
-             * @description Omit when the cost is unknown (never send 0 for unknown).
+             * @description Omit when the cost is unknown (never send 0 for unknown): the usage is recorded as cost unknown, counts against token limits only and is never a money-limit breach (ADR 0141).
              */
             costMinor?: number;
             /** @description Required with costMinor; the run's currency. */
@@ -7726,6 +7729,8 @@ export interface components {
         AgentUsageResult: {
             cancelRequested: boolean;
             budgetBreached: boolean;
+            /** @description Some usage of the run came without a cost: money limits do not apply to it (ADR 0141). */
+            costUnknown: boolean;
         };
         AgentApprovalRequest: {
             /** Format: int64 */

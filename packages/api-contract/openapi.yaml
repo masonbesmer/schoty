@@ -9334,7 +9334,7 @@ components:
     AgentRun:
       type: object
       required: [id, projectId, issueId, issueKey, issueTitle, agentProfileId, agentName, avatarColor, pipelineId, pipelineName, pipelineVersion,
-        state, stale, requestedBy, budgetBreached, createdAt, updatedAt, version]
+        state, stale, requestedBy, budgetBreached, costUnknown, createdAt, updatedAt, version]
       properties:
         id: { type: string, format: uuid }
         projectId: { type: string, format: uuid }
@@ -9353,7 +9353,12 @@ components:
         automationRunId: { type: string, format: uuid }
         pullRequestUrl: { type: string }
         pullRequestNumber: { type: integer, format: int32 }
-        budgetBreached: { type: boolean }
+        budgetBreached: { type: boolean, description: A money or token limit was passed by reported spend. }
+        costUnknown:
+          type: boolean
+          description: >-
+            Usage was reported without a cost, so money limits cannot be checked for that usage; it is
+            not a breach (ADR 0141).
         error: { type: string }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -9498,14 +9503,15 @@ components:
         usageId: { type: string, minLength: 1, maxLength: 200, description: Unique per run; replays are idempotent. }
         inputTokens: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
         outputTokens: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
-        costMinor: { type: integer, format: int64, minimum: 0, maximum: 1000000000000, description: Omit when the cost is unknown (never send 0 for unknown). }
+        costMinor: { type: integer, format: int64, minimum: 0, maximum: 1000000000000, description: "Omit when the cost is unknown (never send 0 for unknown): the usage is recorded as cost unknown, counts against token limits only and is never a money-limit breach (ADR 0141)." }
         currency: { type: string, pattern: "^[A-Z]{3}$", description: Required with costMinor; the run's currency. }
     AgentUsageResult:
       type: object
-      required: [cancelRequested, budgetBreached]
+      required: [cancelRequested, budgetBreached, costUnknown]
       properties:
         cancelRequested: { type: boolean }
         budgetBreached: { type: boolean }
+        costUnknown: { type: boolean, description: "Some usage of the run came without a cost: money limits do not apply to it (ADR 0141)." }
     AgentApprovalRequest:
       type: object
       required: [fence, leaseSecret, kind, summary]
