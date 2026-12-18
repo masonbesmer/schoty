@@ -62,7 +62,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
     const timer = setTimeout(() => { setRecentAuth(false); }, recentAuthMs);
     return () => { clearTimeout(timer); };
   }, [recentAuth]);
-  const confirm = async (fields: FormData) => {
+  const reauthOnce = async (fields: FormData) => {
     if (recentAuth) return;
     await confirmPassword(fields);
     setRecentAuth(true);
@@ -143,7 +143,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           <p>{security.recoveryLeft === 1 ? "1 recovery code left." : `${String(security.recoveryLeft)} recovery codes left.`}
             {security.recoveryLeft <= 3 && " Make new ones before you run out."}</p>
           <Form busy={action.busy} submit={(fields) => void action.run(() => totp(async () => {
-            await confirm(fields);
+            await reauthOnce(fields);
             setRecovery(data(await api.POST("/me/recovery-codes")).recoveryCodes);
             refocus.current = "recovery-title";
             await refresh();
@@ -173,7 +173,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           <button className="quiet" disabled={action.busy} onClick={() => { refocus.current = "totp-setup"; setEnrollment(undefined); }}>Cancel enrollment</button>
         </> : recovery.length === 0 && <Form busy={action.busy} submit={(fields) => {
           const run = () => void action.run(() => totp(async () => {
-            await confirm(fields);
+            await reauthOnce(fields);
             refocus.current = "totp-setup";
             if (security.enabled) {
               check(await api.DELETE("/me/totp"));
@@ -217,7 +217,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
               <button className="secondary">Rename passkey</button>
             </Form>
             <Form busy={action.busy} submit={(fields) => { askIfLast("this passkey", () => void action.run(async () => {
-              await confirm(fields);
+              await reauthOnce(fields);
               check(await api.DELETE("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } } }));
               refocus.current = "passkeys-title";
               setNotice("Passkey removed.");
@@ -230,7 +230,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
         </ul>}
         {/* Keyed so a successful add empties the name and password (A02-6). */}
         {instance.passkeysAvailable && supportsPasskeys() ? <Form key={passkeyForm} busy={action.busy} submit={(fields) => void action.run(async () => {
-          await confirm(fields);
+          await reauthOnce(fields);
           await registerPasskey(val(fields, "name"));
           setNotice(firstFactor ? "Passkey added. Any other sessions you had are signed out." : "Passkey added.");
           setPasskeyForm((n) => n + 1);
@@ -248,7 +248,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           <p>Linked to {instance.oidcProvider}{security.sso.linkedAt && ` since ${formatDate(security.sso.linkedAt)}`}.
             If you did not link it, unlink it now and change your password.</p>
           <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-            await confirm(fields);
+            await reauthOnce(fields);
             check(await api.DELETE("/me/sso"));
             setNotice(`${instance.oidcProvider ?? "Single sign-on"} is unlinked.`);
             await refresh();
@@ -257,7 +257,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
             <button className="secondary danger">Unlink {instance.oidcProvider}</button>
           </Form>
         </> : <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-          await confirm(fields);
+          await reauthOnce(fields);
           location.assign("/api/v2/auth/oidc/start?" + new URLSearchParams({ mode: "link", next: "/account" }).toString());
         })}>
           {!recentAuth && <PasswordField label="Password to link single sign-on" />}
