@@ -1,6 +1,6 @@
 # ADR 0121 — Binding a closed workflow and moving within one version follow its rules
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-15
 - Amends — ADR 0114 (§1 approvals, §3 `failedRules`, §4 the same-version exemption) and ADR 0017 (binding keeps statuses of the same category)
 

@@ -1,6 +1,6 @@
 # ADR 0131 — Automation webhook retries: one job per step, final 4xx answers, stable delivery ids
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-15
 - Amends — ADR 0043 (durable automation engine, "Execution" and "Outbound webhooks")
 

@@ -1,6 +1,6 @@
 # ADR 0155 — Unmet transitions in the Status menu, the session-ended screen, role-aware access fingerprint, named status in notifications
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-17
 - Amends — ADR 0093 (open transitions and the status picker), ADR 0056 (notifications), docs/04 realtime (`resync_required`)
 

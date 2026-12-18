@@ -1,6 +1,6 @@
 # ADR 0122 — Custom field names are unique; inactive fields and approvals are offered only where they apply
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-15
 - Amends — ADR 0015 (field names; how the web shows an inactive field) and ADR 0113 (§2: what the Approvals page and the issue menu say)
 

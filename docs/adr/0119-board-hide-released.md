@@ -1,6 +1,6 @@
 # ADR 0119 — Boards can hide the closed issues of released milestones
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review: released closed issues stay shown by default; `hideReleased` is opt-in per board)
 - Date — 2026-12-15
 - Amends — ADR 0112 (boards hide issues closed long ago)
 
