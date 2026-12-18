@@ -3304,7 +3304,7 @@ paths:
     post:
       operationId: rotatePublicationToken
       tags: [publications]
-      description: Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
+      description: Replaces the token and clears the slug; the old URL and the slug URL stop working at once (ADR 0052 amendment). The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       responses:

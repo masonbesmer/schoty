@@ -99,7 +99,7 @@ export function Publications({ project }: { project: Project }) {
         <td>{item.active ? "Shared" : "Revoked"}</td>
         <td className="actions">
           {canPublish && item.active && <button className="secondary" disabled={action.busy} onClick={() => {
-            ask({ title: `Rotate the link of ${item.name}?`, detail: "The current URL stops working.", action: "Rotate link" }, () => {
+            ask({ title: `Rotate the link of ${item.name}?`, detail: item.slug ? `The current URL and the slug URL /p/s/${item.slug} stop working. You can set a slug again afterwards.` : "The current URL stops working.", action: "Rotate link" }, () => {
               action.run(async () => {
                 const rotated = data(await api.POST("/workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token", { params: path(item) }));
                 setURL(rotated.url);

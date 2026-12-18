@@ -409,7 +409,8 @@ func TestPublicBoards(t *testing.T) {
 	issueRequest(t, owner, 200, "PUT", path, listInput, tagOf(), "")
 	page("/p/s/eng-roadmap", "")
 
-	// Rotate: the old URL stops working at once.
+	// Rotate: the old URL and the slug URL stop working at once; the slug is cleared and
+	// can be set again (QA A10-13, ADR 0052 amendment).
 	before := tagOf()
 	rotated, res := issueRequest(t, owner, 200, "POST", path+"/rotate-token", nil, before, "")
 	newToken := strings.TrimPrefix(rotated["url"].(string), origin+"/p/")
@@ -418,6 +419,10 @@ func TestPublicBoards(t *testing.T) {
 	}
 	issueRequest(t, owner, 428, "POST", path+"/rotate-token", nil, "", "")
 	expect(board)
+	expect(bySlug)
+	if _, has := rotated["publication"].(map[string]any)["slug"]; has {
+		t.Fatalf("rotate kept the slug: %v", rotated)
+	}
 	newBoard := "/api/v2/public/boards/" + newToken
 	expect(newBoard, "Published one")
 

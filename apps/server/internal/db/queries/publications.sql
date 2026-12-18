@@ -16,7 +16,7 @@ UPDATE publications SET name=$3,layout=$4,fields=$5,issue_ids=$6,slug=$7,indexab
 WHERE workspace_id=$1 AND id=$2 RETURNING *;
 
 -- name: RotatePublicationToken :one
-UPDATE publications SET token_hash=$3,publisher_id=$4,version=version+1,updated_at=now()
+UPDATE publications SET token_hash=$3,slug=NULL,publisher_id=$4,version=version+1,updated_at=now()
 WHERE workspace_id=$1 AND id=$2 RETURNING *;
 
 -- name: DeletePublication :one
