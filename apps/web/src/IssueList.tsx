@@ -21,14 +21,36 @@ import { follow, guardLeave, href, navigate, useRoute, type ProjectTab, type Rou
 import { holdUnsaved } from "./unsaved.ts";
 import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { IssueRows, type BacklogRows } from "./IssueRows.tsx";
-import { groupableFields } from "./grouping.ts";
-import { columnsParam, groupParam, parseColumns, parseGroup, parseSort, rowColumns, sortLabel, sorts } from "./display.ts";
+import { groupableFields, projectFields, type FieldDefinition } from "./grouping.ts";
+import { FieldInput, fieldText } from "./CustomFields.tsx";
+import { columnsParam, groupParam, parseColumns, parseFieldColumns, parseFieldSort, parseGroup, parseSort, rowColumns, sortLabel, sortableKinds, sorts } from "./display.ts";
 
 type IssuePage = components["schemas"]["IssueQueryPage"];
 type Transition = components["schemas"]["AvailableTransition"];
 type Pending = { issue: Issue; transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined };
 
 type BulkChanges = components["schemas"]["IssueBulkChanges"];
+type FieldChange = NonNullable<BulkChanges["customFields"]>[number];
+type FieldValue = components["schemas"]["FieldValue"];
+
+/**
+ * Sets or clears one custom field on the selected issues (QA A17-4): choose the field, enter a value, then Set; Clear empties it.
+ * An issue whose type the field does not apply to fails with the reason.
+ */
+function BulkField({ fields, people, onSet }: { fields: FieldDefinition[]; people: { id: string; label: string }[]; onSet: (change: FieldChange) => void }) {
+  const [id, setId] = useState("");
+  const [value, setValue] = useState<FieldValue | null>(null);
+  const field = fields.find((item) => item.id === id);
+  return <>
+    <label className="field"><span>Custom field</span><select value={id} onChange={(event) => { setId(event.target.value); setValue(null); }}>
+      <option value="">Choose…</option>{fields.map((item) => <option key={item.id} value={item.id}>{item.definition.name}</option>)}
+    </select></label>
+    {field && <FieldInput field={field} value={value ?? undefined} required={false} people={people} named={new Map(people.map((person) => [person.id, person.label]))} onChange={setValue} />}
+    {field && <button type="button" className="secondary" disabled={!value} onClick={() => { if (value) onSet({ fieldId: field.id, value }); setValue(null); }}>
+      Set {field.definition.name}</button>}
+    {field && <button type="button" className="secondary" onClick={() => { onSet({ fieldId: field.id }); setValue(null); }}>Clear {field.definition.name}</button>}
+  </>;
+}
 type BulkResult = components["schemas"]["IssueBulkResult"];
 
 /**
@@ -58,6 +80,8 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
   const labels = useProjectLabels(project.id).data;
   const milestones = useMilestones(project.id).data?.filter((m) => m.state === "open") ?? [];
   const people = useAssignable(project.id).data ?? [];
+  const customFields = projectFields([types]);
+  const personNames = people.map((person) => ({ id: person.id, label: person.displayName }));
   const statuses = [...new Map((types ?? []).filter((t) => t.active).flatMap((t) => t.statuses ?? []).map((s) => [s.id, s.name])).entries()];
   const [pending, setPending] = useState<BulkChanges>({});
   const staged = issues.length > 1;
@@ -89,6 +113,11 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
       changes.removeAssigneeIds && `Remove assignee: ${name(people, changes.removeAssigneeIds[0])}`,
       changes.startDate && `Start date: ${day(changes.startDate.value)}`,
       changes.dueDate && `Due date: ${day(changes.dueDate.value)}`,
+      ...(changes.customFields ?? []).map((change) => {
+        const field = customFields.find((item) => item.id === change.fieldId);
+        const label = field?.definition.name ?? "Custom field";
+        return `${label}: ${change.value && field ? fieldText(field, change.value, personNames) : "cleared"}`;
+      }),
       changes.trash && "Move to trash",
     ].filter((item): item is string => Boolean(item));
   }
@@ -148,6 +177,9 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
       {people.length > 0 && <label className="field"><span>Remove assignee</span><select value={shown(pending.removeAssigneeIds?.[0])} onChange={(e) => { pick({ removeAssigneeIds: [e.target.value] }); }}>
         <option value="" disabled>Choose…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
       </select></label>}
+      {customFields.length > 0 && <BulkField fields={customFields} people={personNames} onSet={(change) => {
+        pick({ customFields: [...(pending.customFields ?? []).filter((item) => item.fieldId !== change.fieldId), change] });
+      }} />}
       <BulkDate label="Set start date" onSet={(day) => { pick({ startDate: { value: day } }); }} />
       <button type="button" className="secondary" onClick={() => { pick({ startDate: { value: null } }); }}>Clear start date</button>
       <BulkDate label="Set due date" onSet={(day) => { pick({ dueDate: { value: day } }); }} />
@@ -371,13 +403,18 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const backlogMode = mode === "backlog";
   // Without `sort=` the backlog is in backlog rank and the other modes newest first.
   const sortKey = parseSort(route.sort);
+  // A custom field sort (QA A17-4) is `sort=field:<id>` or `field:<id>:desc`.
+  const fieldSort = parseFieldSort(route.sort);
+  const sorted = Boolean(sortKey ?? fieldSort);
   const sort = sortKey ?? "created";
+  const sortBody = fieldSort ?? sorts[sort];
   const { grouping, fieldId = "" } = route.group === undefined ? { grouping: "status" as const } : parseGroup(route.group);
   const properties = parseColumns(route.columns, rowColumns);
+  const fieldColumns = parseFieldColumns(route.columns);
   const show = (next: Partial<Route>) => { navigate({ ...route, ...next }, true); };
   const { chips, filter, setChips } = useURLFilter(true);
   // The ranked backlog comes from the backlog endpoint, which narrows only by epic; other chips and sorts go through the issue query.
-  const ranked = backlogMode && !sortKey && chips.every((chip) => chip.field === "epic");
+  const ranked = backlogMode && !sorted && chips.every((chip) => chip.field === "epic");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulk, setBulk] = useState<BulkOutcome>();
   const [creating, setCreating] = useState(false);
@@ -389,7 +426,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     });
   };
   const issues = useInfiniteQuery({
-    queryKey: ranked ? key("backlog", project.id, route.epic ?? "") : key("issues", project.id, mode, sort, filter),
+    queryKey: ranked ? key("backlog", project.id, route.epic ?? "") : key("issues", project.id, mode, route.sort ?? sort, filter),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<IssuePage> => ranked
@@ -398,7 +435,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       }))
       : data(await api.POST("/workspaces/{workspace}/issues/query", {
         params: { path: { workspace }, query: { limit: 50, childCounts: true, ...(pageParam && { cursor: pageParam }) } }, signal,
-        body: { filter: combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), sort: sorts[sort] },
+        body: { filter: combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), sort: sortBody },
       })),
   });
   const items = issues.data?.pages.flatMap((page) => page.items) ?? [];
@@ -418,6 +455,9 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   });
   const listed = extra.length > 0 ? [...items, ...extra] : items;
   const fields = groupableFields([types]);
+  const customFields = projectFields([types]);
+  const sortFields = customFields.filter((field) => sortableKinds.has(field.definition.kind));
+  const fieldSorts = sortFields.flatMap((field) => [[`field:${field.id}`, `${field.definition.name} (ascending)`], [`field:${field.id}:desc`, `${field.definition.name} (descending)`]]);
   const editable = project.capabilities.mutateIssues;
   const taskStatuses = types?.find((type) => type.active && type.type.key === "task")?.statuses;
   // Empty status groups of the default type's workflow keep a "+" for every status of the mode while nothing is filtered out.
@@ -443,7 +483,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     move: editable ? actions.move : undefined,
     busy: actions.busy,
   };
-  const reorderOff = editable && backlogMode && !backlog.reorder && (filter && sortKey ? "Filtered and sorted: clear the filters and choose Backlog order to reorder."
+  const reorderOff = editable && backlogMode && !backlog.reorder && (filter && sorted ? "Filtered and sorted: clear the filters and choose Backlog order to reorder."
     : filter ? "Filtered: clear the filters to reorder the backlog." : "Sorted: choose Backlog order to reorder the backlog.");
   // The tab names the page; the project name is the page heading (V12-10). Trash and Import CSV have their own heading.
   return <section aria-labelledby={trash ? "trash-title" : csv ? "import-title" : "tab-issues"}>
@@ -451,25 +491,28 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       tools={<>
         <ViewOptions>
           <label className="field"><span>Sort</span>
-            {backlogMode ? <select value={sortKey ?? ""} onChange={(event) => { show({ sort: event.target.value || undefined }); }}>
+            {backlogMode ? <select value={sorted ? route.sort : ""} onChange={(event) => { show({ sort: event.target.value || undefined }); }}>
               <option value="">Backlog order</option>
               {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-            </select> : <select value={sort} onChange={(event) => { show({ sort: event.target.value === "created" ? undefined : event.target.value }); }}>
+              {fieldSorts.map(([value = "", name]) => <option key={value} value={value}>{name}</option>)}
+            </select> : <select value={fieldSort ? route.sort : sort} onChange={(event) => { show({ sort: event.target.value === "created" ? undefined : event.target.value }); }}>
               {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+              {fieldSorts.map(([value = "", name]) => <option key={value} value={value}>{name}</option>)}
             </select>}
           </label>
           {!backlogMode && <GroupBy grouping={grouping} fieldId={fieldId} fields={fields}
             hiddenField={types && grouping === "field" && fieldId && !fields.some((field) => field.id === fieldId) ? fieldId : undefined}
             onChange={(next, field) => { show({ group: next === "status" ? undefined : next === "none" ? "none" : groupParam(next, field) }); }} />}
-          <ColumnChoices legend="Display properties" fixed={["key", "title"]} columns={properties} onChange={(next) => { show({ columns: columnsParam(next, rowColumns) }); }}
+          <ColumnChoices legend="Display properties" fixed={["key", "title"]} columns={properties} onChange={(next) => { show({ columns: columnsParam(next, rowColumns, fieldColumns) }); }}
+            fields={customFields} fieldColumns={fieldColumns} onFields={(ids) => { show({ columns: columnsParam(properties, rowColumns, ids) }); }}
             blocked={route.blocked !== "hide"} onBlocked={(on) => { show({ blocked: on ? undefined : "hide" }); }} />
           {/* A list view of what the page shows now: mode, filter, Epic chip, sort, grouping and properties (V21-9). */}
           <SaveAsView project={project.id} save={async (target) => data(await api.POST("/workspaces/{workspace}/views", {
             params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
             body: { ...target,
-              query: { filter: combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), ...(!(backlogMode && !sortKey) && { sort: sorts[sort] }) },
+              query: { filter: combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), ...(!(backlogMode && !sorted) && { sort: sortBody }) },
               display: { layout: "list", grouping: backlogMode ? "status" : grouping, ...(grouping === "field" && !backlogMode && { groupFieldId: fieldId }),
-                columns: columnsParam(properties, rowColumns) ? properties : [] } },
+                columns: columnsParam(properties, rowColumns) ? properties : [], ...(fieldColumns.length > 0 && { fieldColumns }) } },
           }))} />
         </ViewOptions>
       </>}
@@ -492,7 +535,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           setSelected(new Set(result?.result.results.filter((r) => r.outcome === "failed").map((r) => r.id)));
         }} />}
       {issues.data && !backlogMode && items.length === 0 && (filter || !statuses || grouping !== "status") && <p>{filter ? "No issues match these filters." : "No issues yet."}</p>}
-      {issues.data && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={listed} properties={properties}
+      {issues.data && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={listed} properties={properties} fieldColumns={fieldColumns}
         grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }} blocked={route.blocked !== "hide"}
         project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts}
         onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}

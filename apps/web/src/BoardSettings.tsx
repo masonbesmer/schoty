@@ -7,7 +7,7 @@ import { CardFieldChoices, ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { api, data, message, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
-import { groupableFields } from "./grouping.ts";
+import { groupableFields, projectFields } from "./grouping.ts";
 import { FilterBar, useViewProjects } from "./FilterBar.tsx";
 import { joinFilter, splitFilter, withFilter } from "./filters.ts";
 
@@ -181,6 +181,9 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
     })),
   });
   const fields = groupableFields(types.map((query) => query.data));
+  // Custom field columns (QA A17-4); a stored field this reader cannot see stays in the view.
+  const columnFields = projectFields(types.map((query) => query.data));
+  const [fieldColumns, setFieldColumns] = useState<string[]>(view.display.fieldColumns ?? []);
   // A stored field this reader cannot use stays selectable, so saving keeps it unchanged.
   // Field grouping always names a field: the first usable one once the types have loaded.
   if (grouping === "field" && !groupField && fields[0]) setGroupField(fields[0].id);
@@ -217,7 +220,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
           data(await api.PUT("/workspaces/{workspace}/views/{view}", {
             params: { path: { workspace, view: view.id }, header: { "If-Match": versionTag(version) } },
             body: { name: val(form, "name").trim(), scope, query: withFilter(view.query, joinFilter(rest, chips)),
-              display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns,
+              display: { layout, grouping, ...(grouping === "field" && { groupFieldId: groupField }), columns, ...(fieldColumns.length > 0 && { fieldColumns }),
                 ...(stored && { cardFields: stored }), ...(background && { background }),
                 ...(view.display.hideClosedAfterDays && { hideClosedAfterDays: view.display.hideClosedAfterDays }),
                 ...(view.display.hideReleased && { hideReleased: true }) },
@@ -259,6 +262,7 @@ export function ViewSharing({ view, onClose }: { view: SavedView; onClose: () =>
           <GroupBy grouping={grouping} fieldId={groupField} fields={fields} withProject hiddenField={hiddenField}
             onChange={(next, field) => { setGrouping(next); setGroupField(field); }} />
           <ColumnChoices columns={columns} onChange={setColumns} blocked={cardFields.includes("blocked")}
+            fields={columnFields} fieldColumns={fieldColumns} onFields={setFieldColumns}
             onBlocked={(on) => { setCardFields(on ? [...cardFields, "blocked"] : cardFields.filter((field) => field !== "blocked")); }} />
         </>}
         <p className="instruction">Shared views show each reader only the issues they can access.</p>

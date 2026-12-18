@@ -384,9 +384,9 @@ func (q *Queries) GetStoredIssueAssignees(ctx context.Context, arg GetStoredIssu
 
 const listIssueAssignments = `-- name: ListIssueAssignments :many
 SELECT a.issue_id, a.user_id
-FROM issue_assignees a JOIN workspace_memberships m USING (workspace_id, user_id) JOIN users u ON u.id = a.user_id
+FROM issue_assignees a JOIN workspace_memberships m USING (workspace_id, user_id)
 WHERE a.workspace_id = $1 AND a.issue_id = ANY($2::uuid[])
-  AND m.role <> 'guest' AND u.status = 'active'
+  AND m.role <> 'guest'
 ORDER BY a.user_id
 `
 

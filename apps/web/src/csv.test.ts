@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assign, csvHeaders, csvRecords, distinctHeaders, downloadName, guessMapping, mappingProblem, nameColumns, rowError } from "./csv.ts";
+import { assign, csvHeaders, csvRecords, distinctHeaders, downloadName, guessMapping, mappingProblem, nameColumns, rowError, separatorHint } from "./csv.ts";
 
 describe("csvHeaders", () => {
   it("reads the first record only", () => {
@@ -87,7 +87,7 @@ describe("round trip of a Schoty export (A08-1, A08-3)", () => {
     expect(rowError({ field: "assignees", code: "unknown_assignee", value: "x@example.test" }))
       .toBe("Assignee “x@example.test” is not an email of a member who can be assigned here");
     expect(rowError({ field: "dueDate", code: "invalid_date", value: "soon" })).toMatch(/“soon” is not a date$/u);
-    expect(rowError({ field: "status", code: "status_unreachable", value: "Done" })).toMatch(/“Done” names a status/u);
+    expect(rowError({ field: "status", code: "status_unreachable", value: "Done" })).toMatch(/“Done” is not a status of this issue type’s workflow/u);
     expect(rowError({ field: "milestone", code: "milestone_closed", value: "Old" })).toBe("Milestone “Old” is a closed milestone");
   });
 });
@@ -102,5 +102,33 @@ describe("downloadName", () => {
     expect(downloadName(null, "view.csv")).toBe("view.csv");
     expect(downloadName("attachment", "view.csv")).toBe("view.csv");
     expect(downloadName("attachment; filename*=utf-8''%E0%A4%A.csv", "view.csv")).toBe("view.csv");
+  });
+});
+
+describe("custom field columns (QA A17-4)", () => {
+  const fields = [{ id: "f1", definition: { name: "Severity" } }, { id: "f2", definition: { name: "Estimate (h)" } }];
+  it("guesses a field from a header of its name, once, leaving mapped and repeated headers alone", async () => {
+    const { guessFieldMapping } = await import("./csv.ts");
+    expect(guessFieldMapping(["Title", " severity ", "Estimate (h)", "Estimate (h)", "Severity"], { Title: "title" }, fields)).toEqual({ " severity ": "f1" });
+    expect(guessFieldMapping(["Severity"], { Severity: "priority" }, fields)).toEqual({});
+  });
+  it("moves a field off the header that had it", async () => {
+    const { assignField } = await import("./csv.ts");
+    expect(assignField({ A: "f1", B: "f2" }, "C", "f1")).toEqual({ B: "f2", C: "f1" });
+    expect(assignField({ A: "f1" }, "A", "")).toEqual({});
+  });
+  it("names a custom field in a row error", () => {
+    expect(rowError({ field: "customFields.f1", code: "invalid_value", value: "Medium" }, new Map([["f1", "Severity"]])))
+      .toBe("Severity “Medium” is not a value this field takes");
+    expect(rowError({ field: "customFields.f9", code: "not_applicable" })).toBe("Custom field does not apply to the row’s type");
+  });
+});
+
+describe("separatorHint (QA A08-5)", () => {
+  it("names semicolons or tabs in a one-column header row", () => {
+    expect(separatorHint(["Title;Status;Priority"])).toMatch(/separated by semicolons/u);
+    expect(separatorHint(["Title\tStatus"])).toMatch(/separated by tabs/u);
+    expect(separatorHint(["Title", "Status;x"])).toBeUndefined();
+    expect(separatorHint(["Title"])).toBeUndefined();
   });
 });

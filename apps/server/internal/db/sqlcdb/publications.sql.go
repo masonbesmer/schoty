@@ -220,7 +220,7 @@ func (q *Queries) ListPublishableIssues(ctx context.Context, arg ListPublishable
 }
 
 const rotatePublicationToken = `-- name: RotatePublicationToken :one
-UPDATE publications SET token_hash=$3,publisher_id=$4,version=version+1,updated_at=now()
+UPDATE publications SET token_hash=$3,slug=NULL,publisher_id=$4,version=version+1,updated_at=now()
 WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id, id, project_id, name, layout, fields, issue_ids, token_hash, slug, indexable, publisher_id, active, version, created_at, updated_at, deleted_at
 `
 

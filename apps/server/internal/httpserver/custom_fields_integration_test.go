@@ -204,12 +204,10 @@ func TestTypedCustomFieldsFilteringAndDeactivation(t *testing.T) {
 	if _, err := d.Owner.Exec(t.Context(), "UPDATE users SET status = 'disabled' WHERE id = $1", memberID); err != nil {
 		t.Fatal(err)
 	}
+	// A disabled account's value stays, shown as inactive (A12-2, ADR 0143).
 	row, _ = issueRequest(t, owner, 200, "GET", workspace+"/issues/"+first, nil, "", "")
-	if got := issueField(row, people)["ids"].([]any); !slices.Equal(got, []any{ownerID}) {
-		t.Fatalf("disabled nested user still visible: %v", got)
-	}
-	if got := filterIssueFixture(t, owner, workspace, leafID(project), people, "contains", memberID, 200); len(got) > 0 {
-		t.Fatal("disabled nested user was filterable")
+	if got := issueField(row, people)["ids"].([]any); len(got) != 2 || !slices.Contains(got, any(memberID)) {
+		t.Fatalf("disabled nested user hidden: %v", got)
 	}
 }
 

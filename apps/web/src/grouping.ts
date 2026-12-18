@@ -18,12 +18,16 @@ const last = "￿";
  * Fields a view can be grouped by for this reader (ADR 0059): active single-select,
  * multi-select, user, multi-user and boolean fields bound to an active type of a readable project.
  */
-export function groupableFields(types: (ProjectIssueType[] | undefined)[]): FieldDefinition[] {
+export const groupableFields = (types: (ProjectIssueType[] | undefined)[]): FieldDefinition[] =>
+  projectFields(types).filter((field) => groupKinds.has(field.definition.kind));
+
+/** Active custom fields bound to an active type of the given projects, by name (columns, sort, import and bulk edit; QA A17-4). */
+export function projectFields(types: (ProjectIssueType[] | undefined)[]): FieldDefinition[] {
   const fields = new Map<string, FieldDefinition>();
   for (const type of types.flat()) {
     if (!type?.active) continue;
     for (const field of type.definitions) {
-      if (field.definition.active && groupKinds.has(field.definition.kind) && type.fields.some((b) => b.fieldId === field.id)) fields.set(field.id, field);
+      if (field.definition.active && type.fields.some((b) => b.fieldId === field.id)) fields.set(field.id, field);
     }
   }
   return [...fields.values()].sort((a, b) => a.definition.name.localeCompare(b.definition.name));

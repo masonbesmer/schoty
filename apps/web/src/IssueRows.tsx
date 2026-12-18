@@ -5,8 +5,8 @@ import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, Checklist, useAction } from "./forms.tsx";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, TypeLabel } from "./Badges.tsx";
 import { useIssueMenu } from "./IssueMenu.tsx";
-import { useNames, type Selection } from "./IssueTable.tsx";
-import { groupIssues, type Grouping } from "./grouping.ts";
+import { fieldValueText, shownFields, useNames, type Selection } from "./IssueTable.tsx";
+import { groupIssues, type FieldDefinition, type Grouping } from "./grouping.ts";
 import { rowColumns, type Column } from "./display.ts";
 import { priorityLabel, useRefresh, useScope, workflowStatus, type Issue, type Project, type WorkflowStatus } from "./issues.ts";
 import { usePreference } from "./prefs.ts";
@@ -35,8 +35,8 @@ export function StatusMark({ status }: { status: WorkflowStatus }) {
  * One issue on one line (ADR 0084): priority, key, status, title, then only the properties that are set, then dates and
  * avatars on the right, and the actions menu. Empty values draw nothing. Its label reads key, title and status.
  */
-function Row({ issue, index, names, properties, blocked, grouped, parents, selection, backlog }: {
-  issue: Issue; index: number; names: Names; properties: Column[]; blocked: boolean; grouped: boolean; parents: Map<string, string>;
+function Row({ issue, index, names, properties, fields, blocked, grouped, parents, selection, backlog }: {
+  issue: Issue; index: number; names: Names; properties: Column[]; fields: FieldDefinition[]; blocked: boolean; grouped: boolean; parents: Map<string, string>;
   selection: Selection | undefined; backlog: BacklogRows | undefined;
 }) {
   const route = useRoute();
@@ -88,6 +88,10 @@ function Row({ issue, index, names, properties, blocked, grouped, parents, selec
       <Checklist checklist={issue.checklist} />
     </span>
     {has("labels") && issue.labelIds.length > 0 && <span className="row-labels"><LabelChips names={issue.labelIds.map(names.label)} limit={3} /></span>}
+    {fields.map((field) => {
+      const text = fieldValueText(issue, field.id, names);
+      return text && <span key={field.id} className="row-field" {...tip(field.definition.name)}><span className="visually-hidden">{field.definition.name}: </span>{text}</span>;
+    })}
     {/* Each shown property keeps its slot, empty or not, so dates and avatars line up down the list (BRD-09); a row with none hides it. */}
     <span className="row-meta">
       {has("start-date") && <span className="row-start">{issue.startDate && <><span className="visually-hidden">Start: </span><DateText value={issue.startDate} /></>}</span>}
@@ -202,14 +206,15 @@ function Group({ group, count, names, collapsed, onToggle, project, children, se
  * adds an issue in its status, and `statuses` adds empty groups for them. `backlog` shows the Backlog mode's one group.
  * A header counts the group's loaded issues unless `counts` (by group key) has its full count. `onCreated` hears of each issue a "+" adds.
  */
-export function IssueRows({ issues, properties = rowColumns, grouping = "none", groupFieldId, label, selection, blocked = true, project, statuses,
+export function IssueRows({ issues, properties = rowColumns, fieldColumns, grouping = "none", groupFieldId, label, selection, blocked = true, project, statuses,
   closed = ["done", "canceled"], categories = false, backlog, counts, onCreated }: {
-  issues: Issue[]; properties?: Column[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined; label?: string | undefined;
+  issues: Issue[]; properties?: Column[] | undefined; fieldColumns?: string[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined; label?: string | undefined;
   selection?: Selection | undefined; blocked?: boolean | undefined; project?: Project | undefined; statuses?: WorkflowStatus[] | undefined;
   closed?: Category[] | undefined; categories?: boolean | undefined; backlog?: BacklogRows | undefined; counts?: Record<string, number> | undefined;
   onCreated?: ((issue: Issue) => void) | undefined;
 }) {
   const names = useNames(issues);
+  const fields = shownFields(fieldColumns, names);
   const [stored, setStored] = usePreference("issue-groups", "{}");
   const toggled = ((): Record<string, boolean> => { try { return JSON.parse(stored) as Record<string, boolean>; } catch { return {}; } })();
   const parents = new Map(issues.map((issue) => [issue.id, issue.key]));
@@ -230,7 +235,7 @@ export function IssueRows({ issues, properties = rowColumns, grouping = "none", 
     }
   }
   groups.sort((a, b) => a.order - b.order);
-  const row = (issue: Issue, index: number) => <Row key={issue.id} issue={issue} index={index} names={names} properties={properties} blocked={blocked}
+  const row = (issue: Issue, index: number) => <Row key={issue.id} issue={issue} index={index} names={names} properties={properties} fields={fields} blocked={blocked}
     grouped={grouping === "status" || Boolean(backlog)} parents={parents} selection={selection} backlog={backlog} />;
   const selecting = selection && selection.selected.size > 0 ? "" : undefined;
   if (groups.length === 1 && !groups[0]?.label) {

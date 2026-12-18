@@ -566,6 +566,7 @@ func Ready(d Definition, finished map[string]string, started map[string]bool) []
 // References lists the ids a definition refers to, for checks against the project.
 type References struct {
 	Labels, Users, Milestones, Templates []uuid.UUID
+	AgentProfiles, Pipelines             []uuid.UUID
 	Statuses, Types                      []string
 }
 
@@ -614,6 +615,12 @@ func (d Definition) Refs() References {
 			}
 			if a.TemplateID != nil {
 				r.Templates = append(r.Templates, *a.TemplateID)
+			}
+			if a.AgentProfileID != nil {
+				r.AgentProfiles = append(r.AgentProfiles, *a.AgentProfileID)
+			}
+			if a.PipelineID != nil {
+				r.Pipelines = append(r.Pipelines, *a.PipelineID)
 			}
 			if a.ToStatus != "" {
 				r.Statuses = append(r.Statuses, a.ToStatus)

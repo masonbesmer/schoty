@@ -67,7 +67,7 @@ func bulkActivity(c BulkChanges) []api.IssueActivityChange {
 	if bulkAction(c) != "issue.updated" {
 		return nil
 	}
-	changes := IssueChanges{Priority: c.Priority, StartDate: c.StartDate, DueDate: c.DueDate, Milestone: c.Milestone}
+	changes := IssueChanges{Priority: c.Priority, StartDate: c.StartDate, DueDate: c.DueDate, Milestone: c.Milestone, CustomFields: c.CustomFields}
 	if c.AddLabels != nil || c.RemoveLabels != nil {
 		changes.LabelIDs = &[]uuid.UUID{}
 	}

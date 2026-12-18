@@ -4,9 +4,9 @@ import { ApprovalItem, PlanView, planOf, questionText, RunControls, RunState, us
 import { StageGraph } from "./StageGraph.tsx";
 import { approvalKindLabel, isHttps, runStateLabel, stageStateLabel, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
 import { money } from "./admin/AI.tsx";
-import { api, data, message, pages } from "./api.ts";
+import { api, data, message } from "./api.ts";
 import { Alert } from "./forms.tsx";
-import { isWorkspaceAdmin, useKey, useScope } from "./issues.ts";
+import { useKey, usePeople, useScope } from "./issues.ts";
 import { href, type Route, follow } from "./route.ts";
 import { formatDateTime } from "./time.ts";
 
@@ -18,16 +18,12 @@ function Go({ to, children }: { to: Route; children: ReactNode }) {
   return <a href={href(to)} onClick={(e) => { follow(e, to); }}>{children}</a>;
 }
 
-/** Who asked for the run: "You", an automation, or a member name (admins see names; ADR 0022). */
+/** Who asked for the run: "You", an automation, or a member name (members see names; ADR 0143). */
 function useRequester() {
-  const { user, workspace, role } = useScope();
-  const key = useKey();
-  const members = useQuery({
-    queryKey: key("admin", "members"), enabled: isWorkspaceAdmin(role),
-    queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/members", { params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal }))),
-  });
+  const { user } = useScope();
+  const people = usePeople([]);
   return (run: AgentRun) => run.automationRunId ? "Automation" : run.requestedBy === user ? "You"
-    : members.data?.find((m) => m.userId === run.requestedBy)?.displayName ?? `Person ${run.requestedBy.slice(-4)}`;
+    : people.get(run.requestedBy) ?? `Person ${run.requestedBy.slice(-4)}`;
 }
 
 /** Agents dashboard (V4-6): runs across readable projects, or one run in detail. */
@@ -164,7 +160,7 @@ function RunDetail({ id }: { id: string }) {
         <dt>Tokens</dt><dd>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out</dd>
         <dt>Cost</dt><dd>{usage.costUnknown || usage.costMinor === undefined ? "unknown" : money(usage.costMinor, usage.currency)}</dd>
         <dt>Reserved estimate</dt><dd>{money(usage.estimateMinor, usage.currency)} · {usage.estimateTokens.toLocaleString()} tokens{usage.reservation && <> ({usage.reservation})</>}</dd>
-        <dt>Budget</dt><dd>{run.budgetBreached ? "Exceeded; cancellation requested" : "Within budget"}</dd>
+        <dt>Budget</dt><dd>{run.budgetBreached ? "Exceeded; cancellation requested" : usage.costUnknown ? "Cost unknown: money limits cannot be checked; token limits apply" : "Within budget"}</dd>
       </dl> : <p className="muted">No usage reported.</p>}
     </section>
 

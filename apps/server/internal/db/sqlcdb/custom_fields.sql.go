@@ -555,7 +555,6 @@ SELECT v.workspace_id, v.issue_id, v.field_id, v.kind,
     (SELECT jsonb_build_object('ids', jsonb_agg(u.user_id ORDER BY u.user_id))
       FROM issue_field_user_values u
       JOIN workspace_memberships m ON (m.workspace_id,m.user_id) = (u.workspace_id,u.user_id) AND m.role <> 'guest'
-      JOIN users account ON account.id = u.user_id AND account.status = 'active'
       WHERE (u.workspace_id,u.issue_id,u.field_id) = (v.workspace_id,v.issue_id,v.field_id)
       HAVING count(*) > 0)
   ELSE v.value END)::jsonb AS value

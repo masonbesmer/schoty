@@ -384,7 +384,8 @@ func (s *Service) QueueAgentRun(ctx context.Context, actor, workspace, issue uui
 const runSummaryColumns = `r.id, r.project_id, r.issue_id, p.key || '-' || i.number, i.title, r.profile_id, ap.display_name, ap.avatar_color,
 	r.pipeline_id, pl.name, r.pipeline_version, r.state,
 	r.state IN ('leased', 'running', 'waiting_approval', 'cancel_requested') AND coalesce(r.heartbeat_at, r.claimed_at) < now() - make_interval(secs => $2),
-	r.requested_by, r.automation_run_id, r.pull_request_url, r.pull_request_number, r.budget_breached, r.error, r.created_at, r.updated_at, r.finished_at, r.version
+	r.requested_by, r.automation_run_id, r.pull_request_url, r.pull_request_number, r.budget_breached,
+	EXISTS (SELECT 1 FROM agent_run_usage u WHERE u.workspace_id = r.workspace_id AND u.run_id = r.id AND u.cost_minor IS NULL), r.error, r.created_at, r.updated_at, r.finished_at, r.version
 	FROM agent_runs r JOIN issues i ON (i.workspace_id, i.id) = (r.workspace_id, r.issue_id) JOIN projects p ON (p.workspace_id, p.id) = (i.workspace_id, i.project_id)
 	JOIN agent_profiles ap ON (ap.workspace_id, ap.id) = (r.workspace_id, r.profile_id) JOIN pipelines pl ON (pl.workspace_id, pl.id) = (r.workspace_id, r.pipeline_id)`
 
@@ -392,7 +393,7 @@ func scanRunSummary(row pgx.CollectableRow) (api.AgentRun, error) {
 	var v api.AgentRun
 	err := row.Scan(&v.Id, &v.ProjectId, &v.IssueId, &v.IssueKey, &v.IssueTitle, &v.AgentProfileId, &v.AgentName, &v.AvatarColor, &v.PipelineId,
 		&v.PipelineName, &v.PipelineVersion, &v.State, &v.Stale, &v.RequestedBy, &v.AutomationRunId, &v.PullRequestUrl, &v.PullRequestNumber,
-		&v.BudgetBreached, &v.Error, &v.CreatedAt, &v.UpdatedAt, &v.FinishedAt, &v.Version)
+		&v.BudgetBreached, &v.CostUnknown, &v.Error, &v.CreatedAt, &v.UpdatedAt, &v.FinishedAt, &v.Version)
 	return v, err
 }
 

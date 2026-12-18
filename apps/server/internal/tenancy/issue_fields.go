@@ -128,11 +128,16 @@ func (m issueMutation) validateLabels(ctx context.Context, project uuid.UUID, id
 
 func (m issueMutation) replaceReferences(ctx context.Context, issue, project uuid.UUID, refs IssueReferences) error {
 	if refs.AssigneeIDs != nil {
-		if err := m.validateAssignees(ctx, project, *refs.AssigneeIDs); err != nil {
-			return err
-		}
 		before, err := m.q.GetStoredIssueAssignees(ctx, sqlcdb.GetStoredIssueAssigneesParams{WorkspaceID: m.workspace, IssueID: issue})
 		if err != nil {
+			return err
+		}
+		// Assignees already on the issue may stay though they could not be added now, such as a
+		// disabled account (A12-2); only the added ones must be assignable.
+		if !validReferenceIDs(*refs.AssigneeIDs) {
+			return IssueFieldError{Field: "assigneeIds", Code: "invalid_assignees"}
+		}
+		if err := m.validateAssignees(ctx, project, slices.DeleteFunc(slices.Clone(*refs.AssigneeIDs), func(id uuid.UUID) bool { return slices.Contains(before, id) })); err != nil {
 			return err
 		}
 		if err := m.q.DeleteIssueAssignees(ctx, sqlcdb.DeleteIssueAssigneesParams{WorkspaceID: m.workspace, IssueID: issue}); err != nil {

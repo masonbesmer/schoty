@@ -34,6 +34,19 @@ export const sorts = {
 export type SortKey = keyof typeof sorts;
 export const sortLabel: Record<SortKey, string> = { created: "Created", updated: "Recently updated", priority: "Priority", due: "Due date", title: "Title" };
 
+/** Custom field kinds the server sorts by (QA A17-4). */
+export const sortableKinds = new Set(["short-text", "integer", "decimal", "date", "datetime", "boolean", "single-select"]);
+
+/** `sort=field:<id>` sorts by a custom field ascending, `field:<id>:desc` descending (QA A17-4). */
+export function parseFieldSort(value: string | undefined): IssueSort | undefined {
+  const match = /^field:([0-9a-f-]{36})(:desc)?$/u.exec(value ?? "");
+  return match?.[1] ? { field: "custom-field", fieldId: match[1], direction: match[2] ? "desc" : "asc" } : undefined;
+}
+
+/** `columns=` entries `field:<id>` are custom field columns, in order (QA A17-4). */
+export const parseFieldColumns = (value: string | undefined): string[] =>
+  [...new Set((value ?? "").split(",").filter((item) => /^field:[0-9a-f-]{36}$/u.test(item)).map((item) => item.slice(6)))].slice(0, 10);
+
 /** `sort=` names one of the sorts above; anything else is no sort. */
 export const parseSort = (value: string | undefined): SortKey | undefined => Object.keys(sorts).find((key) => key === value) as SortKey | undefined;
 
@@ -53,5 +66,8 @@ export function parseColumns(value: string | undefined, fallback = defaultColumn
   return columns.length > 0 ? columns : fallback;
 }
 
-export const columnsParam = (columns: Column[], fallback = defaultColumns): string | undefined =>
-  columns.length === 0 || columns.join(",") === fallback.join(",") ? undefined : columns.join(",");
+export function columnsParam(columns: Column[], fallback = defaultColumns, fieldColumns: string[] = []): string | undefined {
+  const base = columns.length === 0 || columns.join(",") === fallback.join(",") ? [] : columns;
+  const all = [...base, ...fieldColumns.map((id) => `field:${id}`)];
+  return all.length > 0 ? all.join(",") : undefined;
+}

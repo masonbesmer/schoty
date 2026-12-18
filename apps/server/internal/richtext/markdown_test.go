@@ -28,7 +28,7 @@ func TestMarkdown(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 		t.Fatal(err)
 	}
-	want := "## Plan \\*now\\*\n\nAsk @Ada about ENG-7**[ docs](<https://example.com/a>)** bad\\\n``x`y``\n\n- [x] done\n- [ ] todo\n\n3. three\n   - nested\n\n```go\nfmt.Println(1)\n```\n\n> quoted\n\n[image: shot]\n\n[image: x]\n"
+	want := "## Plan \\*now\\*\n\nAsk @Ada about ENG-7 [**docs**](<https://example.com/a>) bad\\\n``x`y``\n\n- [x] done\n- [ ] todo\n\n3. three\n   - nested\n\n```go\nfmt.Println(1)\n```\n\n> quoted\n\n[image: shot]\n\n[image: x]\n"
 	if got := Markdown(doc); got != want {
 		t.Fatalf("got\n%q\nwant\n%q", got, want)
 	}

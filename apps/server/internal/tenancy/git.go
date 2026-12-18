@@ -756,8 +756,22 @@ func (s *Service) CreateIssueGitLink(ctx context.Context, actor, workspace, issu
 
 // upsertLink inserts or refreshes a link. Remote fields only move forward in time:
 // an older payload (redelivered webhook, stale poll) never overwrites newer state.
+// A key match (source "key") of an object someone unlinked from the issue is skipped and
+// returns uuid.Nil; an explicit link clears that dismissal (QA A11-2).
 func upsertLink(ctx context.Context, q *tenantTx, workspace, issue, repository uuid.UUID, l git.Link, source string, actor *uuid.UUID) (uuid.UUID, error) {
 	var id uuid.UUID
+	if source == "explicit" {
+		if _, err := q.tx.Exec(ctx, `DELETE FROM git_link_dismissals WHERE workspace_id = $1 AND issue_id = $2 AND repository_id = $3 AND kind = $4 AND remote_id = $5`,
+			workspace, issue, repository, l.Kind, l.RemoteID); err != nil {
+			return id, err
+		}
+	} else {
+		var dismissed bool
+		if err := q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM git_link_dismissals WHERE workspace_id = $1 AND issue_id = $2 AND repository_id = $3 AND kind = $4 AND remote_id = $5)`,
+			workspace, issue, repository, l.Kind, l.RemoteID).Scan(&dismissed); err != nil || dismissed {
+			return id, err
+		}
+	}
 	var oldState, newState *string
 	var updated *time.Time
 	if !l.UpdatedAt.IsZero() {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"schoty/internal/api"
 	"schoty/internal/customfield"
@@ -58,7 +59,12 @@ func (m issueMutation) normalizeFieldValue(ctx context.Context, project uuid.UUI
 		return value, err
 	}
 	if customfield.IsUser(def.Kind) {
-		if err := m.validateAssignees(ctx, project, *value.Ids); err != nil {
+		// People already in the value may stay, such as a disabled account (A12-2).
+		added := slices.Clone(*value.Ids)
+		if prior != nil && prior.Ids != nil {
+			added = slices.DeleteFunc(added, func(id uuid.UUID) bool { return slices.Contains(*prior.Ids, id) })
+		}
+		if err := m.validateAssignees(ctx, project, added); err != nil {
 			var fieldErr IssueFieldError
 			if errors.As(err, &fieldErr) {
 				err = customfield.ErrValue

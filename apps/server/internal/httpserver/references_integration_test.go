@@ -129,11 +129,11 @@ func TestIssueChecklistProgress(t *testing.T) {
 		t.Fatalf("template checklist %s", got)
 	}
 
-	// CSV import: descriptions are text (richtext.FromText), so Markdown task syntax is no checklist.
+	// CSV import: descriptions are Markdown (ADR 0142), so a task list is a checklist.
 	out := csvImport(t, owner, 200, project+"/imports/csv", "csv-1", "Title,Description\nImported,\"- [x] done\n- [ ] open\"\n",
 		map[string]string{"mapping": `{"Title":"title","Description":"description"}`})
 	imported, _ := issueRequest(t, owner, 200, "GET", workspace+"/issues/"+out["rows"].([]any)[0].(map[string]any)["issueId"].(string), nil, "", "")
-	if got := checklistOf(imported); got != "none" || !strings.Contains(fmt.Sprint(imported["description"]), "- [x] done") {
+	if got := checklistOf(imported); got != "1/2" {
 		t.Fatalf("CSV import checklist %s", got)
 	}
 
@@ -149,7 +149,7 @@ func TestIssueChecklistProgress(t *testing.T) {
 	}
 	agentIssue, _ := mcpCall(t, cs, "create_issue", map[string]any{"projectId": leafID(project), "title": "From agent", "description": "- [ ] text", "idempotencyKey": "mcp-1"}, false)
 	var total, done int
-	if err := d.Owner.QueryRow(t.Context(), `SELECT checklist_total, checklist_done FROM issues WHERE id = $1`, agentIssue["id"]).Scan(&total, &done); err != nil || total != 0 || done != 0 {
+	if err := d.Owner.QueryRow(t.Context(), `SELECT checklist_total, checklist_done FROM issues WHERE id = $1`, agentIssue["id"]).Scan(&total, &done); err != nil || total != 1 || done != 0 { // Markdown task list (ADR 0140)
 		t.Fatalf("MCP create stored %d/%d %v", done, total, err)
 	}
 }

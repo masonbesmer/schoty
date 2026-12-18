@@ -97,6 +97,7 @@ var ExportExcluded = []struct {
 	{"issue_approvals", "Approvals belong to an issue's current status and to members of the source server; approve again after import (ADR 0055)."},
 	{"git_checks", "Individual CI checks are read again from the Git host; each link's combined CI status is exported."},
 	{"git_connections, git_deliveries", "Connections hold sealed credentials and webhook secrets; deliveries are replay protection. Repositories, mappings, and links are exported."},
+	{"git_link_dismissals", "Links someone removed, kept so the issue-key match does not add them again; links are not imported, so neither are these."},
 	{"audit_events", "The security audit log is instance data, not workspace content."},
 	{"outbox_events, outbox_dispatches", "Event delivery state."},
 	{"document_mentions", "Derived from descriptions and comments."},

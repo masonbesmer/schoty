@@ -21,9 +21,21 @@ const unavailableRetryAfter = "5"
 
 // clientGone reports whether err comes from the request's own context ending: the client
 // closed the connection (a refetch replaced it, the tab closed) or the server is shutting
-// down. Nobody is waiting for the answer.
+// down. Nobody is waiting for the answer. A database error that the cancel caused counts
+// too: pgx closes the connection of a canceled query, and the query then fails with
+// errors such as "failed to deallocate cached statement(s): conn closed" that do not wrap
+// the context's error (QA A07-11).
 func clientGone(ctx context.Context, err error) bool {
-	return ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded))
+	if ctx.Err() == nil {
+		return false
+	}
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(ctx.Err(), context.Canceled) && (dbUnavailable(err) || connClosed(err))
+}
+
+// connClosed reports a pgx error about a connection that was closed under the query.
+func connClosed(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "conn closed")
 }
 
 // dbUnavailable reports whether err means the database could not be reached or dropped
