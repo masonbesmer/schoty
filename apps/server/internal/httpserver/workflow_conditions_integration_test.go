@@ -271,6 +271,15 @@ func TestWorkflowApprovals(t *testing.T) {
 		t.Fatalf("withdrawal audit: %d", n)
 	}
 	transitionFails(t, bob, i1Path, approveFinish, "transition_unavailable", []string{"approvals"})
+	// A board move into the condition's status names the failed rule too.
+	finishView, _ := issueRequest(t, owner, 201, "POST", workspace+"/views", fieldObject{"name": "Finish board", "scope": "workspace", "query": fieldObject{}}, "", "finish-board")
+	finishBoard := workspace + "/views/" + finishView["id"].(string)
+	finishColumns, _ := issueRequest(t, owner, 200, "PUT", finishBoard+"/columns", fieldObject{"columns": []fieldObject{
+		boardColumn(nil, "Done", boardMapping(eng, "done", true))}}, `"1"`, "")
+	if out, _ := issueRequest(t, owner, 422, "POST", finishBoard+"/move-card", fieldObject{"issueId": i1["id"], "columnId": columnIDs(finishColumns)[0]},
+		issueTag(t, owner, i1Path), "finish-move"); out["code"] != "transition_unavailable" || fmt.Sprint(out["failedRules"]) != "[approvals]" {
+		t.Fatalf("board move: %v", out)
+	}
 	approve(carol, i1Path)
 	if listed, _ := issueRequest(t, bob, 200, "GET", i1Path+"/transitions", nil, "", ""); len(listed["items"].([]any)) != 1 {
 		t.Fatalf("manager approval: %v", listed)
