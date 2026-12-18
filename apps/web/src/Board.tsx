@@ -429,6 +429,11 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
         acknowledged.current = false;
         const blocked = blockedMessage(error);
         if (blocked) throw new Error(blocked, { cause: error });
+        if (code === "transition_unavailable") {
+          const source = list.find((item) => item.id === from)?.name;
+          throw new Error(`${next.issue.key} can’t move ${source ? `from ${source} ` : ""}to ${target}: its workflow has no transition from its status `
+            + "to a status in that column. Its Status menu lists where it can go next.", { cause: error });
+        }
         if (code === "stale_board" || code === "stale_version" || code === "invalid_page") {
           throw new Error("The board changed while you were moving the card. It has been refreshed; try again.", { cause: error });
         }
