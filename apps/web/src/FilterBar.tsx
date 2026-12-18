@@ -208,7 +208,14 @@ export function FilterBar({ chips, onChange, base, projects, epics, unavailable,
     <Popover id={`${id}-fields`} anchor={add} label="Add a filter">
       <div ref={menu} className="filter-fields">
         {specs.filter((spec) => spec.field !== "epic" || !chips.some((chip) => chip.field === "epic")).map((spec) => <button key={`${spec.field}:${spec.id ?? ""}`} type="button" className="quiet"
-          onClick={() => { menu.current?.closest<HTMLElement>("[popover]")?.hidePopover(); setDraft({ field: spec.field, id: spec.id, operator: spec.operators[0], values: [] }); }}>
+          onClick={() => {
+            menu.current?.closest<HTMLElement>("[popover]")?.hidePopover();
+            // A field that already has a value chip opens that chip, so a second status (or label, …) is one more value
+            // matched with OR, not a second chip that every issue must also match (A06-8).
+            const existing = spec.input === "values" ? chips.findIndex((chip) => chip.field === spec.field && chip.id === spec.id) : -1;
+            if (existing >= 0) setOpening(existing);
+            else setDraft({ field: spec.field, id: spec.id, operator: spec.operators[0], values: [] });
+          }}>
           {spec.label}
         </button>)}
       </div>
