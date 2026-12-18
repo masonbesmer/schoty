@@ -5,6 +5,7 @@ import { Dialog } from "../Dialog.tsx";
 import { api, data, message, pages, versionTag } from "../api.ts";
 import { Alert, focusSoon, val } from "../forms.tsx";
 import { announce } from "../announce.tsx";
+import { ask } from "../confirm.tsx";
 import { href, navigate } from "../route.ts";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { fromZonedInput, toZonedInput } from "../time.ts";
@@ -167,7 +168,21 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
         ...(maximum && { maximum }),
         ...(isSelect(kind) && { options: options.filter((item) => item.name.trim()).map((item) => ({ ...item, name: item.name.trim() })) }),
       };
-      action.run(() => apply(input));
+      // A stored choice keeps its id, so it cannot be dropped by blanking its name (A07-8).
+      const stored = new Set((field?.definition.options ?? []).map((item) => item.id));
+      const blank = options.findIndex((item) => !item.name.trim() && stored.has(item.id));
+      action.run(async () => {
+        if (blank >= 0) throw new Error(`Choice ${String(blank + 1)} needs a name. To stop offering it, untick Available instead.`);
+        // Turning a field off takes it out of filters (ADR 0015): views filtering on it then match nothing, so ask first (A07-4).
+        const using = field?.definition.active && !input.active ? await viewsUsing(workspace, field.id) : [];
+        if (using.length > 0) {
+          ask({ title: `Turn off ${field?.definition.name ?? "this field"}?`,
+            detail: `${using.length === 1 ? "The saved view" : `${String(using.length)} saved views`} ${using.join(", ")} ${using.length === 1 ? "filters" : "filter"} on it and will show no issues until the field is active again.`,
+            action: "Turn off" }, () => { action.run(() => apply(input)); });
+          return;
+        }
+        await apply(input);
+      });
     }}>
       <fieldset disabled={action.busy}>
         <label className="field"><span>Field name</span><input name="name" defaultValue={field?.definition.name} required maxLength={100} data-autofocus /></label>
@@ -215,6 +230,12 @@ const count = (n: number, one: string, many: string) => `${String(n)} ${n === 1 
 export function changeSummary(values: number, defaults: number) {
   const parts = [values > 0 && count(values, "stored issue value", "stored issue values"), defaults > 0 && count(defaults, "default", "defaults")].filter(Boolean);
   return `This change doesn’t fit ${parts.join(" and ")}.`;
+}
+
+/** Names of the saved views the caller can read whose filter uses the field. */
+async function viewsUsing(workspace: string, field: string) {
+  const views = await pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/views", { params: { path: { workspace }, query: cursor ? { cursor } : {} } })));
+  return views.filter((view) => JSON.stringify(view.query ?? {}).includes(field)).map((view) => `“${view.name}”`);
 }
 
 /** The keys of the first issues a field change clears (ADR 0015 lists them by ID); a trashed one may not be readable. */

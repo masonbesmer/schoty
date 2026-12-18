@@ -1,9 +1,11 @@
 import type { components } from "@schoty/sdk";
 import { useAssignable, type ProjectIssueType } from "./issues.ts";
 import { Picker } from "./Picker.tsx";
+import { decimalProblem } from "./fieldErrors.ts";
 import { formatDateTime, formatDay, fromZonedInput, toZonedInput } from "./time.ts";
 
 type FieldValue = components["schemas"]["FieldValue"];
+const maxSafe = Number.MAX_SAFE_INTEGER;
 type Definition = components["schemas"]["FieldDefinition"];
 export type FieldValues = Record<string, FieldValue | null>;
 
@@ -37,11 +39,15 @@ function Input({ field, value, required, onChange, people }: {
       return <label className="field">{label}<textarea rows={3} required={required} maxLength={maxLength}
         value={value?.text ?? ""} onChange={(event) => { text("text")(event.target.value); }} /></label>;
     case "integer":
-      return <label className="field">{label}<input type="number" step={1} required={required} min={minimum} max={maximum}
+      // Without bounds of its own the field still takes only safe integers, which the server can read (A07-8).
+      return <label className="field">{label}<input type="number" step={1} required={required} min={minimum ?? -maxSafe} max={maximum ?? maxSafe}
         value={value?.integer ?? ""} onChange={(event) => { onChange(event.target.value ? { integer: Number(event.target.value) } : null); }} /></label>;
     case "decimal":
-      return <label className="field">{label}<input inputMode="decimal" pattern="-?[0-9]+(\.[0-9]+)?" required={required}
-        value={value?.decimal ?? ""} onChange={(event) => { text("decimal")(event.target.value); }} /></label>;
+      return <label className="field">{label}<input inputMode="decimal" required={required}
+        value={value?.decimal ?? ""} onChange={(event) => {
+          event.target.setCustomValidity(decimalProblem(name, event.target.value, minimum, maximum));
+          text("decimal")(event.target.value);
+        }} /></label>;
     case "date":
       return <label className="field">{label}<input type="date" required={required} min={minimum} max={maximum}
         value={value?.date ?? ""} onChange={(event) => { text("date")(event.target.value); }} /></label>;

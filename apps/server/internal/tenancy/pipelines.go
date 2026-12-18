@@ -142,6 +142,9 @@ func (s *Service) CreatePipeline(ctx context.Context, actor, workspace, project 
 	}
 	var out Pipeline
 	err = s.inPipelines(ctx, actor, workspace, project, true, func(q *tenantTx) error {
+		if err := checkNameFree(ctx, q, "pipeline", `SELECT FROM pipelines WHERE workspace_id = $1 AND project_id = $2 AND lower(name) = lower($3)`, workspace, project, name); err != nil {
+			return err
+		}
 		var id uuid.UUID
 		if err := q.tx.QueryRow(ctx, `INSERT INTO pipelines (workspace_id, project_id, name, draft) VALUES ($1, $2, $3, $4) RETURNING id`,
 			workspace, project, name, raw).Scan(&id); err != nil {
@@ -170,6 +173,9 @@ func (s *Service) UpdatePipeline(ctx context.Context, actor, workspace, project,
 			return err
 		}
 		if err := checkVersion(tag, current.Version); err != nil {
+			return err
+		}
+		if err := checkNameFree(ctx, q, "pipeline", `SELECT FROM pipelines WHERE workspace_id = $1 AND project_id = $2 AND lower(name) = lower($3) AND id <> $4`, workspace, project, name, id); err != nil {
 			return err
 		}
 		if _, err := q.tx.Exec(ctx, `UPDATE pipelines SET name = $3, draft = $4, updated_at = now(), version = version + 1 WHERE workspace_id = $1 AND id = $2`,

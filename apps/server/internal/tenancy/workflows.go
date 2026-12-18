@@ -136,6 +136,9 @@ func (s *Service) CreateWorkflow(ctx context.Context, actor, workspace uuid.UUID
 		if err != nil {
 			return sqlcdb.Workflow{}, err
 		}
+		if err := checkNameFree(ctx, q, "workflow", `SELECT FROM workflows WHERE workspace_id = $1 AND lower(name) = lower($2)`, workspace, input.Name); err != nil {
+			return sqlcdb.Workflow{}, err
+		}
 		// Open transitions by default (ADR 0093), but not for a workflow that starts with rules (ADR 0097).
 		return q.CreateWorkflow(ctx, sqlcdb.CreateWorkflowParams{WorkspaceID: workspace, Name: input.Name, Draft: raw,
 			OpenTransitions: !flow.HasRules(input.Definition)})
@@ -153,6 +156,9 @@ func (s *Service) UpdateWorkflowDraft(ctx context.Context, actor, workspace, id 
 		}
 		raw, err := encodeWorkflowDraft(ctx, q, workspace, &input)
 		if err != nil {
+			return row, err
+		}
+		if err := checkNameFree(ctx, q, "workflow", `SELECT FROM workflows WHERE workspace_id = $1 AND lower(name) = lower($2) AND id <> $3`, workspace, input.Name, id); err != nil {
 			return row, err
 		}
 		return q.SaveWorkflowDraft(ctx, sqlcdb.SaveWorkflowDraftParams{WorkspaceID: workspace, ID: id, Name: input.Name, Draft: raw})

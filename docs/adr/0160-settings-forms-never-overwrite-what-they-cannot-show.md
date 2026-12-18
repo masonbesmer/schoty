@@ -28,6 +28,12 @@ the field values (PUT replaces).
    plugin whose identity holds a grant. Access grants show such a grant as the plugin's, with no role menu or Revoke, and
    offer no plugin identity as a grant target or automation "Run as". The identity of an uninstalled plugin stays as the
    tombstone ADR 0053 requires but is no longer listed by `GET …/service-identities`.
+4. Names that pickers show alone are unique in any letter case, like field names (ADR 0122): the choices of a select field
+   (422 `invalid_definition`), issue types, workflows, Git connections, service identities and a project's pipelines
+   (409 `name_taken`, "Another … has this name."). The check runs on create and rename only; names already duplicated stay
+   until someone renames them, so no migration renames data. Refusals of a field definition name the input and the limit
+   (`DefinitionError`, with a field error), a bad Git branch template answers 422 `invalid_branch_template`, and a field
+   error that carries its own message uses it as the problem title.
 
 ## Consequences
 

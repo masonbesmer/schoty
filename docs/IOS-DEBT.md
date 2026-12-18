@@ -6,7 +6,7 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 
 ## 2026-12-18 — QA fixes W3 (ADR 0160): optional project type bindings
 
-- **Server/contract now:** `ProjectIssueTypeInput.fields` is optional; left out, `PUT …/projects/{project}/issue-types/{typeId}` changes only `active` and keeps the field bindings. `ServiceIdentity.plugin` (optional) marks an identity an installed plugin manages, `ProjectGrant.pluginName` (optional) names the plugin holding a grant, and `GET …/service-identities` no longer lists identities of uninstalled plugins. The Go server and TypeScript SDK were regenerated; the Swift SDK in `packages/sdk-swift` was not (freeze), so `check-generated` on a Mac shows that diff until it is.
+- **Server/contract now:** `ProjectIssueTypeInput.fields` is optional; left out, `PUT …/projects/{project}/issue-types/{typeId}` changes only `active` and keeps the field bindings. `ServiceIdentity.plugin` (optional) marks an identity an installed plugin manages, `ProjectGrant.pluginName` (optional) names the plugin holding a grant, and `GET …/service-identities` no longer lists identities of uninstalled plugins. New refusals: 409 `name_taken` for duplicate issue type, workflow, Git connection, service identity and pipeline names; select field choices with the same name are 422 `invalid_definition`; field-definition refusals now have specific titles. The Go server and TypeScript SDK were regenerated; the Swift SDK in `packages/sdk-swift` was not (freeze), so `check-generated` on a Mac shows that diff until it is.
 - **iOS today:** the app has no project type settings; nothing it sends changes.
 - **iOS needs:** regenerate the Swift SDK.
 

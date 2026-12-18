@@ -58,6 +58,10 @@ const AssistPerMinute = 20
 const AssistComments = 20
 
 // EnableAI turns on model providers.
+
+// providerURLRule says why a provider URL was refused (A11-7).
+const providerURLRule = "The provider URL must be an https address without user, query or fragment; plain http only for a host the server operator allows (SCHOTY_AI_PRIVATE_HOSTS)."
+
 func (s *Service) EnableAI(c AIConfig) {
 	s.ai = &aiState{AIConfig: c, limit: ratelimit.New(AssistPerMinute, time.Minute)}
 }
@@ -122,7 +126,7 @@ func (s *Service) validProvider(p *modelProvider) ([]string, error) {
 	}
 	u, err := ai.ParseBaseURL(p.BaseUrl, s.ai.PrivateHosts)
 	if err != nil {
-		return nil, IssueFieldError{Field: "baseUrl", Code: "not_allowed"}
+		return nil, IssueFieldError{Field: "baseUrl", Code: "not_allowed", Message: providerURLRule}
 	}
 	p.BaseUrl = u.String()
 	if p.Model == "" || utf8.RuneCountInString(p.Model) > 200 || strings.ContainsFunc(p.Model, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
@@ -412,7 +416,7 @@ func (s *Service) Assist(ctx context.Context, actor, workspace, issueID uuid.UUI
 		}
 		base, err := ai.ParseBaseURL(p.BaseUrl, s.ai.PrivateHosts)
 		if err != nil {
-			return IssueFieldError{Field: "baseUrl", Code: "not_allowed"} // the operator narrowed SCHOTY_AI_PRIVATE_HOSTS
+			return IssueFieldError{Field: "baseUrl", Code: "not_allowed", Message: providerURLRule} // the operator narrowed SCHOTY_AI_PRIVATE_HOSTS
 		}
 		if call, err = ai.New(string(p.Kind), base, p.Model, key, s.ai.HTTP); err != nil {
 			return err

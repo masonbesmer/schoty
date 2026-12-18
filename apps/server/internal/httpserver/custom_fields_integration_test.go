@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -72,6 +73,18 @@ func TestTypedCustomFieldsValidationAndBindings(t *testing.T) {
 	issueRequest(t, member, 403, "POST", workspace+"/issue-types", typeInput, "", "")
 	issueRequest(t, owner, 201, "POST", workspace+"/issue-types", typeInput, "", "")
 	issueRequest(t, owner, 409, "POST", workspace+"/issue-types", typeInput, "", "")
+	// Names are unique in any letter case too: pickers show only the name (A07-7).
+	if out, _ := issueRequest(t, owner, 409, "POST", workspace+"/issue-types", fieldObject{"key": "incident2", "settings": fieldObject{"name": "INCIDENT", "icon": "alert"}}, "", ""); out["code"] != "name_taken" {
+		t.Fatalf("duplicate type name: %v", out)
+	}
+	twins := fieldObject{"name": "Twins", "kind": "single-select", "active": true, "options": []fieldObject{
+		{"id": "0193a4f8-0000-7000-8000-000000000001", "name": "S1", "active": true}, {"id": "0193a4f8-0000-7000-8000-000000000002", "name": "s1", "active": true}}}
+	if out, _ := issueRequest(t, owner, 422, "POST", workspace+"/fields", twins, "", ""); out["code"] != "invalid_definition" || !strings.Contains(out["title"].(string), "Two choices") {
+		t.Fatalf("duplicate choice names: %v", out)
+	}
+	if out, _ := issueRequest(t, owner, 422, "POST", workspace+"/fields", fieldObject{"name": "Bounded", "kind": "integer", "active": true, "minimum": "abc"}, "", ""); !strings.Contains(out["title"].(string), "Minimum must be a whole number") {
+		t.Fatalf("bound message: %v", out)
+	}
 	issueRequest(t, owner, 200, "PUT", workspace+"/issue-types/task", fieldObject{"name": "Work item", "icon": "task"}, `"1"`, "")
 
 	pointsDef := fieldObject{"name": "Points", "kind": "integer", "active": true, "minimum": "1", "maximum": "10"}

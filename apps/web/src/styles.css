@@ -315,6 +315,14 @@ details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
 @media (max-width: 900px) { .automation-layout { grid-template-columns: minmax(0, 1fr); } }
 .automation-panel select { max-width: 100%; }
 .automation-canvas { height: 28rem; border: 1px solid var(--divider); border-radius: var(--radius-lg); }
+/* The canvas controls are icon buttons in the panel colours, not accent-filled text buttons: the app's button padding left
+   their icons 3 px wide (A10-2, A15-12). */
+.react-flow__controls { box-shadow: var(--shadow-1); border-radius: var(--radius); overflow: hidden; }
+.react-flow__controls .react-flow__controls-button { padding: 0; min-width: var(--target); min-height: var(--target); border: 0; border-radius: 0;
+  border-block-end: 1px solid var(--divider); background: var(--panel); color: var(--ink); display: grid; place-items: center; }
+.react-flow__controls .react-flow__controls-button:last-child { border-block-end: 0; }
+.react-flow__controls .react-flow__controls-button:hover { background: var(--sunken); }
+.react-flow__controls .react-flow__controls-button svg { inline-size: .875rem; block-size: .875rem; max-width: none; max-height: none; fill: currentColor; }
 .automation-panel { display: grid; gap: .5rem; align-content: start; }
 .automation-test { align-items: end; }
 .flow-node { background: var(--panel); color: var(--ink); border: 1px solid var(--input-line); border-radius: var(--radius-lg); padding: .4rem .6rem; display: grid; min-width: 9rem; font-size: .85rem; }

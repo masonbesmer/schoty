@@ -107,6 +107,7 @@ export function Automations({ project }: { project: Project }) {
   const refresh = useRefresh();
   const action = useAdminAction();
   const [open, setOpen] = useState<string>();
+  const [imported, setImported] = useState("");
   const rules = useQuery({
     queryKey: key("automations", project.id),
     enabled: project.capabilities.administer,
@@ -119,6 +120,7 @@ export function Automations({ project }: { project: Project }) {
     {action.dialog}
     <h3 id="automations-title">Automations</h3>
     <Alert>{action.error}</Alert>
+    {imported && <p className="notice" role="status">{imported}</p>}
     {rules.error && <Alert>{message(rules.error)}</Alert>}
     <ul className="records">{rules.data?.map((r) => <li key={r.id} aria-label={r.name}>
       <p><strong>{r.name}</strong> · {r.enabled ? "Enabled" : r.disabledReason === "owner_lost_access" ? "Disabled: its owner lost access" : r.disabledReason === "run_as_lost_access" ? "Disabled: its service identity lost access"
@@ -133,9 +135,10 @@ export function Automations({ project }: { project: Project }) {
       const name = val(new FormData(form), "name").trim();
       action.run(async () => {
         const created = data(await api.POST("/workspaces/{workspace}/projects/{project}/automations", { params: { path }, body: { name, draft: emptyDefinition() } }));
+        // Open the new rule at once: the old rule's editor must not stay editable while the lists reload (A10-1).
+        setOpen(created.id);
         form.reset();
         await refresh();
-        setOpen(created.id);
       });
     }}>
       <label className="field"><span>New rule name</span><input name="name" required maxLength={100} /></label>
@@ -143,12 +146,18 @@ export function Automations({ project }: { project: Project }) {
       <label className="field"><span>Import rule (JSON)</span><input type="file" accept="application/json,.json" onChange={(event) => {
         const file = event.target.files?.[0];
         if (!file) return;
+        setImported("");
         action.run(async () => {
-          const body = JSON.parse(await file.text()) as components["schemas"]["AutomationExport"];
+          let body: components["schemas"]["AutomationExport"];
+          try {
+            body = JSON.parse(await file.text()) as components["schemas"]["AutomationExport"];
+          } catch (error) {
+            throw new Error(`${file.name} is not valid JSON. Choose a file made by Export.`, { cause: error });
+          }
           const result = data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/import", { params: { path }, body }));
-          if (result.missing.length > 0) alert(`Imported as a disabled draft. Not found in this project: ${result.missing.join(", ")}`);
-          await refresh();
           setOpen(result.rule.id);
+          if (result.missing.length > 0) setImported(`Imported as a disabled draft. Not found in this project: ${result.missing.join(", ")}.`);
+          await refresh();
         });
         event.target.value = "";
       }} /></label>
@@ -167,6 +176,8 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
   const [selected, setSelected] = useState<string>("trigger");
   const [secret, setSecret] = useState<string>();
   const dirty = name !== rule.name || runAs !== (rule.runAs ?? "") || JSON.stringify(def) !== JSON.stringify(rule.draft);
+  // A saved draft equal to the published version has nothing to publish (A10-3, ADR 0043).
+  const unchanged = rule.published !== undefined && JSON.stringify(rule.draft) === JSON.stringify(rule.published);
   const path = { workspace, project: project.id, automation: rule.id };
   const header = { "If-Match": versionTag(rule.version) };
   const problems = useMemo(() => new Map(rule.draftProblems.filter((p) => p.nodeId).map((p) => [p.nodeId ?? "", p.message])), [rule.draftProblems]);
@@ -205,7 +216,7 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
             await refresh();
           });
         }}>Save draft</button>
-        <button className="secondary" disabled={action.busy || dirty || rule.draftProblems.length > 0} onClick={() => {
+        <button className="secondary" disabled={action.busy || dirty || rule.draftProblems.length > 0 || unchanged} onClick={() => {
           action.run(async () => {
             data(await api.POST("/workspaces/{workspace}/projects/{project}/automations/{automation}/publish", { params: { path, header } }));
             await refresh();
@@ -240,7 +251,9 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
       </div>
     </div>
     <Alert>{action.error}</Alert>
-    {dirty && <p className="muted" role="status">Unsaved changes. Save the draft to check it; publishing uses the saved draft.</p>}
+    {dirty ? <p className="muted" role="status">Unsaved changes. Save the draft to check it; publishing uses the saved draft.</p>
+      : rule.publishedVersion !== undefined && rule.publishedVersion > 0 && <p className="muted" role="status">{unchanged ? `The saved draft is the same as version ${String(rule.publishedVersion)}, which is live.`
+        : `The saved draft has changes that are not live yet; version ${String(rule.publishedVersion)} is live until you publish.`}</p>}
     {!dirty && rule.draftProblems.length > 0 && <div className="notice error" role="alert"><p>Fix these before publishing:</p>
       <ul>{rule.draftProblems.map((p, i) => <li key={i}>{p.nodeId && <code>{p.nodeId}</code>} {p.message}</li>)}</ul></div>}
     {rule.webhookPath && <p className="muted">Incoming webhook: <code>{location.origin + rule.webhookPath}</code>, signed with the rule's secret.</p>}
@@ -248,6 +261,8 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
     <div className="automation-layout">
       <div className="automation-canvas" aria-label="Rule graph">
         <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView
+          // A long rule fits the canvas: the default minimum zoom (0.5) cut off rules of eight steps (A10-2).
+          minZoom={0.2} fitViewOptions={{ padding: 0.1, minZoom: 0.2 }}
           onNodesChange={(changes: NodeChangeset) => {
             const sel = changes.getByType("select").find((c) => c.selected);
             if (sel) setSelected(sel.id);
@@ -494,6 +509,8 @@ function DryRun({ project, rule }: { project: Project; rule: Rule }) {
     <form className="row" onSubmit={(event) => {
       event.preventDefault();
       const issueKey = val(new FormData(event.currentTarget), "issueKey").trim().toUpperCase();
+      // Only the latest run's outcome is shown, so a failed run never sits beside an older result (A10-4).
+      setResult(undefined);
       action.run(async () => {
         let issueId: string | undefined;
         if (issueKey) issueId = data(await api.GET("/workspaces/{workspace}/issues/by-key/{issueKey}", { params: { path: { workspace, issueKey } } })).id;

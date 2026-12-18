@@ -44,7 +44,10 @@ const viewOnlyTitle = "You can view this project. Ask a project manager for cont
 
 func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Problem) {
 	status, code, message := 0, "", ""
+	var taken tenancy.NameTakenError
 	switch {
+	case errors.As(err, &taken):
+		status, code, message = http.StatusConflict, "name_taken", "Another "+taken.Kind+" has this name. Names are unique in any letter case, so pickers can tell them apart."
 	case errors.Is(err, tenancy.ErrNotFound):
 		status, code, message = http.StatusNotFound, "not_found", "Not found."
 	case errors.Is(err, tenancy.ErrViewOnly):

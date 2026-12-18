@@ -68,6 +68,10 @@ func (s *Service) SaveIssueType(ctx context.Context, actor, workspace uuid.UUID,
 		if !typeKeyPattern.MatchString(key) || !valid || !typeKeyPattern.MatchString(settings.Icon) {
 			return customfield.ErrDefinition
 		}
+		if err := checkNameFree(ctx, q, "issue type", `SELECT FROM workspace_issue_types WHERE workspace_id = $1 AND lower(name) = lower($2) AND key <> $3`,
+			workspace, name, key); err != nil {
+			return err
+		}
 		var row sqlcdb.WorkspaceIssueType
 		action := "issue_type.created"
 		if create {
