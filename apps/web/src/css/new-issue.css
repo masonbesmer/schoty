@@ -94,3 +94,5 @@
   .new-issue-form { max-height: calc(100svh - 16px); overflow-y: auto; }
   .new-issue .new-issue-body { flex: none; overflow: visible; }
 }
+/* The Fields chip's box only lets the dialog open it on a missing required field (A07-2); it adds no layout. */
+.new-issue-fields-chip { display: contents; }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APIError, message } from "./api.ts";
-import { withFieldErrors } from "./fieldErrors.ts";
+import { missingRequired, withFieldErrors } from "./fieldErrors.ts";
 
 const refused = (fieldErrors: { field: string; code: string }[]) =>
   new APIError(new Response(null, { status: 422 }), { type: "about:blank", title: "Unprocessable", status: 422, code: "validation_failed", detail: "Check the issue fields.", requestId: "test", fieldErrors });
@@ -15,5 +15,22 @@ describe("withFieldErrors (A08-5)", () => {
     expect(withFieldErrors(plain, {}, {})).toBe(plain);
     const other = new TypeError("network");
     expect(withFieldErrors(other, {}, {})).toBe(other);
+  });
+});
+
+describe("missingRequired (A07-2)", () => {
+  const config = {
+    fields: [{ fieldId: "c", required: true }, { fieldId: "o", required: false }, { fieldId: "d", required: true, default: { text: "x" } }, { fieldId: "i", required: true }],
+    definitions: [{ id: "c", definition: { name: "Customer", active: true } }, { id: "o", definition: { name: "Optional", active: true } },
+      { id: "d", definition: { name: "Defaulted", active: true } }, { id: "i", definition: { name: "Inactive", active: false } }],
+  };
+  it("names a required, active field without a default that the form leaves empty", () => {
+    expect(missingRequired(config, {})).toEqual(["Customer"]);
+    expect(missingRequired(config, { c: null })).toEqual(["Customer"]);
+  });
+  it("is satisfied by a value or by the template", () => {
+    expect(missingRequired(config, { c: { text: "Acme" } })).toEqual([]);
+    expect(missingRequired(config, {}, ["c"])).toEqual([]);
+    expect(missingRequired(undefined, {})).toEqual([]);
   });
 });
