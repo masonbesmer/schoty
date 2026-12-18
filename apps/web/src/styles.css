@@ -369,6 +369,22 @@ table.runs th, table.runs td, table.events th, table.events td { text-align: sta
 table.events td.message { white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-facts { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
 .run-facts dt { font-weight: 600; }
+/* Run page: outcome and next action first, accounting last (agent run redesign). */
+.run-detail { display: grid; gap: 1.5rem; max-width: 60rem; }
+.run-head { display: grid; gap: .5rem; }
+.run-head h2, .run-head p { margin: 0; }
+.run-outcome { font-size: 1.05rem; }
+.run-actions { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+.run-attention { border: 1px solid var(--accent); border-radius: var(--radius); padding: .75rem 1rem; }
+.run-attention h3 { margin-block-start: 0; }
+.stage-steps { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .35rem; }
+.stage-steps li { border-inline-start: 3px solid var(--divider); padding: .25rem .75rem; }
+.stage-steps li.stage-running, .stage-steps li.stage-succeeded { border-inline-start-color: var(--accent); }
+.stage-steps li.stage-failed, .stage-steps li.stage-canceled { border-inline-start-color: var(--danger); }
+.run-more summary { cursor: pointer; padding-block: .6rem; font-weight: 600; }
+table.events td.when { white-space: nowrap; }
+.run-more > * + * { margin-block-start: .75rem; }
+.run-more .run-facts { grid-template-columns: 7rem 1fr; }
 .stage-graph { margin: 0 0 1rem; }
 .stage-canvas { height: 16rem; border: 1px solid var(--divider); border-radius: 6px; }
 .stage-node.react-flow__node { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font-size: .85rem; }

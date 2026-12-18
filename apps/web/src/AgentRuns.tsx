@@ -49,12 +49,12 @@ export function usePoll(): number | false {
 }
 
 /** State badge with the stale and budget flags; text, not color, carries the meaning. */
-export function RunState({ run }: { run: AgentRun }) {
+export function RunState({ run, cost = true }: { run: AgentRun; cost?: boolean }) {
   return <>
     <span className={`run-state run-${run.state}`}>{runStateLabel[run.state]}</span>
     {run.stale && <> <span className="badge warn">No heartbeat</span></>}
     {run.budgetBreached && <> <span className="badge warn">Budget exceeded</span></>}
-    {run.costUnknown && !run.budgetBreached && <> <span className="badge" title="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</span></>}
+    {cost && run.costUnknown && !run.budgetBreached && <> <span className="badge" title="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</span></>}
   </>;
 }
 
