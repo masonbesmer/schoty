@@ -853,11 +853,11 @@ test("issue view: properties save on change with app popovers, and a stale versi
   await view.getByRole("button", { name: "Priority Urgent" }).click();
   await option("Low").click();
   const conflict = view.getByRole("alert").filter({ hasText: "Your priority edit is still here" });
-  await expect(conflict).toContainText("Someone else changed this issue.");
+  await expect(conflict).toContainText("This issue changed since you started editing");
   await expect(view.getByRole("button", { name: "Priority Low" })).toBeVisible();
   expect((await saved()).priority).toBe("urgent");
   await noViolations(owner, "property conflict");
-  await conflict.getByRole("button", { name: "Save my edits over theirs" }).click();
+  await conflict.getByRole("button", { name: "Save my edits over the newer version" }).click();
   await expect(conflict).toHaveCount(0);
   await expect.poll(async () => (await saved()).priority).toBe("low");
   await owner.unroute("**/api/v2/workspaces/*/issues/*");
@@ -879,7 +879,7 @@ test("issue view: two sessions edit the same title, and description text survive
   await theirs.getByLabel("Title").press("Enter");
   await expect.poll(async () => (await api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`)).title).toBe(`Theirs ${run}`);
   await mine.getByLabel("Title").press("Enter");
-  const conflict = mine.getByRole("alert").filter({ hasText: "Someone else changed this issue" });
+  const conflict = mine.getByRole("alert").filter({ hasText: "This issue changed since you started editing" });
   await expect(conflict).toContainText("Your title edit is still here");
   await expect(mine.getByLabel("Title")).toHaveValue(`Mine ${run}`);
   await conflict.getByRole("button", { name: "Discard my edits" }).click();

@@ -484,6 +484,12 @@ a.key-title { gap: .35em; }
 .attachments .records a { overflow-wrap: anywhere; }
 .rich-text .task-list { list-style: none; padding-inline-start: .5rem; }
 .rich-text blockquote { margin-inline: 0; padding-inline-start: .75rem; border-inline-start: 3px solid var(--line); color: var(--muted); }
+/* A05-1: headings in the text, in the editor and as posted, stand out above body text and never go under it; the issue
+   view's own section headings (.issue-view h3) do not reach into the text. */
+.ProseMirror.ProseMirror :is(h1, h2, h3, h4, h5, h6), .rich-text .rich-heading { margin-block: 1em .5em; color: var(--ink); font: 600 var(--text-base) / 1.35 var(--display); letter-spacing: -.011em; }
+.ProseMirror.ProseMirror h1, .rich-text .rich-heading[data-level="1"] { font-size: var(--text-xl); }
+.ProseMirror.ProseMirror h2, .rich-text .rich-heading[data-level="2"] { font-size: var(--text-lg); }
+.ProseMirror.ProseMirror h3, .rich-text .rich-heading[data-level="3"] { font-size: 1.071rem; }
 .mention { color: var(--accent); font-weight: 600; }
 .activity-list .history time { display: inline-block; min-width: 12rem; text-align: end; }
 /* V21-7 (ADR 0084): the issue view reads first. The description is text until asked to edit; under it one quiet

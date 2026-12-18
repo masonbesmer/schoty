@@ -66,12 +66,12 @@ test("two browsers converge, see presence, keep drafts, and stop after revocatio
     await page.getByRole("dialog", { name: "Priority" }).getByRole("option", { name: "Urgent" }).click();
     await theirs.getByLabel("Title").fill("Realtime card from owner");
     await theirs.getByLabel("Title").press("Enter");
-    await expect(mine.getByText("Someone else updated this issue while you were editing.")).toBeVisible();
+    await expect(mine.getByText("This issue changed while you were editing, in another tab or by someone else.")).toBeVisible();
     await expect(mine.getByLabel("Title")).toHaveValue("Realtime card from member");
     await expect(mine.getByRole("button", { name: "Priority Urgent" })).toBeVisible();
     await mine.getByLabel("Title").press("Enter");
-    await expect(mine.getByRole("alert")).toContainText("Someone else changed this issue");
-    await mine.getByRole("button", { name: "Save my edits over theirs" }).click();
+    await expect(mine.getByRole("alert")).toContainText("This issue changed since you started editing");
+    await mine.getByRole("button", { name: "Save my edits over the newer version" }).click();
     await expect(page.getByRole("heading", { name: `${key} Realtime card from member` })).toBeAttached();
     await expect(theirs.getByRole("button", { name: "Priority Urgent" })).toBeVisible();
 

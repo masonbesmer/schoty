@@ -1,4 +1,5 @@
-import { Editor, type Extensions } from "@tiptap/core";
+import { Editor, Extension, type Extensions } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { BridgeError, parseRequest, type Event, type Format, type Response } from "./bridge.ts";
 import { DocumentError, fromEditorContent, toEditorContent, type RichTextDoc } from "./document.ts";
 import { schotyExtensions, isSafeHref, type SchotyBehaviour } from "./schema.ts";
@@ -108,3 +109,16 @@ export function interceptLinks(root: HTMLElement, open: (e: Event & { type: "ope
     if (isSafeHref(href)) open({ v: 1, type: "openLink", href });
   });
 }
+
+/**
+ * ProseMirror takes every Escape in the text (it calls preventDefault), so a dialog or view around the editor never saw it
+ * (A04-3, A05-2). With this host extension Escape is left to the page unless `popupOpen` says one of the host's popups
+ * over the text (a suggestion list, the format menu) is open: that popup closes first.
+ */
+export const escapeLeaves = (popupOpen: () => boolean) => Extension.create({
+  name: "schotyEscapeLeaves",
+  addProseMirrorPlugins: () => [new Plugin({
+    key: new PluginKey("schotyEscapeLeaves"),
+    props: { handleDOMEvents: { keydown: (_view, event) => event.key === "Escape" && !event.isComposing && !popupOpen() } },
+  })],
+});

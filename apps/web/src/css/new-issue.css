@@ -48,6 +48,9 @@
 .new-issue .new-issue-title::placeholder { color: var(--faint); opacity: 1; }
 .new-issue-description .editor .ProseMirror { min-height: calc(37 * var(--px)); margin: 0; padding: 0; border: 0; background: none; }
 .new-issue-description .editor .ProseMirror:focus-visible { outline: 0; }
+/* A15-13: reached with the keyboard, the borderless description shows the 2px ring every other control has (Editor.tsx
+   marks keyboard focus; a click shows only the caret, A15-7). */
+.new-issue-description .editor .ProseMirror[data-keyboard-focus]:focus { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 .new-issue-description .editor .ProseMirror > :first-child { margin-block-start: 0; }
 .new-issue-description .editor .ProseMirror > :last-child { margin-block-end: 0; }
 .new-issue-empty { margin: 0; padding: 0 calc(24 * var(--px)) calc(24 * var(--px)); }

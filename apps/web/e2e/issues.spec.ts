@@ -63,9 +63,9 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   });
   expect(concurrent.status()).toBe(200);
   await detail.getByLabel("Title").press("Enter");
-  await expect(detail.getByRole("alert")).toContainText("Someone else changed this issue");
+  await expect(detail.getByRole("alert")).toContainText("This issue changed since you started editing");
   await expect(detail.getByLabel("Title")).toHaveValue("Journey card edited");
-  await detail.getByRole("button", { name: "Save my edits over theirs" }).click();
+  await detail.getByRole("button", { name: "Save my edits over the newer version" }).click();
   await expect(page.getByRole("heading", { name: `${key} Journey card edited` })).toBeAttached();
 
   // Comments are written against the issue version (If-Match).

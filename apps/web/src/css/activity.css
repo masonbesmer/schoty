@@ -16,6 +16,8 @@
 .composer-box:focus-within { border-color: var(--input-line); }
 .composer-box .editor .ProseMirror { min-height: 2.5rem; padding: 12px 16px; border: 0; background: none; }
 .composer-box .editor .ProseMirror:focus-visible { outline: 0; }
+/* A15-13: keyboard focus in the comment box rings the whole box (2px, as every other control). */
+.composer-box:has(.ProseMirror[data-keyboard-focus]:focus) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .composer-box > [role="status"] { margin: 0; padding: 12px 16px; }
 /* The insert row sits at the bottom of the box; the send button ends that row. */
 .composer-box .insert-row { margin: 0; padding: 4px 48px 8px 12px; }
@@ -51,7 +53,14 @@
 .entry-tool:active { background: var(--pressed); }
 /* A comment opened from a copied link is marked until the pointer leaves it. */
 .activity-list .entry[data-linked] { box-shadow: inset 2px 0 var(--accent); }
-@media (hover: none) { .entry-tools { position: static; align-self: start; opacity: 1; box-shadow: none; } }
+/* Without hover (touch) the tools stay shown in the entry's top-right corner, over the end of the name line, which leaves
+   room for them; the text below keeps the entry's full width (A15-10). */
+@media (hover: none) {
+  .entry-tools { inset-block-start: calc(4 * var(--px, 1px)); inset-inline-end: calc(4 * var(--px, 1px)); opacity: 1; box-shadow: none; background: none; }
+  .entry:has(> .entry-tools) > .entry-main > .entry-head { min-height: calc(max(calc(32 * var(--px, 1px)), var(--target)) - 4px);
+    padding-inline-end: max(calc(32 * var(--px, 1px)), var(--target)); }
+  .entry:has(> .entry-tools > .entry-tool + .entry-tool) > .entry-main > .entry-head { padding-inline-end: calc(2 * max(calc(32 * var(--px, 1px)), var(--target))); }
+}
 
 .clamp { position: relative; }
 .clamp-body:not([data-open]) { max-height: 12em; overflow: hidden; }
