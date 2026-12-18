@@ -117,7 +117,7 @@ export function ViewList({ view, chrome }: { view: SavedView; chrome?: ViewChrom
         </fieldset>
       </ViewOptions>}
       actions={<>{chrome?.extra}<ViewMenu view={view} onEdit={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setEditing(true); }} /></>}>
-      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects}
+      <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} saved={view.query?.filter} projects={projects}
         unavailable={view.query ? undefined : "This view’s filter uses something you can’t see or a custom field that was turned off, so it can’t be filtered here."}>
         <SaveToView view={view} chips={chips} />
       </FilterBar>

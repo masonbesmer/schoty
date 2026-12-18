@@ -450,7 +450,7 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   const note = board && !board.manualRank ? "Sorted view: manual ordering is off." : board?.manualRank && queried
     ? filter && sort ? "Filtered and sorted: clear the filters and choose Board order to reorder cards." : filter ? "Filtered: clear the filters to reorder cards." : "Sorted: choose Board order to reorder cards."
     : undefined;
-  const filters = <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects} epics={project}
+  const filters = <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} saved={view.query?.filter} projects={projects} epics={project}
     unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
     {/* The Epic chip is the `epic=` link, not part of the view's filter, so it is never saved into the view. */}
     <SaveToView view={view} chips={chips.filter((chip) => chip.field !== "epic")} />

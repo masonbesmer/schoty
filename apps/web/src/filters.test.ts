@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chipsFromParam, combine, filterProjects, fits, fromFilter, invalidValue, joinFilter, paramFromChips, splitFilter, toFilter, type Chip, type IssueFilter } from "./filters.ts";
+import { chipsFromParam, combine, filterProjects, fits, fromFilter, invalidValue, joinFilter, paramFromChips, savedFilter, splitFilter, toFilter, type Chip, type IssueFilter } from "./filters.ts";
 
 const project: IssueFilter = { kind: "project", id: "p1" };
 
@@ -91,5 +91,15 @@ describe("typed chip values (A06-5)", () => {
     expect(invalidValue("url", "figma")).toMatch(/whole address/u);
     expect(invalidValue("url", "https://figma.com/file/1")).toBeUndefined();
     expect(invalidValue("text", "anything")).toBeUndefined();
+  });
+});
+
+describe("savedFilter (A17-14 e)", () => {
+  it("shows a view's own rules as chips and counts the others, leaving out its project scope", () => {
+    const filter: IssueFilter = { kind: "and", children: [project, { kind: "type", value: "bug" }, { kind: "milestone", id: "m1" },
+      { kind: "not", children: [{ kind: "label", id: "l1" }] }] };
+    expect(savedFilter(filter)).toEqual({ chips: [{ field: "type", values: ["bug"] }, { field: "milestone", values: ["m1"] }], other: 1 });
+    expect(savedFilter({ kind: "or", children: [project, { kind: "project", id: "p2" }] })).toEqual({ chips: [], other: 0 });
+    expect(savedFilter(undefined)).toEqual({ chips: [], other: 0 });
   });
 });

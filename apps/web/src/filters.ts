@@ -89,6 +89,18 @@ export function splitFilter(filter: IssueFilter | undefined): { rest: IssueFilte
   return { rest, chips };
 }
 
+/** A project scope node, or an "or" of them: the view's scope, which the page already names. */
+const isScope = (node: IssueFilter) => node.kind === "project" || (node.kind === "or" && (node.children ?? []).length > 0 && (node.children ?? []).every((child) => child.kind === "project"));
+
+/**
+ * What a saved view's own filter shows on its page (QA A17-14 e): its rules that are chips, and how many other rules
+ * (nested or negated groups) it has besides its project scope.
+ */
+export function savedFilter(filter: IssueFilter | undefined): { chips: Chip[]; other: number } {
+  const { rest, chips } = splitFilter(filter);
+  return { chips, other: rest.filter((node) => !isScope(node)).length };
+}
+
 const children = (node: IssueFilter) => node.kind === "and" ? node.children ?? [] : [node];
 
 /** Both filters, flattened into one "and" while it stays within the server's limit. */

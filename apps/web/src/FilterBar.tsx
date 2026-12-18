@@ -3,7 +3,7 @@ import { FilterIcon } from "./icons/board.tsx";
 import { Popover } from "./Popover.tsx";
 import { api, data, versionTag } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
-import { MAX_VALUES, ME, UNASSIGNED, chipsFromParam, combine, filterProjects, fits, invalidValue, paramFromChips, toFilter, withFilter, type Chip, type ChipField, type IssueFilter, type Operator } from "./filters.ts";
+import { MAX_VALUES, ME, UNASSIGNED, chipsFromParam, combine, filterProjects, fits, invalidValue, paramFromChips, savedFilter, toFilter, withFilter, type Chip, type ChipField, type IssueFilter, type Operator } from "./filters.ts";
 import { priorities, priorityLabel, useEpics, useLabelsOf, useMilestonesOf, usePeople, useRefresh, useScope, useTypesOf, type SavedView } from "./issues.ts";
 import type { Option } from "./Picker.tsx";
 import { Picker } from "./Picker.tsx";
@@ -160,15 +160,18 @@ function ChipItem({ spec, chip, open, onChange, onRemove, onClosed }: {
  * with OR, chips combine with AND. `projects` are the readable projects whose options are offered; `epics` adds that
  * project's Epic chip.
  */
-export function FilterBar({ chips, onChange, base, projects, epics, unavailable, children }: {
+export function FilterBar({ chips, onChange, base, saved, projects, epics, unavailable, children }: {
   chips: Chip[]; onChange: (chips: Chip[]) => void; base: IssueFilter | undefined; projects: string[]; epics?: string | undefined;
+  /** A saved view's own filter, shown as fixed chips before the reader's own, so whoever opens the view sees what it filters on (A17-14 e). */
+  saved?: IssueFilter | undefined;
   unavailable?: string | undefined; children?: ReactNode;
 }) {
+  const own = savedFilter(saved);
   // Options are loaded once filters are wanted (the Filter button is pointed at, focused or used, or chips are shown), not
   // on every page load: across many projects that is four requests a project (A14-4).
   const [wanted, setWanted] = useState(false);
   const want = () => { setWanted(true); };
-  const specs = useSpecs(wanted || chips.length > 0 ? projects : [], epics);
+  const specs = useSpecs(wanted || chips.length > 0 || own.chips.length > 0 ? projects : [], epics);
   const id = useId();
   const add = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState<Chip>();
@@ -190,6 +193,10 @@ export function FilterBar({ chips, onChange, base, projects, epics, unavailable,
     add.current?.focus();
   };
   return <div className="filter-bar" role="group" aria-label="Filters">
+    {(own.chips.length > 0 || own.other > 0) && <ul className="chips saved-chips" aria-label="Saved in this view">
+      {own.chips.map((chip, at) => <li key={`${chip.field}:${chip.id ?? ""}:${String(at)}`} className="chip saved-chip">{summary(specOf(specs, chip), chip)}</li>)}
+      {own.other > 0 && <li className="chip saved-chip">{own.other === 1 ? "1 more rule" : `${String(own.other)} more rules`}</li>}
+    </ul>}
     <ul className="chips">
       {chips.map((chip, at) => <ChipItem key={`${chip.field}:${chip.id ?? ""}:${String(at)}`} spec={specOf(specs, chip)} chip={chip}
         // A new value chip stays open for more values; a new date, number or text chip is done, so it takes focus.

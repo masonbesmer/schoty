@@ -2559,7 +2559,11 @@ Fixes from the independent v2.1 review (operator approved all decisions). Web on
 - Blocker before merge: refresh the darwin visual baselines on the Mac (`PLAYWRIGHT_ARGS=--update-snapshots task test-e2e`).
 - Next: date formats (VIS-10, with QA A08-10), board keyboard model (INT-03), navigator project click and landing (IA-06, IA-09).
 
-## 3.1.0 QA fixes (S1)
+## 3.1.0 QA fixes
+
+Release QA report 419a3f8a (2026-12-17) fixed by five agents on branches off `feature/ux-modernization` 419a3f8, merged in the order S1, S2, W3, W1, W2; the integration (consistency fixes and full test runs) is the last subsection. Older entries above that a fix here supersedes: the A17-8 release-notes rule and the plain-text CSV description column of QA run 2 (F5), as S2 notes.
+
+### S1: backup, operations, auth server, versioning
 
 QA report 419a3f8a, fix agent S1 (backup/restore, operations, auth server, versioning, install docs), 2026-12-18.
 - Fixed: A12-1/A13-1 (restore with deferred FK: `SET CONSTRAINTS ALL IMMEDIATE`; fixture and `task test-restore` hold a custom field value), A12-4, A12-5, A13-2 (INSTALL restore, fallback, page name, tag rollback), A13-3 (version 3.1.0, COMPATIBILITY, docs/29-v3.1.md), A14-6 (dev deploy passes VERSION `<x>-dev+<sha8>`; ADR 0087 amended), A14-2 (gzip of hashed JS/CSS), A00-1 (drills set SCHOTY_SEED_STARTER), A01-4 (ADR 0083 amended), A01-5 (favicon; 404 for top-level files the app lacks), A01-6 (Retry-After on identity 429s; first field focused), A01-7 (`schoty admin reset-password`, ADR 0134), A01-9 (origin refusal names SCHOTY_BASE_URL; INSTALL), A02-1 (TOTP white space), A02-9 (ADR 0066 amended), A02-12 (app River client skips reindex).
@@ -2567,19 +2571,22 @@ QA report 419a3f8a, fix agent S1 (backup/restore, operations, auth server, versi
 - Go (golang:1.27-alpine, PostgreSQL on :55432): `go vet -tags integration ./...` exit 0; `go test -tags integration -count=1` ok for `./internal/httpserver/` (1365 s, `-timeout 50m`; the default 10 min runs out on a shared database), `./internal/identity/`, `./internal/backup/`, `./internal/outbox/`, `./cmd/server/`.
 - Web: `tsc -p .` and `eslint` exit 0; vitest 135 pass, 6 fail (the known Windows TZ tests). Playwright not run here (auth.spec, totp.spec and qa3-g4.spec changed). `deploy/restore-drill.sh` not run here (needs Compose and Go on the host); `bash -n` clean.
 
-## 3.1.0 QA fixes (S2)
+
+### S2: server API, agents, import, names
 
 - QA report 419a3f8a (2026-12-17), fix agent S2, branch `worktree-agent-a5b9e4808aec0515d` off `feature/ux-modernization` 419a3f8. ADRs 0140, 0141, 0142, 0143, 0144, 0149; amendments to ADR 0046, 0047, 0052, 0058, 0105, 0118, 0129. Migration `00141_git_link_dismissals.sql`. Additive contract changes (`AgentRun.costUnknown`, `AgentUsageResult.costUnknown`, `GET /workspaces/{w}/people`, CSV `fieldMapping`, `IssueBulkChanges.customFields`, `ViewDisplay.fieldColumns`, publication rotate wording); Go, sqlc and TypeScript regenerated, Swift not (`docs/IOS-DEBT.md`).
 - Fixed: A11-1 (MCP `get_issue` gives Markdown with mentions, issue references and images as links; `create_issue`/`update_issue`/`add_comment` parse it, round trip exact), A11-10 (MCP `ask_question`, `request_approval`, `report_usage`), A11-4 (usage without a cost is "cost unknown": no money breach, no cancel, web badge), A16-2 (an automation's agent step must name a profile of the workspace and a pipeline of the project), A16-1 (sign-in and membership before input on 31 operations; admin password checks the role first), A07-11 (client-cancelled requests log 499 without WARN), A03-2 (archived project's templates and recurrences list for its managers and contributors), A10-13 (rotate also removes the slug), A11-2 (an unlinked pull request is not linked again by its key), A17-9 (release notes list the done parent and leave out its done sub-issues; reverses the A17-8 rule of QA run 2, F5 above), A17-4 (custom fields in CSV import, bulk edit, list columns and single-select sort), A08-1 (mapping headers trimmed), A08-5 (semicolon or tab file hint), A08-6 (import places rows in any status and milestone directly), A08-7 (preview says automations run), A17-11 (CSV descriptions are Markdown, minimal escaping on export; supersedes the plain-text column of F5), A17-6 and A08-2 (members read every name; guests keep the placeholder), A12-2 (disabled assignees and person values shown, marked inactive).
 - Tests: `go test ./...` PASS; `go test -tags integration -timeout 60m ./internal/...` PASS after updating `TestIssueChecklistProgress` for Markdown descriptions (new or changed: `TestFromMarkdownRoundTrip`, `TestFromMarkdownPathological`, `TestMCPAgentProtocol`, `TestMCPDescriptionRoundTrip`, `TestAgentRunMoneyBudgetsCannotBeBypassed`, `TestAutomationQueuesAgentRun`, `TestCallerCheckedBeforeInput`, `TestWorkspacePeople`, `TestCSVImport*`, `TestCSVDescriptionRoundTrip`, `TestCSVMapping`); `gofmt -l` empty, `go vet` with and without `-tags integration`. Web: `tsc -p .` and `eslint .` exit 0; vitest 141 pass, 6 fail (`time.test.ts`, `layout.test.ts`: Node on Windows ignores `TZ`, files untouched).
 - Not done: nothing. iOS catches up per `docs/IOS-DEBT.md`; the Playwright suite was not run here.
-## 3.1.0 QA fixes (W3)
+
+### W3: web settings and admin
 QA run 2026-12-17 (build 419a3f8a), web Settings, Account and notification settings. Branch `worktree-agent-aab7a5170ee248790` off `feature/ux-modernization` 419a3f8. ADR 0160; IOS-DEBT entry 2026-12-18 (Swift SDK not regenerated).
 - Fixed: A07-1 (M3), A17-5, A04-1 (M5), A01-2, A01-3, A02-2..A02-8, A02-10, A02-11, A03-3..A03-7, A07-4..A07-9, A08-4, A09-1, A10-1..A10-9, A10-12, A10-14, A11-3, A11-5..A11-8, A12-3, A15-2, A15-8, A15-12.
 - Contract: `ProjectIssueTypeInput.fields` optional (left out keeps bindings), `ProjectGrant.pluginName`, `ServiceIdentity.plugin`; Go and TS clients regenerated. New problems: 409 `name_taken`, 422 `invalid_branch_template`, specific `invalid_definition` and `incompatible_workflow_binding` titles.
 - Go (golang:1.27-alpine, shared test PostgreSQL): `gofmt -l` clean; `go vet ./...` and `go vet -tags integration ./internal/...` exit 0; `go test -count=1 ./...` all packages ok; `go test -tags integration -count=1 ./internal/...` all packages ok after the last fixes (httpserver 166 tests pass, tenancy 17, 0 fail; earlier full run: every other package ok).
 - Web (Windows): `pnpm typecheck` and `pnpm lint` exit 0; `TZ=Europe/Berlin pnpm exec vitest run --dir src` 144 pass, 6 fail (the TZ/DST tests in layout.test.ts and time.test.ts; Node on Windows ignores `TZ`, same at baseline). New tests: admin/bindings, templateValues, workflowDraft, recurrences, fieldErrors decimalProblem. e2e not run here; `e2e/v03.spec.ts` updated for the inline branch form.
-## 3.1.0 QA fixes (W1)
+
+### W1: web board, lists and views
 
 QA run 419a3f8a (2026-12-17), fix agent W1: board, issue lists, saved views and filters, calendar and timeline, milestones, the public board and the command palette. Branch off `feature/ux-modernization` 419a3f8.
 
@@ -2592,9 +2599,10 @@ QA run 419a3f8a (2026-12-17), fix agent W1: board, issue lists, saved views and 
   - Go, in docker against the shared test PostgreSQL: `go test -tags integration -run 'TestReleaseNotesDateAndTitle|TestReleaseNotesIntroduction|TestMilestones' ./internal/...` pass; `go vet` clean on httpserver and tenancy.
   - Playwright against a local stack (`SCHOTY_E2E_URL=http://localhost:5199 ... --no-deps`): new `qa4-w1` 2/2 (it fails with the A06-1 CSS reverted); `v05` 4/4; `v12` 16/17 (the attachment size-limit test fails on that stack's 25 MB limit setting, not on this change); `v21` and `qa2-f6` pass except the V21-9 check that the Views section is empty (the stack's seed has workspace views). Not run as the full chain on `task test-e2e`.
   - Layout measurements by Playwright scripts: cards 282px in 300px columns with no overflow at 1440 and 1024; stacked columns aligned at 375 with 8px gaps; the touch "…" target 44px with a 7px band; calendar 0 chips overflow at 1280 and 375; wrapped issue rows at 1280 34 → 0; the Board columns dialog at 375 has no control outside it.
-## 3.1.0 QA fixes (W2)
+
+### W2: web issue view and editor
 
 - Release QA of 2026-12-17 (build 419a3f8a), fix agent W2 (issue view, New issue, editor, comments, realtime/session, inbox). Branch `worktree-agent-a61cf89918c3cf652` off `feature/ux-modernization` 419a3f8. ADR 0155 (Proposed); IOS-DEBT entry added.
-- Fixed: A01-1, A04-2, A04-3, A04-4, A04-5, A05-1, A05-2, A05-3, A05-4, A05-5, A05-6, A05-7, A05-8, A07-2, A07-10, A09-2, A09-3, A09-4, A09-5, A11-9, A15-1, A15-5, A15-10, A15-13, A15-14, A17-2, A17-3, A17-7, A17-13; A17-14 (a, b, c, d, f, g, h). Not fixed: A17-14 (e), saved view filter chips (saved views/filter bar, outside this area).
+- Fixed: A01-1, A04-2, A04-3, A04-4, A04-5, A05-1, A05-2, A05-3, A05-4, A05-5, A05-6, A05-7, A05-8, A07-2, A07-10, A09-2, A09-3, A09-4, A09-5, A11-9, A15-1, A15-5, A15-10, A15-13, A15-14, A17-2, A17-3, A17-7, A17-13; A17-14 (a, b, c, d, f, g, h). A17-14 (e), saved view filter chips, was left for the saved-views area and fixed at integration (below).
 - Contract: `UnavailableTransition`, `WorkflowTransitionPage.unavailable`; `Notification.message` description. Go and TypeScript clients regenerated; Swift not (iOS freeze).
 - Checks (Windows, Docker): apps/web `tsc -p .` and `eslint src` exit 0; vitest 146 pass, 6 fail (the TZ tests in layout/time, which Node on Windows cannot run, as at baseline); packages/editor vitest 130 pass, 3 skipped; server `gofmt -l` empty, `go vet -tags integration ./...` clean, `go test -short ./...` ok; integration `-run 'TestEventStream|TestNotification|TestUnavailableTransitions|TestFieldNamesUnique|TestCollaboration|TestAttachment|TestByteSize|TestTransition|TestWorkflow|TestBoardMove' ./internal/httpserver/` ok (new: `TestUnavailableTransitionsCarryTheirReason`, `TestEventStreamSignalsRoleOnlyGrantChange` (fails without the fix), `TestByteSize`; status name asserted in `TestNotifications`). Playwright not run (needs the disposable compose stack); e2e specs updated for changed wording (issues, realtime, v03, v12, v21).
