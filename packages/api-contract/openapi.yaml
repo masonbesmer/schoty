@@ -7437,6 +7437,17 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         to: { type: string }
+    UnavailableTransition:
+      type: object
+      required: [id, name, to, failedRules]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        to: { type: string }
+        failedRules:
+          type: array
+          description: The kinds of the workflow rules whose failure keeps the transition unavailable (as Problem.failedRules).
+          items: { type: string }
     WorkflowTransitionPage:
       type: object
       required: [items, statuses, warnings]
@@ -7464,6 +7475,13 @@ components:
           description: >-
             A defined transition from the issue's current status has an approvals rule (ADR 0055), so approving the
             current status can count for someone's move. Clients offer Approve only then (ADR 0122).
+        unavailable:
+          type: array
+          description: >-
+            Defined transitions from the issue's current status whose condition the caller does not meet now, each with
+            the kinds of the rules that failed, so clients can show them disabled with the reason (ADR 0155). Empty for
+            read-only callers.
+          items: { $ref: "#/components/schemas/UnavailableTransition" }
     SearchResultKind:
       type: string
       enum: [issue, project, label, user]

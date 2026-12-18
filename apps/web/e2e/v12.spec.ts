@@ -533,11 +533,12 @@ test("action menu: keyboard only on a list row, offering only valid transitions"
   await owner.keyboard.press("Enter");
   const status = owner.getByRole("dialog", { name: `Change status: ${issue.key}` });
   expect(allowed).toEqual(["Plan"]);
-  await expect(status.getByRole("button", { name: "Plan" })).toBeVisible();
-  expect(await status.locator(".transitions button").allTextContents()).toEqual(allowed);
+  // Each button names the status it leads to (A17-2); the transition's own name is its tooltip.
+  await expect(status.getByRole("button", { name: "Move to To do" })).toBeVisible();
+  expect(await status.locator(".transitions button").allTextContents()).toEqual(["Move to To do"]);
   await noViolations(owner, "status dialog");
-  for (let tabs = 0; tabs < 10 && await focused(owner) !== "Plan"; tabs++) await owner.keyboard.press("Tab");
-  expect(await focused(owner)).toBe("Plan");
+  for (let tabs = 0; tabs < 10 && await focused(owner) !== "Move to To do"; tabs++) await owner.keyboard.press("Tab");
+  expect(await focused(owner)).toBe("Move to To do");
   await owner.keyboard.press("Enter");
   await expect(status).toBeHidden();
   await expect(title).toBeFocused();

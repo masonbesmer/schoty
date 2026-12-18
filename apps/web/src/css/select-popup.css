@@ -24,6 +24,10 @@
 .select-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-detail { flex: none; margin-inline-end: calc(4 * var(--px)); color: var(--ink); }
 .select-detail + .select-label { color: var(--muted); }
+/* A row that cannot be picked now (an unmet transition, A07-10): muted, with its reason after the name. */
+.select-list [role="option"][aria-disabled="true"] { cursor: default; }
+.select-list [role="option"][aria-disabled="true"] .select-label { color: var(--muted); }
+.select-note { flex: 1 1 auto; min-width: 0; margin-inline-start: calc(8 * var(--px)); color: var(--muted); font-size: var(--text-sm); text-align: end; }
 .select-check { flex: none; color: var(--muted); }
 /* People: 38px rows with a 28px initials tile; groups under 10px uppercase headings, split by a line. */
 .select-list [role="option"]:has(.select-avatar) { min-height: calc(38 * var(--px)); }

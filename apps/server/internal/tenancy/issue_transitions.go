@@ -232,6 +232,8 @@ func (s *Service) ListIssueTransitions(ctx context.Context, actor, workspace, id
 		page.ApprovalsNeeded = &needed
 		direct := []string{}
 		page.DirectStatuses = &direct
+		unavailable := []api.UnavailableTransition{}
+		page.Unavailable = &unavailable
 		if !p.Policy.CanMutateIssues() {
 			return nil
 		}
@@ -242,10 +244,22 @@ func (s *Service) ListIssueTransitions(ctx context.Context, actor, workspace, id
 			return err
 		}
 		for _, edge := range def.Transitions {
-			if edge.From == row.Status && flow.Evaluate(edge.Condition, state.leaf) {
+			if edge.From != row.Status {
+				continue
+			}
+			// A transition whose condition fails is listed with the kinds of the failed rules, so clients can show it
+			// disabled with the reason instead of leaving it out (ADR 0155).
+			if ok, kinds := flow.Explain(edge.Condition, state.leaf); ok {
 				page.Items = append(page.Items, api.AvailableTransition{Id: edge.Id, Name: edge.Name, To: edge.To})
+			} else {
+				failed := make([]string, 0, len(kinds))
+				for _, kind := range kinds {
+					failed = append(failed, string(kind))
+				}
+				unavailable = append(unavailable, api.UnavailableTransition{Id: edge.Id, Name: edge.Name, To: edge.To, FailedRules: failed})
 			}
 		}
+		page.Unavailable = &unavailable
 		if len(page.Items) > 0 && state.hasIncomplete("blocked-by") {
 			page.Warnings = append(page.Warnings, blockedWarning)
 		}
