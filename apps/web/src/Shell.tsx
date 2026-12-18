@@ -114,6 +114,9 @@ function AccountMenu({ user, theme, setTheme, openPalette, signOut, busy, beside
   </>;
 }
 
+/** The projects whose pages are unfolded in the sidebar, for this tab. */
+const openProjects = new Set<string>();
+
 /**
  * A project in the navigator (ADR 0086): a header that collapses its pages, Board, Issues, Epics and Milestones, then its
  * saved views (V21-9). It opens by itself when the user enters the project or one of its views and otherwise stays as the
@@ -124,7 +127,13 @@ function ProjectLink({ project, views }: { project: Project; views: SavedView[] 
   const route = useRoute();
   const here = route.project === project.id && !route.view && !route.q && !route.page && !route.settings;
   const inView = views.some((view) => view.id === route.view);
-  const [open, setOpen] = useState(here || inView);
+  // Remembered for the tab, so a page that draws the sidebar anew (Settings) does not fold the project (A17-14 h).
+  if (here || inView) openProjects.add(project.id);
+  const [open, setOpenState] = useState(openProjects.has(project.id));
+  const setOpen = (value: boolean) => {
+    if (value) openProjects.add(project.id); else openProjects.delete(project.id);
+    setOpenState(value);
+  };
   const [wasHere, setWasHere] = useState(here || inView);
   if ((here || inView) !== wasHere) {
     setWasHere(here || inView);
