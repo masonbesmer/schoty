@@ -351,19 +351,19 @@ func (s *Service) ReleaseNotes(ctx context.Context, actor, workspace, project, i
 			return err
 		}
 		item := func(l line) string { return fmt.Sprintf("- %s-%d %s\n", p.Key, l.number, mdText(l.title)) }
-		// A done issue whose sub-issues are listed as done in this milestone is left out: its work
-		// is listed once, under its sub-issues (ADR 0118).
-		parents := map[uuid.UUID]bool{}
+		// A done sub-issue whose parent is done in this milestone is left out: the parent is the
+		// line a reader wants, and it stands for its sub-issues' work (ADR 0118 §7 as amended, QA A17-9).
+		done := map[uuid.UUID]bool{}
 		for _, l := range lines {
-			if l.cat == "done" && l.parent != nil {
-				parents[*l.parent] = true
+			if l.cat == "done" {
+				done[l.id] = true
 			}
 		}
 		kind, open, canceled := "", []line{}, []line{}
 		for _, l := range lines {
 			switch l.cat {
 			case "done":
-				if parents[l.id] {
+				if l.parent != nil && done[*l.parent] {
 					continue
 				}
 				if l.kind != kind {

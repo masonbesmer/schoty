@@ -123,7 +123,7 @@ Each entry: date, the ADR or task, what the web/server now does, what the iOS ap
 - **iOS needs:** regenerate the Swift SDK (descriptions only); optionally phrase `move_status_unreachable` with `failedRules` as the web does.
 ## 2026-12-15 — ADR 0118: CSV description column is plain text (QA run 2, batch F5)
 
-- **Server/web now:** the `description` column of the saved-view CSV export is plain text (no Markdown escaping or markup) so an export imports back unchanged; no contract change. The release notes of a milestone leave out a done issue whose sub-issues are listed as done.
+- **Server/web now:** the `description` column of the saved-view CSV export is plain text (no Markdown escaping or markup) so an export imports back unchanged; no contract change. The release notes of a milestone leave out a done issue whose sub-issues are listed as done. (Reversed 2026-12-17, ADR 0118 amendment: they now list the done parent and leave out its done sub-issues.)
 - **iOS today:** the app has no CSV import or export; its release-notes view shows the server's text.
 - **iOS needs:** nothing.
 ## QA fix run 2, batch F7 (2026-12-15): session methods, sessions end on factor changes (ADR 0120)
