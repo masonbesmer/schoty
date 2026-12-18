@@ -3,7 +3,9 @@ import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import type { Me } from "./Auth.tsx";
+import { AuthFrame, type Me } from "./Auth.tsx";
+import { useSessionEnded } from "./session.ts";
+import { unsentTexts } from "./unsaved.ts";
 import { Board } from "./Board.tsx";
 import { EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
 import { IssueView } from "./IssueDetail.tsx";
@@ -30,8 +32,8 @@ import { CreateIssue } from "./CreateIssue.tsx";
 import { ariaKeys, ShortcutList, useShortcuts, type ShortcutAction } from "./shortcuts.tsx";
 import { Resizer } from "./Resizer.tsx";
 import { applyTheme, usePreference, type Theme } from "./prefs.ts";
-import { APIError, api, check, data, message, pages } from "./api.ts";
-import { Alert, useAction } from "./forms.tsx";
+import { APIError, api, check, data, message, pages, safeNext } from "./api.ts";
+import { Alert, CopyButton, useAction } from "./forms.tsx";
 import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useScope, useViews, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
 import { href, navigate, useRoute, type Route, follow } from "./route.ts";
@@ -400,6 +402,7 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
       <h1>{workspace.name}</h1>
       <p className="notice error" role="alert">Your access to this workspace changed, the workspace was deleted, or your session ended. Cached data was cleared.</p>
       <button onClick={() => { location.reload(); }}>Reload</button>
+      <UnsentTexts texts={unsentTexts()} />
     </article>;
   }
   if (!projects.data) {
@@ -541,6 +544,11 @@ export function Shell({ user }: { user: Me }) {
     return () => { document.removeEventListener("keydown", escape); };
   }, [navOpen]);
   const account = <AccountMenu user={user} theme={theme} setTheme={setTheme} openPalette={workspace && !refused ? openPalette : undefined} signOut={signOut} busy={action.busy} beside={Boolean(workspace) && !refused && !narrow} />;
+  // A data request answered "sign in required": the whole tab says so, drops its cached data and ends its event stream
+  // (the provider unmounts), instead of an alert on every panel under a "Live" badge (A01-1, A09-3).
+  const ended = useSessionEnded();
+  useEffect(() => { if (ended) client.clear(); }, [ended, client]);
+  if (ended) return <SessionEnded />;
 
   const shell = <div className="shell">
     <header className="toolbar">
@@ -575,6 +583,34 @@ export function Shell({ user }: { user: Me }) {
   return <QueryClientProvider client={client}>
     {workspace && !refused ? <RealtimeProvider key={`${user.id}:${workspace.id}`} user={user.id} workspace={workspace.id}>{shell}</RealtimeProvider> : shell}
   </QueryClientProvider>;
+}
+
+/**
+ * The tab's session ended (A01-1): a sign-in link that comes back to this address, and every text typed here and not
+ * saved, to copy before leaving (A09-3). An unsent New issue is kept on this device and comes back with the dialog.
+ */
+export function SessionEnded({ title = "Your session ended" }: { title?: string }) {
+  const [texts] = useState(unsentTexts);
+  const next = safeNext(location.pathname + location.search);
+  return <AuthFrame title={title}>
+    <p role="alert">You were signed out, for example from another tab or device, or your session expired. Sign in again to go on where you were.</p>
+    <p><a className="button" href={"/login?" + new URLSearchParams({ next }).toString()}>Sign in again</a></p>
+    <UnsentTexts texts={texts} />
+  </AuthFrame>;
+}
+
+/** Text typed in this tab and not saved, each in a read-only box with Copy, so it is not lost with the tab (A09-3). */
+export function UnsentTexts({ texts }: { texts: { label: string; text: string }[] }) {
+  if (texts.length === 0) return null;
+  return <section aria-labelledby="unsent-title" className="unsent">
+    <h2 id="unsent-title">Not saved yet</h2>
+    <p>This text was typed here and not saved. Copy it before you leave this page.</p>
+    {texts.map((item, at) => <div key={`${item.label}-${String(at)}`} className="field">
+      <label htmlFor={`unsent-${String(at)}`}>{item.label}</label>
+      <textarea id={`unsent-${String(at)}`} readOnly rows={Math.min(8, item.text.split("\n").length + 1)} value={item.text} />
+      <div><CopyButton text={item.text}>Copy</CopyButton></div>
+    </div>)}
+  </section>;
 }
 
 /** Whether the screen is narrow enough (650px, as in navigator.css) that the rail hides and the top bar keeps the account button. */

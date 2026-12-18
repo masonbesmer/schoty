@@ -1,5 +1,6 @@
 import { useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { api } from "./api.ts";
 
 export type StreamStatus = "connecting" | "live" | "offline" | "revoked";
 export type Viewer = { userId: string; displayName: string };
@@ -161,6 +162,9 @@ class Stream {
   }
 
   private revoke() {
+    // A revoked stream may mean the session ended: asking who is signed in answers 401 then, which switches the tab to
+    // the "session ended" screen with its sign-in link (A09-3) instead of the general "Access changed" one.
+    void api.GET("/me").catch(() => undefined);
     this.closed = true;
     this.client.removeQueries({ queryKey: this.key() });
     this.setStatus("revoked");

@@ -18,7 +18,7 @@ import { href, useRoute, follow } from "./route.ts";
 import { tip } from "./tooltip.ts";
 import { formatDateTime, formatDay } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
-import { blank } from "./richtext.ts";
+import { blank, plainText } from "./richtext.ts";
 
 const CommentEditor = lazyChunk(() => import("./Editor.tsx"));
 type Comment = components["schemas"]["IssueComment"];
@@ -199,7 +199,10 @@ function DeleteComment({ issue, comment, onClose }: { issue: Issue; comment: Com
  * closing the view, switching issues or going Back loses no text; leaving the page while any is held asks first (A05-3).
  */
 const commentDrafts = new Map<string, RichTextDoc>();
-holdUnsaved(() => commentDrafts.size > 0);
+/** What each held draft is for ("Reply on ATL-9"), for the session-ended screen. */
+const commentLabels = new Map<string, string>();
+holdUnsaved(() => commentDrafts.size > 0,
+  () => [...commentDrafts].map(([id, doc]) => ({ label: commentLabels.get(id) ?? "Comment", text: plainText(doc) })));
 
 /** The text of the paragraph's last line: what follows its last line break (Shift+Enter). */
 const lastLine = (paragraph: Element | null | undefined) => {
@@ -262,7 +265,7 @@ function CommentForm({ issue, parent, label, people, attach = false, onDone }: {
   const change = (doc: RichTextDoc) => {
     setBody(doc);
     if (blank(doc)) commentDrafts.delete(draft);
-    else commentDrafts.set(draft, doc);
+    else { commentDrafts.set(draft, doc); commentLabels.set(draft, `${parent ? "Reply" : "Comment"} on ${issue.key}`); }
   };
   return <form className="composer" onKeyDownCapture={enterSends} onKeyDown={(event) => {
     // Escape closes an empty reply box; with text it does nothing, so typed text is never lost. An IME composition keeps its Escape.

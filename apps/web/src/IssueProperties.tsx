@@ -23,7 +23,7 @@ import { StatusHistory } from "./StatusHistory.tsx";
 import { StatusProperty } from "./Transitions.tsx";
 import { formatDateTime, formatDay } from "./time.ts";
 import { holdUnsaved } from "./unsaved.ts";
-import { sameDoc } from "./richtext.ts";
+import { plainText, sameDoc } from "./richtext.ts";
 import { useRoute } from "./route.ts";
 
 /** A date as Huly's chips show it ("Dec 12, 2026"), or nothing. */
@@ -179,7 +179,7 @@ export function TitleField({ issue, save, editable }: { issue: Issue; save: Save
 /** Unsaved descriptions by issue, with the version each started from, so closing the view loses no text. */
 const drafts = new Map<string, { doc: RichTextDoc; base: Issue }>();
 // They live in this tab only: leaving the page while any is held asks first (A05-2).
-holdUnsaved(() => drafts.size > 0);
+holdUnsaved(() => drafts.size > 0, () => [...drafts.values()].map(({ doc, base }) => ({ label: `Description of ${base.key}`, text: plainText(doc) })));
 
 /**
  * The server's reason when the description itself is refused (422 invalid_document), said in words (A05-1): the server's
