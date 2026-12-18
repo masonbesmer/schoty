@@ -353,11 +353,13 @@ table.events td.message { white-space: pre-wrap; overflow-wrap: anywhere; }
 .day[aria-current] { text-decoration: underline 2px; }
 .day[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .chips-day { list-style: none; margin: .2rem 0 0; padding: 0; display: grid; gap: .15rem; font-size: .78rem; }
-.chips-day li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chip { background: var(--notice); border-radius: 4px; padding: .1rem .3rem; cursor: grab; }
-.chip a { color: var(--ink); text-decoration: none; }
-.chip.closed a { text-decoration: line-through; }
-.chip.closed { cursor: default; }
+/* A day's issues are one line each, cut with an ellipsis inside the cell (A15-3; "day-chip", not the filter bar's "chip"). */
+.chips-day li { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.day-chip { background: var(--notice); border-radius: 4px; padding: .1rem .3rem; cursor: grab; }
+.day-chip a { display: inline; color: var(--ink); text-decoration: none; }
+.day-chip.closed a { text-decoration: line-through; }
+.day-chip.closed { cursor: default; }
+.day-more button { min-height: 0; padding: 0 .3rem; font-size: inherit; }
 .milestone, .milestone-mark { color: var(--danger); }
 .timeline { --label: 16rem; position: relative; overflow-x: auto; margin-block: 1rem; }
 .timeline-rows { list-style: none; margin: 0; padding: 0; }

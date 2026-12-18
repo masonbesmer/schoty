@@ -128,7 +128,7 @@ test("calendar shows dated issues, moves one by drag and by date fields (V5-4, D
   // Drag the chip to a neighbouring day in the visible grid; the issue keeps its two-day length.
   await page.goto(url);
   const offset = await dayButton(day(-1)).count() > 0 ? -1 : 1;
-  await cell(day(0)).locator("li.chip", { hasText: issue.key }).dragTo(cell(day(offset)));
+  await cell(day(0)).locator("li.day-chip", { hasText: issue.key }).dragTo(cell(day(offset)));
   await expect.poll(async () => {
     const moved = await get<Issue>(page, `/workspaces/${workspace}/issues/${issue.id}`);
     return [moved.startDate, moved.dueDate];

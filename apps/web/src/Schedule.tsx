@@ -11,6 +11,7 @@ import { usePreference } from "./prefs.ts";
 import { href, navigate, useRoute, follow } from "./route.ts";
 import { formatDay } from "./time.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
+import { tip } from "./tooltip.ts";
 
 export type Schedule = components["schemas"]["Schedule"];
 type Item = components["schemas"]["ScheduleIssue"];
@@ -32,6 +33,9 @@ const milestoneDay = (m: Milestone) => m.targetDate ?? m.startDate;
 const dateLabels: Record<string, string> = { startDate: "Start date", dueDate: "Due date", body: "Dates" };
 const dateCodes: Record<string, string> = { empty_patch: "are missing: choose a start or a due date", invalid_date: "is not a valid date (years 1 to 9999)",
   before_start_date: "is before the start date" };
+
+/** Issues drawn in one calendar day before "+n more" (A15-3). */
+const DAY_CHIPS = 4;
 
 function useSchedule(view: string, range: Range) {
   const { workspace } = useScope();
@@ -284,10 +288,14 @@ export function Calendar({ view }: { view: SavedView }) {
             onClick={() => { setSelected(day); }} onKeyDown={(event) => { keyboard(event, day); }}>{Number(day.slice(8))}</button>
           <ul className="chips-day">
             {marks.map((m) => <li key={m.id} className="milestone" title={m.name}>◆ {m.name}</li>)}
-            {items.map((item) => <li key={item.id} className={closed(item) ? "chip closed" : "chip"} draggable={!closed(item)} title={`${item.key} ${item.title}`}
+            {items.slice(0, DAY_CHIPS).map((item) => <li key={item.id} className={closed(item) ? "day-chip closed" : "day-chip"} draggable={!closed(item)} title={`${item.key} ${item.title}`}
               onDragStart={(event) => { event.dataTransfer.setData("text/plain", `${item.id}|${day}`); event.dataTransfer.effectAllowed = "move"; }}>
               <a tabIndex={-1} {...open(item)}>{item.key} {item.title}</a>
             </li>)}
+            {/* A busy day shows its first few issues and a count; the day's panel below lists them all (A15-3). */}
+            {items.length > DAY_CHIPS && <li className="day-more"><button type="button" className="link" tabIndex={-1}
+              onClick={() => { setSelected(day); document.getElementById("day-title")?.scrollIntoView({ block: "nearest" }); }}
+              aria-label={`${String(items.length - DAY_CHIPS)} more on ${longDate(day)}`} {...tip(`${String(items.length - DAY_CHIPS)} more`)}>+{items.length - DAY_CHIPS}</button></li>}
           </ul>
         </td>;
       })}</tr>)}</tbody>
