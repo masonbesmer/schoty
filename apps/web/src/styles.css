@@ -296,6 +296,17 @@ kbd { font: 500 var(--text-xs)/1.6 var(--mono); border: 1px solid var(--line); b
 .badge { margin-inline-start: auto; min-width: 1.4rem; padding: 0 .4rem; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: .75rem; font-weight: 700; text-align: center; }
 .inbox li.unread { border-inline-start: 3px solid var(--accent); padding-inline-start: .6rem; }
 .inbox li.read a { color: var(--muted); }
+/* A17-13: a notification is one line where it fits, its time and Mark read at the end; a group opens to its issues. */
+.records.inbox > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; padding-block: .5rem; }
+.records.inbox > li > :first-child { flex: 1 1 24rem; min-width: 0; }
+.records.inbox > li p { margin: 0; max-width: none; }
+.records.inbox .inbox-meta { flex: none; }
+.records.inbox .inbox-message { flex-basis: 100%; }
+.inbox-group summary { cursor: pointer; }
+.inbox-group ul { list-style: none; margin: .25rem 0 0; padding-inline-start: 1rem; }
+.inbox-group li { padding-block: .125rem; }
+/* A17-14 (d): text in descriptions and comments uses the column's width like the title and code above it. */
+:is(.ProseMirror, .rich-text) p { max-width: none; }
 button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: none; cursor: pointer; font: inherit; }
 button.link:hover { text-decoration: underline; filter: none; }
 .view-group h3 { margin-block: 1.2rem .4rem; }

@@ -472,10 +472,19 @@ func (m issueMutation) statusChanged(ctx context.Context, row sqlcdb.Issue, p Pr
 		return nil
 	}
 	watchers, err := m.watchers(ctx, row)
-	if err != nil {
+	if err != nil || len(watchers) == 0 {
 		return err
 	}
-	return m.notify(ctx, "status_changed", row.ID, p.ID, nil, watchers)
+	// The notification names the status the issue moved to, as it was called then (A17-13).
+	var status *string
+	if def, err := m.boundWorkflow(ctx, p.ID, row.TypeKey, true); err == nil {
+		if st, ok := flow.Status(def, row.Status); ok {
+			status = &st.Name
+		}
+	} else if !errors.Is(err, ErrIssueWorkflow) {
+		return err
+	}
+	return m.notifyWith(ctx, "status_changed", row.ID, p.ID, nil, watchers, status)
 }
 
 // applyTransition rechecks the condition, applies transition fields, runs the

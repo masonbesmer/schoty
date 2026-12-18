@@ -6938,7 +6938,7 @@ export interface components {
             /** Format: uuid */
             actorId: string;
             actorName: string;
-            /** @description Text from an automation rule (kind automation). */
+            /** @description Text from an automation rule (kind automation), or the name of the status the issue moved to (kind status_changed, ADR 0155). */
             message?: string;
             /** Format: date-time */
             createdAt: string;

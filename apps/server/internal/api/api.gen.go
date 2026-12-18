@@ -5366,7 +5366,7 @@ type Notification struct {
 	IssueTitle string              `json:"issueTitle"`
 	Kind       NotificationKind    `json:"kind"`
 
-	// Message Text from an automation rule (kind automation).
+	// Message Text from an automation rule (kind automation), or the name of the status the issue moved to (kind status_changed, ADR 0155).
 	Message *string    `json:"message,omitempty"`
 	ReadAt  *time.Time `json:"readAt,omitempty"`
 }

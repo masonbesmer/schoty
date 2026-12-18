@@ -1,7 +1,8 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { IssueRows } from "./IssueRows.tsx";
+import { groupNotifications } from "./inbox.ts";
 import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
@@ -163,6 +164,10 @@ export function Inbox() {
     data(await api.PUT("/workspaces/{workspace}/notifications/{notification}", { params: { path: { workspace, notification: n.id } }, body: { read } }));
     await refresh();
   });
+  const markAll = (group: Notification[], read: boolean) => action.run(async () => {
+    for (const n of group) data(await api.PUT("/workspaces/{workspace}/notifications/{notification}", { params: { path: { workspace, notification: n.id } }, body: { read } }));
+    await refresh();
+  });
   const open = (n: Notification) => {
     if (!n.readAt) void mark(n, true);
     // Over the inbox itself, so closing the issue comes back here (V12-10).
@@ -184,13 +189,30 @@ export function Inbox() {
     {list.error && <Alert>{message(list.error)}</Alert>}
     {list.isPending && <p role="status">Loading notifications…</p>}
     {list.data && items.length === 0 && <p>{unreadOnly ? "You’re all caught up." : "No notifications yet."}</p>}
-    <ul className="records inbox" aria-label="Notifications">{items.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>
-      <p><a href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`} onClick={(event) => { if (!plainClick(event)) return; event.preventDefault(); open(n); }}>
-        <strong>{n.actorName}</strong> {verb[n.kind]} <code>{n.issueKey}</code> {n.issueTitle}</a></p>
-        {n.message && <p className="muted">{n.message}</p>}
-      <p className="muted"><time dateTime={n.createdAt}>{formatDateTime(n.createdAt)}</time>{" · "}
-        <button className="link" disabled={action.busy} onClick={() => void mark(n, !n.readAt)}>{n.readAt ? "Mark unread" : "Mark read"}</button></p>
-    </li>)}</ul>
+    {/* One row per notification, its time and Mark read beside it; a run from one import or bulk edit is one row that opens
+        to its issues (A17-13). A status change names the status. */}
+    <ul className="records inbox" aria-label="Notifications">{groupNotifications(items).map((group) => {
+      const [first] = group;
+      if (!first) return null;
+      const link = (n: Notification, children: ReactNode) => <a href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`}
+        onClick={(event) => { if (!plainClick(event)) return; event.preventDefault(); open(n); }}>{children}</a>;
+      const issue = (n: Notification) => <><code>{n.issueKey}</code> {n.issueTitle}{n.kind === "status_changed" && n.message && <> to <strong>{n.message}</strong></>}</>;
+      const unread = group.filter((n) => !n.readAt);
+      const meta = <p className="muted inbox-meta"><time dateTime={first.createdAt}>{formatDateTime(first.createdAt)}</time>{" · "}
+        <button className="link" disabled={action.busy} onClick={() => void markAll(unread.length > 0 ? unread : group, unread.length > 0)}>{unread.length > 0 ? "Mark read" : "Mark unread"}</button></p>;
+      if (group.length === 1) return <li key={first.id} className={first.readAt ? "read" : "unread"}>
+        <p>{link(first, <><strong>{first.actorName}</strong> {verb[first.kind]} {issue(first)}</>)}</p>
+        {meta}
+        {first.message && first.kind !== "status_changed" && <p className="muted inbox-message">{first.message}</p>}
+      </li>;
+      return <li key={first.id} className={unread.length > 0 ? "unread" : "read"}>
+        <details className="inbox-group">
+          <summary><strong>{first.actorName}</strong> {verb[first.kind]} {group.length} issues</summary>
+          <ul>{group.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>{link(n, issue(n))}</li>)}</ul>
+        </details>
+        {meta}
+      </li>;
+    })}</ul>
     {list.hasNextPage && <button className="secondary" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</button>}
     <Preferences />
   </>;
