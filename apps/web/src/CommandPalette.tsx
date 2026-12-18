@@ -43,7 +43,13 @@ export function CommandPalette({ onClose, setTheme, signOut, run: act }: {
   const query = text.trim();
   const commands: Command[] = [
     ...pageCommands,
+    // The navigator's destinations by name (A17-12): "my issues", "issues", "epics", "milestones", "labels" find them.
+    ...([["home", "My work"], ["my-issues", "My issues"], ["issues", "All issues"], ["inbox", "Inbox"], ["labels", "Labels"], ["dashboards", "Dashboards"],
+      ["approvals", "Approvals"], ["agents", "Agents"]] as const).map(([page, label]) => ({ id: `page:${page}`, group: "Pages", label, run: go({ workspace, page }) })),
+    { id: "page:projects", group: "Pages", label: "All projects", run: go({ workspace }) },
     ...projects.map((p) => ({ id: `project:${p.id}`, group: "Projects", label: `${p.key} ${p.name}`, run: go({ workspace, project: p.id }) })),
+    ...projects.flatMap((p) => (["issues", "epics", "milestones"] as const).map((tab) => ({ id: `${tab}:${p.id}`, group: "Projects",
+      label: `${tab.charAt(0).toUpperCase()}${tab.slice(1)} in ${p.name}`, run: go({ workspace, project: p.id, tab }) }))),
     // A project's views carry its name: every project has a "Board" (A04-8).
     ...(views.data ?? []).map((v) => {
       const project = v.scope === "project" ? projects.find((p) => p.id === v.scopeId) : undefined;

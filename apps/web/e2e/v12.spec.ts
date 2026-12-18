@@ -1264,7 +1264,8 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.press("Escape");
   await expect(list).toHaveCount(0);
 
-  // G then M, I, S go to My work, Inbox and Settings; G then B moves to the first project in the navigator (V21-9, ADR 0086).
+  // G then M, I, S go to My work, Inbox and Settings; G then B opens the first project's board and focuses its Board link
+  // in the navigator (V21-9, ADR 0086, A17-12).
   for (const [second, name] of [["m", "My work"], ["i", "Inbox"], ["s", "Settings"]] as const) {
     await owner.keyboard.press("g");
     await owner.keyboard.press(second);
@@ -1272,7 +1273,7 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   }
   await owner.keyboard.press("g");
   await owner.keyboard.press("b");
-  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^Pages of /u }).first()).toBeFocused();
+  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("link", { name: /^Board of /u })).toBeFocused();
   // M alone, or G and M too far apart, goes nowhere.
   await owner.goto(`/?workspace=${workspace}&project=${core}&tab=issues`);
   await expect(owner.locator(".issue-list")).toBeVisible();
@@ -1357,10 +1358,10 @@ test("shortcuts and New issue: keys work outside fields only, the draft survives
   await owner.keyboard.press("Escape");
   await expect(create).toHaveCount(0);
   await owner.keyboard.press("ControlOrMeta+k");
-  await owner.keyboard.type("go to projects");
-  await expect(owner.getByRole("option", { name: /Go to Projects.*G then B$/u })).toBeVisible();
+  await owner.keyboard.type("go to board");
+  await expect(owner.getByRole("option", { name: /Go to Board.*G then B$/u })).toBeVisible();
   await owner.keyboard.press("Enter");
-  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("button", { name: /^Pages of /u }).first()).toBeFocused();
+  await expect(owner.getByRole("navigation", { name: "Projects" }).getByRole("link", { name: /^Board of /u })).toBeFocused();
 
   // Vera only reads CORE, so her picker leaves it out and offers only projects she may create in.
   const pick = await project(`Vera writes ${run}`, `V${run.toUpperCase()}`);

@@ -427,6 +427,7 @@ function Shortcuts({ workspace, title, layout }: { workspace: string; title: str
   const [open, setOpen] = useState<"new-issue" | "help">();
   const opener = useRef<HTMLElement | null>(null);
   const creatable = projects.some((item) => item.capabilities.mutateIssues);
+  const here = useRoute().project;
   const run = useCallback((action: ShortcutAction) => {
     if (action === "new-issue" ? creatable : action === "help") {
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -434,9 +435,15 @@ function Shortcuts({ workspace, title, layout }: { workspace: string; title: str
     }
     else if (action === "home" || action === "inbox") navigate({ workspace, page: action });
     else if (action === "settings") navigate({ workspace, settings: "projects" });
-    // The first project, or Your projects when it is collapsed. On narrow screens the navigator is closed, so this moves nothing there.
-    else if (action === "boards") (document.querySelector<HTMLElement>(".nav-project-head") ?? document.getElementById("nav-projects"))?.focus();
-  }, [workspace, creatable]);
+    // The board of the project on screen, else of the first project; focus goes to that project's Board link in the
+    // navigator, which opens it (A17-12). On narrow screens the navigator is closed: the board opens and focus stays.
+    else if (action === "boards") {
+      const project = projects.find((item) => item.id === here) ?? projects[0];
+      if (!project) { document.getElementById("nav-projects")?.focus(); return; }
+      navigate({ workspace, project: project.id });
+      requestAnimationFrame(() => { document.querySelector<HTMLElement>(`#pages-${CSS.escape(project.id)} .nav-row[aria-current="page"]`)?.focus(); });
+    }
+  }, [workspace, creatable, projects, here]);
   useShortcuts(run);
   // The dialog leaves the page before focus goes back to what opened it (the button, or the page for a key).
   const close = () => {
