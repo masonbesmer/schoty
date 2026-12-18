@@ -80,6 +80,8 @@ function WorkspaceBadge({ workspaces, current }: { workspaces: Workspace[]; curr
     {menu.at && <Menu label="Workspaces" at={menu.at} trigger={menu.button} onClose={menu.close}>
       {workspaces.map((item) => <button key={item.id} type="button" role="menuitemradio" tabIndex={-1} aria-checked={item.id === current.id}
         onClick={() => { menu.close(true); navigate({ workspace: item.id }); }}>{item.name}</button>)}
+      {/* Any active person can create a workspace (ADR 0081); the form is on the Account page (A03-6). */}
+      <a role="menuitem" tabIndex={-1} href={"/account?" + new URLSearchParams({ next: location.pathname + location.search }).toString() + "#new-workspace"}>Create workspace…</a>
     </Menu>}
   </>;
 }
