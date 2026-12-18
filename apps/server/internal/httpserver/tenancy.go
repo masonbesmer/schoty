@@ -66,7 +66,7 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 	case errors.Is(err, tenancy.ErrTwoFactorRequired):
 		status, code, message = http.StatusForbidden, "two_factor_required", twoFactorRequiredTitle
 	case errors.Is(err, tenancy.ErrTwoFactorNotEnrolled):
-		status, code, message = http.StatusUnprocessableEntity, "two_factor_not_enrolled", "Set up an authenticator app or a passkey, and sign in with it, before requiring two-factor authentication."
+		status, code, message = http.StatusUnprocessableEntity, "two_factor_not_enrolled", "Set up an authenticator app or a passkey, and sign in with it, before requiring two-step verification."
 	case errors.Is(err, tenancy.ErrSlugTaken):
 		status, code, message = http.StatusConflict, "slug_taken", "That slug is already in use."
 	case errors.Is(err, tenancy.ErrVersionMissing):

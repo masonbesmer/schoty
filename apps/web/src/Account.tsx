@@ -1,7 +1,9 @@
 import type { components } from "@schoty/sdk";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Instance, Me } from "./Auth.tsx";
-import { api, check, data, message, pages, safeNext } from "./api.ts";
+import { api, check, data, message, pages, problemCode, safeNext } from "./api.ts";
+import { ask } from "./confirm.tsx";
+import { holdUnsaved } from "./unsaved.ts";
 import { Alert, CopyButton, Field, Form, useAction, val } from "./forms.tsx";
 import { registerPasskey, supportsPasskeys } from "./passkeys.ts";
 import { Workspaces } from "./Workspaces.tsx";
@@ -19,14 +21,18 @@ type Security = {
   sessions: components["schemas"]["SessionInfo"][];
   passkeys: components["schemas"]["Passkey"][];
   sso: components["schemas"]["SSOLink"];
+  /** Workspaces that require two-step verification: removing the last factor locks the person out of them (A02-10). */
+  requiring: string[];
 };
 
 async function loadSecurity(signal?: AbortSignal): Promise<Security> {
   const options = signal ? { signal } : {};
-  const [status, codes, sessions, passkeys, sso] = await Promise.all([
+  const [status, codes, sessions, passkeys, sso, workspaces] = await Promise.all([
     api.GET("/me/totp", options), api.GET("/me/recovery-codes", options), api.GET("/me/sessions", options), api.GET("/me/passkeys", options), api.GET("/me/sso", options),
+    pages(async (cursor) => data(await api.GET("/workspaces", { ...options, params: { query: cursor ? { cursor } : {} } }))),
   ]);
-  return { enabled: data(status).enabled, recoveryLeft: data(codes).remaining, sessions: data(sessions).items, passkeys: data(passkeys).items, sso: data(sso) };
+  return { enabled: data(status).enabled, recoveryLeft: data(codes).remaining, sessions: data(sessions).items, passkeys: data(passkeys).items, sso: data(sso),
+    requiring: workspaces.filter((item) => item.requireTwoFactor === true).map((item) => item.name) };
 }
 
 const confirmPassword = async (fields: FormData) => {
@@ -48,6 +54,28 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
   // A new action clears the last one's notice, so an old "Passkey added." never sits beside a new error (A02-1).
   const action = { ...account, run: (task: () => Promise<void>) => { setNotice(""); return account.run(task); } };
   const refresh = async () => { setSecurity(await loadSecurity()); };
+  // Another tab or device changed the authenticator first (409 totp_state): show its state now and say so (A02-2).
+  const totp = async (task: () => Promise<void>) => {
+    try {
+      await task();
+    } catch (error) {
+      if (problemCode(error) !== "totp_state") throw error;
+      await refresh();
+      setEnrollment(undefined);
+      throw new Error("Two-step verification was changed in another tab or on another device. This page now shows its current state.", { cause: error });
+    }
+  };
+  // Removing the account's only second factor while a workspace requires one locks the person out of it; ask first (A02-10).
+  const lastFactor = (security?.enabled ? 1 : 0) + (security?.passkeys.length ?? 0) === 1;
+  const askIfLast = (what: string, remove: () => void) => {
+    if (!lastFactor || !security?.requiring.length) { remove(); return; }
+    const names = security.requiring.join(", ");
+    ask({ title: `Remove your only second factor?`, detail: `${names} ${security.requiring.length === 1 ? "requires" : "require"} two-step verification. Without ${what} you can’t open ${security.requiring.length === 1 ? "it" : "them"} until you set up a factor again.`, action: "Remove anyway" }, remove);
+  };
+  // Recovery codes are shown once; leaving the page while they are shown asks first (A02-10).
+  const showingCodes = recovery.length > 0;
+  useEffect(() => showingCodes ? holdUnsaved(() => true) : undefined, [showingCodes]);
+  const [passkeyForm, setPasskeyForm] = useState(0);
   // Only the account's first second factor ends the other sessions (ADR 0120 §4), so only then does Account warn
   // and report it (A01-15, A02-12, A02-13).
   const firstFactor = security !== undefined && !security.enabled && security.passkeys.length === 0;
@@ -90,12 +118,12 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           {/* Count and replace the recovery codes (A02-7, ADR 0102). */}
           <p>{security.recoveryLeft === 1 ? "1 recovery code left." : `${String(security.recoveryLeft)} recovery codes left.`}
             {security.recoveryLeft <= 3 && " Make new ones before you run out."}</p>
-          <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+          <Form busy={action.busy} submit={(fields) => void action.run(() => totp(async () => {
             await confirmPassword(fields);
             setRecovery(data(await api.POST("/me/recovery-codes")).recoveryCodes);
             refocus.current = "recovery-title";
             await refresh();
-          })}>
+          }))}>
             <PasswordField label="Password for new recovery codes" />
             <button className="secondary">Make new recovery codes</button>
             <p className="muted">Your current codes stop working.</p>
@@ -106,7 +134,7 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
           <QrCode text={enrollment.uri} label="QR code for your authenticator app" />
           <code className="one-time">{enrollment.secret}</code>
           <div className="actions"><CopyButton text={enrollment.secret}>Copy setup key</CopyButton></div>
-          <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+          <Form busy={action.busy} submit={(fields) => void action.run(() => totp(async () => {
             const codes = data(await api.POST("/me/totp/confirm", { body: { code: val(fields, "code") } }));
             setEnrollment(undefined);
             setRecovery(codes.recoveryCodes);
@@ -114,24 +142,27 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
             // The first factor ends the other sessions (ADR 0120); say so (A02-12).
             if (firstFactor) setNotice("Two-step verification is on. Any other sessions you had are signed out.");
             await refresh();
-          })}>
+          }))}>
             <Field id="totp-code" name="code" label="Verify authenticator code" autoComplete="one-time-code" inputMode="numeric" />
             <button>Verify and enable</button>
           </Form>
           <button className="quiet" disabled={action.busy} onClick={() => { refocus.current = "totp-setup"; setEnrollment(undefined); }}>Cancel enrollment</button>
-        </> : recovery.length === 0 && <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-          await confirmPassword(fields);
-          refocus.current = "totp-setup";
-          if (security.enabled) {
-            check(await api.DELETE("/me/totp"));
-            setNotice("Two-step verification disabled.");
-            await refresh();
-          } else {
-            const next = data(await api.POST("/me/totp"));
-            refocus.current = "totp-code";
-            setEnrollment({ secret: next.secret, uri: next.otpauthUri });
-          }
-        })}>
+        </> : recovery.length === 0 && <Form busy={action.busy} submit={(fields) => {
+          const run = () => void action.run(() => totp(async () => {
+            await confirmPassword(fields);
+            refocus.current = "totp-setup";
+            if (security.enabled) {
+              check(await api.DELETE("/me/totp"));
+              setNotice("Two-step verification disabled.");
+              await refresh();
+            } else {
+              const next = data(await api.POST("/me/totp"));
+              refocus.current = "totp-code";
+              setEnrollment({ secret: next.secret, uri: next.otpauthUri });
+            }
+          }));
+          if (security.enabled) askIfLast("the authenticator", run); else run();
+        }}>
           <PasswordField label="Password for two-step verification" />
           <button id="totp-setup" className="secondary">{security.enabled ? "Disable authenticator" : "Set up authenticator"}</button>
           {firstFactor && <p className="muted">Turning it on signs you out of your other sessions.</p>}
@@ -161,22 +192,24 @@ export function Account({ instance, user }: { instance: Instance; user: Me }) {
               <Field name="name" label={`New name for ${key.name || "this passkey"}`} maxLength={100} defaultValue={key.name} />
               <button className="secondary">Rename passkey</button>
             </Form>
-            <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+            <Form busy={action.busy} submit={(fields) => { askIfLast("this passkey", () => void action.run(async () => {
               await confirmPassword(fields);
               check(await api.DELETE("/me/passkeys/{passkey}", { params: { path: { passkey: key.id } } }));
               refocus.current = "passkeys-title";
               setNotice("Passkey removed.");
               await refresh();
-            })}>
+            })); }}>
               <PasswordField label={`Password to remove ${key.name || "this passkey"}`} />
               <button className="secondary">Remove passkey</button>
             </Form>
           </li>)}
         </ul>}
-        {instance.passkeysAvailable && supportsPasskeys() ? <Form busy={action.busy} submit={(fields) => void action.run(async () => {
+        {/* Keyed so a successful add empties the name and password (A02-6). */}
+        {instance.passkeysAvailable && supportsPasskeys() ? <Form key={passkeyForm} busy={action.busy} submit={(fields) => void action.run(async () => {
           await confirmPassword(fields);
           await registerPasskey(val(fields, "name"));
           setNotice(firstFactor ? "Passkey added. Any other sessions you had are signed out." : "Passkey added.");
+          setPasskeyForm((n) => n + 1);
           await refresh();
         })}>
           <Field name="name" label="Passkey name" maxLength={100} />
@@ -284,7 +317,7 @@ function Appearance() {
         <legend>Accent color</legend>
         {(Object.keys(accents) as Accent[]).map((item) => <label key={item} className="check">
           <input type="radio" name="accent" value={item} checked={prefs.accent === item} onChange={() => { save({ accent: item }); }} />
-          <span className="swatch" aria-hidden="true" style={{ background: accents[item].light.accent }} />{accents[item].label}
+          <span className="swatch" aria-hidden="true" style={{ background: `light-dark(${accents[item].light.accent}, ${accents[item].dark.accent})` }} />{accents[item].label}
         </label>)}
       </fieldset>
       <TimeZoneSetting value={prefs.timeZone ?? null} disabled={action.busy} onChange={(timeZone) => { save({ timeZone }); }} />

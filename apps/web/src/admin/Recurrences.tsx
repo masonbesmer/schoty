@@ -18,7 +18,7 @@ const unit = { daily: ["day", "days"], weekly: ["week", "weeks"], monthly: ["mon
 const reasons: Record<string, string> = {
   manual: "Paused", owner_lost_access: "Paused: its owner can no longer create issues here. Resume to take it over.",
   template_invalid: "Paused: the template no longer validates. Fix the template, then resume.",
-  owner_two_factor: "Paused: its owner must enable two-factor authentication, which this workspace requires.",
+  owner_two_factor: "Paused: its owner must turn on two-step verification, which this workspace requires.",
 };
 
 /** Human summary such as "Every 2 weeks on Mon, Thu at 09:00 (Europe/Berlin)". */

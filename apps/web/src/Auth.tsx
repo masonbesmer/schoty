@@ -10,9 +10,16 @@ export type Me = components["schemas"]["Me"];
 const query = new URLSearchParams(location.search);
 const ssoNext = "schoty.sso.next";
 
-function loginPath(next: string, mfa = false) {
-  return "/login?" + new URLSearchParams({ next, ...(mfa && { mfa: "1" }) }).toString();
+function loginPath(next: string, mfa = false, notice?: "expired" | "set-up") {
+  return "/login?" + new URLSearchParams({ next, ...(mfa && { mfa: "1" }), ...(notice && { notice }) }).toString();
 }
+
+const loginNotices: Record<string, string> = {
+  // The pending second step lives ten minutes (ADR 0120 §2): past that the password is needed again (A02-3).
+  expired: "Your sign-in timed out. Enter your password again.",
+  // Someone else finished setup first (A01-3).
+  "set-up": "This instance is already set up. Sign in.",
+};
 
 function finish(next: string) {
   sessionStorage.removeItem(ssoNext);
@@ -51,11 +58,14 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
     <Alert>{ssoError && (Object.hasOwn(ssoErrors, ssoError) ? ssoErrors[ssoError] : "Single sign-on could not be completed.")}</Alert>
     <Alert id="login-error">{action.error}</Alert>
     {query.get("reset") === "1" && <p role="status">Password updated. Sign in with your new password.</p>}
+    {!mfa && Object.hasOwn(loginNotices, query.get("notice") ?? "") && <p role="status" className="notice">{loginNotices[query.get("notice") ?? ""]}</p>}
     {user && <p><a href={next}>Continue as {user.displayName}</a></p>}
     {mfa ? <>
       <Form busy={action.busy} submit={(fields) => void action.run(async () => {
         const body = { code: val(fields, "code") };
-        check(await (recovery ? api.POST("/auth/recovery", { body }) : api.POST("/auth/totp/verify", { body })));
+        const result = await (recovery ? api.POST("/auth/recovery", { body }) : api.POST("/auth/totp/verify", { body }));
+        if (result.response.status === 401) { location.replace(loginPath(next, false, "expired")); return; }
+        check(result);
         finish(next);
       })}>
         {/* The code field replaces the password field, so it takes focus (A15-18); a refused code marks it. */}
@@ -106,10 +116,12 @@ export function Setup({ instance }: { instance: Instance }) {
     <p className="instruction">Generate the setup token with <code>schoty admin setup-token</code>.</p>
     <Alert>{action.error}</Alert>
     <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-      check(await api.POST("/setup", { body: {
+      const result = await api.POST("/setup", { body: {
         setupToken: val(fields, "token").trim(), email: val(fields, "email"), displayName: val(fields, "name"),
         password: val(fields, "password"),
-      }}));
+      }});
+      if (result.error?.code === "setup_completed") { location.replace(loginPath("/", false, "set-up")); return; }
+      check(result);
       finish("/");
     })}>
       <Field name="token" label="Setup token" type="password" autoComplete="off" />
