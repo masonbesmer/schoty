@@ -92,3 +92,20 @@ test("A06-8: a second status from Filter joins the Status chip, matched with OR"
   expect(filter.kind).toBe("or");
   expect(filter.children).toHaveLength(2);
 });
+
+test("A17-14 (e): a saved view's page shows the view's own filter as fixed chips", async ({ page }) => {
+  await signIn(page);
+  const project = await newProject(page, "v");
+  const filter = { kind: "and", children: [{ kind: "project", id: project }, { kind: "or", children: [{ kind: "priority", value: "high" }, { kind: "priority", value: "urgent" }] }] };
+  for (const layout of ["list", "board"] as const) {
+    const view = await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/views`, {
+      name: `Urgent work ${layout} ${run}`, scope: "project", scopeId: project, query: { filter },
+      display: { layout, grouping: "none", columns: [] },
+    }, 201);
+    await page.goto(`/?workspace=${workspace}&view=${view.id}`);
+    const saved = page.getByRole("list", { name: "Saved in this view" });
+    await expect(saved.getByRole("listitem")).toHaveText(["Priority: High, Urgent"]);
+    // The reader's own chips stay separate and removable; the saved ones have no Remove button.
+    await expect(saved.getByRole("button")).toHaveCount(0);
+  }
+});
