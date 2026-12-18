@@ -36,7 +36,7 @@ function Cell({ column, issue, names, blocked, extra }: { column: Column; issue:
       // The issue opens over the page it is listed on (a project list, view, My work…), keeping its filter, sort,
       // grouping and columns, so closing it comes back there (V12-10).
       const target = { ...route, issue: issue.key };
-      return <td><a href={href(target)} onClick={(event) => { follow(event, target); }}>{issue.title}</a> {blocked && issue.blocked && <BlockedBadge />} <Checklist checklist={issue.checklist} />{extra}</td>;
+      return <td className="title-cell"><a href={href(target)} onClick={(event) => { follow(event, target); }}>{issue.title}</a> {blocked && issue.blocked && <BlockedBadge />} <Checklist checklist={issue.checklist} />{extra}</td>;
     }
     case "type": return <td><TypeLabel types={names.typesOf(issue.projectId)} type={issue.type} />{extra}</td>;
     case "status": return <td><IssueStatus types={names.typesOf(issue.projectId)} issue={issue} />{extra}</td>;
@@ -75,14 +75,15 @@ export function IssueTable({ issues, columns = defaultColumns, grouping = "none"
   const groups = groupIssues(issues, grouping, names, names.fields.find((field) => field.id === groupFieldId));
   return groups.map((group) => {
     const all = selection !== undefined && group.issues.every((issue) => selection.selected.has(issue.id));
-    const table = <table className="issues">
+    // A table with many columns scrolls sideways in its own focusable area rather than past the page (A15-4).
+    const table = <div className="table-scroll" tabIndex={0} role="region" aria-label={group.label ? `${group.label} table` : `${label ?? "Issues"} table`}><table className="issues">
       <thead><tr>
         {selection && <th scope="col"><input type="checkbox" aria-label={group.label ? `Select all in ${group.label}` : "Select all issues"} checked={all}
           onChange={(event) => { selection.onSelect(group.issues.map((issue) => issue.id), event.target.checked); }} /></th>}
-        {columns.map((c) => <th key={c} scope="col">{columnLabel[c]}</th>)}
+        {columns.map((c) => <th key={c} scope="col" className={c === "title" ? "title-cell" : undefined}>{columnLabel[c]}</th>)}
       </tr></thead>
       <tbody>{group.issues.map((issue) => <Row key={issue.id} issue={issue} columns={columns} names={names} blocked={blocked} selection={selection} />)}</tbody>
-    </table>;
+    </table></div>;
     if (!group.label && !label) return <Fragment key={group.key}>{table}</Fragment>;
     return <section key={group.key} className="view-group" aria-label={group.label || label}>
       {group.label && <h3>{group.label} <span className="muted">{group.issues.length}</span></h3>}
