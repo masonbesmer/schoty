@@ -1,6 +1,6 @@
 # ADR 0133 — One design language for the web app
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-16
 - Supersedes — the colour values of ADR 0072 (palette) and ADR 0091 (Huly's colours); amends ADR 0084, 0086, 0088, 0089 and 0091 where they fix visual details
 - Evidence — `docs/ux-modernization/` (audits, decisions, screenshots list, final report)

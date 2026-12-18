@@ -1,6 +1,6 @@
 # ADR 0115 — MCP: where an issue can move, replayable transitions, private tool lists
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-15
 - Amends — ADR 0047 (MCP tools `get_issue` and `transition_issue`, `tools/list`), ADR 0098 §2
 

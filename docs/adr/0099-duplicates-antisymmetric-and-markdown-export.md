@@ -1,6 +1,6 @@
 # ADR 0099 — Antisymmetric duplicates and a fuller Markdown export
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
 - Amends — ADR 0016 (relations), ADR 0038 (issue Markdown export)
 

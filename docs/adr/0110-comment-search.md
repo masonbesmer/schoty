@@ -1,6 +1,6 @@
 # ADR 0110 — Search finds issues by comment text
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
 - Amends — ADR 0019 (what search indexes: comments were outside the index)
 

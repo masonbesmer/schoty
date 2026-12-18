@@ -1,6 +1,6 @@
 # ADR 0104 — Who deleted a workspace, and typing its name before a purge
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
 - Amends — ADR 0081 (the instance's workspace list), ADR 0082 (the purge confirmation)
 

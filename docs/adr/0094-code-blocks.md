@@ -1,6 +1,6 @@
 # ADR 0094 — Code blocks with a language and highlighting; code styled like Discord
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
 
 ## Context

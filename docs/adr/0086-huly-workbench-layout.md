@@ -1,6 +1,6 @@
 # ADR 0086 — Navigator, issue view and activity laid out like Huly's
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-12
 - Amended by — ADR 0117 (Enter in reply boxes and Edit comment)
 

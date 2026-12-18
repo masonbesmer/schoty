@@ -1,6 +1,6 @@
 # ADR 0095 — Display time zone
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
 
 ## Context
