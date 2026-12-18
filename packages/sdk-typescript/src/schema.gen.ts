@@ -4678,6 +4678,8 @@ export interface components {
             /** Format: uuid */
             userId: string;
             role: components["schemas"]["ProjectGrantRole"];
+            /** @description Set when the grant belongs to an installed plugin's service identity: the plugin's name. Such a grant is managed under Settings › Plugins (ADR 0053); changing or revoking it here is refused or takes the project from the plugin. */
+            pluginName?: string;
         };
         ProjectGrantPage: {
             items: components["schemas"]["ProjectGrant"][];
@@ -4755,6 +4757,8 @@ export interface components {
             createdAt: string;
             /** Format: int64 */
             version: number;
+            /** @description True when an installed plugin manages this identity (ADR 0053): it cannot be granted projects, run automations or be edited here. Identities of uninstalled plugins are not listed (ADR 0160). */
+            plugin?: boolean;
         };
         ServiceIdentityList: {
             items: components["schemas"]["ServiceIdentity"][];

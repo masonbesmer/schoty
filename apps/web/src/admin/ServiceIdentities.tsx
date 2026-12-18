@@ -4,12 +4,22 @@ import { useCallback } from "react";
 import { api, check, data, message, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
-import { navigate, useRoute } from "../route.ts";
+import { href, navigate, useRoute } from "../route.ts";
 import { Tokens, type TokenInput } from "../Tokens.tsx";
 import { Forbidden, useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 
 type Identity = components["schemas"]["ServiceIdentity"];
+
+/** The workspace's service identities, for owners and admins only. `plugin` marks those an installed plugin manages (ADR 0053). */
+export function useServiceIdentities(enabled: boolean) {
+  const { workspace } = useScope();
+  return useQuery({
+    queryKey: useKey()("admin", "service-identities"),
+    enabled,
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/service-identities", { params: { path: { workspace } }, signal })).items,
+  });
+}
 
 /** Workspace settings › Service identities: create, disable, and manage tokens (ADR 0044). */
 export function ServiceIdentities() {
@@ -18,14 +28,10 @@ export function ServiceIdentities() {
   const key = useKey()("admin", "service-identities");
   const client = useQueryClient();
   const action = useAdminAction();
-  const list = useQuery({
-    queryKey: key,
-    enabled: isWorkspaceAdmin(role),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/service-identities", { params: { path: { workspace } }, signal })).items,
-  });
+  const list = useServiceIdentities(isWorkspaceAdmin(role));
   if (!isWorkspaceAdmin(role)) return <Forbidden />;
   const refresh = () => client.invalidateQueries({ queryKey: key });
-  const selected = list.data?.find((item) => item.id === route.item);
+  const selected = list.data?.find((item) => item.id === route.item && !item.plugin);
 
   return <>
     {action.dialog}
@@ -40,8 +46,9 @@ export function ServiceIdentities() {
         <tbody>{(list.data ?? []).map((item) => <tr key={item.id}>
           <td>{item.name}</td>
           <td>{item.description}</td>
-          <td>{item.active ? "Active" : "Disabled"}</td>
-          <td className="actions">
+          <td>{item.plugin ? "Managed by its plugin" : item.active ? "Active" : "Disabled"}</td>
+          {/* A plugin's identity, its state and token belong to the install (ADR 0053): managed under Settings › Plugins. */}
+          {item.plugin ? <td><a href={href({ workspace, settings: "plugins" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "plugins" }); }}>Plugins<span className="visually-hidden"> ({item.name})</span></a></td> : <td className="actions">
             <button className="secondary" aria-current={item.id === route.item ? "true" : undefined}
               onClick={() => { navigate({ workspace, settings: "service-identities", item: item.id }); }}>Tokens<span className="visually-hidden"> of {item.name}</span></button>
             <button className={item.active ? "quiet danger" : "quiet"} disabled={action.busy} onClick={() => {
@@ -56,7 +63,7 @@ export function ServiceIdentities() {
               if (item.active) ask({ title: `Disable ${item.name}?`, detail: "All of its tokens are revoked.", action: "Disable" }, toggle);
               else toggle();
             }}>{item.active ? "Disable" : "Enable"}<span className="visually-hidden"> {item.name}</span></button>
-          </td>
+          </td>}
         </tr>)}</tbody>
       </table>
       {list.data?.length === 0 && <p className="muted">No service identities yet.</p>}

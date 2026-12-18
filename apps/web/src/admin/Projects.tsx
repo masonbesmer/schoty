@@ -6,6 +6,7 @@ import { Alert, useSuggested, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope, type Project } from "../issues.ts";
 import { href, navigate, useRoute } from "../route.ts";
 import { useMembers } from "./Access.tsx";
+import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { grantRoles, roleLabel, useAdminAction, withArticle } from "./common.tsx";
 import { slugify, slugPattern, slugRule, suggestKey } from "../naming.ts";
 import { useFields, useWorkflows } from "./Config.tsx";
@@ -134,14 +135,21 @@ function Grants({ project }: { project: Project }) {
     }))),
   });
   const tag = versionTag(project.version);
+  // A plugin's identity gets projects from its install, never a grant made here (ADR 0053, A03-4, A10-6).
+  const identities = useServiceIdentities(admin);
+  const plugins = new Set((identities.data ?? []).filter((item) => item.plugin).map((item) => item.id));
   const people = admin
-    ? (members.data ?? []).filter((member) => member.active).map((member) => ({ id: member.userId, name: member.displayName, role: member.role }))
+    ? (members.data ?? []).filter((member) => member.active && !plugins.has(member.userId)).map((member) => ({ id: member.userId, name: member.displayName, role: member.role }))
     : (grantable.data ?? []).map((person) => ({ id: person.id, name: person.displayName, role: person.role }));
   const personOf = (id: string) => (admin ? members.data?.map((member) => ({ id: member.userId, name: member.displayName, role: member.role })) : people)
     ?.find((person) => person.id === id);
   const granted = new Set((grants.data ?? []).map((grant) => grant.userId));
   // Owners and admins already manage every project.
   const choices = people.filter((person) => !granted.has(person.id) && person.role !== "owner" && person.role !== "admin" && person.id !== user);
+  const [target, setTarget] = useState("");
+  const chosen = choices.find((person) => person.id === target) ?? choices[0];
+  // A guest can be only a viewer or guest commenter (ADR 0010), so the add form offers only those (A03-4).
+  const roles = chosen?.role === "guest" ? grantRoles.filter((item) => item === "viewer" || item === "guest-commenter") : [...grantRoles];
 
   /** Changes a grant's role in one request (A03-10, ADR 0103); taking rights away asks first. */
   function changeRole(grant: Grant, name: string, next: Grant["role"]) {
@@ -162,6 +170,13 @@ function Grants({ project }: { project: Project }) {
     <h3 id="grants-title">Access grants</h3>
     {grants.error && <Alert>{message(grants.error)}</Alert>}
     <ul className="records">{(grants.data ?? []).map((grant) => {
+      if (grant.pluginName) return <li key={grant.id} className="trash-row">
+        {/* A plugin's grant belongs to its install (ADR 0053): named and shown, not edited here (A03-3, A10-6). */}
+        <span>{grant.pluginName} <span className="badge">Plugin</span></span>
+        <span className="muted">{roleLabel[grant.role]} · change its projects under {admin
+          ? <a href={href({ workspace, settings: "plugins" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "plugins" }); }}>Settings › Plugins</a>
+          : "Settings › Plugins (workspace owners and admins)"}</span>
+      </li>;
       const person = personOf(grant.userId);
       const name = person?.name;
       const offered: Grant["role"][] = person?.role === "guest" ? grantRoles.filter((item) => item === "viewer" || item === "guest-commenter") : [...grantRoles];
@@ -195,11 +210,11 @@ function Grants({ project }: { project: Project }) {
         await refresh();
       });
     }}>
-      <label className="field"><span>Grant access to</span><select name="target" required>
+      <label className="field"><span>Grant access to</span><select name="target" required value={chosen?.id ?? ""} onChange={(event) => { setTarget(event.target.value); }}>
         {choices.map((person) => <option key={person.id} value={person.id}>{person.name}{person.role === "guest" && " (guest: viewer or guest commenter only)"}</option>)}
       </select></label>
-      <label className="field"><span>Project role</span><select name="role" defaultValue="contributor">
-        {grantRoles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
+      <label className="field"><span>Project role</span><select key={chosen?.role === "guest" ? "guest" : "member"} name="role" defaultValue={chosen?.role === "guest" ? "viewer" : "contributor"}>
+        {roles.map((item) => <option key={item} value={item}>{roleLabel[item]}</option>)}
       </select></label>
       <button type="submit" disabled={action.busy}>Grant</button>
     </form> : (admin ? members.data : grantable.data) && <p className="muted">Everyone in the workspace who could get a grant already has one.</p>}

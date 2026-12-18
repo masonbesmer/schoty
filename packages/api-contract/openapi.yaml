@@ -6285,6 +6285,11 @@ components:
         id: { type: string, format: uuid }
         userId: { type: string, format: uuid }
         role: { $ref: "#/components/schemas/ProjectGrantRole" }
+        pluginName:
+          type: string
+          description: >-
+            Set when the grant belongs to an installed plugin's service identity: the plugin's name. Such a grant is managed
+            under Settings › Plugins (ADR 0053); changing or revoking it here is refused or takes the project from the plugin.
     ProjectGrantPage:
       type: object
       required: [items]
@@ -6365,6 +6370,11 @@ components:
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         version: { type: integer, format: int64 }
+        plugin:
+          type: boolean
+          description: >-
+            True when an installed plugin manages this identity (ADR 0053): it cannot be granted projects, run automations or be
+            edited here. Identities of uninstalled plugins are not listed (ADR 0160).
     ServiceIdentityList:
       type: object
       required: [items]

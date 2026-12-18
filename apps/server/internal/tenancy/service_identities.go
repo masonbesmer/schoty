@@ -46,6 +46,7 @@ type ServiceIdentity struct {
 	CreatedBy                uuid.UUID
 	CreatedAt                time.Time
 	Version                  int64
+	Plugin                   bool // managed by an installed plugin (ADR 0053)
 }
 
 type APIToken struct {
@@ -56,12 +57,13 @@ type APIToken struct {
 	CreatedAt                        time.Time
 }
 
-const serviceIdentityColumns = `s.user_id, u.display_name, s.description, u.email, s.disabled_at, s.created_by, s.created_at, s.version
+const serviceIdentityColumns = `s.user_id, u.display_name, s.description, u.email, s.disabled_at, s.created_by, s.created_at, s.version,
+	EXISTS (SELECT FROM plugin_installs p WHERE p.workspace_id = s.workspace_id AND p.user_id = s.user_id)
 	FROM service_identities s JOIN users u ON u.id = s.user_id`
 
 func scanServiceIdentity(row pgx.Row) (ServiceIdentity, error) {
 	var v ServiceIdentity
-	err := row.Scan(&v.UserID, &v.Name, &v.Description, &v.Email, &v.DisabledAt, &v.CreatedBy, &v.CreatedAt, &v.Version)
+	err := row.Scan(&v.UserID, &v.Name, &v.Description, &v.Email, &v.DisabledAt, &v.CreatedBy, &v.CreatedAt, &v.Version, &v.Plugin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -90,7 +92,10 @@ func serviceText(name, description string) (string, string, error) {
 func (s *Service) ListServiceIdentities(ctx context.Context, actor, workspace uuid.UUID) ([]ServiceIdentity, error) {
 	out := []ServiceIdentity{}
 	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
-		rows, err := q.tx.Query(ctx, `SELECT `+serviceIdentityColumns+` WHERE s.workspace_id = $1 ORDER BY u.display_name, s.user_id LIMIT 500`, workspace)
+		// An uninstalled plugin's identity stays as a tombstone (ADR 0053) but is not listed: nothing can be done with it (A10-12).
+		rows, err := q.tx.Query(ctx, `SELECT `+serviceIdentityColumns+` WHERE s.workspace_id = $1
+			AND NOT EXISTS (SELECT FROM plugin_installs p WHERE p.workspace_id = s.workspace_id AND p.user_id = s.user_id AND p.uninstalled_at IS NOT NULL)
+			ORDER BY u.display_name, s.user_id LIMIT 500`, workspace)
 		if err != nil {
 			return err
 		}

@@ -6,6 +6,7 @@ import { api, check, data, message, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
+import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { ask } from "../confirm.tsx";
 
 type ProfileBody = components["schemas"]["AgentProfileUpdate"] & { serviceIdentityId?: string };
@@ -17,11 +18,7 @@ export function AgentProfiles() {
   const action = useAdminAction();
   const [editing, setEditing] = useState<AgentProfile | "new">();
   const profiles = useAgentProfiles();
-  const identities = useQuery({
-    queryKey: useKey()("admin", "service-identities"),
-    enabled: isWorkspaceAdmin(role),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/service-identities", { params: { path: { workspace } }, signal })).items,
-  });
+  const identities = useServiceIdentities(isWorkspaceAdmin(role));
   const repositories = useQuery({
     queryKey: useKey()("admin", "git-repositories"),
     enabled: isWorkspaceAdmin(role),
@@ -32,7 +29,7 @@ export function AgentProfiles() {
   });
   if (!isWorkspaceAdmin(role)) return <Forbidden />;
   const refresh = () => client.invalidateQueries({ queryKey: ["schoty"] });
-  const free = (identities.data ?? []).filter((i) => i.active && !profiles.data?.some((p) => p.serviceIdentityId === i.id));
+  const free = (identities.data ?? []).filter((i) => i.active && !i.plugin && !profiles.data?.some((p) => p.serviceIdentityId === i.id));
 
   return <section className="panel" aria-labelledby="agent-profiles-title">
     {action.dialog}

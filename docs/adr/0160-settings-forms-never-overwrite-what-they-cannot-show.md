@@ -2,7 +2,7 @@
 
 - Status — Accepted
 - Date — 2026-12-18
-- Amends — ADR 0015 (project type bindings), ADR 0034 (issue templates)
+- Amends — ADR 0015 (project type bindings), ADR 0034 (issue templates), ADR 0053 (listing of plugin identities)
 - Evidence — release QA report 419a3f8a, findings A07-1 (Major M3) and A04-1 (Major M5)
 
 ## Context
@@ -23,6 +23,11 @@ the field values (PUT replaces).
 2. The template form sends a description or field values only when the person changed them. A description stored as
    rich text is kept unless the person chooses to replace it with plain text; field values the form cannot show are sent
    back as stored. The template API is unchanged.
+3. Settings tells a plugin's service identity apart from people (A03-3, A03-4, A10-6, A10-12; ADR 0053 unchanged):
+   `ServiceIdentity.plugin` is true for an identity an installed plugin manages, and `ProjectGrant.pluginName` names the
+   plugin whose identity holds a grant. Access grants show such a grant as the plugin's, with no role menu or Revoke, and
+   offer no plugin identity as a grant target or automation "Run as". The identity of an uninstalled plugin stays as the
+   tombstone ADR 0053 requires but is no longer listed by `GET …/service-identities`.
 
 ## Consequences
 

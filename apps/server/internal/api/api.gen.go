@@ -5861,9 +5861,12 @@ type ProjectCreate struct {
 
 // ProjectGrant defines model for ProjectGrant.
 type ProjectGrant struct {
-	Id     openapi_types.UUID `json:"id"`
-	Role   ProjectGrantRole   `json:"role"`
-	UserId openapi_types.UUID `json:"userId"`
+	Id openapi_types.UUID `json:"id"`
+
+	// PluginName Set when the grant belongs to an installed plugin's service identity: the plugin's name. Such a grant is managed under Settings › Plugins (ADR 0053); changing or revoking it here is refused or takes the project from the plugin.
+	PluginName *string            `json:"pluginName,omitempty"`
+	Role       ProjectGrantRole   `json:"role"`
+	UserId     openapi_types.UUID `json:"userId"`
 }
 
 // ProjectGrantCreate defines model for ProjectGrantCreate.
@@ -6393,9 +6396,12 @@ type ServiceIdentity struct {
 	Email string `json:"email"`
 
 	// Id The service identity's user id; use it in project grants
-	Id      openapi_types.UUID `json:"id"`
-	Name    string             `json:"name"`
-	Version int64              `json:"version"`
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+
+	// Plugin True when an installed plugin manages this identity (ADR 0053): it cannot be granted projects, run automations or be edited here. Identities of uninstalled plugins are not listed (ADR 0160).
+	Plugin  *bool `json:"plugin,omitempty"`
+	Version int64 `json:"version"`
 }
 
 // ServiceIdentityInput defines model for ServiceIdentityInput.

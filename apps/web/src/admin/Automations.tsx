@@ -9,6 +9,7 @@ import { useMilestones } from "../Milestones.tsx";
 import { isWorkspaceAdmin, priorities, priorityLabel, useKey, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type Project } from "../issues.ts";
 import { useAgentProfiles, usePipelines } from "../agents.ts";
 import { useAdminAction } from "./common.tsx";
+import { useServiceIdentities } from "./ServiceIdentities.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime, timeZone, today } from "../time.ts";
 
@@ -298,13 +299,11 @@ function RuleEditor({ project, rule, onClose }: { project: Project; rule: Rule; 
  * workspace admins can list identities; others keep the stored choice.
  */
 function RunAs({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const { workspace, role } = useScope();
-  const identities = useQuery({
-    queryKey: useKey()("admin", "service-identities"), enabled: isWorkspaceAdmin(role),
-    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/service-identities", { params: { path: { workspace } }, signal })).items,
-  });
+  const { role } = useScope();
+  const identities = useServiceIdentities(isWorkspaceAdmin(role));
   if (!isWorkspaceAdmin(role)) return value ? <p className="muted">Runs as a service identity. A workspace admin can change it.</p> : null;
-  const options = (identities.data ?? []).filter((i) => i.active || i.id === value);
+  // A plugin's identity cannot run rules (ADR 0053 F7), so it is not offered (A10-6).
+  const options = (identities.data ?? []).filter((i) => !i.plugin && i.active || i.id === value);
   return <label className="field"><span>Run as</span><select value={value} onChange={(e) => { onChange(e.target.value); }}>
     <option value="">The person who publishes or enables it</option>
     {options.map((i) => <option key={i.id} value={i.id}>{i.name}{i.active ? "" : " (disabled)"}</option>)}
