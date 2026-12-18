@@ -389,7 +389,7 @@ export function Timeline({ view }: { view: SavedView }) {
               <div className={closed(item) ? "bar closed" : "bar"} data-issue={item.key} style={geometry} aria-hidden="true"
                 onPointerDown={(event) => { down(event, item); }} onPointerMove={moveTo} onPointerUp={() => { up(item); }} onPointerCancel={() => { setDrag(undefined); }}>
                 <span className="handle" data-edge="start" />
-                <span className="bar-text">{item.key}</span>
+                <span className="bar-text">{"\u200B"}<span>{item.key}</span></span>
                 <span className="handle" data-edge="due" />
               </div>
             </div>

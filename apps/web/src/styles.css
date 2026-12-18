@@ -372,7 +372,11 @@ table.events td.message { white-space: pre-wrap; overflow-wrap: anywhere; }
   border-radius: 6px; font-size: .75rem; overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
 .bar.closed { background: var(--muted); cursor: default; }
 .handle { width: 8px; align-self: stretch; flex: none; cursor: ew-resize; }
-.bar-text { overflow: hidden; white-space: nowrap; pointer-events: none; }
+/* The key, or nothing when the bar is too short for all of it (A15-15): it is one unbreakable box after a zero-width
+   space, so when it does not fit it wraps onto a second line that the one-line box clips away. */
+.bar-text { position: absolute; inset-inline: 2px; inset-block-start: 50%; translate: 0 -50%; block-size: 1.2em; overflow: hidden; line-height: 1.2; text-align: center;
+  white-space: normal; pointer-events: none; }
+.bar-text > span { display: inline-block; white-space: nowrap; }
 .timeline-links { position: absolute; top: var(--row); left: var(--label); z-index: 1; pointer-events: none; overflow: visible; }
 .timeline-links path { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 .timeline-links marker path { fill: var(--ink); stroke: none; }
