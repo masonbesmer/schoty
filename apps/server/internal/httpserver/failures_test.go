@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http/httptest"
@@ -29,6 +30,29 @@ func TestDBUnavailable(t *testing.T) {
 	} {
 		if got := dbUnavailable(err); got != want {
 			t.Errorf("%v: %v, want %v", err, got, want)
+		}
+	}
+}
+
+// A database error caused by the client's cancel is the client leaving, not an outage (QA A07-11).
+func TestClientGoneAfterCancel(t *testing.T) {
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	closed := fmt.Errorf("failed to deallocate cached statement(s): %w", errors.New("conn closed"))
+	for _, c := range []struct {
+		ctx  context.Context
+		err  error
+		want slog.Level
+	}{
+		{canceled, context.Canceled, slog.LevelDebug},
+		{canceled, closed, slog.LevelDebug},
+		{canceled, &pgconn.PgError{Code: "08006"}, slog.LevelDebug},
+		{t.Context(), closed, slog.LevelError},
+		{t.Context(), &pgconn.PgError{Code: "08006"}, slog.LevelWarn},
+		{canceled, fmt.Errorf("plain"), slog.LevelError},
+	} {
+		if got := failureLevel(c.ctx, c.err); got != c.want {
+			t.Errorf("%v (ctx %v): %v, want %v", c.err, c.ctx.Err(), got, c.want)
 		}
 	}
 }
