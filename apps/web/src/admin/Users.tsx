@@ -37,7 +37,7 @@ export function Users({ self }: { self: string }) {
     <p className="muted">Every change is recorded in the instance audit log.</p>
     <Alert>{error || action.error}</Alert>
     {notice && <p role="status" className="notice">{notice}</p>}
-    {!users ? !error && <p role="status">Loading people…</p> : <table className="table">
+    {!users ? !error && <p role="status">Loading people…</p> : <div className="table-scroll"><table className="table">
       <thead><tr><th scope="col">Person</th><th scope="col">Status</th><th scope="col">Sign-in</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{users.map((u) => <tr key={u.id}>
         <td>{u.displayName}{u.isInstanceAdmin && <span className="badge"> admin</span>}<br /><span className="muted">{u.email}</span></td>
@@ -45,7 +45,7 @@ export function Users({ self }: { self: string }) {
         <td className="muted">{[u.hasPassword && "password", u.ssoLinked && "single sign-on", u.totp && "authenticator", u.passkeys > 0 && `${String(u.passkeys)} passkey${u.passkeys === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "none"}</td>
         <td><button className="secondary" aria-expanded={open === u.id} onClick={() => { setOpen(open === u.id ? undefined : u.id); }}>Manage</button></td>
       </tr>)}</tbody>
-    </table>}
+    </table></div>}
     {users?.filter((u) => u.id === open).map((u) => <div key={u.id} className="panel" aria-label={`Manage ${u.displayName}`}>
       <h3>{u.displayName}</h3>
       {reset?.user === u.id && <div className="notice" role="status">

@@ -58,7 +58,7 @@ export function AIProviders() {
       Plain http works only for hosts the server operator lists in SCHOTY_AI_PRIVATE_HOSTS. Keys are stored encrypted and never shown again.</p>
     <Alert>{action.error}</Alert>
     {list.error && <Alert>{message(list.error)}</Alert>}
-    {list.data && list.data.length > 0 && <table className="issues">
+    {list.data && list.data.length > 0 && <div className="table-scroll"><table className="issues">
       <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Model</th><th scope="col">Base URL</th><th scope="col">Key</th>
         <th scope="col">Price per million tokens</th><th scope="col">Allowed fields</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{list.data.map((p) => <tr key={p.id}>
@@ -80,7 +80,7 @@ export function AIProviders() {
           }}>Delete<span className="visually-hidden"> {p.name}</span></button>
         </td>
       </tr>)}</tbody>
-    </table>}
+    </table></div>}
     {list.data?.length === 0 && <p className="muted">No providers yet.</p>}
     {editing === undefined
       ? <button type="button" onClick={() => { setEditing("new"); }}>Add provider</button>
@@ -208,7 +208,7 @@ export function Budgets() {
       and is refused if any would be exceeded. Spend includes open reservations; unknown costs count their estimate.</p>
     <Alert>{action.error}</Alert>
     {list.error && <Alert>{message(list.error)}</Alert>}
-    {list.data && list.data.length > 0 && <table className="issues">
+    {list.data && list.data.length > 0 && <div className="table-scroll"><table className="issues">
       <thead><tr><th scope="col">Scope</th><th scope="col">Period</th><th scope="col">Spent</th><th scope="col">Limit</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{list.data.map((b) => {
         const name = `${scopeLabel[b.scope]}${b.scopeId ? ` ${target(b)}` : ""} ${b.period}`;
@@ -246,7 +246,7 @@ export function Budgets() {
           </td>
         </tr>;
       })}</tbody>
-    </table>}
+    </table></div>}
     {list.data?.length === 0 && <p className="muted">No budgets. AI requests are not limited.</p>}
     <form onSubmit={(event) => {
       event.preventDefault();

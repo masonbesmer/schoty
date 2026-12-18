@@ -334,7 +334,7 @@ details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
 .agent-run { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .35rem 0; }
 .stages { list-style: none; padding: 0; display: grid; gap: 1rem; }
 .stage { border: 1px solid var(--divider); border-radius: var(--radius); padding: .75rem 1rem; }
-.badge.warn { margin-inline-start: 0; background: var(--danger); color: var(--panel); }
+.badge.warn { margin-inline-start: 0; background: var(--danger); color: var(--panel); white-space: nowrap; }
 .run-state { font-weight: 600; }
 .filters { flex-wrap: wrap; gap: 1rem; }
 /* relative: a visually hidden header label inside is clipped with the table instead of widening the page (A15-20). */

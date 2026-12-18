@@ -91,7 +91,7 @@ export function Publications({ project }: { project: Project }) {
     {url && <OnceURL url={url} onDone={() => { setURL(undefined); focusSoon("publications-title"); }} />}
     <Alert>{action.error}</Alert>
     {list.data?.length === 0 && <p className="muted">No public boards yet.</p>}
-    {list.data && list.data.length > 0 && <table className="issues">
+    {list.data && list.data.length > 0 && <div className="table-scroll"><table className="issues">
       <caption className="visually-hidden">Public boards of {project.name}</caption>
       <thead><tr><th scope="col">Name</th><th scope="col">Shown</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{list.data.map((item) => <tr key={item.id}>
@@ -128,7 +128,7 @@ export function Publications({ project }: { project: Project }) {
           }}>Delete<span className="visually-hidden"> {item.name}</span></button>
         </td>
       </tr>)}</tbody>
-    </table>}
+    </table></div>}
     {canPublish && editing && list.data?.find((item) => item.id === editing) && <PublicationForm key={editing} project={project}
       existing={list.data.find((item) => item.id === editing)} onSaved={async () => {
         const id = editing;

@@ -41,7 +41,7 @@ export function ServiceIdentities() {
         give them project access with project grants and use them through API tokens.</p>
       <Alert>{action.error}</Alert>
       {list.error && <Alert>{message(list.error)}</Alert>}
-      <table className="issues">
+      <div className="table-scroll"><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Description</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{(list.data ?? []).map((item) => <tr key={item.id}>
           <td>{item.name}</td>
@@ -65,7 +65,7 @@ export function ServiceIdentities() {
             }}>{item.active ? "Disable" : "Enable"}<span className="visually-hidden"> {item.name}</span></button>
           </td>}
         </tr>)}</tbody>
-      </table>
+      </table></div>
       {list.data?.length === 0 && <p className="muted">No service identities yet.</p>}
       <form className="inline-form" onSubmit={(event) => {
         event.preventDefault();

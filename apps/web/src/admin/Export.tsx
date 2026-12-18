@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, data, message } from "../api.ts";
+import { api, data, message, problemCode } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { slugify, useAdminAction } from "./common.tsx";
@@ -90,17 +90,27 @@ export function Import() {
       {" "}<SettingsLink section="data">Go to the download for this workspace</SettingsLink></p>
     <form onSubmit={(event) => {
       event.preventDefault();
-      const fields = new FormData(event.currentTarget);
+      const form = event.currentTarget;
+      const fields = new FormData(form);
       const file = fields.get("archive");
+      // A new import replaces the last one's outcome; the form empties after success (A12-3).
+      setResult(undefined);
       action.run(async () => {
         if (!(file instanceof File) || file.size === 0) throw new Error("Choose an archive file.");
         const name = val(fields, "name").trim();
-        setResult(data(await api.POST("/workspaces/import", {
-          params: { query: { slug: slugify(name), name } },
-          body: file as unknown as string,
-          bodySerializer: (body: unknown) => body as Blob,
-          headers: { "Content-Type": "application/zip" },
-        })));
+        try {
+          setResult(data(await api.POST("/workspaces/import", {
+            params: { query: { slug: slugify(name), name } },
+            body: file as unknown as string,
+            bodySerializer: (body: unknown) => body as Blob,
+            headers: { "Content-Type": "application/zip" },
+          })));
+        } catch (error) {
+          // The slug comes from the name; say it in the form's words.
+          if (problemCode(error) === "slug_taken") throw new Error(`A workspace with a name like “${name}” already exists. Choose another name.`, { cause: error });
+          throw error;
+        }
+        form.reset();
       });
     }}>
       <fieldset disabled={action.busy}>

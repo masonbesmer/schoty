@@ -253,14 +253,14 @@ function TypeConfig({ project, config }: { project: Project; config: ProjectType
     }}>
       <fieldset disabled={action.busy} aria-label={`${name} settings`}>
         <label className="check"><input type="checkbox" name="active" defaultChecked={config.active} /> <strong>{name}</strong> accepts new issues</label>
-        {shown && shown.length > 0 && <table className="issues">
+        {shown && shown.length > 0 && <div className="table-scroll"><table className="issues">
           <thead><tr><th scope="col">Field</th><th scope="col">Used</th><th scope="col">Required on create</th></tr></thead>
           <tbody>{shown.map((field) => <tr key={field.id}>
             <td>{field.definition.name}{!field.definition.active && <span className="muted"> (inactive)</span>}</td>
             <td><input type="checkbox" name={`field:${field.id}`} defaultChecked={bound.has(field.id)} aria-label={`Use ${field.definition.name} on ${name}`} /></td>
             <td><input type="checkbox" name={`required:${field.id}`} defaultChecked={bound.get(field.id)?.required ?? false} aria-label={`Require ${field.definition.name} on ${name}`} /></td>
           </tr>)}</tbody>
-        </table>}
+        </table></div>}
         {(!admin || fields.isError) && <p className="muted">{shown?.length ? "These are the fields this type uses." : "This type uses no custom fields."} Workspace owners and admins add other fields.</p>}
         <button type="submit" className="secondary">Save {name}</button>
       </fieldset>
