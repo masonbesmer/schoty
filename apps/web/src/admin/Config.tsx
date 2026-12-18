@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Dialog } from "../Dialog.tsx";
 import { api, data, message, pages, versionTag } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { Alert, focusSoon, val } from "../forms.tsx";
+import { announce } from "../announce.tsx";
+import { href, navigate } from "../route.ts";
 import { isWorkspaceAdmin, useKey, useScope } from "../issues.ts";
 import { fromZonedInput, toZonedInput } from "../time.ts";
 import { Forbidden, useAdminAction } from "./common.tsx";
@@ -23,11 +25,13 @@ export const fieldKinds: { kind: FieldKind; label: string }[] = [
 const kindLabel = (kind: FieldKind) => fieldKinds.find((item) => item.kind === kind)?.label ?? kind;
 const isSelect = (kind: FieldKind) => kind === "single-select" || kind === "multi-select";
 
-export function useFields() {
+/** Workspace field definitions; only owners and admins may list them, so others pass `enabled: false`. */
+export function useFields(enabled = true) {
   const { workspace } = useScope();
   const key = useKey();
   return useQuery({
     queryKey: key("admin", "fields"),
+    enabled,
     queryFn: async ({ signal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/fields", {
       params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
     }))),
@@ -132,6 +136,9 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
     }
     await refresh();
     onClose();
+    // A new field shows nowhere until a project uses it on a type (A17-5).
+    if (!field) announce(`${input.name} created. Turn it on per issue type in Settings › Projects.`);
+    focusSoon(field ? `edit-field-${field.id}` : "new-field");
   }
 
   const bound = (raw: string) => kind === "datetime" && raw ? fromZonedInput(raw) : raw;
@@ -177,12 +184,16 @@ function FieldForm({ field, onClose }: { field?: Field | undefined; onClose: () 
         {isSelect(kind) && <fieldset className="options" aria-label="Choices">
           <legend>Choices</legend>
           {options.map((option, at) => <div key={option.id} className="inline-form">
-            <label className="field"><span>Choice {at + 1}</span><input value={option.name} maxLength={100}
+            <label className="field"><span>Choice {at + 1}</span><input id={`choice-${option.id}`} value={option.name} maxLength={100}
               onChange={(event) => { setOptions(options.map((item) => item.id === option.id ? { ...item, name: event.target.value } : item)); }} /></label>
             <label className="check"><input type="checkbox" checked={option.active}
               onChange={(event) => { setOptions(options.map((item) => item.id === option.id ? { ...item, active: event.target.checked } : item)); }} /> Available</label>
           </div>)}
-          <button type="button" className="secondary" onClick={() => { setOptions([...options, { id: crypto.randomUUID(), name: "", active: true }]); }}>Add choice</button>
+          <button type="button" className="secondary" onClick={() => {
+            const id = crypto.randomUUID();
+            setOptions([...options, { id, name: "", active: true }]);
+            focusSoon(`choice-${id}`);
+          }}>Add choice</button>
         </fieldset>}
         <label className="check"><input type="checkbox" name="active" defaultChecked={field?.definition.active ?? true} /> Active
           <span className="muted"> (an inactive field takes no new values and leaves filters and grouping; issues keep its values)</span></label>
@@ -216,6 +227,7 @@ async function issueKeys(workspace: string, ids: string[]) {
 }
 
 function Fields() {
+  const { workspace } = useScope();
   const fields = useFields();
   const [editing, setEditing] = useState<Field | "new">();
   return <section className="panel" aria-labelledby="fields-admin">
@@ -224,17 +236,20 @@ function Fields() {
     <p className="instruction">Field names are unique, in any letter case. A field can’t be deleted, since issues keep its values:
       turn off Active to hide it from new values, filters, grouping and defaults. Issues still show a value they have, and it can be cleared.
       Rename an inactive field to use its name again.</p>
+    <p className="instruction">A new field shows on issues once a project uses it: in{" "}
+      <a href={href({ workspace, settings: "projects" })} onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: "projects" }); }}>Settings › Projects</a>,
+      open the project and tick Used for each issue type.</p>
     {fields.error && <Alert>{message(fields.error)}</Alert>}
     <table className="issues">
       <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">State</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{(fields.data ?? []).map((field) => <tr key={field.id}>
         <td>{field.definition.name}</td><td>{kindLabel(field.definition.kind)}</td>
         <td>{field.definition.active ? "Active" : "Inactive"}</td>
-        <td><button className="quiet" onClick={() => { setEditing(field); }}>Edit {field.definition.name}</button></td>
+        <td><button id={`edit-field-${field.id}`} className="quiet" onClick={() => { setEditing(field); }}>Edit {field.definition.name}</button></td>
       </tr>)}</tbody>
     </table>
     {fields.data?.length === 0 && <p className="muted">No custom fields yet.</p>}
-    <button className="secondary" onClick={() => { setEditing("new"); }}>New field</button>
+    <button id="new-field" className="secondary" onClick={() => { setEditing("new"); }}>New field</button>
     {editing && <FieldForm key={editing === "new" ? "new" : editing.id} field={editing === "new" ? undefined : editing} onClose={() => { setEditing(undefined); }} />}
   </section>;
 }

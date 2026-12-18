@@ -1,0 +1,30 @@
+# ADR 0160 — Settings forms never overwrite what they cannot show
+
+- Status — Accepted
+- Date — 2026-12-18
+- Amends — ADR 0015 (project type bindings), ADR 0034 (issue templates)
+- Evidence — release QA report 419a3f8a, findings A07-1 (Major M3) and A04-1 (Major M5)
+
+## Context
+
+Two settings forms replaced server state they had not loaded or could not edit. A project manager may not list workspace
+field definitions (403), so the project type form rendered no field table and sent `fields: []`, removing every binding,
+required flag and default of the type. The template form showed the rich description as flattened plain text and had no
+field-value inputs, yet sent the flattened text and no `customFields`, so a rename flattened the description and dropped
+the field values (PUT replaces).
+
+## Decision
+
+1. `ProjectIssueTypeInput.fields` is optional. Left out, the server changes only `active` and keeps the bindings; given
+   (an empty list included), it replaces them as before. The web form sends `fields` only for the list it showed: every
+   workspace field for owners and admins, the type's bound fields (from the project's own type list, which already
+   carries their definitions) for project managers, and nothing while the list loads. Defaults, which the form does not
+   show, are sent back unchanged.
+2. The template form sends a description or field values only when the person changed them. A description stored as
+   rich text is kept unless the person chooses to replace it with plain text; field values the form cannot show are sent
+   back as stored. The template API is unchanged.
+
+## Consequences
+
+Older clients that always send `fields` behave as before. The Swift SDK was not regenerated (iOS freeze); see
+docs/IOS-DEBT.md.

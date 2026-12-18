@@ -5898,10 +5898,12 @@ type ProjectIssueType struct {
 	Workflow *WorkflowBinding    `json:"workflow,omitempty"`
 }
 
-// ProjectIssueTypeInput Replaces the bindings for this project and type. Removing a binding preserves its stored issue values.
+// ProjectIssueTypeInput Sets whether the type accepts new issues and, when `fields` is given, replaces its bindings. Removing a binding preserves its stored issue values.
 type ProjectIssueTypeInput struct {
-	Active bool                `json:"active"`
-	Fields []FieldBindingInput `json:"fields"`
+	Active bool `json:"active"`
+
+	// Fields The complete list of field bindings. When present it replaces the bindings (an empty list removes them all); when left out the bindings stay as they are and only `active` changes.
+	Fields *[]FieldBindingInput `json:"fields,omitempty"`
 }
 
 // ProjectIssueTypes defines model for ProjectIssueTypes.

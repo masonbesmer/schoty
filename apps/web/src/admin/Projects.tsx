@@ -18,6 +18,8 @@ import { Templates } from "./Templates.tsx";
 import { ask } from "../confirm.tsx";
 import { formatDateTime } from "../time.ts";
 import { ruleReasons } from "../rules.ts";
+import { announce } from "../announce.tsx";
+import { shownFields, typeInput } from "./bindings.ts";
 
 type ProjectType = components["schemas"]["ProjectIssueType"];
 type Grant = components["schemas"]["ProjectGrant"];
@@ -209,13 +211,17 @@ const grantRank: Record<string, number> = { manager: 3, contributor: 2, "guest-c
 
 function TypeConfig({ project, config }: { project: Project; config: ProjectType }) {
   const { workspace, role } = useScope();
-  const fields = useFields();
-  const workflows = useWorkflows(isWorkspaceAdmin(role));
+  const admin = isWorkspaceAdmin(role);
+  const fields = useFields(admin);
+  const workflows = useWorkflows(admin);
   const refresh = useEverythingRefresh();
   const action = useAdminAction();
   const tag = versionTag(project.version);
+  const name = config.type.settings.name;
   const bound = new Map(config.fields.map((field) => [field.fieldId, field]));
-  const active = (fields.data ?? []).filter((field) => field.definition.active || bound.has(field.id));
+  // A project manager may not list workspace fields (403): the form then shows the bound fields only, and while the list loads
+  // it shows and sends none, so a save never clears bindings it could not show (A07-1).
+  const shown = shownFields(fields.data, !admin || fields.isError, config.fields, config.definitions);
   const current = config.workflow ? `${config.workflow.workflowId}:${String(config.workflow.version)}` : "";
   return <li className="type-config">
     <form onSubmit={(event) => {
@@ -224,32 +230,29 @@ function TypeConfig({ project, config }: { project: Project; config: ProjectType
       action.run(async () => {
         data(await api.PUT("/workspaces/{workspace}/projects/{project}/issue-types/{typeId}", {
           params: { path: { workspace, project: project.id, typeId: config.type.key }, header: { "If-Match": tag } },
-          body: {
-            active: form.get("active") === "on",
-            fields: active.filter((field) => form.get(`field:${field.id}`) === "on").map((field) => {
-              const value = bound.get(field.id)?.default;
-              return { fieldId: field.id, required: form.get(`required:${field.id}`) === "on", ...(value && { default: value }) };
-            }),
-          },
+          body: typeInput(form.get("active") === "on", shown, config.fields, (item) => form.get(item) === "on"),
         }));
         await refresh();
+        announce(`${name} saved.`);
       });
     }}>
-      <fieldset disabled={action.busy} aria-label={`${config.type.settings.name} settings`}>
-        <label className="check"><input type="checkbox" name="active" defaultChecked={config.active} /> <strong>{config.type.settings.name}</strong> accepts new issues</label>
-        {active.length > 0 && <table className="issues">
+      <fieldset disabled={action.busy} aria-label={`${name} settings`}>
+        <label className="check"><input type="checkbox" name="active" defaultChecked={config.active} /> <strong>{name}</strong> accepts new issues</label>
+        {shown && shown.length > 0 && <table className="issues">
           <thead><tr><th scope="col">Field</th><th scope="col">Used</th><th scope="col">Required on create</th></tr></thead>
-          <tbody>{active.map((field) => <tr key={field.id}>
+          <tbody>{shown.map((field) => <tr key={field.id}>
             <td>{field.definition.name}{!field.definition.active && <span className="muted"> (inactive)</span>}</td>
-            <td><input type="checkbox" name={`field:${field.id}`} defaultChecked={bound.has(field.id)} aria-label={`Use ${field.definition.name} on ${config.type.settings.name}`} /></td>
-            <td><input type="checkbox" name={`required:${field.id}`} defaultChecked={bound.get(field.id)?.required ?? false} aria-label={`Require ${field.definition.name} on ${config.type.settings.name}`} /></td>
+            <td><input type="checkbox" name={`field:${field.id}`} defaultChecked={bound.has(field.id)} aria-label={`Use ${field.definition.name} on ${name}`} /></td>
+            <td><input type="checkbox" name={`required:${field.id}`} defaultChecked={bound.get(field.id)?.required ?? false} aria-label={`Require ${field.definition.name} on ${name}`} /></td>
           </tr>)}</tbody>
         </table>}
-        <button type="submit" className="secondary">Save {config.type.settings.name}</button>
+        {(!admin || fields.isError) && <p className="muted">{shown?.length ? "These are the fields this type uses." : "This type uses no custom fields."} Workspace owners and admins add other fields.</p>}
+        <button type="submit" className="secondary">Save {name}</button>
       </fieldset>
     </form>
-    <div className="inline-form">
-      <label className="field"><span>Workflow for {config.type.settings.name}</span>
+    {!admin ? <p className="muted">Workflow for {name}: {config.workflow ? `a published workflow (version ${String(config.workflow.version)})` : "the built-in default"}. Workspace owners and admins choose workflows.</p>
+    : <div className="inline-form">
+      <label className="field"><span>Workflow for {name}</span>
         <select value={current} disabled={action.busy || !workflows.data} onChange={(event) => {
           const [workflowId, version] = event.target.value.split(":");
           if (!workflowId || !version) return;
@@ -274,7 +277,7 @@ function TypeConfig({ project, config }: { project: Project; config: ProjectType
             <option key={flow.id} value={`${flow.id}:${String(flow.latestVersion)}`}>{flow.name} (version {flow.latestVersion})</option>)}
         </select>
       </label>
-    </div>
+    </div>}
     <Alert>{action.error}</Alert>
     {action.dialog}
   </li>;

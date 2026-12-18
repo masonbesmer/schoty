@@ -6173,10 +6173,11 @@ export interface components {
             required: boolean;
             default?: components["schemas"]["FieldValue"];
         };
-        /** @description Replaces the bindings for this project and type. Removing a binding preserves its stored issue values. */
+        /** @description Sets whether the type accepts new issues and, when `fields` is given, replaces its bindings. Removing a binding preserves its stored issue values. */
         ProjectIssueTypeInput: {
             active: boolean;
-            fields: components["schemas"]["FieldBindingInput"][];
+            /** @description The complete list of field bindings. When present it replaces the bindings (an empty list removes them all); when left out the bindings stay as they are and only `active` changes. */
+            fields?: components["schemas"]["FieldBindingInput"][];
         };
         ProjectIssueType: {
             workflow?: components["schemas"]["WorkflowBinding"];

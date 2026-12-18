@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-18 — QA fixes W3 (ADR 0160): optional project type bindings
+
+- **Server/contract now:** `ProjectIssueTypeInput.fields` is optional; left out, `PUT …/projects/{project}/issue-types/{typeId}` changes only `active` and keeps the field bindings. The Go server and TypeScript SDK were regenerated; the Swift SDK in `packages/sdk-swift` was not (freeze), so `check-generated` on a Mac shows that diff until it is.
+- **iOS today:** the app has no project type settings; nothing it sends changes.
+- **iOS needs:** regenerate the Swift SDK.
+
 ## 2026-12-14 — QA proposals batch P1 (ADRs 0098, 0099, 0100): server tightenings
 
 - **Server/contract now:** `PUT …/publications/{publication}` takes `PublicationUpdate` and requires `active` (422 `invalid_publication`, field `active`, when missing). A `duplicates` relation whose inverse exists is 409 `issue_relation_exists`. `AuditEvent.actorInstanceAdmin` (optional) marks an instance administrator named in a workspace's audit log. An administrator's own `DELETE /admin/users/{user}/two-factor` and `PUT /admin/users/{user}/password` need a second-factor session when the account has a factor (403 `second_factor_required`). MCP `tools/list` lists only the tools the token may call. The issue Markdown export adds Milestone, Parent and a Relations section. Deleting a workspace ends its event streams at once (`permission_revoked`). The Go server and TypeScript SDK were regenerated; the Swift SDK in `packages/sdk-swift` was not (freeze), so it lacks `PublicationUpdate`, `actorInstanceAdmin` and the new descriptions.

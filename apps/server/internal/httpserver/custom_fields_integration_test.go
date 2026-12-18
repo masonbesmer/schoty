@@ -90,6 +90,11 @@ func TestTypedCustomFieldsValidationAndBindings(t *testing.T) {
 	}
 	setProjectType(t, owner, project, "incident", true, baseBinding, fieldObject{"fieldId": reviewer, "required": false,
 		"default": fieldObject{"ids": []string{ownerID}}})
+	// A request without a fields list changes only active and keeps every binding (A07-1).
+	kept, _ := issueRequest(t, owner, 200, "PUT", project+"/issue-types/incident", fieldObject{"active": true}, workspaceVersion(t, owner, project), "")
+	if bound := kept["fields"].([]any); len(bound) != 2 || bound[0].(map[string]any)["required"] != true && bound[1].(map[string]any)["required"] != true {
+		t.Fatalf("a left-out fields list changed the bindings: %v", kept["fields"])
+	}
 	config, res := issueRequest(t, member, 200, "GET", project+"/issue-types", nil, "", "")
 	if len(config["items"].([]any)) != 5 || res.Header.Get("ETag") != workspaceVersion(t, owner, project) {
 		t.Fatal("project type configuration lacks readable types or the current project ETag")

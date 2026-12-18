@@ -7967,14 +7967,17 @@ components:
         default: { $ref: "#/components/schemas/FieldValue" }
     ProjectIssueTypeInput:
       type: object
-      required: [active, fields]
+      required: [active]
       properties:
         active: { type: boolean }
         fields:
           type: array
           maxItems: 50
           items: { $ref: "#/components/schemas/FieldBindingInput" }
-      description: Replaces the bindings for this project and type. Removing a binding preserves its stored issue values.
+          description: >-
+            The complete list of field bindings. When present it replaces the bindings (an empty list removes them all);
+            when left out the bindings stay as they are and only `active` changes.
+      description: Sets whether the type accepts new issues and, when `fields` is given, replaces its bindings. Removing a binding preserves its stored issue values.
     ProjectIssueType:
       type: object
       required: [type, active, fields, definitions]
