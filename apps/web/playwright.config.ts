@@ -60,7 +60,9 @@ export default defineConfig({
     { name: "qa3-g4", testMatch: "qa3-g4.spec.ts", dependencies: ["qa3-g3"] },
     { name: "qa3-g5", testMatch: "qa3-g5.spec.ts", dependencies: ["qa3-g4"] },
     { name: "qa3-g6", testMatch: "qa3-g6.spec.ts", dependencies: ["qa3-g5"] },
-    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa3-g6"] }] : []),
-    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa3-g6"] },
+    // Journeys for the 419a3f8a QA run's fixes (2026-12-17), fix agent W1.
+    { name: "qa4-w1", testMatch: "qa4-w1.spec.ts", dependencies: ["qa3-g6"] },
+    ...(process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? [{ name: "github", testMatch: "github.spec.ts", dependencies: ["qa4-w1"] }] : []),
+    { name: "totp", testMatch: "totp.spec.ts", dependencies: process.env.SCHOTY_E2E_GITHUB_TOKEN_FILE ? ["github"] : ["qa4-w1"] },
   ],
 });
