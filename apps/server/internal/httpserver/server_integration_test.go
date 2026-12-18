@@ -3,6 +3,7 @@
 package httpserver_test
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"io"
@@ -106,6 +107,28 @@ func TestWebFallbackServesIndex(t *testing.T) {
 	if resp, _ = get(t, srv, "/assets/app-abc.js", ""); !strings.Contains(resp.Header.Get("Cache-Control"), "immutable") {
 		t.Fatal("hashed assets must be immutable-cached")
 	}
+	// Scripts and styles go out gzip-compressed to clients that accept it (A14-2).
+	req, _ := http.NewRequest("GET", srv.URL+"/assets/app-abc.js", nil)
+	req.Header.Set("Accept-Encoding", "br, gzip")
+	zipped, err := (&http.Transport{DisableCompression: true}).RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := gzip.NewReader(zipped.Body)
+	if err != nil {
+		t.Fatalf("not gzip: %v %v", err, zipped.Header)
+	}
+	plain, _ := io.ReadAll(zr)
+	_ = zipped.Body.Close()
+	if string(plain) != "x" || zipped.Header.Get("Content-Encoding") != "gzip" || zipped.Header.Get("Vary") != "Accept-Encoding" ||
+		!strings.HasPrefix(zipped.Header.Get("Content-Type"), "text/javascript") || !strings.Contains(zipped.Header.Get("Cache-Control"), "immutable") {
+		t.Fatalf("gzip asset: %q %v", plain, zipped.Header)
+	}
+	req.Header.Set("Accept-Encoding", "identity")
+	if resp, err = (&http.Transport{DisableCompression: true}).RoundTrip(req); err != nil || resp.Header.Get("Content-Encoding") != "" {
+		t.Fatalf("identity: %v %v", err, resp.Header)
+	}
+	_ = resp.Body.Close()
 	// A chunk from before a deploy is gone: 404, never the page as JavaScript (QA A14-2).
 	resp, body = get(t, srv, "/assets/Editor-oldhash123.js", "")
 	if resp.StatusCode != 404 || strings.Contains(body, "<title>Schoty</title>") || strings.Contains(resp.Header.Get("Cache-Control"), "immutable") {

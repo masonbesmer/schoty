@@ -474,6 +474,9 @@ func serveWeb(web fs.FS, w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(name, "assets/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable") // hashed filenames
+		if serveGzip(web, w, r, name) {
+			return
+		}
 	}
 	http.ServeFileFS(w, r, web, name)
 }
