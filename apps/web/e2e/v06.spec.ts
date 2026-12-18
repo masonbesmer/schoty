@@ -332,7 +332,7 @@ test("keyboard-only plugin install through the review screen; token and secret s
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText(JSON.stringify({ ...manifest, endpoint: "http://hello.example.com/webhooks" }));
   await pressOn(page, review);
-  await expect(page.getByRole("alert")).toContainText("endpoint");
+  await expect(page.getByRole("alert")).toContainText("Endpoint");
   await textarea.focus();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText(JSON.stringify(manifest));
@@ -481,7 +481,7 @@ test("keyboard-only audit log: filters, details as text, load more (V6-5, E05)",
   // A time range in the future finds nothing.
   await section.getByLabel("From").fill("2099-01-01T12:00");
   await pressOn(page, section.getByRole("button", { name: "Apply filters" }));
-  await expect(section.getByText("No events match.")).toBeVisible();
+  await expect(section.getByText("No events match these filters.", { exact: false })).toBeVisible();
 });
 
 test("plugin uninstall needs the typed name; the audit log records it (V6-5, E03)", async () => {
