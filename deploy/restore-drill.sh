@@ -2,7 +2,8 @@
 # Clean-instance restore drill (M16, P5-3): install A gets data and an attachment, takes
 # an encrypted backup while serving, then a fresh install B (new volumes, new database
 # passwords, A's master key only) restores it offline and must serve the same data. A
-# plugin install and a public board of A come back disabled and revoked (V6-7 F3).
+# plugin install and a public board of A come back disabled and revoked (V6-7 F3). A custom
+# field value proves deferred foreign keys restore (A12-1).
 # Backup commands run in the backup service, which holds the owner role (ADR 0069).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -65,6 +66,18 @@ plugin="$(json 'd["install"]["id"]' < "$work/plugin.json")"
 post -o /dev/null -H 'Idempotency-Key: drill-webhook' --data "{\"projectId\":\"$project\",\"title\":\"Queued webhook\"}" "$a/api/v2/workspaces/$workspace/issues"
 test "$(curl -fsS -b "$jar_a" "$a/api/v2/workspaces/$workspace/plugins/$plugin" | json 'd["enabled"]')" = True
 
+step "A: a custom field value (its deferred foreign key once made restore fail, A12-1)"
+field="$(post --data '{"name":"Customer","kind":"short-text","maxLength":120,"active":true}' "$a/api/v2/workspaces/$workspace/fields" | json 'd["id"]')"
+type="$(curl -fsS -b "$jar_a" "$a/api/v2/workspaces/$workspace/issues/$issue" | json 'd["type"]')"
+etag="$(curl -fsS -D - -o /dev/null -b "$jar_a" "$a/api/v2/workspaces/$workspace/projects/$project" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')"
+post -o /dev/null -X PUT -H "If-Match: $etag" --data "{\"active\":true,\"fields\":[{\"fieldId\":\"$field\",\"required\":false}]}" \
+  "$a/api/v2/workspaces/$workspace/projects/$project/issue-types/$type"
+etag="$(curl -fsS -D - -o /dev/null -b "$jar_a" "$a/api/v2/workspaces/$workspace/issues/$issue" | tr -d '\r' | sed -n 's/^[Ee][Tt][Aa][Gg]: //p')"
+post -o /dev/null -X PATCH -H "If-Match: $etag" --data "{\"customFields\":[{\"fieldId\":\"$field\",\"value\":{\"text\":\"Acme\"}}]}" \
+  "$a/api/v2/workspaces/$workspace/issues/$issue"
+customer='[v["value"]["text"] for v in d["customFields"] if v["fieldId"]=="'"$field"'"][0]'
+test "$(curl -fsS -b "$jar_a" "$a/api/v2/workspaces/$workspace/issues/$issue" | json "$customer")" = Acme
+
 step "online backup of A to its backup volume"
 as_a dc schoty-drill-a exec -T backup /usr/local/bin/schoty admin backup create | tee "$work/create.json"
 archive="$(json 'd["archive"]' < "$work/create.json")"
@@ -100,6 +113,7 @@ jar_b="$work/cookie-b"
 printf '{"email":"drill@example.test","password":"%s"}' "$password" |
   curl -fsS -o /dev/null -c "$jar_b" -H "Origin: $origin_b" -H 'Content-Type: application/json' --data-binary @- "$b/api/v2/auth/login"
 test "$(curl -fsS -b "$jar_b" "$b/api/v2/workspaces/$workspace/issues/$issue" | json 'd["title"]')" = "Drill issue"
+test "$(curl -fsS -b "$jar_b" "$b/api/v2/workspaces/$workspace/issues/$issue" | json "$customer")" = Acme
 curl -fsS -b "$jar_b" -o "$work/restored.bin" "$b/api/v2/workspaces/$workspace/issues/$issue/attachments/$asset/content"
 test "$(shasum -a 256 "$work/restored.bin" | cut -d' ' -f1)" = "$sum"
 
