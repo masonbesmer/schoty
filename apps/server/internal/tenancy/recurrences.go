@@ -164,7 +164,11 @@ func (m issueMutation) withSkipped(ctx context.Context, row sqlcdb.RecurrenceRul
 func (s *Service) inRecurrence(ctx context.Context, actor, workspace, project uuid.UUID, manage bool, fn func(issueMutation, Project) error) error {
 	return s.inWorkspace(ctx, actor, workspace, manage, getWorkspace, func(q *tenantTx, current Workspace) error {
 		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
-		p, err := m.templateProject(ctx, project, manage)
+		read := m.readTemplateProject
+		if manage {
+			read = func(ctx context.Context, id uuid.UUID) (Project, error) { return m.templateProject(ctx, id, true) }
+		}
+		p, err := read(ctx, project)
 		if err != nil {
 			return err
 		}

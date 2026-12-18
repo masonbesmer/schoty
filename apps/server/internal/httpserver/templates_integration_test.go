@@ -84,4 +84,16 @@ func TestIssueTemplates(t *testing.T) {
 	issueRequest(t, owner, 412, "DELETE", item, nil, tag, "")
 	issueRequest(t, owner, 204, "DELETE", item, nil, res.Header.Get("ETag"), "")
 	issueRequest(t, owner, 404, "GET", item, nil, "", "")
+
+	// An archived project is read-only, not hidden: its templates and recurrence rules still
+	// list for the people who may use them (QA A03-2); changes stay refused.
+	workspaceRequest(t, owner, 200, "POST", project+"/archive", nil, workspacePrecondition(workspaceVersion(t, owner, project)))
+	archived, _ := issueRequest(t, owner, 200, "GET", path, nil, "", "")
+	if len(archived["items"].([]any)) != 1 {
+		t.Fatalf("archived project's templates not listed: %v", archived)
+	}
+	issueRequest(t, owner, 200, "GET", path+"/"+chore["id"].(string), nil, "", "")
+	issueRequest(t, owner, 200, "GET", project+"/recurrences", nil, "", "")
+	issueRequest(t, guest, 403, "GET", path, nil, "", "")
+	issueRequest(t, owner, 403, "POST", path, noTitle, "", "")
 }
