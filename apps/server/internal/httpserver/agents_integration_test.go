@@ -165,6 +165,10 @@ func TestAgentProfilesPipelinesRunsAndApprovals(t *testing.T) {
 			t.Fatalf("%s: %v", body, out)
 		}
 	}
+	// The refusal names what the agent lacks (A11-7).
+	if out, _ := issueRequest(t, dev, 422, "POST", queue, runBody(codePipeline, triagerProfile), "", ""); !strings.Contains(fmt.Sprint(out["fieldErrors"]), "capability this pipeline needs") {
+		t.Fatalf("missing capability title: %v", out)
+	}
 	budget, _ := issueRequest(t, owner, 201, "POST", workspace+"/budgets", fieldObject{"scope": "project", "scopeId": leafID(eng), "period": "total",
 		"limitTokens": 1000, "currency": "USD"}, "", "")
 	over := runBody(codePipeline, coderProfile)

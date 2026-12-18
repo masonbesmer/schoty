@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -332,7 +333,8 @@ func validateWorkflowFieldChange(ctx context.Context, q *tenantTx, workspace, fi
 			}
 		})
 		if !compatible {
-			return ErrWorkflowBinding
+			return WorkflowBindingError{fmt.Sprintf("A rule of %s, used by issue type %s, needs this field as it is now. Change that rule and publish the workflow first.",
+				workflowName(ctx, q, workspace, *config.WorkflowID), binding.TypeKey)}
 		}
 	}
 	return nil
@@ -422,7 +424,8 @@ func (s *Service) BindProjectWorkflow(ctx context.Context, actor, workspace, pro
 			return err
 		}
 		if !workflowCompatible(def, fields) {
-			return ErrWorkflowBinding
+			return WorkflowBindingError{fmt.Sprintf("A rule of %s needs a field that is not turned on for this type, or a value the field does not allow.",
+				workflowName(ctx, q, workspace, input.WorkflowId))}
 		}
 		current, err := m.boundWorkflow(ctx, project, typeKey, true)
 		if err != nil {
@@ -439,7 +442,8 @@ func (s *Service) BindProjectWorkflow(ctx context.Context, actor, workspace, pro
 			prev, found := flow.Status(current, row.Status)
 			next, legal := flow.Status(def, row.Status)
 			if !found || !legal || prev.Category != next.Category {
-				return ErrWorkflowBinding
+				return WorkflowBindingError{fmt.Sprintf("Issues of this type are in the status %q, which %s does not have in the same category. Add that status to the workflow, or move those issues first.",
+					row.Status, workflowName(ctx, q, workspace, input.WorkflowId))}
 			}
 		}
 		if err := m.checkBoundStatuses(ctx, p, config, def, input, rows); err != nil {

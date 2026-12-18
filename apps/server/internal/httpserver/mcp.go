@@ -537,7 +537,7 @@ type listProjectsOut struct {
 type searchIssuesIn struct {
 	Text      string     `json:"text,omitempty" jsonschema:"Full-text search over issue keys, titles and descriptions."`
 	ProjectID *uuid.UUID `json:"projectId,omitempty" jsonschema:"Only issues of this project (see list_projects)."`
-	Status    string     `json:"status,omitempty" jsonschema:"Only issues in this workflow status id, e.g. backlog or done."`
+	Status    string     `json:"status,omitempty" jsonschema:"Only issues in this workflow status id, e.g. backlog or done (an id, not the status name)."`
 	Assignee  string     `json:"assignee,omitempty" jsonschema:"A user id, 'me' for the token's user, or 'none' for unassigned issues."`
 	Limit     int32      `json:"limit,omitempty" jsonschema:"At most this many issues (1-50, default 20)."`
 }
@@ -806,6 +806,10 @@ func (t *mcpTools) register(server *mcp.Server) {
 					query.Filter = &api.IssueFilter{Kind: api.IssueFilterKindAnd, Children: &filters}
 				}
 				page, err := t.h.tenancy.QueryIssues(ctx, p.UserID, p.TokenWorkspace, query, nil, limit, false, tenancy.ClosedHiding{})
+				if errors.Is(err, tenancy.ErrInvalidFilter) && in.Status != "" {
+					// The one filter a caller types freely; say which it is and what it takes (A11-7).
+					return nil, out, fmt.Errorf("status %q is not a workflow status id. Give an id such as backlog or done (get_issue lists them as directStatuses and availableTransitions), not a status name. (invalid_issue_filter, 422)", in.Status)
+				}
 				if err != nil {
 					return nil, out, t.fail(ctx, err, t.h.viewProblem)
 				}

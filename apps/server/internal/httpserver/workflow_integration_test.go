@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -86,9 +87,12 @@ func TestWorkflowTransitionRulesAndWarnings(t *testing.T) {
 	publishWorkflow(t, owner, flow, `"1"`, "initial", nil)
 	bindWorkflow(t, owner, project, flow, 1)
 
-	issueRequest(t, owner, 409, "PUT", workspace+"/fields/"+goField, fieldObject{
+	// The refusal names the workflow whose rule needs the field (A07-8).
+	if out, _ := issueRequest(t, owner, 409, "PUT", workspace+"/fields/"+goField, fieldObject{
 		"definition": fieldObject{"name": "Authorized", "kind": "boolean", "active": false},
-	}, `"1"`, "")
+	}, `"1"`, ""); !strings.HasPrefix(fmt.Sprint(out["title"]), "A rule of the workflow \"Issue lifecycle\"") {
+		t.Fatalf("field off refusal: %v", out)
+	}
 
 	parent, parentPath := createGraphIssue(t, owner, workspace, project, "Parent", nil)
 	_, childPath := createGraphIssue(t, owner, workspace, project, "Child", fieldObject{"parentId": parent["id"]})

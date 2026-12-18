@@ -50,8 +50,7 @@ func (h *handlers) fieldsProblem(ctx context.Context, err error, title string) (
 	status := http.StatusUnprocessableEntity
 	field := api.FieldError{Field: invalid.Field, Code: invalid.Code}
 	if invalid.Message != "" {
-		// A refusal that says what is wrong leads with that, not a generic "Check the … fields." (A11-7).
-		field.Message, title = &invalid.Message, invalid.Message
+		field.Message = &invalid.Message
 	}
 	return status, h.prob(ctx, status, "validation_failed", title, field)
 }

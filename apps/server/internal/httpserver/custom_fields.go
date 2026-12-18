@@ -11,6 +11,7 @@ import (
 
 func (h *handlers) fieldProblem(ctx context.Context, err error) (int, api.Problem) {
 	var definition customfield.DefinitionError
+	var binding tenancy.WorkflowBindingError
 	switch {
 	case errors.Is(err, tenancy.ErrViewNotCopyable):
 		return 409, h.prob(ctx, 409, "view_not_copyable", "This view refers to things you cannot see, so it cannot be copied.")
@@ -40,6 +41,8 @@ func (h *handlers) fieldProblem(ctx context.Context, err error) (int, api.Proble
 		return 422, h.prob(ctx, 422, "field_option_ids_immutable", "Keep existing option IDs and deactivate unused options.")
 	case errors.Is(err, tenancy.ErrFieldName):
 		return 409, h.prob(ctx, 409, "field_name_taken", "Another field has this name. Field names are unique in any letter case.")
+	case errors.As(err, &binding):
+		return 409, h.prob(ctx, 409, "incompatible_workflow_binding", binding.Message)
 	case errors.Is(err, tenancy.ErrWorkflowBinding):
 		return 409, h.prob(ctx, 409, "incompatible_workflow_binding", "The workflow conflicts with the project type, its fields, or existing issue statuses.")
 	case errors.Is(err, tenancy.ErrConfigLimit):

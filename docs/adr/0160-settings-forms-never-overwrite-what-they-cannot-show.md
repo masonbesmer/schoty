@@ -32,8 +32,12 @@ the field values (PUT replaces).
    (422 `invalid_definition`), issue types, workflows, Git connections, service identities and a project's pipelines
    (409 `name_taken`, "Another … has this name."). The check runs on create and rename only; names already duplicated stay
    until someone renames them, so no migration renames data. Refusals of a field definition name the input and the limit
-   (`DefinitionError`, with a field error), a bad Git branch template answers 422 `invalid_branch_template`, and a field
-   error that carries its own message uses it as the problem title.
+   (`DefinitionError`, with a field error), and a bad Git branch template answers 422 `invalid_branch_template`. Token
+   expiry and scopes, a refused model-provider URL and an agent missing a pipeline capability carry a field-error message
+   that says what is allowed.
+5. A workflow that conflicts with a field change or a type binding (409 `incompatible_workflow_binding`) says what is in
+   the way: the workflow by name, and the field rule or the issue status that does not fit. Field errors that carry a
+   message keep the problem's generic title, so clients that show field errors (the web does) show the specific reason.
 
 ## Consequences
 
