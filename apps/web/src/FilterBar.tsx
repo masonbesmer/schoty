@@ -195,7 +195,8 @@ export function FilterBar({ chips, onChange, base, saved, projects, epics, unava
   return <div className="filter-bar" role="group" aria-label="Filters">
     {(own.chips.length > 0 || own.other > 0) && <ul className="chips saved-chips" aria-label="Saved in this view">
       {own.chips.map((chip, at) => <li key={`${chip.field}:${chip.id ?? ""}:${String(at)}`} className="chip saved-chip">{summary(specOf(specs, chip), chip)}</li>)}
-      {own.other > 0 && <li className="chip saved-chip">{own.other === 1 ? "1 more rule" : `${String(own.other)} more rules`}</li>}
+      {own.other > 0 && <li className="chip saved-chip">{own.chips.length > 0 ? (own.other === 1 ? "1 more rule" : `${String(own.other)} more rules`)
+        : own.other === 1 ? "1 saved rule" : `${String(own.other)} saved rules`}</li>}
     </ul>}
     <ul className="chips">
       {chips.map((chip, at) => <ChipItem key={`${chip.field}:${chip.id ?? ""}:${String(at)}`} spec={specOf(specs, chip)} chip={chip}
