@@ -176,7 +176,7 @@ Don't:
 - Don't put display type larger than 24px inside the app, or build decorative dashboards before real functionality.
 - Don't transition colours on buttons: a theme switch must repaint at once.
 Do:
-- Do draw colour, spacing, radius and shadow from `@schoty/design-tokens`; the older `--h-*` names are aliases of them, and new CSS uses the tokens directly.
+- Do draw colour, spacing, radius and shadow from `@schoty/design-tokens` directly.
 - Do end every project header with its one filled primary action, on every width.
 - Do keep accessible names, roles and keyboard behaviour when restyling: the Playwright suite drives the UI by them.
 - Do use `--input-line` for any focusable edge and check it reaches 3:1 against `--panel`.
