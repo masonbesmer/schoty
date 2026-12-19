@@ -1,6 +1,8 @@
 :root {
   /* Colour, spacing, radius and elevation tokens come from @schoty/design-tokens (ADR 0073). */
   --rail-width: 4.25rem;
+  /* One CSS pixel at the default 14px text size: layout sizes are multiples of it, so they follow the reader's text size. */
+  --px: calc(1rem / 14);
   /* .875rem follows the reader's browser text size; layout uses rem and em. */
   font: .875rem/1.43 var(--body);
 }

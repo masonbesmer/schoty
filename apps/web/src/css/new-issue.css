@@ -1,4 +1,4 @@
-/* The New issue dialog (ADR 0088). Sizes are Huly's in CSS pixels (docs/evidence/v2.1/huly-new-issue), written as
+/* The New issue dialog (ADR 0088). Sizes are CSS pixels, written as
    multiples of --px so they still follow the reader's text size; colours are Schoty's tokens. */
 
 .dialog.new-issue {
@@ -9,7 +9,7 @@
 .new-issue-form { display: flex; flex-direction: column; max-height: 80svh; }
 .new-issue :is(.new-issue-fields, .new-issue-pool) { margin: 0; border: 0; min-width: 0; }
 
-/* Chips: the property pickers' value buttons drawn as Huly's buttons (13px, 0 12px, 6px radius, a faint border, 16px
+/* Chips: the property pickers' value buttons drawn as regular buttons (13px, 0 12px, 6px radius, a faint border, 16px
    icon 6px from the text); their labels are for assistive tech only. */
 .new-issue .prop { display: block; min-height: 0; }
 .new-issue .prop-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -37,7 +37,7 @@
 .new-issue-close .icon { width: calc(20 * var(--px)); height: calc(20 * var(--px)); }
 @media (hover: hover) { .new-issue :is(.new-issue-close, .new-issue-attach):not(:disabled):hover { background: var(--hover); filter: none; } }
 
-/* Content: 8px 24px, and the title (20px) and description each 12px inside it, as Huly's are; it scrolls when long, inside
+/* Content: 8px 24px, and the title (20px) and description each 12px inside it; it scrolls when long, inside
    the dialog, so the chips and the footer stay where they are (A05-20). The scrolling box is a div: a fieldset does not
    shrink below its content in a flex column. */
 .new-issue .new-issue-body { padding: calc(8 * var(--px)) calc(24 * var(--px)) calc(12 * var(--px)); overflow-y: auto; overscroll-behavior: contain; min-height: 0; flex: 1 1 auto; }

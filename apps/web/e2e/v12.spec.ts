@@ -421,7 +421,7 @@ test("cards and rows: type, avatars, labels, blocker and short dates, each switc
   const view = await board(`Card board ${run}`);
   const card = (issue: Issue | undefined) => owner.locator(".board .card").filter({ has: owner.locator(".card-key", { hasText: new RegExp(`^${issue?.key ?? ""}$`, "u") }) });
   const urgent = card(issues.urgent);
-  // ADR 0091: Task is the default type, so no type icon; the status icon always shows (as in Huly), named in its tooltip.
+  // ADR 0091: Task is the default type, so no type icon; the status icon always shows, named in its tooltip.
   await expect(urgent.locator(".type, .lozenge")).toHaveCount(0);
   await expect(urgent.locator(".row-status")).toHaveAttribute("data-tooltip", "Backlog");
   await expect(urgent).toHaveAccessibleName(`${issues.urgent?.key ?? ""} Urgent mine ${run}, Backlog`);
@@ -812,7 +812,7 @@ test("issue view: properties save on change with app popovers, and a stale versi
   const view = owner.getByRole("region", { name: `${issue.key} ${issue.title}` });
   const saved = () => api<Issue>(owner, "GET", `/workspaces/${workspace}/issues/${issue.id}`);
 
-  // Priority with the keyboard: Huly's select popup (ADR 0089) opens with its search focused and the current value
+  // Priority with the keyboard: the select popup (ADR 0089) opens with its search focused and the current value
   // active and checked; arrows (wrapping), Home and End move, Enter picks.
   const priority = view.getByRole("button", { name: "Priority Set priority" });
   await priority.focus();
@@ -835,7 +835,7 @@ test("issue view: properties save on change with app popovers, and a stale versi
   await expect(view.getByRole("button", { name: "Priority Urgent" })).toBeFocused();
   await expect.poll(async () => (await saved()).priority).toBe("urgent");
 
-  // Due date: Huly's two-month card (ADR 0089); today's cell, then the day after with the arrow keys.
+  // Due date: the two-month card (ADR 0089); today's cell, then the day after with the arrow keys.
   await view.getByRole("button", { name: "Due date Add date" }).click();
   const calendar = owner.getByRole("dialog", { name: "Due date" });
   await expect(calendar.getByRole("grid")).toHaveCount(2);
@@ -950,7 +950,7 @@ test("activity: comments, replies, mentions and chips; edit and delete only for 
     return activity;
   };
   const item = (activity: ReturnType<Page["getByRole"]>, text: string) => activity.locator(".comment").filter({ hasText: text });
-  // ADR 0092: Edit, Copy link and Delete sit in the comment's "More actions" menu, as in Huly's hover toolbar.
+  // ADR 0092: Edit, Copy link and Delete sit in the comment's "More actions" menu of the hover toolbar.
   const actions = async (entry: ReturnType<Page["locator"]>) => {
     await entry.getByRole("button", { name: /^More actions for the comment by /u }).first().click();
     const menu = entry.page().getByRole("menu", { name: /^Comment by /u });
@@ -1076,7 +1076,7 @@ test("attachments, relations and children: each works for permitted users only, 
   const relationForm = await addRelation(owner, "Blocked by", blocker.key.toLowerCase());
   await expect(relationForm).toHaveCount(0);
   await expect(more(owner)).toBeFocused();
-  // Relations are rows of the properties panel, as Huly's "Blocked by" (ADR 0089).
+  // Relations are rows of the properties panel, such as "Blocked by" (ADR 0089).
   await expect(relations.getByRole("list", { name: "Blocked by" }).getByRole("listitem")).toHaveText(new RegExp(`^${blocker.key} Blocker ${run}`, "u"));
   // exact: the panel also has a "Blocked by" row now.
   await expect(state(owner).getByText("Blocked", { exact: true })).toBeVisible();

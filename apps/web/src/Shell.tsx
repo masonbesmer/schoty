@@ -38,7 +38,6 @@ import { TwoFactorRequired } from "./TwoFactor.tsx";
 import { ScopeContext, isWorkspaceAdmin, projectOfView, useKey, useScope, useViews, type Issue, type Project, type SavedView, type Scope } from "./issues.ts";
 import { href, navigate, useRoute, type Route, follow } from "./route.ts";
 import { MenuIcon } from "./icons/navigator.tsx";
-import "./css/huly.css";
 import "./css/navigator.css";
 
 type Workspace = components["schemas"]["Workspace"];
@@ -181,7 +180,7 @@ function CreateMenu({ to }: { to: Route }) {
 const shortVersion = (version: string) => { const [release, build] = version.split("+"); return build ? `${release ?? ""} · ${build.slice(0, 7)}` : version; };
 
 /**
- * The navigator (ADR 0086), two columns as in Huly. The rail: the workspace badge, the panel toggle, the areas with an
+ * The navigator (ADR 0086), two columns. The rail: the workspace badge, the panel toggle, the areas with an
  * unread dot on Inbox and a pending dot on Approvals, Settings and the account menu. The panel: the workspace's name, the
  * split New issue button, My work, then the projects with their pages and saved views, and the other views.
  */
@@ -232,7 +231,7 @@ function Sidebar({ title, open, collapsed, onCollapse, badge, account, onNewIssu
       </div>}
       <div className="nav-scroll">
         <Link to={{ workspace, page: "home" }} current={route.page === "home"} icon="my-work" label="My work" />
-        {/* Huly's top rows (ADR 0091): My issues · All issues, then All projects · Labels. */}
+        {/* The top rows (ADR 0091): My issues · All issues, then All projects · Labels. */}
         <Link to={{ workspace, page: "my-issues" }} current={route.page === "my-issues"} icon="my-issues" label="My issues" />
         <Link to={{ workspace, page: "issues" }} current={route.page === "issues"} icon="all-issues" label="All issues" />
         <hr className="nav-divider" />
@@ -257,7 +256,7 @@ function Sidebar({ title, open, collapsed, onCollapse, badge, account, onNewIssu
           {loose.map((item) => <Link key={item.id} to={{ workspace, view: item.id }} current={route.view === item.id} icon={item.display.layout === "list" ? "issues" : "boards"} label={item.name} />)}
         </nav>}
       </div>
-      {/* Huly's footer (ADR 0091): the server's version, with the build's commit shortened to 7 characters. */}
+      {/* The footer (ADR 0091): the server's version, with the build's commit shortened to 7 characters. */}
       {version && <div className="nav-foot"><span className="nav-version" title={version}>{shortVersion(version)}</span></div>}
     </div>
   </aside>;
@@ -342,7 +341,7 @@ function Main({ workspace }: { workspace: Workspace }) {
   const viewProjectId = view && projectOfView(view);
   const viewProject = route.view && viewProjectId ? projects.find((item) => item.id === viewProjectId) : undefined;
   const titled = project ?? viewProject;
-  // Project pages and the workspace's issue and label pages name themselves in Huly's header (ADR 0091).
+  // Project pages and the workspace's issue and label pages name themselves in the project header (ADR 0091).
   const projectPage = Boolean(project && !route.settings && !route.page && !route.q && !route.view)
     || route.page === "my-issues" || route.page === "issues" || route.page === "labels"
     // A saved view names itself in the same header (ADR 0091 §3).

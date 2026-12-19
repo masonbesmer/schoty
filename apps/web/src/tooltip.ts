@@ -1,8 +1,7 @@
-import "./css/huly.css";
 import "./css/tooltip.css";
 
 /**
- * Huly-style hover text (ADR 0092): any element with `data-tooltip` shows its text in a small dark bubble 8px under it
+ * Hover text (ADR 0092): any element with `data-tooltip` shows its text in a small dark bubble 8px under it
  * (above when there is no room), centred and kept on screen. One shared layer serves the whole app: it follows the
  * pointer (after a short delay, then at once while moving between elements that have one) and keyboard focus, and hides
  * on leaving, pressing, scrolling or Escape. Touch shows nothing. The bubble repeats text the element already has as its

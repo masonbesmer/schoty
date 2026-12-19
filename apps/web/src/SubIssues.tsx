@@ -22,11 +22,10 @@ import { tip } from "./tooltip.ts";
 import { MarkDone } from "./Transitions.tsx";
 import { PropertiesIcon, ViewOptionsIcon } from "./icons/board.tsx";
 import { GroupChevron, OpenListIcon, PersonIcon } from "./icons/subissues.tsx";
-import "./css/huly.css";
 import "./css/board.css";
 import "./css/subissues.css";
 
-/** A 32px tertiary icon button of the Sub-issues header (Huly's) that opens a popover. */
+/** A 32px tertiary icon button of the Sub-issues header that opens a popover. */
 function ToolPopover({ label, tooltip, icon, wide = false, children }: { label: string; tooltip: string; icon: ReactNode; wide?: boolean; children: ReactNode }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -36,7 +35,7 @@ function ToolPopover({ label, tooltip, icon, wide = false, children }: { label: 
   </>;
 }
 
-/** One child as Huly's 44px list row: the parts the display settings show, each with Huly's hover text. */
+/** One child as a 44px list row: the parts the display settings show, each with its hover text. */
 function ChildRow({ child, names, props, milestone }: { child: Issue; names: ReturnType<typeof useNames>; props: Set<SubProp>; milestone: string | undefined }) {
   const route = useRoute();
   const types = names.typesOf(child.projectId);
@@ -92,11 +91,11 @@ function GroupHead({ group, open, colors, controls, onToggle }: { group: SubGrou
 }
 
 /**
- * The issue's direct children as Huly's sub-issue list (ADR 0086, ADR 0092): a "Sub-issues (n)" header that collapses the
+ * The issue's direct children as a sub-issue list (ADR 0086, ADR 0092): a "Sub-issues (n)" header that collapses the
  * list (per device), its tools — view options (grouping, ordering, colours), display properties, "open as a list" (epics:
  * the project's Issues page filtered to the epic) and, with `project`, "+" for a new child — and the rows in a bordered
  * container, under a quiet header per status, priority or type when grouped (none when ungrouped). The settings are per
- * device. While there are no children, editors get Huly's "+ Add sub-issue" row (ADR 0089) and readers nothing.
+ * device. While there are no children, editors get an "+ Add sub-issue" row (ADR 0089) and readers nothing.
  */
 export function SubIssues({ issue, project }: { issue: Issue; project?: Project | undefined }) {
   const { workspace } = useScope();
@@ -127,7 +126,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
     add.current?.focus();
   }} />;
   if (children.error) return <Alert>{message(children.error)}</Alert>;
-  // With no children, Huly shows one "+ Add sub-issue" row for editors (ADR 0089); nothing for readers.
+  // With no children, one "+ Add sub-issue" row for editors (ADR 0089); nothing for readers.
   if (items.length === 0) return children.isPending || !project ? null : <div className="add-subissue">
     <button ref={add} type="button" className="quiet" onClick={() => { setCreating(true); }}><NavIcon name="plus" />Add sub-issue</button>
     {dialog}
@@ -143,7 +142,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
   const finished = own !== undefined && own.category !== "done" && own.category !== "canceled"
     && items.every((child) => info.status(child)?.category === "done");
   const shown = new Set(props);
-  // Huly opens the sub-issues as a list; Schoty's Issues page filters to an epic's issues (ADR 0084), not to any parent's.
+  // Schoty's Issues page filters to an epic's issues (ADR 0084), not to any parent's.
   const list: Route | undefined = issue.type === "epic" ? { workspace, project: issue.projectId, tab: "issues", epic: issue.id } : undefined;
   const toggleProp = (prop: SubProp, on: boolean) => {
     setProps(propsParam(on ? allProps.filter((item) => item === prop || props.includes(item)) : props.filter((item) => item !== prop)));

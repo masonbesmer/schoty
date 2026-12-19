@@ -189,7 +189,7 @@ test("V20-4: Board first, backlog reorder and Move to board, epics with progress
   // Epics: progress counts the epic's children, and the epic page lists the same children.
   await tab("Epics").click();
   const entry = page.getByRole("listitem").filter({ hasText: epic.key });
-  // ADR 0091: Huly-style rows with a "done/total" progress pill.
+  // ADR 0091: rows with a "done/total" progress pill.
   await expect(entry.locator(".epic-progress")).toHaveText("1/2");
   await axe(page, "epics");
   await entry.getByRole("link").click();

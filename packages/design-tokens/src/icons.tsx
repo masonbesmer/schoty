@@ -57,7 +57,7 @@ const nav = {
   milestones: <path d="M3.5 14V2.5M3.5 3h8l-1.8 2.75L11.5 8.5h-8" />,
   backlog: <path d="M2.5 3.5h11M2.5 7h11M2.5 10.5h7M11.5 10v3.5M10 12l1.5 1.5L13 12" />,
   epics: <path d="M8 2.5l6 3-6 3-6-3zM2 8.5l6 3 6-3M2 11.5l6 3 6-3" />,
-  /* Two vertical sliders (ADR 0091, as Huly draws its settings). */
+  /* Two vertical sliders (ADR 0091): settings. */
   settings: <><path d="M5 2v4.5M5 9.5V14M11 2v2M11 7v7" /><circle cx="5" cy="8" r="1.5" /><circle cx="11" cy="5.5" r="1.5" /></>,
   /* ADR 0091's top rows: my issues (a target), all issues (a checked box), all projects (a list), labels (a tag). */
   "my-issues": <><circle cx="8" cy="8" r="5.5" /><circle cx="8" cy="8" r="2" /></>,
