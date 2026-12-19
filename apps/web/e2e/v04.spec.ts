@@ -345,7 +345,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   // Run detail: approve the start; the agent claims and reports through the protocol.
   await page.getByRole("link", { name: "Agents", exact: true }).click();
   await page.getByRole("row", { name: new RegExp(issue.key, "u") }).getByRole("link", { name: /Releaser/u }).click();
-  const detail = page.getByRole("region", { name: /Releaser · Review and ship v1/u });
+  const detail = page.getByRole("region", { name: new RegExp(`Review and ship on ${issue.key}`, "u") });
   await expect(detail.getByRole("heading", { level: 2 })).toBeFocused();
   const start = detail.getByRole("article", { name: `Start approval for ${issue.key}` });
   await start.getByLabel("Comment").fill("Go");
@@ -368,7 +368,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await expect(detail).toContainText("Waiting for approval");
   await stageApproval.locator("summary").click();
   await expect(stageApproval.locator("pre")).toContainText('"note": "<script>alert(1)</script>"');
-  await expect(detail.getByRole("list", { name: "Stages" })).toContainText("Implement (stage1): Succeeded");
+  await expect(detail.getByRole("list", { name: "Stages" })).toContainText("Implement: Succeeded");
   await axe("#main-content");
   await stageApproval.getByLabel("Comment").fill("Ship it");
   await stageApproval.getByRole("button", { name: /^Approve/u }).click();
@@ -395,7 +395,9 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await call("complete", { ...proof, outcome: "succeeded" });
 
   const stages = detail.getByRole("list", { name: "Stages" });
-  await expect(stages).toContainText("Ship (stage2): Succeeded", { timeout: 15_000 });
+  await expect(stages).toContainText("Ship: Succeeded", { timeout: 15_000 });
+  await expect(detail.locator(".run-outcome")).toContainText("Finished in");
+  await expect(detail.getByRole("link", { name: "Review pull request #77" })).toHaveAttribute("href", "https://github.com/acme/app/pull/77");
   await expect(detail.locator("p .run-state")).toHaveText("Succeeded");
   await expect(detail.getByRole("figure").locator(".react-flow__edge")).toHaveCount(1);
   const events = detail.getByRole("table");
@@ -403,6 +405,8 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await expect(events).toContainText("Implementing <b>not markup</b>");
   await expect(events.getByRole("link", { name: "Build log" })).toHaveAttribute("href", "https://ci.example.com/build/7");
   await expect(detail.getByRole("link", { name: "Pull request #77" }).first()).toHaveAttribute("href", "https://github.com/acme/app/pull/77");
+  // Usage and budget sit in the Details column beside the work, always shown.
+  await expect(detail.getByRole("complementary", { name: "Details" })).toContainText("Requested by");
   await expect(detail.getByRole("region", { name: "Usage and budget" })).toContainText("500 in · 100 out");
   await expect(detail.getByRole("region", { name: "Usage and budget" })).toContainText(/Cost\s*unknown/u);
   await axe("#main-content");

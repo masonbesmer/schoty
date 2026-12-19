@@ -96,7 +96,7 @@ export function StatusProperty({ issue, editable, onChanged }: { issue: Issue; e
 }
 
 /**
- * The status popup (ADR 0089): Huly's select list without a search, one row per status in workflow order, each its
+ * The status popup (ADR 0089): the select list without a search, one row per status in workflow order, each its
  * category icon and name, the current one checked. A status that several defined transitions reach gets one row per
  * transition, named in the row's detail. With open transitions (ADR 0093) a status no transition reaches is a direct
  * move, and one whose transition's conditions are not met is still listed (picking it says why). Open blockers must be

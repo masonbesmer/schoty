@@ -29,7 +29,7 @@
 
 .activity-list, .activity-list .replies, .activity-list .changes { list-style: none; margin: 0; padding: 0; }
 .activity-list .entry { position: relative; display: flex; gap: 12px; padding: 8px 12px; border-radius: var(--radius); }
-@media (hover: hover) { .activity-list .entry:hover:not(:has(.entry:hover)) { background: var(--h-message-hover); } }
+@media (hover: hover) { .activity-list .entry:hover:not(:has(.entry:hover)) { background: var(--hover); } }
 /* The author: the shared round .avatar at 28px, level with the name line (BRD-12). */
 .activity-list .entry-avatar { width: 28px; height: 28px; font-size: var(--text-xs); box-shadow: none; margin-block-start: -4px; }
 .entry-main { flex: 1; min-width: 0; }
@@ -68,6 +68,6 @@
 .clamp-toggle { display: block; margin: -1.5rem auto 0; position: relative; padding: 4px 16px; border: 1px solid var(--line); border-radius: 16px;
   background: var(--panel); color: var(--ink); font-size: var(--text-md); font-weight: 500; }
 .clamp:not([data-faded]) .clamp-toggle { margin-block-start: 4px; }
-/* The comment's More actions menu: Huly's 16px icon, 8px, the label. */
+/* The comment's More actions menu: a 16px icon, 8px, the label. */
 .menu > [role="menuitem"]:has(> .icon) { display: flex; align-items: center; gap: 8px; }
 .menu > [role="menuitem"] > .icon { flex: none; }

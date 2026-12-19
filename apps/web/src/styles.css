@@ -1,6 +1,8 @@
 :root {
   /* Colour, spacing, radius and elevation tokens come from @schoty/design-tokens (ADR 0073). */
   --rail-width: 4.25rem;
+  /* One CSS pixel at the default 14px text size: layout sizes are multiples of it, so they follow the reader's text size. */
+  --px: calc(1rem / 14);
   /* .875rem follows the reader's browser text size; layout uses rem and em. */
   font: .875rem/1.43 var(--body);
 }
@@ -177,6 +179,8 @@ textarea { resize: vertical; }
 /* Every "…" actions button draws the same three dots (ADR 0133): an icon, not a text ellipsis that reads as a cut-off
    breadcrumb (IA-07). The button keeps its text and accessible name; only the glyph is replaced. */
 .menu-button { font-size: 0; display: inline-grid; place-items: center; }
+/* The hidden "…" text is a grid item of its own: its row takes no height, so the icon centres on the whole button. */
+.menu-button { grid-template-rows: 1fr; grid-auto-rows: 0; }
 .menu-button::before { content: ""; inline-size: 16px; block-size: 16px; background: currentColor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='3.5' cy='8' r='1.35'/%3E%3Ccircle cx='8' cy='8' r='1.35'/%3E%3Ccircle cx='12.5' cy='8' r='1.35'/%3E%3C/svg%3E") center / contain no-repeat; }
 @media (forced-colors: active) { .menu-button::before { forced-color-adjust: none; background: ButtonText; } }
@@ -257,7 +261,8 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 @media (max-width: 650px) {
   .workspace-layout { display: block; }
   .workspace-layout > .resizer { display: none; }
-  .toolbar .menu-toggle { display: inline-flex; align-items: center; align-self: center; }
+  /* The navigation toggle reads as a button: an icon, its name and an edge. */
+  .toolbar .menu-toggle { display: inline-flex; align-items: center; align-self: center; gap: .375rem; padding-inline: .5rem .625rem; border-color: var(--line); color: var(--ink); }
   .account-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .auth-card { padding: 1.5rem 1.25rem; }
   .content { margin-inline-start: .5rem; }
@@ -292,6 +297,8 @@ td .menu-button { margin-inline-start: .25rem; min-height: 24px; }
 .issues td > input:not([type=checkbox]):not([type=radio]), .issues td > select { min-width: 9rem; }
 .dialog { max-height: calc(100svh - 2rem); overflow: auto; }
 .stream { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .857em; padding-inline: .5rem; }
+/* Connected (or connecting) draws nothing: only a problem with live updates is worth the reader's attention. */
+.stream:is(.stream-live, .stream-connecting) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0; }
 .stream .dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted); }
 .stream-live .dot { background: light-dark(#22a06b, #4bce97); }
 .stream-offline .dot, .stream-revoked .dot { background: var(--danger); }
@@ -364,11 +371,63 @@ details.checks ul { list-style: none; padding-left: 0; margin: .25rem 0; }
 .table-scroll { overflow-x: auto; max-width: 100%; position: relative; }
 /* Long ids and archive names wrap instead of widening the page (A15-3). */
 .table-scroll table.issues code { overflow-wrap: anywhere; }
-table.runs, table.events { width: 100%; border-collapse: collapse; }
+table.runs, table.events { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 table.runs th, table.runs td, table.events th, table.events td { text-align: start; padding: .35rem .5rem; border-block-end: 1px solid var(--divider); vertical-align: top; }
+table.runs th, table.events th { font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
 table.events td.message { white-space: pre-wrap; overflow-wrap: anywhere; }
+table.events td.when, table.events td.event-stage { white-space: nowrap; color: var(--muted); }
+.event-links { display: inline-flex; flex-wrap: wrap; gap: .25rem .75rem; }
 .run-facts { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
 .run-facts dt { font-weight: 600; }
+/* Run status: a lozenge in the status category pair, a failure in danger (Mark, Not Slab). */
+.tone-backlog { --status-bg: var(--status-backlog-bg); --status-fg: var(--status-backlog-fg); --mark: var(--cat-backlog); }
+.tone-todo { --status-bg: var(--status-todo-bg); --status-fg: var(--status-todo-fg); --mark: var(--cat-todo); }
+.tone-active { --status-bg: var(--status-active-bg); --status-fg: var(--status-active-fg); --mark: var(--cat-active); }
+.tone-done { --status-bg: var(--status-done-bg); --status-fg: var(--status-done-fg); --mark: var(--cat-done); }
+.tone-canceled { --status-bg: var(--status-canceled-bg); --status-fg: var(--status-canceled-fg); --mark: var(--cat-canceled); }
+.tone-failed { --status-bg: var(--danger-subtle); --status-fg: var(--danger); --mark: var(--danger); }
+.lozenge .run-state { font-weight: inherit; }
+table.runs .badge { white-space: nowrap; }
+/* Run page: outcome and next action first; the work in the main column, reference facts beside it (as the issue view). */
+.run-detail { container-type: inline-size; display: grid; gap: 1.25rem; }
+.run-back { margin: -.75rem 0 0; font-size: var(--text-sm); }
+.run-back a { display: inline-flex; align-items: center; gap: .125rem; color: var(--muted); text-decoration: none; }
+.run-back a:hover { color: var(--ink); text-decoration: underline; }
+.run-back .icon { transform: scaleX(-1); }
+.run-head { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 1rem 2rem; padding-block-end: 1.25rem; border-block-end: 1px solid var(--divider); }
+.run-title { display: grid; gap: .5rem; min-width: 0; }
+.run-head h2, .run-head p { margin: 0; }
+.run-head h2 { font-size: var(--text-xl); }
+.run-head h2:focus { outline: none; } /* focus lands here for screen readers only (tabindex -1); it is not a control */
+.run-outcome { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.run-outcome .lozenge { font-size: var(--text-base); padding: .125rem .5rem; }
+.run-actions { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+.run-body { display: grid; gap: 2rem; }
+@container (min-width: 52rem) {
+  .run-body { grid-template-columns: minmax(0, 1fr) 19rem; gap: 0; }
+  .run-main { padding-inline-end: 2rem; }
+  .run-aside { padding-inline-start: 1.5rem; border-inline-start: 1px solid var(--divider); }
+}
+.run-main { display: grid; gap: 2rem; align-content: start; min-width: 0; }
+.run-main h3, .run-aside h3 { font-size: var(--text-lg); margin: 0 0 .75rem; }
+.run-main h4 { font-size: var(--text-base); margin: 1.5rem 0 .5rem; }
+.run-aside { align-content: start; }
+.run-aside > section { margin-block-start: 1.75rem; }
+.run-aside h3 { font-size: var(--text-base); }
+.run-aside .run-facts { grid-template-columns: 1fr; gap: 0; }
+.run-aside .run-facts dt { font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
+.run-aside .run-facts dd { margin: 0 0 .75rem; overflow-wrap: anywhere; }
+.run-aside .run-facts dd:last-child { margin-block-end: 0; }
+.run-warn { color: var(--danger); }
+.run-attention { border: 1px solid var(--accent); border-radius: var(--radius-lg); padding: 1rem 1.25rem; }
+.run-attention h3 { margin-block-start: 0; }
+.stage-steps { list-style: none; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.stage-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .6rem .75rem; }
+.stage-steps li + li { border-block-start: 1px solid var(--divider); }
+.stage-steps li > .icon { color: var(--mark); }
+.stage-state { color: var(--status-fg); font-weight: 500; }
+.stage-meta { margin-inline-start: auto; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; display: inline-flex; flex-wrap: wrap; gap: 0 .75rem; }
+.run-decisions { padding-inline-start: 1.25rem; display: grid; gap: .75rem; }
 .stage-graph { margin: 0 0 1rem; }
 .stage-canvas { height: 16rem; border: 1px solid var(--divider); border-radius: 6px; }
 .stage-node.react-flow__node { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font-size: .85rem; }
@@ -601,7 +660,8 @@ a.key-title { gap: .35em; }
 .issue-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; min-height: 2.75rem; padding: .25rem .5rem; border-block-end: 1px solid var(--divider); }
 @media (hover: hover) { .issue-row:hover { background: var(--hover); } }
 /* The checkbox's label is its target: 24px, and --target (44px) under a coarse pointer. */
-.row-check { flex: none; display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; cursor: pointer; }
+:root { --check-size: 24px; }
+.row-check { flex: none; display: inline-grid; place-items: center; min-width: var(--check-size); min-height: var(--check-size); cursor: pointer; }
 .row-check input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
 .row-priority { flex: none; display: inline-grid; place-items: center; inline-size: 1rem; }
 .row-priority > span { display: inline-grid; color: var(--muted); }
@@ -619,7 +679,7 @@ a.key-title { gap: .35em; }
 .row-move { flex: none; padding-inline: .5rem; font-size: .857rem; }
 .issue-row[draggable="true"] { cursor: grab; }
 @media (pointer: coarse) {
-  .row-check { min-width: var(--target); min-height: var(--target); }
+  :root { --check-size: var(--target); }
   .issue-row .menu-button, .row-move { min-height: var(--target); }
 }
 /* The checkbox and "…" show on hover, focus within the row, or once anything is selected; always under a coarse pointer. */

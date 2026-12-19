@@ -1,5 +1,5 @@
 import { NavIcon, PriorityIcon, StatusIcon } from "@schoty/design-tokens";
-import { useId, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { announce } from "./announce.tsx";
 import { api, data, message, requestKey, versionTag } from "./api.ts";
 import { Alert, Checklist, useAction } from "./forms.tsx";
@@ -76,8 +76,10 @@ function Row({ issue, index, names, properties, fields, blocked, grouped, parent
     <span className="row-priority">{has("priority") && issue.priority !== "none" && <span className={`priority-${issue.priority}`} {...tip(`Priority: ${priority}`)}>
       <PriorityIcon priority={issue.priority} /><span className="visually-hidden">Priority: {priority}</span></span>}</span>
     <code className="row-key">{issue.key}</code>
-    {has("status") && (grouped && status ? <StatusMark status={status} /> : <span className="row-lozenge"><IssueStatus types={types} issue={issue} /></span>)}
-    {has("type") && <span className="row-type">{issue.type !== "task" && <TypeLabel types={types} type={issue.type} iconOnly />}</span>}
+    {/* Inside a status group the header names the status, so the row draws none; the row's label still reads it. */}
+    {has("status") && !(grouped && status) && <span className="row-lozenge"><IssueStatus types={types} issue={issue} /></span>}
+    {/* A type other than Task shows its icon and its name: an icon alone did not say what it meant. */}
+    {has("type") && <span className="row-type">{issue.type !== "task" && <TypeLabel types={types} type={issue.type} />}</span>}
     <span className="row-title">
       <a href={href(target)} onClick={(event) => { follow(event, target); }} onKeyDown={keyboard}
         aria-describedby={reorder ? "backlog-help" : undefined} aria-keyshortcuts={reorder ? "Alt+ArrowUp Alt+ArrowDown" : undefined}>{issue.title}</a>
@@ -171,13 +173,26 @@ function QuickAdd({ project, group, names, onClose, onCreated }: {
   </form>;
 }
 
-function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, project, children, selection, onCreated }: {
+/** A status group's own next page (the Issues page): how many issues it has not loaded yet, and how to load them. */
+export type GroupMore = { remaining: number; page: number; busy: boolean; load: () => void };
+
+function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, project, children, selection, onCreated, more }: {
   group: RowGroup; count: number; loadedOnly?: boolean | undefined; names: Names; collapsed: boolean; onToggle: () => void; project?: Project | undefined; children: ReactNode; selection: Selection | undefined;
-  onCreated?: ((issue: Issue) => void) | undefined;
+  onCreated?: ((issue: Issue) => void) | undefined; more?: GroupMore | undefined;
 }) {
   const id = useId();
   const add = useRef<HTMLButtonElement>(null);
+  const rows = useRef<HTMLUListElement>(null);
   const [adding, setAdding] = useState(false);
+  // After Show more, focus moves to the first issue it loaded, since the button may be gone (nothing left to load).
+  const focusFrom = useRef<number>(undefined);
+  const loaded = group.issues.length;
+  useEffect(() => {
+    const from = focusFrom.current;
+    if (from === undefined || loaded <= from) return;
+    rows.current?.querySelectorAll<HTMLAnchorElement>(":scope > li .row-title > a")[from]?.focus();
+    focusFrom.current = undefined;
+  }, [loaded]);
   const all = selection !== undefined && group.issues.length > 0 && group.issues.every((issue) => selection.selected.has(issue.id));
   const status = group.status;
   const category = group.category;
@@ -199,25 +214,29 @@ function Group({ group, count, loadedOnly = false, names, collapsed, onToggle, p
     </div>
     {adding && project && status && <QuickAdd project={project} group={{ ...group, status }} names={names} onCreated={onCreated}
       onClose={() => { setAdding(false); add.current?.focus(); }} />}
-    {!collapsed && <ul id={id} className="issue-rows">{children}</ul>}
+    {!collapsed && <ul ref={rows} id={id} className="issue-rows">{children}</ul>}
+    {!collapsed && more && more.remaining > 0 && <button type="button" className="quiet group-more" disabled={more.busy}
+      onClick={() => { focusFrom.current = loaded; more.load(); }}>
+      {more.busy ? "Loading…" : `Show ${String(Math.min(more.page, more.remaining))} more`}<span className="visually-hidden"> in {group.label}</span></button>}
   </section>;
 }
 
 /**
  * Issues as one-line rows (ADR 0084), shared by the project's Issues page, an epic's children, saved list views and
- * My work. Grouped client-side like the table; a status grouping shows the status as an icon in each row, with counted,
+ * My work. Grouped client-side like the table; inside a status grouping a row draws no status (its header names it), with counted,
  * collapsible headers (collapsed state per device; the `closed` categories, Done and Canceled by default, collapsed at
  * first). `categories` groups a status grouping by status category. With `project`, each status group has a "+" that
  * adds an issue in its status, and `statuses` adds empty groups for them. `backlog` shows the Backlog mode's one group.
  * A header counts the group's loaded issues unless `counts` (by group key) has its full count; with `partial` (more pages to
- * load) such a loaded-only count reads "n loaded". `onCreated` hears of each issue a "+" adds.
+ * load) such a loaded-only count reads "n loaded". `more` (by group key) gives a group its own "Show n more" at its foot.
+ * `onCreated` hears of each issue a "+" adds.
  */
 export function IssueRows({ issues, properties = rowColumns, fieldColumns, grouping = "none", groupFieldId, label, selection, blocked = true, project, statuses,
-  closed = ["done", "canceled"], categories = false, backlog, counts, partial = false, onCreated }: {
+  closed = ["done", "canceled"], categories = false, backlog, counts, partial = false, more, onCreated }: {
   issues: Issue[]; properties?: Column[] | undefined; fieldColumns?: string[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined; label?: string | undefined;
   selection?: Selection | undefined; blocked?: boolean | undefined; project?: Project | undefined; statuses?: WorkflowStatus[] | undefined;
   closed?: Category[] | undefined; categories?: boolean | undefined; backlog?: BacklogRows | undefined; counts?: Record<string, number> | undefined;
-  partial?: boolean | undefined; onCreated?: ((issue: Issue) => void) | undefined;
+  partial?: boolean | undefined; more?: Record<string, GroupMore> | undefined; onCreated?: ((issue: Issue) => void) | undefined;
 }) {
   const names = useNames(issues);
   const fields = shownFields(fieldColumns, names);
@@ -252,7 +271,7 @@ export function IssueRows({ issues, properties = rowColumns, fieldColumns, group
     {groups.map((group) => {
       const key = backlog ? group.key : `${grouping}:${group.key}`;
       const collapsed = toggled[key] ?? (!backlog && group.category !== undefined && closed.includes(group.category));
-      return <Group key={group.key} group={group} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} names={names} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated}
+      return <Group key={group.key} group={group} count={counts?.[group.key] ?? group.issues.length} loadedOnly={partial && counts?.[group.key] === undefined} names={names} collapsed={collapsed} project={project} selection={selection} onCreated={onCreated} more={more?.[group.key]}
         onToggle={() => { setStored(JSON.stringify({ ...toggled, [key]: !collapsed })); }}>{group.issues.map(row)}</Group>;
     })}
   </div>;

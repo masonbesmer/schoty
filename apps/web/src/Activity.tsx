@@ -371,7 +371,7 @@ function CommentItem({ issue, comment, can, people, onOpen, replies = true }: {
       {replying && <CommentForm issue={issue} parent={comment.id} label={`Reply to ${author}`} people={people} attach={can.attach}
         onDone={() => { flushSync(() => { setReplying(false); }); toggle.current?.focus(); }} />}
     </div>
-    {/* Huly's hover toolbar (ADR 0092): Reply to thread, then More actions with Edit, Copy link and Delete. Reactions, Save for
+    {/* The comment's hover toolbar (ADR 0092): Reply to thread, then More actions with Edit, Copy link and Delete. Reactions, Save for
         later and Pin need server data Schoty does not have, so they are left out. */}
     {!comment.deletedAt && <div className="entry-tools comment-actions">
       {reply && <button ref={toggle} type="button" className="entry-tool" aria-expanded={replying} aria-label={`Reply to ${author}`} {...tip("Reply to thread")}

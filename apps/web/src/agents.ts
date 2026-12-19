@@ -40,6 +40,48 @@ export const stageStateLabel: Record<NonNullable<AgentRun["stages"]>[number]["st
   pending: "Pending", running: "Running", succeeded: "Succeeded", failed: "Failed", canceled: "Canceled",
 };
 
+/** How a run or stage state reads at a glance: a status category's lozenge pair and icon, or danger for a failure. */
+export type RunTone = "backlog" | "todo" | "active" | "done" | "canceled" | "failed";
+export const runTone: Record<AgentRun["state"], RunTone> = {
+  queued: "todo", ready: "todo", waiting_approval: "todo", leased: "active", running: "active", cancel_requested: "active",
+  succeeded: "done", failed: "failed", canceled: "canceled", unknown: "backlog",
+};
+export const stageTone: Record<keyof typeof stageStateLabel, RunTone> = {
+  pending: "todo", running: "active", succeeded: "done", failed: "failed", canceled: "canceled",
+};
+
+/** A run's length in words: "45s", "12 min", "2 h 5 min". */
+export function runDuration(from: string, to: string): string {
+  const seconds = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
+  if (seconds < 60) return `${String(seconds)}s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${String(minutes)} min`;
+  const rest = minutes % 60;
+  return `${String(Math.floor(minutes / 60))} h${rest ? ` ${String(rest)} min` : ""}`;
+}
+
+/** When the run's work began: its first stage start, else when it was requested. */
+export function runStart(run: AgentRun): string {
+  return (run.stages ?? []).map((s) => s.startedAt).filter((t) => t !== undefined).sort()[0] ?? run.createdAt;
+}
+
+/** One plain sentence on where a run stands, shown after its state badge (so it does not repeat the state). */
+export function runOutcome(run: AgentRun): string {
+  const took = run.finishedAt && runDuration(runStart(run), run.finishedAt);
+  switch (run.state) {
+    case "succeeded": return took ? `Finished in ${took}.` : "Finished.";
+    case "failed": return `Stopped${took ? ` after ${took}` : ""}${run.error ? `: ${run.error}` : " with an error."}`;
+    case "canceled": return took ? `Stopped after ${took}.` : "Stopped before it started.";
+    case "queued": return "Waiting for an approval or a free agent before it starts.";
+    case "ready": return "Waiting for an agent to pick it up.";
+    case "leased": return "An agent picked it up and is getting started.";
+    case "running": return "The agent is working on it.";
+    case "waiting_approval": return "Paused until someone answers below.";
+    case "cancel_requested": return "Stopping: the agent was asked to cancel.";
+    case "unknown": return "The agent stopped reporting. Requeue the run to try again, or cancel it.";
+  }
+}
+
 /** Agents report links; only https ones become links (ADR 0046). */
 export function isHttps(url: string | undefined): url is string {
   try { return url !== undefined && new URL(url).protocol === "https:"; } catch { return false; }

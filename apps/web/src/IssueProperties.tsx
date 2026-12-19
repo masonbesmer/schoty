@@ -26,7 +26,7 @@ import { holdUnsaved } from "./unsaved.ts";
 import { plainText, sameDoc } from "./richtext.ts";
 import { useRoute } from "./route.ts";
 
-/** A date as Huly's chips show it ("Dec 12, 2026"), or nothing. */
+/** A date as the chips show it ("Dec 12, 2026"), or nothing. */
 const shortDay = (day: string) => day ? formatDay(day) : "";
 
 const DescriptionEditor = lazyChunk(() => import("./Editor.tsx"));
@@ -195,7 +195,7 @@ const saveError = (error: unknown) => {
 const blank = (doc: RichTextDoc) => (doc.content as { type?: string; content?: unknown[] }[]).every((node) => node.type === "paragraph" && !node.content?.length);
 
 /**
- * The description is always the editor, like Huly's (ADR 0085): it saves itself a second after typing stops,
+ * The description is always the editor (ADR 0085): it saves itself a second after typing stops,
  * when focus leaves it and when the view closes. The edit keeps the version it started from, so a newer
  * version from someone else is a conflict with the usual choice. Unsaved text survives a failed save, a
  * conflict or closing the view. With no edit pending, a newer version from someone else replaces the text.
@@ -410,7 +410,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
   const shownStart = start.pending?.value ?? issue.startDate ?? "";
   const shownDue = due.pending?.value ?? issue.dueDate ?? "";
   const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
-  // Huly's select popups (ADR 0089): the same rows as the New issue dialog's chips.
+  // Select popups (ADR 0089): the same rows as the New issue dialog's chips.
   const priorityItems = priorityOrder.map((item) => ({ id: item, label: priorityLabel[item] ?? item, icon: item === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={item} /> }));
   const personItems = [...people.filter((person) => person.id === user), ...people.filter((person) => person.id !== user)]
     .map((person) => ({ ...person, icon: <Avatar name={person.label} />, group: person.id === user ? "Current user" : "Members" }));
@@ -440,7 +440,7 @@ export function PropertiesAside({ issue, save, editable, projectName }: { issue:
       {assignees.trouble("assignees")}
     </Row>
     <Row>
-      {/* Empty, Huly shows a rounded "Add label" button. */}
+      {/* Empty, a rounded "Add label" button. */}
       <Chip label="Labels" pill text={names(shownLabels, labels, "Label")} placeholder={editable ? "Add label" : ""} disabled={!editable} icon={<TagIcon />}
         popup={() => <SelectPopup label="Labels" search="Search…" multi items={labelItems} selected={shownLabels} empty="No labels"
           onPick={(value) => { labelIds.send(toggle(shownLabels, value)); }} />} />

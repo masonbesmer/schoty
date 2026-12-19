@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { StatusIcon } from "@schoty/design-tokens";
 import { useState } from "react";
 import { Dialog } from "./Dialog.tsx";
-import { approvalKindLabel, isHttps, runStateLabel, useAgentProfiles, usePendingApprovals, usePipelines, type AgentRun, type Approval } from "./agents.ts";
+import { approvalKindLabel, isHttps, runStateLabel, runTone, useAgentProfiles, usePendingApprovals, usePipelines, type AgentRun, type Approval, type RunTone } from "./agents.ts";
 import { announce } from "./announce.tsx";
 import { api, data, message, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
@@ -49,12 +50,17 @@ export function usePoll(): number | false {
 }
 
 /** State badge with the stale and budget flags; text, not color, carries the meaning. */
-export function RunState({ run }: { run: AgentRun }) {
+/** The status category icon for a run or stage tone; a failure takes the canceled mark in the danger colour. */
+export function ToneIcon({ tone }: { tone: RunTone }) {
+  return <StatusIcon category={tone === "failed" ? "canceled" : tone} />;
+}
+
+export function RunState({ run, cost = true }: { run: AgentRun; cost?: boolean }) {
   return <>
-    <span className={`run-state run-${run.state}`}>{runStateLabel[run.state]}</span>
+    <span className={`lozenge tone-${runTone[run.state]}`}><ToneIcon tone={runTone[run.state]} /><span className={`run-state run-${run.state}`}>{runStateLabel[run.state]}</span></span>
     {run.stale && <> <span className="badge warn">No heartbeat</span></>}
     {run.budgetBreached && <> <span className="badge warn">Budget exceeded</span></>}
-    {run.costUnknown && !run.budgetBreached && <> <span className="badge" title="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</span></>}
+    {cost && run.costUnknown && !run.budgetBreached && <> <span className="badge" title="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</span></>}
   </>;
 }
 

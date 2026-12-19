@@ -1,7 +1,7 @@
-/* Huly's select popup and date card (ADR 0088), shared by the New issue dialog's chips and the issue view's properties
-   panel (ADR 0089). Sizes are Huly's in CSS pixels as multiples of --px (1rem/14); colours are Schoty's tokens. */
+/* The select popup and date card (ADR 0088), shared by the New issue dialog's chips and the issue view's properties
+   panel (ADR 0089). Sizes are CSS pixels as multiples of --px (1rem/14); colours are Schoty's tokens. */
 
-/* Chip popovers, laid out like Huly's select popup: 236px (or 640px wide), 8px radius, a faint border and shadow. The
+/* Chip popovers, laid out as a select popup: 236px (or 640px wide), 8px radius, a faint border and shadow. The
    popover sits in the top layer, outside .new-issue, so it carries its own --px. */
 .popover.select-pop { --px: calc(1rem / 14); width: auto; max-width: calc(100vw - 16px); max-height: min(70vh, calc(480 * var(--px))); padding: 0; overflow: hidden;
   border-radius: var(--radius-md); background: var(--overlay-bg); box-shadow: var(--shadow-2); }
@@ -73,7 +73,7 @@
 .due-grid td { padding: calc(2 * var(--px)) 0; text-align: center; }
 .due-popup .due-grid button { width: calc(32 * var(--px)); min-height: calc(32 * var(--px)); padding: 0; font-size: calc(16 * var(--px)); font-weight: 400; color: var(--ink);
   background: transparent; border: 1px solid transparent; border-radius: calc(4 * var(--px)); }
-/* Huly greys other months to .3, below contrast; Schoty's muted ink keeps AA. */
+/* Other months in muted ink, not faded below contrast, so they keep AA. */
 .due-popup .due-grid button.other-month { color: var(--muted); }
 .due-popup .due-grid button[aria-current="date"] { border-color: var(--line); background: var(--hover); font-weight: 600; }
 .due-popup .due-grid button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }

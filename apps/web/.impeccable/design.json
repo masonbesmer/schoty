@@ -1,0 +1,325 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T20:30:21.422Z",
+  "title": "Design System: Schoty",
+  "extensions": {
+    "colorMeta": {
+      "signal-blue": {
+        "role": "primary",
+        "displayName": "Signal Blue",
+        "canonical": "light-dark(var(--accent-light, #0c66e4), var(--accent-dark, #579dff))",
+        "dark": "#579dff",
+        "tonalRamp": [
+          "#09326c",
+          "#0055cc",
+          "#0c66e4",
+          "#1d7afc",
+          "#579dff",
+          "#85b8ff",
+          "#cce0ff",
+          "#e9f2ff"
+        ]
+      },
+      "focus-blue": {
+        "role": "primary",
+        "displayName": "Focus Blue",
+        "canonical": "light-dark(#2f7cf6, #85b8ff)",
+        "dark": "#85b8ff"
+      },
+      "bench-grey": {
+        "role": "neutral",
+        "displayName": "Bench Grey",
+        "canonical": "light-dark(#f4f5f7, #111316)",
+        "dark": "#111316",
+        "tonalRamp": [
+          "#111316",
+          "#181a1f",
+          "#2c3038",
+          "#575e6b",
+          "#8a909b",
+          "#c9ccd3",
+          "#e3e5ea",
+          "#f4f5f7"
+        ]
+      },
+      "paper-panel": {
+        "role": "neutral",
+        "displayName": "Paper Panel",
+        "canonical": "light-dark(#ffffff, #181a1f)",
+        "dark": "#181a1f"
+      },
+      "lane": {
+        "role": "neutral",
+        "displayName": "Lane",
+        "canonical": "light-dark(#f6f7f9, #15171b)",
+        "dark": "#15171b"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "light-dark(#1b1f27, #e6e8ec)",
+        "dark": "#e6e8ec"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "light-dark(#575e6b, #a3a9b5)",
+        "dark": "#a3a9b5"
+      },
+      "faint": {
+        "role": "neutral",
+        "displayName": "Faint",
+        "canonical": "light-dark(#697080, #8d94a1)",
+        "dark": "#8d94a1"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "light-dark(#e3e5ea, #2c3038)",
+        "dark": "#2c3038"
+      },
+      "line-hover": {
+        "role": "neutral",
+        "displayName": "Line Hover",
+        "canonical": "light-dark(#c9ccd3, #3d424b)",
+        "dark": "#3d424b"
+      },
+      "input-line": {
+        "role": "neutral",
+        "displayName": "Input Line",
+        "canonical": "light-dark(#8a909b, #6c7380)",
+        "dark": "#6c7380"
+      },
+      "notice": {
+        "role": "neutral",
+        "displayName": "Notice",
+        "canonical": "light-dark(#eef3fd, #1a2333)",
+        "dark": "#1a2333"
+      },
+      "danger": {
+        "role": "status",
+        "displayName": "Danger",
+        "canonical": "light-dark(#b42318, #fd9891)",
+        "dark": "#fd9891"
+      },
+      "danger-subtle": {
+        "role": "status",
+        "displayName": "Danger Subtle",
+        "canonical": "light-dark(#fef3f2, #3a1c1a)",
+        "dark": "#3a1c1a"
+      },
+      "warn": {
+        "role": "status",
+        "displayName": "Warn",
+        "canonical": "light-dark(#a54800, #fea362)",
+        "dark": "#fea362"
+      },
+      "success": {
+        "role": "status",
+        "displayName": "Success",
+        "canonical": "light-dark(#1f7a4d, #7ee2b8)",
+        "dark": "#7ee2b8"
+      }
+    },
+    "typographyMeta": {
+      "page-title": {
+        "displayName": "Page title",
+        "purpose": "One per page (h1)."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "Section heads and dialog titles (h2)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card and row titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Text, fields, menus; 14px root."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Keys, dates, counts, lozenges, field labels; tabular figures."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Count pills and small hints."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Keyboard hints and code."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-1",
+        "value": "0 1px 2px light-dark(rgb(15 23 42 / .08), rgb(0 0 0 / .4)), 0 0 0 1px light-dark(rgb(15 23 42 / .06), rgb(255 255 255 / .05))",
+        "purpose": "Card hovered or focused, sign-in card."
+      },
+      {
+        "name": "shadow-2",
+        "value": "0 6px 16px light-dark(rgb(15 23 42 / .12), rgb(0 0 0 / .45)), 0 0 0 1px light-dark(rgb(15 23 42 / .08), rgb(255 255 255 / .07))",
+        "purpose": "Menus, popovers, suggestions."
+      },
+      {
+        "name": "shadow-3",
+        "value": "0 16px 40px light-dark(rgb(15 23 42 / .18), rgb(0 0 0 / .55)), 0 0 0 1px light-dark(rgb(15 23 42 / .08), rgb(255 255 255 / .08))",
+        "purpose": "Dialogs."
+      },
+      {
+        "name": "focus-halo",
+        "value": "0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent)",
+        "purpose": "Focused input."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.2, 0, 0, 1)",
+        "purpose": "All state transitions."
+      },
+      {
+        "name": "fast",
+        "value": "120ms",
+        "purpose": "Border and shadow changes; none under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "codes-single",
+        "value": "30rem"
+      },
+      {
+        "name": "phone",
+        "value": "650px"
+      },
+      {
+        "name": "narrow",
+        "value": "720px"
+      },
+      {
+        "name": "coarse-pointer",
+        "value": "(pointer: coarse)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one filled action at the end of a header.",
+      "html": "<button class=\"ds-btn\">New issue</button>",
+      "css": ".ds-btn { min-height: 2rem; padding: .25rem .75rem; border: 1px solid transparent; border-radius: 6px; background: var(--accent, #0c66e4); color: var(--on-accent, #fff); font: 500 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; cursor: pointer; } .ds-btn:hover { filter: brightness(.9); } .ds-btn:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; } .ds-btn:active { filter: brightness(.82); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A neutral action beside the primary.",
+      "html": "<button class=\"ds-btn-secondary\">Cancel</button>",
+      "css": ".ds-btn-secondary { min-height: 2rem; padding: .25rem .75rem; border: 1px solid var(--line, #e3e5ea); border-radius: 6px; background: var(--panel, #fff); color: var(--ink, #1b1f27); font: 500 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; cursor: pointer; } .ds-btn-secondary:hover, .ds-btn-secondary:active { background: rgb(15 23 42 / .1); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; }"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "A low-emphasis action with no fill at rest.",
+      "html": "<button class=\"ds-btn-quiet\">Show more</button>",
+      "css": ".ds-btn-quiet { min-height: 2rem; padding: .25rem .5rem; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted, #575e6b); font: 500 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; cursor: pointer; } .ds-btn-quiet:hover, .ds-btn-quiet:active { background: rgb(15 23 42 / .1); color: var(--ink, #1b1f27); } .ds-btn-quiet:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Every text field and select.",
+      "html": "<label class=\"ds-field\"><span>Title</span><input class=\"ds-input\" placeholder=\"Issue title\"></label>",
+      "css": ".ds-field { display: grid; gap: .375rem; font: 500 .75rem/1.4 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; color: var(--muted, #575e6b); } .ds-input { min-height: 2rem; padding: .25rem .625rem; border: 1px solid var(--input-line, #8a909b); border-radius: 6px; background: var(--panel, #fff); color: var(--ink, #1b1f27); font: 400 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; transition: border-color 120ms cubic-bezier(.2,0,0,1), box-shadow 120ms cubic-bezier(.2,0,0,1); } .ds-input::placeholder { color: var(--faint, #697080); } .ds-input:focus { outline: none; border-color: var(--focus, #2f7cf6); box-shadow: 0 0 0 3px rgb(47 124 246 / .22); } .ds-input:hover { border-color: var(--ink, #1b1f27); }"
+    },
+    {
+      "name": "Status Lozenge",
+      "kind": "chip",
+      "refersTo": "lozenge-active",
+      "description": "Sentence-case status with its category icon.",
+      "html": "<span class=\"ds-lozenge\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M8 2a6 6 0 0 1 0 12z\" fill=\"currentColor\"/></svg>In progress</span>",
+      "css": ".ds-lozenge { display: inline-flex; align-items: center; gap: .25rem; padding: .0625rem .4rem; border-radius: 4px; background: var(--status-active-bg, #cce0ff); color: var(--status-active-fg, #0055cc); font: 500 .75rem/1.4 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; white-space: nowrap; }"
+    },
+    {
+      "name": "Board Card",
+      "kind": "card",
+      "refersTo": "board-card",
+      "description": "The signature surface: a raised card on a lane.",
+      "html": "<article class=\"ds-card\" tabindex=\"0\"><div class=\"ds-card-head\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" style=\"color:#2f6fde\"><circle cx=\"8\" cy=\"8\" r=\"6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M8 2a6 6 0 0 1 0 12z\" fill=\"currentColor\"/></svg><span class=\"ds-card-key\">ATL-42</span></div><p class=\"ds-card-title\">Let agents ask a question before they claim a run</p><div class=\"ds-card-buttons\"><button class=\"ds-card-button\">High</button><button class=\"ds-card-button\">Dec 20</button></div></article>",
+      "css": ".ds-card { display: flex; flex-direction: column; width: 17rem; padding-bottom: 10px; border: 1px solid var(--line, #e3e5ea); border-radius: 8px; background: var(--raised-bg, #fff); color: var(--ink, #1b1f27); box-shadow: 0 1px 1px rgb(15 23 42 / .03); font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; cursor: grab; transition: border-color 120ms cubic-bezier(.2,0,0,1), box-shadow 120ms cubic-bezier(.2,0,0,1); } .ds-card:hover { border-color: var(--line-hover, #c9ccd3); box-shadow: 0 1px 2px rgb(15 23 42 / .08), 0 0 0 1px rgb(15 23 42 / .06); } .ds-card:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; } .ds-card:active { opacity: .45; } .ds-card-head { display: flex; align-items: center; gap: 6px; padding: 10px 12px 0; } .ds-card-key { color: var(--muted, #575e6b); font: 500 .75rem/1.25 inherit; font-variant-numeric: tabular-nums; } .ds-card-title { margin: 6px 12px 0; font-size: .875rem; font-weight: 500; line-height: 1.38; } .ds-card-buttons { display: flex; gap: 2px; margin: 6px 8px 0; } .ds-card-button { height: 24px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted, #575e6b); font: 400 .75rem/1 inherit; cursor: pointer; } .ds-card-button:hover { background: rgb(15 23 42 / .05); color: var(--ink, #1b1f27); } .ds-card-button:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; }"
+    },
+    {
+      "name": "Navigator Row",
+      "kind": "nav",
+      "refersTo": "nav-row-current",
+      "description": "A row in the navigator panel; current is tinted.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-row\" href=\"#\">My work</a><a class=\"ds-nav-row\" aria-current=\"page\" href=\"#\">Inbox</a><a class=\"ds-nav-row\" href=\"#\">Approvals</a></nav>",
+      "css": ".ds-nav { display: grid; width: 15rem; font: 400 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; } .ds-nav-row { display: flex; align-items: center; min-height: 2rem; padding: 0 4px 0 10px; border-radius: 6px; color: var(--ink, #1b1f27); text-decoration: none; } .ds-nav-row:hover { background: rgb(15 23 42 / .05); } .ds-nav-row:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; } .ds-nav-row:active { background: rgb(15 23 42 / .1); } .ds-nav-row[aria-current] { background: var(--notice, #eef3fd); color: var(--accent, #0c66e4); }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "filter-chip",
+      "description": "An applied filter: edit and remove halves.",
+      "html": "<span class=\"ds-chip\"><button class=\"ds-chip-edit\">Assignee is me</button><button class=\"ds-chip-remove\" aria-label=\"Remove filter\">×</button></span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; border: 1px solid var(--line, #e3e5ea); border-radius: 999px; background: var(--panel, #fff); font: 400 .875rem/1.43 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; } .ds-chip button { min-height: 2rem; border: 0; background: transparent; color: var(--ink, #1b1f27); font: inherit; cursor: pointer; } .ds-chip-edit { padding: 0 .25rem 0 .75rem; border-radius: 999px 0 0 999px; } .ds-chip-remove { padding: 0 .65rem 0 .5rem; border-radius: 0 999px 999px 0; } .ds-chip button:hover, .ds-chip button:active { background: rgb(15 23 42 / .1); } .ds-chip button:focus-visible { outline: 2px solid var(--focus, #2f7cf6); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Workbench",
+    "overview": "Schoty is a bench you sit at all day. The grey bench sits underneath; one sheet of paper lies on it, and the work is written on that sheet. Content (titles, keys, people, dates) is the loudest thing on screen; chrome recedes until a hand reaches for it. Density is a feature: 14px type, 28–32px controls, hairline rows, and nothing drawn for decoration.\n\nColour is spent on meaning only. One cool-neutral ramp carries every surface and line; one accent, Signal Blue (the account's accent preference, blue by default), marks the primary action, the current place and links. Status colour is a mark (an icon, a 2px rule, a lozenge), never a slab. Shadows are reserved for things that float: a card under the pointer, a menu, a dialog.\n\nIt is its own app. It rejects copying Jira's palette or Huly's layout value for value (what v2.1 did, leaving two palettes on one screen), Atlassian or other third-party icons, fonts and assets, decorative dashboards, and oversized display type inside the app.",
+    "keyCharacteristics": [
+      "Grey bench, one paper panel, hairline dividers inside it.",
+      "One accent; status shown by colour plus icon plus text.",
+      "Hierarchy by weight and colour, not boxes: three text steps, weights 400/500/600.",
+      "Empty things draw nothing at rest; they appear on hover or focus, always on touch.",
+      "Motion only for state change, 120ms, none under reduced motion."
+    ],
+    "rules": [
+      {
+        "name": "The One Signal Rule",
+        "body": "One accent per screen. A second hue appears only as a status mark or a danger/warn/success message.",
+        "section": "colors"
+      },
+      {
+        "name": "The Mark, Not Slab Rule",
+        "body": "Status colour lives on an icon, a 2px rule or a lozenge. Never fill a column header, row or panel with it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Never Alone Rule",
+        "body": "Colour is never the only signal: status carries an icon and a sentence-case name; links inside sentences stay underlined.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Keys, counts and dates use tabular figures so columns of them line up.",
+        "section": "typography"
+      },
+      {
+        "name": "The Lift On Touch Rule",
+        "body": "A board card at rest has a hairline and a near-invisible 1px shadow; it rises to shadow-1 only when pointed at or focused.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** draw colour, spacing, radius and shadow from `@schoty/design-tokens` directly.",
+      "**Do** end every project header with its one filled primary action, on every width.",
+      "**Do** keep accessible names, roles and keyboard behaviour when restyling: the Playwright suite drives the UI by them.",
+      "**Do** use `--input-line` for any focusable edge and check it reaches 3:1 against `--panel`.",
+      "**Do** keep motion to state changes at `--fast` (120ms) with `--ease`, and remove it under `prefers-reduced-motion`."
+    ],
+    "donts": [
+      "**Don't** fill a column header, row or panel with status colour.",
+      "**Don't** use Atlassian, Huly or other third-party trademarks, icons, fonts or assets, or a web font.",
+      "**Don't** add a second accent hue or a decorative gradient.",
+      "**Don't** put display type larger than 24px inside the app, or build decorative dashboards before real functionality.",
+      "**Don't** transition colours on buttons: a theme switch must repaint at once."
+    ]
+  }
+}

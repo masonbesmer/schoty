@@ -83,7 +83,7 @@ export function closeIssue(route: Route) {
 /** Which arrow had focus when the user stepped to a sibling: the new view puts focus back on it. */
 let stepped: "previous" | "next" | undefined;
 
-/** " (Task)" after the key in the breadcrumb, as Huly shows the type there. */
+/** " (Task)" after the key in the breadcrumb: the issue's type. */
 function CrumbType({ issue }: { issue: Issue }) {
   const name = useProjectTypes(issue.projectId).data?.find((item) => item.type.key === issue.type)?.type.settings.name;
   return name ? <span className="crumb-type"> ({name})</span> : null;
@@ -110,7 +110,7 @@ function ParentCrumb({ issue }: { issue: Issue }) {
 }
 
 /**
- * Huly's parent card above the title (ADR 0089): one bordered box with the parent (status icon, key, title; a link) and,
+ * The parent card above the title (ADR 0089): one bordered box with the parent (status icon, key, title; a link) and,
  * beside it, the arrows through the parent's children (this issue's siblings) and where this issue is among them.
  */
 function ParentCard({ issue }: { issue: Issue }) {

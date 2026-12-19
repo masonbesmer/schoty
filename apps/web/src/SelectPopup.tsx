@@ -12,7 +12,7 @@ const CheckIcon = () => <svg className="icon select-check" width="16" height="16
   strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>;
 
 /**
- * The list inside a property chip's popover, laid out like Huly's select popup (ADR 0088): an optional search field over
+ * The list inside a property chip's popover, laid out as a select popup (ADR 0088): an optional search field over
  * 36px rows of icon, name and a check on the chosen ones. It is a listbox driven from the search field (or the list
  * itself without one): arrows, Home and End move, Enter or a click picks. With `onQuery` the caller filters (a server
  * search); otherwise the rows are filtered by name here.

@@ -31,7 +31,7 @@ describe("sub-issue view settings (ADR 0092)", () => {
     expect(groupChildren([a, b, c], "status", info).map((group) => group.label)).toEqual(["Backlog", "In progress", "Done"]);
     expect(groupChildren([a, b, c], "priority", info).map((group) => group.label)).toEqual(["Urgent", "High", "Low"]);
   });
-  it("reads and writes the remembered settings, falling back to Huly's defaults", () => {
+  it("reads and writes the remembered settings, falling back to the defaults", () => {
     expect(parseOrder("nope")).toBe("manual");
     expect(parseGrouping("status")).toBe("status");
     expect(parseProps(undefined)).toEqual(allProps);
