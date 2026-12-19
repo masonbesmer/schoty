@@ -290,11 +290,11 @@ const kinds: { id: RelationKind; label: string }[] = [
 ];
 const kindLabel = (kind: RelationKind) => kinds.find((item) => item.id === kind)?.label ?? kind;
 
-/** Huly's names for the rows (ADR 0089): "Related" rather than "Relates to". */
+/** The rows' names (ADR 0089): "Related" rather than "Relates to". */
 const rowLabel = (kind: RelationKind) => kind === "relates" ? "Related" : kindLabel(kind);
 
 /**
- * Relations from this issue's side (V12-8), as properties rows like Huly's "Blocked by" and "Related" (ADR 0089): one row
+ * Relations from this issue's side (V12-8), as properties rows such as "Blocked by" and "Related" (ADR 0089): one row
  * per kind that has any, the label on the left and each related issue's key (a link, titled with its title) with a ×
  * Remove on the right. Removing needs both issues writable, so × shows only when the other issue's project lets the
  * caller change issues. Adding is "Add relation…" in the issue's "…" menu (`RelationForm`).

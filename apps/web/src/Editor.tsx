@@ -284,7 +284,7 @@ function Button({ name, active, onPress, children }: { name: string; active?: bo
     onMouseDown={(event) => { event.preventDefault(); }} onClick={onPress}>{children}</button>;
 }
 
-/** Huly's order (ADR 0085): headings, marks, link, lists, alignment, quote, code and math. */
+/** The toolbar's order (ADR 0085): headings, marks, link, lists, alignment, quote, code and math. */
 function FormatMenu({ editor }: { editor: Tiptap }) {
   const [mode, setMode] = useState<Mode>("format");
   const [href, setHref] = useState("");
@@ -368,7 +368,7 @@ const insertButton = (name: string, tooltip = name) => ({ type: "button", classN
   onMouseDown: (event: { preventDefault: () => void }) => { event.preventDefault(); } }) as const;
 
 /**
- * The icon row under the text, in Huly's order (ADR 0086): Attach | Table | Mention, Emoji | More. Attach shows only when
+ * The icon row under the text, in this order (ADR 0086): Attach | Table | Mention, Emoji | More. Attach shows only when
  * `onAttach` is given; it resolves to links for the files that uploaded (the caller reports the rest) and those are
  * inserted at the cursor.
  */

@@ -195,7 +195,7 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
     ...extra,
     { label: "Copy key", run: () => { copy(issue.key, `Copied ${issue.key}.`); } },
     { label: "Copy link", run: () => { copy(link, `Copied the link to ${issue.key}.`); } },
-    // Huly keeps export in the issue's menu (ADR 0089).
+    // Export sits in the issue's menu (ADR 0089).
     { label: "Download as Markdown", run: () => { void download(workspace, issue); } },
     ...(editable ? ([
       { label: issue.parentId ? "Change or clear parent…" : "Set parent…", kind: "parent" },

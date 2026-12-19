@@ -1,11 +1,11 @@
-/* The full-screen issue view laid out like Huly's (ADR 0089). Sizes are Huly's in CSS pixels
-   (docs/evidence/v2.1/huly-issue-view), as multiples of --px so they follow the reader's text size; colours are tokens. */
+/* The full-screen issue view (ADR 0089). Sizes are CSS pixels written
+   as multiples of --px so they follow the reader's text size; colours are tokens. */
 
 /* The panel fills the content card edge to edge: a 56px header over a body of the scrolling main column and, beside
    it, the 400px properties panel behind a 1px line, each scrolling on its own. */
 .workspace-main:has(> .issue-view) { padding: 0; }
-/* Huly's panel colour (ADR 0092: white / #161719), so the sub-issue list's tinted rows and header read as their own surface. */
-.issue-view { --px: calc(1rem / 14); background: var(--h-panel); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0;
+/* The panel colour (ADR 0092), so the sub-issue list's tinted rows and header read as their own surface. */
+.issue-view { --px: calc(1rem / 14); background: var(--panel); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0;
   /* dvh follows Safari's collapsing toolbar (svh where dvh is unknown), so no blank strip opens under the panel. The view
      fills the viewport less the 3.5rem top bar, the card's .5rem bottom margin and its 1px border above and below; any
      more and the document grows past the viewport and an over-scroll slides the top bar away (BRD-18). */
@@ -99,7 +99,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .relation-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .relation-list li { display: flex; align-items: center; min-height: calc(32 * var(--px)); margin-block: calc(2 * var(--px)); padding-inline-start: calc(12 * var(--px));
   border-radius: calc(4 * var(--px)); }
-/* Huly's relation tag: one 192px box of icon, key and × (4px radius), shaded on hover. */
+/* A relation tag: one 192px box of icon, key and × (4px radius), shaded on hover. */
 @media (hover: hover) { .relation-list li:hover { background: var(--hover); } }
 .relation-list a { display: inline-flex; flex: 1; align-items: center; gap: calc(8 * var(--px)); min-width: 0; min-height: calc(32 * var(--px));
   font-size: calc(13 * var(--px)); color: var(--ink); text-decoration: none; }
@@ -107,12 +107,12 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .relation-list a:hover { text-decoration: none; }
 .relation-remove { display: inline-grid; place-items: center; flex: none; inline-size: calc(24 * var(--px)); min-width: 0; min-height: calc(24 * var(--px)); padding: 0; color: var(--muted); }
 
-/* The panel's popups are Huly's select list at 212px (ADR 0089); the date card keeps its size. */
+/* The panel's popups are the select list at 212px (ADR 0089); the date card keeps its size. */
 .issue-aside .select-popup:not(.wide) { width: calc(212 * var(--px)); }
 .status-popup { display: grid; }
 .status-blockers { padding: calc(12 * var(--px)) calc(16 * var(--px)) 0; font-size: calc(13 * var(--px)); }
 .status-popup > .notice { margin: 0 calc(8 * var(--px)) calc(8 * var(--px)); }
-/* Labels with none set: Huly's rounded "Add label" button (14px, 16px radius, sized to its text). */
+/* Labels with none set: a rounded "Add label" button (14px, 16px radius, sized to its text). */
 .issue-view .issue-aside .prop.pill .prop-value { justify-self: start; padding: 0 calc(10 * var(--px)) 0 calc(8 * var(--px)); font-size: calc(14 * var(--px)); border-radius: calc(16 * var(--px)); }
 
 /* Narrow: the panel stacks under the main column and the page scrolls as one. A narrow view in a wide window (the

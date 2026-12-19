@@ -59,9 +59,9 @@ function useDraft(parent: Issue | undefined) {
 }
 
 /**
- * The New issue dialog, laid out like Huly's (ADR 0088): a header of chips (project, template › "New issue", type) and a
+ * The New issue dialog (ADR 0088): a header of chips (project, template › "New issue", type) and a
  * close button, the title and description, a row of property chips, and a footer with Attach files and Create issue.
- * Each chip opens Huly's select popup (search, rows with icons, a check on the chosen ones); the due date and parent open
+ * Each chip opens a select popup (search, rows with icons, a check on the chosen ones); the due date and parent open
  * larger popups over the dialog. Without `project` the project chip lists only projects where the user may create issues
  * (the navigator's button and the `C` shortcut, V12-9). With `parent` it creates a child and stays on the parent (V12-8).
  */
@@ -189,7 +189,7 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
   const templateItems = [{ id: "", label: "No template", icon: <TemplateIcon /> }, ...(templates ?? []).map((item) => ({ id: item.id, label: item.name, icon: <TemplateIcon /> }))];
   const typeItems = (types ?? []).map((item) => ({ id: item.type.key, label: item.type.settings.name, icon: <TypeIcon type={item.type.key} /> }));
   const priorityItems = priorityOrder.map((item) => ({ id: item, label: priorityLabel[item] ?? item, icon: item === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={item} /> }));
-  // Huly groups people: the current user first, then the others.
+  // People in groups: the current user first, then the others.
   const personItems = [...people.filter((person) => person.id === user), ...people.filter((person) => person.id !== user)]
     .map((person) => ({ ...person, icon: <Avatar name={person.label} />, group: person.id === user ? "Current user" : "Members" }));
   const labelItems = labels.map((item) => ({ ...item, icon: <Dot name={item.label} /> }));
@@ -245,7 +245,7 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
       </div>
     </fieldset></div>
     <fieldset className="new-issue-pool" disabled={action.busy} aria-label="Properties">
-      {/* "none" is the empty value (X03), shown as "No priority" like Huly's chip. */}
+      {/* "none" is the empty value (X03), shown as "No priority" on the chip. */}
       <Chip label="Priority" text={priority === "none" ? "" : priorityLabel[priority] ?? ""} placeholder="No priority" icon={priority === "none" ? <NoPriorityIcon /> : <PriorityIcon priority={priority} />}
         popup={(close) => <SelectPopup label="Priority" search="Set priority…" items={priorityItems} selected={[priority]}
           onPick={(value) => { setPriority(value as Issue["priority"]); close(); }} />} />

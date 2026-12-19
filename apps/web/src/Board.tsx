@@ -56,8 +56,8 @@ function useCards(view: string, column: string) {
 type Order = Record<string, Issue[]>;
 
 /**
- * A card laid out like Huly's (ADR 0091): a head with the status icon, the key (the card's link), "› parent" and the
- * assignee avatar; the title; a row of property buttons that open Huly's popups; label chips; and a footer with the
+ * A board card (ADR 0091): a head with the status icon, the key (the card's link), "› parent" and the
+ * assignee avatar; the title; a row of property buttons that open popups; label chips; and a footer with the
  * checklist and, on hover or focus, the "…" menu (which holds Move…). The card's label reads key, title and status.
  */
 function Card({ issue, column, columns, order, manual, fields, onMove }: {
@@ -104,7 +104,7 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
     event.dataTransfer.setData("text/plain", issue.id);
     event.dataTransfer.effectAllowed = "move";
   }} data-issue={issue.id} aria-label={`${issue.key} ${issue.title}, ${statusName}`} {...menu.contextProps} onClick={(event) => {
-    // As in Huly, a click anywhere on the card opens the issue; its buttons, links and the portalled popups keep their own.
+    // A click anywhere on the card opens the issue; its buttons, links and the portalled popups keep their own.
     const target = event.target as HTMLElement;
     if (!event.currentTarget.contains(target) || target.closest("a, button, input, select, textarea, label, [popover], dialog") || getSelection()?.isCollapsed === false) return;
     navigate({ ...route, issue: issue.key });

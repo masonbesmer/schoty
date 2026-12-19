@@ -236,7 +236,7 @@ test("pickers: assignee and labels chosen with the keyboard", async () => {
   const issue = await createIssue(owner, "Pick people and labels");
   await owner.goto(issueURL(issue.key));
   const detail = owner.getByRole("region", { name: new RegExp(issue.key, "u") });
-  // Each value is a button that opens Huly's select popup (ADR 0089); its search field takes focus.
+  // Each value is a button that opens the select popup (ADR 0089); its search field takes focus.
   const assignees = detail.getByRole("combobox", { name: "Assignees" });
   const labels = detail.getByRole("combobox", { name: "Labels" });
   const picked = (list: string) => detail.getByRole("listbox", { name: list }).locator('[role="option"][aria-selected="true"] .select-label');

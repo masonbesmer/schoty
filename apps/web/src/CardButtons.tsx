@@ -15,11 +15,11 @@ import { SelectPopup } from "./SelectPopup.tsx";
 import { tip } from "./tooltip.ts";
 
 /**
- * A card's property button (ADR 0091): Huly's 28px bordered link button that opens `popup` 16px under it. `name` is its
+ * A card's property button (ADR 0091): a 28px bordered link button that opens `popup` 16px under it. `name` is its
  * accessible name. Read-only viewers get the same content as text.
  */
 function PopButton({ name, className, editable, children, popup, textNamed = false, tooltip }: {
-  /** Huly's hover text for the button (ADR 0092); read-only marks show `name`. */
+  /** The hover text for the button (ADR 0092); read-only marks show `name`. */
   tooltip?: string | undefined;
   name: string; className: string; editable: boolean; children: ReactNode; popup: (close: () => void) => ReactNode;
   /** The visible text names the button (dates), so `name` only titles the popup: a spoken name must contain the visible text. */
@@ -76,7 +76,7 @@ export function CardAssignee({ issue, editable, names }: { issue: Issue; editabl
   </PopButton>;
 }
 
-/** The card's property row: priority (icon only), milestone and dates as Huly's buttons, each opening its popup. */
+/** The card's property row: priority (icon only), milestone and dates as buttons, each opening its popup. */
 export function CardButtons({ issue, editable, priority, dates, children }: { issue: Issue; editable: boolean; priority: boolean; dates: boolean; children?: ReactNode }) {
   const send = useCardSave(issue);
   const milestones = useMilestones(issue.projectId).data?.filter((item) => item.state === "open" || item.id === issue.milestoneId) ?? [];

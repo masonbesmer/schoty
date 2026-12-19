@@ -39,7 +39,7 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   const issue = await call<{ id: string; key: string; version: number }>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Trashed ${run}` }, once(), 201);
   await call(page, "POST", `/workspaces/${workspace}/issues/bulk`, { items: [{ id: issue.id, version: issue.version }], atomic: true, changes: { trash: true } }, once());
 
-  // Board: Huly's header (ADR 0091; the switcher holds Issues and Board), no edit buttons and no list of other boards under the columns.
+  // Board: the project header (ADR 0091; the switcher holds Issues and Board), no edit buttons and no list of other boards under the columns.
   await page.goto(`/?workspace=${workspace}&project=${project}`);
   await expectSwitcher(page, "Board");
   const board = page.getByRole("region", { name: "Board", exact: true });
@@ -407,7 +407,7 @@ test("V21-5: Backlog as an Issues mode, tab=backlog links, counts, reorder off w
   await axe(page, "backlog mode at 375px");
 });
 
-test("V21-6: Huly cards: status icon, key and parent on top, property buttons with popups, Move… in the menu, card fields on and off", async ({ page }) => {
+test("V21-6: board cards: status icon, key and parent on top, property buttons with popups, Move… in the menu, card fields on and off", async ({ page }) => {
   const workspace = await setup(page);
   const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
     { slug: `cards-${run}`, key: `C${run.toUpperCase()}`, name: `Cards ${run}`, visibility: "private" }, {}, 201)).id;
@@ -423,7 +423,7 @@ test("V21-6: Huly cards: status icon, key and parent on top, property buttons wi
   const toDo = page.getByRole("region", { name: /^To do/u });
   const card = (item: Issue) => page.locator(".board .card").filter({ has: page.locator(".card-key", { hasText: new RegExp(`^${item.key}$`, "u") }) });
 
-  // ADR 0091, Huly's card: the head holds the status icon, the key (the card's link), "› parent" and the assignee avatar;
+  // ADR 0091, the card: the head holds the status icon, the key (the card's link), "› parent" and the assignee avatar;
   // then the title; then the property buttons; the "…" menu in the footer holds Move….
   await page.goto(`/?workspace=${workspace}&project=${project}`);
   await expect(toDo.getByRole("listitem", { name: `${child.key} Child ${run}, To do`, exact: true })).toBeVisible();
@@ -444,7 +444,7 @@ test("V21-6: Huly cards: status icon, key and parent on top, property buttons wi
   await expect(card(parent).getByRole("button", { name: "Set priority" })).toBeVisible();
   await axe(page, "board cards");
 
-  // The priority button opens Huly's select popup and saves that one field; the card follows.
+  // The priority button opens the select popup and saves that one field; the card follows.
   await card(child).getByRole("button", { name: "Priority: High" }).click();
   const popup = page.getByRole("dialog", { name: "Priority: High" });
   await expect(popup.getByRole("combobox", { name: "Priority" })).toHaveAttribute("placeholder", "Set priority…");
@@ -633,7 +633,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(attach).toHaveCount(0);
   await expect(more).toBeFocused();
 
-  // Add sub-issue (Huly's row while there are no children): the New issue dialog; Escape closes it and focus returns.
+  // Add sub-issue (the row while there are no children): the New issue dialog; Escape closes it and focus returns.
   await button("Add sub-issue").press("Enter");
   const create = page.getByRole("dialog", { name: `New child issue of ${issue.key}` });
   await expect(create).toBeVisible();
@@ -670,7 +670,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(comment).toHaveText("");
   await expect(comment).toBeFocused();
 
-  // Properties: the value opens Huly's select popup (ADR 0089); one Escape closes it and focus returns to the value.
+  // Properties: the value opens the select popup (ADR 0089); one Escape closes it and focus returns to the value.
   await button("Assignees Add assignee").press("Enter");
   const assignees = view.getByRole("combobox", { name: "Assignees" });
   await expect(assignees).toBeFocused();
