@@ -12,13 +12,17 @@
 .row-status.status-canceled { color: var(--cat-canceled); }
 
 /* Group headers: no fill, sticky under the bulk bar, 12px/600 with a muted count and a hairline below. */
-.issue-list .issue-group + .issue-group { margin-block-start: .75rem; }
+/* Groups part with space, not lines: a generous gap above each header, and no divider under a group's last row, so
+   where one status ends and the next begins reads at a glance. */
+.issue-list .issue-group + .issue-group { margin-block-start: 1.75rem; }
+.issue-list .issue-rows > .issue-row:last-child { border-block-end: 0; }
 .issue-list .group-head { position: sticky; inset-block-start: 0; z-index: 1; min-block-size: 2.25rem; padding-inline: .25rem; border-radius: 0;
   background: var(--panel); border-block-end: 1px solid var(--line); }
-.issue-list .group-head h3 { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.issue-list .group-head h3 { margin: 0; font-size: var(--text-base); font-weight: 600; }
 .issue-list .group-toggle { gap: .375rem; min-block-size: 2rem; padding-inline: .25rem .5rem; color: var(--ink); font-weight: 600; }
 .issue-list .group-toggle > .icon:first-child { inline-size: 14px; block-size: 14px; color: var(--faint); transition: rotate var(--fast) var(--ease); }
-.issue-list .group-toggle .count { color: var(--faint); font-weight: 500; }
+.issue-list .group-toggle .count { min-inline-size: 1.5rem; padding: 0 .375rem; border-radius: var(--radius-pill, 999px); background: var(--sunken);
+  color: var(--muted); font-size: var(--text-sm); font-weight: 500; line-height: 1.25rem; text-align: center; font-variant-numeric: tabular-nums; }
 .issue-list .group-add { min-inline-size: 1.75rem; min-block-size: 1.75rem; color: var(--faint); }
 .issue-list .group-add:hover { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) {
@@ -33,7 +37,21 @@
   .issue-list[data-selecting] .group-head { inset-block-start: var(--bulk-bar-size, 0px); }
 }
 
-/* Rows: fixed slots for priority, key, status and type, a growing title, then labels, dates and avatars on the right. */
+/* A page of issue rows (a header, then the list) reads as one centred column at most --list-measure wide, so a wide window
+   does not stretch a row's few properties across the screen. The header's dividers still span the panel; its contents and
+   the list share the column's edges, so the row checkbox (shown on hover) lines up with the first toolbar button. Below the
+   measure, both sit 16px from the panel's edges (the header's own inset) instead of the page's 2.5rem. Narrow pages match. */
+@media (min-width: 651px) {
+  section:has(> .view-head ~ .issue-list) {
+    --list-measure: 72rem;
+    /* Percentages resolve against this section (the containing block of the header and the list) where they are used. */
+    --list-edge: max(calc(16rem / 14 - 2.5rem), calc((100% - var(--list-measure)) / 2));
+  }
+  section:has(> .view-head ~ .issue-list) > :not(.view-head, dialog, [popover]) { margin-inline: var(--list-edge); }
+  section:has(> .view-head ~ .issue-list) > .view-head { padding-inline: calc(2.5rem + var(--list-edge)); }
+}
+
+/* Rows: fixed slots for priority, key, status and type, then the title with its labels right after it, then dates and avatars on the right. */
 .issue-list .issue-row { gap: .25rem .5rem; min-block-size: 2.5rem; padding: .25rem .5rem .25rem .25rem; }
 .issue-list .row-priority { inline-size: 1.25rem; }
 .issue-list .issue-row .row-key { min-inline-size: 4.75rem; font-size: var(--text-sm); color: var(--muted); }
@@ -42,17 +60,23 @@
 /* The type's icon and name (Task draws nothing); the slot keeps titles lined up on wide rows. */
 .row-type { flex: none; display: inline-flex; align-items: center; min-inline-size: 4.25rem; max-inline-size: 8rem; overflow: hidden; color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
 .row-type .type { min-inline-size: 0; }
+/* The type recedes behind the key and the title: it qualifies the row, it does not lead it. */
+.issue-list .row-type { color: var(--faint); }
 .issue-list .row-title > a { font-weight: 500; }
+/* The parent key is a reference, not more title: a quiet tag, level with the title. The child count stays plain text. */
+.issue-list .row-parent { padding: 0 .375rem; border-radius: var(--radius-sm, 4px); background: var(--sunken); line-height: 1.25rem; font-variant-numeric: tabular-nums; }
+.issue-list .row-children { line-height: 24px; font-variant-numeric: tabular-nums; }
 .row-labels { flex: 0 1 auto; display: flex; justify-content: flex-end; min-inline-size: 0; overflow: hidden; }
 /* Chips that do not fit drop whole onto a second line the slot clips, rather than being cut mid-word (A15-4). */
 .row-labels .label-chips { flex-wrap: wrap; max-block-size: 1.5rem; overflow: hidden; }
 /* A custom field shown as a property (QA A17-4): its value, named for the tooltip and assistive tech. */
 .row-field { flex: 0 1 auto; max-inline-size: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--muted); }
-.issue-list .row-meta { gap: .75rem; margin-inline-start: 0; font-size: var(--text-sm); color: var(--muted); }
-/* .row-title grows, so the labels and the meta sit flush right. */
+.issue-list .row-meta { gap: .75rem; margin-inline-start: auto; font-size: var(--text-sm); color: var(--muted); }
+/* The title, its context and its labels read as one phrase from the left; the meta columns sit flush right. */
 .issue-list .row-title { flex: 1 1 12rem; }
 .row-meta :is(.row-start, .row-due, .row-updated) { min-inline-size: 5.5rem; text-align: end; }
-.row-meta > :is(.avatars, .row-people) { min-inline-size: 3rem; justify-content: flex-end; }
+/* Wide enough for three overlapping avatars and a "+n", so a row with several assignees does not push its dates left. */
+.row-meta > :is(.avatars, .row-people) { min-inline-size: 4.25rem; justify-content: flex-end; }
 .row-people { display: inline-block; }
 /* A row with no value in any slot keeps the slots' space but draws (and reads) nothing. */
 .row-meta:not(:has(> :not(:empty))) { visibility: hidden; }
@@ -63,8 +87,17 @@
 .issue-list { container-type: inline-size; }
 @container (min-width: 40.0625rem) {
   .issue-list .issue-row { flex-wrap: nowrap; }
-  .issue-list .row-title { min-inline-size: 12rem; }
-  .row-labels { flex: 0 1 auto; max-inline-size: 14rem; justify-content: flex-start; }
+  /* The title takes only its text, so the labels follow it rather than waiting at the far edge. The labels give way
+     (whole chips drop) before the title shrinks: their shrink factor is so much larger that the title's share rounds to
+     nothing (a fraction of a pixel would already show an ellipsis), and once they are gone the title takes all of it.
+     (A title factor below 1 would not do: flexbox then shrinks by only that fraction of the overflow.) */
+  .issue-list .row-title { flex: 0 1 auto; flex-wrap: nowrap; min-inline-size: 0; }
+  /* Past that, the title ends in an ellipsis rather than wrapping, and its parent key and counts stay beside it. */
+  .issue-list .row-title > a { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 24px; }
+  .issue-list .row-title > :not(a) { flex: none; }
+  .row-labels { flex: 0 100000 auto; max-inline-size: 14rem; justify-content: flex-start; margin-inline-start: .5rem; }
+  /* An empty first item lets even the first chip drop to the clipped second line when it does not fit, instead of being cut. */
+  .row-labels .label-chips::before { content: ""; block-size: 1.5rem; margin-inline-end: -.25rem; }
 }
 /* Narrow: the key, status and type make the first line, the title the full width under them (never a sliver beside them,
    A15-4), then labels and meta, the meta flush right. The checkbox sits in a gutter of its own, so every line of the row
