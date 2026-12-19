@@ -40,6 +40,16 @@ export const stageStateLabel: Record<NonNullable<AgentRun["stages"]>[number]["st
   pending: "Pending", running: "Running", succeeded: "Succeeded", failed: "Failed", canceled: "Canceled",
 };
 
+/** How a run or stage state reads at a glance: a status category's lozenge pair and icon, or danger for a failure. */
+export type RunTone = "backlog" | "todo" | "active" | "done" | "canceled" | "failed";
+export const runTone: Record<AgentRun["state"], RunTone> = {
+  queued: "todo", ready: "todo", waiting_approval: "todo", leased: "active", running: "active", cancel_requested: "active",
+  succeeded: "done", failed: "failed", canceled: "canceled", unknown: "backlog",
+};
+export const stageTone: Record<keyof typeof stageStateLabel, RunTone> = {
+  pending: "todo", running: "active", succeeded: "done", failed: "failed", canceled: "canceled",
+};
+
 /** A run's length in words: "45s", "12 min", "2 h 5 min". */
 export function runDuration(from: string, to: string): string {
   const seconds = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));

@@ -1,8 +1,9 @@
+import { NavIcon } from "@schoty/design-tokens";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ApprovalItem, PlanView, planOf, questionText, RunControls, RunState, usePoll } from "./AgentRuns.tsx";
+import { ApprovalItem, PlanView, planOf, questionText, RunControls, RunState, ToneIcon, usePoll } from "./AgentRuns.tsx";
 import { StageGraph } from "./StageGraph.tsx";
-import { approvalKindLabel, isHttps, runDuration, runOutcome, runStateLabel, stageStateLabel, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
+import { approvalKindLabel, isHttps, runDuration, runOutcome, runStateLabel, stageStateLabel, stageTone, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
 import { money } from "./admin/AI.tsx";
 import { api, data, message } from "./api.ts";
 import { Alert } from "./forms.tsx";
@@ -100,7 +101,7 @@ function RunDetail({ id }: { id: string }) {
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/pipelines/{pipeline}/versions", {
       params: { path: { workspace, project: run?.projectId ?? "", pipeline: run?.pipelineId ?? "" } }, signal })).items,
   });
-  const back = <p><Go to={{ workspace, page: "agents" }}>All runs</Go></p>;
+  const back = <p className="run-back"><Go to={{ workspace, page: "agents" }}><NavIcon name="expand" />All runs</Go></p>;
   if (query.error) return <>{back}<Alert>{message(query.error)}</Alert></>;
   if (!run) return <>{back}<p role="status">Loading run…</p></>;
   const definition = versions.data?.find((v) => v.number === run.pipelineVersion)?.definition;
@@ -110,78 +111,85 @@ function RunDetail({ id }: { id: string }) {
   const stageName = (stageId: string | undefined) => stages.find((s) => s.id === stageId)?.name ?? stageId;
   const usage = run.usage;
   const pullRequest = isHttps(run.pullRequestUrl) && run.pullRequestUrl;
+  const stageMeta = (s: (typeof stages)[number]) => [
+    s.needs.length > 0 && <>after {s.needs.map(stageName).join(", ")}</>,
+    s.approval && <>needs approval to start</>,
+    s.attempts > 1 && <>attempt {s.attempts}</>,
+    s.startedAt && s.finishedAt && <>took {runDuration(s.startedAt, s.finishedAt)}</>,
+    s.startedAt && !s.finishedAt && <>since {when(s.startedAt)}</>,
+  ].filter(Boolean).map((part, i) => <span key={i}>{part}</span>);
   return <section aria-labelledby="run-title" className="run-detail">
     {back}
     <header className="run-head">
-      <h2 id="run-title" ref={heading} tabIndex={-1}>{run.pipelineName}<span className="visually-hidden"> on {run.issueKey}</span></h2>
-      <p className="muted">{run.agentName} on <Go className="key-title" to={{ workspace, project: run.projectId, issue: run.issueId }}><code>{run.issueKey}</code> {run.issueTitle}</Go></p>
-      <p className="run-outcome"><RunState run={run} cost={false} /> <span>{runOutcome(run)}</span></p>
+      <div className="run-title">
+        <h2 id="run-title" ref={heading} tabIndex={-1}>{run.pipelineName}<span className="visually-hidden"> on {run.issueKey}</span></h2>
+        <p className="muted">{run.agentName} on <Go className="key-title" to={{ workspace, project: run.projectId, issue: run.issueId }}><code>{run.issueKey}</code> {run.issueTitle}</Go></p>
+        <p className="run-outcome"><RunState run={run} cost={false} /> <span>{runOutcome(run)}</span></p>
+      </div>
       {(pullRequest || contributor) && <div className="run-actions">
         {pullRequest && <a className="button" href={pullRequest} target="_blank" rel="noreferrer">Review pull request #{run.pullRequestNumber}</a>}
         {contributor && <RunControls run={run} />}
       </div>}
-      <dl className="run-facts">
-        <dt>Requested by</dt><dd>{requester(run)}, {when(run.createdAt)}</dd>
-        {run.finishedAt && <><dt>Finished</dt><dd>{when(run.finishedAt)}</dd></>}
-        {!run.finishedAt && run.state === "running" && <><dt>Last update</dt><dd>{when(run.updatedAt)}</dd></>}
-      </dl>
     </header>
 
-    {pending.length > 0 && <section aria-labelledby="approvals-title" className="run-attention">
-      <h3 id="approvals-title">Waiting for a decision</h3>
-      {contributor ? <ul className="plain" aria-label="Pending approvals">{pending.map((a) => <ApprovalItem key={a.id} approval={a} />)}</ul>
-        : <p>{pending.length === 1 ? "An approval waits" : `${String(pending.length)} approvals wait`} for a project contributor.</p>}
-    </section>}
+    <div className="run-body">
+      <div className="run-main">
+        {pending.length > 0 && <section aria-labelledby="approvals-title" className="run-attention">
+          <h3 id="approvals-title">Waiting for a decision</h3>
+          {contributor ? <ul className="plain" aria-label="Pending approvals">{pending.map((a) => <ApprovalItem key={a.id} approval={a} />)}</ul>
+            : <p>{pending.length === 1 ? "An approval waits" : `${String(pending.length)} approvals wait`} for a project contributor.</p>}
+        </section>}
 
-    <section aria-labelledby="stages-title">
-      <h3 id="stages-title">Progress</h3>
-      {/* The graph earns its space only when stages depend on each other; the list carries the same content. */}
-      {stages.length > 1 && <StageGraph stages={stages} stateLabel={(s) => stageStateLabel[s as keyof typeof stageStateLabel]}
-        caption={definition ? "Arrows point from a stage to the stages that wait for it." : "Stages of this run; their order is not shown."} />}
-      {stages.length === 0 ? <p className="muted">No stages started yet.</p> : <ol aria-label="Stages" className="stage-steps">{stages.map((s) => <li key={s.id} className={`stage-${s.state}`}>
-        <strong>{s.name}</strong>: <span className="run-state">{stageStateLabel[s.state]}</span>
-        <span className="muted">
-          {s.needs.length > 0 && <> · after {s.needs.map(stageName).join(", ")}</>}
-          {s.approval && <> · needs approval to start</>}
-          {s.attempts > 1 && <> · attempt {s.attempts}</>}
-          {s.startedAt && s.finishedAt && <> · took {runDuration(s.startedAt, s.finishedAt)}</>}
-          {s.startedAt && !s.finishedAt && <> · since {when(s.startedAt)}</>}
-        </span>
-      </li>)}</ol>}
-      <EventLog run={run} poll={poll} stageName={stageName} />
-    </section>
+        <section aria-labelledby="stages-title">
+          <h3 id="stages-title">Progress</h3>
+          {/* The graph earns its space only when stages depend on each other; the list carries the same content. */}
+          {stages.length > 1 && <StageGraph stages={stages} stateLabel={(s) => stageStateLabel[s as keyof typeof stageStateLabel]}
+            caption={definition ? "Arrows point from a stage to the stages that wait for it." : "Stages of this run; their order is not shown."} />}
+          {stages.length === 0 ? <p className="muted">No stages started yet.</p> : <ol aria-label="Stages" className="stage-steps">{stages.map((s) => <li key={s.id} className={`tone-${stageTone[s.state]}`}>
+            <ToneIcon tone={stageTone[s.state]} />
+            <strong>{s.name}</strong><span className="visually-hidden">: </span><span className="stage-state">{stageStateLabel[s.state]}</span>
+            <span className="stage-meta">{stageMeta(s)}</span>
+          </li>)}</ol>}
+          <EventLog run={run} poll={poll} stageName={stageName} />
+        </section>
 
-    {decided.length > 0 && <section aria-labelledby="decisions-title">
-      <h3 id="decisions-title">Decisions</h3>
-      <ul aria-label="Decided approvals">{decided.map((a) => <li key={a.id}>
-        {approvalKindLabel[a.kind]}{a.stageId && <> for {stageName(a.stageId)}</>}: {a.state} {a.decidedAt && <>{when(a.decidedAt)}</>}
-        {a.comment && <> — “{a.comment}”</>}
-        {a.kind === "question" && <dl className="run-facts">
-          <dt>Question</dt><dd><pre className="release-notes" tabIndex={0}>{questionText(a)}</pre></dd>
-          {a.answer !== undefined && <><dt>Answer</dt><dd><pre className="release-notes" tabIndex={0}>{a.answer}</pre></dd></>}
-        </dl>}
-        {a.kind === "plan" && <PlanDetails approval={a} label={run.issueKey} />}
-        {a.kind === "permission" && <pre className="release-notes" tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre>}
-      </li>)}</ul>
-    </section>}
+        {decided.length > 0 && <section aria-labelledby="decisions-title">
+          <h3 id="decisions-title">Decisions</h3>
+          <ul aria-label="Decided approvals" className="run-decisions">{decided.map((a) => <li key={a.id}>
+            {approvalKindLabel[a.kind]}{a.stageId && <> for {stageName(a.stageId)}</>}: {a.state} {a.decidedAt && <>{when(a.decidedAt)}</>}
+            {a.comment && <> — “{a.comment}”</>}
+            {a.kind === "question" && <dl className="run-facts">
+              <dt>Question</dt><dd><pre className="release-notes" tabIndex={0}>{questionText(a)}</pre></dd>
+              {a.answer !== undefined && <><dt>Answer</dt><dd><pre className="release-notes" tabIndex={0}>{a.answer}</pre></dd></>}
+            </dl>}
+            {a.kind === "plan" && <PlanDetails approval={a} label={run.issueKey} />}
+            {a.kind === "permission" && <pre className="release-notes" tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre>}
+          </li>)}</ul>
+        </section>}
+      </div>
 
-    {/* Accounting and connection details matter to admins and when something goes wrong; they stay one click away. */}
-    <details className="run-more" open={run.budgetBreached || run.stale}>
-      <summary>Run details</summary>
-      <section aria-labelledby="usage-title">
-        <h3 id="usage-title">Usage and budget</h3>
-        {usage ? <dl className="run-facts">
-          <dt>Tokens</dt><dd>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out</dd>
-          <dt>Cost</dt><dd>{usage.costUnknown || usage.costMinor === undefined ? "Cost unknown: the model has no price set, so only token limits apply." : money(usage.costMinor, usage.currency)}</dd>
-          <dt>Budget</dt><dd>{run.budgetBreached ? "Exceeded; cancellation requested." : "Within budget."} Reserved {money(usage.estimateMinor, usage.currency)} and {usage.estimateTokens.toLocaleString()} tokens{usage.reservation === "settled" ? ", now settled" : usage.reservation ? ` (${usage.reservation})` : ""}.</dd>
-        </dl> : <p className="muted">No usage reported.</p>}
-      </section>
-      <dl className="run-facts">
-        <dt>Agent</dt><dd>{run.agentName}</dd>
-        <dt>Pipeline</dt><dd>{run.pipelineName}, version {run.pipelineVersion}</dd>
-        {run.lease && !run.finishedAt && <><dt>Connection</dt><dd>{run.stale ? <strong>The agent seems disconnected. </strong> : null}Last heartbeat {when(run.lease.heartbeatAt)}, lease until {when(run.lease.expiresAt)} (fence {run.lease.fence})</dd></>}
-      </dl>
-    </details>
+      {/* Who, when, which agent and what it cost: reference facts beside the work, as the issue view's properties. */}
+      <aside className="run-aside" aria-labelledby="facts-title">
+        <h3 id="facts-title">Details</h3>
+        <dl className="run-facts">
+          <dt>Requested by</dt><dd>{requester(run)}</dd>
+          <dt>Requested</dt><dd>{when(run.createdAt)}</dd>
+          {run.finishedAt && <><dt>Finished</dt><dd>{when(run.finishedAt)}</dd></>}
+          {!run.finishedAt && run.state === "running" && <><dt>Last update</dt><dd>{when(run.updatedAt)}</dd></>}
+          <dt>Agent</dt><dd>{run.agentName}</dd>
+          <dt>Pipeline</dt><dd>{run.pipelineName}, version {run.pipelineVersion}</dd>
+          {run.lease && !run.finishedAt && <><dt>Connection</dt><dd>{run.stale ? <strong className="run-warn">The agent seems disconnected. </strong> : null}Last heartbeat {when(run.lease.heartbeatAt)}, lease until {when(run.lease.expiresAt)}</dd></>}
+        </dl>
+        <section aria-labelledby="usage-title">
+          <h3 id="usage-title">Usage and budget</h3>
+          {usage ? <dl className="run-facts">
+            <dt>Tokens</dt><dd>{usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out</dd>
+            <dt>Cost</dt><dd>{usage.costUnknown || usage.costMinor === undefined ? "Cost unknown: the model has no price set, so only token limits apply." : money(usage.costMinor, usage.currency)}</dd>
+            <dt>Budget</dt><dd>{run.budgetBreached ? <strong className="run-warn">Exceeded; cancellation requested.</strong> : "Within budget."} Reserved {money(usage.estimateMinor, usage.currency)} and {usage.estimateTokens.toLocaleString()} tokens{usage.reservation === "settled" ? ", now settled" : usage.reservation ? ` (${usage.reservation})` : ""}.</dd>
+          </dl> : <p className="muted">No usage reported.</p>}
+        </section>
+      </aside>
+    </div>
   </section>;
 }
 
@@ -197,6 +205,7 @@ function EventLog({ run, poll, stageName }: { run: AgentRun; poll: number | fals
     refetchInterval: poll,
   });
   const items = events.data?.pages.flatMap((p) => p.items) ?? [];
+  const links = items.some((e) => e.pullRequest ?? e.artifacts.length > 0);
   // Events of a run mostly share its day: show the time alone then, with the full stamp on hover.
   const day = (iso: string) => formatDateTime(iso, { dateStyle: "short" });
   const stamp = (iso: string) => <time dateTime={iso} title={formatDateTime(iso)}>
@@ -206,15 +215,15 @@ function EventLog({ run, poll, stageName }: { run: AgentRun; poll: number | fals
     {events.error && <Alert>{message(events.error)}</Alert>}
     {events.data && items.length === 0 && <p className="muted">The agent has not reported anything yet.</p>}
     {items.length > 0 && <div className="table-scroll" tabIndex={0} role="region" aria-label="Activity table"><table className="events">
-      <thead><tr><th scope="col">Time</th><th scope="col">Stage</th><th scope="col">Update</th><th scope="col">Links</th></tr></thead>
+      <thead><tr><th scope="col">Time</th><th scope="col">Stage</th><th scope="col">Update</th>{links && <th scope="col">Links</th>}</tr></thead>
       <tbody>{items.map((e) => <tr key={e.seq}>
         <td className="when">{stamp(e.createdAt)}</td>
-        <td>{e.stageId ? stageName(e.stageId) : "—"}</td>
+        <td className="event-stage">{e.stageId ? stageName(e.stageId) : "—"}</td>
         <td className="message">{e.stageState && <span className="run-state">{stageStateLabel[e.stageState]}{e.message ? ": " : ""}</span>}{e.message}</td>
-        <td>
-          {e.pullRequest && (isHttps(e.pullRequest.url) ? <a href={e.pullRequest.url} target="_blank" rel="noreferrer">Pull request #{e.pullRequest.number}</a> : `Pull request #${String(e.pullRequest.number)}`)}
-          {e.artifacts.map((a, i) => <span key={i}>{" "}{isHttps(a.url) ? <a href={a.url} target="_blank" rel="noreferrer">{a.label ?? a.kind}</a> : a.label ?? a.kind}</span>)}
-        </td>
+        {links && <td><span className="event-links">
+          {e.pullRequest && (isHttps(e.pullRequest.url) ? <a href={e.pullRequest.url} target="_blank" rel="noreferrer">Pull request #{e.pullRequest.number}</a> : <span>Pull request #{e.pullRequest.number}</span>)}
+          {e.artifacts.map((a, i) => isHttps(a.url) ? <a key={i} href={a.url} target="_blank" rel="noreferrer">{a.label ?? a.kind}</a> : <span key={i}>{a.label ?? a.kind}</span>)}
+        </span></td>}
       </tr>)}</tbody>
     </table></div>}
     {events.hasNextPage && <button className="secondary" disabled={events.isFetchingNextPage} onClick={() => void events.fetchNextPage()}>Load more activity</button>}

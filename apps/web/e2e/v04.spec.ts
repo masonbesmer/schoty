@@ -405,9 +405,8 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await expect(events).toContainText("Implementing <b>not markup</b>");
   await expect(events.getByRole("link", { name: "Build log" })).toHaveAttribute("href", "https://ci.example.com/build/7");
   await expect(detail.getByRole("link", { name: "Pull request #77" }).first()).toHaveAttribute("href", "https://github.com/acme/app/pull/77");
-  // Usage, budget and the lease sit in the collapsed Run details.
-  await expect(detail.getByRole("region", { name: "Usage and budget" })).toHaveCount(0);
-  await detail.getByText("Run details", { exact: true }).click();
+  // Usage and budget sit in the Details column beside the work, always shown.
+  await expect(detail.getByRole("complementary", { name: "Details" })).toContainText("Requested by");
   await expect(detail.getByRole("region", { name: "Usage and budget" })).toContainText("500 in · 100 out");
   await expect(detail.getByRole("region", { name: "Usage and budget" })).toContainText(/Cost\s*unknown/u);
   await axe("#main-content");
