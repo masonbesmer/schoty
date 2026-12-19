@@ -42,6 +42,7 @@ Three user requirements rounds are consolidated in 00-product. The following dec
 | Release-notes day in the reader's zone | ADR 0150 (amends ADR 0106 §3): optional `timeZone` on release notes; the title repeats the milestone name only when it differs | Accepted 2026-12-18 (QA A17-8) |
 | Unmet transitions, session end, access fingerprint | ADR 0155 (amends ADR 0056, 0093, docs/04): `WorkflowTransitionPage.unavailable` with failed rules, shown disabled; a data 401 shows "session ended"; role-aware access fingerprint; status name in status notifications; quota detail | Proposed 2026-12-17 (operator decisions A07-10, A01-1; QA A17-7, A17-13, A04-4); accepted 2026-12-18 |
 | Settings forms keep what they cannot show | ADR 0160 (amends ADR 0015, 0034, 0053): `ProjectIssueTypeInput.fields` optional; the template form sends only what changed; plugin identities marked and kept out of grants and Run as | Accepted 2026-12-18 (QA A07-1, A04-1, A03-3, A10-12) |
+| Issue view affordance and rhythm | ADR 0161 (amends ADR 0086, 0089, 0133): properties panel on `--lane`, status as its lozenge, whole-row hit areas for editable values, read-only values muted; one-row tool sections; banded 920px main column | Accepted 2026-12-19 (operator review) |
 
 ## Critical proofs of concept (do not treat as done)
 1. Shared OpenAPI schema generates and compiles Go/TypeScript/Swift without manual fixes; 3.1 subset documented or ADR for 3.0.3.

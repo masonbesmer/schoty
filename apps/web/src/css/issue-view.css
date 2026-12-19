@@ -77,6 +77,30 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-column > section > h3, .issue-view .activity-head h3 { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(40 * var(--px)); margin: 0;
   font-size: var(--text-base); font-weight: 600; color: var(--ink); }
 .issue-column > section > h3 { border-block-end: 1px solid var(--divider); margin-block-end: calc(12 * var(--px)); }
+/* A section whose whole body is its buttons or a single entry (AI assist, Agent runs before any run, one plugin link,
+   one attachment or reference) is one row between hairlines: the heading in a 128px column, as the properties panel's
+   labels, the body beside it. Rows that follow each other share a hairline and drop the column gap, so they read as one
+   list of tools instead of headings over lone buttons. */
+.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)) calc(16 * var(--px)); min-height: calc(48 * var(--px));
+  padding-block: calc(8 * var(--px)); border-block: 1px solid var(--divider); }
+.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) + section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) { margin-block-start: calc(-25 * var(--px)); }
+.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > h3 { flex: 0 0 calc(128 * var(--px)); min-height: calc(32 * var(--px)); margin: 0; border: 0; }
+.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > :last-child { margin: 0; }
+.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > :is(.actions, .records) { flex: 1 1 16rem; min-width: 0; gap: calc(8 * var(--px)); }
+.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > .records > li { padding: 0; border: 0; }
+
+/* Wide (the panel beside the column): the column reads as three bands, not an even list. The header (parent card,
+   title, description and its insert row) is one tight group (16px, 10px); 36px separates the parts below it; Activity
+   starts a further 16px down (52px). 920px wide, 40px above and 64px below. Narrow keeps the 24px stack. */
+@container (min-width: 721px) {
+  .issue-column { width: min(calc(920 * var(--px)), 100% - calc(48 * var(--px))); gap: calc(36 * var(--px)); padding-block: calc(40 * var(--px)) calc(64 * var(--px)); }
+  .issue-column > .parent-card { margin-block-end: calc(-20 * var(--px)); }
+  .issue-column > .title-field + .description-field { margin-block-start: calc(-26 * var(--px)); }
+  .issue-column > .description-field .insert-row { margin-block-start: 0; }
+  .issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) + section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) { margin-block-start: calc(-37 * var(--px)); }
+  .issue-column > .activity { margin-block-start: calc(16 * var(--px)); }
+}
 
 /* Properties panel: the whole column, a 1px line before it, 12px space on top, rows 16px 32px inside: a 128px label,
    16px, a 192px value; 36px rows; dividers run the full 400px. */
@@ -92,6 +116,28 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-view .issue-aside :is(.prop-value, .prop-static) { min-height: calc(32 * var(--px)); padding: 0 calc(12 * var(--px)); font-size: calc(13 * var(--px)); border-radius: calc(6 * var(--px)); }
 .issue-view .issue-aside .prop-divider { margin: calc(12 * var(--px)) calc(-32 * var(--px)); }
 .issue-view .issue-aside .prop-row > .blocked { margin-inline-start: calc(156 * var(--px)); }
+/* The panel sits one step back from the page on the lane colour, so the view has two planes: the work in the main
+   column, its facts beside it. Values keep the hover shade; unset values are faint, so set values read first. */
+.issue-view .issue-aside { background: var(--lane); }
+.issue-view .issue-aside .prop-value .placeholder, .issue-view .issue-aside .prop-value:has(.placeholder) .icon { color: var(--faint); }
+/* Status, the first row, is the panel's one mark: its category lozenge (icon and name), not plain text. */
+.issue-view .issue-aside .lozenge { gap: calc(6 * var(--px)); padding: calc(2 * var(--px)) calc(8 * var(--px)) calc(2 * var(--px)) calc(6 * var(--px));
+  font-size: calc(13 * var(--px)); line-height: calc(20 * var(--px)); }
+.issue-view .issue-aside .lozenge .status-icon { color: inherit; }
+.issue-view .issue-aside .prop-value:has(> .lozenge) { padding-inline: calc(6 * var(--px)); }
+/* The whole row is the control: an editable value's hit area reaches over its label (12px past the row either side),
+   so the row shades as one on hover and its label darkens; read-only values (Type, Project, Updated, a viewer's rows)
+   are muted and never react, so what can be changed reads at a glance. */
+.issue-view .issue-aside .prop { position: relative; border-radius: var(--radius); }
+.issue-view .issue-aside .prop > .prop-value:not(:disabled) { position: static; }
+.issue-view .issue-aside .prop > .prop-value:not(:disabled)::before { content: ""; position: absolute; inset: 0 calc(-12 * var(--px)); border-radius: var(--radius); }
+@media (hover: hover) {
+  .issue-view .issue-aside .prop > .prop-value:not(:disabled):hover { background: transparent; }
+  .issue-view .issue-aside .prop:has(> .prop-value:not(:disabled):hover) { background: var(--hover); box-shadow: 0 0 0 calc(12 * var(--px)) var(--hover);
+    clip-path: inset(0 calc(-12 * var(--px)) round var(--radius)); }
+  .issue-view .issue-aside .prop:has(> .prop-value:not(:disabled):hover) > .prop-label { color: var(--ink); }
+}
+.issue-view .issue-aside :is(.prop > .prop-static, .prop > .prop-value:disabled) { color: var(--muted); }
 
 /* Relations as rows (Blocked by, Related…): each related issue a 32px line of icon and key, × at the row's end. */
 .relation-prop { align-items: start; }
