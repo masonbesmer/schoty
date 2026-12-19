@@ -2655,3 +2655,10 @@ QA run 419a3f8a (2026-12-17), fix agent W1: board, issue lists, saved views and 
 - Checks: `pnpm typecheck` exit 0; `eslint .` in every package exit 0; web vitest 33 files, 174 passed. Visual: Vite against kanban-dev (seeded data), Chrome 1440×900, board with and without a tooltip and two issue views (ATL-1 with sub-issues, ATL-2), light and dark, before and after. Issue views are byte-identical; board and tooltip differ by 33–40 scattered pixels, fewer than two "after" runs differ from each other (67–159: the live badges), so no visible change.
 - Left as is: historical ADRs, `docs/ux-modernization/`, earlier STATUS entries; docs/06-web-design.md still describes some layouts as "like Huly's" (no alias mention); `packages/editor` and server test names (`TestHulyFormats`) and one migration comment still name Huly.
 - Next: reword docs/06 and the editor/server test names if the operator wants Huly gone from the whole repo.
+
+## Realtime: a revoked stream always closes with 4403 (2026-12-19)
+
+- CI on PR 58 (web only) failed once in `TestEventStreamDeliveryReplayAndRevocation`: after the member was removed the client read `permission_revoked` and then a bare EOF instead of close status 4403; the rerun passed.
+- Cause: `serve` cancelled its context on return, and coder/websocket drops the connection without a close frame as soon as a read context ends (`setupReadTimeout` → `context.AfterFunc` → `c.close()`). The reader goroutine reads with that context, so the drop raced `ServeHTTP`'s `conn.Close(4403, …)`. The web client relies on 4403 to show "Access changed".
+- Fix (`apps/server/internal/realtime/conn.go`): `ServeHTTP` owns the context and cancels it only after the Close call; `serve` no longer cancels its own. No API or behaviour change besides the close frame now always arriving.
+- Checks (Docker, golang:1.27.5, the Taskfile's test PostgreSQL and S3): the failing test `-count=50` passed; all `TestEventStream*` passed; `gofmt -l`, `go vet` for realtime and httpserver clean; `internal/realtime` unit tests pass.
