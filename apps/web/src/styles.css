@@ -442,6 +442,20 @@ table.runs .badge { white-space: nowrap; }
 .stage-node.stage-failed, .stage-node.stage-canceled { border: 2px dashed var(--danger); }
 
 /* Calendar and timeline (V5-4) */
+/* One toolbar row under the page header (which already names the view and the mode): the step buttons, the period, then
+   the zoom or "Show" choice at the far end. On a narrow screen the choice wraps under the period rather than pushing it. */
+.schedule-bar { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)) calc(12 * var(--px)); margin-block: calc(4 * var(--px)) calc(8 * var(--px)); }
+.schedule-bar h3 { margin: 0; white-space: nowrap; }
+.schedule-bar .switcher { margin-inline-start: auto; }
+.schedule-step { display: flex; gap: calc(4 * var(--px)); }
+.schedule-step .icon-only { display: grid; place-items: center; inline-size: var(--target); padding: 0; }
+/* The help line fits the pointer: the keyboard and drag sentence only where there is a mouse, a short touch hint elsewhere. */
+.schedule-hint { margin-block: 0 calc(8 * var(--px)); font-size: var(--text-sm); }
+.schedule-hint .hint-fine { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .schedule-hint .hint-fine { display: inline; }
+  .schedule-hint .hint-touch { display: none; }
+}
 .calendar { width: 100%; table-layout: fixed; border-collapse: collapse; margin-block: 1rem; }
 .calendar th { color: var(--muted); font-size: .85rem; text-align: start; padding: .3rem; }
 .calendar td { vertical-align: top; border: 1px solid var(--divider); height: 7rem; padding: .25rem; background: var(--panel); overflow: hidden; }
@@ -466,18 +480,34 @@ table.runs .badge { white-space: nowrap; }
 .day-chip.closed { cursor: default; }
 .day-more button { min-height: 0; padding: 0 .3rem; font-size: inherit; }
 .milestone, .milestone-mark { color: var(--danger); }
-.timeline { --label: 16rem; position: relative; overflow-x: auto; margin-block: 1rem; }
+/* The track takes the width the label column leaves (Schedule.tsx measures it); below a day's least width it scrolls here,
+   inside the timeline, never the page. The label column narrows with the schedule: the key and the start of the title. */
+.timeline { --label: 16rem; position: relative; overflow-x: auto; overscroll-behavior-x: contain; margin-block: 1rem; }
+@container schedule (max-width: 52rem) { .timeline { --label: 11rem; } }
+@container schedule (max-width: 32rem) { .timeline { --label: 7.5rem; } }
 .timeline-rows { list-style: none; margin: 0; padding: 0; }
 .timeline-row { display: grid; grid-template-columns: var(--label) var(--track); height: var(--row); align-items: center; border-bottom: 1px solid var(--divider); }
 .timeline-label { position: sticky; left: 0; z-index: 2; height: 100%; display: flex; align-items: center; gap: .3rem; background: var(--panel); padding-inline-end: .4rem; min-width: 0; }
 .timeline-label a { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.timeline-label button { min-height: 36px; }
+/* "Dates" is a calendar icon over the end of the label, out of sight until the row is pointed at or the button has focus,
+   so it no longer takes width from the bars. Touch has no hover: a tap on the bar opens the same dialog. */
+.timeline-dates { position: absolute; inset-inline-end: calc(4 * var(--px)); inset-block-start: 50%; translate: 0 -50%; display: grid; place-items: center;
+  inline-size: var(--target); min-height: 0; block-size: var(--target); padding: 0; background: var(--panel); border-color: var(--line); opacity: 0; pointer-events: none; }
+.timeline-dates:focus { opacity: 1; pointer-events: auto; }
+@media (hover: hover) and (pointer: fine) {
+  .timeline-row:hover .timeline-dates { opacity: 1; pointer-events: auto; }
+}
 .timeline-track { position: relative; height: 100%; }
 .timeline-head { color: var(--muted); font-size: .75rem; }
 .tick, .milestone-mark { position: absolute; bottom: .2rem; padding-inline-start: 2px; }
 .bar { position: absolute; top: 8px; bottom: 8px; display: flex; align-items: center; justify-content: space-between; background: var(--accent); color: var(--on-accent);
   border-radius: 6px; font-size: .75rem; overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
 .bar.closed { background: var(--muted); cursor: default; }
+@media (pointer: coarse) { .bar.closed { cursor: pointer; } }
+/* An issue that runs past the period stops square at that edge, with no handle there: its real end is out of view. */
+.bar.cut-start { border-start-start-radius: 0; border-end-start-radius: 0; }
+.bar.cut-end { border-start-end-radius: 0; border-end-end-radius: 0; }
+.bar.cut-start > .handle[data-edge="start"], .bar.cut-end > .handle[data-edge="due"] { visibility: hidden; }
 .handle { width: 8px; align-self: stretch; flex: none; cursor: ew-resize; }
 /* The key, or nothing when the bar is too short for all of it (A15-15): it is one unbreakable box after a zero-width
    space, so when it does not fit it wraps onto a second line that the one-line box clips away. */
