@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isDay, shortDate, dateRange } from "./dates.ts";
+import { agenda, isDay, shortDate, dateRange } from "./dates.ts";
 import { formatDay } from "./time.ts";
 
 describe("shortDate", () => {
@@ -49,5 +49,36 @@ describe("date ranges (A08-3)", () => {
     expect(dateRange({ startDate: "2026-12-17", dueDate: null })).toBe("starts 2026-12-17");
     expect(dateRange({ dueDate: "2026-12-23" })).toBe("due 2026-12-23");
     expect(dateRange({})).toBeUndefined();
+  });
+});
+
+describe("agenda (narrow calendar)", () => {
+  const december = { from: "2026-12-01", to: "2026-12-31" };
+  const days = (list: ReturnType<typeof agenda<{ key: string; startDate?: string; dueDate?: string }>>) =>
+    list.map(({ day, entries }) => `${day}:${entries.map((e) => `${e.item.key}/${e.mark}`).join(",")}`);
+
+  it("lists an issue on its start, its due day and today, not every day between", () => {
+    const long = { key: "A", startDate: "2026-12-03", dueDate: "2026-12-28" };
+    expect(days(agenda([long], december, "2026-12-20"))).toEqual(["2026-12-03:A/start", "2026-12-20:A/ongoing", "2026-12-28:A/due"]);
+  });
+
+  it("carries an issue that began earlier onto the period's first day, and drops one due later", () => {
+    const early = { key: "B", startDate: "2026-11-30", dueDate: "2027-01-04" };
+    expect(days(agenda([early], december, "2027-01-02"))).toEqual(["2026-12-01:B/ongoing"]);
+  });
+
+  it("marks a one-day issue and an issue with only one date", () => {
+    const items = [{ key: "C", startDate: "2026-12-05", dueDate: "2026-12-05" }, { key: "D", dueDate: "2026-12-05" }, { key: "E", startDate: "2026-12-06" }];
+    expect(days(agenda(items, december, "2026-11-01"))).toEqual(["2026-12-05:C/both,D/due", "2026-12-06:E/start"]);
+  });
+
+  it("lists what starts or is due on a day before what continues through it", () => {
+    const items = [{ key: "G", startDate: "2026-12-01", dueDate: "2026-12-30" }, { key: "H", dueDate: "2026-12-20" }];
+    expect(days(agenda(items, december, "2026-12-20"))).toEqual(["2026-12-01:G/start", "2026-12-20:H/due,G/ongoing", "2026-12-30:G/due"]);
+  });
+
+  it("keeps today and milestone days in the period even when empty, and skips the rest", () => {
+    expect(days(agenda([], december, "2026-12-20", ["2026-12-24", "2027-01-02"]))).toEqual(["2026-12-20:", "2026-12-24:"]);
+    expect(agenda([{ key: "F", dueDate: "2027-02-01" }], december, "2027-01-02")).toEqual([]);
   });
 });

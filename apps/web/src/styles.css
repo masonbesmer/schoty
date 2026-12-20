@@ -513,13 +513,34 @@ table.runs .badge { white-space: nowrap; }
 .day-chip { background: var(--notice); border-radius: 4px; padding: .1rem .3rem; cursor: grab; }
 /* The link is the chip's own box, not an inline run past the cell's edge, so all of it can be tapped inside the cell. */
 .day-chip a { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--ink); text-decoration: none; }
-/* In a narrow calendar (a folded phone) one line held only "ATL…": a chip takes two lines there, so its key and the
-   start of its title show. */
+/* The timeline sizes itself to this container. The calendar never shows its grid at 40rem or less: Calendar measures the
+   same width and lists the period as an agenda there (a seven-column grid left each chip about 50px, "ATL…"). */
 .schedule { container: schedule / inline-size; }
-@container schedule (max-width: 40rem) {
-  .day-chip { padding-inline: .2rem; }
-  .day-chip a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
-}
+/* The narrow calendar's agenda: a day's heading, then one row per issue that starts, is due or is under way that day.
+   A row is the issue's link (status icon, key, title cut to one line, the start/due marker) and its "Change dates" button. */
+.agenda, .agenda-items { list-style: none; margin: 0; padding: 0; }
+.agenda { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(12 * var(--px)); margin-block: calc(8 * var(--px)) calc(16 * var(--px)); }
+/* "Today" scrolls today's heading to the top with a little room above it. */
+.agenda-day { scroll-margin-block-start: calc(8 * var(--px)); }
+.agenda-date { display: flex; align-items: center; gap: calc(8 * var(--px)); margin: 0; padding-block: calc(4 * var(--px)); border-block-end: 1px solid var(--divider);
+  font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
+/* Today is named in words with an icon, not by colour alone. */
+.agenda-date[aria-current] { color: var(--ink); }
+.agenda-today { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); padding: 0 calc(6 * var(--px)); border-radius: var(--radius-sm);
+  background: var(--accent-subtle); color: var(--ink); font-size: var(--text-xs); }
+.agenda-row { display: flex; align-items: center; gap: calc(4 * var(--px)); min-block-size: var(--target); border-block-end: 1px solid var(--divider); font-size: var(--text-sm); }
+.agenda-none, .agenda-milestone { padding-inline: calc(4 * var(--px)); color: var(--muted); }
+.agenda-diamond { margin-inline-end: calc(4 * var(--px)); color: var(--danger); }
+.agenda-link { flex: 1; min-inline-size: 0; align-self: stretch; display: flex; align-items: center; gap: calc(6 * var(--px)); padding-inline: calc(4 * var(--px));
+  color: var(--ink); text-decoration: none; border-radius: var(--radius-sm); }
+/* The whole row is the link: a hover tint shows it, not an underline across the key, title and marker. */
+.agenda-link:hover { background: var(--hover); text-decoration: none; }
+.agenda-link code { flex: none; color: var(--muted); font-size: var(--text-xs); font-weight: 600; }
+.agenda-title { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agenda-row.closed .agenda-title { text-decoration: line-through; color: var(--muted); }
+.agenda-mark { flex: none; color: var(--muted); font-size: var(--text-xs); }
+.agenda-dates { flex: none; display: grid; place-items: center; inline-size: var(--target); block-size: var(--target); min-height: 0; padding: 0; }
+.agenda-empty { margin-block: calc(16 * var(--px)); }
 .day-chip.closed a { text-decoration: line-through; }
 .day-chip.closed { cursor: default; }
 .day-more button { min-height: 0; padding: 0 .3rem; font-size: inherit; }

@@ -24,7 +24,7 @@ type RowGroup = { key: string; label: string; issues: Issue[]; status?: Workflow
 export type BacklogRows = { status: WorkflowStatus | undefined; reorder?: ((id: string, to: number) => void) | undefined; move?: ((issue: Issue) => void) | undefined; busy: boolean };
 
 const rank: Record<Category, number> = { backlog: 0, todo: 1, active: 2, done: 3, canceled: 4 };
-const categoryLabel: Record<Category, string> = { backlog: "Backlog", todo: "To do", active: "In progress", done: "Done", canceled: "Canceled" };
+export const categoryLabel: Record<Category, string> = { backlog: "Backlog", todo: "To do", active: "In progress", done: "Done", canceled: "Canceled" };
 
 /** A status as its category icon, named for assistive tech and the tooltip: the group or column header names it (ADR 0084). */
 export function StatusMark({ status }: { status: WorkflowStatus }) {

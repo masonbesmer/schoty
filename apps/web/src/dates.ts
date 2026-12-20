@@ -110,3 +110,35 @@ export function dateRange({ startDate, dueDate }: { startDate?: string | null | 
   if (startDate) return `starts ${startDate}`;
   return dueDate ? `due ${dueDate}` : undefined;
 }
+
+/** Why an issue is listed on an agenda day: it starts, is due, both, or is under way (carried in from earlier, or today). */
+export type AgendaMark = "start" | "due" | "both" | "ongoing";
+export type AgendaDay<T> = { day: string; entries: { item: T; mark: AgendaMark }[] };
+
+/**
+ * The calendar as a list of days, for a screen too narrow for a month grid. Listing a long issue on every day it covers
+ * would repeat it dozens of times, so an issue is listed on its first day in the period (its start, or the period's first
+ * day when it began earlier), on its due day, and on today when today falls inside it. Days with nothing listed are left
+ * out, except today and the `extra` days (a milestone's) inside the period. Calendar dates only: no time zone moves them.
+ */
+export function agenda<T extends Dated>(items: readonly T[], period: Range, today: string, extra: readonly string[] = []): AgendaDay<T>[] {
+  const inPeriod = (day: string) => day >= period.from && day <= period.to;
+  const byDay = new Map<string, AgendaDay<T>["entries"]>();
+  for (const day of [today, ...extra]) if (inPeriod(day)) byDay.set(day, []);
+  for (const item of items) {
+    const occupied = span(item);
+    if (!occupied || occupied.to < period.from || occupied.from > period.to) continue;
+    const days = new Set([occupied.from < period.from ? period.from : occupied.from]);
+    if (inPeriod(occupied.to)) days.add(occupied.to);
+    if (inPeriod(today) && today >= occupied.from && today <= occupied.to) days.add(today);
+    for (const day of days) {
+      const starts = item.startDate === day;
+      const due = item.dueDate === day;
+      const mark: AgendaMark = starts && due ? "both" : starts ? "start" : due ? "due" : "ongoing";
+      byDay.set(day, [...byDay.get(day) ?? [], { item, mark }]);
+    }
+  }
+  // Within a day, what starts or is due there comes before what merely continues (a stable sort keeps the server's order).
+  const ongoingLast = (entries: AgendaDay<T>["entries"]) => [...entries].sort((a, b) => Number(a.mark === "ongoing") - Number(b.mark === "ongoing"));
+  return [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([day, entries]) => ({ day, entries: ongoingLast(entries) }));
+}
