@@ -432,6 +432,45 @@ table.runs .badge { white-space: nowrap; }
 .run-warn { color: var(--danger); }
 .run-attention { border: 1px solid var(--accent); border-radius: var(--radius-lg); padding: 1rem 1.25rem; }
 .run-attention h3 { margin-block-start: 0; }
+/* Pending approvals (R6): one card per decision, on the raised surface like a project card, so each reads as one
+   thing to decide rather than a bulleted debug dump. The payload and its hash sit behind "Technical details". */
+/* Capped like a reading column: a card stretched across a 1440px screen puts Approve far from what it approves. */
+.approval-list { list-style: none; padding: 0; margin: 0 0 2rem; display: grid; gap: .75rem; max-width: 48rem; }
+.approval-list:empty { margin: 0; }
+.approval-card { min-width: 0; background: var(--raised-bg); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 1rem 1.25rem; }
+.approval-card > article > * { margin-block: 0; }
+.approval-card > article { display: grid; gap: .75rem; min-width: 0; }
+.approval-headline { font-size: var(--text-base); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+/* The run page's h3 rules are for its section titles; a card's headline keeps its own size there. */
+.run-main .approval-headline { font-size: var(--text-base); margin: 0; }
+/* The issue key is a link inside a sentence, so it stays underlined (the Never Alone Rule). */
+.approval-headline a { text-decoration: underline; text-underline-offset: .2em; }
+.approval-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+/* The dot trails its item, so a wrapped line never starts with a stray separator on a narrow screen. */
+.approval-meta > span:not(:last-child)::after { content: "·"; margin-inline-start: .5rem; color: var(--faint); }
+.approval-expiry { display: inline-flex; align-items: center; gap: .25rem; }
+/* The last hour before expiry: an icon and the words carry it; the warn colour only adds to them. */
+.approval-expiry.soon { color: var(--warn); font-weight: 600; }
+.approval-details { color: var(--muted); font-size: var(--text-sm); min-width: 0; }
+/* A flex summary loses the browser's disclosure triangle, so it draws its own that turns when open. */
+.approval-details summary { cursor: pointer; inline-size: fit-content; min-height: var(--target); display: flex; align-items: center; gap: .375rem; list-style: none; }
+.approval-details summary::-webkit-details-marker { display: none; }
+.approval-details summary::before { content: ""; inline-size: .4rem; block-size: .4rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.approval-details[open] summary::before { transform: translateY(-25%) rotate(45deg); }
+.approval-details > :not(summary) { margin-block: .5rem 0; }
+.approval-details :is(pre, code) { font-family: var(--mono); font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-details pre { max-height: 16rem; overflow: auto; padding: .5rem .75rem; background: var(--sunken); border-radius: var(--radius); color: var(--ink); }
+.approval-card .field { max-width: 32rem; }
+.approval-actions { margin-block: 0; gap: .5rem; }
+/* Narrow screens: the pair fills the card's width side by side, so neither is a small target at the edge. */
+@media (max-width: 40rem) {
+  .approval-card { padding: .875rem 1rem; }
+  .approval-card .field { max-width: none; }
+  .approval-actions > button { flex: 1 1 0; }
+}
+/* On a run's page the cards already sit in the accent-bordered "Waiting for a decision" box. */
+.run-attention .approval-card { background: transparent; border: 0; border-radius: 0; padding: 0; }
+.run-attention .approval-card + .approval-card { border-block-start: 1px solid var(--divider); padding-block-start: .75rem; }
 .stage-steps { list-style: none; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .stage-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .6rem .75rem; }
 .stage-steps li + li { border-block-start: 1px solid var(--divider); }
