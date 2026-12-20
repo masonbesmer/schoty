@@ -90,6 +90,8 @@ form button { justify-self: start; }
 .switcher { display: flex; gap: .5rem; align-items: center; color: var(--muted); }
 .switcher select { width: auto; max-width: 100%; border-color: transparent; background-color: var(--hover); font-weight: 500; }
 .workspace-layout { display: grid; grid-template-columns: calc(var(--rail-width) + var(--navigator-width, 0px)) auto minmax(0, 1fr); min-height: calc(100svh - var(--toolbar-size)); }
+/* Mid-width screens: the navigator's panel opens over the content (navigator.css), so its column is the rail alone. */
+@media (min-width: 651px) and (max-width: 1100px) { .workspace-layout { grid-template-columns: var(--rail-width) auto minmax(0, 1fr); } }
 .project-link { display: flex; align-items: center; text-align: start; gap: .6rem; margin-block: .3rem; width: 100%; color: var(--ink); background: transparent; }
 .project-link[aria-current] { background: var(--notice); color: var(--accent); }
 code { font-family: var(--mono); }

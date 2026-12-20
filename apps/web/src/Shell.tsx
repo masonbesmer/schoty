@@ -31,6 +31,7 @@ import { CommandPalette, usePaletteShortcut } from "./CommandPalette.tsx";
 import { CreateIssue } from "./CreateIssue.tsx";
 import { ariaKeys, ShortcutList, useShortcuts, type ShortcutAction } from "./shortcuts.tsx";
 import { Resizer } from "./Resizer.tsx";
+import { DRAWER_QUERY } from "./drawer.ts";
 import { applyTheme, usePreference, type Theme } from "./prefs.ts";
 import { APIError, api, check, data, message, pages, safeNext } from "./api.ts";
 import { Alert, CopyButton, useAction } from "./forms.tsx";
@@ -395,6 +396,8 @@ function Main({ workspace }: { workspace: Workspace }) {
 type Layout = {
   navOpen: boolean; collapsed: boolean; toggleCollapsed: () => void; palette: boolean; closePalette: () => void; setTheme: (theme: Theme) => void;
   sidebar: number; setSidebar: (width: number) => void; badge: ReactNode; account: ReactNode; signOut: () => void;
+  /** Mid-width screens (DRAWER_QUERY): the panel opens over the content, so it has no splitter. */
+  overlay: boolean;
 };
 
 function ShellContents({ user, workspace, layout }: { user: Me; workspace: Workspace; layout: Layout }) {
@@ -425,7 +428,7 @@ function ShellContents({ user, workspace, layout }: { user: Me; workspace: Works
   const scope: Scope = { user: user.id, workspace: workspace.id, role: workspace.role, projects: projects.data, instanceAdmin: user.isInstanceAdmin };
   return <ScopeContext value={scope}>
     <Shortcuts workspace={workspace.id} title={workspace.name} layout={layout} />
-    {!layout.collapsed && <Resizer label="Resize navigation" value={layout.sidebar} min={176} max={480} edge="start" onChange={layout.setSidebar} />}
+    {!layout.collapsed && !layout.overlay && <Resizer label="Resize navigation" value={layout.sidebar} min={176} max={480} edge="start" onChange={layout.setSidebar} />}
     <Main workspace={workspace} />
   </ScopeContext>;
 }
@@ -520,11 +523,20 @@ export function Shell({ user }: { user: Me }) {
   const [theme, setTheme] = usePreference("theme", "system");
   // The navigator panel's width; the rail beside it is fixed (ADR 0086).
   const [sidebar, setSidebar] = usePreference("sidebar-width", "280");
-  // Desktop only: on narrow screens the Menu button shows the whole navigator instead (V12-10).
+  // Wide screens only: on narrow screens the Menu button shows the whole navigator instead (V12-10).
   const [collapsedPreference, setCollapsed] = usePreference("sidebar-collapsed", "false");
-  const collapsed = collapsedPreference === "true";
   // The narrow-screen menu stays open only on the page where it was opened.
   const here = href(route);
+  // On mid-width screens the panel is a drawer over the content (DRAWER_QUERY). It starts closed whatever the stored
+  // preference says, opens only from the rail's toggle, closes when a destination is chosen, and never changes the
+  // preference, which belongs to wide screens. Crossing the breakpoint closes it again.
+  const overlay = useMedia(DRAWER_QUERY);
+  const [drawerAt, setDrawerAt] = useState<string>();
+  const [overlayBefore, setOverlayBefore] = useState(overlay);
+  if (overlayBefore !== overlay) { setOverlayBefore(overlay); setDrawerAt(undefined); }
+  const drawerOpen = overlay && drawerAt === here;
+  const collapsed = overlay ? !drawerOpen : collapsedPreference === "true";
+  const toggleCollapsed = () => { if (overlay) setDrawerAt(drawerOpen ? undefined : here); else setCollapsed(String(!collapsed)); };
   const [navOpenAt, setNavOpenAt] = useState<string>();
   const navOpen = navOpenAt === here;
   const [palette, setPalette] = useState(false);
@@ -545,7 +557,7 @@ export function Shell({ user }: { user: Me }) {
     client.clear();
     location.replace("/login");
   });
-  const narrow = useNarrow();
+  const narrow = useMedia("(max-width: 650px)");
   // Escape closes the open narrow-screen menu, like every other layer, unless a dialog, popover or menu over it takes the
   // key (A15-11); focus goes back to the Menu button.
   const menuToggle = useRef<HTMLButtonElement>(null);
@@ -560,6 +572,34 @@ export function Shell({ user }: { user: Me }) {
     document.addEventListener("keydown", escape);
     return () => { document.removeEventListener("keydown", escape); };
   }, [navOpen]);
+  // The drawer closes like the narrow-screen menu: on Escape, with focus back on the rail's toggle, and on a tap or click
+  // outside the navigator. A tap inside a dialog, popover or menu opened from it (a project's "…") does not count as outside.
+  // Choosing a link in the panel closes it too, also when the link is the page already shown.
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const nav = document.getElementById("workspace-nav");
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open], :popover-open:not(.tooltip), [role='menu']")) return;
+      event.preventDefault();
+      setDrawerAt(undefined);
+      nav?.querySelector<HTMLElement>(".nav-collapse")?.focus();
+    };
+    const outside = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || nav?.contains(event.target) || event.target.closest("dialog, [popover], [role='menu']")) return;
+      setDrawerAt(undefined);
+    };
+    const chosen = (event: MouseEvent) => {
+      if (event.defaultPrevented && event.target instanceof Element && event.target.closest("#nav-panel a[href]")) setDrawerAt(undefined);
+    };
+    document.addEventListener("keydown", escape);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("click", chosen);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("click", chosen);
+    };
+  }, [drawerOpen]);
   const account = <AccountMenu user={user} theme={theme} setTheme={setTheme} openPalette={workspace && !refused ? openPalette : undefined} signOut={signOut} busy={action.busy} beside={Boolean(workspace) && !refused && !narrow} />;
   // A data request answered "sign in required": the whole tab says so, drops its cached data and ends its event stream
   // (the provider unmounts), instead of an alert on every panel under a "Live" badge (A01-1, A09-3).
@@ -585,7 +625,7 @@ export function Shell({ user }: { user: Me }) {
     <UpgradeNotice user={user.id} workspace={workspace?.id} />
     <div className="workspace-layout" style={{ "--navigator-width": collapsed ? "0px" : `${sidebar}px` } as CSSProperties}>
       {workspace && refused ? <TwoFactorRequired user={user.id} workspace={workspace} recheck={() => workspaceList.refetch()} /> : workspace ? <ShellContents key={`${user.id}:${workspace.id}`} user={user} workspace={workspace}
-        layout={{ navOpen, collapsed, toggleCollapsed: () => { setCollapsed(String(!collapsed)); }, palette, closePalette, setTheme, sidebar: Number(sidebar),
+        layout={{ navOpen, collapsed, toggleCollapsed, overlay, palette, closePalette, setTheme, sidebar: Number(sidebar),
           setSidebar: (next) => { setSidebar(String(next)); }, badge: <WorkspaceBadge workspaces={workspaces ?? []} current={workspace} />, account, signOut }} /> :
         <article className="workspace-main" id="main-content">
           <h1>Workspace</h1>
@@ -630,9 +670,11 @@ export function UnsentTexts({ texts }: { texts: { label: string; text: string }[
   </section>;
 }
 
-/** Whether the screen is narrow enough (650px, as in navigator.css) that the rail hides and the top bar keeps the account button. */
-function useNarrow() {
-  const query = "(max-width: 650px)";
+/**
+ * Whether a media query matches, kept current. "(max-width: 650px)" (as in navigator.css) is the phone layout: the rail
+ * hides and the top bar keeps the account button.
+ */
+function useMedia(query: string) {
   return useSyncExternalStore((change) => {
     const list = matchMedia(query);
     list.addEventListener("change", change);
