@@ -78,8 +78,8 @@
   .board:focus-visible { outline-offset: 0; }
 }
 @media (min-width: 651px) {
-  /* The content card is the window less the top bar and its margin (4rem); its padding (3rem) and edge leave the rest. */
-  .board-wrap { block-size: calc(100dvh - 7rem - 2px); min-block-size: 24rem; }
+  /* The content card is the window less the top bar and its .5rem margin; its padding (3rem) and edge leave the rest. */
+  .board-wrap { block-size: calc(100dvh - var(--toolbar-size) - 3.5rem - 2px); min-block-size: 24rem; }
   .board { flex: 1 1 auto; min-block-size: 0; overflow: auto; overscroll-behavior: contain; }
   /* Column heads stay at the top of the area while the cards scroll under them; the panel colour keeps them opaque. */
   .board .column-head { position: sticky; inset-block-start: 0; z-index: 2; }
@@ -239,6 +239,20 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   .board .column, .board .column:is(:first-child, :last-child) { inline-size: auto; margin-inline: 0; }
   .board .column-head { margin-inline: 0; }
   .board .cards { padding: 0; }
+}
+
+/* A short, wide window (a phone on its side, an unfolded foldable): height is what runs out, so the header's two rows share
+   one line when the header is wide enough for both (the filters before the actions, which stay last), leaving the board
+   the room the second row took. Narrower (the navigator open), the two rows stay as they are. */
+@media (min-width: 651px) and (max-height: 600px) {
+  .view-head.two-rows { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; column-gap: calc(8 * var(--px)); margin-block-end: .5rem; }
+  .view-head.two-rows > .view-head-row { flex: 1 0 100%; }
+  @container (min-width: 54rem) {
+    .view-head.two-rows > .view-head-row { display: contents; }
+    .view-head.two-rows > .view-head-row > * { margin-block: calc(6 * var(--px)); }
+    .view-head.two-rows .view-head-title { flex: 0 1 auto; }
+    .view-head.two-rows .view-head-actions { order: 1; }
+  }
 }
 
 /* View options as a settings list: a label on the left, the 32px control on the right; then the switches. */

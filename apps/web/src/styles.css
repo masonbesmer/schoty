@@ -78,6 +78,9 @@ form button { justify-self: start; }
 .auth-links { justify-content: center; }
 .auth-links a { padding-block: .5rem; }
 .alternate { border-block-start: 1px solid var(--divider); padding-top: 1rem; }
+/* The top bar's height: 3.5rem, or taller where the controls in it are 44px for touch. The panels under it that fill the
+   window subtract this, so the page does not scroll by the difference on a touch screen. */
+:root { --toolbar-size: max(3.5rem, calc(var(--target) + 1rem)); }
 /* ADR 0084: the shell is a grey page; the content area is the one white panel, inset from the sidebar and top bar. */
 .shell { min-height: 100svh; background: var(--canvas); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-height: 3.5rem; padding: .5rem 1rem .5rem .875rem; }
@@ -86,7 +89,7 @@ form button { justify-self: start; }
 .toolbar-actions > a:hover { background: var(--hover); text-decoration: none; }
 .switcher { display: flex; gap: .5rem; align-items: center; color: var(--muted); }
 .switcher select { width: auto; max-width: 100%; border-color: transparent; background-color: var(--hover); font-weight: 500; }
-.workspace-layout { display: grid; grid-template-columns: calc(var(--rail-width) + var(--navigator-width, 0px)) auto minmax(0, 1fr); min-height: calc(100svh - 3.5rem); }
+.workspace-layout { display: grid; grid-template-columns: calc(var(--rail-width) + var(--navigator-width, 0px)) auto minmax(0, 1fr); min-height: calc(100svh - var(--toolbar-size)); }
 .project-link { display: flex; align-items: center; text-align: start; gap: .6rem; margin-block: .3rem; width: 100%; color: var(--ink); background: transparent; }
 .project-link[aria-current] { background: var(--notice); color: var(--accent); }
 code { font-family: var(--mono); }

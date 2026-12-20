@@ -7,9 +7,9 @@
 /* The panel colour (ADR 0092), so the sub-issue list's tinted rows and header read as their own surface. */
 .issue-view { --px: calc(1rem / 14); background: var(--panel); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0;
   /* dvh follows Safari's collapsing toolbar (svh where dvh is unknown), so no blank strip opens under the panel. The view
-     fills the viewport less the 3.5rem top bar, the card's .5rem bottom margin and its 1px border above and below; any
+     fills the viewport less the top bar (--toolbar-size), the card's .5rem bottom margin and its 1px border above and below; any
      more and the document grows past the viewport and an over-scroll slides the top bar away (BRD-18). */
-  height: calc(100svh - 4rem - 2px); height: calc(100dvh - 4rem - 2px); min-height: calc(320 * var(--px)); overflow: hidden; border-radius: inherit; }
+  height: calc(100svh - var(--toolbar-size) - .5rem - 2px); height: calc(100dvh - var(--toolbar-size) - .5rem - 2px); min-height: calc(320 * var(--px)); overflow: hidden; border-radius: inherit; }
 /* The page itself does not scroll or rubber-band while the panel is open: a swipe that reaches a column's end stops there. */
 html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 

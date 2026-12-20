@@ -1,5 +1,5 @@
 /* ADR 0086: the navigator, two columns. A 68px rail of areas and a resizable panel (280px by default). */
-.navigator { display: flex; position: sticky; top: 0; align-self: start; block-size: calc(100svh - 3.5rem); min-width: 0; }
+.navigator { display: flex; position: sticky; top: 0; align-self: start; block-size: calc(100svh - var(--toolbar-size)); min-width: 0; }
 
 /* The rail: workspace badge, panel toggle, areas, then Settings and the account at the bottom. */
 .navigator .rail { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; inline-size: var(--rail-width); padding: 12px 0 16px; overflow-y: auto; scrollbar-width: none; }
