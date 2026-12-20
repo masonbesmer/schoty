@@ -147,7 +147,7 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   const other = (await workspaces.getByRole("menuitemradio").allTextContents()).find((name) => name !== target);
   if (!other) throw new Error("a second workspace is needed");
   await workspaces.getByRole("menuitemradio", { name: other, exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: other, exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: `Workspace: ${other}`, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sidebar", exact: true }).click();
   const switcher = nav.getByRole("button", { name: `Workspace: ${other}` });
   await expect(switcher).toBeVisible();
@@ -158,7 +158,7 @@ test("account menu and workspace switcher by mouse and keyboard (V21-2)", async 
   for (let i = 0; i < names.indexOf(target); i++) await page.keyboard.press("ArrowDown");
   await expect(workspaces.getByRole("menuitemradio", { name: target, exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: target, exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: `Workspace: ${target}`, exact: true })).toBeVisible();
   await audit(page, "collapsed navigator with the workspace badge");
   await page.getByRole("button", { name: "Sidebar", exact: true }).click();
 
@@ -225,7 +225,7 @@ test("text scaled to 200% stays usable", async ({ page }) => {
   // Equivalent to a 200% browser text size: every size is in rem or em.
   await page.addInitScript(() => { document.addEventListener("DOMContentLoaded", () => { document.documentElement.style.fontSize = "200%"; }); });
   await page.goto(`/?workspace=${workspace}`);
-  await page.getByRole("button", { name: "START Starter" }).click();
+  await page.getByRole("link", { name: "START Starter" }).click();
   await page.getByRole("link", { name: "Issues", exact: true }).click();
   await expect(page.getByRole("button", { name: "New issue in Backlog" })).toBeVisible();
   await expect(page.locator(".view-head").getByRole("button", { name: "New issue", exact: true })).toBeInViewport();

@@ -1,4 +1,5 @@
 import { Workspaces } from "./Workspaces.tsx";
+import { ProjectsHome } from "./ProjectsHome.tsx";
 import type { components } from "@schoty/sdk";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
@@ -348,6 +349,7 @@ function Main({ workspace }: { workspace: Workspace }) {
     // A saved view names itself in the same header (ADR 0091 §3).
     || Boolean(route.view && !route.settings && !route.page && !route.q);
   let content;
+  let landing = false;
   if (route.settings) content = <Settings section={route.settings} />;
   else if (route.page === "home") content = <Home />;
   else if (route.page === "my-issues" || route.page === "issues") content = <WorkspaceIssues key={route.page} mine={route.page === "my-issues"} />;
@@ -363,17 +365,16 @@ function Main({ workspace }: { workspace: Workspace }) {
   else if (project && route.tab === "epics") content = <Epics key={project.id} project={project} />;
   else if (project && route.tab === "milestones") content = <ProjectMilestones key={project.id} project={project} />;
   else if (project) content = <ProjectBoard key={project.id} project={project} />;
+  // The workspace's landing page names itself (ADR 0163).
+  else if (projects.length > 0) { content = <ProjectsHome />; landing = true; }
   else content = <>
     <h2>Projects</h2>
     {/* First run: say how to get a project (A01-7). */}
-    {projects.length === 0 ? (isWorkspaceAdmin(workspace.role)
+    {isWorkspaceAdmin(workspace.role)
       ? <div className="panel"><p>This workspace has no projects yet. Create one to start tracking issues.</p>
         <a className="button" href={href({ workspace: workspace.id, settings: "projects" })}
           onClick={(event) => { event.preventDefault(); navigate({ workspace: workspace.id, settings: "projects" }); }}>Create a project</a></div>
-      : <p>No projects are available to this account. Ask a workspace owner or admin to give you access.</p>) :
-      <ul className="project-grid">{projects.map((item) => <li key={item.id}>
-        <button className="project-card" onClick={() => { navigate({ workspace: workspace.id, project: item.id }); }}><code>{item.key}</code><strong>{item.name}</strong></button>
-      </li>)}</ul>}
+      : <p>No projects are available to this account. Ask a workspace owner or admin to give you access.</p>}
   </>;
   return <div className="content">
     <article className="workspace-main" id="main-content">
@@ -384,7 +385,7 @@ function Main({ workspace }: { workspace: Workspace }) {
         <li aria-current={project ? "page" : undefined}>{project ? titled.name : <a href={href({ workspace: workspace.id, project: titled.id })}
           onClick={(event) => { follow(event, { workspace: workspace.id, project: titled.id }); }}>{titled.name}</a>}</li>
       </ol></nav>}
-      {!projectPage && <div className="page-title"><h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? workspace.name}</h1></div>}
+      {!projectPage && !landing && <div className="page-title"><h1>{route.settings ? "Settings" : route.page === "home" ? "My work" : route.page === "inbox" ? "Inbox" : route.page === "approvals" ? "Approvals" : route.page === "agents" ? "Agents" : route.page === "dashboards" ? "Dashboards" : titled?.name ?? workspace.name}</h1></div>}
       {content}
       </Behind>
       {route.issue && <IssueView key={route.issue} reference={route.issue} />}

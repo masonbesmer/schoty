@@ -25,16 +25,16 @@ test("guarded setup, workspace switch, and password sign-in", async ({ page }) =
   await page.getByLabel("Email").fill(ownerEmail);
   await page.getByLabel("Password", { exact: true }).fill(ownerPassword);
   await page.getByRole("button", { name: "Create administrator" }).click();
-  await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "START Starter" }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "START Starter" })).toBeVisible();
   const secondWorkspace = await (await post(page, "/workspaces", { slug: "east", name: "East" })).json() as { id: string };
   workspace = secondWorkspace.id;
   await post(page, `/workspaces/${workspace}/projects`, { slug: "east-project", key: "EAST", name: "East project" });
   await page.reload();
   await page.getByRole("button", { name: /^Workspace: /u }).click();
   await page.getByRole("menu", { name: "Workspaces" }).getByRole("menuitemradio", { name: "East", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "East", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "EAST East project" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Workspace: East", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "EAST East project" })).toBeVisible();
   await expect(page.getByText("Starter", { exact: true })).toHaveCount(0);
   await signOut(page);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -63,7 +63,7 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
   await page.getByRole("link", { name: "Workspace" }).click();
   await signOut(page);
   await page.getByRole("button", { name: "Use a passkey" }).click();
-  await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
   // The passkey session may remove the factor (ADR 0066); the owner is left without one, so totp.spec enrolls the first.
   await page.goto("/account");
   await page.getByLabel("Password to remove Test passkey").fill(ownerPassword);
@@ -75,7 +75,7 @@ test("registers and uses a discoverable passkey", async ({ page }) => {
 test("redeems a workspace invitation and resets a password without URL secrets", async ({ page, browser }) => {
   await page.goto("/login");
   await login(page);
-  await expect(page.getByRole("heading", { name: "Workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Projects", exact: true })).toBeVisible();
   const email = "invited@example.test";
   const invite = await (await post(page, `/workspaces/${workspace}/invites`, { email, role: "member" })).json() as { token: string };
   const guest = await browser.newPage({ baseURL: base, viewport: { width: 390, height: 844 }, colorScheme: "dark" });

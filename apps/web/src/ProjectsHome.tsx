@@ -1,0 +1,116 @@
+import { NavIcon } from "@schoty/design-tokens";
+import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { api, data, message } from "./api.ts";
+import { DateText } from "./Badges.tsx";
+import { isWorkspaceAdmin, useKey, useScope, type Issue } from "./issues.ts";
+import { follow, href, type Route } from "./route.ts";
+import { useTimeZone } from "./time.ts";
+import { tip } from "./tooltip.ts";
+import "./css/projects-home.css";
+
+type Project = ReturnType<typeof useScope>["projects"][number];
+type Work = { issues: Issue[]; overdue: number };
+
+/** Issues listed under a project before "n more in My work". */
+const SHOWN = 3;
+
+const Glyph = ({ children }: { children: ReactNode }) => <svg className="icon" width="16" height="16" viewBox="0 0 16 16" fill="none"
+  stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{children}</svg>;
+const LockIcon = () => <Glyph><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></Glyph>;
+const PeopleIcon = () => <Glyph><circle cx="6" cy="5.5" r="2.25" /><path d="M2.5 13c.4-2.2 1.8-3.5 3.5-3.5s3.1 1.3 3.5 3.5" />
+  <path d="M10.5 3.6a2.2 2.2 0 0 1 0 4.1M11.6 9.7c1 .5 1.7 1.6 1.9 3.3" /></Glyph>;
+const ClockIcon = () => <Glyph><circle cx="8" cy="8" r="5.75" /><path d="M8 4.75V8l2 1.5" /></Glyph>;
+const ArrowIcon = () => <Glyph><path d="M3.5 8h9M9 4.5 12.5 8 9 11.5" /></Glyph>;
+
+const Tile = ({ project, large }: { project: Project; large?: boolean }) =>
+  <span className={large ? "projects-tile large" : "projects-tile"} aria-hidden="true">{project.key.slice(0, 1)}</span>;
+
+function Access({ project }: { project: Project }) {
+  const text = project.visibility === "private" ? "Private: only people given access" : "Open to everyone in the workspace";
+  return <span className="projects-access" {...tip(text)}>{project.visibility === "private" ? <LockIcon /> : <PeopleIcon />}
+    <span className="visually-hidden">{text}</span></span>;
+}
+
+function Link({ to, className, label, children }: { to: Route; className?: string; label?: string; children: ReactNode }) {
+  return <a className={className} href={href(to)} aria-label={label} onClick={(event) => { follow(event, to); }}>{children}</a>;
+}
+
+/**
+ * The workspace's landing page (ADR 0163): projects holding open issues assigned to the user come first, each with its
+ * nearest-due issues; the other projects follow as one compact row of links.
+ */
+export function ProjectsHome() {
+  const { workspace, role, projects } = useScope();
+  const key = useKey();
+  const zone = useTimeZone();
+  // The same query as My work, so either page fills the other's cache.
+  const dashboard = useQuery({
+    queryKey: key("home", zone),
+    queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/me/dashboard", { params: { path: { workspace }, query: { timeZone: zone } }, signal })),
+  });
+  const d = dashboard.data;
+  const work = new Map<string, Work>();
+  if (d) {
+    const overdue = new Set(d.overdue.map((issue) => issue.id));
+    // Already in due order: overdue, today, the next seven days, then later or undated.
+    for (const issue of [...d.overdue, ...d.dueToday, ...d.upcoming, ...d.later]) {
+      const entry = work.get(issue.projectId) ?? { issues: [], overdue: 0 };
+      entry.issues.push(issue);
+      if (overdue.has(issue.id)) entry.overdue++;
+      work.set(issue.projectId, entry);
+    }
+  }
+  const overdueIds = new Set(d?.overdue.map((issue) => issue.id));
+  const busy = projects.flatMap((project) => { const entry = work.get(project.id); return entry ? [{ project, ...entry }] : []; })
+    .sort((a, b) => b.overdue - a.overdue || b.issues.length - a.issues.length || a.project.name.localeCompare(b.project.name));
+  const rest = projects.filter((project) => !work.has(project.id));
+  const create = { workspace, settings: "projects" };
+  const myWork = { workspace, page: "home" as const };
+
+  return <div className="projects-home">
+    <header className="projects-head">
+      <div className="projects-title"><h1>Projects</h1><span className="projects-count">{projects.length}</span></div>
+      {isWorkspaceAdmin(role) && <Link to={create} className="button"><NavIcon name="plus" />New project</Link>}
+    </header>
+    {dashboard.error && <p className="notice error" role="alert">Your assigned issues could not be loaded: {message(dashboard.error)}</p>}
+    {!d && !dashboard.error ? <p role="status" className="muted">Loading your work…</p> : <>
+      {busy.length > 0 && <section aria-labelledby="projects-busy">
+        <h2 id="projects-busy" className="projects-group">Where your work is</h2>
+        <ul className="projects-busy">{busy.map(({ project, issues, overdue }) => {
+          const more = issues.length - SHOWN;
+          return <li key={project.id} className="projects-panel">
+            <div className="projects-panel-head">
+              <Tile project={project} large />
+              <div className="projects-panel-name">
+                <h3><Link to={{ workspace, project: project.id }} className="projects-panel-link">
+                  <span className="visually-hidden">{project.key} </span>{project.name}</Link></h3>
+                <p className="projects-load"><span className="count">{issues.length}</span> assigned to you
+                  {overdue > 0 && <> · <span className="projects-overdue"><ClockIcon /><span className="count">{overdue}</span> overdue</span></>}</p>
+              </div>
+              <span className="projects-go"><ArrowIcon /></span>
+            </div>
+            <ul className="projects-issues" aria-label={`Your issues in ${project.name}`}>{issues.slice(0, SHOWN).map((issue) => {
+              const late = overdueIds.has(issue.id);
+              return <li key={issue.id}><Link to={{ workspace, issue: issue.key }}>
+                <span className="projects-issue-key">{issue.key}</span>{" "}<span className="projects-issue-title">{issue.title}</span>{" "}
+                {issue.dueDate && <span className={late ? "projects-due late" : "projects-due"}>{late && <ClockIcon />}
+                  <span className="visually-hidden">{late ? "Overdue, due " : "Due "}</span><DateText value={issue.dueDate} /></span>}
+              </Link></li>;
+            })}</ul>
+            {more > 0 && <p className="projects-more"><Link to={myWork}>{more} more in My work</Link></p>}
+          </li>;
+        })}</ul>
+      </section>}
+      {rest.length > 0 && <section aria-labelledby="projects-rest">
+        <h2 id="projects-rest" className="projects-group">{busy.length > 0 ? "Other projects" : "All projects"}</h2>
+        <ul className="projects-rest">{rest.map((project) => <li key={project.id}>
+          <Link to={{ workspace, project: project.id }}>
+            <Tile project={project} /><span className="projects-key">{project.key}</span>{" "}<span className="projects-rest-name">{project.name}</span>
+          </Link>
+          <Access project={project} />
+        </li>)}</ul>
+      </section>}
+    </>}
+  </div>;
+}
