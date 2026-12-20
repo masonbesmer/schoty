@@ -453,7 +453,15 @@ table.runs .badge { white-space: nowrap; }
 /* A day's issues are one line each, cut with an ellipsis inside the cell (A15-3; "day-chip", not the filter bar's "chip"). */
 .chips-day li { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .day-chip { background: var(--notice); border-radius: 4px; padding: .1rem .3rem; cursor: grab; }
-.day-chip a { display: inline; color: var(--ink); text-decoration: none; }
+/* The link is the chip's own box, not an inline run past the cell's edge, so all of it can be tapped inside the cell. */
+.day-chip a { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--ink); text-decoration: none; }
+/* In a narrow calendar (a folded phone) one line held only "ATL…": a chip takes two lines there, so its key and the
+   start of its title show. */
+.schedule { container: schedule / inline-size; }
+@container schedule (max-width: 40rem) {
+  .day-chip { padding-inline: .2rem; }
+  .day-chip a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+}
 .day-chip.closed a { text-decoration: line-through; }
 .day-chip.closed { cursor: default; }
 .day-more button { min-height: 0; padding: 0 .3rem; font-size: inherit; }
