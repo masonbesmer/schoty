@@ -107,6 +107,14 @@ export function formatDay(day: string, options: Intl.DateTimeFormatOptions = { d
   return Number.isNaN(date.getTime()) ? day : date.toLocaleDateString(undefined, { ...options, timeZone: "UTC" });
 }
 
+/** Two calendar dates as one short range ("Dec 14 – 20, 2026"), in UTC like `formatDay`; shown as typed when either is not a date. */
+export function formatDayRange(from: string, to: string, options: Intl.DateTimeFormatOptions): string {
+  const a = new Date(`${from}T00:00:00Z`);
+  const b = new Date(`${to}T00:00:00Z`);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime()) || b < a) return `${from} – ${to}`;
+  return new Intl.DateTimeFormat(undefined, { ...options, timeZone: "UTC" }).formatRange(a, b);
+}
+
 type Wall = { year: number; month: number; day: number; hour: number; minute: number; second: number };
 
 function wall(at: Date, zone: string): Wall {
