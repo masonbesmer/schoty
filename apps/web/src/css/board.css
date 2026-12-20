@@ -69,7 +69,7 @@
 /* ── Board: 320px columns that touch, 8px between cards. ── */
 /* The columns scroll in their own area under the header, so the header, the filter bar and the
    column heads stay in view and the horizontal scrollbar sits at the bottom of the window, not of a long page. The area
-   is focusable (and named) so the keyboard can scroll it (A00-1). On a phone the columns stack and the page scrolls. */
+   is focusable (and named) so the keyboard can scroll it (A00-1). On a phone it shows one column at a time and the page scrolls. */
 .board-wrap { display: flex; flex-direction: column; }
 .board { --px: calc(1rem / 14); display: flex; align-items: flex-start; gap: 0; margin-inline: calc(-12 * var(--px)); padding-block: calc(10 * var(--px)) calc(8 * var(--px)); overflow-x: auto; }
 .board:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -234,11 +234,42 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
   .view-head.top { margin-block-start: -1rem; }
   /* The name takes the first line on its own; the switcher and the actions share the next, the filled action still last. */
   .view-head-row:first-child .view-head-title { order: -1; flex-basis: 100%; }
-  /* Stacked columns share both edges and sit 8px apart: the sideways row's outer margins do not apply here (A15-11). */
-  .board { flex-direction: column; align-items: stretch; gap: calc(8 * var(--px)); margin-inline: 0; }
-  .board .column, .board .column:is(:first-child, :last-child) { inline-size: auto; margin-inline: 0; }
+  /* One column at a time, swiped sideways (R2): stacked, the second column sat under every card of the first. Each column
+     is the width of the screen less a peek of the next one, so there is plainly more to the side, and a swipe snaps to the
+     next column and stops there. The cards scroll with the page rather than inside the column: on an iPhone only the
+     page's own scroll hides Safari's bars and scrolls to the top on a tap of the status bar, and a vertical scroller inside
+     a sideways one would catch swipes meant for the page. The column strip above names the column in view. */
+  .board { gap: calc(8 * var(--px)); margin-inline: 0; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
+  /* The area is as tall as the column in view (ColumnStrip.tsx sets --lane-block), so a short column does not end in
+     screens of blank page under the longest one; the others' overflow is clipped, never scrolled, so vertical swipes
+     always reach the page. */
+  .board { block-size: var(--lane-block, auto); overflow-y: hidden; }
+  .board .column, .board .column:is(:first-child, :last-child) { inline-size: calc(100% - 1.5rem); margin-inline: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+  /* A plain board runs to the content card's sides, so the peek reaches the card's edge; its first column keeps the card's
+     inset. A board with its own background or image keeps its inset panel and snaps inside its padding. */
+  .board:not([data-background], [data-image]) { margin-inline: -1rem; padding-inline: 1rem; scroll-padding-inline: 1rem; }
+  .board:is([data-background], [data-image]) { scroll-padding-inline: .8rem; }
   .board .column-head { margin-inline: 0; }
   .board .cards { padding: 0; }
+
+  /* The column strip (R2): one button per column with its name and count, the one in view tinted like the view switcher's
+     current item. It stays at the top while the page scrolls, panel-coloured so the cards pass under it, and scrolls
+     sideways itself when the names do not fit. */
+  .column-strip { --px: calc(1rem / 14); position: sticky; inset-block-start: 0; z-index: 3; display: flex; gap: calc(4 * var(--px)); margin-inline: -1rem;
+    padding: calc(6 * var(--px)) 1rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; border-block-end: 1px solid var(--divider); background: var(--panel); }
+  .column-strip button { --col-icon: var(--faint); display: inline-flex; align-items: center; gap: calc(6 * var(--px)); flex: none; min-height: max(calc(32 * var(--px)), var(--target));
+    padding: 0 calc(10 * var(--px)); border: 0; border-radius: calc(6 * var(--px)); background: transparent; color: var(--muted); font: 500 calc(13 * var(--px)) / 1.3 var(--body); white-space: nowrap; }
+  .column-strip button:hover { filter: none; background: var(--hover); color: var(--ink); }
+  .column-strip button[aria-current] { background: var(--accent-subtle); color: color-mix(in srgb, var(--accent) 80%, var(--ink)); }
+  .column-strip button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .column-strip [data-category="backlog"] { --col-icon: var(--cat-backlog); }
+  .column-strip [data-category="todo"] { --col-icon: var(--cat-todo); }
+  .column-strip [data-category="active"] { --col-icon: var(--cat-active); }
+  .column-strip [data-category="done"] { --col-icon: var(--cat-done); }
+  .column-strip [data-category="canceled"] { --col-icon: var(--cat-canceled); }
+  .column-strip .icon { flex: none; color: var(--col-icon); }
+  .column-strip .count { display: inline-grid; place-items: center; min-inline-size: calc(20 * var(--px)); padding: 0 calc(6 * var(--px)); border-radius: 999px;
+    background: var(--hover); color: var(--muted); font-size: var(--text-xs); font-weight: 600; line-height: 1.6; }
 }
 
 /* A short, wide window (a phone on its side, an unfolded foldable): height is what runs out, so the header's two rows share

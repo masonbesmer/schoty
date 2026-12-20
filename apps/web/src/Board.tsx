@@ -24,6 +24,8 @@ import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBa
 import { combine, withFilter, type IssueFilter } from "./filters.ts";
 import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort, type SortKey } from "./display.ts";
 import { tip } from "./tooltip.ts";
+import { ColumnStrip, type ColumnHead } from "./ColumnStrip.tsx";
+import { useMedia } from "./swipe.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Column = components["schemas"]["BoardColumn"];
@@ -187,7 +189,9 @@ function useColumnStatus(mappings: Column["mappings"]) {
 type Cards = { items: Issue[]; total: number | undefined; error: unknown; more?: (() => void) | undefined };
 
 type ColumnProps = { column: string; columns: Column[]; name: string; order: Order; manual: boolean; fields: CardField[];
-  onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void };
+  onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void;
+  /** Reports the column's count and category to the phone board's column strip (undefined once the column is gone). */
+  onHead: (column: string, head: Pick<ColumnHead, "total" | "category"> | undefined) => void };
 
 function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
   const cards = useCards(view, props.column);
@@ -196,12 +200,15 @@ function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
     more: cards.hasNextPage ? () => void cards.fetchNextPage() : undefined }} />;
 }
 
-function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, onMove, cards }: ColumnProps & { cards: Cards }) {
+function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, onMove, onHead, cards }: ColumnProps & { cards: Cards }) {
   const { items, total } = cards;
   useEffect(() => { onLoaded(column, items); }, [column, items, onLoaded]);
   const [over, setOver] = useState(false);
   const droppable = column !== UNMAPPED;
   const status = useColumnStatus(columns.find((item) => item.id === column)?.mappings ?? []);
+  const category = status?.category;
+  useEffect(() => { onHead(column, { total, category }); }, [column, total, category, onHead]);
+  useEffect(() => () => { onHead(column, undefined); }, [column, onHead]);
 
   function drop(event: DragEvent) {
     event.preventDefault();
@@ -339,6 +346,19 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
   const action = useAction();
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
+  // Each column's count and category, for the column strip of the phone board (one column at a time, swiped sideways).
+  const [heads, setHeads] = useState<Partial<Record<string, Pick<ColumnHead, "total" | "category">>>>({});
+  const head = useCallback((id: string, value: Pick<ColumnHead, "total" | "category"> | undefined) => {
+    setHeads((current) => {
+      const old = current[id];
+      if (value && old && old.total === value.total && old.category === value.category) return current;
+      if (!value) return old ? Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)) : current;
+      return { ...current, [id]: value };
+    });
+  }, []);
+  // The strip is rendered only at the phone breakpoint (board.css), not hidden by CSS elsewhere: wider boards show every
+  // column's head already, and a hidden second copy of the names would be one more match for find-in-page and tests.
+  const narrow = useMedia("(max-width: 650px)");
   // A card moved by keyboard or a dialog is drawn anew in its new column; focus goes to it once it is there (A06-1),
   // unless the user has put focus somewhere else meanwhile.
   const refocus = useRef<string>(undefined);
@@ -513,17 +533,19 @@ export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: 
     {columns.isPending && <p role="status">Loading board…</p>}
     {board && board.columns.length === 0 && <EmptyBoard view={view} columns={board} />}
     {/* The columns scroll in their own area; it takes focus so the keyboard can scroll it too (WCAG 2.1.1, A00-1). */}
+    {board && board.columns.length > 0 && narrow && <ColumnStrip board={area} heads={[...board.columns, ...heads[UNMAPPED] ? [{ id: UNMAPPED, name: "Unmapped" }] : []]
+      .map(({ id, name }) => ({ id, name, total: heads[id]?.total, category: heads[id]?.category }))} />}
     {board && board.columns.length > 0 && <div ref={area} className="board" role="region" aria-label="Board columns" tabIndex={0}
       onScroll={(event) => { if (!covered) scrolled.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }} aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}
       style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(workspace, view)}")` } as CSSProperties : undefined}>
-      {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} onMove={move} onLoaded={loaded} /> : <>
+      {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} onMove={move} onLoaded={loaded} onHead={head} /> : <>
         {board.columns.map((column) => <LiveColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
           order={order} manual={board.manualRank} fields={fields} onMove={move}
-          onLoaded={loaded} />)}
+          onLoaded={loaded} onHead={head} />)}
         {board.unmappedCount > 0 && <LiveColumn view={view.id} column={UNMAPPED} columns={board.columns} name="Unmapped" order={order}
           manual={false} fields={fields} onMove={move}
-          onLoaded={loaded} />}
+          onLoaded={loaded} onHead={head} />}
       </>}
     </div>}
     {queried && filtered.data && <p className="muted">
