@@ -16,8 +16,8 @@ h1 { font-size: var(--text-xl); margin: 0 0 1.25rem; }
 h2 { font-size: var(--text-lg); margin: 0 0 .75rem; }
 h3 { font-size: var(--text-base); }
 a { color: var(--accent); text-decoration: none; }
-/* Links inside sentences stay underlined, so color is never the only cue (WCAG 1.4.1). */
-a:hover, p a { text-decoration: underline; text-underline-offset: .2em; }
+/* Links inside sentences stay underlined, so color is never the only cue (WCAG 1.4.1); a muted note is a sentence too. */
+a:hover, p a, .muted a { text-decoration: underline; text-underline-offset: .2em; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Tabular figures for keys, counts and dates, so columns of them line up. */
 .count, .issue-key, .row-key, .card-key, .date, time { font-variant-numeric: tabular-nums; }
@@ -78,6 +78,9 @@ form button { justify-self: start; }
 .auth-links { justify-content: center; }
 .auth-links a { padding-block: .5rem; }
 .alternate { border-block-start: 1px solid var(--divider); padding-top: 1rem; }
+/* The top bar's height: 3.5rem, or taller where the controls in it are 44px for touch. The panels under it that fill the
+   window subtract this, so the page does not scroll by the difference on a touch screen. */
+:root { --toolbar-size: max(3.5rem, calc(var(--target) + 1rem)); }
 /* ADR 0084: the shell is a grey page; the content area is the one white panel, inset from the sidebar and top bar. */
 .shell { min-height: 100svh; background: var(--canvas); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-height: 3.5rem; padding: .5rem 1rem .5rem .875rem; }
@@ -86,7 +89,7 @@ form button { justify-self: start; }
 .toolbar-actions > a:hover { background: var(--hover); text-decoration: none; }
 .switcher { display: flex; gap: .5rem; align-items: center; color: var(--muted); }
 .switcher select { width: auto; max-width: 100%; border-color: transparent; background-color: var(--hover); font-weight: 500; }
-.workspace-layout { display: grid; grid-template-columns: calc(var(--rail-width) + var(--navigator-width, 0px)) auto minmax(0, 1fr); min-height: calc(100svh - 3.5rem); }
+.workspace-layout { display: grid; grid-template-columns: calc(var(--rail-width) + var(--navigator-width, 0px)) auto minmax(0, 1fr); min-height: calc(100svh - var(--toolbar-size)); }
 .project-link { display: flex; align-items: center; text-align: start; gap: .6rem; margin-block: .3rem; width: 100%; color: var(--ink); background: transparent; }
 .project-link[aria-current] { background: var(--notice); color: var(--accent); }
 code { font-family: var(--mono); }
@@ -327,7 +330,10 @@ kbd { font: 500 var(--text-xs)/1.6 var(--mono); border: 1px solid var(--line); b
 .records.inbox > li p { margin: 0; max-width: none; }
 .records.inbox .inbox-meta { flex: none; }
 .records.inbox .inbox-message { flex-basis: 100%; }
-.inbox-group summary { cursor: pointer; }
+/* A group's toggle is at least 24px tall (WCAG 2.5.8) and a full touch target under a finger, the text centred in it;
+   it stays a list item so it keeps its disclosure marker. */
+.inbox-group summary { --toggle: calc(24 * var(--px)); cursor: pointer; min-block-size: var(--toggle); padding-block: max(0px, calc((var(--toggle) - 1lh) / 2)); }
+@media (pointer: coarse) { .inbox-group summary { --toggle: var(--target); } }
 .inbox-group ul { list-style: none; margin: .25rem 0 0; padding-inline-start: 1rem; }
 .inbox-group li { padding-block: .125rem; }
 /* A17-14 (d): text in descriptions and comments uses the column's width like the title and code above it. */
@@ -447,7 +453,15 @@ table.runs .badge { white-space: nowrap; }
 /* A day's issues are one line each, cut with an ellipsis inside the cell (A15-3; "day-chip", not the filter bar's "chip"). */
 .chips-day li { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .day-chip { background: var(--notice); border-radius: 4px; padding: .1rem .3rem; cursor: grab; }
-.day-chip a { display: inline; color: var(--ink); text-decoration: none; }
+/* The link is the chip's own box, not an inline run past the cell's edge, so all of it can be tapped inside the cell. */
+.day-chip a { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--ink); text-decoration: none; }
+/* In a narrow calendar (a folded phone) one line held only "ATL…": a chip takes two lines there, so its key and the
+   start of its title show. */
+.schedule { container: schedule / inline-size; }
+@container schedule (max-width: 40rem) {
+  .day-chip { padding-inline: .2rem; }
+  .day-chip a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+}
 .day-chip.closed a { text-decoration: line-through; }
 .day-chip.closed { cursor: default; }
 .day-more button { min-height: 0; padding: 0 .3rem; font-size: inherit; }

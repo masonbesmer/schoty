@@ -22,6 +22,10 @@
 .prop-label { color: var(--muted); font-size: .875rem; }
 .prop-value, .prop-static { display: flex; align-items: center; gap: .5rem; min-height: 2rem; padding: 0 .75rem; font-size: .8125rem; }
 .prop-value { justify-content: start; text-align: start; font-weight: 400; color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: var(--radius); }
+/* A long unbroken value (a URL, a long word in a text field or label) breaks inside its row instead of
+   pushing the row, and with it the whole page, wider than a phone screen. */
+.prop-value, .prop-static { min-inline-size: 0; overflow-wrap: anywhere; }
+.prop-value > *, .prop-static > * { min-inline-size: 0; }
 @media (hover: hover) { .prop-value:not(:disabled):hover { background: var(--hover); } }
 .prop-value:disabled { opacity: 1; cursor: default; }
 .prop-value .icon, .prop-static .icon { flex: none; }
