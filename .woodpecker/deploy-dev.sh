@@ -75,4 +75,6 @@ if [ "$(jq -r .success update.json)" != true ]; then
   echo "Deploy failed." >&2
   exit 1
 fi
+# The seed step waits for this version before it seeds (.woodpecker/seed-dev.sh).
+printf '%s' "$version" > .deployed-version
 echo "Deployed $label ($branch @ $(printf '%.8s' "$commit")) as $version."
