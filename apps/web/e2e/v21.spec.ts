@@ -39,7 +39,7 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   const issue = await call<{ id: string; key: string; version: number }>(page, "POST", `/workspaces/${workspace}/issues`, { projectId: project, title: `Trashed ${run}` }, once(), 201);
   await call(page, "POST", `/workspaces/${workspace}/issues/bulk`, { items: [{ id: issue.id, version: issue.version }], atomic: true, changes: { trash: true } }, once());
 
-  // Board: Huly's header (ADR 0091; the switcher holds Issues and Board), no edit buttons and no list of other boards under the columns.
+  // Board: the project header (ADR 0091; the switcher holds Issues and Board), no edit buttons and no list of other boards under the columns.
   await page.goto(`/?workspace=${workspace}&project=${project}`);
   await expectSwitcher(page, "Board");
   const board = page.getByRole("region", { name: "Board", exact: true });
@@ -103,7 +103,8 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   await expect(page.locator(".project-pages").getByRole("link", { name: `Second ${run} (copy) in ${name}` })).toHaveCount(0);
   await expect(page.locator(".project-pages").getByRole("link", { name: `Second ${run} in ${name}` })).toBeVisible();
 
-  // The project's "…" menu next to its title: Trash, then Import CSV by keyboard; axe with it open.
+  // The project's "…" menu next to its title: Trash, then Import CSV by keyboard, then (the owner administers the
+  // project, ADR 0133) Project settings; axe with it open.
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
   await projectAction(page, "Trash");
   await expect(page).toHaveURL(/trash=1/u);
@@ -112,7 +113,7 @@ test("V21-3: tabs, one toolbar, project and board menus reachable by mouse, keyb
   const projectMenu = page.locator(".view-head").getByRole("button", { name: `Actions for project ${name}` });
   await projectMenu.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("menu", { name: `Actions for project ${name}` }).getByRole("menuitem")).toHaveText(["Trash", "Import CSV"]);
+  await expect(page.getByRole("menu", { name: `Actions for project ${name}` }).getByRole("menuitem")).toHaveText(["Trash", "Import CSV", "Project settings"]);
   await axe(page, "project menu");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
@@ -179,10 +180,10 @@ test("V21-4: grouped issue rows, collapse and group quick add survive reload, em
   await expect(page.getByRole("button", { name: "Backlog 2" })).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("button", { name: "Backlog 2" }).click();
 
-  // A row reads key, title and status; inside a status group the status is an icon, ungrouped it is the lozenge.
+  // A row reads key, title and status; inside a status group the header names the status and the row draws none,
+  // ungrouped it is the lozenge.
   await expect(page.getByRole("listitem", { name: `${full.key} Full ${run}, Backlog` })).toBeVisible();
-  await expect(row(full).locator(".lozenge")).toHaveCount(0);
-  await expect(row(full).locator(".row-status")).toHaveAttribute("data-tooltip", "Backlog");
+  await expect(row(full).locator(".lozenge, .row-status")).toHaveCount(0);
   // Empty values draw nothing: no priority, due date, assignee or type text on the bare row.
   await expect(row(full).locator(".row-priority svg")).toHaveCount(1);
   await expect(row(full).locator("time")).toHaveAttribute("datetime", "2026-12-24");
@@ -406,7 +407,7 @@ test("V21-5: Backlog as an Issues mode, tab=backlog links, counts, reorder off w
   await axe(page, "backlog mode at 375px");
 });
 
-test("V21-6: Huly cards: status icon, key and parent on top, property buttons with popups, Move… in the menu, card fields on and off", async ({ page }) => {
+test("V21-6: board cards: status icon, key and parent on top, property buttons with popups, Move… in the menu, card fields on and off", async ({ page }) => {
   const workspace = await setup(page);
   const project = (await call<{ id: string }>(page, "POST", `/workspaces/${workspace}/projects`,
     { slug: `cards-${run}`, key: `C${run.toUpperCase()}`, name: `Cards ${run}`, visibility: "private" }, {}, 201)).id;
@@ -422,7 +423,7 @@ test("V21-6: Huly cards: status icon, key and parent on top, property buttons wi
   const toDo = page.getByRole("region", { name: /^To do/u });
   const card = (item: Issue) => page.locator(".board .card").filter({ has: page.locator(".card-key", { hasText: new RegExp(`^${item.key}$`, "u") }) });
 
-  // ADR 0091, Huly's card: the head holds the status icon, the key (the card's link), "› parent" and the assignee avatar;
+  // ADR 0091, the card: the head holds the status icon, the key (the card's link), "› parent" and the assignee avatar;
   // then the title; then the property buttons; the "…" menu in the footer holds Move….
   await page.goto(`/?workspace=${workspace}&project=${project}`);
   await expect(toDo.getByRole("listitem", { name: `${child.key} Child ${run}, To do`, exact: true })).toBeVisible();
@@ -443,7 +444,7 @@ test("V21-6: Huly cards: status icon, key and parent on top, property buttons wi
   await expect(card(parent).getByRole("button", { name: "Set priority" })).toBeVisible();
   await axe(page, "board cards");
 
-  // The priority button opens Huly's select popup and saves that one field; the card follows.
+  // The priority button opens the select popup and saves that one field; the card follows.
   await card(child).getByRole("button", { name: "Priority: High" }).click();
   const popup = page.getByRole("dialog", { name: "Priority: High" });
   await expect(popup.getByRole("combobox", { name: "Priority" })).toHaveAttribute("placeholder", "Set priority…");
@@ -632,7 +633,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(attach).toHaveCount(0);
   await expect(more).toBeFocused();
 
-  // Add sub-issue (Huly's row while there are no children): the New issue dialog; Escape closes it and focus returns.
+  // Add sub-issue (the row while there are no children): the New issue dialog; Escape closes it and focus returns.
   await button("Add sub-issue").press("Enter");
   const create = page.getByRole("dialog", { name: `New child issue of ${issue.key}` });
   await expect(create).toBeVisible();
@@ -669,7 +670,7 @@ test("V21-7: the issue view reads first; each form opens on demand, saves, cance
   await expect(comment).toHaveText("");
   await expect(comment).toBeFocused();
 
-  // Properties: the value opens Huly's select popup (ADR 0089); one Escape closes it and focus returns to the value.
+  // Properties: the value opens the select popup (ADR 0089); one Escape closes it and focus returns to the value.
   await button("Assignees Add assignee").press("Enter");
   const assignees = view.getByRole("combobox", { name: "Assignees" });
   await expect(assignees).toBeFocused();
@@ -790,6 +791,15 @@ test("V21-8: review fixes: Epic-only filter, board ⌘K commands, comment Escape
   await page.goto(`/?workspace=${workspace}&project=${large}&tab=issues`);
   await expect(page.getByText("Showing 50 of 55 issues")).toBeVisible();
   await expect(page.locator(".view-group h3")).toHaveText(["Backlog 55", "To do 0", "In progress 0", "Done 0", "Canceled 0"]);
+  // Each status group pages on its own: Backlog's "Show 5 more" sits at its foot, and focus moves to the first issue it loads.
+  await page.getByRole("button", { name: "Backlog 55" }).click();
+  const backlogGroup = page.getByRole("region", { name: "Backlog", exact: true });
+  await expect(backlogGroup.locator(".issue-row")).toHaveCount(50);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  await backlogGroup.getByRole("button", { name: "Show 5 more in Backlog" }).click();
+  await expect(backlogGroup.locator(".issue-row")).toHaveCount(55);
+  await expect(backlogGroup.locator(".issue-row").nth(50).locator(".row-title > a")).toBeFocused();
+  await expect(page.getByText("55 issues", { exact: true })).toBeVisible();
   await page.getByRole("radio", { name: "Backlog" }).check();
   await expect(page.getByRole("region", { name: "Backlog", exact: true }).getByRole("button", { name: "Backlog 55" })).toBeVisible();
 });
@@ -933,7 +943,7 @@ test("V21-10: QA fixes in the editor, comments and attachments (A05, A14-2, A15-
     data: { description: { type: "doc", schemaVersion: 1, content: [{ type: "paragraph", content: [{ type: "text", text: `Theirs ${run}` }] }] } },
   });
   expect(theirs.status()).toBe(200);
-  const conflict = view.getByRole("alert").filter({ hasText: "Someone else changed this issue" });
+  const conflict = view.getByRole("alert").filter({ hasText: "This issue changed since you started editing" });
   await conflict.getByText("Show the latest version").click();
   await expect(conflict).toContainText(`Theirs ${run}`);
   await expect(editor).toContainText(`mine ${run}`);

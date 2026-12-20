@@ -44,7 +44,10 @@ const viewOnlyTitle = "You can view this project. Ask a project manager for cont
 
 func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Problem) {
 	status, code, message := 0, "", ""
+	var taken tenancy.NameTakenError
 	switch {
+	case errors.As(err, &taken):
+		status, code, message = http.StatusConflict, "name_taken", "Another "+taken.Kind+" has this name. Names are unique in any letter case, so pickers can tell them apart."
 	case errors.Is(err, tenancy.ErrNotFound):
 		status, code, message = http.StatusNotFound, "not_found", "Not found."
 	case errors.Is(err, tenancy.ErrViewOnly):
@@ -66,7 +69,7 @@ func (h *handlers) tenancyProblem(ctx context.Context, err error) (int, api.Prob
 	case errors.Is(err, tenancy.ErrTwoFactorRequired):
 		status, code, message = http.StatusForbidden, "two_factor_required", twoFactorRequiredTitle
 	case errors.Is(err, tenancy.ErrTwoFactorNotEnrolled):
-		status, code, message = http.StatusUnprocessableEntity, "two_factor_not_enrolled", "Set up an authenticator app or a passkey, and sign in with it, before requiring two-factor authentication."
+		status, code, message = http.StatusUnprocessableEntity, "two_factor_not_enrolled", "Set up an authenticator app or a passkey, and sign in with it, before requiring two-step verification."
 	case errors.Is(err, tenancy.ErrSlugTaken):
 		status, code, message = http.StatusConflict, "slug_taken", "That slug is already in use."
 	case errors.Is(err, tenancy.ErrVersionMissing):

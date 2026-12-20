@@ -1,6 +1,6 @@
 # ADR 0089 — Full-screen issue view laid out like Huly's
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-13
 
 ## Context

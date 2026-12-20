@@ -1,11 +1,12 @@
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { IssueRows } from "./IssueRows.tsx";
+import { groupNotifications } from "./inbox.ts";
 import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
-import { navigate, follow, plainClick } from "./route.ts";
+import { href, navigate, follow, plainClick } from "./route.ts";
 import { formatDateTime, formatDay, useTimeZone } from "./time.ts";
 
 type Notification = components["schemas"]["Notification"];
@@ -27,7 +28,7 @@ export function useUnread() {
 
 function Bucket({ title, issues, empty }: { title: string; issues: Issue[]; empty: string }) {
   const id = `bucket-${title.toLowerCase().replace(/\W+/gu, "-")}`;
-  return <section className="panel" aria-labelledby={id}>
+  return <section className="panel home-bucket" aria-labelledby={id}>
     <h3 id={id}>{title} <span className="muted">{issues.length}</span></h3>
     {issues.length === 0 ? <p className="muted">{empty}</p> : <IssueRows issues={issues} label={title} />}
   </section>;
@@ -46,13 +47,22 @@ export function Home() {
   if (dashboard.error) return <Alert>{message(dashboard.error)}</Alert>;
   const d = dashboard.data;
   if (!d) return <p role="status">Loading your work…</p>;
+  const assigned = [
+    { title: "Overdue", issues: d.overdue, empty: "Nothing overdue." },
+    { title: "Due today", issues: d.dueToday, empty: "Nothing due today." },
+    { title: "Next 7 days", issues: d.upcoming, empty: "Nothing due this week." },
+    { title: "Later or no due date", issues: d.later, empty: "No other open issues are assigned to you." },
+  ];
+  const empty = assigned.filter((bucket) => bucket.issues.length === 0);
+  const all = { workspace, page: "issues" as const };
   return <>
     <p className="muted">Today is {formatDay(d.today, { weekday: "long", month: "long", day: "numeric" })} ·{" "}
       <a href="/?page=inbox" onClick={(event) => { follow(event, { workspace, page: "inbox" }); }}>{d.unreadNotifications} unread in your inbox</a></p>
-    <Bucket title="Overdue" issues={d.overdue} empty="Nothing overdue." />
-    <Bucket title="Due today" issues={d.dueToday} empty="Nothing due today." />
-    <Bucket title="Next 7 days" issues={d.upcoming} empty="Nothing due this week." />
-    <Bucket title="Later or no due date" issues={d.later} empty="No other open issues are assigned to you." />
+    {/* IA-10: a bucket shows only with issues in it; the empty ones fold into one line. */}
+    {empty.length > 0 && <p className="home-empty">{empty.length === assigned.length
+      ? <><span>No open issues are assigned to you.</span><a href={href(all)} onClick={(event) => { follow(event, all); }}>Browse all issues</a></>
+      : empty.map((bucket) => <span key={bucket.title}>{bucket.empty}</span>)}</p>}
+    {assigned.filter((bucket) => bucket.issues.length > 0).map((bucket) => <Bucket key={bucket.title} {...bucket} />)}
     <Bucket title="Recently created by you" issues={d.createdByMe} empty="You haven’t created open issues." />
   </>;
 }
@@ -70,10 +80,13 @@ export function Preferences({ open = false }: { open?: boolean }) {
   if (prefs.error) return <Alert>{`Notification settings could not be loaded: ${message(prefs.error)}`}</Alert>;
   if (!prefs.data) return <p role="status">Loading notification settings…</p>;
   const push = prefs.data.pushAvailable === true;
+  // Only the channel ticked changes: the row is read fresh first, so a tab or device that is out of date cannot turn the
+  // other channels back (A09-1). Preference changes raise no event (ADR 0056), so the page also shows what it read.
   const set = (kind: Kind, change: { inApp?: boolean; email?: boolean; push?: boolean }) => {
-    const current = prefs.data.items.find((item) => item.kind === kind);
-    if (!current) return;
     void action.run(async () => {
+      const fresh = data(await api.GET("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } } }));
+      const current = fresh.items.find((item) => item.kind === kind);
+      if (!current) { client.setQueryData(key("notifications", "preferences"), fresh); return; }
       const next = data(await api.PUT("/workspaces/{workspace}/notification-preferences", { params: { path: { workspace } }, body: { items: [{ ...current, ...change }] } }));
       client.setQueryData(key("notifications", "preferences"), next);
     });
@@ -82,13 +95,13 @@ export function Preferences({ open = false }: { open?: boolean }) {
     <summary>Notification settings</summary>
     {!prefs.data.emailAvailable && <p className="muted">This server does not send email; email settings take effect once an administrator configures it.</p>}
     {push && <p className="muted">Push goes to the Schoty iOS app on devices where you allowed notifications. A kind is pushed only while “In Schoty” is also on for it.</p>}
-    <table className="issues"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th>{push && <th scope="col">Push</th>}</tr></thead>
+    <div className="table-scroll"><table className="issues"><thead><tr><th scope="col">Notify me about</th><th scope="col">In Schoty</th><th scope="col">By email</th>{push && <th scope="col">Push</th>}</tr></thead>
       <tbody>{prefs.data.items.map((p) => <tr key={p.kind}>
         <th scope="row">{kindLabel[p.kind]}</th>
         <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} in Schoty`} checked={p.inApp} disabled={action.busy} onChange={(e) => { set(p.kind, { inApp: e.target.checked }); }} /></td>
         <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} by email`} checked={p.email} disabled={action.busy} onChange={(e) => { set(p.kind, { email: e.target.checked }); }} /></td>
         {push && <td><input type="checkbox" aria-label={`${kindLabel[p.kind]} by push`} checked={p.push ?? false} disabled={action.busy} onChange={(e) => { set(p.kind, { push: e.target.checked }); }} /></td>}
-      </tr>)}</tbody></table>
+      </tr>)}</tbody></table></div>
     <Alert>{action.error}</Alert>
   </details>;
 }
@@ -118,7 +131,7 @@ export function ProjectLevels() {
       in the project. Mute: only mentions, assignments and agent approval requests.</p>
     {rules.error && <Alert>{message(rules.error)}</Alert>}
     {rules.data && (projects.length === 0 ? <p>No projects are available to this account.</p> :
-      <table className="issues"><thead><tr><th scope="col">Project</th><th scope="col">Notify me about</th></tr></thead>
+      <div className="table-scroll"><table className="issues"><thead><tr><th scope="col">Project</th><th scope="col">Notify me about</th></tr></thead>
         <tbody>{projects.map((project) => <tr key={project.id}>
           <th scope="row">{project.name}</th>
           <td><select aria-label={`Notifications for ${project.name}`} disabled={action.busy}
@@ -126,7 +139,7 @@ export function ProjectLevels() {
             onChange={(event) => { set(project.id, event.target.value as Level); }}>
             {Object.entries(levelLabel).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
           </select></td>
-        </tr>)}</tbody></table>)}
+        </tr>)}</tbody></table></div>)}
     {rules.isPending && <p role="status">Loading project notifications…</p>}
     <Alert>{action.error}</Alert>
   </section>;
@@ -154,6 +167,10 @@ export function Inbox() {
     data(await api.PUT("/workspaces/{workspace}/notifications/{notification}", { params: { path: { workspace, notification: n.id } }, body: { read } }));
     await refresh();
   });
+  const markAll = (group: Notification[], read: boolean) => action.run(async () => {
+    for (const n of group) data(await api.PUT("/workspaces/{workspace}/notifications/{notification}", { params: { path: { workspace, notification: n.id } }, body: { read } }));
+    await refresh();
+  });
   const open = (n: Notification) => {
     if (!n.readAt) void mark(n, true);
     // Over the inbox itself, so closing the issue comes back here (V12-10).
@@ -166,7 +183,7 @@ export function Inbox() {
         <option value="">All</option>{(Object.keys(kindLabel) as Kind[]).map((k) => <option key={k} value={k}>{kindLabel[k]}</option>)}
       </select></label>
       <span className="muted">{list.data?.pages[0]?.unreadCount ?? 0} unread</span>
-      <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+      <button className="secondary" disabled={action.busy || !list.data?.pages[0]?.unreadCount} onClick={() => void action.run(async () => {
         data(await api.POST("/workspaces/{workspace}/notifications/read-all", { params: { path: { workspace } } }));
         await refresh();
       })}>Mark all read</button>
@@ -175,13 +192,30 @@ export function Inbox() {
     {list.error && <Alert>{message(list.error)}</Alert>}
     {list.isPending && <p role="status">Loading notifications…</p>}
     {list.data && items.length === 0 && <p>{unreadOnly ? "You’re all caught up." : "No notifications yet."}</p>}
-    <ul className="records inbox" aria-label="Notifications">{items.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>
-      <p><a href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`} onClick={(event) => { if (!plainClick(event)) return; event.preventDefault(); open(n); }}>
-        <strong>{n.actorName}</strong> {verb[n.kind]} <code>{n.issueKey}</code> {n.issueTitle}</a></p>
-        {n.message && <p className="muted">{n.message}</p>}
-      <p className="muted"><time dateTime={n.createdAt}>{formatDateTime(n.createdAt)}</time>{" · "}
-        <button className="link" disabled={action.busy} onClick={() => void mark(n, !n.readAt)}>{n.readAt ? "Mark unread" : "Mark read"}</button></p>
-    </li>)}</ul>
+    {/* One row per notification, its time and Mark read beside it; a run from one import or bulk edit is one row that opens
+        to its issues (A17-13). A status change names the status. */}
+    <ul className="records inbox" aria-label="Notifications">{groupNotifications(items).map((group) => {
+      const [first] = group;
+      if (!first) return null;
+      const link = (n: Notification, children: ReactNode) => <a href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`}
+        onClick={(event) => { if (!plainClick(event)) return; event.preventDefault(); open(n); }}>{children}</a>;
+      const issue = (n: Notification) => <><code>{n.issueKey}</code> {n.issueTitle}{n.kind === "status_changed" && n.message && <> to <strong>{n.message}</strong></>}</>;
+      const unread = group.filter((n) => !n.readAt);
+      const meta = <p className="muted inbox-meta"><time dateTime={first.createdAt}>{formatDateTime(first.createdAt)}</time>{" · "}
+        <button className="link" disabled={action.busy} onClick={() => void markAll(unread.length > 0 ? unread : group, unread.length > 0)}>{unread.length > 0 ? "Mark read" : "Mark unread"}</button></p>;
+      if (group.length === 1) return <li key={first.id} className={first.readAt ? "read" : "unread"}>
+        <p>{link(first, <><strong>{first.actorName}</strong> {verb[first.kind]} {issue(first)}</>)}</p>
+        {meta}
+        {first.message && first.kind !== "status_changed" && <p className="muted inbox-message">{first.message}</p>}
+      </li>;
+      return <li key={first.id} className={unread.length > 0 ? "unread" : "read"}>
+        <details className="inbox-group">
+          <summary><strong>{first.actorName}</strong> {verb[first.kind]} {group.length} issues</summary>
+          <ul>{group.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>{link(n, issue(n))}</li>)}</ul>
+        </details>
+        {meta}
+      </li>;
+    })}</ul>
     {list.hasNextPage && <button className="secondary" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</button>}
     <Preferences />
   </>;

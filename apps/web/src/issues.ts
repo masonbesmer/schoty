@@ -204,17 +204,43 @@ export function useAssignable(project: string) {
  * lost access. Viewers and guests get at most themselves, so for them it only means the name is not shown to them.
  */
 export function useUnnamed(project: string): (meant: string) => string {
-  const { projects } = useScope();
-  const everyone = projects.find((item) => item.id === project)?.capabilities.mutateIssues ?? false;
+  const { projects, role } = useScope();
+  // Members, admins and owners read every workspace member's name (ADR 0143), so a person still unnamed has left.
+  const everyone = role !== "guest" || (projects.find((item) => item.id === project)?.capabilities.mutateIssues ?? false);
   return (meant) => everyone ? meant : "Name not shown";
 }
 
-/** Display names of the assignable people of several projects, by user id. */
+/** Shown after the name of a disabled account, whose assignments and field values stay (A12-2). */
+export const inactiveSuffix = " (inactive)";
+
+/** Display name of a workspace person; a disabled account's is marked inactive. */
+export const personName = (person: { displayName: string; active: boolean }) => person.active ? person.displayName : person.displayName + inactiveSuffix;
+
+/**
+ * Names of the workspace's people (ADR 0143): every member, admin and owner gets them all; a guest gets only
+ * themselves. No emails or roles.
+ */
+export function useDirectory() {
+  const { workspace } = useScope();
+  return useQuery({
+    queryKey: useKey()("people"),
+    staleTime: 60_000,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => pages(async (cursor) => data(await api.GET("/workspaces/{workspace}/people", {
+      params: { path: { workspace }, query: cursor ? { cursor } : {} }, signal,
+    }))),
+  });
+}
+
+/** Display names of the workspace's people and the assignable people of several projects, by user id. */
 export function usePeople(projects: string[]): Map<string, string> {
   const { workspace } = useScope();
   const key = useKey();
+  const directory = useDirectory().data ?? [];
   const lists = useQueries({ queries: projects.map((project) => assignableQuery(workspace, key, project)) });
-  return new Map(lists.flatMap((list) => list.data ?? []).map((person) => [person.id, person.displayName]));
+  return new Map([
+    ...lists.flatMap((list) => list.data ?? []).map((person): [string, string] => [person.id, person.displayName]),
+    ...directory.map((person): [string, string] => [person.id, personName(person)]),
+  ]);
 }
 
 /** Said where a project viewer sees issues read-only (A17-3), in the words of the server's 403 for a viewer's change. */

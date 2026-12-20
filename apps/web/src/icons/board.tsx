@@ -18,7 +18,7 @@ export const PropertiesIcon = () => <Icon><path d="M2.5 5h6M11.5 5h2M2.5 11h2M7.
 export const FilterIcon = () => <Icon><path d="M2.5 3h11l-4.25 5v4.5l-2.5 1.25V8z" /></Icon>;
 /** No assignee: a person in outline. */
 export const NoAssigneeIcon = () => <Icon><circle cx="8" cy="5.5" r="2.5" /><path d="M3.5 13.5c.6-2.3 2.4-3.5 4.5-3.5s3.9 1.2 4.5 3.5" /></Icon>;
-/** Sub-issues: a ring, as Huly's progress circle. */
+/** Sub-issues: a ring, as a progress circle. */
 export const SubIssuesIcon = () => <Icon><circle cx="8" cy="8" r="5.25" /></Icon>;
 /** A date on a card. */
 export const DateIcon = () => <Icon><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" /></Icon>;

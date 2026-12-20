@@ -1,26 +1,28 @@
-/* The New issue dialog (ADR 0088). Sizes are Huly's in CSS pixels (docs/evidence/v2.1/huly-new-issue), written as
+/* The New issue dialog (ADR 0088). Sizes are CSS pixels, written as
    multiples of --px so they still follow the reader's text size; colours are Schoty's tokens. */
 
 .dialog.new-issue {
   --px: calc(1rem / 14);
   /* A 720px card, 8px radius, about 15% from the top; the parts bring their own padding. */
-  width: min(calc(720 * var(--px)), calc(100vw - 2rem)); max-height: 80svh; margin-block-start: 15vh; padding: 0; overflow: visible; border-radius: calc(8 * var(--px));
+  width: min(calc(720 * var(--px)), calc(100vw - 2rem)); max-height: 80svh; margin-block-start: 15vh; padding: 0; overflow: visible; border-radius: var(--radius-xl);
 }
 .new-issue-form { display: flex; flex-direction: column; max-height: 80svh; }
 .new-issue :is(.new-issue-fields, .new-issue-pool) { margin: 0; border: 0; min-width: 0; }
 
-/* Chips: the property pickers' value buttons drawn as Huly's buttons (13px, 0 12px, 6px radius, a faint border, 16px
+/* Chips: the property pickers' value buttons drawn as regular buttons (13px, 0 12px, 6px radius, a faint border, 16px
    icon 6px from the text); their labels are for assistive tech only. */
 .new-issue .prop { display: block; min-height: 0; }
 .new-issue .prop-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.new-issue .prop-value { gap: calc(6 * var(--px)); min-height: calc(36 * var(--px)); max-width: calc(240 * var(--px)); padding: 0 calc(12 * var(--px));
-  font-size: calc(13 * var(--px)); color: var(--ink); background: color-mix(in srgb, var(--ink) 2%, transparent); border: 1px solid var(--line); border-radius: calc(6 * var(--px)); }
+.new-issue .prop-value { gap: calc(6 * var(--px)); min-height: calc(30 * var(--px)); max-width: calc(240 * var(--px)); padding: 0 calc(10 * var(--px));
+  font-size: var(--text-md); font-weight: 400; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 999px; }
+.new-issue .prop-value .icon { color: var(--faint); }
 .new-issue .prop-value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .new-issue .prop-value:disabled { cursor: default; }
 @media (hover: hover) { .new-issue .prop-value:not(:disabled):hover { background: var(--hover); } }
 
 /* Header: 76px, 0 24px; 28px chips 8px apart, then "›" and "New issue" (14px) and the type chip; a 28px close button. */
-.new-issue-head { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--px)); min-height: calc(76 * var(--px)); padding: calc(8 * var(--px)) calc(24 * var(--px)); }
+.new-issue-head { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--px)); min-height: calc(60 * var(--px)); padding: calc(12 * var(--px)) calc(16 * var(--px)) calc(4 * var(--px)) calc(24 * var(--px)); }
+.new-issue-head .prop-value { color: var(--ink); border-radius: var(--radius); }
 .new-issue-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-width: 0; }
 .new-issue-project { display: contents; }
 .new-issue-head .prop-value { min-height: calc(28 * var(--px)); }
@@ -35,29 +37,37 @@
 .new-issue-close .icon { width: calc(20 * var(--px)); height: calc(20 * var(--px)); }
 @media (hover: hover) { .new-issue :is(.new-issue-close, .new-issue-attach):not(:disabled):hover { background: var(--hover); filter: none; } }
 
-/* Content: 8px 24px, and the title (20px) and description each 12px inside it, as Huly's are; it scrolls when long, inside
+/* Content: 8px 24px, and the title (20px) and description each 12px inside it; it scrolls when long, inside
    the dialog, so the chips and the footer stay where they are (A05-20). The scrolling box is a div: a fieldset does not
    shrink below its content in a flex column. */
-.new-issue .new-issue-body { padding: calc(20 * var(--px)) calc(36 * var(--px)); overflow-y: auto; overscroll-behavior: contain; min-height: 0; flex: 1 1 auto; }
+.new-issue .new-issue-body { padding: calc(8 * var(--px)) calc(24 * var(--px)) calc(12 * var(--px)); overflow-y: auto; overscroll-behavior: contain; min-height: 0; flex: 1 1 auto; }
 .new-issue .new-issue-fields { display: grid; gap: calc(24 * var(--px)); padding: 0; }
-.new-issue .new-issue-title { height: calc(27 * var(--px)); min-height: 0; padding: 0; font-size: calc(20 * var(--px)); color: var(--ink); background: transparent; border: 0; border-radius: 2px; }
-.new-issue .new-issue-title:focus { border: 0; outline: 0; }
-.new-issue .new-issue-title::placeholder { color: var(--muted); opacity: .7; }
+.new-issue .new-issue-title { display: block; width: 100%; height: auto; min-height: 0; padding: 0; resize: none; overflow: hidden; field-sizing: content; overflow-wrap: anywhere; font: 600 var(--text-xl) / 1.35 var(--display); letter-spacing: -.01em; color: var(--ink); background: transparent; border: 0; border-radius: 2px; }
+/* The caret is the focus indicator of the borderless title; the dialog opens with focus there. */
+.new-issue .new-issue-title:focus { border: 0; outline: 0; box-shadow: none; }
+.new-issue .new-issue-title::placeholder { color: var(--faint); opacity: 1; }
 .new-issue-description .editor .ProseMirror { min-height: calc(37 * var(--px)); margin: 0; padding: 0; border: 0; background: none; }
 .new-issue-description .editor .ProseMirror:focus-visible { outline: 0; }
+/* A15-13: reached with the keyboard, the borderless description shows the 2px ring every other control has (Editor.tsx
+   marks keyboard focus; a click shows only the caret, A15-7). */
+.new-issue-description .editor .ProseMirror[data-keyboard-focus]:focus { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 .new-issue-description .editor .ProseMirror > :first-child { margin-block-start: 0; }
 .new-issue-description .editor .ProseMirror > :last-child { margin-block-end: 0; }
 .new-issue-empty { margin: 0; padding: 0 calc(24 * var(--px)) calc(24 * var(--px)); }
 
 /* Property chips: 36px, wrapping, 8px apart, inside 8px 24px 24px. */
-.new-issue .new-issue-pool { display: flex; flex-wrap: wrap; gap: calc(8 * var(--px)); padding: calc(16 * var(--px)) calc(24 * var(--px)) calc(24 * var(--px)); }
+.new-issue .new-issue-pool { display: flex; flex-wrap: wrap; gap: calc(6 * var(--px)); padding: calc(8 * var(--px)) calc(24 * var(--px)) calc(20 * var(--px)); }
 
 /* Footer: a faint line, 16px 24px; Attach files (36px, ghost) on the left, Create issue (36px) on the right. */
-.new-issue-foot { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--px)); padding: calc(16 * var(--px)) calc(24 * var(--px));
-  border-block-start: 1px solid var(--line); }
+.new-issue-foot { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--px)); padding: calc(12 * var(--px)) calc(16 * var(--px)) calc(12 * var(--px)) calc(20 * var(--px));
+  border-block-start: 1px solid var(--line); border-radius: 0 0 var(--radius-xl) var(--radius-xl); background: var(--lane); }
 .new-issue .new-issue-attach { inline-size: calc(36 * var(--px)); min-height: calc(36 * var(--px)); }
-.new-issue .new-issue-create { min-height: calc(36 * var(--px)); padding: 0 calc(12 * var(--px)); font-size: calc(13 * var(--px)); font-weight: 500; border-radius: calc(6 * var(--px)); }
-.new-issue .new-issue-create:disabled { color: var(--muted); background: var(--hover); opacity: 1; cursor: default; }
+/* The Ctrl/⌘ Enter hint beside Create issue (ADR 0133); hidden where there is no keyboard. */
+.new-issue .new-issue-shortcut { margin-inline-start: auto; margin-inline-end: calc(-8 * var(--px)); color: var(--faint); }
+@media (pointer: coarse) { .new-issue .new-issue-shortcut { display: none; } }
+.new-issue .new-issue-create { min-height: calc(34 * var(--px)); padding: 0 calc(14 * var(--px)); font-size: var(--text-md); font-weight: 500; border-radius: var(--radius); }
+/* Disabled until there is a title: still the primary (accent) button, just faded, so it reads as the action to come. */
+.new-issue .new-issue-create:disabled { opacity: .45; cursor: not-allowed; }
 .new-issue-files { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)); min-width: 0; }
 .new-issue-files ul { display: flex; flex-wrap: wrap; gap: calc(4 * var(--px)) calc(8 * var(--px)); margin: 0; padding: 0; list-style: none; }
 .new-issue-files li { display: inline-flex; align-items: center; gap: calc(4 * var(--px)); max-width: calc(200 * var(--px)); padding-inline-start: calc(8 * var(--px));
@@ -84,3 +94,5 @@
   .new-issue-form { max-height: calc(100svh - 16px); overflow-y: auto; }
   .new-issue .new-issue-body { flex: none; overflow: visible; }
 }
+/* The Fields chip's box only lets the dialog open it on a missing required field (A07-2); it adds no layout. */
+.new-issue-fields-chip { display: contents; }

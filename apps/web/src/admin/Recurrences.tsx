@@ -18,13 +18,15 @@ const unit = { daily: ["day", "days"], weekly: ["week", "weeks"], monthly: ["mon
 const reasons: Record<string, string> = {
   manual: "Paused", owner_lost_access: "Paused: its owner can no longer create issues here. Resume to take it over.",
   template_invalid: "Paused: the template no longer validates. Fix the template, then resume.",
-  owner_two_factor: "Paused: its owner must enable two-factor authentication, which this workspace requires.",
+  owner_two_factor: "Paused: its owner must turn on two-step verification, which this workspace requires.",
 };
 
 /** Human summary such as "Every 2 weeks on Mon, Thu at 09:00 (Europe/Berlin)". */
 export function describeRule(r: Recurrence): string {
   const every = r.interval === 1 ? `Every ${unit[r.frequency][0]}` : `Every ${String(r.interval)} ${unit[r.frequency][1]}`;
-  const on = r.frequency === "weekly" ? ` on ${r.byDay.map((d) => days.find(([k]) => k === d)?.[1] ?? d).join(", ")}`
+  // A weekly rule with no day runs on its start date's weekday (A08-4).
+  const weekdays = r.byDay.length > 0 ? r.byDay : [days[(new Date(`${r.startDate}T12:00:00Z`).getUTCDay() + 6) % 7]?.[0] ?? "MO"];
+  const on = r.frequency === "weekly" ? ` on ${weekdays.map((d) => days.find(([k]) => k === d)?.[1] ?? d).join(", ")}`
     : r.frequency === "monthly" ? ` on day ${r.byMonthDay.map((d) => d === -1 ? "last" : String(d)).join(", ")}` : "";
   return `${every}${on} at ${r.time} (${r.timeZone})`;
 }
@@ -65,6 +67,7 @@ function RuleForm({ project, rule, onClose }: { project: Project; rule?: Recurre
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       action.run(async () => {
+        if (frequency === "weekly" && fields.getAll("byDay").length === 0) throw new Error("Choose at least one day of the week.");
         const monthDays = val(fields, "byMonthDay").split(",").map((part) => part.trim()).filter(Boolean).map(Number);
         const body = {
           templateId: val(fields, "template"), frequency, interval: Number(val(fields, "interval") || "1"),

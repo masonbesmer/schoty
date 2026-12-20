@@ -22,11 +22,10 @@ import { tip } from "./tooltip.ts";
 import { MarkDone } from "./Transitions.tsx";
 import { PropertiesIcon, ViewOptionsIcon } from "./icons/board.tsx";
 import { GroupChevron, OpenListIcon, PersonIcon } from "./icons/subissues.tsx";
-import "./css/huly.css";
 import "./css/board.css";
 import "./css/subissues.css";
 
-/** A 32px tertiary icon button of the Sub-issues header (Huly's) that opens a popover. */
+/** A 32px tertiary icon button of the Sub-issues header that opens a popover. */
 function ToolPopover({ label, tooltip, icon, wide = false, children }: { label: string; tooltip: string; icon: ReactNode; wide?: boolean; children: ReactNode }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -36,7 +35,7 @@ function ToolPopover({ label, tooltip, icon, wide = false, children }: { label: 
   </>;
 }
 
-/** One child as Huly's 44px list row: the parts the display settings show, each with Huly's hover text. */
+/** One child as a 44px list row: the parts the display settings show, each with its hover text. */
 function ChildRow({ child, names, props, milestone }: { child: Issue; names: ReturnType<typeof useNames>; props: Set<SubProp>; milestone: string | undefined }) {
   const route = useRoute();
   const types = names.typesOf(child.projectId);
@@ -55,13 +54,13 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
     <a className="subissue-title" href={href(target)} {...tip(child.title)} onClick={(event) => { follow(event, target); }}>{child.title}</a>
     <span className="subissue-props">
       {props.has("labels") && child.labelIds.slice(0, 2).map((label) => <span key={label} className="subissue-pill subissue-label" {...tip(names.label(label))}>
-        <span className="visually-hidden">Label: </span>{names.label(label)}</span>)}
-      {props.has("labels") && extraLabels && <span className="subissue-pill" {...tip(extraLabels)}>
+        <span className="visually-hidden">Label: </span><span className="subissue-pill-text">{names.label(label)}</span></span>)}
+      {props.has("labels") && extraLabels && <span className="subissue-pill subissue-label-more" {...tip(extraLabels)}>
         +{child.labelIds.length - 2}<span className="visually-hidden"> more labels: {extraLabels}</span></span>}
       {props.has("milestone") && milestone && <span className="subissue-pill subissue-milestone" {...tip(`Milestone: ${milestone}`)}>
-        <NavIcon name="milestones" /><span className="visually-hidden">Milestone: </span>{milestone}</span>}
-      {props.has("due") && child.dueDate && <span className="subissue-pill subissue-due"><span className="visually-hidden">Due: </span>
-        <DateText value={child.dueDate} tooltip="Due" /></span>}
+        <NavIcon name="milestones" /><span className="visually-hidden">Milestone: </span><span className="subissue-pill-text">{milestone}</span></span>}
+      {props.has("due") && child.dueDate && <span className="subissue-pill subissue-due">
+        <DateText value={child.dueDate} prefix="Due " tooltip="Due" /></span>}
     </span>
     {props.has("updated") && <>
       <span className="subissue-divider" aria-hidden="true" />
@@ -79,7 +78,7 @@ function ChildRow({ child, names, props, milestone }: { child: Issue; names: Ret
   </li>;
 }
 
-/** A group's 40px header (Huly's category header): chevron, the group's icon and name, the count; it folds the group. */
+/** A group's quiet 36px header: chevron, the group's icon and name, the count; it folds the group. */
 function GroupHead({ group, open, colors, controls, onToggle }: { group: SubGroup; open: boolean; colors: boolean; controls: string; onToggle: () => void }) {
   const icon = group.status ? <StatusIcon category={group.status.category} />
     : group.priority && group.priority !== "none" ? <PriorityIcon priority={group.priority} /> : null;
@@ -92,11 +91,11 @@ function GroupHead({ group, open, colors, controls, onToggle }: { group: SubGrou
 }
 
 /**
- * The issue's direct children as Huly's sub-issue list (ADR 0086, ADR 0092): a "Sub-issues (n)" header that collapses the
+ * The issue's direct children as a sub-issue list (ADR 0086, ADR 0092): a "Sub-issues (n)" header that collapses the
  * list (per device), its tools — view options (grouping, ordering, colours), display properties, "open as a list" (epics:
  * the project's Issues page filtered to the epic) and, with `project`, "+" for a new child — and the rows in a bordered
- * container under a tinted group header ("No grouping n", or one per status, priority or type). The settings are per
- * device. While there are no children, editors get Huly's "+ Add sub-issue" row (ADR 0089) and readers nothing.
+ * container, under a quiet header per status, priority or type when grouped (none when ungrouped). The settings are per
+ * device. While there are no children, editors get an "+ Add sub-issue" row (ADR 0089) and readers nothing.
  */
 export function SubIssues({ issue, project }: { issue: Issue; project?: Project | undefined }) {
   const { workspace } = useScope();
@@ -127,7 +126,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
     add.current?.focus();
   }} />;
   if (children.error) return <Alert>{message(children.error)}</Alert>;
-  // With no children, Huly shows one "+ Add sub-issue" row for editors (ADR 0089); nothing for readers.
+  // With no children, one "+ Add sub-issue" row for editors (ADR 0089); nothing for readers.
   if (items.length === 0) return children.isPending || !project ? null : <div className="add-subissue">
     <button ref={add} type="button" className="quiet" onClick={() => { setCreating(true); }}><NavIcon name="plus" />Add sub-issue</button>
     {dialog}
@@ -143,7 +142,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
   const finished = own !== undefined && own.category !== "done" && own.category !== "canceled"
     && items.every((child) => info.status(child)?.category === "done");
   const shown = new Set(props);
-  // Huly opens the sub-issues as a list; Schoty's Issues page filters to an epic's issues (ADR 0084), not to any parent's.
+  // Schoty's Issues page filters to an epic's issues (ADR 0084), not to any parent's.
   const list: Route | undefined = issue.type === "epic" ? { workspace, project: issue.projectId, tab: "issues", epic: issue.id } : undefined;
   const toggleProp = (prop: SubProp, on: boolean) => {
     setProps(propsParam(on ? allProps.filter((item) => item === prop || props.includes(item)) : props.filter((item) => item !== prop)));
@@ -192,6 +191,10 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
     {open && <div id={id} className="subissue-list">
       {groups.map((group) => {
         const rows = `${id}-${group.key}`;
+        const rowList = <ul id={rows} className="subissue-rows">{group.issues.map((child) => <ChildRow key={child.id} child={child} names={names} props={shown}
+          milestone={child.milestoneId ? milestones.find((item) => item.id === child.milestoneId)?.name : undefined} />)}</ul>;
+        // Ungrouped, the one group needs no header: "Sub-issues (n)" already names and counts it (BRD-10).
+        if (grouping === "none") return <div key={group.key} className="subissue-group">{rowList}</div>;
         const unfolded = !folded.has(group.key);
         return <div key={group.key} className="subissue-group" role="group" aria-label={`${group.label} (${String(group.issues.length)})`}>
           <GroupHead group={group} open={unfolded} colors={colors === "true"} controls={rows} onToggle={() => {
@@ -199,8 +202,7 @@ export function SubIssues({ issue, project }: { issue: Issue; project?: Project 
             if (unfolded) next.add(group.key); else next.delete(group.key);
             setFolded(next);
           }} />
-          {unfolded && <ul id={rows} className="subissue-rows">{group.issues.map((child) => <ChildRow key={child.id} child={child} names={names} props={shown}
-            milestone={child.milestoneId ? milestones.find((item) => item.id === child.milestoneId)?.name : undefined} />)}</ul>}
+          {unfolded && rowList}
         </div>;
       })}
     </div>}

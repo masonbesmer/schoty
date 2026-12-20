@@ -47,8 +47,10 @@ test("connect a private Git host, see checks, and create a branch (B02, B03, B05
   await page.getByRole("checkbox", { name: "Link acme/widgets to Starter" }).click();
   await expect(page.getByRole("checkbox", { name: "Link acme/widgets to Starter" })).toBeChecked();
 
-  page.once("dialog", (dialog) => { void dialog.accept("{type}/{key}-{title}"); });
   await page.getByRole("button", { name: "Allow branches…" }).click();
+  await page.getByRole("checkbox", { name: "Contributors can create branches from an issue" }).check();
+  await page.getByLabel("Branch name template").fill("{type}/{key}-{title}");
+  await page.getByRole("button", { name: "Save branch settings" }).click();
   await expect(page.getByText("Creates branches as {type}/{key}-{title}")).toBeVisible();
 
   const issue = await createIssue(page, workspace, project, "Checkout: retry payments");
@@ -88,7 +90,7 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   await dialog.getByLabel("Target date").fill("2027-03-31");
   await dialog.getByRole("button", { name: "Create milestone" }).click();
   const item = panel.getByRole("listitem", { name: "Release 1" });
-  await expect(item).toContainText("Due 2027-03-31");
+  await expect(item).toContainText("Due Mar 31, 2027");
   // Refused values name the field in the form's words; names are unique in any letter case (QA A08-5, A08-6).
   await panel.getByRole("button", { name: "New milestone" }).click();
   await dialog.getByLabel("Milestone name").fill("release 1");
@@ -116,7 +118,7 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   await page.getByRole("region", { name: "Issues" }).getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("dialog", { name: "Add a filter" }).getByRole("button", { name: "Milestone", exact: true }).click();
   await page.getByRole("dialog", { name: "Filter by Milestone" }).getByRole("option", { name: "Release 1", exact: true }).click();
-  await expect(page.getByText("1 issues")).toBeVisible();
+  await expect(page.getByText("1 issue", { exact: true })).toBeVisible();
 
   await page.goto(`/?workspace=${workspace}&settings=projects&item=${project}`);
   await expect(item).toContainText("0 of 1 done");
@@ -133,10 +135,10 @@ test("plan a milestone, assign an issue, release it and read the notes (B04)", a
   await expect(notes.getByLabel("Release notes in Markdown")).toContainText(`- ${issue.key} Milestone \\*journey\\*`);
   await page.keyboard.press("Escape");
   // The release date reads like the other dates on the page, and the milestone links to its issues (QA A08-10, A17-8).
-  await expect(released).toContainText(/Released \d{4}-\d{2}-\d{2}/u);
+  await expect(released).toContainText(/Released [A-Z][a-z]{2} \d{1,2}, \d{4}/u);
   await released.getByRole("link", { name: "Issues in Release 1" }).click();
   await expect(page.getByRole("group", { name: "Filters" })).toContainText("Milestone: Release 1");
-  await expect(page.getByText("1 issues")).toBeVisible();
+  await expect(page.getByText("1 issue", { exact: true })).toBeVisible();
 });
 
 test("build, publish and dry run an automation, see it run, and export it (B06, B07, B08)", async ({ page }) => {

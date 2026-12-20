@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type SubmitEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type SubmitEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { message } from "./api.ts";
 
 /**
@@ -40,7 +40,13 @@ export function Form({ children, busy, submit }: { children: ReactNode; busy: bo
 }
 
 export function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
-  return <label className="field"><span>{label}</span><input required {...props} /></label>;
+  const hintId = useId();
+  // A new password's minimum is said up front, not learnt from the browser's refusal (A17-14 a).
+  const hint = props.type === "password" && props.autoComplete === "new-password" && props.minLength ? `At least ${String(props.minLength)} characters.` : undefined;
+  // With a hint, the name comes from the label text alone (aria-labelledby): a wrapping label would also take in the hint.
+  return <label className="field"><span id={hint ? `${hintId}-label` : undefined}>{label}</span>
+    <input required aria-labelledby={hint ? `${hintId}-label` : undefined} aria-describedby={hint ? hintId : undefined} {...props} />
+    {hint && <span id={hintId} className="hint">{hint}</span>}</label>;
 }
 
 /**
@@ -63,6 +69,9 @@ export function CopyButton({ text, quiet = false, children }: { text: string; qu
     <span aria-live="polite" className="muted">{status}</span>
   </>;
 }
+
+/** An authenticator code as apps show it ("123 456") is the same code: drop white space (A02-1). */
+export const totpCode = (code: string) => code.replace(/\s/gu, "");
 
 export function val(fields: FormData, key: string) {
   const value = fields.get(key);

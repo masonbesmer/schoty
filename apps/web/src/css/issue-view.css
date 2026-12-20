@@ -1,13 +1,15 @@
-/* The full-screen issue view laid out like Huly's (ADR 0089). Sizes are Huly's in CSS pixels
-   (docs/evidence/v2.1/huly-issue-view), as multiples of --px so they follow the reader's text size; colours are tokens. */
+/* The full-screen issue view (ADR 0089). Sizes are CSS pixels written
+   as multiples of --px so they follow the reader's text size; colours are tokens. */
 
 /* The panel fills the content card edge to edge: a 56px header over a body of the scrolling main column and, beside
    it, the 400px properties panel behind a 1px line, each scrolling on its own. */
 .workspace-main:has(> .issue-view) { padding: 0; }
-/* Huly's panel colour (ADR 0092: white / #161719), so the sub-issue list's tinted rows and header read as their own surface. */
-.issue-view { --px: calc(1rem / 14); background: var(--h-panel); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0;
-  /* dvh follows Safari's collapsing toolbar (svh where dvh is unknown), so no blank strip opens under the panel. */
-  height: calc(100svh - 4rem); height: calc(100dvh - 4rem); min-height: calc(320 * var(--px)); overflow: hidden; border-radius: inherit; }
+/* The panel colour (ADR 0092), so the sub-issue list's tinted rows and header read as their own surface. */
+.issue-view { --px: calc(1rem / 14); background: var(--panel); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0;
+  /* dvh follows Safari's collapsing toolbar (svh where dvh is unknown), so no blank strip opens under the panel. The view
+     fills the viewport less the top bar (--toolbar-size), the card's .5rem bottom margin and its 1px border above and below; any
+     more and the document grows past the viewport and an over-scroll slides the top bar away (BRD-18). */
+  height: calc(100svh - var(--toolbar-size) - .5rem - 2px); height: calc(100dvh - var(--toolbar-size) - .5rem - 2px); min-height: calc(320 * var(--px)); overflow: hidden; border-radius: inherit; }
 /* The page itself does not scroll or rubber-band while the panel is open: a swipe that reaches a column's end stops there. */
 html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 
@@ -28,6 +30,9 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-view .issue-body { display: grid; grid-template-columns: minmax(0, 1fr) calc(400 * var(--px)); grid-template-areas: none; gap: 0; min-height: 0; align-items: stretch; }
 .issue-view[data-aside="hidden"] .issue-body { grid-template-columns: minmax(0, 1fr); }
 .issue-main { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* Each scrolling column contains its absolutely placed descendants (the visually hidden texts among them): without a
+   positioned ancestor they sat at their place in the unscrolled column and made the document taller (BRD-18). */
+.issue-view .issue-body, .issue-main, .issue-view .issue-aside { position: relative; }
 
 /* Main column: at most 864px, centred, 32px above and below, 24px between its parts. */
 .issue-column { display: grid; align-content: start; gap: calc(24 * var(--px)); width: min(calc(864 * var(--px)), 100% - calc(48 * var(--px)));
@@ -45,39 +50,94 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .parent-card .siblings { display: flex; align-items: center; gap: calc(2 * var(--px)); padding: 0 calc(6 * var(--px)); border-inline-start: 1px solid var(--line); color: var(--ink); }
 .parent-card .siblings button { display: inline-grid; place-items: center; inline-size: calc(24 * var(--px)); min-width: 0; min-height: calc(24 * var(--px)); padding: 0; border-radius: calc(4 * var(--px)); }
 
-/* Title: a borderless 20px field, 27px a line, as Huly's; a focus ring only for the keyboard. A long title wraps onto
-   more lines (A17-18): the field grows with its text. */
-.issue-view .title-field .title-input { display: block; width: 100%; height: auto; min-height: calc(27 * var(--px)); margin: 0; padding: 0; font-size: calc(20 * var(--px));
-  font-weight: 400; line-height: calc(27 * var(--px)); border: 0; border-radius: 2px; background: transparent; resize: none; overflow: hidden; field-sizing: content;
-  overflow-wrap: anywhere; }
+/* Title: a borderless field that reads as the page's heading, 24px/600 on a 32px line (BRD-11); a focus ring only for
+   the keyboard. A long title wraps onto more lines (A17-18): the field grows with its text. */
+.issue-view .title-field .title-input { display: block; width: 100%; height: auto; min-height: calc(32 * var(--px)); margin: 0; padding: 0; font-size: var(--text-2xl);
+  font-weight: 600; line-height: calc(32 * var(--px)); letter-spacing: -.01em; border: 0; border-radius: 2px; background: transparent; resize: none; overflow: hidden;
+  field-sizing: content; overflow-wrap: anywhere; }
 .issue-view .title-field .title-input:focus { outline: 0; }
 .issue-view .title-field .title-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
-/* Description: 14px with a 21px line. */
-.issue-view .description-field .editor .ProseMirror { font-size: calc(14 * var(--px)); line-height: calc(21 * var(--px)); }
-/* Title and description in Huly's colours (ADR 0092): the title in the caption colour (black/white), the description in the
-   content colour (80%), so the title reads as the heading over the text. */
-.issue-view .title-field .title-input { color: var(--h-caption); }
-.issue-view .description-field .editor .ProseMirror { color: var(--h-content); }
+/* Description: 14px with a 21px line, 12px under the title (the column's 24px rhythm is for its other parts); its first
+   block starts at the top so no dead band opens between title and text (BRD-11). */
+.issue-view .description-field .editor .ProseMirror { font-size: var(--text-base); line-height: calc(21 * var(--px)); }
+.issue-view .description-field .editor .ProseMirror > :first-child { margin-block-start: 0; }
+.issue-column > .title-field + .description-field { margin-block-start: calc(-12 * var(--px)); }
+/* The title in the strongest text colour, the description in the body colour: weight, not colour, makes the heading. */
+.issue-view .title-field .title-input { color: var(--ink); }
+.issue-view .description-field .editor .ProseMirror { color: var(--ink); }
 
 /* "+ Add sub-issue": a 32px quiet button, 13px, the 16px icon 6px from the text. */
 .add-subissue { display: flex; }
 .add-subissue > button { display: inline-flex; align-items: center; gap: calc(6 * var(--px)); min-height: calc(32 * var(--px)); padding: 0 calc(12 * var(--px));
-  font-size: calc(13 * var(--px)); font-weight: 400; color: var(--ink); border-radius: calc(6 * var(--px)); }
+  font-size: var(--text-md); font-weight: 400; color: var(--muted); border-radius: var(--radius); }
+.add-subissue > button:is(:hover, :focus-visible) { color: var(--ink); }
 
-/* Sections (attachments, references, agent runs, Git, plugins, activity) open with Huly's 40px section header: 16px. */
+/* Sections (attachments, references, agent runs, Git, plugins, activity) open with a 40px header: 14px/600 in the text
+   colour over a hairline, so a section reads by weight rather than by size. */
 .issue-column > section > h3, .issue-view .activity-head h3 { display: flex; align-items: center; gap: calc(8 * var(--px)); min-height: calc(40 * var(--px)); margin: 0;
-  font-size: calc(16 * var(--px)); font-weight: 400; color: var(--ink); }
+  font-size: var(--text-base); font-weight: 600; color: var(--ink); }
 .issue-column > section > h3 { border-block-end: 1px solid var(--divider); margin-block-end: calc(12 * var(--px)); }
+/* A section whose whole body is its buttons or a single entry (AI assist, Agent runs before any run, one plugin link,
+   one attachment or reference) is one row between hairlines: the heading in a 128px column, as the properties panel's
+   labels, the body beside it. Rows that follow each other share a hairline and drop the column gap, so they read as one
+   list of tools instead of headings over lone buttons. */
+.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--px)) calc(16 * var(--px)); min-height: calc(48 * var(--px));
+  padding-block: calc(8 * var(--px)); border-block: 1px solid var(--divider); }
+.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) + section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) { margin-block-start: calc(-25 * var(--px)); }
+.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > h3 { flex: 0 0 calc(128 * var(--px)); min-height: calc(32 * var(--px)); margin: 0; border: 0; }
+.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > :last-child { margin: 0; }
+.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > :is(.actions, .records) { flex: 1 1 16rem; min-width: 0; gap: calc(8 * var(--px)); }
+.issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) > .records > li { padding: 0; border: 0; }
+
+/* Wide (the panel beside the column): the column reads as three bands, not an even list. The header (parent card,
+   title, description and its insert row) is one tight group (16px, 10px); 36px separates the parts below it; Activity
+   starts a further 16px down (52px). 920px wide, 40px above and 64px below. Narrow keeps the 24px stack. */
+@container (min-width: 721px) {
+  .issue-column { width: min(calc(920 * var(--px)), 100% - calc(48 * var(--px))); gap: calc(36 * var(--px)); padding-block: calc(40 * var(--px)) calc(64 * var(--px)); }
+  .issue-column > .parent-card { margin-block-end: calc(-20 * var(--px)); }
+  .issue-column > .title-field + .description-field { margin-block-start: calc(-26 * var(--px)); }
+  .issue-column > .description-field .insert-row { margin-block-start: 0; }
+  .issue-column > section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) + section:is(:has(> h3:first-child + :is(.actions, button):last-child), :has(> h3:first-child + .records:last-child > li:only-child)) { margin-block-start: calc(-37 * var(--px)); }
+  .issue-column > .activity { margin-block-start: calc(16 * var(--px)); }
+}
 
 /* Properties panel: the whole column, a 1px line before it, 12px space on top, rows 16px 32px inside: a 128px label,
    16px, a 192px value; 36px rows; dividers run the full 400px. */
-.issue-view .issue-aside { grid-area: auto; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(2 * var(--px)) calc(32 * var(--px)) calc(32 * var(--px));
+/* Rows take their content height (max-content), so a long value such as a multi-line text field grows its row and the
+   panel scrolls; plain auto rows were squeezed to the rows' 36px minimum once the panel overflowed. */
+.issue-view .issue-aside { grid-auto-rows: max-content; grid-area: auto; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(2 * var(--px)) calc(32 * var(--px)) calc(32 * var(--px));
   border-inline-start: 1px solid var(--divider); }
 .issue-view .issue-aside .prop { grid-template-columns: calc(128 * var(--px)) minmax(0, calc(192 * var(--px))); column-gap: calc(16 * var(--px)); min-height: calc(36 * var(--px)); }
-.issue-view .issue-aside .prop-label { font-size: calc(14 * var(--px)); }
+/* A value taller than one line (a long text field, many labels) keeps its label level with its first line. */
+.issue-view .issue-aside .prop { align-items: start; padding-block: calc(2 * var(--px)); }
+.issue-view .issue-aside .prop > .prop-label { padding-block-start: calc(7 * var(--px)); }
+.issue-view .issue-aside .prop-label { font-size: var(--text-md); color: var(--muted); }
 .issue-view .issue-aside :is(.prop-value, .prop-static) { min-height: calc(32 * var(--px)); padding: 0 calc(12 * var(--px)); font-size: calc(13 * var(--px)); border-radius: calc(6 * var(--px)); }
 .issue-view .issue-aside .prop-divider { margin: calc(12 * var(--px)) calc(-32 * var(--px)); }
 .issue-view .issue-aside .prop-row > .blocked { margin-inline-start: calc(156 * var(--px)); }
+/* The panel sits one step back from the page on the lane colour, so the view has two planes: the work in the main
+   column, its facts beside it. Values keep the hover shade; unset values are faint, so set values read first. */
+.issue-view .issue-aside { background: var(--lane); }
+.issue-view .issue-aside .prop-value .placeholder, .issue-view .issue-aside .prop-value:has(.placeholder) .icon { color: var(--faint); }
+/* Status, the first row, is the panel's one mark: its category lozenge (icon and name), not plain text. */
+.issue-view .issue-aside .lozenge { gap: calc(6 * var(--px)); padding: calc(2 * var(--px)) calc(8 * var(--px)) calc(2 * var(--px)) calc(6 * var(--px));
+  font-size: calc(13 * var(--px)); line-height: calc(20 * var(--px)); }
+.issue-view .issue-aside .lozenge .status-icon { color: inherit; }
+.issue-view .issue-aside .prop-value:has(> .lozenge) { padding-inline: calc(6 * var(--px)); }
+/* The whole row is the control: an editable value's hit area reaches over its label (12px past the row either side),
+   so the row shades as one on hover and its label darkens; read-only values (Type, Project, Updated, a viewer's rows)
+   are muted and never react, so what can be changed reads at a glance. */
+.issue-view .issue-aside .prop { position: relative; border-radius: var(--radius); }
+.issue-view .issue-aside .prop > .prop-value:not(:disabled) { position: static; }
+.issue-view .issue-aside .prop > .prop-value:not(:disabled)::before { content: ""; position: absolute; inset: 0 calc(-12 * var(--px)); border-radius: var(--radius); }
+@media (hover: hover) {
+  .issue-view .issue-aside .prop > .prop-value:not(:disabled):hover { background: transparent; }
+  .issue-view .issue-aside .prop:has(> .prop-value:not(:disabled):hover) { background: var(--hover); box-shadow: 0 0 0 calc(12 * var(--px)) var(--hover);
+    clip-path: inset(0 calc(-12 * var(--px)) round var(--radius)); }
+  .issue-view .issue-aside .prop:has(> .prop-value:not(:disabled):hover) > .prop-label { color: var(--ink); }
+}
+.issue-view .issue-aside :is(.prop > .prop-static, .prop > .prop-value:disabled) { color: var(--muted); }
 
 /* Relations as rows (Blocked by, Related…): each related issue a 32px line of icon and key, × at the row's end. */
 .relation-prop { align-items: start; }
@@ -85,7 +145,7 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .relation-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .relation-list li { display: flex; align-items: center; min-height: calc(32 * var(--px)); margin-block: calc(2 * var(--px)); padding-inline-start: calc(12 * var(--px));
   border-radius: calc(4 * var(--px)); }
-/* Huly's relation tag: one 192px box of icon, key and × (4px radius), shaded on hover. */
+/* A relation tag: one 192px box of icon, key and × (4px radius), shaded on hover. */
 @media (hover: hover) { .relation-list li:hover { background: var(--hover); } }
 .relation-list a { display: inline-flex; flex: 1; align-items: center; gap: calc(8 * var(--px)); min-width: 0; min-height: calc(32 * var(--px));
   font-size: calc(13 * var(--px)); color: var(--ink); text-decoration: none; }
@@ -93,12 +153,12 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .relation-list a:hover { text-decoration: none; }
 .relation-remove { display: inline-grid; place-items: center; flex: none; inline-size: calc(24 * var(--px)); min-width: 0; min-height: calc(24 * var(--px)); padding: 0; color: var(--muted); }
 
-/* The panel's popups are Huly's select list at 212px (ADR 0089); the date card keeps its size. */
+/* The panel's popups are the select list at 212px (ADR 0089); the date card keeps its size. */
 .issue-aside .select-popup:not(.wide) { width: calc(212 * var(--px)); }
 .status-popup { display: grid; }
 .status-blockers { padding: calc(12 * var(--px)) calc(16 * var(--px)) 0; font-size: calc(13 * var(--px)); }
 .status-popup > .notice { margin: 0 calc(8 * var(--px)) calc(8 * var(--px)); }
-/* Labels with none set: Huly's rounded "Add label" button (14px, 16px radius, sized to its text). */
+/* Labels with none set: a rounded "Add label" button (14px, 16px radius, sized to its text). */
 .issue-view .issue-aside .prop.pill .prop-value { justify-self: start; padding: 0 calc(10 * var(--px)) 0 calc(8 * var(--px)); font-size: calc(14 * var(--px)); border-radius: calc(16 * var(--px)); }
 
 /* Narrow: the panel stacks under the main column and the page scrolls as one. A narrow view in a wide window (the
@@ -107,12 +167,22 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
   .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
   .issue-main, .issue-view .issue-aside { overflow: visible; }
   .issue-view .issue-aside { border-inline-start: 0; border-block-start: 1px solid var(--divider); }
+  /* RSP-02: stacked, the properties (status first, the most common edit) come straight after the title and description
+     instead of after every section. CSS only: the column's parts become the body's grid items and the panel is ordered
+     between the description and the sections. The DOM, and so what a screen reader reads and the tests address, is
+     unchanged; the visual order (title, text, properties, sub-issues, activity) is the order a reader expects. */
+  .issue-view .issue-body { row-gap: calc(24 * var(--px)); padding-block: calc(24 * var(--px)) calc(32 * var(--px)); }
+  .issue-body > .issue-main, .issue-main > .issue-column { display: contents; }
+  .issue-main > .issue-column > * { order: 2; margin-inline: calc(24 * var(--px)); }
+  .issue-main > .issue-column > :is(.presence, .parent-card, .title-field, .description-field) { order: 0; }
+  .issue-view .issue-body > .issue-aside { order: 1; padding: calc(4 * var(--px)) calc(24 * var(--px)); border-block: 1px solid var(--divider); }
+  .issue-view .issue-body > .issue-aside .prop-divider { margin-inline: calc(-24 * var(--px)); }
 }
 @media (max-width: 720px) {
   .issue-view { height: auto; overflow: visible; }
-  .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); }
+  /* The page scrolls here, so the body must not stay a scroll container: with `contain` it swallowed the wheel. */
+  .issue-view .issue-body { grid-template-columns: minmax(0, 1fr); overflow: visible; overscroll-behavior: auto; }
   .issue-main, .issue-view .issue-aside { overflow: visible; }
-  .issue-view .issue-aside { border-inline-start: 0; border-block-start: 1px solid var(--divider); }
 }
 @media (pointer: coarse) {
   .parent-card .siblings button, .relation-remove { min-height: var(--target); inline-size: var(--target); }

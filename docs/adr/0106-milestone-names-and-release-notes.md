@@ -1,9 +1,9 @@
 # ADR 0106 — Milestone names in any case and release-notes introduction
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
 - Amends — ADR 0042 (milestones: name uniqueness, release notes)
-- Amended by — ADR 0118 (§7: release notes leave out a done issue whose sub-issues are listed done)
+- Amended by — ADR 0118 (§7, as amended 2026-12-17: release notes list a done parent and leave out its done sub-issues)
 
 ## Context
 

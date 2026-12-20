@@ -31,6 +31,11 @@ func TestTOTPWindowAndReplay(t *testing.T) {
 	if _, ok := matchTOTP(secret, totpCode(secret, step), now, step); ok {
 		t.Fatal("replayed step must not match")
 	}
+	if c := totpCode(secret, step); c != "" {
+		if _, ok := matchTOTP(secret, " "+c[:3]+" "+c[3:]+"\t", now, 0); !ok {
+			t.Fatal("a code typed with spaces should match")
+		}
+	}
 	if _, ok := matchTOTP(secret, "28708", now, 0); ok {
 		t.Fatal("wrong length")
 	}

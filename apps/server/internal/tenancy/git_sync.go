@@ -59,12 +59,17 @@ func applyLink(ctx context.Context, q *tenantTx, conn gitConnection, repository 
 			targets = append(targets, issue)
 		}
 	}
+	changed := targets[:0]
 	for _, issue := range targets {
-		if _, err := upsertLink(ctx, q, workspace, issue, repository, l, "key", nil); err != nil {
+		id, err := upsertLink(ctx, q, workspace, issue, repository, l, "key", nil)
+		if err != nil {
 			return nil, err
 		}
+		if id != uuid.Nil {
+			changed = append(changed, issue)
+		}
 	}
-	return targets, nil
+	return changed, nil
 }
 
 func mapKeys[K comparable, V any](m map[K]V) []K {
@@ -459,11 +464,16 @@ func (s *Service) DeleteIssueGitLink(ctx context.Context, actor, workspace, issu
 		if !project.Policy.CanMutateIssues() {
 			return ErrForbidden
 		}
-		tag, err := m.q.tx.Exec(ctx, `DELETE FROM git_links WHERE workspace_id = $1 AND issue_id = $2 AND id = $3`, workspace, issue, link)
+		// The removed object is remembered, so the issue-key match does not link it again (QA A11-2).
+		var removed int
+		err := m.q.tx.QueryRow(ctx, `WITH gone AS (
+				DELETE FROM git_links WHERE workspace_id = $1 AND issue_id = $2 AND id = $3 RETURNING workspace_id, issue_id, repository_id, kind, remote_id),
+			kept AS (INSERT INTO git_link_dismissals (workspace_id, issue_id, repository_id, kind, remote_id) SELECT * FROM gone ON CONFLICT DO NOTHING)
+			SELECT count(*) FROM gone`, workspace, issue, link).Scan(&removed)
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
+		if removed == 0 {
 			return ErrNotFound
 		}
 		if err := linksChanged(ctx, m.q, workspace, issue); err != nil {

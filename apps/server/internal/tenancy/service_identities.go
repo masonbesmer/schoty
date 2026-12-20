@@ -46,6 +46,7 @@ type ServiceIdentity struct {
 	CreatedBy                uuid.UUID
 	CreatedAt                time.Time
 	Version                  int64
+	Plugin                   bool // managed by an installed plugin (ADR 0053)
 }
 
 type APIToken struct {
@@ -56,12 +57,13 @@ type APIToken struct {
 	CreatedAt                        time.Time
 }
 
-const serviceIdentityColumns = `s.user_id, u.display_name, s.description, u.email, s.disabled_at, s.created_by, s.created_at, s.version
+const serviceIdentityColumns = `s.user_id, u.display_name, s.description, u.email, s.disabled_at, s.created_by, s.created_at, s.version,
+	EXISTS (SELECT FROM plugin_installs p WHERE p.workspace_id = s.workspace_id AND p.user_id = s.user_id)
 	FROM service_identities s JOIN users u ON u.id = s.user_id`
 
 func scanServiceIdentity(row pgx.Row) (ServiceIdentity, error) {
 	var v ServiceIdentity
-	err := row.Scan(&v.UserID, &v.Name, &v.Description, &v.Email, &v.DisabledAt, &v.CreatedBy, &v.CreatedAt, &v.Version)
+	err := row.Scan(&v.UserID, &v.Name, &v.Description, &v.Email, &v.DisabledAt, &v.CreatedBy, &v.CreatedAt, &v.Version, &v.Plugin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -90,7 +92,10 @@ func serviceText(name, description string) (string, string, error) {
 func (s *Service) ListServiceIdentities(ctx context.Context, actor, workspace uuid.UUID) ([]ServiceIdentity, error) {
 	out := []ServiceIdentity{}
 	err := s.inManagedWorkspace(ctx, actor, workspace, false, func(q *tenantTx, _ Workspace) error {
-		rows, err := q.tx.Query(ctx, `SELECT `+serviceIdentityColumns+` WHERE s.workspace_id = $1 ORDER BY u.display_name, s.user_id LIMIT 500`, workspace)
+		// An uninstalled plugin's identity stays as a tombstone (ADR 0053) but is not listed: nothing can be done with it (A10-12).
+		rows, err := q.tx.Query(ctx, `SELECT `+serviceIdentityColumns+` WHERE s.workspace_id = $1
+			AND NOT EXISTS (SELECT FROM plugin_installs p WHERE p.workspace_id = s.workspace_id AND p.user_id = s.user_id AND p.uninstalled_at IS NOT NULL)
+			ORDER BY u.display_name, s.user_id LIMIT 500`, workspace)
 		if err != nil {
 			return err
 		}
@@ -108,6 +113,9 @@ func (s *Service) CreateServiceIdentity(ctx context.Context, actor, workspace uu
 	}
 	var out ServiceIdentity
 	err = s.inManagedWorkspace(ctx, actor, workspace, true, func(q *tenantTx, _ Workspace) error {
+		if err := serviceNameFree(ctx, q, workspace, name, uuid.Nil); err != nil {
+			return err
+		}
 		id, err := insertServiceIdentity(ctx, q, actor, meta, workspace, name, description)
 		if err != nil {
 			return err
@@ -116,6 +124,15 @@ func (s *Service) CreateServiceIdentity(ctx context.Context, actor, workspace uu
 		return err
 	})
 	return out, err
+}
+
+// serviceNameFree refuses a name another listed service identity has in any letter case (A11-8); uninstalled plugins'
+// tombstones are not listed, so they do not count.
+func serviceNameFree(ctx context.Context, q *tenantTx, workspace uuid.UUID, name string, self uuid.UUID) error {
+	return checkNameFree(ctx, q, "service identity", `SELECT FROM service_identities s JOIN users u ON u.id = s.user_id
+		WHERE s.workspace_id = $1 AND lower(u.display_name) = lower($2) AND s.user_id <> $3
+		AND NOT EXISTS (SELECT FROM plugin_installs p WHERE p.workspace_id = s.workspace_id AND p.user_id = s.user_id AND p.uninstalled_at IS NOT NULL)`,
+		workspace, name, self)
 }
 
 func insertServiceIdentity(ctx context.Context, q *tenantTx, actor uuid.UUID, meta AuditMeta, workspace uuid.UUID, name, description string) (uuid.UUID, error) {
@@ -171,6 +188,9 @@ func (s *Service) UpdateServiceIdentity(ctx context.Context, actor, workspace, i
 			nextDescription = *description
 		}
 		if nextName, nextDescription, err = serviceText(nextName, nextDescription); err != nil {
+			return err
+		}
+		if err := serviceNameFree(ctx, q, workspace, nextName, id); err != nil {
 			return err
 		}
 		action := "service_identity.updated"
@@ -270,10 +290,10 @@ func (s *Service) CreateAPIToken(ctx context.Context, actor, workspace, owner uu
 	if len(scopes) == 0 || slices.ContainsFunc(scopes, func(sc string) bool {
 		return sc != ScopeIssuesRead && sc != ScopeIssuesWrite && sc != ScopeAgent && sc != ScopeMCP
 	}) {
-		return APIToken{}, "", IssueFieldError{Field: "scopes", Code: "invalid"}
+		return APIToken{}, "", IssueFieldError{Field: "scopes", Code: "invalid", Message: "Choose at least one scope: issues:read, issues:write, agent or mcp."}
 	}
 	if expiresAt != nil && (!expiresAt.After(time.Now()) || expiresAt.After(time.Now().Add(MaxTokenLifetime))) {
-		return APIToken{}, "", IssueFieldError{Field: "expiresAt", Code: "out_of_range"}
+		return APIToken{}, "", IssueFieldError{Field: "expiresAt", Code: "out_of_range", Message: "Choose an expiry date after today and at most a year away."}
 	}
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)

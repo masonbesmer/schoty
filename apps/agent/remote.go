@@ -55,9 +55,9 @@ func remotePrompt(st stageDef, base, runBranch string) string {
 	case st.Plan || st.Workspace == workspaceNone:
 		return base + "\nYou run in a session of a self-hosted environment. Do not commit or push anything.\n"
 	case runBranch != "":
-		return base + fmt.Sprintf("\nYou run in a session of a self-hosted environment, unlike the note above: first check out the existing branch %s (git checkout %s) and work there; when you are done, commit your changes and push that branch to origin. Push no other branch and open no pull request.\n", runBranch, runBranch)
+		return base + fmt.Sprintf("\nYou run in a session of a self-hosted environment, unlike the note above: first check out the existing branch %s (git checkout %s) and work there; when you are done, commit your changes and push that branch to origin. Push no other branch and open no pull request. After pushing, end with the summary asked for above: your last message becomes the pull request description.\n", runBranch, runBranch)
 	}
-	return base + "\nYou run in a session of a self-hosted environment, unlike the note above: when you are done, commit your changes and push your current working branch (claude/…) to origin. Push no other branch and open no pull request: Schoty opens it for review.\n"
+	return base + "\nYou run in a session of a self-hosted environment, unlike the note above: when you are done, commit your changes and push your current working branch (claude/…) to origin. Push no other branch and open no pull request: Schoty opens it for review. After pushing, end with the summary asked for above: your last message becomes the pull request description.\n"
 }
 
 type dispatchResult struct {
@@ -207,7 +207,7 @@ func (x *execution) finishRemote(ctx context.Context, st stageDef, snap *snapsho
 		return nil, fmt.Errorf("%s on %s is not the commit the session reported", stop.Branch, repo.Remote)
 	}
 	x.remoteBranch = stop.Branch
-	pr, err := x.openPR(ctx, repo, stop.Branch, base, snap.Issue.Key, snap.Issue.Title)
+	pr, err := x.openPR(ctx, repo, stop.Branch, base, snap.Issue.Key, snap.Issue.Title, stop.Message)
 	if pr != nil && pr.branch == "" {
 		pr.branch = stop.Branch
 	}

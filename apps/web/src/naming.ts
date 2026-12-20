@@ -25,3 +25,6 @@ export function suggestKey(name: string) {
   const key = rest.length > 1 ? rest.map((word) => word[0]).join("").slice(0, 4) : (rest[0] ?? "").slice(0, 3);
   return key.length >= 2 ? key.toUpperCase() : "";
 }
+
+/** "1 issue", "2 issues" (A01-10). */
+export const issueCount = (count: number) => count === 1 ? "1 issue" : `${String(count)} issues`;

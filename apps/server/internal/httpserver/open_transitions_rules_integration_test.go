@@ -58,7 +58,9 @@ func TestOpenTransitionsOffWhereRules(t *testing.T) {
 	}
 
 	// A workflow created with rules starts closed.
-	if created, _ := issueRequest(t, owner, 201, "POST", workspace+"/workflows", workflowBody("backlog", statuses, []fieldObject{plan, gated}), "", "ruled"); created["openTransitions"] != false {
+	ruled := workflowBody("backlog", statuses, []fieldObject{plan, gated})
+	ruled["name"] = "Ruled lifecycle" // workflow names are unique in any letter case (A07-7)
+	if created, _ := issueRequest(t, owner, 201, "POST", workspace+"/workflows", ruled, "", "ruled"); created["openTransitions"] != false {
 		t.Fatalf("a workflow created with rules is open: %v", created)
 	}
 

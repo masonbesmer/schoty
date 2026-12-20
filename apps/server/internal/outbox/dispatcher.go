@@ -137,13 +137,22 @@ func NewQueue(pool *pgxpool.Pool, log *slog.Logger, register ...func(*river.Conf
 	return NewNotifyingQueue(pool, log, nil, register...)
 }
 
+// queueConfig is the app's River client configuration.
+func queueConfig(log *slog.Logger) *river.Config {
+	// Each fetch takes at most MaxWorkers jobs; River's default 100 ms cooldown between
+	// fetches capped dispatch at about 20 events/s (P5-4 perf run).
+	return &river.Config{Logger: log, JobTimeout: 10 * time.Second, FetchCooldown: 10 * time.Millisecond, Workers: river.NewWorkers(),
+		Queues: map[string]river.QueueConfig{dispatchQueue: {MaxWorkers: 2}},
+		// The app connects as schoty_app, which may not REINDEX the queue's tables (they belong to
+		// the migration role): River's nightly reindex only logged seven permission errors (A02-12).
+		// An empty list keeps the reindexer idle; docs/09-operations.md has the manual REINDEX.
+		ReindexerIndexNames: []string{}}
+}
+
 // NewNotifyingQueue also calls staged(workspace) after a staging transaction commits.
 // The callback is only a wake-up hint for local subscribers; it must not block.
 func NewNotifyingQueue(pool *pgxpool.Pool, log *slog.Logger, staged func(uuid.UUID), register ...func(*river.Config)) (*river.Client[pgx.Tx], error) {
-	// Each fetch takes at most MaxWorkers jobs; River's default 100 ms cooldown between
-	// fetches capped dispatch at about 20 events/s (P5-4 perf run).
-	cfg := &river.Config{Logger: log, JobTimeout: 10 * time.Second, FetchCooldown: 10 * time.Millisecond, Workers: river.NewWorkers(),
-		Queues: map[string]river.QueueConfig{dispatchQueue: {MaxWorkers: 2}}}
+	cfg := queueConfig(log)
 	river.AddWorker(cfg.Workers, &dispatchWorker{pool: pool, staged: staged})
 	for _, hook := range register {
 		hook(cfg)

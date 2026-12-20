@@ -1,7 +1,7 @@
 import type { components } from "@schoty/sdk";
 import { useState, type ReactNode } from "react";
 import { api, check, data, safeNext } from "./api.ts";
-import { Alert, Field, Form, useAction, val } from "./forms.tsx";
+import { Alert, Field, Form, totpCode, useAction, val } from "./forms.tsx";
 import { passkeyLogin, supportsPasskeys } from "./passkeys.ts";
 import { useAdminAction } from "./admin/common.tsx";
 
@@ -10,9 +10,16 @@ export type Me = components["schemas"]["Me"];
 const query = new URLSearchParams(location.search);
 const ssoNext = "schoty.sso.next";
 
-function loginPath(next: string, mfa = false) {
-  return "/login?" + new URLSearchParams({ next, ...(mfa && { mfa: "1" }) }).toString();
+function loginPath(next: string, mfa = false, notice?: "expired" | "set-up") {
+  return "/login?" + new URLSearchParams({ next, ...(mfa && { mfa: "1" }), ...(notice && { notice }) }).toString();
 }
+
+const loginNotices: Record<string, string> = {
+  // The pending second step lives ten minutes (ADR 0120 §2): past that the password is needed again (A02-3).
+  expired: "Your sign-in timed out. Enter your password again.",
+  // Someone else finished setup first (A01-3).
+  "set-up": "This instance is already set up. Sign in.",
+};
 
 function finish(next: string) {
   sessionStorage.removeItem(ssoNext);
@@ -51,11 +58,14 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
     <Alert>{ssoError && (Object.hasOwn(ssoErrors, ssoError) ? ssoErrors[ssoError] : "Single sign-on could not be completed.")}</Alert>
     <Alert id="login-error">{action.error}</Alert>
     {query.get("reset") === "1" && <p role="status">Password updated. Sign in with your new password.</p>}
+    {!mfa && Object.hasOwn(loginNotices, query.get("notice") ?? "") && <p role="status" className="notice">{loginNotices[query.get("notice") ?? ""]}</p>}
     {user && <p><a href={next}>Continue as {user.displayName}</a></p>}
     {mfa ? <>
       <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-        const body = { code: val(fields, "code") };
-        check(await (recovery ? api.POST("/auth/recovery", { body }) : api.POST("/auth/totp/verify", { body })));
+        const body = { code: recovery ? val(fields, "code") : totpCode(val(fields, "code")) };
+        const result = await (recovery ? api.POST("/auth/recovery", { body }) : api.POST("/auth/totp/verify", { body }));
+        if (result.response.status === 401) { location.replace(loginPath(next, false, "expired")); return; }
+        check(result);
         finish(next);
       })}>
         {/* The code field replaces the password field, so it takes focus (A15-18); a refused code marks it. */}
@@ -79,7 +89,8 @@ export function Login({ instance, mfaPending, user }: { instance: Instance; mfaP
         if (result.mfaRequired) location.replace(loginPath(next, true));
         else finish(next);
       })}>
-        <Field name="email" label="Email" type="email" autoComplete="username" />
+        {/* The first field takes focus, so typing starts at once (A01-6). */}
+        <Field name="email" label="Email" type="email" autoComplete="username" autoFocus />
         <Field name="password" label="Password" type="password" autoComplete="current-password" />
         <button>Sign in</button>
       </Form>
@@ -106,13 +117,15 @@ export function Setup({ instance }: { instance: Instance }) {
     <p className="instruction">Generate the setup token with <code>schoty admin setup-token</code>.</p>
     <Alert>{action.error}</Alert>
     <Form busy={action.busy} submit={(fields) => void action.run(async () => {
-      check(await api.POST("/setup", { body: {
+      const result = await api.POST("/setup", { body: {
         setupToken: val(fields, "token").trim(), email: val(fields, "email"), displayName: val(fields, "name"),
         password: val(fields, "password"),
-      }}));
+      }});
+      if (result.error?.code === "setup_completed") { location.replace(loginPath("/", false, "set-up")); return; }
+      check(result);
       finish("/");
     })}>
-      <Field name="token" label="Setup token" type="password" autoComplete="off" />
+      <Field name="token" label="Setup token" type="password" autoComplete="off" autoFocus />
       <Field name="name" label="Display name" autoComplete="name" maxLength={200} />
       <Field name="email" label="Email" type="email" autoComplete="email" />
       <Field name="password" label="Password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
@@ -175,7 +188,7 @@ export function Reset() {
       check(await api.POST("/auth/password-reset", { body: { token: val(fields, "token").trim(), password: val(fields, "password") } }));
       location.replace("/login?reset=1");
     })}>
-      <Field name="token" label="Recovery token" type="password" autoComplete="off" />
+      <Field name="token" label="Recovery token" type="password" autoComplete="off" autoFocus />
       <Field name="password" label="New password" type="password" autoComplete="new-password" minLength={12} maxLength={256} />
       <button>Reset password</button>
     </Form>

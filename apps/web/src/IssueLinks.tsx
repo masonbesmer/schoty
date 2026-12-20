@@ -25,6 +25,17 @@ export function fileSize(bytes: number) {
 }
 
 /**
+ * Why a file is over the size limit. Where both sizes round to the same text ("1.0 MB" and "1 MB"), the exact bytes are
+ * given too, so the refusal does not read as allowed (A05-8).
+ */
+export function tooLarge(name: string, size: number, limit: number) {
+  const [shown, most] = [fileSize(size), fileSize(limit)];
+  const exact = parseFloat(shown) === parseFloat(most) && shown.endsWith(most.split(" ")[1] ?? "");
+  return exact ? `${name} is ${size.toLocaleString("en")} bytes; files can be at most ${limit.toLocaleString("en")} bytes (${most}).`
+    : `${name} is ${shown}; files can be at most ${most}.`;
+}
+
+/**
  * A file name as shown: without text-direction controls (U+202E and the rest of Bidi_Control), which would let
  * "\u202Egnp.exe" read as "exe.png" (A05-6). The server refuses them in new names; older names may still hold them.
  */
@@ -149,7 +160,7 @@ export function useUpload(issue?: Pick<Issue, "id" | "version">) {
     if (!target) throw new Error("There is no issue to attach the file to.");
     const path = (attachment: string) => ({ workspace, issue: target.id, attachment });
     const name = fileName(file.name);
-    if (limit.data !== undefined && file.size > limit.data) throw new Error(`${name} is ${fileSize(file.size)}; files can be at most ${fileSize(limit.data)}.`);
+    if (limit.data !== undefined && file.size > limit.data) throw new Error(tooLarge(name, file.size, limit.data));
     if (file.size === 0) throw new Error(`${name} is empty.`);
     const sha256 = hex(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
     const initiated = await api.POST("/workspaces/{workspace}/issues/{issue}/attachments/initiate", {
@@ -279,11 +290,11 @@ const kinds: { id: RelationKind; label: string }[] = [
 ];
 const kindLabel = (kind: RelationKind) => kinds.find((item) => item.id === kind)?.label ?? kind;
 
-/** Huly's names for the rows (ADR 0089): "Related" rather than "Relates to". */
+/** The rows' names (ADR 0089): "Related" rather than "Relates to". */
 const rowLabel = (kind: RelationKind) => kind === "relates" ? "Related" : kindLabel(kind);
 
 /**
- * Relations from this issue's side (V12-8), as properties rows like Huly's "Blocked by" and "Related" (ADR 0089): one row
+ * Relations from this issue's side (V12-8), as properties rows such as "Blocked by" and "Related" (ADR 0089): one row
  * per kind that has any, the label on the left and each related issue's key (a link, titled with its title) with a ×
  * Remove on the right. Removing needs both issues writable, so × shows only when the other issue's project lets the
  * caller change issues. Adding is "Add relation…" in the issue's "…" menu (`RelationForm`).

@@ -1,0 +1,27 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@schoty/web", "dev", "--port", "5173", "--strictPort"],
+      "port": 5173
+    },
+    {
+      "name": "api",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "SCHOTY_IMAGE=schoty-dev:local",
+        "SCHOTY_PORT=127.0.0.1:8080",
+        "SCHOTY_BASE_URL=http://localhost:5173",
+        "SCHOTY_SECRETS_DIR=./qa/seed/out/localhost-8080/secrets",
+        "SCHOTY_SEED_UI=false",
+        "SCHOTY_SEED_STARTER=true",
+        "SCHOTY_PUBLIC_BOARDS=true",
+        "docker", "compose", "-p", "schoty-dev", "-f", "compose.yaml", "up", "--no-build", "--pull", "never"
+      ],
+      "port": 8080,
+      "autoPort": false
+    }
+  ]
+}

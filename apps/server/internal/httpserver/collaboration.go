@@ -3,6 +3,7 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -18,7 +19,14 @@ func (h *handlers) collaborationProblem(ctx context.Context, err error) (int, ap
 	case errors.Is(err, tenancy.ErrStorageUnavailable):
 		return 503, h.prob(ctx, 503, "storage_unavailable", "Attachment storage is unavailable.")
 	case errors.Is(err, tenancy.ErrAttachmentQuota):
-		return 409, h.prob(ctx, 409, "attachment_quota", "The workspace attachment quota is full.")
+		pb := h.prob(ctx, 409, "attachment_quota", "The workspace attachment quota is full.")
+		// The space left, so a file that does not fit is not reported as a full quota (A05-8).
+		var quota tenancy.AttachmentQuotaError
+		if errors.As(err, &quota) {
+			detail := fmt.Sprintf("The file does not fit: %s of the workspace's %s attachment quota is left.", byteSize(quota.Free), byteSize(quota.Quota))
+			pb.Detail = &detail
+		}
+		return 409, pb
 	case errors.Is(err, tenancy.ErrAttachmentPending):
 		return 429, h.prob(ctx, 429, "too_many_pending_uploads", "Too many unfinished uploads. Finish them or wait for them to expire.")
 	case errors.Is(err, tenancy.ErrAttachmentState), errors.Is(err, attachment.ErrBusy):
@@ -227,4 +235,22 @@ func (h *handlers) DeleteIssueAttachment(ctx context.Context, req api.DeleteIssu
 		return nil, err
 	}
 	return api.DeleteIssueAttachment204Response{Headers: api.DeleteIssueAttachment204ResponseHeaders{ETag: versionTag(row.Version)}}, nil
+}
+
+// byteSize writes a size in binary units as the web does ("1.5 MB", "300 KB", "12 bytes").
+func byteSize(n int64) string {
+	format := func(v float64, unit string) string {
+		if v == float64(int64(v)) {
+			return fmt.Sprintf("%d %s", int64(v), unit)
+		}
+		return fmt.Sprintf("%.1f %s", v, unit)
+	}
+	switch {
+	case n >= 1<<20:
+		return format(float64(n)/(1<<20), "MB")
+	case n >= 1<<10:
+		return format(float64(n)/(1<<10), "KB")
+	default:
+		return fmt.Sprintf("%d bytes", n)
+	}
 }

@@ -29,6 +29,8 @@ export function GitLinks({ issue }: { issue: Issue }) {
   const action = useAction();
   const [adding, setAdding] = useState(false);
   const [branching, setBranching] = useState<string>();
+  // What the last Refresh did when it could not check anything (A11-9).
+  const [refreshNote, setRefreshNote] = useState("");
   const canEdit = projects.find((p) => p.id === issue.projectId)?.capabilities.mutateIssues ?? false;
   const linksKey = key("issue", issue.id, "git-links");
   const links = useQuery({
@@ -47,13 +49,21 @@ export function GitLinks({ issue }: { issue: Issue }) {
     <div className="section-head">
       <h3 id="git-title">Git</h3>
       {(links.data?.length ?? 0) > 0 && <button className="quiet" disabled={action.busy} onClick={() => {
+        setRefreshNote("");
         void action.run(async () => {
-          client.setQueryData(linksKey, data(await api.POST("/workspaces/{workspace}/issues/{issue}/git-links/refresh", { params: { path } })).items);
+          const before = new Map((links.data ?? []).map((link) => [link.id, link.refreshedAt]));
+          const items = data(await api.POST("/workspaces/{workspace}/issues/{issue}/git-links/refresh", { params: { path } })).items;
+          client.setQueryData(linksKey, items);
+          // A paused or rate-limited connection keeps the cached values; say so instead of seeming to do nothing (A11-9).
+          if (items.length > 0 && items.every((link) => before.get(link.id) === link.refreshedAt)) {
+            setRefreshNote("Nothing was checked: the Git connection is paused or rate limited, so the links show their last checked values. An administrator can resume it in Settings › Git.");
+          }
         });
       }}>{action.busy ? "Refreshing…" : "Refresh"}</button>}
     </div>
     {links.error && <Alert>{message(links.error)}</Alert>}
     <Alert>{action.error}</Alert>
+    {refreshNote && <p className="notice" role="status">{refreshNote}</p>}
     <ul className="records" aria-label="Linked pull requests and commits">{(links.data ?? []).map((link) => <li key={link.id}>
       <p>
         <a href={link.url} target="_blank" rel="noopener noreferrer">

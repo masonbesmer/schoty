@@ -1355,6 +1355,28 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/WorkspaceMemberPage" }
         default: { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspace}/people:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      operationId: listWorkspacePeople
+      tags: [workspaces]
+      description: >-
+        Names of the workspace's members, people and service identities, in id order, for showing
+        who is assigned, who wrote or changed what, and dashboard groups (ADR 0143). Any member,
+        admin or owner gets all of them; a guest gets only themselves. No email or role is returned
+        (the member directory with emails stays with owners and admins). `active` is false for a
+        disabled account, whose assignments and field values are still shown, marked inactive.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Operation completed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkspacePersonPage" }
+        default: { $ref: "#/components/responses/Problem" }
   /workspaces/{workspace}/members/{user}:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -3304,7 +3326,7 @@ paths:
     post:
       operationId: rotatePublicationToken
       tags: [publications]
-      description: Replaces the token; the old URL stops working at once. The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
+      description: Replaces the token and clears the slug; the old URL and the slug URL stop working at once (ADR 0052 amendment). The new URL is returned once. The caller becomes the publisher. Requires recent authentication (403 `recent_auth_required`).
       parameters:
         - { $ref: "#/components/parameters/VersionPrecondition" }
       responses:
@@ -3536,7 +3558,16 @@ paths:
       tags: [milestones]
       description: >-
         CommonMark release notes: the milestone's release-notes introduction (verbatim), then done issues grouped by
-        type, open issues as not included and canceled issues as canceled (ADR 0106).
+        type, open issues as not included and canceled issues as canceled (ADR 0106). The title is the release name,
+        followed by the milestone's name in parentheses when the two differ (ADR 0150).
+      parameters:
+        - name: timeZone
+          in: query
+          required: false
+          description: >-
+            IANA time zone whose calendar day the "Released" line names, so it matches the date the reader's
+            milestone list shows (ADR 0150). UTC when absent; an unknown zone is 422 `validation_failed` (field `timeZone`, code `invalid_time_zone`).
+          schema: { type: string, minLength: 1, maxLength: 64 }
       responses:
         "200":
           description: Operation completed.
@@ -6001,6 +6032,22 @@ components:
           type: array
           items: { $ref: "#/components/schemas/WorkspaceMember" }
         nextCursor: { type: string }
+    WorkspacePerson:
+      type: object
+      required: [id, displayName, active, kind]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        active: { type: boolean, description: False for a disabled account. }
+        kind: { type: string, enum: [person, service] }
+    WorkspacePersonPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/WorkspacePerson" }
+        nextCursor: { type: string }
     WorkspaceMemberUpdate:
       type: object
       required: [role]
@@ -6285,6 +6332,11 @@ components:
         id: { type: string, format: uuid }
         userId: { type: string, format: uuid }
         role: { $ref: "#/components/schemas/ProjectGrantRole" }
+        pluginName:
+          type: string
+          description: >-
+            Set when the grant belongs to an installed plugin's service identity: the plugin's name. Such a grant is managed
+            under Settings › Plugins (ADR 0053); changing or revoking it here is refused or takes the project from the plugin.
     ProjectGrantPage:
       type: object
       required: [items]
@@ -6365,6 +6417,11 @@ components:
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         version: { type: integer, format: int64 }
+        plugin:
+          type: boolean
+          description: >-
+            True when an installed plugin manages this identity (ADR 0053): it cannot be granted projects, run automations or be
+            edited here. Identities of uninstalled plugins are not listed (ADR 0160).
     ServiceIdentityList:
       type: object
       required: [items]
@@ -7437,6 +7494,17 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         to: { type: string }
+    UnavailableTransition:
+      type: object
+      required: [id, name, to, failedRules]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        to: { type: string }
+        failedRules:
+          type: array
+          description: The kinds of the workflow rules whose failure keeps the transition unavailable (as Problem.failedRules).
+          items: { type: string }
     WorkflowTransitionPage:
       type: object
       required: [items, statuses, warnings]
@@ -7464,6 +7532,13 @@ components:
           description: >-
             A defined transition from the issue's current status has an approvals rule (ADR 0055), so approving the
             current status can count for someone's move. Clients offer Approve only then (ADR 0122).
+        unavailable:
+          type: array
+          description: >-
+            Defined transitions from the issue's current status whose condition the caller does not meet now, each with
+            the kinds of the rules that failed, so clients can show them disabled with the reason (ADR 0155). Empty for
+            read-only callers.
+          items: { $ref: "#/components/schemas/UnavailableTransition" }
     SearchResultKind:
       type: string
       enum: [issue, project, label, user]
@@ -7571,6 +7646,15 @@ components:
           uniqueItems: true
           description: List columns in order. Empty means the default set.
           items: { type: string, enum: [key, title, type, status, priority, assignees, labels, start-date, due-date, updated-at] }
+        fieldColumns:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          description: >-
+            Custom fields shown as list columns after `columns`, in order (QA A17-4). Each is active and applicable in at
+            least one project the view's author can read when saved; a field deactivated or unbound later stays stored and
+            clients leave its column out.
+          items: { type: string, format: uuid }
         cardFields:
           type: array
           maxItems: 7
@@ -7967,14 +8051,17 @@ components:
         default: { $ref: "#/components/schemas/FieldValue" }
     ProjectIssueTypeInput:
       type: object
-      required: [active, fields]
+      required: [active]
       properties:
         active: { type: boolean }
         fields:
           type: array
           maxItems: 50
           items: { $ref: "#/components/schemas/FieldBindingInput" }
-      description: Replaces the bindings for this project and type. Removing a binding preserves its stored issue values.
+          description: >-
+            The complete list of field bindings. When present it replaces the bindings (an empty list removes them all);
+            when left out the bindings stay as they are and only `active` changes.
+      description: Sets whether the type accepts new issues and, when `fields` is given, replaces its bindings. Removing a binding preserves its stored issue values.
     ProjectIssueType:
       type: object
       required: [type, active, fields, definitions]
@@ -8581,6 +8668,12 @@ components:
           maxItems: 1
           items: { type: string, enum: [blocked] }
         trash: { type: boolean, enum: [true] }
+        customFields:
+          allOf: [{ $ref: "#/components/schemas/IssueFieldValues" }]
+          description: >-
+            Custom field values set (or cleared, without `value`) on every issue, through the same rules as a single
+            issue's update: a field that does not apply to an issue's type fails that issue with `not_applicable`, a
+            required field cannot be cleared (QA A17-4).
     IssueBulkItemResult:
       type: object
       required: [id, outcome]
@@ -8612,6 +8705,16 @@ components:
         external key of another row of the file, else the key of an issue in the project;
         `milestone` the name of one of the project's milestones in any letter case (ADR 0105).
       additionalProperties: { $ref: "#/components/schemas/CsvImportField" }
+    CsvImportFieldMapping:
+      type: object
+      description: >-
+        Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind:
+        text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date
+        and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user
+        and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that
+        does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that
+        does not apply to the row's type with `not_applicable`.
+      additionalProperties: { type: string, format: uuid }
     BackgroundImageForm:
       type: object
       required: [file]
@@ -8624,6 +8727,11 @@ components:
       properties:
         file: { type: string, format: binary, description: "UTF-8 CSV (RFC 4180, optional BOM), header row first; at most 5 MiB, 1,000 rows, 1,000 columns, 64 KiB per cell and 200 different assignee emails." }
         mapping: { type: string, description: A JSON-encoded CsvImportMapping. }
+        fieldMapping:
+          type: string
+          description: >-
+            A JSON-encoded CsvImportFieldMapping: further columns read as custom field values (QA A17-4). A column may be
+            in `mapping` or here, not both.
         preset: { type: string, enum: [jira, linear], description: Mapping from the tool's CSV export headers (ADR 0058). }
         statusFallback: { type: string, enum: [initial], description: Import rows whose status cannot be reached at the workflow's initial status instead of failing them. }
         unfollow:
@@ -8644,8 +8752,10 @@ components:
             `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`,
             `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that
             external key and no issue of the project that key), `ambiguous_parent` (several rows have that external
-            key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, or `failed` (another rule refused the row).
-        value: { type: string, description: "The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone` and `milestone_closed`, so a client can name it." }
+            key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom
+            field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed`
+            (another rule refused the row).
+        value: { type: string, description: "The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone`, `milestone_closed` and `invalid_value`, so a client can name it." }
     CsvRowResult:
       type: object
       required: [row, outcome, errors]
@@ -8685,6 +8795,7 @@ components:
           type: array
           items: { type: string }
         mapping: { $ref: "#/components/schemas/CsvImportMapping" }
+        fieldMapping: { $ref: "#/components/schemas/CsvImportFieldMapping" }
         rows:
           type: array
           items: { $ref: "#/components/schemas/CsvRowResult" }
@@ -8703,7 +8814,7 @@ components:
         commentId: { type: string, format: uuid }
         actorId: { type: string, format: uuid }
         actorName: { type: string }
-        message: { type: string, description: Text from an automation rule (kind automation). }
+        message: { type: string, description: "Text from an automation rule (kind automation), or the name of the status the issue moved to (kind status_changed, ADR 0155)." }
         createdAt: { type: string, format: date-time }
         readAt: { type: string, format: date-time }
     NotificationPage:
@@ -9334,7 +9445,7 @@ components:
     AgentRun:
       type: object
       required: [id, projectId, issueId, issueKey, issueTitle, agentProfileId, agentName, avatarColor, pipelineId, pipelineName, pipelineVersion,
-        state, stale, requestedBy, budgetBreached, createdAt, updatedAt, version]
+        state, stale, requestedBy, budgetBreached, costUnknown, createdAt, updatedAt, version]
       properties:
         id: { type: string, format: uuid }
         projectId: { type: string, format: uuid }
@@ -9353,7 +9464,12 @@ components:
         automationRunId: { type: string, format: uuid }
         pullRequestUrl: { type: string }
         pullRequestNumber: { type: integer, format: int32 }
-        budgetBreached: { type: boolean }
+        budgetBreached: { type: boolean, description: A money or token limit was passed by reported spend. }
+        costUnknown:
+          type: boolean
+          description: >-
+            Usage was reported without a cost, so money limits cannot be checked for that usage; it is
+            not a breach (ADR 0141).
         error: { type: string }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -9498,14 +9614,15 @@ components:
         usageId: { type: string, minLength: 1, maxLength: 200, description: Unique per run; replays are idempotent. }
         inputTokens: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
         outputTokens: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
-        costMinor: { type: integer, format: int64, minimum: 0, maximum: 1000000000000, description: Omit when the cost is unknown (never send 0 for unknown). }
+        costMinor: { type: integer, format: int64, minimum: 0, maximum: 1000000000000, description: "Omit when the cost is unknown (never send 0 for unknown): the usage is recorded as cost unknown, counts against token limits only and is never a money-limit breach (ADR 0141)." }
         currency: { type: string, pattern: "^[A-Z]{3}$", description: Required with costMinor; the run's currency. }
     AgentUsageResult:
       type: object
-      required: [cancelRequested, budgetBreached]
+      required: [cancelRequested, budgetBreached, costUnknown]
       properties:
         cancelRequested: { type: boolean }
         budgetBreached: { type: boolean }
+        costUnknown: { type: boolean, description: "Some usage of the run came without a cost: money limits do not apply to it (ADR 0141)." }
     AgentApprovalRequest:
       type: object
       required: [fence, leaseSecret, kind, summary]

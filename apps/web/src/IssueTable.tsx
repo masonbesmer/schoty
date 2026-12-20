@@ -2,7 +2,8 @@ import { Fragment, type ReactNode } from "react";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { Checklist } from "./forms.tsx";
 import { Avatars, BlockedBadge, DateText, IssueStatus, LabelChips, PriorityLabel, TypeLabel } from "./Badges.tsx";
-import { groupIssues, groupableFields, type FieldDefinition, type Grouping, type Names } from "./grouping.ts";
+import { groupIssues, groupableFields, projectFields, type FieldDefinition, type Grouping, type Names } from "./grouping.ts";
+import { fieldText } from "./CustomFields.tsx";
 import { cardFieldLabel, columnLabel, defaultColumns, type CardField, type Column } from "./display.ts";
 import { statusName, useLabelsOf, usePeople, useScope, useTypesOf, type Issue, type ProjectIssueType } from "./issues.ts";
 import { href, useRoute, follow } from "./route.ts";
@@ -23,10 +24,22 @@ export function useNames(issues: Issue[]) {
     label: (id) => labelName.get(id) ?? "Label",
   };
   const fullName = (id: string) => people.get(id) ?? names.person(id);
-  return { ...names, fullName, typesOf, fields: groupableFields(types.map((q) => q.data)) };
+  return { ...names, fullName, typesOf, fields: groupableFields(types.map((q) => q.data)), allFields: projectFields(types.map((q) => q.data)) };
 }
 
 type TableNames = ReturnType<typeof useNames>;
+
+/** An issue's value of a custom field as text, "" when it has none (list columns, QA A17-4). */
+export function fieldValueText(issue: Issue, fieldId: string, names: TableNames): string {
+  const field = names.typesOf(issue.projectId)?.flatMap((type) => type.definitions).find((item) => item.id === fieldId);
+  const value = issue.customFields?.find((item) => item.fieldId === fieldId)?.value;
+  if (!field || !value) return "";
+  return fieldText(field, value, (value.ids ?? []).map((id) => ({ id, label: names.fullName(id) })));
+}
+
+/** The custom fields of `ids` this reader knows, in order; a field it cannot see or no longer active is left out. */
+export const shownFields = (ids: string[] | undefined, names: TableNames): FieldDefinition[] =>
+  (ids ?? []).flatMap((id) => names.allFields.filter((field) => field.id === id));
 
 function Cell({ column, issue, names, blocked, extra }: { column: Column; issue: Issue; names: TableNames; blocked: boolean; extra?: ReactNode }) {
   const route = useRoute();
@@ -36,7 +49,7 @@ function Cell({ column, issue, names, blocked, extra }: { column: Column; issue:
       // The issue opens over the page it is listed on (a project list, view, My work…), keeping its filter, sort,
       // grouping and columns, so closing it comes back there (V12-10).
       const target = { ...route, issue: issue.key };
-      return <td><a href={href(target)} onClick={(event) => { follow(event, target); }}>{issue.title}</a> {blocked && issue.blocked && <BlockedBadge />} <Checklist checklist={issue.checklist} />{extra}</td>;
+      return <td className="title-cell"><a href={href(target)} onClick={(event) => { follow(event, target); }}>{issue.title}</a> {blocked && issue.blocked && <BlockedBadge />} <Checklist checklist={issue.checklist} />{extra}</td>;
     }
     case "type": return <td><TypeLabel types={names.typesOf(issue.projectId)} type={issue.type} />{extra}</td>;
     case "status": return <td><IssueStatus types={names.typesOf(issue.projectId)} issue={issue} />{extra}</td>;
@@ -52,13 +65,16 @@ function Cell({ column, issue, names, blocked, extra }: { column: Column; issue:
 export type Selection = { selected: ReadonlySet<string>; onSelect: (ids: string[], on: boolean) => void };
 
 /** A row, with the issue's actions menu after its title (or first column) and on right-click or Shift+F10. */
-function Row({ issue, columns, names, blocked, selection }: { issue: Issue; columns: Column[]; names: TableNames; blocked: boolean; selection: Selection | undefined }) {
+function Row({ issue, columns, fields, names, blocked, selection }: {
+  issue: Issue; columns: Column[]; fields: FieldDefinition[]; names: TableNames; blocked: boolean; selection: Selection | undefined;
+}) {
   const menu = useIssueMenu(issue);
   const at = columns.includes("title") ? "title" : columns[0];
   return <tr data-issue={issue.id} {...menu.contextProps}>
     {selection && <td><input type="checkbox" aria-label={`Select ${issue.key}`} checked={selection.selected.has(issue.id)}
       onChange={(event) => { selection.onSelect([issue.id], event.target.checked); }} /></td>}
     {columns.map((c) => <Cell key={c} column={c} issue={issue} names={names} blocked={blocked} extra={c === at && <>{menu.trigger}{menu.element}</>} />)}
+    {fields.map((field) => <td key={field.id}>{fieldValueText(issue, field.id, names) || "—"}</td>)}
   </tr>;
 }
 
@@ -67,22 +83,25 @@ function Row({ issue, columns, names, blocked, selection }: { issue: Issue; colu
  * issues; an issue with several values (assignees, labels) is listed under each. `blocked` marks
  * blocked issues beside their title.
  */
-export function IssueTable({ issues, columns = defaultColumns, grouping = "none", groupFieldId, label, selection, blocked = true }: {
-  issues: Issue[]; columns?: Column[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined;
+export function IssueTable({ issues, columns = defaultColumns, fieldColumns, grouping = "none", groupFieldId, label, selection, blocked = true }: {
+  issues: Issue[]; columns?: Column[] | undefined; fieldColumns?: string[] | undefined; grouping?: Grouping | undefined; groupFieldId?: string | undefined;
   label?: string | undefined; selection?: Selection | undefined; blocked?: boolean | undefined;
 }) {
   const names = useNames(issues);
+  const fields = shownFields(fieldColumns, names);
   const groups = groupIssues(issues, grouping, names, names.fields.find((field) => field.id === groupFieldId));
   return groups.map((group) => {
     const all = selection !== undefined && group.issues.every((issue) => selection.selected.has(issue.id));
-    const table = <table className="issues">
+    // A table with many columns scrolls sideways in its own focusable area rather than past the page (A15-4).
+    const table = <div className="table-scroll" tabIndex={0} role="region" aria-label={group.label ? `${group.label} table` : `${label ?? "Issues"} table`}><table className="issues">
       <thead><tr>
         {selection && <th scope="col"><input type="checkbox" aria-label={group.label ? `Select all in ${group.label}` : "Select all issues"} checked={all}
           onChange={(event) => { selection.onSelect(group.issues.map((issue) => issue.id), event.target.checked); }} /></th>}
-        {columns.map((c) => <th key={c} scope="col">{columnLabel[c]}</th>)}
+        {columns.map((c) => <th key={c} scope="col" className={c === "title" ? "title-cell" : undefined}>{columnLabel[c]}</th>)}
+        {fields.map((field) => <th key={field.id} scope="col">{field.definition.name}</th>)}
       </tr></thead>
-      <tbody>{group.issues.map((issue) => <Row key={issue.id} issue={issue} columns={columns} names={names} blocked={blocked} selection={selection} />)}</tbody>
-    </table>;
+      <tbody>{group.issues.map((issue) => <Row key={issue.id} issue={issue} columns={columns} fields={fields} names={names} blocked={blocked} selection={selection} />)}</tbody>
+    </table></div>;
     if (!group.label && !label) return <Fragment key={group.key}>{table}</Fragment>;
     return <section key={group.key} className="view-group" aria-label={group.label || label}>
       {group.label && <h3>{group.label} <span className="muted">{group.issues.length}</span></h3>}
@@ -118,13 +137,19 @@ export function GroupBy({ grouping, fieldId, fields, withProject, hiddenField, c
  * Checkboxes for a list's visible columns (a newly shown column goes last) and its blocker mark. Rows always show the
  * key and title, so their display properties leave them out (`fixed`).
  */
-export function ColumnChoices({ columns, onChange, blocked, onBlocked, legend = "Columns", fixed = [] }: {
+export function ColumnChoices({ columns, onChange, blocked, onBlocked, legend = "Columns", fixed = [], fields = [], fieldColumns = [], onFields }: {
   columns: Column[]; onChange: (columns: Column[]) => void; blocked: boolean; onBlocked: (blocked: boolean) => void; legend?: string; fixed?: Column[];
+  fields?: FieldDefinition[]; fieldColumns?: string[]; onFields?: ((ids: string[]) => void) | undefined;
 }) {
   return <><fieldset className="choices"><legend>{legend}</legend>{(Object.keys(columnLabel) as Column[]).filter((c) => !fixed.includes(c)).map((c) =>
     <label key={c}><input type="checkbox" checked={columns.includes(c)} onChange={(event) => {
       onChange(event.target.checked ? [...columns, c] : columns.filter((x) => x !== c));
-    }} /> {columnLabel[c]}</label>)}</fieldset>
+    }} /> {columnLabel[c]}</label>)}
+    {/* Custom fields as columns (QA A17-4), after the built-in ones; at most 10. */}
+    {onFields && fields.map((field) => <label key={field.id}><input type="checkbox" checked={fieldColumns.includes(field.id)}
+      disabled={!fieldColumns.includes(field.id) && fieldColumns.length >= 10} onChange={(event) => {
+        onFields(event.target.checked ? [...fieldColumns, field.id] : fieldColumns.filter((x) => x !== field.id));
+      }} /> {field.definition.name}</label>)}</fieldset>
     <label className="check"><input type="checkbox" checked={blocked} onChange={(event) => { onBlocked(event.target.checked); }} /> Mark blocked issues</label>
   </>;
 }

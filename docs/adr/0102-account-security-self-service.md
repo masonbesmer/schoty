@@ -1,6 +1,6 @@
 # ADR 0102 — Account security self-service: recovery codes, passkey names, other sessions
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
 - Amends — ADR 0066 (second-factor sessions; adds one more action it guards); extends the account endpoints of docs/04
 - Amended by — ADR 0120 (Account › Sessions names the second step and hides half-signed-in sessions); ADR 0127 (a blank passkey name is refused; "Sign out all other sessions" counts only the sessions it listed)

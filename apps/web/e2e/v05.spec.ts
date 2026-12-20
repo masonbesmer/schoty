@@ -128,7 +128,7 @@ test("calendar shows dated issues, moves one by drag and by date fields (V5-4, D
   // Drag the chip to a neighbouring day in the visible grid; the issue keeps its two-day length.
   await page.goto(url);
   const offset = await dayButton(day(-1)).count() > 0 ? -1 : 1;
-  await cell(day(0)).locator("li.chip", { hasText: issue.key }).dragTo(cell(day(offset)));
+  await cell(day(0)).locator("li.day-chip", { hasText: issue.key }).dragTo(cell(day(offset)));
   await expect.poll(async () => {
     const moved = await get<Issue>(page, `/workspaces/${workspace}/issues/${issue.id}`);
     return [moved.startDate, moved.dueDate];
@@ -149,6 +149,11 @@ test("calendar shows dated issues, moves one by drag and by date fields (V5-4, D
   await dialog.getByLabel("Start date").fill(day(offset));
   await dialog.getByLabel("Due date").fill(day(offset + 2));
   await page.keyboard.press("Enter");
+  // Preview changes always shows the plan first, even when only this issue moves (A08-8).
+  const single = page.getByRole("dialog", { name: `Reschedule ${issue.key}` });
+  await expect(single.getByRole("button", { name: "Cancel" })).toBeVisible();
+  expect((await get<Issue>(page, `/workspaces/${workspace}/issues/${issue.id}`)).dueDate).toBe(day(offset + 1));
+  await single.getByRole("button", { name: "Apply 1 change" }).click();
   await expect.poll(async () => (await get<Issue>(page, `/workspaces/${workspace}/issues/${issue.id}`)).dueDate).toBe(day(offset + 2));
   await expect(dayButton(day(offset))).toBeFocused();
 
@@ -195,12 +200,15 @@ test("timeline drag previews a successor change and a locked conflict, survives 
   await expect(page.locator(".timeline-links path")).not.toHaveCount(0);
   await noViolations(page);
 
-  // Drag A's due edge one day later (96 px per day at week zoom): B must start after it, C is done.
+  // Drag A's due edge one day later (a day fills the timeline's width share, read off the axis): B must start after it, C is done.
+  const ticks = await page.locator(".timeline-head .tick").evaluateAll((all) => all.slice(0, 2).map((tick) => tick.getBoundingClientRect().left));
+  const dayPx = (ticks[1] ?? 0) - (ticks[0] ?? 0);
+  expect(dayPx).toBeGreaterThan(0);
   const box = await bar.locator('[data-edge="due"]').boundingBox();
   if (!box) throw new Error("no bar");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 96, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.move(box.x + box.width / 2 + dayPx, box.y + box.height / 2, { steps: 6 });
   await page.mouse.up();
   const dialog = page.getByRole("dialog", { name: `Reschedule ${a.key}` });
   const changes = dialog.getByRole("table", { name: "Changes" });
@@ -233,6 +241,7 @@ test("timeline drag previews a successor change and a locked conflict, survives 
   const dates = page.getByRole("dialog", { name: `Dates for ${b.key}` });
   await dates.getByLabel("Due date").fill(d(7));
   await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: `Reschedule ${b.key}` }).getByRole("button", { name: "Apply 1 change" }).click();
   await expect.poll(async () => (await get<Issue>(page, `/workspaces/${workspace}/issues/${b.id}`)).dueDate).toBe(d(7));
   await expect(datesB).toBeFocused();
 

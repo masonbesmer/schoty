@@ -1,7 +1,9 @@
 import type { components } from "@schoty/sdk";
 import { useEffect, useRef, useState } from "react";
 import { api, data, requestKey } from "./api.ts";
-import { assign, csvRecords, distinctHeaders, downloadName, fieldLabel, guessMapping, mappingProblem, nameColumns, rowError, type CsvField, type CsvMapping } from "./csv.ts";
+import { assign, csvRecords, distinctHeaders, downloadName, fieldLabel, guessMapping, mappingProblem, nameColumns, rowError, separatorHint, type CsvField, type CsvMapping } from "./csv.ts";
+import { assignField, guessFieldMapping, type CsvFieldMapping } from "./csv.ts";
+import { projectFields } from "./grouping.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { isWorkspaceAdmin, useProjectTypes, useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
 import { href, follow } from "./route.ts";
@@ -25,6 +27,10 @@ export function CsvImport({ project }: { project: Project }) {
   const [source, setSource] = useState<Source>();
   const [preset, setPreset] = useState<Preset | "">("");
   const [mapping, setMapping] = useState<CsvMapping>({});
+  // Columns read as custom field values (QA A17-4), offered for the project's active fields.
+  const customFields = projectFields([useProjectTypes(project.id).data]);
+  const fieldNames = new Map(customFields.map((field) => [field.id, field.definition.name]));
+  const [fieldMapping, setFieldMapping] = useState<CsvFieldMapping>({});
   const [fallback, setFallback] = useState(false);
   const [unfollow, setUnfollow] = useState(false);
   const [preview, setPreview] = useState<Result>();
@@ -41,6 +47,7 @@ export function CsvImport({ project }: { project: Project }) {
     const body = new FormData();
     body.set("file", file);
     if (preset) body.set("preset", preset); else body.set("mapping", JSON.stringify(mapping));
+    if (!preset && Object.keys(fieldMapping).length > 0) body.set("fieldMapping", JSON.stringify(fieldMapping));
     if (fallback) body.set("statusFallback", "initial");
     if (unfollow) body.set("unfollow", "true");
     return body;
@@ -52,6 +59,7 @@ export function CsvImport({ project }: { project: Project }) {
     }));
     // A preset becomes an explicit mapping that can be edited.
     setMapping(next.mapping);
+    setFieldMapping(next.fieldMapping ?? {});
     setPreset("");
     setPreview(next);
     // A new preview replaces the last import's result (A08-3): the same file again shows its preview and can be imported.
@@ -74,7 +82,9 @@ export function CsvImport({ project }: { project: Project }) {
   return <div>
     <h2 id="import-title">Import CSV</h2>
     <p className="instruction">Each row becomes an issue in {project.name}. Up to 1,000 rows and 5 MiB per file; split larger exports into several files.
-      Assignees must be emails of members who can be assigned here. Nothing is created until you import, and an import creates every row or none.</p>
+      Assignees must be emails of members who can be assigned here. A column can also fill a custom field: options by name, people by email.
+      Rows go straight to the status and milestone the file names, open or closed: an import is not a workflow move. Descriptions are read as Markdown.
+      Nothing is created until you import, and an import creates every row or none.</p>
     <fieldset disabled={action.busy} className="import-form">
       <label className="field"><span>CSV file</span><input type="file" accept=".csv,text/csv" onChange={(event) => {
         const file = event.target.files?.[0];
@@ -84,10 +94,14 @@ export function CsvImport({ project }: { project: Project }) {
         void action.run(async () => {
           // The first 64 KiB hold the header row of any file the server accepts; the next rows show whether assignees are emails.
           const records = csvRecords(await file.slice(0, 65_536).text(), 51);
-          const headers = records[0] ?? [""];
+          // The server trims headers, so the mapping names them trimmed (QA A08-1).
+          const headers = (records[0] ?? [""]).map((header) => header.trim());
+          records[0] = headers;
           const names = nameColumns(records);
           setSource({ file, headers, names });
-          setMapping(guessMapping(headers, names));
+          const guessed = guessMapping(headers, names);
+          setMapping(guessed);
+          setFieldMapping(guessFieldMapping(headers, guessed, customFields));
         });
       }} /></label>
       <label className="field"><span>Columns from</span><select value={preset} onChange={(event) => {
@@ -97,26 +111,33 @@ export function CsvImport({ project }: { project: Project }) {
         <option value="">My mapping below</option><option value="jira">Jira export (preset)</option><option value="linear">Linear export (preset)</option>
       </select></label>
       {preset && <p className="muted">The preset maps the export’s columns when you preview; you can change the mapping afterwards. Assignee columns hold names, so they are not imported.</p>}
-      {source && !preset && <table className="issues import-table">
+      {source && !preset && <div className="table-scroll" tabIndex={0} role="region" aria-label="Column mapping"><table className="issues import-table">
         <caption>Column mapping</caption>
         <thead><tr><th scope="col">Column</th><th scope="col">Imported as</th></tr></thead>
         <tbody>{distinctHeaders(source.headers).map((header) => <tr key={header}>
           <th scope="row">{header || <em>(no name)</em>}</th>
-          <td><select aria-label={`Import column ${header} as`} value={mapping[header] ?? ""} onChange={(event) => {
-            setMapping(assign(mapping, header, event.target.value as CsvField | ""));
+          <td><select aria-label={`Import column ${header} as`} value={mapping[header] ?? (fieldMapping[header] ? `field:${fieldMapping[header]}` : "")} onChange={(event) => {
+            const value = event.target.value;
+            const custom = value.startsWith("field:") ? value.slice(6) : "";
+            setMapping(assign(mapping, header, custom ? "" : value as CsvField | ""));
+            setFieldMapping(assignField(fieldMapping, header, custom));
             changed();
           }}>
             <option value="">Not imported</option>
             {(Object.keys(fieldLabel) as CsvField[]).map((field) => <option key={field} value={field}>{fieldLabel[field]}</option>)}
+            {customFields.length > 0 && <optgroup label="Custom fields">
+              {customFields.map((field) => <option key={field.id} value={`field:${field.id}`}>{field.definition.name}</option>)}
+            </optgroup>}
           </select>
           {source.names.includes(header) && <p className="hint">This column lists names, not emails, so it is not imported: assignees are matched by email only.
             A Schoty export lists assignees by name; assign them after importing.</p>}</td>
         </tr>)}</tbody>
-      </table>}
+      </table></div>}
       <label className="check"><input type="checkbox" checked={fallback} onChange={(event) => { setFallback(event.target.checked); changed(); }} />
-        Import rows whose status can’t be reached at the workflow’s first status</label>
+        Import rows whose status is not in the workflow at the workflow’s first status</label>
       <label className="check"><input type="checkbox" checked={unfollow} onChange={(event) => { setUnfollow(event.target.checked); }} />
         Don’t follow imported issues (no notifications of their comments and status changes as their creator)</label>
+      {source && separatorHint(source.headers) && <p className="notice error" role="alert">{separatorHint(source.headers)}</p>}
       {problem && source && <p className="muted">{problem}</p>}
       <div className="actions">
         <button type="button" className="secondary" disabled={!source || Boolean(problem)} onClick={() => { if (source) runPreview(source.file); }}>Preview</button>
@@ -126,6 +147,8 @@ export function CsvImport({ project }: { project: Project }) {
     </fieldset>
     <Alert>{action.error}</Alert>
     {preview && !ready && !result && <p className="notice error" role="alert">Fix the rows with errors in the file or the mapping, then preview again.</p>}
+    {preview && !result && <p className="notice" role="status">
+      Importing runs {project.name}’s automations on each new issue, as for issues created by hand: they may change the assignees, labels, dates or status the file gives.</p>}
     {preview?.importedAt && !result && <p className="notice" role="status">
       This file was already imported into {project.name} on {formatStamp(preview.importedAt)}. Importing it again creates its issues again.</p>}
     {repeated > 0 && !result && <p className="notice" role="status">
@@ -137,7 +160,7 @@ export function CsvImport({ project }: { project: Project }) {
         <a href={href({ workspace, project: project.id, issue: row.key })} onClick={(event) => { follow(event, { workspace, project: project.id, issue: row.key }); }}><code>{row.key}</code></a>{row.externalKey && <span className="muted"> from {row.externalKey}</span>}
       </li>)}</ul>
     </div>}
-    {shown && !result?.committed && <table className="issues import-table">
+    {shown && !result?.committed && <div className="table-scroll" tabIndex={0} role="region" aria-label={result ? "Import result" : "Preview"}><table className="issues import-table">
       <caption>{result ? "Import result" : "Preview"}</caption>
       <thead><tr><th scope="col">Row</th><th scope="col">Title</th><th scope="col">Outcome</th><th scope="col">Status</th><th scope="col">Notes</th></tr></thead>
       <tbody>{shown.rows.map((row) => <tr key={row.row}>
@@ -146,14 +169,14 @@ export function CsvImport({ project }: { project: Project }) {
         <td>{outcomeLabel[row.outcome]}</td>
         <td>{row.status ? statuses.get(row.status) ?? row.status : "—"}</td>
         <td className="text"><ul className="notes">
-          {row.errors.map((error, at) => <li key={`${String(at)}:${error.field}:${error.code}`} className="danger">{rowError(error)}</li>)}
-          {row.statusFallback && <li>Status can’t be reached; imported at the first status</li>}
+          {row.errors.map((error, at) => <li key={`${String(at)}:${error.field}:${error.code}`} className="danger">{rowError(error, fieldNames)}</li>)}
+          {row.statusFallback && <li>Status is not in the workflow; imported at the first status</li>}
           {row.newLabels && row.newLabels.length > 0 && <li>Creates labels {row.newLabels.join(", ")}</li>}
           {row.externalKey && <li>External key {row.externalKey}</li>}
           {row.importedAs && <li>Already imported as {row.importedAs}; importing again creates a second issue</li>}
         </ul></td>
       </tr>)}</tbody>
-    </table>}
+    </table></div>}
   </div>;
 }
 

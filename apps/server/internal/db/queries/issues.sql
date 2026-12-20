@@ -47,9 +47,9 @@ WHERE workspace_id = $1 AND id = $2 RETURNING *;
 
 -- name: ListIssueAssignments :many
 SELECT a.issue_id, a.user_id
-FROM issue_assignees a JOIN workspace_memberships m USING (workspace_id, user_id) JOIN users u ON u.id = a.user_id
+FROM issue_assignees a JOIN workspace_memberships m USING (workspace_id, user_id)
 WHERE a.workspace_id = $1 AND a.issue_id = ANY(sqlc.arg(issue_ids)::uuid[])
-  AND m.role <> 'guest' AND u.status = 'active'
+  AND m.role <> 'guest'
 ORDER BY a.user_id;
 
 -- name: ListIssueLabelIDs :many

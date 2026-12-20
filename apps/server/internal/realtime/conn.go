@@ -145,7 +145,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		recipient: outbox.Recipient{UserID: p.UserID, SessionID: p.SessionID, AccessExpiresAt: p.AccessExpiresAt},
 		wake:      make(chan struct{}, 1), out: make(chan serverMessage, outboundQueue), overflow: make(chan struct{}, 1)}
 	defer h.Hub.remove(c)
-	err = h.serve(r.Context(), conn, c)
+	// serve's reader goroutine reads with ctx, and the library drops the connection without a
+	// close frame as soon as a read context ends. So ctx must outlive the Close calls below, or
+	// a revoked client can see a bare EOF instead of 4403 (it decides what the client shows).
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	err = h.serve(ctx, conn, c)
 	switch {
 	case errors.Is(err, errRevoked):
 		_ = conn.Close(4403, "permission revoked")
@@ -157,9 +162,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// serve runs the stream until it ends. The caller cancels ctx only after it has closed conn,
+// which also stops the reader goroutine.
 func (h *Handler) serve(ctx context.Context, conn *websocket.Conn, c *client) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
 	incoming := make(chan clientMessage)
 	readErr := make(chan error, 1)
 	go func() {

@@ -2805,16 +2805,34 @@ func (e WorkspaceInvitedRole) Valid() bool {
 
 // Defines values for WorkspaceMemberKind.
 const (
-	Person  WorkspaceMemberKind = "person"
-	Service WorkspaceMemberKind = "service"
+	WorkspaceMemberKindPerson  WorkspaceMemberKind = "person"
+	WorkspaceMemberKindService WorkspaceMemberKind = "service"
 )
 
 // Valid indicates whether the value is a known member of the WorkspaceMemberKind enum.
 func (e WorkspaceMemberKind) Valid() bool {
 	switch e {
-	case Person:
+	case WorkspaceMemberKindPerson:
 		return true
-	case Service:
+	case WorkspaceMemberKindService:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkspacePersonKind.
+const (
+	WorkspacePersonKindPerson  WorkspacePersonKind = "person"
+	WorkspacePersonKindService WorkspacePersonKind = "service"
+)
+
+// Valid indicates whether the value is a known member of the WorkspacePersonKind enum.
+func (e WorkspacePersonKind) Valid() bool {
+	switch e {
+	case WorkspacePersonKindPerson:
+		return true
+	case WorkspacePersonKindService:
 		return true
 	default:
 		return false
@@ -3292,27 +3310,32 @@ type AgentRun struct {
 	AgentProfileId openapi_types.UUID `json:"agentProfileId"`
 
 	// Approvals Only on a single run.
-	Approvals         *[]Approval         `json:"approvals,omitempty"`
-	AutomationRunId   *openapi_types.UUID `json:"automationRunId,omitempty"`
-	AvatarColor       string              `json:"avatarColor"`
-	BudgetBreached    bool                `json:"budgetBreached"`
-	CreatedAt         time.Time           `json:"createdAt"`
-	Error             *string             `json:"error,omitempty"`
-	FinishedAt        *time.Time          `json:"finishedAt,omitempty"`
-	Id                openapi_types.UUID  `json:"id"`
-	IssueId           openapi_types.UUID  `json:"issueId"`
-	IssueKey          string              `json:"issueKey"`
-	IssueTitle        string              `json:"issueTitle"`
-	LastSeq           *int64              `json:"lastSeq,omitempty"`
-	Lease             *AgentRunLease      `json:"lease,omitempty"`
-	Outputs           *map[string]any     `json:"outputs,omitempty"`
-	PipelineId        openapi_types.UUID  `json:"pipelineId"`
-	PipelineName      string              `json:"pipelineName"`
-	PipelineVersion   int32               `json:"pipelineVersion"`
-	ProjectId         openapi_types.UUID  `json:"projectId"`
-	PullRequestNumber *int32              `json:"pullRequestNumber,omitempty"`
-	PullRequestUrl    *string             `json:"pullRequestUrl,omitempty"`
-	RequestedBy       openapi_types.UUID  `json:"requestedBy"`
+	Approvals       *[]Approval         `json:"approvals,omitempty"`
+	AutomationRunId *openapi_types.UUID `json:"automationRunId,omitempty"`
+	AvatarColor     string              `json:"avatarColor"`
+
+	// BudgetBreached A money or token limit was passed by reported spend.
+	BudgetBreached bool `json:"budgetBreached"`
+
+	// CostUnknown Usage was reported without a cost, so money limits cannot be checked for that usage; it is not a breach (ADR 0141).
+	CostUnknown       bool               `json:"costUnknown"`
+	CreatedAt         time.Time          `json:"createdAt"`
+	Error             *string            `json:"error,omitempty"`
+	FinishedAt        *time.Time         `json:"finishedAt,omitempty"`
+	Id                openapi_types.UUID `json:"id"`
+	IssueId           openapi_types.UUID `json:"issueId"`
+	IssueKey          string             `json:"issueKey"`
+	IssueTitle        string             `json:"issueTitle"`
+	LastSeq           *int64             `json:"lastSeq,omitempty"`
+	Lease             *AgentRunLease     `json:"lease,omitempty"`
+	Outputs           *map[string]any    `json:"outputs,omitempty"`
+	PipelineId        openapi_types.UUID `json:"pipelineId"`
+	PipelineName      string             `json:"pipelineName"`
+	PipelineVersion   int32              `json:"pipelineVersion"`
+	ProjectId         openapi_types.UUID `json:"projectId"`
+	PullRequestNumber *int32             `json:"pullRequestNumber,omitempty"`
+	PullRequestUrl    *string            `json:"pullRequestUrl,omitempty"`
+	RequestedBy       openapi_types.UUID `json:"requestedBy"`
 
 	// Stages Only on a single run.
 	Stages *[]AgentRunStage `json:"stages,omitempty"`
@@ -3437,7 +3460,7 @@ type AgentRunUsageReservation string
 
 // AgentUsageInput defines model for AgentUsageInput.
 type AgentUsageInput struct {
-	// CostMinor Omit when the cost is unknown (never send 0 for unknown).
+	// CostMinor Omit when the cost is unknown (never send 0 for unknown): the usage is recorded as cost unknown, counts against token limits only and is never a money-limit breach (ADR 0141).
 	CostMinor *int64 `json:"costMinor,omitempty"`
 
 	// Currency Required with costMinor; the run's currency.
@@ -3455,6 +3478,9 @@ type AgentUsageInput struct {
 type AgentUsageResult struct {
 	BudgetBreached  bool `json:"budgetBreached"`
 	CancelRequested bool `json:"cancelRequested"`
+
+	// CostUnknown Some usage of the run came without a cost: money limits do not apply to it (ADR 0141).
+	CostUnknown bool `json:"costUnknown"`
 }
 
 // Approval defines model for Approval.
@@ -4162,8 +4188,14 @@ type CreatedInvite struct {
 // CsvImportField defines model for CsvImportField.
 type CsvImportField string
 
+// CsvImportFieldMapping Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`.
+type CsvImportFieldMapping map[string]openapi_types.UUID
+
 // CsvImportForm Send exactly one of `mapping` and `preset`.
 type CsvImportForm struct {
+	// FieldMapping A JSON-encoded CsvImportFieldMapping: further columns read as custom field values (QA A17-4). A column may be in `mapping` or here, not both.
+	FieldMapping *string `json:"fieldMapping,omitempty"`
+
 	// File UTF-8 CSV (RFC 4180, optional BOM), header row first; at most 5 MiB, 1,000 rows, 1,000 columns, 64 KiB per cell and 200 different assignee emails.
 	File openapi_types.File `json:"file"`
 
@@ -4195,8 +4227,11 @@ type CsvImportMapping map[string]CsvImportField
 // CsvImportResult defines model for CsvImportResult.
 type CsvImportResult struct {
 	// Committed True when the issues were created; always false for a preview.
-	Committed bool     `json:"committed"`
-	Headers   []string `json:"headers"`
+	Committed bool `json:"committed"`
+
+	// FieldMapping Column header to the id of an active custom field of the project (QA A17-4). A cell is read by the field's kind: text as is; integer and decimal numbers; `true`/`false`, `yes`/`no` or `1`/`0`; a date as for `dueDate`; a date and time in RFC 3339; single- and multi-select option names in any letter case (several comma-separated); user and multi-user fields assignable people's emails. An empty cell leaves the field to its default. A cell that does not read fails the row with `invalid_value` (field `customFields.<id>`, with the cell's value); a field that does not apply to the row's type with `not_applicable`.
+	FieldMapping *CsvImportFieldMapping `json:"fieldMapping,omitempty"`
+	Headers      []string               `json:"headers"`
 
 	// ImportedAt Preview only: when the same file (by SHA-256) was last imported into this project, by anyone, so a client can warn before it is imported again (ADR 0105).
 	ImportedAt *time.Time `json:"importedAt,omitempty"`
@@ -4208,13 +4243,13 @@ type CsvImportResult struct {
 
 // CsvRowError defines model for CsvRowError.
 type CsvRowError struct {
-	// Code `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, or `failed` (another rule refused the row).
+	// Code `required`, `too_long`, `invalid_title`, `invalid_external_key`, `invalid_date`, `before_start_date`, `unknown_type`, `unknown_priority`, `unknown_label`, `unknown_assignee`, `too_many`, `status_unreachable`, `invalid_document`, `unknown_parent` (no row of the file has that external key and no issue of the project that key), `ambiguous_parent` (several rows have that external key), `parent_cycle`, `unknown_milestone`, `milestone_closed`, `invalid_value` and `not_applicable` (a custom field, `field` then being `customFields.<id>`), `required` for a required custom field left empty, or `failed` (another rule refused the row).
 	Code string `json:"code"`
 
 	// Field The mapped field
 	Field string `json:"field"`
 
-	// Value The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone` and `milestone_closed`, so a client can name it.
+	// Value The cell's value, for `invalid_date`, `unknown_priority`, `unknown_type`, `unknown_label` (the one label), `unknown_assignee` (the one email), `status_unreachable`, `unknown_parent`, `ambiguous_parent`, `unknown_milestone`, `milestone_closed` and `invalid_value`, so a client can name it.
 	Value *string `json:"value,omitempty"`
 }
 
@@ -4846,6 +4881,9 @@ type IssueBulkChanges struct {
 	AddAssigneeIds       *IssueReferenceIDs                      `json:"addAssigneeIds,omitempty"`
 	AddLabelIds          *IssueReferenceIDs                      `json:"addLabelIds,omitempty"`
 
+	// CustomFields Custom field values set (or cleared, without `value`) on every issue, through the same rules as a single issue's update: a field that does not apply to an issue's type fails that issue with `not_applicable`, a required field cannot be cleared (QA A17-4).
+	CustomFields *IssueFieldValues `json:"customFields,omitempty"`
+
 	// DueDate Presence of this wrapper means "set". A missing or null `value` clears the field (Swift's synthesized Codable omits nil, so both must mean null).
 	DueDate *NullableDateUpdate `json:"dueDate,omitempty"`
 
@@ -5366,7 +5404,7 @@ type Notification struct {
 	IssueTitle string              `json:"issueTitle"`
 	Kind       NotificationKind    `json:"kind"`
 
-	// Message Text from an automation rule (kind automation).
+	// Message Text from an automation rule (kind automation), or the name of the status the issue moved to (kind status_changed, ADR 0155).
 	Message *string    `json:"message,omitempty"`
 	ReadAt  *time.Time `json:"readAt,omitempty"`
 }
@@ -5861,9 +5899,12 @@ type ProjectCreate struct {
 
 // ProjectGrant defines model for ProjectGrant.
 type ProjectGrant struct {
-	Id     openapi_types.UUID `json:"id"`
-	Role   ProjectGrantRole   `json:"role"`
-	UserId openapi_types.UUID `json:"userId"`
+	Id openapi_types.UUID `json:"id"`
+
+	// PluginName Set when the grant belongs to an installed plugin's service identity: the plugin's name. Such a grant is managed under Settings › Plugins (ADR 0053); changing or revoking it here is refused or takes the project from the plugin.
+	PluginName *string            `json:"pluginName,omitempty"`
+	Role       ProjectGrantRole   `json:"role"`
+	UserId     openapi_types.UUID `json:"userId"`
 }
 
 // ProjectGrantCreate defines model for ProjectGrantCreate.
@@ -5898,10 +5939,12 @@ type ProjectIssueType struct {
 	Workflow *WorkflowBinding    `json:"workflow,omitempty"`
 }
 
-// ProjectIssueTypeInput Replaces the bindings for this project and type. Removing a binding preserves its stored issue values.
+// ProjectIssueTypeInput Sets whether the type accepts new issues and, when `fields` is given, replaces its bindings. Removing a binding preserves its stored issue values.
 type ProjectIssueTypeInput struct {
-	Active bool                `json:"active"`
-	Fields []FieldBindingInput `json:"fields"`
+	Active bool `json:"active"`
+
+	// Fields The complete list of field bindings. When present it replaces the bindings (an empty list removes them all); when left out the bindings stay as they are and only `active` changes.
+	Fields *[]FieldBindingInput `json:"fields,omitempty"`
 }
 
 // ProjectIssueTypes defines model for ProjectIssueTypes.
@@ -6391,9 +6434,12 @@ type ServiceIdentity struct {
 	Email string `json:"email"`
 
 	// Id The service identity's user id; use it in project grants
-	Id      openapi_types.UUID `json:"id"`
-	Name    string             `json:"name"`
-	Version int64              `json:"version"`
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+
+	// Plugin True when an installed plugin manages this identity (ADR 0053): it cannot be granted projects, run automations or be edited here. Identities of uninstalled plugins are not listed (ADR 0160).
+	Plugin  *bool `json:"plugin,omitempty"`
+	Version int64 `json:"version"`
 }
 
 // ServiceIdentityInput defines model for ServiceIdentityInput.
@@ -6485,6 +6531,15 @@ type TotpStatus struct {
 	Enabled bool `json:"enabled"`
 }
 
+// UnavailableTransition defines model for UnavailableTransition.
+type UnavailableTransition struct {
+	// FailedRules The kinds of the workflow rules whose failure keeps the transition unavailable (as Problem.failedRules).
+	FailedRules []string           `json:"failedRules"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        string             `json:"name"`
+	To          string             `json:"to"`
+}
+
 // UpgradeNotice defines model for UpgradeNotice.
 type UpgradeNotice struct {
 	CreatedAt time.Time          `json:"createdAt"`
@@ -6535,6 +6590,9 @@ type ViewDisplay struct {
 
 	// Columns List columns in order. Empty means the default set.
 	Columns []ViewDisplayColumns `json:"columns"`
+
+	// FieldColumns Custom fields shown as list columns after `columns`, in order (QA A17-4). Each is active and applicable in at least one project the view's author can read when saved; a field deactivated or unbound later stays stored and clients leave its column out.
+	FieldColumns *[]openapi_types.UUID `json:"fieldColumns,omitempty"`
 
 	// GroupFieldId Required when grouping is `field`, forbidden otherwise. A single-select, multi-select, user, multi-user or boolean field, active and applicable in at least one project the view's author can read when saved. A field deactivated or unbound later stays stored; clients then show the view ungrouped (ADR 0059).
 	GroupFieldId *openapi_types.UUID `json:"groupFieldId,omitempty"`
@@ -6712,7 +6770,10 @@ type WorkflowTransitionPage struct {
 	// OpenTransitions The issue's workflow has open transitions (ADR 0093).
 	OpenTransitions *bool            `json:"openTransitions,omitempty"`
 	Statuses        []WorkflowStatus `json:"statuses"`
-	Warnings        []string         `json:"warnings"`
+
+	// Unavailable Defined transitions from the issue's current status whose condition the caller does not meet now, each with the kinds of the rules that failed, so clients can show them disabled with the reason (ADR 0155). Empty for read-only callers.
+	Unavailable *[]UnavailableTransition `json:"unavailable,omitempty"`
+	Warnings    []string                 `json:"warnings"`
 }
 
 // WorkflowVersion defines model for WorkflowVersion.
@@ -6837,6 +6898,24 @@ type WorkspaceMemberUpdate struct {
 type WorkspacePage struct {
 	Items      []Workspace `json:"items"`
 	NextCursor *string     `json:"nextCursor,omitempty"`
+}
+
+// WorkspacePerson defines model for WorkspacePerson.
+type WorkspacePerson struct {
+	// Active False for a disabled account.
+	Active      bool                `json:"active"`
+	DisplayName string              `json:"displayName"`
+	Id          openapi_types.UUID  `json:"id"`
+	Kind        WorkspacePersonKind `json:"kind"`
+}
+
+// WorkspacePersonKind defines model for WorkspacePerson.Kind.
+type WorkspacePersonKind string
+
+// WorkspacePersonPage defines model for WorkspacePersonPage.
+type WorkspacePersonPage struct {
+	Items      []WorkspacePerson `json:"items"`
+	NextCursor *string           `json:"nextCursor,omitempty"`
 }
 
 // WorkspaceRole defines model for WorkspaceRole.
@@ -7533,6 +7612,12 @@ type MarkNotificationJSONBody struct {
 	Read bool `json:"read"`
 }
 
+// ListWorkspacePeopleParams defines parameters for ListWorkspacePeople.
+type ListWorkspacePeopleParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // UninstallPluginParams defines parameters for UninstallPlugin.
 type UninstallPluginParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
@@ -7695,6 +7780,12 @@ type UpdateMilestoneParams struct {
 type ReleaseMilestoneParams struct {
 	// IfMatch Required strong version ETag. Omit to receive 428 Precondition Required.
 	IfMatch *VersionPrecondition `json:"If-Match,omitempty"`
+}
+
+// GetMilestoneReleaseNotesParams defines parameters for GetMilestoneReleaseNotes.
+type GetMilestoneReleaseNotesParams struct {
+	// TimeZone IANA time zone whose calendar day the "Released" line names, so it matches the date the reader's milestone list shows (ADR 0150). UTC when absent; an unknown zone is 422 `validation_failed` (field `timeZone`, code `invalid_time_zone`).
+	TimeZone *string `form:"timeZone,omitempty" json:"timeZone,omitempty"`
 }
 
 // UpdatePipelineParams defines parameters for UpdatePipeline.
@@ -8912,6 +9003,9 @@ type ServerInterface interface {
 	// (PUT /workspaces/{workspace}/notifications/{notification})
 	MarkNotification(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, notification openapi_types.UUID)
 
+	// (GET /workspaces/{workspace}/people)
+	ListWorkspacePeople(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListWorkspacePeopleParams)
+
 	// (GET /workspaces/{workspace}/plugins)
 	ListPlugins(w http.ResponseWriter, r *http.Request, workspace WorkspaceID)
 
@@ -9069,7 +9163,7 @@ type ServerInterface interface {
 	ReleaseMilestone(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID, params ReleaseMilestoneParams)
 
 	// (GET /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes)
-	GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID)
+	GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID, params GetMilestoneReleaseNotesParams)
 
 	// (GET /workspaces/{workspace}/projects/{project}/pipelines)
 	ListPipelines(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID)
@@ -10245,6 +10339,11 @@ func (_ Unimplemented) MarkNotification(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /workspaces/{workspace}/people)
+func (_ Unimplemented) ListWorkspacePeople(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListWorkspacePeopleParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /workspaces/{workspace}/plugins)
 func (_ Unimplemented) ListPlugins(w http.ResponseWriter, r *http.Request, workspace WorkspaceID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -10506,7 +10605,7 @@ func (_ Unimplemented) ReleaseMilestone(w http.ResponseWriter, r *http.Request, 
 }
 
 // (GET /workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes)
-func (_ Unimplemented) GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID) {
+func (_ Unimplemented) GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID, params GetMilestoneReleaseNotesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -18507,6 +18606,61 @@ func (siw *ServerInterfaceWrapper) MarkNotification(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListWorkspacePeople operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkspacePeople(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspace" -------------
+	var workspace WorkspaceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspace", chi.URLParam(r, "workspace"), &workspace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspace", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWorkspacePeopleParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkspacePeople(w, r, workspace, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPlugins operation middleware
 func (siw *ServerInterfaceWrapper) ListPlugins(w http.ResponseWriter, r *http.Request) {
 
@@ -21252,8 +21406,24 @@ func (siw *ServerInterfaceWrapper) GetMilestoneReleaseNotes(w http.ResponseWrite
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMilestoneReleaseNotesParams
+
+	// ------------- Optional query parameter "timeZone" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "timeZone", r.URL.Query(), &params.TimeZone, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "timeZone"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "timeZone", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetMilestoneReleaseNotes(w, r, workspace, project, milestone)
+		siw.Handler.GetMilestoneReleaseNotes(w, r, workspace, project, milestone, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25190,6 +25360,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/workspaces/{workspace}/members", wrapper.ListWorkspaceMembers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/workspaces/{workspace}/people", wrapper.ListWorkspacePeople)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/workspaces/{workspace}/members/{user}", wrapper.RemoveWorkspaceMember)
@@ -34370,6 +34543,46 @@ func (response MarkNotificationdefaultApplicationProblemPlusJSONResponse) VisitM
 	return err
 }
 
+type ListWorkspacePeopleRequestObject struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Params    ListWorkspacePeopleParams
+}
+
+type ListWorkspacePeopleResponseObject interface {
+	VisitListWorkspacePeopleResponse(w http.ResponseWriter) error
+}
+
+type ListWorkspacePeople200JSONResponse WorkspacePersonPage
+
+func (response ListWorkspacePeople200JSONResponse) VisitListWorkspacePeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkspacePeopledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListWorkspacePeopledefaultApplicationProblemPlusJSONResponse) VisitListWorkspacePeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPluginsRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 }
@@ -36903,6 +37116,7 @@ type GetMilestoneReleaseNotesRequestObject struct {
 	Workspace WorkspaceID `json:"workspace"`
 	Project   ProjectID   `json:"project"`
 	Milestone MilestoneID `json:"milestone"`
+	Params    GetMilestoneReleaseNotesParams
 }
 
 type GetMilestoneReleaseNotesResponseObject interface {
@@ -40833,6 +41047,9 @@ type StrictServerInterface interface {
 
 	// (PUT /workspaces/{workspace}/notifications/{notification})
 	MarkNotification(ctx context.Context, request MarkNotificationRequestObject) (MarkNotificationResponseObject, error)
+
+	// (GET /workspaces/{workspace}/people)
+	ListWorkspacePeople(ctx context.Context, request ListWorkspacePeopleRequestObject) (ListWorkspacePeopleResponseObject, error)
 
 	// (GET /workspaces/{workspace}/plugins)
 	ListPlugins(ctx context.Context, request ListPluginsRequestObject) (ListPluginsResponseObject, error)
@@ -46890,6 +47107,33 @@ func (sh *strictHandler) MarkNotification(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// ListWorkspacePeople operation middleware
+func (sh *strictHandler) ListWorkspacePeople(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, params ListWorkspacePeopleParams) {
+	var request ListWorkspacePeopleRequestObject
+
+	request.Workspace = workspace
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListWorkspacePeople(ctx, request.(ListWorkspacePeopleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWorkspacePeople")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWorkspacePeopleResponseObject); ok {
+		if err := validResponse.VisitListWorkspacePeopleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListPlugins operation middleware
 func (sh *strictHandler) ListPlugins(w http.ResponseWriter, r *http.Request, workspace WorkspaceID) {
 	var request ListPluginsRequestObject
@@ -48486,12 +48730,13 @@ func (sh *strictHandler) ReleaseMilestone(w http.ResponseWriter, r *http.Request
 }
 
 // GetMilestoneReleaseNotes operation middleware
-func (sh *strictHandler) GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID) {
+func (sh *strictHandler) GetMilestoneReleaseNotes(w http.ResponseWriter, r *http.Request, workspace WorkspaceID, project ProjectID, milestone MilestoneID, params GetMilestoneReleaseNotesParams) {
 	var request GetMilestoneReleaseNotesRequestObject
 
 	request.Workspace = workspace
 	request.Project = project
 	request.Milestone = milestone
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetMilestoneReleaseNotes(ctx, request.(GetMilestoneReleaseNotesRequestObject))

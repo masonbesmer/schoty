@@ -1,5 +1,5 @@
 import "katex/dist/katex.min.css";
-import { createSchotyEditor, insertCodeBlock, linkHref, TEXT_COLORS, toEditorContent, type DocumentLimit, type ImageSource, type OwnsAttachment, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
+import { createSchotyEditor, escapeLeaves, insertCodeBlock, isSafeHref, linkHref, TEXT_COLORS, toEditorContent, type DocumentLimit, type ImageSource, type OwnsAttachment, type ResolveIssueKey, type RichTextDoc as EditorDoc } from "@schoty/editor";
 import { CodeBlockChrome } from "@schoty/editor/code-block";
 import type { RichTextDoc } from "@schoty/sdk";
 import type { JSONContent, Editor as Tiptap } from "@tiptap/core";
@@ -11,11 +11,13 @@ import "./css/code.css";
 import "./css/editor.css";
 import "./css/insert-row.css";
 import { announce } from "./announce.tsx";
+import { Dialog } from "./Dialog.tsx";
 import { EmojiPicker } from "./EmojiPicker.tsx";
 import { AttachIcon, EmojiIcon, MentionIcon, MoreIcon, TableIcon } from "./icons/insert-row.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { Picker, type Option } from "./Picker.tsx";
 import { Popover } from "./Popover.tsx";
+import { href, navigate, plainClick, type Route } from "./route.ts";
 
 /** Why a paste was not applied: the text would be over a limit of the server's (ADR 0125, A05-22). */
 const pasteRefusal: Record<DocumentLimit, string> = {
@@ -27,6 +29,11 @@ const pasteRefusal: Record<DocumentLimit, string> = {
 /** The people whose name contains what was typed after "@", at most eight. */
 const matching = (people: Option[], query: string) => people.filter((person) => person.label.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 8);
 type Suggesting = { items: Option[]; command: (person: Option) => void; rect: DOMRect | null };
+/** A formula being edited in the app's own dialog (A05-6): its LaTeX now and what applies a new one. */
+type Formula = { latex: string; apply: (latex: string) => void };
+
+/** Opens an address in a new tab without telling it where the reader came from. */
+const openTab = (address: string) => { window.open(address, "_blank", "noopener,noreferrer"); };
 
 /**
  * Mounts the shared Tiptap schema (ADR 0085). Content is built from JSON nodes; no HTML is rendered.
@@ -37,10 +44,12 @@ type Suggesting = { items: Option[]; command: (person: Option) => void; rect: DO
  * Each new `revision` replaces the text with `doc` in place, keeping focus and the caret where they were (A17-1).
  */
 export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur, editable = true, label = "Description", autoFocus = false, placeholder, insert = false, people = [], onAttach,
-  imageSource, ownsAttachment, resolveIssueKey }: {
+  imageSource, ownsAttachment, resolveIssueKey, issueRoute }: {
   doc: RichTextDoc; revision?: number; onChange: (doc: RichTextDoc) => void; onBlur?: () => void; editable?: boolean; label?: string; autoFocus?: boolean;
   placeholder?: string | undefined; insert?: boolean; people?: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined;
   imageSource?: ImageSource | undefined; ownsAttachment?: OwnsAttachment | undefined; resolveIssueKey?: ResolveIssueKey | undefined;
+  /** Where an issue reference in the text leads; without it a reference is not a link (the New issue dialog). */
+  issueRoute?: ((key: string) => Route) | undefined;
 }) {
   const element = useRef<HTMLDivElement>(null);
   // Tiptap places the menu next to the text while a selection is shown and detaches it otherwise.
@@ -48,7 +57,9 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
   const change = useRef(onChange);
   const blur = useRef(onBlur);
   const owns = useRef(ownsAttachment);
-  useEffect(() => { change.current = onChange; blur.current = onBlur; owns.current = ownsAttachment; }, [onChange, onBlur, ownsAttachment]);
+  const toIssue = useRef(issueRoute);
+  useEffect(() => { change.current = onChange; blur.current = onBlur; owns.current = ownsAttachment; toIssue.current = issueRoute; }, [onChange, onBlur, ownsAttachment, issueRoute]);
+  const [formula, setFormula] = useState<Formula>();
   const [editor, setEditor] = useState<Tiptap>();
   const [, render] = useReducer((n: number) => n + 1, 0);
   // The "@" suggestion (ADR 0109): the people known now, the open list and its active row, and its keys.
@@ -57,6 +68,7 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
   const [suggesting, setSuggesting] = useState<Suggesting>();
   const [active, setActive] = useState(0);
   const suggestKey = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  const suggestOpen = useRef(false);
   useEffect(() => {
     if (!element.current) return;
     menuElement.setAttribute("role", "toolbar");
@@ -64,6 +76,7 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); e.commands.focus(); } };
     menuElement.addEventListener("keydown", escape);
     const show = (props: { items: Option[]; command: (person: Option) => void; clientRect?: (() => DOMRect | null) | null }) => {
+      suggestOpen.current = true;
       setSuggesting({ items: props.items, command: props.command, rect: props.clientRect?.() ?? null });
       setActive(0);
     };
@@ -75,11 +88,18 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
       onPasteRefused: (limit) => { announce(pasteRefusal[limit]); },
       mentionSuggestion: {
         items: ({ query }) => matching(known.current, query),
-        render: () => ({ onStart: show, onUpdate: show, onExit: () => { setSuggesting(undefined); }, onKeyDown: ({ event }) => suggestKey.current(event) }),
+        render: () => ({ onStart: show, onUpdate: show, onExit: () => { suggestOpen.current = false; setSuggesting(undefined); }, onKeyDown: ({ event }) => suggestKey.current(event) }),
       },
       onChange: (next) => { change.current(next as unknown as RichTextDoc); },
       extensions: [
         CodeBlockChrome,
+        // Escape closes the "@" list or the format menu first; with neither open it is the dialog's or the view's (A04-3, A05-2).
+        escapeLeaves(() => {
+          if (suggestOpen.current) return true;
+          if (!menuElement.isConnected) return false;
+          e.view.dispatch(e.state.tr.setMeta("bubbleMenu", "hide"));
+          return true;
+        }),
         BubbleMenu.configure({
           element: menuElement, shouldShow: ({ editor: ed, view, from, to }) => ed.isEditable && from !== to && !ed.isActive("codeBlock") && (view.hasFocus() || menuElement.contains(document.activeElement)),
           // Inside the text's own width, so it never covers the sidebar or the properties column.
@@ -112,21 +132,47 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
       e.view.dispatch(e.state.tr.setMeta("bubbleMenu", "hide"));
       blur.current?.();
     });
-    // A click on a formula edits its LaTeX.
+    // A click on a formula edits its LaTeX in the app's dialog (A05-6). A link opens in a new tab: with a click where the
+    // text is read-only, with Ctrl/⌘+click or a middle click where it is edited (a plain click places the caret there). An
+    // issue reference opens its issue (A05-3).
     const edit = (event: MouseEvent) => {
-      const math = (event.target as Element).closest<HTMLElement>('[data-type="inline-math"], [data-type="block-math"]');
+      const target = event.target as Element;
+      const reference = target.closest<HTMLElement>("[data-issue-ref]");
+      const issueKey = reference?.querySelector(".issue-ref-key")?.textContent;
+      const route = issueKey ? toIssue.current?.(issueKey) : undefined;
+      if (route) {
+        event.preventDefault();
+        if (event.type === "click" && plainClick(event)) navigate(route);
+        else openTab(href(route));
+        return;
+      }
+      const link = target.closest<HTMLAnchorElement>("a[href]");
+      if (link && e.view.dom.contains(link)) {
+        const opens = !e.isEditable || event.type === "auxclick" || event.ctrlKey || event.metaKey;
+        if (event.type === "auxclick" && event.button !== 1) return;
+        if (!opens) return;
+        event.preventDefault();
+        const address = link.getAttribute("href");
+        if (isSafeHref(address)) openTab(address);
+        return;
+      }
+      if (event.type !== "click") return;
+      const math = target.closest<HTMLElement>('[data-type="inline-math"], [data-type="block-math"]');
       if (!math || !e.isEditable) return;
-      const latex = prompt("LaTeX", math.dataset.latex ?? "");
-      if (latex === null) return;
       const pos = e.view.posAtDOM(math, 0);
-      if (math.dataset.type === "inline-math") e.chain().focus().updateInlineMath({ latex, pos }).run();
-      else e.chain().focus().updateBlockMath({ latex, pos }).run();
+      const inline = math.dataset.type === "inline-math";
+      setFormula({ latex: math.dataset.latex ?? "", apply: (latex) => {
+        if (inline) e.chain().focus().updateInlineMath({ latex, pos }).run();
+        else e.chain().focus().updateBlockMath({ latex, pos }).run();
+      } });
     };
     e.view.dom.addEventListener("click", edit);
+    e.view.dom.addEventListener("auxclick", edit);
     setEditor(e);
     if (autoFocus) e.commands.focus("end");
     return () => {
       e.view.dom.removeEventListener("click", edit);
+      e.view.dom.removeEventListener("auxclick", edit);
       e.view.dom.removeEventListener("pointerdown", press);
       e.view.dom.removeEventListener("focus", focus);
       e.view.dom.removeEventListener("blur", leave);
@@ -175,7 +221,8 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
     <div ref={element} className="editor" />
     {editor && createPortal(<FormatMenu editor={editor} />, menuElement)}
     {suggesting && <MentionSuggestions id={listId} suggesting={suggesting} current={current} />}
-    {insert && editable && editor && <InsertRow editor={editor} people={people} onAttach={onAttach} />}
+    {insert && editable && editor && <InsertRow editor={editor} people={people} onAttach={onAttach} onFormula={setFormula} />}
+    {formula && editor && <FormulaDialog formula={formula} onClose={() => { setFormula(undefined); editor.commands.focus(); }} />}
   </div>;
 }
 
@@ -206,6 +253,27 @@ function MentionSuggestions({ id, suggesting, current }: { id: string; suggestin
   </div>;
 }
 
+/** The formula's LaTeX in the app's own dialog (A05-6), in place of the browser's prompt. */
+function FormulaDialog({ formula, onClose }: { formula: Formula; onClose: () => void }) {
+  const [latex, setLatex] = useState(formula.latex);
+  return <Dialog title="Formula" onClose={onClose}>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const value = latex.trim();
+      onClose();
+      if (value) formula.apply(value);
+    }}>
+      <label className="field"><span>LaTeX</span>
+        <textarea rows={3} value={latex} data-autofocus spellCheck={false} onChange={(event) => { setLatex(event.target.value); }} /></label>
+      <div className="actions">
+        <button type="submit" disabled={!latex.trim()}>Apply</button>
+        <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+      </div>
+    </form>
+  </Dialog>;
+}
+
 type Mode = "format" | "link" | "color";
 
 /** A format button; mousedown is cancelled so the text selection survives the click. */
@@ -216,7 +284,7 @@ function Button({ name, active, onPress, children }: { name: string; active?: bo
     onMouseDown={(event) => { event.preventDefault(); }} onClick={onPress}>{children}</button>;
 }
 
-/** Huly's order (ADR 0085): headings, marks, link, lists, alignment, quote, code and math. */
+/** The toolbar's order (ADR 0085): headings, marks, link, lists, alignment, quote, code and math. */
 function FormatMenu({ editor }: { editor: Tiptap }) {
   const [mode, setMode] = useState<Mode>("format");
   const [href, setHref] = useState("");
@@ -285,22 +353,36 @@ function FormatMenu({ editor }: { editor: Tiptap }) {
  */
 export type AttachedLink = { name: string; href: string; image?: string | undefined };
 
+type Chain = ReturnType<Tiptap["chain"]>;
+/** What the Table button offers with the cursor in a table (A05-7); an action the table cannot take now is disabled. */
+const tableActions: { label: string; run: (chain: Chain) => Chain; can: (editor: Tiptap) => boolean }[] = [
+  { label: "Add row below", run: (c) => c.addRowAfter(), can: (e) => e.can().addRowAfter() },
+  { label: "Add column to the right", run: (c) => c.addColumnAfter(), can: (e) => e.can().addColumnAfter() },
+  { label: "Remove row", run: (c) => c.deleteRow(), can: (e) => e.can().deleteRow() },
+  { label: "Remove column", run: (c) => c.deleteColumn(), can: (e) => e.can().deleteColumn() },
+  { label: "Delete table", run: (c) => c.deleteTable(), can: (e) => e.can().deleteTable() },
+];
+
 /** An insert-row icon button; mousedown is cancelled so the cursor stays in the text. */
 const insertButton = (name: string, tooltip = name) => ({ type: "button", className: "quiet insert-button", "aria-label": name, "data-tooltip": tooltip,
   onMouseDown: (event: { preventDefault: () => void }) => { event.preventDefault(); } }) as const;
 
 /**
- * The icon row under the text, in Huly's order (ADR 0086): Attach | Table | Mention, Emoji | More. Attach shows only when
+ * The icon row under the text, in this order (ADR 0086): Attach | Table | Mention, Emoji | More. Attach shows only when
  * `onAttach` is given; it resolves to links for the files that uploaded (the caller reports the rest) and those are
  * inserted at the cursor.
  */
-function InsertRow({ editor, people, onAttach }: { editor: Tiptap; people: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined }) {
+function InsertRow({ editor, people, onAttach, onFormula }: {
+  editor: Tiptap; people: Option[]; onAttach?: ((files: File[]) => Promise<AttachedLink[]>) | undefined; onFormula: (formula: Formula) => void;
+}) {
   const id = useId();
   const mention = useRef<HTMLButtonElement>(null);
   const emoji = useRef<HTMLButtonElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const more = useMenuButton();
+  const table = useMenuButton();
+  const inTable = editor.isActive("table");
   const sep = <span className="insert-divider" aria-hidden="true" />;
   const attach = (files: File[]) => {
     if (!onAttach || !files.length) return;
@@ -317,9 +399,7 @@ function InsertRow({ editor, people, onAttach }: { editor: Tiptap; people: Optio
     { label: "Code block", run: () => { insertCodeBlock(editor); } },
     { label: "Math block", run: () => {
       const { from, to } = editor.state.selection;
-      const latex = prompt("LaTeX", editor.state.doc.textBetween(from, to, " "));
-      if (latex?.trim()) editor.chain().focus().deleteSelection().insertBlockMath({ latex }).run();
-      else editor.commands.focus();
+      onFormula({ latex: editor.state.doc.textBetween(from, to, " "), apply: (latex) => { editor.chain().focus().insertContentAt({ from, to }, { type: "blockMath", attrs: { latex } }).run(); } });
     } },
     { label: "Divider", run: () => { editor.chain().focus().setHorizontalRule().run(); } },
     { label: "Checklist", run: () => { editor.chain().focus().toggleTaskList().run(); } },
@@ -334,7 +414,14 @@ function InsertRow({ editor, people, onAttach }: { editor: Tiptap; people: Optio
       }} />
       {sep}
     </>}
-    <button {...insertButton("Table")} onClick={() => { editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}><TableIcon /></button>
+    {/* In a table the button opens the table's own actions (A05-7); elsewhere it inserts a 3×3 table with a header row. */}
+    {inTable ? <>
+      <button {...insertButton("Table actions", "Table")} {...table.props}><TableIcon /></button>
+      {table.at && <Menu label="Table" at={table.at} trigger={table.button} onClose={table.close}>
+        {tableActions.map((item) => <button key={item.label} type="button" role="menuitem" tabIndex={-1} disabled={!item.can(editor)}
+          onClick={() => { table.close(false); item.run(editor.chain().focus()).run(); }}>{item.label}</button>)}
+      </Menu>}
+    </> : <button {...insertButton("Table")} onClick={() => { editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}><TableIcon /></button>}
     {sep}
     <button ref={mention} {...insertButton("Mention")} popoverTarget={`${id}-mention`} disabled={!people.length}><MentionIcon /></button>
     <Popover id={`${id}-mention`} anchor={mention} label="Mention">

@@ -154,6 +154,11 @@ func (s *Service) AdminUpdateUser(ctx context.Context, m Meta, p Principal, targ
 
 // AdminSetPassword sets a person's password without email and signs them out everywhere.
 func (s *Service) AdminSetPassword(ctx context.Context, m Meta, p Principal, target uuid.UUID, password string) error {
+	// The caller is checked before the password, so a person who is not an administrator
+	// learns nothing from the answer (QA A16-1).
+	if err := s.requireAdmin(ctx, p); err != nil {
+		return err
+	}
 	if err := ValidatePassword(password); err != nil {
 		return err
 	}

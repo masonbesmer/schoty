@@ -29,6 +29,9 @@ func (h *handlers) gitProblem(ctx context.Context, err error) (int, api.Problem,
 		return 503, h.prob(ctx, 503, "git_rate_limited", "The Git host asked Schoty to wait. Try again after "+rl.Until.UTC().Format("15:04 UTC")+"."), true
 	case errors.Is(err, tenancy.ErrGitUnavailable):
 		return 409, h.prob(ctx, 409, "git_unavailable", "The Git integration is not configured on this server."), true
+	case errors.Is(err, git.ErrBranchTemplate):
+		msg := "Use {key} in the branch name template, with only {key}, {title} and {type} as placeholders."
+		return 422, h.prob(ctx, 422, "invalid_branch_template", msg, api.FieldError{Field: "branchTemplate", Code: "invalid", Message: &msg}), true
 	case errors.Is(err, tenancy.ErrGitInvalid), errors.Is(err, git.ErrBadBaseURL):
 		return 422, h.prob(ctx, 422, "validation_failed", "Check the connection settings: a name, https API URL, and either a token or (GitHub only) an app id, installation id, and RSA private key."), true
 	case errors.Is(err, tenancy.ErrGitLinkTarget):
@@ -48,6 +51,7 @@ func (h *handlers) gitProblem(ctx context.Context, err error) (int, api.Problem,
 	case errors.Is(err, tenancy.ErrGitExists):
 		return 409, h.prob(ctx, 409, "git_repository_exists", "That repository was already added."), true
 	case errors.Is(err, tenancy.ErrGitRefreshBusy):
+		retryAfterMinute(ctx)
 		return 429, h.prob(ctx, 429, "rate_limited", "Too many refreshes. Try again in a minute."), true
 	case errors.Is(err, tenancy.ErrGitBranchDisabled):
 		return 409, h.prob(ctx, 409, "git_branch_creation_disabled", "Branch creation is not turned on for this repository's connection."), true

@@ -3,8 +3,10 @@
 # The pipeline file and script always come from `develop`, never from the branch being deployed.
 # It resolves the PR's head commit on GitHub and asks Komodo to build that commit and redeploy
 # the dev stack; it has no Docker socket and needs no trusted-repo settings.
+# After the deploy, the seed step fills the fresh dev database with the QA seed kit (qa/seed); run with SEED=false
+# to leave it empty (ADR 0087).
 # Repo secrets (Woodpecker, available to the `manual` event only):
-#   komodo_url, komodo_api_key, komodo_api_secret
+#   komodo_url, komodo_api_key, komodo_api_secret, dev_url, dev_admin_email, dev_admin_password
 when:
   - event: manual
     branch: develop
@@ -23,3 +25,15 @@ steps:
     commands:
       - apk add --no-cache curl jq >/dev/null
       - sh .woodpecker/deploy-dev.sh
+
+  seed:
+    image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+    environment:
+      DEV_URL:
+        from_secret: dev_url
+      DEV_ADMIN_EMAIL:
+        from_secret: dev_admin_email
+      DEV_ADMIN_PASSWORD:
+        from_secret: dev_admin_password
+    commands:
+      - sh .woodpecker/seed-dev.sh

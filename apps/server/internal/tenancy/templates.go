@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"schoty/internal/access"
 	"schoty/internal/api"
 	"schoty/internal/db/sqlcdb"
 	"schoty/internal/richtext"
@@ -34,6 +35,20 @@ func (m issueMutation) templateProject(ctx context.Context, id uuid.UUID, manage
 		return p, err
 	}
 	if manage && (!p.Policy.CanAdminister() || p.Policy.Archived) || !p.Policy.CanMutateIssues() {
+		return p, ErrForbidden
+	}
+	return p, nil
+}
+
+// readTemplateProject authorizes reading a project's templates and recurrence rules: the
+// people who may use them (managers and contributors) read them in an archived project too,
+// which is read-only, not hidden (QA A03-2).
+func (m issueMutation) readTemplateProject(ctx context.Context, id uuid.UUID) (Project, error) {
+	p, err := getProject(ctx, m.q, m.actor, m.workspace, id, m.policy)
+	if err != nil {
+		return p, err
+	}
+	if role := p.Policy.EffectiveRole(); role != access.Manager && role != access.Contributor {
 		return p, ErrForbidden
 	}
 	return p, nil
@@ -174,7 +189,7 @@ func (s *Service) ListIssueTemplates(ctx context.Context, actor, workspace, proj
 	page := IssueTemplatePage{Items: []sqlcdb.IssueTemplate{}}
 	err = s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
 		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
-		if _, err := m.templateProject(ctx, project, false); err != nil {
+		if _, err := m.readTemplateProject(ctx, project); err != nil {
 			return err
 		}
 		rows, err := q.ListIssueTemplates(ctx, sqlcdb.ListIssueTemplatesParams{WorkspaceID: workspace, ProjectID: project, AfterID: after, PageSize: limit + 1})
@@ -203,7 +218,7 @@ func (s *Service) GetIssueTemplate(ctx context.Context, actor, workspace, projec
 	var row sqlcdb.IssueTemplate
 	err := s.inWorkspace(ctx, actor, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
 		m := issueMutation{q: q, actor: actor, workspace: workspace, policy: current.policy()}
-		if _, err := m.templateProject(ctx, project, false); err != nil {
+		if _, err := m.readTemplateProject(ctx, project); err != nil {
 			return err
 		}
 		var err error

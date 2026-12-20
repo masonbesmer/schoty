@@ -61,6 +61,7 @@ export function Publications({ project }: { project: Project }) {
   const workspaceQuery = useWorkspace();
   const action = useAdminAction();
   const [url, setURL] = useState<string>();
+  const [editing, setEditing] = useState<string>();
   const list = useQuery({
     queryKey: key,
     retry: false,
@@ -90,16 +91,20 @@ export function Publications({ project }: { project: Project }) {
     {url && <OnceURL url={url} onDone={() => { setURL(undefined); focusSoon("publications-title"); }} />}
     <Alert>{action.error}</Alert>
     {list.data?.length === 0 && <p className="muted">No public boards yet.</p>}
-    {list.data && list.data.length > 0 && <table className="issues">
+    {list.data && list.data.length > 0 && <div className="table-scroll"><table className="issues">
       <caption className="visually-hidden">Public boards of {project.name}</caption>
       <thead><tr><th scope="col">Name</th><th scope="col">Shown</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{list.data.map((item) => <tr key={item.id}>
         <td>{item.name}{item.slug && <><br /><code>/p/s/{item.slug}</code></>}</td>
-        <td>{item.issueIds.length} {item.issueIds.length === 1 ? "issue" : "issues"} as a {item.layout}; {item.fields.length > 0 ? item.fields.join(", ") : "titles only"}{item.indexable && "; indexable"}</td>
+        <td>{item.issueIds.length} {item.issueIds.length === 1 ? "issue" : "issues"} as a {item.layout}; {item.fields.length > 0
+          ? item.fields.map((field) => fieldOptions.find((o) => o.id === field)?.label ?? field).join(", ") : "titles only"}{item.indexable && "; indexable"}</td>
         <td>{item.active ? "Shared" : "Revoked"}</td>
         <td className="actions">
+          {/* A published board is edited in place: its links stay the same (A10-14). */}
+          {canPublish && <button id={`edit-publication-${item.id}`} className="secondary" disabled={action.busy} aria-expanded={editing === item.id}
+            onClick={() => { setEditing(editing === item.id ? undefined : item.id); }}>Edit<span className="visually-hidden"> {item.name}</span></button>}
           {canPublish && item.active && <button className="secondary" disabled={action.busy} onClick={() => {
-            ask({ title: `Rotate the link of ${item.name}?`, detail: "The current URL stops working.", action: "Rotate link" }, () => {
+            ask({ title: `Rotate the link of ${item.name}?`, detail: item.slug ? `The current URL and the slug URL /p/s/${item.slug} stop working. You can set a slug again afterwards.` : "The current URL stops working.", action: "Rotate link" }, () => {
               action.run(async () => {
                 const rotated = data(await api.POST("/workspaces/{workspace}/projects/{project}/publications/{publication}/rotate-token", { params: path(item) }));
                 setURL(rotated.url);
@@ -123,12 +128,22 @@ export function Publications({ project }: { project: Project }) {
           }}>Delete<span className="visually-hidden"> {item.name}</span></button>
         </td>
       </tr>)}</tbody>
-    </table>}
-    {canPublish && <NewPublication project={project} onCreated={async (created) => { setURL(created); await refresh(); }} />}
+    </table></div>}
+    {canPublish && editing && list.data?.find((item) => item.id === editing) && <PublicationForm key={editing} project={project}
+      existing={list.data.find((item) => item.id === editing)} onSaved={async () => {
+        const id = editing;
+        setEditing(undefined);
+        await refresh();
+        focusSoon(`edit-publication-${id}`);
+      }} onCancel={() => { const id = editing; setEditing(undefined); focusSoon(`edit-publication-${id}`); }} />}
+    {canPublish && !editing && <PublicationForm project={project} onSaved={async (created) => { if (created) setURL(created); await refresh(); }} />}
   </section>;
 }
 
-function NewPublication({ project, onCreated }: { project: Project; onCreated: (url: string) => Promise<void> }) {
+/** Creates a public board, or with `existing` edits one in place (same links): name, layout, fields, issues, slug. */
+function PublicationForm({ project, existing, onSaved, onCancel }: {
+  project: Project; existing?: Publication | undefined; onSaved: (url?: string) => Promise<void>; onCancel?: () => void;
+}) {
   const { workspace } = useScope();
   const key = useKey();
   const id = useId();
@@ -160,13 +175,21 @@ function NewPublication({ project, onCreated }: { project: Project; onCreated: (
     if (problems.issues.length > 0 || problems.form) return;
     const slug = val(fields, "slug").trim();
     action.run(async () => {
+      const body = { name: val(fields, "name").trim(), layout, fields: chosen, issueIds, slug: slug || null, indexable: fields.get("indexable") === "on" } as const;
       try {
+        if (existing) {
+          data(await api.PUT("/workspaces/{workspace}/projects/{project}/publications/{publication}", {
+            params: { path: { workspace, project: project.id, publication: existing.id }, header: { "If-Match": versionTag(existing.version) } },
+            body: { ...body, active: existing.active },
+          }));
+          await onSaved();
+          return;
+        }
         const created = data(await api.POST("/workspaces/{workspace}/projects/{project}/publications", {
-          params: { path: { workspace, project: project.id } },
-          body: { name: val(fields, "name").trim(), layout, fields: chosen, issueIds, slug: slug || null, indexable: fields.get("indexable") === "on", active: true },
+          params: { path: { workspace, project: project.id } }, body: { ...body, active: true },
         }));
         form.reset();
-        await onCreated(created.url);
+        await onSaved(created.url);
       } catch (error) {
         const fieldErrors = error instanceof APIError ? error.problem?.fieldErrors ?? [] : [];
         const notPublishable = fieldErrors.filter((item) => item.field === "issueIds").map((item) =>
@@ -178,15 +201,16 @@ function NewPublication({ project, onCreated }: { project: Project; onCreated: (
     });
   }}>
     <fieldset disabled={action.busy}>
-      <legend>New public board</legend>
-      <label className="field"><span>Public board name</span><input name="name" required maxLength={200} /></label>
-      <label className="field"><span>Layout</span><select name="layout" defaultValue="board">
+      <legend>{existing ? `Edit ${existing.name}` : "New public board"}</legend>
+      {existing && <p className="muted">Changes show on the public page at once; its links stay the same.</p>}
+      <label className="field"><span>Public board name</span><input name="name" required maxLength={200} defaultValue={existing?.name} /></label>
+      <label className="field"><span>Layout</span><select name="layout" defaultValue={existing?.layout ?? "board"}>
         <option value="board">Board, by status</option><option value="list">List</option>
       </select></label>
       <fieldset>
         <legend>Fields shown besides the title</legend>
         <div className="check-row">{fieldOptions.map((option) => <label key={option.id} className="check">
-          <input type="checkbox" name="field" value={option.id} defaultChecked={option.id === "status"} /> {option.label}
+          <input type="checkbox" name="field" value={option.id} defaultChecked={existing ? existing.fields.includes(option.id) : option.id === "status"} /> {option.label}
         </label>)}</div>
       </fieldset>
       <fieldset aria-describedby={errors.issues.length > 0 ? `${id}-issues` : undefined}>
@@ -195,19 +219,22 @@ function NewPublication({ project, onCreated }: { project: Project; onCreated: (
         {issues.isPending && <p role="status">Loading issues…</p>}
         {issues.data?.length === 0 && <p className="muted">This project has no issues.</p>}
         <div className="publication-issues">{(issues.data ?? []).map((issue) => <label key={issue.id} className="check">
-          <input type="checkbox" name="issue" value={issue.id} /> <code>{issue.key}</code> {issue.title}
+          <input type="checkbox" name="issue" value={issue.id} defaultChecked={existing?.issueIds.includes(issue.id)} /> <code>{issue.key}</code> {issue.title}
         </label>)}</div>
         {errors.issues.length > 0 && <div id={`${id}-issues`} className="notice error" role="alert"><ul>{errors.issues.map((text) => <li key={text}>{text}</li>)}</ul></div>}
       </fieldset>
       <label className="field"><span>Slug (optional)</span>
-        <input name="slug" pattern="[a-z0-9\-]{3,40}" title="3 to 40 lowercase letters, digits or hyphens" required={false}
+        <input name="slug" defaultValue={existing?.slug} pattern="[a-z0-9\-]{3,40}" title="3 to 40 lowercase letters, digits or hyphens" required={false}
           aria-describedby={`${id}-slug`} aria-invalid={Boolean(errors.slug) || undefined} />
       </label>
       <p id={`${id}-slug`} className={errors.slug ? "notice error" : "muted"} role={errors.slug ? "alert" : undefined}>
         {errors.slug || "Also serves the board at /p/s/your-slug. Leave empty for the private link only."}</p>
-      <label className="check"><input type="checkbox" name="indexable" /> Allow search engines to index this board</label>
+      <label className="check"><input type="checkbox" name="indexable" defaultChecked={existing?.indexable} /> Allow search engines to index this board</label>
       <Alert>{errors.form || action.error}</Alert>
-      <button type="submit">Publish</button>
+      <div className="actions">
+        <button type="submit">{existing ? "Save public board" : "Publish"}</button>
+        {onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}
+      </div>
     </fieldset>
   </form>;
 }

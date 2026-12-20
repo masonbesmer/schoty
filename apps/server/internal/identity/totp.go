@@ -104,7 +104,9 @@ func totpCode(secret []byte, step int64) string {
 }
 
 // matchTOTP returns the matching step within ±1 period, newer than lastStep (anti-replay).
+// White space is dropped: apps show the code as "123 456" (A02-1).
 func matchTOTP(secret []byte, code string, now time.Time, lastStep int64) (int64, bool) {
+	code = strings.Join(strings.Fields(code), "")
 	if len(code) != totpDigits {
 		return 0, false
 	}
@@ -136,10 +138,12 @@ func (s *Service) Reauthenticate(ctx context.Context, m Meta, p Principal, passw
 		return err
 	}
 	userKey, acctKey := "reauth:"+p.UserID.String(), "acct:"+u.EmailNormalized
-	minuteOK := s.loginUser.Allow(userKey)
+	// Only wrong passwords count: a correct confirmation gives its attempt back to every limit
+	// (ADR 0066 amendment, A02-9).
+	minuteOK, minuteBack := s.loginUser.Reserve(userKey)
 	hourOK, hourBack := s.reauthHourly.Reserve(userKey)
 	acctOK, acctBack := s.loginAcct.Reserve(acctKey)
-	giveBack := func() { hourBack(); acctBack() }
+	giveBack := func() { minuteBack(); hourBack(); acctBack() }
 	if !minuteOK || !hourOK || !acctOK {
 		giveBack() // a refused attempt is not a failed guess
 		_ = s.audit(ctx, s.q, m, &p.UserID, "auth.reauth_rate_limited", "", "", nil)

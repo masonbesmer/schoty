@@ -159,13 +159,13 @@ test("show a saved view as a grouped list and change its columns (A07)", async (
   // Rows by default (ADR 0084): no header row; the table stays as the Table display.
   await page.goto(`/?workspace=${workspace}&view=${view.id}`);
   await expect(page.getByRole("heading", { name: "Triage list" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Urgent" }).getByRole("listitem", { name: /Bulk one/u })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Urgent", exact: true }).getByRole("listitem", { name: /Bulk one/u })).toBeVisible();
   await expect(page.getByRole("columnheader")).toHaveCount(0);
   await (await viewOptions(page)).getByRole("radio", { name: "Table" }).check();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/display=table/u);
-  await expect(page.getByRole("region", { name: "Urgent" })).toContainText("Bulk one");
-  await expect(page.getByRole("region", { name: "Urgent" }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority"]);
+  await expect(page.getByRole("region", { name: "Urgent", exact: true })).toContainText("Bulk one");
+  await expect(page.getByRole("region", { name: "Urgent", exact: true }).getByRole("columnheader")).toHaveText(["Key", "Title", "Priority"]);
   await viewAction(page, "View settings");
   const dialog = page.getByRole("dialog", { name: "View settings" });
   await dialog.getByLabel("Group by").selectOption("status");

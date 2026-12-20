@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { fileName, imageSource, inlineImage, settledVersion, trackSave } from "./IssueLinks.tsx";
+import { fileName, imageSource, inlineImage, settledVersion, tooLarge, trackSave } from "./IssueLinks.tsx";
+
+describe("too large (A05-8)", () => {
+  it("gives exact bytes where both sizes round alike", () => {
+    expect(tooLarge("big.bin", 1_048_577, 1_048_576)).toBe("big.bin is 1,048,577 bytes; files can be at most 1,048,576 bytes (1 MB).");
+    expect(tooLarge("big.bin", 3 << 20, 1 << 20)).toBe("big.bin is 3 MB; files can be at most 1 MB.");
+  });
+});
 
 describe("attachment names as shown (A05-6)", () => {
   it("drops text-direction controls so a name reads in its real order", () => {

@@ -14,14 +14,14 @@ const longDate = (day: string) => formatDay(day, { dateStyle: "full" });
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const firstOf = (day: string) => `${day.slice(0, 7)}-01`;
 
-/** Six weeks from the Sunday on or before the month's first day, as Huly shows a month. */
+/** Six weeks from the Sunday on or before the month's first day: a whole month in six rows. */
 function weeksOf(month: string) {
   const start = addDays(month, -new Date(`${month}T00:00:00Z`).getUTCDay());
   return Array.from({ length: 6 }, (_, week) => Array.from({ length: 7 }, (__, day) => addDays(start, week * 7 + day)));
 }
 
 /**
- * The due date picker, laid out like Huly's (ADR 0088): a 584px card over the dialog with a title and close button,
+ * The due date picker (ADR 0088): a 584px card over the dialog with a title and close button,
  * "Needs to be completed by this date" over a typed date, two months side by side (Sunday first, the second with the
  * month arrows) and Save. A click or Enter on a day picks it and closes; arrows move by day and week, Page Up/Down by
  * month; Save takes the typed date.
@@ -139,7 +139,7 @@ export function IssueSearch({ project, sameProject = false, exclude = [], label,
 }
 
 /**
- * "Set parent issue…", laid out like Huly's (ADR 0088): a 640px list over the dialog with a search field; it lists the
+ * "Set parent issue…" (ADR 0088): a 640px list over the dialog with a search field; it lists the
  * project's issues, or the project's issues matching the search.
  */
 export function ParentPopup({ project, value, onPick, close }: {

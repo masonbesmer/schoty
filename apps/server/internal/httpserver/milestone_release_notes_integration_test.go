@@ -47,7 +47,7 @@ func TestReleaseNotesIntroduction(t *testing.T) {
 	move(create("Board polish", "epic"), "done")
 	create("Still open", "task")
 	move(create("Dropped idea", "task"), "canceled")
-	// An epic whose sub-issue is listed as done is not listed itself (ADR 0118, QA A17-8).
+	// A done sub-issue of a parent done in the milestone is not listed; the parent is (ADR 0118 §7 amended, QA A17-9).
 	grouped := create("Grouped epic", "epic")
 	move(grouped, "done")
 	parent, _ := issueRequest(t, member, 200, "GET", grouped, nil, "", "")
@@ -63,7 +63,7 @@ func TestReleaseNotesIntroduction(t *testing.T) {
 	md := notes["markdown"].(string)
 	for _, want := range []string{
 		"# v2.2.0 (2.2)\n\nReleased ",
-		".\n\n> Thanks to everyone.\n\nSpring\n\n## Epic\n\n- REL-2 Board polish\n\n## Task\n\n- REL-1 Upgrade 2.1 -> 2.2\n",
+		".\n\n> Thanks to everyone.\n\nSpring\n\n## Epic\n\n- REL-2 Board polish\n- REL-5 Grouped epic\n\n## Task\n\n- REL-1 Upgrade 2.1 -> 2.2\n",
 		"\n\n## Not included\n\n- REL-3 Still open\n",
 		"\n\n## Canceled\n\n- REL-4 Dropped idea\n",
 	} {
@@ -71,8 +71,8 @@ func TestReleaseNotesIntroduction(t *testing.T) {
 			t.Fatalf("release notes lack %q:\n%s", want, md)
 		}
 	}
-	if strings.Contains(md, "Grouped epic") || !strings.Contains(md, "- REL-6 Grouped child") {
-		t.Fatalf("epic with a listed sub-issue:\n%s", md)
+	if strings.Contains(md, "Grouped child") {
+		t.Fatalf("done sub-issue of a listed parent:\n%s", md)
 	}
 	if strings.Contains(md, `\>`) {
 		t.Fatalf("escaped > in release notes:\n%s", md)

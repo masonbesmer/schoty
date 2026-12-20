@@ -1,8 +1,7 @@
-import "./css/huly.css";
 import "./css/tooltip.css";
 
 /**
- * Huly-style hover text (ADR 0092): any element with `data-tooltip` shows its text in a small dark bubble 8px under it
+ * Hover text (ADR 0092): any element with `data-tooltip` shows its text in a small dark bubble 8px under it
  * (above when there is no room), centred and kept on screen. One shared layer serves the whole app: it follows the
  * pointer (after a short delay, then at once while moving between elements that have one) and keyboard focus, and hides
  * on leaving, pressing, scrolling or Escape. Touch shows nothing. The bubble repeats text the element already has as its
@@ -46,7 +45,14 @@ export function installTooltips(root: Document = document) {
     if (!text || !anchor.isConnected) return;
     if (!bubble.isConnected) root.body.append(bubble);
     bubble.textContent = text;
-    if (!bubble.matches(":popover-open")) bubble.showPopover();
+    if (!bubble.matches(":popover-open")) {
+      // Focus that a popover moves while it is being shown (Enter on a chip, the Assignees picker) lands here inside that
+      // show, where the browser refuses another one (A09-5, A15-14): the bubble then shows on the next task instead.
+      try { bubble.showPopover(); } catch {
+        window.setTimeout(() => { if (target === anchor) show(anchor); }, 0);
+        return;
+      }
+    }
     place(anchor);
   };
   const hide = () => {
@@ -54,7 +60,9 @@ export function installTooltips(root: Document = document) {
     timer = undefined;
     if (target) hiddenAt = Date.now();
     target = undefined;
-    if (bubble.isConnected && bubble.matches(":popover-open")) bubble.hidePopover();
+    if (bubble.isConnected && bubble.matches(":popover-open")) {
+      try { bubble.hidePopover(); } catch { window.setTimeout(() => { if (!target && bubble.matches(":popover-open")) bubble.hidePopover(); }, 0); }
+    }
   };
   const enter = (anchor: HTMLElement) => {
     if (anchor === target) return;

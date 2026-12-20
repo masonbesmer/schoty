@@ -1,6 +1,6 @@
 # ADR 0132 — Release archives for the agent adapter, and an IPA switch in nightly
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-16
 - Amends — ADR 0048 (reference agent adapter: how it is distributed), ADR 0079 (self-hosted runner setup, step 3)
 

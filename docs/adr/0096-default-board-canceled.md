@@ -1,6 +1,6 @@
 # ADR 0096 — The default board shows a Canceled column
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
 - Amends — ADR 0083 (the default board's columns and filter)
 

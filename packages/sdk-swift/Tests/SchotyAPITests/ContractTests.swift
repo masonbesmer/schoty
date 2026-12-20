@@ -233,7 +233,7 @@ private func json(_ d: Data) throws -> NSDictionary { try #require(JSONSerializa
 @Test func preferencesPatchSendsAccent() async throws {
     let transport = FixtureTransport(try fixture("preferences"))
     let client = Client.schoty(serverURL: URL(string: "https://schoty.test/api/v2")!, transport: transport)
-    let response = try await client.updateMyPreferences(body: .json(.init(accent: .graphite)))
+    let response = try await client.updateMyPreferences(body: .json(.init(accent: .graphite, timeZone: "Europe/Berlin")))
     #expect(try response.ok.body.json.accent == .graphite)
     #expect(try json(#require(transport.sent?.1)) == json(fixture("preferences")))
     #expect(transport.sent?.0.method == .patch)

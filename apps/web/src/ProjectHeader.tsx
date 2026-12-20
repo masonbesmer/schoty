@@ -6,10 +6,12 @@ import { Menu, useMenuButton } from "./IssueMenu.tsx";
 import { useRefresh, useScope, type Project, type SavedView } from "./issues.ts";
 import { Popover } from "./Popover.tsx";
 import { href, navigate, type ProjectTab, type Route, follow } from "./route.ts";
-import "./css/huly.css";
 import "./css/board.css";
 
-/** A project's "…" menu (ADR 0084), beside its name in the header and on its navigator row: Trash, and Import CSV for those who may create issues. */
+/**
+ * A project's "…" menu (ADR 0084), beside its name in the header and on its navigator row: Trash, Import CSV for those
+ * who may create issues, and Project settings for those who administer the project (ADR 0133).
+ */
 export function ProjectMenu({ project }: { project: Project }) {
   const { workspace } = useScope();
   const menu = useMenuButton();
@@ -18,6 +20,7 @@ export function ProjectMenu({ project }: { project: Project }) {
   const items: { label: string; to: Route }[] = [
     { label: "Trash", to: { ...base, trash: true } },
     ...(project.capabilities.mutateIssues ? [{ label: "Import CSV", to: { ...base, csv: true } }] : []),
+    ...(project.capabilities.administer ? [{ label: "Project settings", to: { workspace, settings: "projects", item: project.id } }] : []),
   ];
   return <>
     <button {...menu.props} className="quiet menu-button project-menu" aria-label={name}>…</button>
@@ -29,7 +32,7 @@ export function ProjectMenu({ project }: { project: Project }) {
 }
 
 /**
- * Huly's two-row header (ADR 0091): the first row holds `nav` (the view switcher), the page's icon `tools`, the `title`
+ * The two-row project header (ADR 0091): the first row holds `nav` (the view switcher), the page's icon `tools`, the `title`
  * and, on the right, `actions`; the second row, when given, holds `children` (the filter bar and the page's switches).
  */
 export function ViewHead({ nav, tools, title, actions, children, top = false }: {
@@ -79,7 +82,7 @@ export function ProjectHeader({ project, current, tools, actions, children }: {
     </>}>{children}</ViewHead>;
 }
 
-/** A 32px icon button of the header (Huly's secondary icon button) that opens a popover. */
+/** A 32px icon button of the header that opens a popover. */
 export function HeadButton({ label, icon, children, wide = false }: { label: string; icon: ReactNode; children: ReactNode; wide?: boolean }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -89,7 +92,7 @@ export function HeadButton({ label, icon, children, wide = false }: { label: str
   </>;
 }
 
-/** The "View options" button (ADR 0084's popover: sort, grouping, display, Save as view…), drawn as Huly's icon button. */
+/** The "View options" button (ADR 0084's popover: sort, grouping, display, Save as view…), drawn as a header icon button. */
 export const ViewOptions = ({ children }: { children: ReactNode }) =>
   <HeadButton label="View options" icon={<ViewOptionsIcon />} wide><div className="view-options">{children}</div></HeadButton>;
 
@@ -156,7 +159,7 @@ export function HideClosed({ view }: { view: SavedView }) {
 }
 
 /**
- * Card properties (ADR 0091, Huly's display properties): one switch per card field, saved to the view with If-Match. Only for
+ * Card properties (ADR 0091): one switch per card field, saved to the view with If-Match. Only for
  * those who may edit a view whose query they can read.
  */
 export function CardProperties({ view }: { view: SavedView }) {

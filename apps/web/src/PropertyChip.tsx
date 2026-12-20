@@ -13,7 +13,7 @@ const tone = (name: string) => { let sum = 0; for (let at = 0; at < name.length;
 /** A person's initials tile. Decoration only. */
 export const Avatar = ({ name }: { name: string }) => <span className="select-avatar" data-tone={tone(name)} aria-hidden="true">{initials(name)}</span>;
 /** A label's dot (labels have no colour of their own). Decoration only. */
-/** Huly's order in the priority list. */
+/** The order of the priority list. */
 export const priorityOrder = ["none", "low", "medium", "high", "urgent"] as const;
 
 export const Dot = ({ name }: { name: string }) => <span className="select-dot" data-tone={tone(name)} aria-hidden="true" />;
@@ -22,17 +22,19 @@ export const Dot = ({ name }: { name: string }) => <span className="select-dot" 
  * A property chip: a button named by its (visually hidden) label and value, opening `popup` in a popover 16px below it,
  * or (`over`) over the dialog. `popup` gets a function that closes the popover and returns focus to the chip.
  */
-/** Huly's hover text on its property buttons (ADR 0092; measured in the issue view's side panel and the New issue dialog's chips). */
+/** The hover text on the property buttons (ADR 0092; measured in the issue view's side panel and the New issue dialog's chips). */
 const chipTooltip: Record<string, string> = { Status: "Set status…", Priority: "Set priority…", Assignees: "Assign to...", Milestone: "Add to Milestone" };
 
-export function Chip({ label, text, placeholder, icon, popup, disabled = false, small = false, caret = false, over = false, pill = false }: {
+export function Chip({ label, text, placeholder, icon, popup, disabled = false, small = false, caret = false, over = false, pill = false, tone }: {
   label: string; text: string; placeholder: string; icon: ReactNode; popup: (close: () => void) => ReactNode; disabled?: boolean; small?: boolean; caret?: boolean; over?: boolean;
-  /** Huly's rounded "Add label" button while there is no value. */
+  /** A rounded "Add label" button while there is no value. */
   pill?: boolean;
+  /** A status category class (`status-active`…): the icon and value are drawn as that category's lozenge. */
+  tone?: string | undefined;
 }) {
   const id = useId();
   const anchor = useRef<HTMLButtonElement>(null);
-  // Each opening starts fresh (no search or position left from the last time), as Huly's popups do.
+  // Each opening starts fresh (no search or position left from the last time).
   const [round, setRound] = useState(0);
   // By id, not the ref: `popup` runs during render, where refs are not read.
   const close = () => { document.getElementById(`${id}-chip`)?.focus(); document.getElementById(`${id}-pop`)?.hidePopover(); };
@@ -41,7 +43,8 @@ export function Chip({ label, text, placeholder, icon, popup, disabled = false, 
     <span className="prop-label" id={`${id}-label`}>{label}</span>
     <button ref={anchor} id={`${id}-chip`} type="button" className="prop-value" disabled={disabled} popoverTarget={`${id}-pop`} aria-labelledby={`${id}-label ${id}-value`} {...tip(disabled ? undefined : chipTooltip[label])}
       onClick={() => { setRound(round + 1); }}>
-      {icon}<Value id={`${id}-value`} text={text} placeholder={placeholder} />{caret && <CaretIcon />}
+      {tone ? <span className={`lozenge ${tone}`}>{icon}<Value id={`${id}-value`} text={text} placeholder={placeholder} /></span>
+        : <>{icon}<Value id={`${id}-value`} text={text} placeholder={placeholder} /></>}{caret && <CaretIcon />}
     </button>
     {!disabled && <Popover id={`${id}-pop`} anchor={anchor} label={label} className="select-pop" placement={placement}><Fragment key={round}>{popup(close)}</Fragment></Popover>}
   </div>;

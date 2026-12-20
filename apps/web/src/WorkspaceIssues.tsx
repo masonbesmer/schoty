@@ -11,14 +11,14 @@ import { ViewHead, ViewOptions } from "./ProjectHeader.tsx";
 import { Dot } from "./PropertyChip.tsx";
 import { navigate, useRoute } from "./route.ts";
 import { parseSort, sortLabel, sorts } from "./display.ts";
-import "./css/huly.css";
 import "./css/board.css";
+import { issueCount } from "./naming.ts";
 
 type IssuePage = { items: Issue[]; nextCursor?: string | undefined; total?: number | undefined };
 
 /**
- * My issues and All issues (ADR 0091, Huly's tracker rows): every readable project's issues, or only those assigned to the
- * user, under Huly's header with the filter chips, the sort and All · Active · Backlog, grouped by status category.
+ * My issues and All issues (ADR 0091): every readable project's issues, or only those assigned to the
+ * user, under the project header with the filter chips, the sort and All · Active · Backlog, grouped by status category.
  */
 export function WorkspaceIssues({ mine }: { mine: boolean }) {
   const { workspace, projects } = useScope();
@@ -51,7 +51,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
         </label>
       </ViewOptions>}>
       <FilterBar chips={chips} onChange={setChips} base={base} projects={projects.map((item) => item.id)} />
-      {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
+      {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
       <ModeSwitch mode={mode} />
     </ViewHead>
     {issues.error && <Alert>{message(issues.error)}</Alert>}
@@ -64,7 +64,7 @@ export function WorkspaceIssues({ mine }: { mine: boolean }) {
 
 type Label = { id: string; name: string; projectId?: string | undefined };
 
-/** Labels (ADR 0091, Huly's Labels page): the workspace's labels and each project's, with a form to add one. */
+/** Labels (ADR 0091): the workspace's labels and each project's, with a form to add one. */
 export function Labels() {
   const { workspace, projects, role } = useScope();
   const key = useKey();

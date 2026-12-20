@@ -4,6 +4,7 @@ package customfield
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/url"
 	"regexp"
@@ -26,6 +27,29 @@ var (
 	decimalSyntax = regexp.MustCompile(`^-?(0|[1-9][0-9]{0,23})(\.[0-9]{1,12})?$`)
 )
 
+// DefinitionError is an ErrDefinition that says which input is wrong and why, in words the settings form can show (A07-8).
+type DefinitionError struct{ Field, Message string }
+
+func (e DefinitionError) Error() string {
+	return "invalid field definition: " + e.Field + ": " + e.Message
+}
+func (e DefinitionError) Is(target error) bool { return target == ErrDefinition }
+
+// boundProblem says what a refused minimum or maximum must be for the kind.
+func boundProblem(kind api.FieldKind, which string) string {
+	switch kind {
+	case "integer":
+		return which + " must be a whole number."
+	case "decimal":
+		return which + " must be a number with at most 12 decimal places."
+	case "date":
+		return which + " must be a date."
+	case "datetime":
+		return which + " must be a date and time."
+	}
+	return "Only number, date and date-time fields take a minimum or maximum."
+}
+
 func IsSelection(kind api.FieldKind) bool { return kind == "single-select" || kind == "multi-select" }
 func IsUser(kind api.FieldKind) bool      { return kind == "user" || kind == "multi-user" }
 
@@ -40,7 +64,7 @@ func Definition(input api.FieldDefinitionInput) (api.FieldDefinitionInput, error
 	var ok bool
 	input.Name, ok = Name(input.Name, 100)
 	if !ok {
-		return input, ErrDefinition
+		return input, DefinitionError{"name", "Enter a field name of 1 to 100 characters."}
 	}
 	limit := int32(0)
 	switch input.Kind {
@@ -55,16 +79,19 @@ func Definition(input api.FieldDefinitionInput) (api.FieldDefinitionInput, error
 		return input, ErrDefinition
 	}
 	if input.MaxLength != nil && (*input.MaxLength < 1 || *input.MaxLength > limit) {
-		return input, ErrDefinition
+		return input, DefinitionError{"maxLength", fmt.Sprintf("Maximum length must be from 1 to %d.", limit)}
 	}
 	if input.Minimum != nil || input.Maximum != nil {
 		minimum, err := bound(input.Kind, input.Minimum)
 		if err != nil {
-			return input, err
+			return input, DefinitionError{"minimum", boundProblem(input.Kind, "Minimum")}
 		}
 		maximum, err := bound(input.Kind, input.Maximum)
-		if err != nil || minimum != nil && maximum != nil && minimum.Cmp(maximum) > 0 {
-			return input, ErrDefinition
+		if err != nil {
+			return input, DefinitionError{"maximum", boundProblem(input.Kind, "Maximum")}
+		}
+		if minimum != nil && maximum != nil && minimum.Cmp(maximum) > 0 {
+			return input, DefinitionError{"maximum", "Maximum must not be less than Minimum."}
 		}
 		input.Minimum, input.Maximum = canonicalBound(input.Kind, input.Minimum), canonicalBound(input.Kind, input.Maximum)
 	}
@@ -74,13 +101,22 @@ func Definition(input api.FieldDefinitionInput) (api.FieldDefinitionInput, error
 		}
 		options := slices.Clone(*input.Options)
 		seen := make(map[uuid.UUID]bool, len(options))
+		names := make(map[string]bool, len(options))
 		for i, option := range options {
 			name, ok := Name(option.Name, 100)
-			if !ok || option.Id == uuid.Nil || seen[option.Id] {
+			if !ok {
+				return input, DefinitionError{"options", fmt.Sprintf("Choice %d needs a name of 1 to 100 characters.", i+1)}
+			}
+			if option.Id == uuid.Nil || seen[option.Id] {
 				return input, ErrDefinition
+			}
+			// Choices are told apart by name in pickers and grouping, so names are unique in any letter case (A07-7).
+			if names[strings.ToLower(name)] {
+				return input, DefinitionError{"options", fmt.Sprintf("Two choices are called %q. Choice names are unique in any letter case.", name)}
 			}
 			options[i].Name = name
 			seen[option.Id] = true
+			names[strings.ToLower(name)] = true
 		}
 		input.Options = &options
 	}

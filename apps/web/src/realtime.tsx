@@ -1,5 +1,7 @@
 import { useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { api } from "./api.ts";
+import { tip } from "./tooltip.ts";
 
 export type StreamStatus = "connecting" | "live" | "offline" | "revoked";
 export type Viewer = { userId: string; displayName: string };
@@ -161,6 +163,9 @@ class Stream {
   }
 
   private revoke() {
+    // A revoked stream may mean the session ended: asking who is signed in answers 401 then, which switches the tab to
+    // the "session ended" screen with its sign-in link (A09-3) instead of the general "Access changed" one.
+    void api.GET("/me").catch(() => undefined);
     this.closed = true;
     this.client.removeQueries({ queryKey: this.key() });
     this.setStatus("revoked");
@@ -277,7 +282,10 @@ export function usePresence(issue: string | undefined, self: string): Viewer[] {
 export function StreamIndicator() {
   const status = useStreamStatus();
   const label = { connecting: "Connecting…", live: "Live", offline: "Reconnecting…", revoked: "Access changed" }[status];
-  return <span className={`stream stream-${status}`} role="status" aria-live="polite" title="Real-time updates">
+  // Shown only while something is wrong (styles.css); live and connecting stay announced but draw nothing.
+  const explain = { connecting: undefined, live: undefined, offline: "Live updates paused: other people’s changes show up again once the connection is back.",
+    revoked: "Live updates stopped because your access changed. Reload the page to start them again." }[status];
+  return <span className={`stream stream-${status}`} role="status" aria-live="polite" {...tip(explain)}>
     <span aria-hidden="true" className="dot" />{label}
   </span>;
 }

@@ -1,6 +1,6 @@
 # ADR 0092 — Issue view details like Huly's: contrast, sub-issue tools, tooltips and comment actions
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
 
 ## Context

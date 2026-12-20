@@ -468,7 +468,8 @@ func (s *Service) ReportAgentRunUsage(ctx context.Context, actor, workspace, id 
 				return ErrUsageConflict
 			}
 			out.CancelRequested, out.BudgetBreached = r.State == agentrun.CancelRequested, r.Breached
-			return nil
+			return q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agent_run_usage WHERE workspace_id = $1 AND run_id = $2 AND cost_minor IS NULL)`,
+				workspace, id).Scan(&out.CostUnknown)
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -489,7 +490,7 @@ func (s *Service) ReportAgentRunUsage(ctx context.Context, actor, workspace, id 
 			FROM agent_run_usage WHERE workspace_id = $1 AND run_id = $2 AND reservation_id = $3`, workspace, id, *r.Reservation).Scan(&tokens, &minor); err != nil {
 			return err
 		}
-		over, err := growReservation(ctx, q.tx, workspace, *r.Reservation, minor, tokens, in.CostMinor == nil)
+		over, err := growReservation(ctx, q.tx, workspace, *r.Reservation, minor, tokens)
 		if err != nil {
 			return err
 		}
@@ -503,7 +504,8 @@ func (s *Service) ReportAgentRunUsage(ctx context.Context, actor, workspace, id 
 			}
 		}
 		out.CancelRequested, out.BudgetBreached = r.State == agentrun.CancelRequested, r.Breached
-		return nil
+		return q.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agent_run_usage WHERE workspace_id = $1 AND run_id = $2 AND cost_minor IS NULL)`,
+			workspace, id).Scan(&out.CostUnknown)
 	})
 	return out, err
 }

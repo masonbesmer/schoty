@@ -308,6 +308,23 @@ func TestPlugins(t *testing.T) {
 	issueRequest(t, bot, 404, "GET", workspaceB+"/plugins/self", nil, "", "")
 	// The identity's grants and state belong to the install.
 	identity := inst["serviceIdentityId"].(string)
+	// Settings can tell the plugin's identity and grant apart from people's (A03-3, A10-6).
+	listed, _ := issueRequest(t, owner, 200, "GET", workspace+"/service-identities", nil, "", "")
+	for _, raw := range listed["items"].([]any) {
+		if v := raw.(map[string]any); v["id"] == identity && v["plugin"] != true {
+			t.Fatalf("plugin identity not marked: %v", v)
+		}
+	}
+	grantList, _ := issueRequest(t, owner, 200, "GET", granted+"/grants", nil, "", "")
+	marked := false
+	for _, raw := range grantList["items"].([]any) {
+		if v := raw.(map[string]any); v["userId"] == identity {
+			marked = v["pluginName"] != nil && v["pluginName"] != ""
+		}
+	}
+	if !marked {
+		t.Fatalf("plugin grant not named: %v", grantList)
+	}
 	if out, _ := workspaceRequest(t, owner, 422, "POST", other+"/grants", map[string]string{"userId": identity, "role": "viewer"},
 		workspacePrecondition(workspaceVersion(t, owner, other))); out["code"] != "ineligible_member" {
 		t.Fatalf("manual grant: %v", out)
@@ -543,9 +560,12 @@ func TestPlugins(t *testing.T) {
 		count(t, d, `SELECT count(*) FROM api_tokens WHERE user_id = $1 AND revoked_at IS NULL`, identity) != 0 {
 		t.Fatal("uninstall left state behind")
 	}
+	// The tombstone stays in the database but is not listed (A10-12).
 	identities, _ := issueRequest(t, owner, 200, "GET", workspace+"/service-identities", nil, "", "")
-	if v := identities["items"].([]any)[0].(map[string]any); v["id"] != identity || v["active"] != false {
-		t.Fatalf("identity %v", v)
+	for _, raw := range identities["items"].([]any) {
+		if raw.(map[string]any)["id"] == identity {
+			t.Fatalf("uninstalled plugin's identity listed: %v", raw)
+		}
 	}
 	if list, _ := issueRequest(t, owner, 200, "GET", plugins, nil, "", ""); len(list["items"].([]any)) != 0 {
 		t.Fatal("uninstalled plugin listed")

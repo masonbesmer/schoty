@@ -1,7 +1,14 @@
 import type { Problem } from "@schoty/sdk";
 import { describe, expect, it } from "vitest";
 import { APIError } from "./api.ts";
-import { blockedMessage, blockedText, ruleReasons } from "./rules.ts";
+import { blockedMessage, blockedText, ruleReasons, unmetNote } from "./rules.ts";
+
+describe("unmetNote (A07-10)", () => {
+  it("says why an unmet transition is not available", () => {
+    expect(unmetNote(["approvals"])).toBe("Not available: it needs more approvals from other people");
+    expect(unmetNote([])).toBe("Not available now");
+  });
+});
 
 const problem = (code: string, failedRules?: string[]): APIError =>
   new APIError(new Response(null, { status: 422 }), { type: "about:blank", title: "Blocked", status: 422, code, requestId: "r", ...(failedRules && { failedRules }) } satisfies Problem);

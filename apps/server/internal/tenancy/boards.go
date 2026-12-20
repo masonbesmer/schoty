@@ -504,12 +504,32 @@ func (m issueMutation) boardTransition(ctx context.Context, view uuid.UUID, row 
 	if err != nil {
 		return row, err
 	}
+	// Transitions into the column whose conditions fail are not candidates, but the refusal
+	// names their rules (Problem.failedRules) so the board can say why.
 	var candidates []api.WorkflowTransition
+	blocked := map[uuid.UUID][]api.WorkflowRuleKind{}
+	var failed []api.WorkflowRuleKind
 	for _, edge := range def.Transitions {
-		if edge.From == row.Status && slices.ContainsFunc(targets, func(t sqlcdb.ListColumnStatusesRow) bool { return t.Status == edge.To }) &&
-			flow.Evaluate(edge.Condition, state.leaf) {
-			candidates = append(candidates, edge)
+		if edge.From != row.Status || !slices.ContainsFunc(targets, func(t sqlcdb.ListColumnStatusesRow) bool { return t.Status == edge.To }) {
+			continue
 		}
+		ok, kinds := flow.Explain(edge.Condition, state.leaf)
+		if ok {
+			candidates = append(candidates, edge)
+			continue
+		}
+		blocked[edge.Id] = kinds
+		for _, kind := range kinds {
+			if !slices.Contains(failed, kind) {
+				failed = append(failed, kind)
+			}
+		}
+	}
+	unavailable := func(kinds []api.WorkflowRuleKind) error {
+		if len(kinds) == 0 {
+			return ErrTransitionUnavailable
+		}
+		return TransitionRuleError{ErrTransitionUnavailable, kinds}
 	}
 	chosen := -1
 	switch {
@@ -532,16 +552,16 @@ func (m issueMutation) boardTransition(ctx context.Context, view uuid.UUID, row 
 			}
 		}
 		if target == "" {
-			return row, ErrTransitionUnavailable
+			return row, unavailable(failed)
 		}
 		return m.moveDirectly(ctx, row, p, target)
-	case len(candidates) == 0:
-		return row, ErrTransitionUnavailable
 	case input.TransitionId != nil:
 		chosen = slices.IndexFunc(candidates, func(edge api.WorkflowTransition) bool { return edge.Id == *input.TransitionId })
 		if chosen < 0 {
-			return row, ErrTransitionUnavailable
+			return row, unavailable(blocked[*input.TransitionId])
 		}
+	case len(candidates) == 0:
+		return row, unavailable(failed)
 	case len(candidates) == 1:
 		chosen = 0
 	default:

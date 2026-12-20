@@ -137,3 +137,7 @@ The project navigation becomes **Board · Backlog · Epics · Issues · Mileston
 - **This partly supersedes earlier ADRs.**
   - ADR 0053: manifest `apiVersion` 2, `{workspace}` links, and `GrantsOnly` no longer needs to exclude team access.
   - ADR 0081: its organization endpoints now live under `/workspaces`.
+
+## Amendment (3.1.0, QA finding A01-4)
+
+The `/api/v1` 410 detail named "Schoty 2", which was wrong once 3.0 shipped. It now reads "This server serves /api/v2 only; /api/v1 was removed in Schoty 2.0. Update the app or client.", true for every later version. The code `api_version_removed` and the status are unchanged.

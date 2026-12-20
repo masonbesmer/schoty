@@ -2,7 +2,7 @@ import type { components } from "@schoty/sdk";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, check, data, message } from "../api.ts";
-import { Alert, val } from "../forms.tsx";
+import { Alert, focusSoon, val } from "../forms.tsx";
 import { useKey, useScope } from "../issues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
@@ -28,6 +28,7 @@ export function GitHub() {
   const [provider, setProvider] = useState<"github" | "gitlab">("github");
   const [kind, setKind] = useState<"pat" | "app">("pat");
   const gitlab = provider === "gitlab";
+  const [branching, setBranching] = useState<string>();
   const [created, setCreated] = useState<{ path: string; secret: string; gitlab: boolean }>();
   const connections = useQuery({
     queryKey: key("admin", "git", "connections"),
@@ -62,7 +63,7 @@ export function GitHub() {
         <p>{created.gitlab ? "Secret token" : "Secret"} (shown once): <code className="one-time">{created.secret}</code></p>
         <button className="secondary" onClick={() => { setCreated(undefined); }}>Done</button>
       </div>}
-      {(connections.data?.length ?? 0) > 0 && <table className="issues">
+      {(connections.data?.length ?? 0) > 0 && <div className="table-scroll"><table className="issues">
         <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{connections.data?.map((c) => <tr key={c.id}>
           <td>{c.name}<br /><span className="muted">{c.baseUrl}</span></td>
@@ -75,16 +76,9 @@ export function GitHub() {
                 await refresh();
               });
             }}>{c.paused ? "Resume" : "Pause"}</button>
-            <button className="quiet" disabled={action.busy} onClick={() => {
-              const template = prompt(c.branchCreation ? "Branch name template ({key} required; {title}, {type} optional). Leave empty to turn branch creation off."
-                : "Turn on branch creation? Contributors can then create branches through this connection, which needs a credential with write access. Branch name template ({key} required; {title}, {type} optional):", c.branchTemplate);
-              if (template === null) return;
-              const body = template.trim() === "" ? { branchCreation: false } : { branchCreation: true, branchTemplate: template.trim() };
-              action.run(async () => {
-                data(await api.PATCH("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } }, body }));
-                await refresh();
-              });
-            }}>{c.branchCreation ? "Branches…" : "Allow branches…"}</button>
+            {/* An inline form instead of a browser prompt, which could not show why a template was refused (A11-5). */}
+            <button id={`branches-${c.id}`} className="quiet" disabled={action.busy} aria-expanded={branching === c.id}
+              onClick={() => { setBranching(branching === c.id ? undefined : c.id); }}>{c.branchCreation ? "Branches…" : "Allow branches…"}</button>
             <button className="quiet danger" disabled={action.busy} onClick={() => {
               ask({ title: `Delete ${c.name}?`, detail: "Its repositories and links are removed from Schoty. Nothing changes on the Git host.", action: "Delete" }, () => {
                 action.run(async () => {
@@ -96,7 +90,35 @@ export function GitHub() {
             }}>Delete</button>
           </td>
         </tr>)}</tbody>
-      </table>}
+      </table></div>}
+      {(() => {
+        const c = connections.data?.find((item) => item.id === branching);
+        if (!c) return null;
+        const close = () => { setBranching(undefined); focusSoon(`branches-${c.id}`); };
+        return <form key={c.id} onSubmit={(event) => {
+          event.preventDefault();
+          const f = new FormData(event.currentTarget);
+          const body = f.get("branchCreation") === "on" ? { branchCreation: true, branchTemplate: val(f, "branchTemplate").trim() } : { branchCreation: false };
+          action.run(async () => {
+            data(await api.PATCH("/workspaces/{workspace}/git/connections/{connection}", { params: { path: { workspace, connection: c.id } }, body }));
+            await refresh();
+            close();
+          });
+        }}>
+          <fieldset disabled={action.busy}>
+            <legend>Branches through {c.name}</legend>
+            <label className="check"><input type="checkbox" name="branchCreation" defaultChecked={c.branchCreation} autoFocus /> Contributors can create branches from an issue</label>
+            <p className="muted">This needs a credential with write access to the repositories.</p>
+            <label className="field"><span>Branch name template</span>
+              <input name="branchTemplate" defaultValue={c.branchTemplate} maxLength={200} aria-describedby={`branch-template-${c.id}`} /></label>
+            <p id={`branch-template-${c.id}`} className="muted">Use <code>{"{key}"}</code>; <code>{"{title}"}</code> and <code>{"{type}"}</code> are optional.</p>
+            <div className="actions">
+              <button type="submit">Save branch settings</button>
+              <button type="button" className="secondary" onClick={close}>Cancel</button>
+            </div>
+          </fieldset>
+        </form>;
+      })()}
       <form onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -139,7 +161,7 @@ export function GitHub() {
     <section className="panel" aria-labelledby="git-repos-title">
       <h2 id="git-repos-title">Repositories</h2>
       {repos.error && <Alert>{message(repos.error)}</Alert>}
-      {(repos.data?.length ?? 0) > 0 && <table className="issues">
+      {(repos.data?.length ?? 0) > 0 && <div className="table-scroll"><table className="issues">
         <thead><tr><th scope="col">Repository</th><th scope="col">Connection</th><th scope="col">Last checked</th>
           {projects.map((p) => <th key={p.id} scope="col">{p.key}</th>)}<th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
         <tbody>{repos.data?.map((r: Repository) => <tr key={r.id}>
@@ -168,7 +190,7 @@ export function GitHub() {
             });
           }}>Remove</button></td>
         </tr>)}</tbody>
-      </table>}
+      </table></div>}
       {(connections.data?.length ?? 0) > 0 ? <form onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;

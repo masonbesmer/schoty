@@ -4,12 +4,12 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Dialog } from "./Dialog.tsx";
 import { api, check, data, versionTag } from "./api.ts";
-import { Alert, val } from "./forms.tsx";
+import { Alert, CopyButton, val } from "./forms.tsx";
 import { useKey, useMilestones, useProjectTypes, useRefresh, useScope, workflowStatus, type Project } from "./issues.ts";
 import { MarkDone } from "./Transitions.tsx";
 import { useAdminAction } from "./admin/common.tsx";
 import { ask } from "./confirm.tsx";
-import { dayIn } from "./time.ts";
+import { dayIn, formatDay, timeZone, today } from "./time.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 import { href, navigate, type Route } from "./route.ts";
 
@@ -147,21 +147,25 @@ function Notes({ project, milestone, onClose }: { project: Project; milestone: M
   const { workspace } = useScope();
   const key = useKey();
   const notes = useQuery({
-    queryKey: key("milestones", project.id, milestone.id, "notes", milestone.version),
+    queryKey: key("milestones", project.id, milestone.id, "notes", milestone.version, timeZone()),
+    // The "Released" line names the day in the reader's display zone, as the list does (A17-8).
     queryFn: async ({ signal }) => data(await api.GET("/workspaces/{workspace}/projects/{project}/milestones/{milestone}/release-notes", {
-      params: { path: { workspace, project: project.id, milestone: milestone.id } }, signal })).markdown,
+      params: { path: { workspace, project: project.id, milestone: milestone.id }, query: { timeZone: timeZone() } }, signal })).markdown,
   });
   return <Dialog title={`Release notes: ${milestone.name}`} onClose={onClose}>
     {notes.data === undefined ? <p role="status">Loading…</p> : <>
       <pre className="release-notes" tabIndex={0} aria-label="Release notes in Markdown">{notes.data}</pre>
-      <button onClick={() => {
-        const url = URL.createObjectURL(new Blob([notes.data], { type: "text/markdown" }));
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${milestone.releaseName ?? milestone.name}.md`;
-        a.click();
-        URL.revokeObjectURL(url);
-      }}>Download Markdown</button>
+      <div className="actions">
+        <CopyButton text={notes.data}>Copy Markdown</CopyButton>
+        <button onClick={() => {
+          const url = URL.createObjectURL(new Blob([notes.data], { type: "text/markdown" }));
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `${milestone.releaseName ?? milestone.name}.md`;
+          a.click();
+          URL.revokeObjectURL(url);
+        }}>Download Markdown</button>
+      </div>
     </>}
   </Dialog>;
 }
@@ -184,24 +188,33 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
   const releasingNow = releasing && (milestones.data?.find((m) => m.id === releasing.id) ?? releasing);
   // The project's Issues page filtered to the milestone, done and canceled issues included.
   const issuesOf = (m: Milestone): Route => ({ workspace, project: project.id, tab: "issues", filter: JSON.stringify({ kind: "milestone", id: m.id }) });
-  return <section className="panel" aria-labelledby="milestones-title">
+  const now = today();
+  return <section className={hideTitle ? "panel milestones-page" : "panel"} aria-labelledby="milestones-title">
     {action.dialog}
     {/* On the project's Milestones page the tab names it: the heading stays for screen readers, one level under the project. */}
     {hideTitle ? <h2 id="milestones-title" className="visually-hidden">Milestones</h2> : <h3 id="milestones-title">Milestones</h3>}
     <Alert>{action.error}</Alert>
     {milestones.data?.length === 0 && <p className="muted">No milestones yet.</p>}
-    <ul className="records">{milestones.data?.map((m) => {
+    {/* One row per milestone (BRD-15): name and date, a bar that takes the free width with its counts, then quiet actions. */}
+    {milestones.data && milestones.data.length > 0 && <ul className="records milestone-list">{milestones.data.map((m) => {
       const done = m.progress.done + m.progress.canceled;
-      return <li key={m.id} aria-label={m.name}>
-        <p><strong>{m.releaseName ?? m.name}</strong>{m.releaseName && <span className="muted"> ({m.name})</span>}
-          {" · "}{m.releasedAt ? `Released ${dayIn(m.releasedAt)}` : m.state === "closed" ? "Closed" : m.targetDate ? `Due ${m.targetDate}` : "Open"}</p>
-        <p className="muted">{String(m.progress.done)} of {String(m.progress.total)} done{m.progress.canceled > 0 && `, ${String(m.progress.canceled)} canceled`}</p>
-        <progress max={Math.max(1, m.progress.total)} value={done} aria-label={`${m.name} progress`} />
-        <div className="actions">
+      const overdue = !m.releasedAt && m.state === "open" && m.targetDate !== undefined && m.targetDate < now;
+      return <li key={m.id} className="milestone-row" aria-label={m.name}>
+        <div>
+          <p className="milestone-name">{m.releaseName ?? m.name}{m.releaseName && m.releaseName !== m.name && <span className="muted"> ({m.name})</span>}</p>
+          <p className="milestone-when">{m.releasedAt ? `Released ${formatDay(dayIn(m.releasedAt))}`
+            : m.state === "closed" ? "Closed"
+            : m.targetDate ? <span className={overdue ? "overdue" : undefined}>{`Due ${formatDay(m.targetDate)}`}{overdue && " · Overdue"}</span> : "Open"}</p>
+        </div>
+        <div className="milestone-progress">
+          <progress max={Math.max(1, m.progress.total)} value={done} aria-label={`${m.name} progress`} />
+          <p>{String(m.progress.done)} of {String(m.progress.total)} done{m.progress.canceled > 0 && `, ${String(m.progress.canceled)} canceled`}</p>
+        </div>
+        <div className="actions milestone-actions">
           <a href={href(issuesOf(m))} aria-label={`Issues in ${m.name}`} onClick={(event) => { event.preventDefault(); navigate(issuesOf(m)); }}>Issues</a>
           <button className="quiet" onClick={() => { opening(); setNotes(m); }}>Release notes</button>
           {manage && <>
-            {m.state === "open" && <button className="quiet" onClick={() => { opening(); setReleasing(m); }}>Release…</button>}
+            {m.state === "open" && <button className="quiet milestone-release" onClick={() => { opening(); setReleasing(m); }}>Release…</button>}
             {m.state === "closed" && <button className="quiet" disabled={action.busy} onClick={() => {
               action.run(async () => {
                 data(await api.PUT("/workspaces/{workspace}/projects/{project}/milestones/{milestone}", {
@@ -223,7 +236,7 @@ export function Milestones({ project, hideTitle = false }: { project: Project; h
           </>}
         </div>
       </li>;
-    })}</ul>
+    })}</ul>}
     {manage && <button className="secondary" onClick={() => { opening(); setEditing("new"); }}>New milestone</button>}
     {editing !== undefined && <MilestoneForm project={project} milestone={editing === "new" ? undefined : editing} onClose={closing(() => { setEditing(undefined); })} />}
     {releasingNow && <ReleaseForm project={project} milestone={releasingNow} onClose={closing(() => { setReleasing(undefined); })} />}

@@ -19,7 +19,7 @@ function useNow() {
 }
 
 /**
- * The properties panel's last section (ADR 0093): "State History:" and one row per status the issue has been in, newest
+ * The properties panel's last section (ADR 0093): "State history" and one row per status the issue has been in, newest
  * first, each its category icon and name with the time spent there on the right; the current status counts up to now.
  */
 export function StatusHistory({ issue }: { issue: Issue }) {
@@ -35,7 +35,7 @@ export function StatusHistory({ issue }: { issue: Issue }) {
   });
   if (!history.data || history.data.items.length === 0) return null;
   return <section className="status-history" aria-labelledby={`${id}-label`}>
-    <h3 id={`${id}-label`} className="status-history-label">State History:</h3>
+    <h3 id={`${id}-label`} className="status-history-label">State history</h3>
     <ul>
       {history.data.items.map((period) => {
         const left = period.leftAt ? Date.parse(period.leftAt) : now;

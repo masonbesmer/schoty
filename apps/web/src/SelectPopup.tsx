@@ -2,7 +2,9 @@ import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import "./css/select-popup.css";
 
 /** One row of a select popup; rows with the same `group` are listed under that heading, groups split by a line. */
-export type SelectItem = { id: string; label: string; icon?: ReactNode; detail?: string; group?: string };
+export type SelectItem = { id: string; label: string; icon?: ReactNode; detail?: string; group?: string;
+  /** A row listed but not pickable, with `note` saying why (A07-10). */
+  disabled?: boolean; note?: string };
 
 const SearchIcon = () => <svg className="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
   strokeLinecap="round" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></svg>;
@@ -10,7 +12,7 @@ const CheckIcon = () => <svg className="icon select-check" width="16" height="16
   strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>;
 
 /**
- * The list inside a property chip's popover, laid out like Huly's select popup (ADR 0088): an optional search field over
+ * The list inside a property chip's popover, laid out as a select popup (ADR 0088): an optional search field over
  * 36px rows of icon, name and a check on the chosen ones. It is a listbox driven from the search field (or the list
  * itself without one): arrows, Home and End move, Enter or a click picks. With `onQuery` the caller filters (a server
  * search); otherwise the rows are filtered by name here.
@@ -38,7 +40,7 @@ export function SelectPopup({ label, items, selected, onPick, search, multi = fa
     } else if (event.key === "Enter") {
       // Enter never submits the surrounding form.
       event.preventDefault();
-      if (current && !disabled) onPick(current.id);
+      if (current && !disabled && !current.disabled) onPick(current.id);
     }
   };
   const list = {
@@ -60,11 +62,12 @@ export function SelectPopup({ label, items, selected, onPick, search, multi = fa
         return [
           heading && index > 0 && <li key={`${item.group ?? ""}-line`} role="presentation" className="select-line" />,
           heading && <li key={`${item.group ?? ""}-head`} role="presentation" className="select-group">{item.group}</li>,
-          <li key={item.id} id={`${id}-${String(index)}`} role="option" aria-selected={selected.includes(item.id)} aria-disabled={disabled || undefined} className={index === at ? "active" : undefined}
-            onMouseDown={(event) => { event.preventDefault(); }} onMouseMove={() => { if (index !== at) setActive(index); }} onClick={() => { if (!disabled) onPick(item.id); }}>
+          <li key={item.id} id={`${id}-${String(index)}`} role="option" aria-selected={selected.includes(item.id)} aria-disabled={disabled || item.disabled || undefined} className={index === at ? "active" : undefined}
+            onMouseDown={(event) => { event.preventDefault(); }} onMouseMove={() => { if (index !== at) setActive(index); }} onClick={() => { if (!disabled && !item.disabled) onPick(item.id); }}>
             {item.icon && <span className="select-icon">{item.icon}</span>}
             {item.detail !== undefined && <span className="select-detail">{item.detail}</span>}
             <span className="select-label">{item.label}</span>
+            {item.note !== undefined && <span className="select-note">{item.note}</span>}
             {selected.includes(item.id) && <CheckIcon />}
           </li>,
         ];

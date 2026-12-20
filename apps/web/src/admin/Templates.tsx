@@ -1,35 +1,55 @@
-import { useState } from "react";
+import type { components } from "@schoty/sdk";
+import { Suspense, useState } from "react";
+import { lazyChunk } from "../chunk.tsx";
+import { FieldInputs, type FieldValues } from "../CustomFields.tsx";
 import { Dialog } from "../Dialog.tsx";
 import { api, check, data, versionTag } from "../api.ts";
 import { Alert, val } from "../forms.tsx";
-import { docText, priorities, priorityLabel, textDoc, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type IssueTemplate, type Project } from "../issues.ts";
-import { useMembers } from "./Access.tsx";
+import { priorities, priorityLabel, textDoc, useAssignable, useProjectLabels, useProjectTypes, useRefresh, useScope, useTemplates, type IssueTemplate, type Project } from "../issues.ts";
+import { templateFieldValues } from "./templateValues.ts";
 import { useAdminAction } from "./common.tsx";
 import { ask } from "../confirm.tsx";
 
-const offset = (value: string) => value === "" ? undefined : Number(value);
-const selected = (fields: FormData, name: string) => fields.getAll(name).filter((v): v is string => typeof v === "string");
+type RichTextDoc = components["schemas"]["RichTextDoc"];
 
+const offset = (value: string) => value === "" ? undefined : Number(value);
+const picked = (select: HTMLSelectElement) => [...select.selectedOptions].map((option) => option.value);
+const DescriptionEditor = lazyChunk(() => import("../Editor.tsx"));
+
+/**
+ * Creates or edits a template. A template PUT replaces, so the form never sends less than it holds (A04-1, ADR 0160): the
+ * description is edited as rich text, labels, assignees and field values the form has not loaded or the person has not
+ * touched go back as stored, and an inactive type stays selectable.
+ */
 function TemplateForm({ project, template, onClose }: { project: Project; template?: IssueTemplate | undefined; onClose: () => void }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAdminAction();
-  const types = useProjectTypes(project.id).data?.filter((item) => item.active);
+  const allTypes = useProjectTypes(project.id).data;
+  const [type, setType] = useState(template?.type ?? "task");
+  const types = allTypes?.filter((item) => item.active || item.type.key === template?.type);
+  const config = allTypes?.find((item) => item.type.key === type);
   const labels = useProjectLabels(project.id).data;
-  const members = useMembers(true).data?.filter((m) => m.role !== "guest");
+  const people = useAssignable(project.id).data;
+  const [labelIds, setLabelIds] = useState(template?.labelIds ?? []);
+  const [assigneeIds, setAssigneeIds] = useState(template?.assigneeIds ?? []);
+  const [description, setDescription] = useState<RichTextDoc>();
+  const [fieldEdits, setFieldEdits] = useState<FieldValues>({});
+  const stored: FieldValues = Object.fromEntries((template?.customFields ?? []).map((item) => [item.fieldId, item.value ?? null]));
   return <Dialog title={template ? `Edit ${template.name}` : "New template"} onClose={onClose}>
     {action.dialog}
     <form onSubmit={(event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       action.run(async () => {
-        const description = val(fields, "description").trim();
         const start = offset(val(fields, "start")), due = offset(val(fields, "due"));
+        const doc = description ?? template?.description;
+        const customFields = templateFieldValues(template?.customFields ?? [], fieldEdits, config && new Set(config.fields.map((item) => item.fieldId)));
         const body = {
-          name: val(fields, "name").trim(), type: val(fields, "type"), title: val(fields, "title").trim(),
+          name: val(fields, "name").trim(), type, title: val(fields, "title").trim(),
           priority: val(fields, "priority") as IssueTemplate["priority"],
-          labelIds: selected(fields, "labels"), assigneeIds: selected(fields, "assignees"),
-          ...(description && { description: textDoc(description) }),
+          labelIds, assigneeIds, customFields,
+          ...(doc && { description: doc }),
           ...(start !== undefined && { startOffsetDays: start }), ...(due !== undefined && { dueOffsetDays: due }),
         };
         const path = { workspace, project: project.id };
@@ -47,8 +67,9 @@ function TemplateForm({ project, template, onClose }: { project: Project; templa
       <fieldset disabled={action.busy}>
         <div className="row">
           <label className="field"><span>Template name</span><input name="name" required maxLength={100} defaultValue={template?.name} data-autofocus /></label>
-          <label className="field"><span>Type</span><select name="type" defaultValue={template?.type ?? "task"}>
-            {(types ?? []).map((item) => <option key={item.type.key} value={item.type.key}>{item.type.settings.name}</option>)}
+          <label className="field"><span>Type</span><select value={type} onChange={(event) => { setType(event.target.value); }}>
+            {!types?.some((item) => item.type.key === type) && <option value={type}>{type}</option>}
+            {(types ?? []).map((item) => <option key={item.type.key} value={item.type.key}>{item.type.settings.name}{!item.active && " (not accepting new issues)"}</option>)}
           </select></label>
           <label className="field"><span>Priority</span><select name="priority" defaultValue={template?.priority ?? "none"}>
             {priorities.map((item) => <option key={item} value={item}>{priorityLabel[item]}</option>)}
@@ -60,14 +81,21 @@ function TemplateForm({ project, template, onClose }: { project: Project; templa
           <label className="field"><span>Due date (days after creation)</span><input name="due" type="number" min={0} max={3650} defaultValue={template?.dueOffsetDays} /></label>
         </div>
         <div className="row">
-          <label className="field"><span>Labels</span><select name="labels" multiple defaultValue={template?.labelIds ?? []}>
+          <label className="field"><span>Labels</span><select multiple value={labelIds} onChange={(event) => { setLabelIds(picked(event.target)); }}>
             {(labels ?? []).map((label) => <option key={label.id} value={label.id}>{label.name}</option>)}
+            {labels && labelIds.filter((id) => !labels.some((label) => label.id === id)).map((id) => <option key={id} value={id}>Label you can’t see</option>)}
           </select></label>
-          <label className="field"><span>Assignees</span><select name="assignees" multiple defaultValue={template?.assigneeIds ?? []}>
-            {(members ?? []).map((m) => <option key={m.userId} value={m.userId}>{m.displayName}</option>)}
+          <label className="field"><span>Assignees</span><select multiple value={assigneeIds} onChange={(event) => { setAssigneeIds(picked(event.target)); }}>
+            {(people ?? []).map((person) => <option key={person.id} value={person.id}>{person.displayName}</option>)}
+            {people && assigneeIds.filter((id) => !people.some((person) => person.id === id)).map((id) => <option key={id} value={id}>Someone who can’t be assigned here</option>)}
           </select></label>
         </div>
-        <label className="field"><span>Description</span><textarea name="description" rows={5} defaultValue={template ? docText(template.description) : ""} /></label>
+        <div className="field"><span>Description</span>
+          <Suspense fallback={<p role="status">Loading editor…</p>}>
+            <DescriptionEditor doc={template?.description ?? textDoc("")} label="Description" onChange={setDescription} />
+          </Suspense>
+        </div>
+        <FieldInputs project={project.id} config={config} current={stored} edits={fieldEdits} onChange={setFieldEdits} optional />
         <Alert>{action.error}</Alert>
         <button type="submit">{template ? "Save template" : "Create template"}</button>
       </fieldset>

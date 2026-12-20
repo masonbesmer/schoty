@@ -50,6 +50,42 @@ func (s *Service) ListWorkspaceMembers(ctx context.Context, user, workspace uuid
 	return page, err
 }
 
+// ListWorkspacePeople lists the names of the workspace's members, in id order, without emails or
+// roles (ADR 0143). Members, admins and owners get everyone; a guest gets only themselves.
+func (s *Service) ListWorkspacePeople(ctx context.Context, user, workspace uuid.UUID, cursor *string, limit int32) (api.WorkspacePersonPage, error) {
+	page := api.WorkspacePersonPage{Items: []api.WorkspacePerson{}}
+	after, err := pageStart(cursor, limit)
+	if err != nil {
+		return page, err
+	}
+	err = s.inWorkspace(ctx, user, workspace, false, getWorkspace, func(q *tenantTx, current Workspace) error {
+		if access.WorkspaceRole(current.Role) == access.Guest {
+			if after != uuid.Nil {
+				return nil
+			}
+			me, err := q.GetWorkspaceMember(ctx, sqlcdb.GetWorkspaceMemberParams{WorkspaceID: workspace, UserID: user})
+			if err != nil {
+				return err
+			}
+			page.Items = append(page.Items, api.WorkspacePerson{Id: me.UserID, DisplayName: me.DisplayName, Active: me.Active, Kind: api.WorkspacePersonKind(me.Kind)})
+			return nil
+		}
+		rows, err := q.ListWorkspaceMembers(ctx, sqlcdb.ListWorkspaceMembersParams{WorkspaceID: workspace, AfterID: after, PageSize: limit + 1})
+		if err != nil {
+			return err
+		}
+		if len(rows) > int(limit) {
+			rows = rows[:limit]
+			page.NextCursor = encodeCursor(rows[limit-1].UserID)
+		}
+		for _, row := range rows {
+			page.Items = append(page.Items, api.WorkspacePerson{Id: row.UserID, DisplayName: row.DisplayName, Active: row.Active, Kind: api.WorkspacePersonKind(row.Kind)})
+		}
+		return nil
+	})
+	return page, err
+}
+
 func (s *Service) UpdateWorkspaceMember(ctx context.Context, actor, workspace, user uuid.UUID, meta AuditMeta, role access.WorkspaceRole, ifMatch *string) (Member, int64, error) {
 	if !(access.Workspace{Active: true, Role: role}).CanRead() {
 		return Member{}, 0, ErrInvalidRole

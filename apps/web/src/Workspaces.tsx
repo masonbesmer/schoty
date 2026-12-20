@@ -28,6 +28,13 @@ export function Workspaces({ user }: { user: Me }) {
       .then(setAll, (reason: unknown) => { if (!request.signal.aborted) setError(message(reason)); });
     return () => { request.abort(); };
   }, [version, user.isInstanceAdmin]);
+  // The workspace menu's "Create workspace…" lands here (A03-6).
+  useEffect(() => {
+    if (location.hash !== "#new-workspace") return;
+    const field = document.getElementById("new-workspace");
+    field?.scrollIntoView({ block: "center" });
+    field?.focus();
+  }, []);
   const open = (workspace: string) => { location.assign(`/?workspace=${workspace}`); };
   const path = (workspace: string) => ({ params: { path: { workspace } } });
   return <section className="panel" aria-labelledby="workspaces-title">
@@ -43,7 +50,7 @@ export function Workspaces({ user }: { user: Me }) {
       });
     }}>
       <fieldset disabled={action.busy}>
-        <Field label="Workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
+        <Field id="new-workspace" label="Workspace name" name="name" maxLength={200} value={name} onChange={(event) => { setName(event.target.value); }} />
         <Field label="Address (slug)" name="slug" aria-describedby="workspace-slug-rule" placeholder="acme" pattern={slugPattern} title={`Use ${slugRule}.`} maxLength={63} {...slug} />
         <p id="workspace-slug-rule" className="muted">Use {slugRule}.</p>
         <button type="submit">{action.busy ? "Working…" : "Create workspace"}</button>

@@ -22,8 +22,10 @@ import { href, navigate, useRoute, follow } from "./route.ts";
 import { useIssueMenu } from "./IssueMenu.tsx";
 import { FilterBar, SaveToView, useURLFilter, useViewProjects } from "./FilterBar.tsx";
 import { combine, withFilter, type IssueFilter } from "./filters.ts";
-import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort } from "./display.ts";
+import { cardFieldsOf, parseSort, sortLabel, sorts, type CardField, type IssueSort, type SortKey } from "./display.ts";
 import { tip } from "./tooltip.ts";
+import { ColumnStrip, type ColumnHead } from "./ColumnStrip.tsx";
+import { useMedia } from "./swipe.ts";
 
 type Columns = components["schemas"]["BoardColumns"];
 type Column = components["schemas"]["BoardColumn"];
@@ -56,8 +58,8 @@ function useCards(view: string, column: string) {
 type Order = Record<string, Issue[]>;
 
 /**
- * A card laid out like Huly's (ADR 0091): a head with the status icon, the key (the card's link), "› parent" and the
- * assignee avatar; the title; a row of property buttons that open Huly's popups; label chips; and a footer with the
+ * A board card (ADR 0091): a head with the status icon, the key (the card's link), "› parent" and the
+ * assignee avatar; the title; a row of property buttons that open popups; label chips; and a footer with the
  * checklist and, on hover or focus, the "…" menu (which holds Move…). The card's label reads key, title and status.
  */
 function Card({ issue, column, columns, order, manual, fields, onMove }: {
@@ -104,7 +106,7 @@ function Card({ issue, column, columns, order, manual, fields, onMove }: {
     event.dataTransfer.setData("text/plain", issue.id);
     event.dataTransfer.effectAllowed = "move";
   }} data-issue={issue.id} aria-label={`${issue.key} ${issue.title}, ${statusName}`} {...menu.contextProps} onClick={(event) => {
-    // As in Huly, a click anywhere on the card opens the issue; its buttons, links and the portalled popups keep their own.
+    // A click anywhere on the card opens the issue; its buttons, links and the portalled popups keep their own.
     const target = event.target as HTMLElement;
     if (!event.currentTarget.contains(target) || target.closest("a, button, input, select, textarea, label, [popover], dialog") || getSelection()?.isCollapsed === false) return;
     navigate({ ...route, issue: issue.key });
@@ -187,7 +189,9 @@ function useColumnStatus(mappings: Column["mappings"]) {
 type Cards = { items: Issue[]; total: number | undefined; error: unknown; more?: (() => void) | undefined };
 
 type ColumnProps = { column: string; columns: Column[]; name: string; order: Order; manual: boolean; fields: CardField[];
-  onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void };
+  onLoaded: (column: string, items: Issue[]) => void; onMove: (move: Move) => void;
+  /** Reports the column's count and category to the phone board's column strip (undefined once the column is gone). */
+  onHead: (column: string, head: Pick<ColumnHead, "total" | "category"> | undefined) => void };
 
 function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
   const cards = useCards(view, props.column);
@@ -196,12 +200,15 @@ function LiveColumn({ view, ...props }: ColumnProps & { view: string }) {
     more: cards.hasNextPage ? () => void cards.fetchNextPage() : undefined }} />;
 }
 
-function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, onMove, cards }: ColumnProps & { cards: Cards }) {
+function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, onMove, onHead, cards }: ColumnProps & { cards: Cards }) {
   const { items, total } = cards;
   useEffect(() => { onLoaded(column, items); }, [column, items, onLoaded]);
   const [over, setOver] = useState(false);
   const droppable = column !== UNMAPPED;
   const status = useColumnStatus(columns.find((item) => item.id === column)?.mappings ?? []);
+  const category = status?.category;
+  useEffect(() => { onHead(column, { total, category }); }, [column, total, category, onHead]);
+  useEffect(() => () => { onHead(column, undefined); }, [column, onHead]);
 
   function drop(event: DragEvent) {
     event.preventDefault();
@@ -225,7 +232,7 @@ function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, o
   return <section className={`column${over ? " drop" : ""}${column === UNMAPPED ? " unmapped" : ""}`} aria-labelledby={`col-${column}`}
     onDragOver={(event) => { if (droppable) { event.preventDefault(); setOver(true); } }}
     onDragLeave={() => { setOver(false); }} onDrop={drop}>
-    {/* Huly's 40px header in the category's colour (ADR 0091): icon, name, count. */}
+    {/* The 40px header (ADR 0091; drawn as a quiet lane header by ADR 0133): icon, name, count. */}
     <h3 id={`col-${column}`} className="column-head" data-category={status?.category} tabIndex={-1}>
       {status && <StatusIcon category={status.category} />}<span className="column-name">{name}</span>
       <span className="count" aria-label={`${String(total ?? 0)} cards`}>{total ?? "…"}</span>
@@ -234,6 +241,8 @@ function BoardColumn({ column, columns, name, order, manual, fields, onLoaded, o
     {cards.error ? <Alert>{message(cards.error)}</Alert> : null}
     <ol className="cards">{items.map((issue) => <Card key={issue.id} issue={issue} column={column} columns={columns} order={order}
       manual={manual} fields={fields} onMove={onMove} />)}</ol>
+    {/* An empty lane says so, so an empty board reads as "nothing here yet", not as a page that failed to load (IA-05). */}
+    {total === 0 && !cards.error && <p className="column-empty">No issues</p>}
     {cards.more && <button className="secondary" onClick={cards.more}>Load more</button>}
   </section>;
 }
@@ -311,10 +320,12 @@ export function TransitionChoice<T extends { issue: Issue; transitions?: Transit
  * A board. On a project's Board page the tab names it (`labelledBy`), its filter bar offers the project's Epic chip and
  * its View options "Save as view…" (`project`, ADR 0084).
  */
-export function Board({ view, labelledBy, project, chrome, notice }: {
+export function Board({ view, labelledBy, project, chrome, notice, emptyNote }: {
   view: SavedView; labelledBy?: string | undefined; project?: string | undefined; chrome?: ViewChrome | undefined;
   /** Shown under the header (the project Board page's note about a new issue in the backlog, A17-17). */
   notice?: ReactNode;
+  /** Shown under the header while every column is loaded and empty (the project Board page's pointer to the backlog, A17-10). */
+  emptyNote?: ReactNode;
 }) {
   const { workspace } = useScope();
   const key = useKey();
@@ -335,6 +346,19 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
   const action = useAction();
   const acknowledged = useRef(false);
   const loaded = useCallback((id: string, items: Issue[]) => { setOrder((current) => ({ ...current, [id]: items })); }, []);
+  // Each column's count and category, for the column strip of the phone board (one column at a time, swiped sideways).
+  const [heads, setHeads] = useState<Partial<Record<string, Pick<ColumnHead, "total" | "category">>>>({});
+  const head = useCallback((id: string, value: Pick<ColumnHead, "total" | "category"> | undefined) => {
+    setHeads((current) => {
+      const old = current[id];
+      if (value && old && old.total === value.total && old.category === value.category) return current;
+      if (!value) return old ? Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)) : current;
+      return { ...current, [id]: value };
+    });
+  }, []);
+  // The strip is rendered only at the phone breakpoint (board.css), not hidden by CSS elsewhere: wider boards show every
+  // column's head already, and a hidden second copy of the names would be one more match for find-in-page and tests.
+  const narrow = useMedia("(max-width: 650px)");
   // A card moved by keyboard or a dialog is drawn anew in its new column; focus goes to it once it is there (A06-1),
   // unless the user has put focus somewhere else meanwhile.
   const refocus = useRef<string>(undefined);
@@ -425,6 +449,11 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
         acknowledged.current = false;
         const blocked = blockedMessage(error);
         if (blocked) throw new Error(blocked, { cause: error });
+        if (code === "transition_unavailable") {
+          const source = list.find((item) => item.id === from)?.name;
+          throw new Error(`${next.issue.key} can’t move ${source ? `from ${source} ` : ""}to ${target}: its workflow has no transition from its status `
+            + "to a status in that column. Its Status menu lists where it can go next.", { cause: error });
+        }
         if (code === "stale_board" || code === "stale_version" || code === "invalid_page") {
           throw new Error("The board changed while you were moving the card. It has been refreshed; try again.", { cause: error });
         }
@@ -446,16 +475,20 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
   const note = board && !board.manualRank ? "Sorted view: manual ordering is off." : board?.manualRank && queried
     ? filter && sort ? "Filtered and sorted: clear the filters and choose Board order to reorder cards." : filter ? "Filtered: clear the filters to reorder cards." : "Sorted: choose Board order to reorder cards."
     : undefined;
-  const filters = <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} projects={projects} epics={project}
+  const filters = <FilterBar chips={chips} onChange={setChips} base={view.query?.filter} saved={view.query?.filter} projects={projects} epics={project}
     unavailable={view.query ? undefined : "This board refers to things you can’t see, so it can’t be filtered."}>
     {/* The Epic chip is the `epic=` link, not part of the view's filter, so it is never saved into the view. */}
     <SaveToView view={view} chips={chips.filter((chip) => chip.field !== "epic")} />
   </FilterBar>;
+  const stored = view.query?.sort;
+  const savedSort = stored && (Object.keys(sorts) as SortKey[]).find((item) => sorts[item].field === stored.field && sorts[item].direction === stored.direction);
+  const savedSortName = stored && (savedSort ? sortLabel[savedSort] : `${stored.field}, ${stored.direction === "desc" ? "descending" : "ascending"}`);
   const tools = <>
       <ViewOptions>
         <label className="field"><span>Sort</span>
           <select value={view.query ? sortKey ?? "" : ""} disabled={!view.query} onChange={(event) => { navigate({ ...route, sort: event.target.value || undefined }, true); }}>
-            <option value="">Board order</option>
+            {/* A view that stores its own sort is drawn in that order: the default choice says so (A06-6). */}
+            <option value="">{savedSortName ? `View's sort: ${savedSortName}` : "Board order"}</option>
             {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
@@ -477,8 +510,10 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
       {view.canEdit && view.query && <CardProperties view={view} />}
   </>;
   const actions = <>
-    {/* New issues start in the backlog, which a project's default board leaves out. */}
-    {projectForAdd && !view.projectDefault && <button type="button" className="head-primary" onClick={() => { edit("issue"); }}>New issue</button>}
+    {/* The page's primary action, on every board and at every width (ADR 0133, RSP-01). On a project's default board a new
+        issue starts in the backlog, which the board leaves out; the "Created … in …" note then offers Move to board (A17-17). */}
+    {/* Only where the reader may create issues: a project viewer or guest commenter gets none (A03-1). */}
+    {projectForAdd?.capabilities.mutateIssues && <button type="button" className="head-primary" onClick={() => { edit("issue"); }}>New issue</button>}
     <ViewMenu view={view} editColumns={board?.canEdit} onEdit={edit} />
   </>;
   const projectPage = useScope().projects.find((item) => item.id === project);
@@ -488,6 +523,7 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
     <p id="board-help" className="visually-hidden">Press Alt with an arrow key to move the focused card between columns or within a column.</p>
     <p role="status" aria-live="polite" className="visually-hidden">{announcement}</p>
     {notice}
+    {board && board.columns.length > 0 && !queried && board.unmappedCount === 0 && board.columns.every((column) => order[column.id]?.length === 0) && emptyNote}
     {/* A project viewer's cards do not move; this says why and what to ask for (A17-3). */}
     {projectPage && !projectPage.capabilities.mutateIssues && <p className="muted view-note">{viewOnly}</p>}
     {note && <p className="muted view-note">{note}</p>}
@@ -497,17 +533,19 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
     {columns.isPending && <p role="status">Loading board…</p>}
     {board && board.columns.length === 0 && <EmptyBoard view={view} columns={board} />}
     {/* The columns scroll in their own area; it takes focus so the keyboard can scroll it too (WCAG 2.1.1, A00-1). */}
+    {board && board.columns.length > 0 && narrow && <ColumnStrip board={area} heads={[...board.columns, ...heads[UNMAPPED] ? [{ id: UNMAPPED, name: "Unmapped" }] : []]
+      .map(({ id, name }) => ({ id, name, total: heads[id]?.total, category: heads[id]?.category }))} />}
     {board && board.columns.length > 0 && <div ref={area} className="board" role="region" aria-label="Board columns" tabIndex={0}
       onScroll={(event) => { if (!covered) scrolled.current = { left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }; }} aria-busy={action.busy} data-background={view.display.background}
       data-image={view.display.backgroundImage ? "" : undefined}
       style={view.display.backgroundImage ? { "--board-image": `url("${backgroundImageURL(workspace, view)}")` } as CSSProperties : undefined}>
-      {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} onMove={move} onLoaded={loaded} /> : <>
+      {queried ? <FilteredColumns board={board} results={filtered} order={order} fields={fields} onMove={move} onLoaded={loaded} onHead={head} /> : <>
         {board.columns.map((column) => <LiveColumn key={column.id} view={view.id} column={column.id} columns={board.columns} name={column.name}
           order={order} manual={board.manualRank} fields={fields} onMove={move}
-          onLoaded={loaded} />)}
+          onLoaded={loaded} onHead={head} />)}
         {board.unmappedCount > 0 && <LiveColumn view={view.id} column={UNMAPPED} columns={board.columns} name="Unmapped" order={order}
           manual={false} fields={fields} onMove={move}
-          onLoaded={loaded} />}
+          onLoaded={loaded} onHead={head} />}
       </>}
     </div>}
     {queried && filtered.data && <p className="muted">
@@ -522,7 +560,7 @@ export function Board({ view, labelledBy, project, chrome, notice }: {
       onChoose={(next) => { if (pending.warning) acknowledged.current = true; move({ ...next, focus: true }); }} />}
     {editing === "columns" && board && <BoardSettings view={view} board={board} onClose={closeEdit} />}
     {editing === "view" && <ViewSharing view={view} onClose={closeEdit} />}
-    {editing === "issue" && projectForAdd && <CreateIssue project={projectForAdd} onClose={closeEdit} />}
+    {editing === "issue" && projectForAdd?.capabilities.mutateIssues && <CreateIssue project={projectForAdd} onClose={closeEdit} />}
   </section>;
 }
 

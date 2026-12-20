@@ -5,6 +5,7 @@
 //	schoty backup-worker  run queued and scheduled backups with the owner role (ADR 0069)
 //	schoty config check   validate configuration and print a redacted view
 //	schoty admin setup-token  print a one-time token (1 h) for creating the first administrator
+//	schoty admin reset-password <email>  sign the account out and print a one-time reset token (ADR 0134)
 //	schoty admin backup ...   create, list, verify, or restore archives (see backup.go)
 //	schoty admin upgrade check  report whether this binary can upgrade the database (read-only)
 //	schoty admin migrate-atlas  one-time rename of a database created by an Atlas build (v0.1.0 tag)
@@ -56,6 +57,7 @@ const usage = `usage: schoty [command]
   backup-worker         run queued and scheduled backups with the owner role (ADR 0069)
   config check          validate configuration and print a redacted view
   admin setup-token     print a one-time token (1 h) for creating the first administrator
+  admin reset-password <email>  sign the account out and print a one-time password reset token (24 h, audited)
   admin backup ...      create, list, verify, or restore archives (schoty admin backup --help)
   admin upgrade check   report whether this binary can upgrade the database (read-only)
   admin migrate-atlas   one-time rename of a database created by an Atlas build
@@ -97,6 +99,12 @@ func parseCommand(args []string) (string, []string, int, string) {
 	cmd, rest := strings.Join(args[:words], " "), args[words:]
 	switch {
 	case cmd == "admin backup":
+		return cmd, rest, -1, ""
+	case cmd == "admin reset-password" && slices.ContainsFunc(rest, isHelp):
+		return "", nil, 0, commandUsage(cmd)
+	case cmd == "admin reset-password" && (len(rest) != 1 || strings.HasPrefix(rest[0], "-")):
+		return "", nil, 2, "schoty admin reset-password takes one argument, the account's email\n" + commandUsage(cmd)
+	case cmd == "admin reset-password":
 		return cmd, rest, -1, ""
 	case !commands[cmd]:
 		return "", nil, 2, fmt.Sprintf("unknown command %q\n%s", cmd, usage)
@@ -167,6 +175,8 @@ func main() {
 		err = backupWorker(ctx, cfg, log)
 	case "admin setup-token":
 		err = setupToken(ctx, cfg)
+	case "admin reset-password":
+		err = resetPassword(ctx, cfg, args[0])
 	case "admin backup":
 		err = backupCommand(ctx, cfg, log, backupArgs, os.Stdout)
 	case "admin migrate-atlas":
@@ -220,6 +230,25 @@ func setupToken(ctx context.Context, cfg *config.Config) error {
 		return err
 	}
 	fmt.Printf("Setup token (valid 1 hour, single use):\n%s\nOpen %s/setup and paste it.\n", tok, cfg.BaseURL)
+	return nil
+}
+
+// resetPassword is the way back in when no administrator can sign in (ADR 0134): whoever runs
+// commands on the host already holds the database credentials, so this adds no new authority.
+func resetPassword(ctx context.Context, cfg *config.Config, email string) error {
+	pool, err := db.Connect(ctx, cfg.DB.Host, cfg.DB.Port, cfg.DB.Name, cfg.DB.SSLMode, cfg.DB.AppUser, cfg.DB.AppPassword, 1)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	tok, exp, err := identity.New(pool).HostPasswordReset(ctx, identity.Meta{}, email)
+	if errors.Is(err, identity.ErrNotFound) {
+		return fmt.Errorf("no person account with the email %q", email)
+	} else if err != nil {
+		return err
+	}
+	fmt.Printf("%s is signed out of every session.\nOne-time password reset token (single use, valid until %s):\n%s\nOpen %s/reset, paste the token and choose a new password.\n",
+		email, exp.UTC().Format("2006-01-02 15:04 UTC"), tok, cfg.BaseURL)
 	return nil
 }
 

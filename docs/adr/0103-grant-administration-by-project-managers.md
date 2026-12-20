@@ -1,6 +1,6 @@
 # ADR 0103 — Grant administration by project managers: whom to grant, and changing a role in place
 
-- Status — Proposed
+- Status — Accepted 2026-12-18 (operator review)
 - Date — 2026-12-14
 - Amends — ADR 0010 ("The member directory is available to owners and admins"), ADR 0011 (project managers "list and change grants")
 

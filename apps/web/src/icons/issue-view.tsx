@@ -8,5 +8,5 @@ function Icon({ children }: { children: ReactNode }) {
 
 export const ChevronLeft = () => <Icon><path d="M9.5 4l-4 4 4 4" /></Icon>;
 export const ChevronRight = () => <Icon><path d="M6.5 4l4 4-4 4" /></Icon>;
-/** A related issue: a checked box, as Huly marks issues in its relation rows. */
+/** A related issue: a checked box, as the relation rows mark issues. */
 export const IssueIcon = () => <Icon><rect x="2.5" y="2.5" width="11" height="11" rx="2" /><path d="M5.5 8.2l1.7 1.7 3.3-3.6" /></Icon>;

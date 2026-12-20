@@ -195,7 +195,7 @@ function IssueActions({ issue, extra, at, trigger, onClose, onChoose }: {
     ...extra,
     { label: "Copy key", run: () => { copy(issue.key, `Copied ${issue.key}.`); } },
     { label: "Copy link", run: () => { copy(link, `Copied the link to ${issue.key}.`); } },
-    // Huly keeps export in the issue's menu (ADR 0089).
+    // Export sits in the issue's menu (ADR 0089).
     { label: "Download as Markdown", run: () => { void download(workspace, issue); } },
     ...(editable ? ([
       { label: issue.parentId ? "Change or clear parent…" : "Set parent…", kind: "parent" },
@@ -289,7 +289,7 @@ function ActionDialog({ issue, kind, onClose }: { issue: Issue; kind: Kind; onCl
     onClose();
   };
   return <Dialog title={`${titles[kind]}: ${issue.key}`} onClose={onClose}>
-    {kind === "status" && <Transitions issue={issue} onChanged={() => done(`Changed the status of ${issue.key}.`)} />}
+    {kind === "status" && <Transitions issue={issue} onChanged={() => done(`Changed the status of ${issue.key}.`)} onDismiss={onClose} />}
     {kind === "trash" && <Trash issue={issue} onDone={done} />}
     {kind === "move" && <Move issue={issue} onDone={done} />}
     {kind === "priority" && <PriorityForm issue={issue} onDone={done} />}
@@ -438,9 +438,11 @@ function Trash({ issue, onDone }: { issue: Issue; onDone: Done }) {
     <p>{children ? `${issue.key} has child issues. Move them to the top level and trash ${issue.key}?`
       : `Move ${issue.key} “${issue.title}” to the trash? You can restore it from the project's trash.`}</p>
     <Alert>{action.error}</Alert>
+    {/* The shared destructive look (white on the danger fill) and a Cancel, as every other confirmation (A15-1). */}
     <div className="actions">
-      <button type="button" className="danger" disabled={action.busy} data-autofocus onClick={() => void run(children)}>
+      <button type="button" className="danger-fill" disabled={action.busy} onClick={() => void run(children)}>
         {children ? "Detach children and trash" : "Move to trash"}</button>
+      <button type="button" className="secondary" data-autofocus onClick={() => void onDone("")}>Cancel</button>
     </div>
   </>;
 }

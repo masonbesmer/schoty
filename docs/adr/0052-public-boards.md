@@ -30,3 +30,7 @@ V6-1 (docs/18) adds anonymous, read-only public boards. docs/00 and docs/03 requ
 - F7: new tokens are `schoty_pub_` followed by 32 random bytes in base64url (54 characters); the SHA-256 of the whole string is stored. Tokens issued before (43 characters) keep working. `agentrun.Redact` removes `schoty_pub_…` and `schoty_whs_…` values.
 - F5: creating, rotating, reactivating (`active` false → true), turning `indexable` on and widening the organization's `publicBoards` (`off` → `admins` or `managers`, `admins` → `managers`) need recent authentication (403 `recent_auth_required`, the existing convention). Revoking, deleting, narrowing the setting and other edits of a live publication do not. The web client already answers the prompt through `useAdminAction`.
 - F3: restore (ADR 0029) revokes every restored publication (`active` false, version + 1); a publisher reactivates it and the same URL works again.
+
+## Amendment 2026-12-17: rotation also removes the slug URL (QA A10-13)
+
+"Rotate link" is what an owner does when a public link has leaked, and expects every public URL of the board to stop. Rotation now replaces the token **and clears the slug** in the same update, so `/p/{old token}` and `/p/s/{slug}` both answer 404 on the next request. The publisher can set a slug again with `PUT` (the same or another one; it is free again). The web confirmation says both URLs stop working. The contract description of `rotatePublicationToken` says so; the schema is unchanged.

@@ -481,6 +481,15 @@ type GitLink struct {
 	CiUpdatedAt     *time.Time
 }
 
+type GitLinkDismissal struct {
+	WorkspaceID  uuid.UUID
+	IssueID      uuid.UUID
+	RepositoryID uuid.UUID
+	Kind         string
+	RemoteID     string
+	CreatedAt    time.Time
+}
+
 type GitRepository struct {
 	WorkspaceID      uuid.UUID
 	ID               uuid.UUID

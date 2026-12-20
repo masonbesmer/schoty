@@ -90,7 +90,7 @@ test("A06-3: deleting a board puts focus on the heading of the page shown next",
   await expect(page.locator("#main-content h1")).toBeFocused();
 });
 
-test("A06-4, A15-12: staged bulk changes ask before leaving; the bar does not cover the list on a phone", async ({ page }) => {
+test("A06-4, A15-12: staged bulk changes ask before leaving; the bar docks to the bottom on a phone", async ({ page }) => {
   await signIn(page);
   const first = await transition(page, await issue(page, `Bulk one ${run}`), "todo");
   const second = await transition(page, await issue(page, `Bulk two ${run}`), "todo");
@@ -116,9 +116,18 @@ test("A06-4, A15-12: staged bulk changes ask before leaving; the bar does not co
   await leave.getByRole("button", { name: "Cancel" }).click();
   await expect(page).toHaveURL(/tab=issues/u);
   await expect(bar.getByText("Not applied yet: Priority: High.")).toBeVisible();
-  // On a phone the bar scrolls with the list instead of covering it.
+  // On a phone the bar is a slim row at the bottom of the window (R4): the staged changes stay with it, the rest of the
+  // controls open in a sheet, and the page keeps room and scrolls focus clear of it, so it covers no row.
   await page.setViewportSize({ width: 375, height: 812 });
-  expect(await bar.evaluate((element) => getComputedStyle(element).position)).toBe("static");
+  expect(await bar.evaluate((element) => getComputedStyle(element).position)).toBe("fixed");
+  await expect(bar.getByText("Not applied yet: Priority: High.")).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingBottom)).not.toBe("auto");
+  await bar.getByRole("button", { name: "More…" }).click();
+  const sheet = page.getByRole("dialog", { name: "Edit 2 issues" });
+  await expect(sheet.getByLabel("Set priority")).toHaveValue("high");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "More…" })).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 800 });
   // Back to the All mode stays on the page; Back again to the board asks, and agreeing leaves.
   await page.goBack();
@@ -137,7 +146,7 @@ test("A14-1, A08-2: a quick-added issue shows in a long list; an import burst co
   // More than one page of 50 issues, created oldest first, so a new one sorts past the loaded page.
   for (let at = 0; at < 55; at++) await issue(page, `Filler ${String(at)} ${run}`);
   await page.goto(`/?workspace=${workspace}&project=${project}&tab=issues`);
-  await expect(page.getByText(/^Showing 50 of \d+ issues$/u)).toBeVisible();
+  await expect(page.getByText(/^Showing \d+ of \d+ issues$/u)).toBeVisible();
   await quickAdd(page, `Quick ${run}`);
   await expect(page.locator(".issue-row").filter({ hasText: `Quick ${run}` })).toBeVisible();
 

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { isWorkspaceAdmin, useScope } from "../issues.ts";
 import { href, navigate, useRoute } from "../route.ts";
 import { AgentProfiles } from "./AgentProfiles.tsx";
@@ -17,28 +18,32 @@ import { ServiceIdentities } from "./ServiceIdentities.tsx";
 import { Workflows } from "./Workflows.tsx";
 import { Preferences, ProjectLevels } from "../Personal.tsx";
 import { TwoFactorPolicy } from "../TwoFactor.tsx";
+import "../css/settings.css";
 
+// Grouped by scope (ADR 0133, IA-03); route ids and labels are unchanged.
 const sections = [
-  { id: "projects", label: "Projects", admin: false },
-  { id: "notifications", label: "Notifications", admin: false },
-  { id: "workspace", label: "Workspace", admin: true },
-  { id: "members", label: "Members", admin: true },
-  { id: "service-identities", label: "Service identities", admin: true },
-  { id: "ai-providers", label: "AI providers", admin: true },
-  { id: "budgets", label: "Budgets", admin: true },
-  { id: "agent-profiles", label: "Agent profiles", admin: true },
-  { id: "fields", label: "Types and fields", admin: true },
-  { id: "workflows", label: "Workflows", admin: true },
-  { id: "github", label: "Git", admin: true },
-  { id: "plugins", label: "Plugins", admin: true },
-  { id: "data", label: "Data", admin: true },
-  { id: "audit", label: "Audit log", admin: true, instance: true },
-  { id: "backups", label: "Backups and import", admin: false, instance: true },
+  { id: "projects", label: "Projects", admin: false, group: "Workspace" },
+  { id: "workspace", label: "Workspace", admin: true, group: "Workspace" },
+  { id: "members", label: "Members", admin: true, group: "Workspace" },
+  { id: "audit", label: "Audit log", admin: true, instance: true, group: "Workspace" },
+  { id: "fields", label: "Types and fields", admin: true, group: "Issues" },
+  { id: "workflows", label: "Workflows", admin: true, group: "Issues" },
+  { id: "github", label: "Git", admin: true, group: "Integrations" },
+  { id: "plugins", label: "Plugins", admin: true, group: "Integrations" },
+  { id: "service-identities", label: "Service identities", admin: true, group: "Agents & AI" },
+  { id: "ai-providers", label: "AI providers", admin: true, group: "Agents & AI" },
+  { id: "budgets", label: "Budgets", admin: true, group: "Agents & AI" },
+  { id: "agent-profiles", label: "Agent profiles", admin: true, group: "Agents & AI" },
+  { id: "data", label: "Data", admin: true, group: "Data and backups" },
+  { id: "backups", label: "Backups and import", admin: false, instance: true, group: "Data and backups" },
+  { id: "notifications", label: "Notifications", admin: false, group: "Personal" },
 ] as const;
+const groups = [...new Set(sections.map((item) => item.group))];
 
 export function Settings({ section }: { section: string }) {
   const { workspace, role, instanceAdmin } = useScope();
   const route = useRoute();
+  const nav = useRef<HTMLElement>(null);
   const visible = sections.filter((item) => !item.admin && !("instance" in item) || item.admin && isWorkspaceAdmin(role) || "instance" in item && instanceAdmin);
   let content;
   switch (section) {
@@ -58,12 +63,30 @@ export function Settings({ section }: { section: string }) {
     case "backups": content = instanceAdmin ? <><Backups /><Import /></> : <p className="notice">Only instance administrators manage backups.</p>; break;
     default: content = <Projects />;
   }
+  const current = sections.some((item) => item.id === route.settings) ? route.settings : "projects";
+  // In a narrow panel the list is one sideways-scrolling row (settings.css): keep the current section in view.
+  useEffect(() => {
+    const strip = nav.current;
+    if (!strip || getComputedStyle(strip).flexDirection !== "row") return;
+    strip.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [current]);
   return <section aria-labelledby="settings-title" className="settings">
     <h2 id="settings-title" className="visually-hidden">Settings</h2>
-    <nav className="tabs" aria-label="Settings sections">{visible.map((item) =>
-      <a key={item.id} href={href({ workspace, settings: item.id })} aria-current={(route.settings === item.id || (item.id === "projects" && !sections.some((s) => s.id === route.settings))) ? "page" : undefined}
-        onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: item.id }); }}>{item.label}</a>)}</nav>
-    {content}
+    <div className="settings-layout">
+      <nav ref={nav} className="settings-nav" aria-label="Settings sections">{groups.map((group) => {
+        const items = visible.filter((item) => item.group === group);
+        if (items.length === 0) return null;
+        const id = `settings-group-${group.replace(/\W+/gu, "-").toLowerCase()}`;
+        return <div key={group} className="settings-group">
+          <span id={id} className="settings-group-label">{group}</span>
+          <ul aria-labelledby={id}>{items.map((item) => <li key={item.id}>
+            <a href={href({ workspace, settings: item.id })} aria-current={item.id === current ? "page" : undefined}
+              onClick={(event) => { event.preventDefault(); navigate({ workspace, settings: item.id }); }}>{item.label}</a>
+          </li>)}</ul>
+        </div>;
+      })}</nav>
+      <div className="settings-content">{content}</div>
+    </div>
   </section>;
 }
 

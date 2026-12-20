@@ -2,12 +2,13 @@ import { useMilestones } from "./Milestones.tsx";
 import { FilterBar, useURLFilter } from "./FilterBar.tsx";
 import { ProjectHeader, ViewOptions } from "./ProjectHeader.tsx";
 import { SaveAsView } from "./SaveView.tsx";
-import { combine, type IssueFilter } from "./filters.ts";
+import { MAX_VALUES, combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { ask } from "./confirm.tsx";
+import { Dialog } from "./Dialog.tsx";
 import { CreateIssue, setCreated, useCreated } from "./CreateIssue.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedMessage, blockedText } from "./rules.ts";
@@ -21,14 +22,45 @@ import { follow, guardLeave, href, navigate, useRoute, type ProjectTab, type Rou
 import { holdUnsaved } from "./unsaved.ts";
 import { ColumnChoices, GroupBy } from "./IssueTable.tsx";
 import { IssueRows, type BacklogRows } from "./IssueRows.tsx";
-import { groupableFields } from "./grouping.ts";
-import { columnsParam, groupParam, parseColumns, parseGroup, parseSort, rowColumns, sortLabel, sorts } from "./display.ts";
+import { groupableFields, projectFields, type FieldDefinition } from "./grouping.ts";
+import { FieldInput, fieldText } from "./CustomFields.tsx";
+import { columnsParam, groupParam, parseColumns, parseFieldColumns, parseFieldSort, parseGroup, parseSort, rowColumns, sortLabel, sortableKinds, sorts } from "./display.ts";
+import { issueCount } from "./naming.ts";
 
 type IssuePage = components["schemas"]["IssueQueryPage"];
+
+/** Issues per page of one status group on the Issues page. */
+const groupPage = 50;
+
+/** `values` in runs of at most `size` (the server takes at most 16 children in one and/or node). */
+function chunks<T>(values: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(values.length / size) }, (_, at) => values.slice(at * size, (at + 1) * size));
+}
 type Transition = components["schemas"]["AvailableTransition"];
 type Pending = { issue: Issue; transitions?: Transition[] | undefined; warning?: boolean | undefined; transitionId?: string | undefined };
 
 type BulkChanges = components["schemas"]["IssueBulkChanges"];
+type FieldChange = NonNullable<BulkChanges["customFields"]>[number];
+type FieldValue = components["schemas"]["FieldValue"];
+
+/**
+ * Sets or clears one custom field on the selected issues (QA A17-4): choose the field, enter a value, then Set; Clear empties it.
+ * An issue whose type the field does not apply to fails with the reason.
+ */
+function BulkField({ fields, people, onSet }: { fields: FieldDefinition[]; people: { id: string; label: string }[]; onSet: (change: FieldChange) => void }) {
+  const [id, setId] = useState("");
+  const [value, setValue] = useState<FieldValue | null>(null);
+  const field = fields.find((item) => item.id === id);
+  return <>
+    <label className="field"><span>Custom field</span><select value={id} onChange={(event) => { setId(event.target.value); setValue(null); }}>
+      <option value="">Choose…</option>{fields.map((item) => <option key={item.id} value={item.id}>{item.definition.name}</option>)}
+    </select></label>
+    {field && <FieldInput field={field} value={value ?? undefined} required={false} people={people} named={new Map(people.map((person) => [person.id, person.label]))} onChange={setValue} />}
+    {field && <button type="button" className="secondary" disabled={!value} onClick={() => { if (value) onSet({ fieldId: field.id, value }); setValue(null); }}>
+      Set {field.definition.name}</button>}
+    {field && <button type="button" className="secondary" onClick={() => { onSet({ fieldId: field.id }); setValue(null); }}>Clear {field.definition.name}</button>}
+  </>;
+}
 type BulkResult = components["schemas"]["IssueBulkResult"];
 
 /**
@@ -58,16 +90,28 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
   const labels = useProjectLabels(project.id).data;
   const milestones = useMilestones(project.id).data?.filter((m) => m.state === "open") ?? [];
   const people = useAssignable(project.id).data ?? [];
+  const customFields = projectFields([types]);
+  const personNames = people.map((person) => ({ id: person.id, label: person.displayName }));
   const statuses = [...new Map((types ?? []).filter((t) => t.active).flatMap((t) => t.statuses ?? []).map((s) => [s.id, s.name])).entries()];
   const [pending, setPending] = useState<BulkChanges>({});
   const staged = issues.length > 1;
+  // The bottom bar's "More…" sheet (narrow or short screens); it closes once a change is applied, so the result shows.
+  const [sheet, setSheet] = useState(false);
   function apply(changes: BulkChanges, sent: string[]) {
     void action.run(async () => {
-      const outcome = data(await api.POST("/workspaces/{workspace}/issues/bulk", {
-        params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
-        body: { items: issues.map((issue) => ({ id: issue.id, version: issue.version })), atomic: false, changes },
-      }));
+      // The server takes at most 100 issues a request (ADR 0036): a larger selection goes in batches, and their results
+      // are reported together (A07-3). Each issue still takes all of the changes or none.
+      const outcome: BulkResult = { committed: true, results: [] };
+      for (let at = 0; at < issues.length; at += BULK_LIMIT) {
+        const part = data(await api.POST("/workspaces/{workspace}/issues/bulk", {
+          params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
+          body: { items: issues.slice(at, at + BULK_LIMIT).map((issue) => ({ id: issue.id, version: issue.version })), atomic: false, changes },
+        }));
+        outcome.committed &&= part.committed;
+        outcome.results.push(...part.results);
+      }
       setPending({});
+      setSheet(false);
       await refresh();
       onDone({ result: outcome, changes: sent });
     });
@@ -89,6 +133,11 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
       changes.removeAssigneeIds && `Remove assignee: ${name(people, changes.removeAssigneeIds[0])}`,
       changes.startDate && `Start date: ${day(changes.startDate.value)}`,
       changes.dueDate && `Due date: ${day(changes.dueDate.value)}`,
+      ...(changes.customFields ?? []).map((change) => {
+        const field = customFields.find((item) => item.id === change.fieldId);
+        const label = field?.definition.name ?? "Custom field";
+        return `${label}: ${change.value && field ? fieldText(field, change.value, personNames) : "cleared"}`;
+      }),
       changes.trash && "Move to trash",
     ].filter((item): item is string => Boolean(item));
   }
@@ -108,67 +157,146 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
     return () => { release(); unguard(); };
   }, [unapplied, route.workspace, route.project, route.tab]);
   // Where the bar stays at the top of the window, the page keeps keyboard focus out from under it (A15-12): its height is
-  // the page's scroll padding.
+  // the page's scroll padding. Where it is fixed to the bottom, its height is the room the page keeps under the last row,
+  // and it spans the main column only, so the navigator beside it stays whole.
+  const compact = useCompact();
   const bar = useRef<HTMLElement>(null);
   useEffect(() => {
     const element = bar.current;
     if (!element) return undefined;
     const root = document.documentElement;
-    const observer = new ResizeObserver(() => { root.style.setProperty("--bulk-bar-size", `${String(element.offsetHeight)}px`); });
+    const main = compact ? element.closest(".workspace-main") : null;
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty("--bulk-bar-size", `${String(element.offsetHeight)}px`);
+      if (!main) return;
+      const box = main.getBoundingClientRect();
+      root.style.setProperty("--bulk-dock-start", `${String(Math.max(0, box.left))}px`);
+      root.style.setProperty("--bulk-dock-end", `${String(Math.max(0, root.clientWidth - box.right))}px`);
+    });
     observer.observe(element);
-    return () => { observer.disconnect(); root.style.removeProperty("--bulk-bar-size"); };
-  }, []);
+    if (main) observer.observe(main);
+    return () => {
+      observer.disconnect();
+      for (const name of ["--bulk-bar-size", "--bulk-dock-start", "--bulk-dock-end"]) root.style.removeProperty(name);
+    };
+  }, [compact]);
   // A select shows the collected value while it waits for Apply; with one issue it resets after each pick.
   const shown = (value: string | null | undefined) => staged ? value ?? "" : "";
-  return <section ref={bar} className="bulk-bar" aria-label="Bulk edit">
-    <p><strong>{issues.length} selected</strong>{onAll && <> <button type="button" className="link" onClick={onAll}>Select all loaded issues</button></>}</p>
+  const more = useRef<HTMLButtonElement>(null);
+  const pendingId = useId();
+  // The sheet belongs to the bottom bar: a window that grows past the breakpoint drops it rather than keeping it for later.
+  if (!compact && sheet) setSheet(false);
+  // Closing the sheet (its button, Escape, or a change applied) puts focus back on "More…", once the dialog has let go of it.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (sheet) opened.current = true;
+    else if (opened.current) { opened.current = false; more.current?.focus(); }
+  }, [sheet]);
+  // The controls are built once and placed by the layout below: in the bar on a wide, tall screen; in the bottom bar's
+  // quick picks and the "More…" sheet on a narrow or short one. Every copy calls the same pick, so they stay in step.
+  const priority = <label className="field"><span>Set priority</span><select value={shown(pending.priority)} onChange={(e) => { pick({ priority: e.target.value as Issue["priority"] }); }}>
+    <option value="" disabled>Choose…</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}
+  </select></label>;
+  const statusOptions = statuses.map(([id, name]) => <option key={id} value={id}>{name}</option>);
+  const status = <label className="field"><span>Move to status</span><select value={shown(pending.status)} onChange={(e) => { pick({ status: e.target.value }); }}>
+    <option value="" disabled>Choose…</option>{statusOptions}
+  </select></label>;
+  const personOptions = people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>);
+  const controls = <>
+    {priority}
+    {status}
+    <label className="field"><span>Add label</span><select value={shown(pending.addLabelIds?.[0])} onChange={(e) => { pick({ addLabelIds: [e.target.value] }); }}>
+      <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+    </select></label>
+    <label className="field"><span>Remove label</span><select value={shown(pending.removeLabelIds?.[0])} onChange={(e) => { pick({ removeLabelIds: [e.target.value] }); }}>
+      <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+    </select></label>
+    {milestones.length > 0 && <label className="field"><span>Set milestone</span><select value={shown(pending.milestoneId && (pending.milestoneId.value ?? "none"))} onChange={(e) => {
+      pick({ milestoneId: { value: e.target.value === "none" ? null : e.target.value } });
+    }}>
+      <option value="" disabled>Choose…</option><option value="none">No milestone</option>
+      {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+    </select></label>}
+    {/* Assignees and start date, as bulk edit defines them (docs/14 V2-3, ADR 0036; A07-5). */}
+    {people.length > 0 && <label className="field"><span>Add assignee</span><select value={shown(pending.addAssigneeIds?.[0])} onChange={(e) => { pick({ addAssigneeIds: [e.target.value] }); }}>
+      <option value="" disabled>Choose…</option>{personOptions}
+    </select></label>}
+    {people.length > 0 && <label className="field"><span>Remove assignee</span><select value={shown(pending.removeAssigneeIds?.[0])} onChange={(e) => { pick({ removeAssigneeIds: [e.target.value] }); }}>
+      <option value="" disabled>Choose…</option>{personOptions}
+    </select></label>}
+    {customFields.length > 0 && <BulkField fields={customFields} people={personNames} onSet={(change) => {
+      pick({ customFields: [...(pending.customFields ?? []).filter((item) => item.fieldId !== change.fieldId), change] });
+    }} />}
+    <BulkDate label="Set start date" onSet={(day) => { pick({ startDate: { value: day } }); }} />
+    <button type="button" className="secondary" onClick={() => { pick({ startDate: { value: null } }); }}>Clear start date</button>
+    <BulkDate label="Set due date" onSet={(day) => { pick({ dueDate: { value: day } }); }} />
+    <button type="button" className="secondary" onClick={() => { pick({ dueDate: { value: null } }); }}>Clear due date</button>
+    <button type="button" className="secondary danger" onClick={() => {
+      ask({ title: `Move ${String(issues.length)} issues to the trash?`, action: "Move to trash" }, () => { apply({ trash: true }, describe({ trash: true })); });
+    }}>Move to trash</button>
+  </>;
+  const clear = () => { setPending({}); onDone(); };
+  const pendingBlock = (id: string) => summary.length > 0 && <div className="bulk-pending">
+    <p id={id}>Not applied yet: {summary.join("; ")}.</p>
+    <button type="button" disabled={action.busy || issues.length === 0} aria-describedby={id} onClick={() => { apply(pending, summary); }}>
+      Apply to {issueCount(issues.length)}</button>
+    <button type="button" className="secondary" disabled={action.busy} onClick={() => { setPending({}); }}>Discard changes</button>
+  </div>;
+  const selectAll = onAll && <button type="button" className="link" onClick={onAll}>Select all loaded issues</button>;
+  if (!compact) return <section ref={bar} className="bulk-bar" aria-label="Bulk edit">
+    <p><strong>{issues.length} selected</strong>{selectAll && <> {selectAll}</>}</p>
     <fieldset disabled={action.busy || issues.length === 0} className="row">
-      <label className="field"><span>Set priority</span><select value={shown(pending.priority)} onChange={(e) => { pick({ priority: e.target.value as Issue["priority"] }); }}>
-        <option value="" disabled>Choose…</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}
-      </select></label>
-      <label className="field"><span>Move to status</span><select value={shown(pending.status)} onChange={(e) => { pick({ status: e.target.value }); }}>
-        <option value="" disabled>Choose…</option>{statuses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select></label>
-      <label className="field"><span>Add label</span><select value={shown(pending.addLabelIds?.[0])} onChange={(e) => { pick({ addLabelIds: [e.target.value] }); }}>
-        <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-      </select></label>
-      <label className="field"><span>Remove label</span><select value={shown(pending.removeLabelIds?.[0])} onChange={(e) => { pick({ removeLabelIds: [e.target.value] }); }}>
-        <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-      </select></label>
-      {milestones.length > 0 && <label className="field"><span>Set milestone</span><select value={shown(pending.milestoneId && (pending.milestoneId.value ?? "none"))} onChange={(e) => {
-        pick({ milestoneId: { value: e.target.value === "none" ? null : e.target.value } });
-      }}>
-        <option value="" disabled>Choose…</option><option value="none">No milestone</option>
-        {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-      </select></label>}
-      {/* Assignees and start date, as bulk edit defines them (docs/14 V2-3, ADR 0036; A07-5). */}
-      {people.length > 0 && <label className="field"><span>Add assignee</span><select value={shown(pending.addAssigneeIds?.[0])} onChange={(e) => { pick({ addAssigneeIds: [e.target.value] }); }}>
-        <option value="" disabled>Choose…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
-      </select></label>}
-      {people.length > 0 && <label className="field"><span>Remove assignee</span><select value={shown(pending.removeAssigneeIds?.[0])} onChange={(e) => { pick({ removeAssigneeIds: [e.target.value] }); }}>
-        <option value="" disabled>Choose…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
-      </select></label>}
-      <BulkDate label="Set start date" onSet={(day) => { pick({ startDate: { value: day } }); }} />
-      <button type="button" className="secondary" onClick={() => { pick({ startDate: { value: null } }); }}>Clear start date</button>
-      <BulkDate label="Set due date" onSet={(day) => { pick({ dueDate: { value: day } }); }} />
-      <button type="button" className="secondary" onClick={() => { pick({ dueDate: { value: null } }); }}>Clear due date</button>
-      <button type="button" className="secondary danger" onClick={() => {
-        ask({ title: `Move ${String(issues.length)} issues to the trash?`, action: "Move to trash" }, () => { apply({ trash: true }, describe({ trash: true })); });
-      }}>Move to trash</button>
-      <button type="button" className="secondary" onClick={() => { setPending({}); onDone(); }}>Clear selection</button>
+      {controls}
+      <button type="button" className="secondary" onClick={clear}>Clear selection</button>
     </fieldset>
-    {summary.length > 0 && <div className="bulk-pending">
-      <p id="bulk-pending">Not applied yet: {summary.join("; ")}.</p>
-      <button type="button" disabled={action.busy || issues.length === 0} aria-describedby="bulk-pending" onClick={() => { apply(pending, summary); }}>
-        Apply to {issues.length === 1 ? "1 issue" : `${String(issues.length)} issues`}</button>
-      <button type="button" className="secondary" disabled={action.busy} onClick={() => { setPending({}); }}>Discard changes</button>
-    </div>}
+    {pendingBlock("bulk-pending")}
     <Alert>{action.error}</Alert>
   </section>;
+  // On a narrow or short screen (R4) the bar is one slim row fixed to the bottom of the window, so rows selected far down
+  // the list can be acted on where they are. It keeps the two picks used most when triaging (status, then who takes the
+  // work) and puts every control in a sheet behind "More…". Staged changes and their Apply show above the row.
+  const quick = <>
+    <select aria-label="Move to status" value={shown(pending.status)} onChange={(e) => { pick({ status: e.target.value }); }}>
+      <option value="" disabled>Status</option>{statusOptions}
+    </select>
+    {people.length > 0 ? <select aria-label="Add assignee" value={shown(pending.addAssigneeIds?.[0])} onChange={(e) => { pick({ addAssigneeIds: [e.target.value] }); }}>
+      <option value="" disabled>Assign</option>{personOptions}
+    </select> : <select aria-label="Set priority" value={shown(pending.priority)} onChange={(e) => { pick({ priority: e.target.value as Issue["priority"] }); }}>
+      <option value="" disabled>Priority</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}
+    </select>}
+  </>;
+  return <section ref={bar} className="bulk-bar bulk-dock" aria-label="Bulk edit">
+    {!sheet && pendingBlock(pendingId)}
+    {!sheet && <Alert>{action.error}</Alert>}
+    <div className="bulk-dock-row">
+      <strong className="bulk-count">{issues.length} selected</strong>
+      <fieldset disabled={action.busy || issues.length === 0} className="bulk-quick">{quick}</fieldset>
+      <button ref={more} type="button" className="secondary" aria-haspopup="dialog" aria-expanded={sheet} onClick={() => { setSheet(true); }}>More…</button>
+      <button type="button" className="quiet bulk-clear" aria-label="Clear selection" onClick={clear}>×</button>
+    </div>
+    {sheet && <Dialog title={`Edit ${issueCount(issues.length)}`} className="bulk-sheet" onClose={() => { setSheet(false); }}>
+      {selectAll && <p>{selectAll}</p>}
+      <fieldset disabled={action.busy || issues.length === 0} className="row">{controls}</fieldset>
+      {pendingBlock(pendingId)}
+      <Alert>{action.error}</Alert>
+    </Dialog>}
+  </section>;
+}
+
+/** Narrow or short screens (as in styles.css), where the bulk bar docks to the bottom of the window instead of the top. */
+const compactQuery = "(max-width: 650px), (max-height: 600px)";
+function useCompact() {
+  return useSyncExternalStore((change) => {
+    const list = matchMedia(compactQuery);
+    list.addEventListener("change", change);
+    return () => { list.removeEventListener("change", change); };
+  }, () => matchMedia(compactQuery).matches);
 }
 
 /** A bulk edit's result with the changes it sent, as the bar described them. */
 type BulkOutcome = { result: BulkResult; changes: string[] };
+/** Issues one bulk request may name (ADR 0036). */
+const BULK_LIMIT = 100;
 
 /**
  * Outcome of the last bulk edit; failed issues stay selected for another try. Each issue takes all of the changes or
@@ -203,15 +331,24 @@ function Trash({ project }: { project: Project }) {
   if (trash.data.length === 0) return <p>Trash is empty.</p>;
   return <>
     <Alert>{action.error}</Alert>
-    <ul className="records">{trash.data.map((issue) => <li key={issue.id} className="trash-row">
-      <span><code>{issue.key}</code> {issue.title}</span>
-      <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-        data(await api.POST("/workspaces/{workspace}/issues/{issue}/restore", {
-          params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
-        }));
-        await refresh();
-      })}>Restore {issue.key}</button>
-    </li>)}</ul>
+    <ul className="records">{trash.data.map((issue) => {
+      // A sub-issue whose parent is in the trash too waits for its parent (ADR 0016); the row and the refusal name it (A04-4).
+      const parent = trash.data.find((item) => item.id === issue.parentId);
+      return <li key={issue.id} className="trash-row">
+        <span><code>{issue.key}</code> {issue.title}{parent && <span className="muted"> · sub-issue of {parent.key}</span>}</span>
+        <button className="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
+          const result = await api.POST("/workspaces/{workspace}/issues/{issue}/restore", {
+            params: { path: { workspace, issue: issue.id }, header: { "If-Match": versionTag(issue.version), "Idempotency-Key": requestKey() } },
+          });
+          if (result.error?.code === "issue_hierarchy_conflict") {
+            throw new Error(parent ? `Restore ${parent.key} first: ${issue.key} is its sub-issue, and its parent is in the trash too.`
+              : `${issue.key}'s parent issue is in the trash. Restore the parent first.`);
+          }
+          data(result);
+          await refresh();
+        })}>Restore {issue.key}</button>
+      </li>;
+    })}</ul>
   </>;
 }
 
@@ -371,13 +508,18 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   const backlogMode = mode === "backlog";
   // Without `sort=` the backlog is in backlog rank and the other modes newest first.
   const sortKey = parseSort(route.sort);
+  // A custom field sort (QA A17-4) is `sort=field:<id>` or `field:<id>:desc`.
+  const fieldSort = parseFieldSort(route.sort);
+  const sorted = Boolean(sortKey ?? fieldSort);
   const sort = sortKey ?? "created";
+  const sortBody = fieldSort ?? sorts[sort];
   const { grouping, fieldId = "" } = route.group === undefined ? { grouping: "status" as const } : parseGroup(route.group);
   const properties = parseColumns(route.columns, rowColumns);
+  const fieldColumns = parseFieldColumns(route.columns);
   const show = (next: Partial<Route>) => { navigate({ ...route, ...next }, true); };
   const { chips, filter, setChips } = useURLFilter(true);
   // The ranked backlog comes from the backlog endpoint, which narrows only by epic; other chips and sorts go through the issue query.
-  const ranked = backlogMode && !sortKey && chips.every((chip) => chip.field === "epic");
+  const ranked = backlogMode && !sorted && chips.every((chip) => chip.field === "epic");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulk, setBulk] = useState<BulkOutcome>();
   const [creating, setCreating] = useState(false);
@@ -388,8 +530,42 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       return next;
     });
   };
+  const types = useProjectTypes(project.id).data;
+  // Grouped by status, each status group pages on its own and has its own "Show more" at its foot, so a long Backlog never
+  // hides the In progress issues behind one Load more at the bottom of the page. Statuses no active type's workflow names
+  // (an issue left on a retired workflow) share one more query, paged by the page's Load more.
+  const perStatus = !backlogMode && grouping === "status";
+  const scope = combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter);
+  const modeStatuses = perStatus && types ? [...new Map(types.filter((type) => type.active).flatMap((type) => type.statuses ?? [])
+    .filter((status) => mode === "all" || status.category === "todo" || status.category === "active").map((status) => [status.id, status])).values()] : [];
+  const buckets: { id: string; filter: IssueFilter }[] = modeStatuses.length === 0 ? [] : [
+    ...modeStatuses.map((status) => ({ id: status.id, filter: { kind: "status" as const, value: status.id } })),
+    { id: "other", filter: { kind: "and", children: chunks(modeStatuses.map((status) => status.id), MAX_VALUES)
+      .map((ids) => ({ kind: "not", children: [{ kind: "or", children: ids.map((id) => ({ kind: "status", value: id })) }] })) } },
+  ];
+  // The cursors of each group's further pages; a new mode, sort or filter starts every group at its first page again.
+  const listAt = JSON.stringify([mode, route.sort ?? sort, filter]);
+  const [further, setFurther] = useState<{ at: string; cursors: Record<string, string[]> }>({ at: listAt, cursors: {} });
+  const cursors = further.at === listAt ? further.cursors : {};
+  const slots = buckets.flatMap((bucket) => [undefined, ...(cursors[bucket.id] ?? [])].map((cursor) => ({ bucket, cursor })));
+  const groupPages = useQueries({ queries: slots.map(({ bucket, cursor }) => ({
+    queryKey: key("issues", project.id, mode, route.sort ?? sort, filter, "status", bucket.id, cursor ?? ""),
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<IssuePage> => data(await api.POST("/workspaces/{workspace}/issues/query", {
+      params: { path: { workspace }, query: { limit: groupPage, childCounts: true, ...(cursor && { cursor }) } }, signal,
+      body: { filter: combine(scope, bucket.filter), sort: sortBody },
+    })),
+  })) });
+  const bucketState = buckets.map((bucket) => {
+    const pages = slots.flatMap((slot, at) => slot.bucket.id === bucket.id ? [groupPages[at]] : []);
+    const last = pages.at(-1);
+    return { bucket, pages, total: pages[0]?.data?.total, next: last?.data?.nextCursor, busy: pages.some((page) => page?.isFetching && !page.data) };
+  });
+  const loadGroup = (id: string, cursor: string) => {
+    setFurther({ at: listAt, cursors: { ...cursors, [id]: [...(cursors[id] ?? []), cursor] } });
+  };
   const issues = useInfiniteQuery({
-    queryKey: ranked ? key("backlog", project.id, route.epic ?? "") : key("issues", project.id, mode, sort, filter),
+    enabled: !perStatus,
+    queryKey: ranked ? key("backlog", project.id, route.epic ?? "") : key("issues", project.id, mode, route.sort ?? sort, filter),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: IssuePage) => page.nextCursor,
     queryFn: async ({ pageParam, signal }): Promise<IssuePage> => ranked
@@ -398,16 +574,41 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       }))
       : data(await api.POST("/workspaces/{workspace}/issues/query", {
         params: { path: { workspace }, query: { limit: 50, childCounts: true, ...(pageParam && { cursor: pageParam }) } }, signal,
-        body: { filter: combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), sort: sorts[sort] },
+        body: { filter: combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), sort: sortBody },
       })),
   });
-  const items = issues.data?.pages.flatMap((page) => page.items) ?? [];
-  const total = issues.data?.pages[0]?.total ?? 0;
-  const types = useProjectTypes(project.id).data;
+  const firstPages = bucketState.map((state) => state.pages[0]);
+  const list = perStatus ? {
+    ready: types !== undefined && firstPages.every((page) => page?.data),
+    pending: types === undefined || firstPages.some((page) => page?.isPending),
+    error: groupPages.find((page) => page.error)?.error ?? null,
+    items: [...new Map(groupPages.flatMap((page) => page.data?.items ?? []).map((issue) => [issue.id, issue])).values()],
+    total: bucketState.reduce((sum, state) => sum + (state.total ?? 0), 0),
+    more: bucketState.some((state) => state.next),
+  } : {
+    ready: issues.data !== undefined,
+    pending: issues.isPending,
+    error: issues.error,
+    items: issues.data?.pages.flatMap((page) => page.items) ?? [],
+    total: issues.data?.pages[0]?.total ?? 0,
+    more: issues.hasNextPage,
+  };
+  const { items, total } = list;
+  // The page's own Load more: every page of an ungrouped or otherwise grouped list, or the retired-status issues of a status grouping.
+  const other = bucketState.find((state) => state.bucket.id === "other");
+  const loadMore = perStatus ? other?.next !== undefined && (() => { if (other.next) loadGroup("other", other.next); })
+    : issues.hasNextPage && (() => void issues.fetchNextPage());
+  const loadingMore = perStatus ? Boolean(other?.busy) : issues.isFetchingNextPage;
+  const groupMore = Object.fromEntries(bucketState.flatMap((state) => state.bucket.id === "other" || state.total === undefined ? [] : [[`${project.id}:${state.bucket.id}`, {
+    remaining: state.total - state.pages.reduce((sum, page) => sum + (page?.data?.items.length ?? 0), 0),
+    page: groupPage,
+    busy: state.busy,
+    load: () => { if (state.next) loadGroup(state.bucket.id, state.next); },
+  }]]));
   // An issue a group's "+" adds is sorted past the loaded pages of a long list (oldest first): until "Load more" reaches it,
   // it shows at the end of its group, read afresh like any issue, while it still fits the mode and no filter is set (A14-1).
   const [added, setAdded] = useState<string[]>([]);
-  const unloaded = issues.hasNextPage && !filter ? added.filter((id) => !items.some((issue) => issue.id === id)) : [];
+  const unloaded = list.more && !filter ? added.filter((id) => !items.some((issue) => issue.id === id)) : [];
   const extra = useQueries({ queries: unloaded.map((id) => ({
     queryKey: key("issue", id),
     queryFn: async ({ signal }: { signal: AbortSignal }) => data(await api.GET("/workspaces/{workspace}/issues/{issue}", { params: { path: { workspace, issue: id } }, signal })),
@@ -418,24 +619,17 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
   });
   const listed = extra.length > 0 ? [...items, ...extra] : items;
   const fields = groupableFields([types]);
+  const customFields = projectFields([types]);
+  const sortFields = customFields.filter((field) => sortableKinds.has(field.definition.kind));
+  const fieldSorts = sortFields.flatMap((field) => [[`field:${field.id}`, `${field.definition.name} (ascending)`], [`field:${field.id}:desc`, `${field.definition.name} (descending)`]]);
   const editable = project.capabilities.mutateIssues;
   const taskStatuses = types?.find((type) => type.active && type.type.key === "task")?.statuses;
   // Empty status groups of the default type's workflow keep a "+" for every status of the mode while nothing is filtered out.
   const statuses = editable && !filter ? taskStatuses?.filter((status) => mode === "all" || status.category === "todo" || status.category === "active") : undefined;
-  // Loaded pages undercount a large project's groups (pages of 50), so while the list is partial each status group's
-  // header shows its full count: `issues/query` with limit 1 and the same filter plus the status. The Backlog mode's
-  // one group shows the backlog's total.
-  const partial = !backlogMode && grouping === "status" && items.length < total;
-  const counted = partial ? [...new Set([...items.map((issue) => issue.status), ...(statuses ?? []).map((status) => status.id)])] : [];
-  const statusTotals = useQueries({ queries: counted.map((status) => ({
-    queryKey: key("issues", project.id, "count", mode, filter, status),
-    queryFn: async ({ signal }) => data(await api.POST("/workspaces/{workspace}/issues/query", {
-      params: { path: { workspace }, query: { limit: 1 } }, signal,
-      body: { filter: combine(combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), { kind: "status", value: status }) },
-    })).total,
-  })) });
+  // Each status group's header counts its full total, from the first page of its own query; the Backlog mode's one group
+  // shows the backlog's total.
   const counts = backlogMode ? { [`backlog:${project.id}`]: total }
-    : Object.fromEntries(counted.flatMap((status, at) => { const count = statusTotals[at]?.data; return count === undefined ? [] : [[`${project.id}:${status}`, count]]; }));
+    : Object.fromEntries(bucketState.flatMap((state) => state.total === undefined || state.bucket.id === "other" ? [] : [[`${project.id}:${state.bucket.id}`, state.total]]));
   const actions = useBacklogActions(project, items);
   const backlog: BacklogRows = {
     status: taskStatuses?.find((status) => status.category === "backlog"),
@@ -443,7 +637,7 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
     move: editable ? actions.move : undefined,
     busy: actions.busy,
   };
-  const reorderOff = editable && backlogMode && !backlog.reorder && (filter && sortKey ? "Filtered and sorted: clear the filters and choose Backlog order to reorder."
+  const reorderOff = editable && backlogMode && !backlog.reorder && (filter && sorted ? "Filtered and sorted: clear the filters and choose Backlog order to reorder."
     : filter ? "Filtered: clear the filters to reorder the backlog." : "Sorted: choose Backlog order to reorder the backlog.");
   // The tab names the page; the project name is the page heading (V12-10). Trash and Import CSV have their own heading.
   return <section aria-labelledby={trash ? "trash-title" : csv ? "import-title" : "tab-issues"}>
@@ -451,39 +645,42 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
       tools={<>
         <ViewOptions>
           <label className="field"><span>Sort</span>
-            {backlogMode ? <select value={sortKey ?? ""} onChange={(event) => { show({ sort: event.target.value || undefined }); }}>
+            {backlogMode ? <select value={sorted ? route.sort : ""} onChange={(event) => { show({ sort: event.target.value || undefined }); }}>
               <option value="">Backlog order</option>
               {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-            </select> : <select value={sort} onChange={(event) => { show({ sort: event.target.value === "created" ? undefined : event.target.value }); }}>
+              {fieldSorts.map(([value = "", name]) => <option key={value} value={value}>{name}</option>)}
+            </select> : <select value={fieldSort ? route.sort : sort} onChange={(event) => { show({ sort: event.target.value === "created" ? undefined : event.target.value }); }}>
               {Object.entries(sortLabel).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+              {fieldSorts.map(([value = "", name]) => <option key={value} value={value}>{name}</option>)}
             </select>}
           </label>
           {!backlogMode && <GroupBy grouping={grouping} fieldId={fieldId} fields={fields}
             hiddenField={types && grouping === "field" && fieldId && !fields.some((field) => field.id === fieldId) ? fieldId : undefined}
             onChange={(next, field) => { show({ group: next === "status" ? undefined : next === "none" ? "none" : groupParam(next, field) }); }} />}
-          <ColumnChoices legend="Display properties" fixed={["key", "title"]} columns={properties} onChange={(next) => { show({ columns: columnsParam(next, rowColumns) }); }}
+          <ColumnChoices legend="Display properties" fixed={["key", "title"]} columns={properties} onChange={(next) => { show({ columns: columnsParam(next, rowColumns, fieldColumns) }); }}
+            fields={customFields} fieldColumns={fieldColumns} onFields={(ids) => { show({ columns: columnsParam(properties, rowColumns, ids) }); }}
             blocked={route.blocked !== "hide"} onBlocked={(on) => { show({ blocked: on ? undefined : "hide" }); }} />
           {/* A list view of what the page shows now: mode, filter, Epic chip, sort, grouping and properties (V21-9). */}
           <SaveAsView project={project.id} save={async (target) => data(await api.POST("/workspaces/{workspace}/views", {
             params: { path: { workspace }, header: { "Idempotency-Key": requestKey() } },
             body: { ...target,
-              query: { filter: combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), ...(!(backlogMode && !sortKey) && { sort: sorts[sort] }) },
+              query: { filter: combine(combine({ kind: "project", id: project.id }, modeFilter[mode]), filter), ...(!(backlogMode && !sorted) && { sort: sortBody }) },
               display: { layout: "list", grouping: backlogMode ? "status" : grouping, ...(grouping === "field" && !backlogMode && { groupFieldId: fieldId }),
-                columns: columnsParam(properties, rowColumns) ? properties : [] } },
+                columns: columnsParam(properties, rowColumns) ? properties : [], ...(fieldColumns.length > 0 && { fieldColumns }) } },
           }))} />
         </ViewOptions>
       </>}
       actions={editable && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New issue</button>}>
       <FilterBar chips={chips} onChange={setChips} base={{ kind: "project", id: project.id }} projects={[project.id]} epics={project.id} />
-      {issues.data && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : `${String(total)} issues`}</span>}
+      {list.ready && <span className="muted view-count">{items.length < total ? `Showing ${String(items.length)} of ${String(total)} issues` : issueCount(total)}</span>}
       <ModeSwitch mode={mode} />
     </ProjectHeader>}
     {csv ? <CsvImport project={project} /> : trash ? <><h2 id="trash-title">Trash</h2><Trash project={project} /></> : <>
       {!editable && <p className="muted view-note">{viewOnly}</p>}
       {reorderOff && <p className="muted view-note">{reorderOff}</p>}
-      {issues.error && <Alert>{message(issues.error)}</Alert>}
+      {list.error && <Alert>{message(list.error)}</Alert>}
       <Alert>{actions.error}</Alert>
-      {issues.isPending && <p role="status">Loading issues…</p>}
+      {list.pending && <p role="status">Loading issues…</p>}
       {bulk && <BulkSummary outcome={bulk} keys={new Map(items.map((issue) => [issue.id, issue.key]))} />}
       {selected.size > 0 && <BulkBar project={project} issues={items.filter((issue) => selected.has(issue.id))}
         onAll={selected.size < items.length ? () => { select(items.map((issue) => issue.id), true); } : undefined}
@@ -491,12 +688,12 @@ export function ProjectIssues({ project, trash, csv }: { project: Project; trash
           setBulk(result);
           setSelected(new Set(result?.result.results.filter((r) => r.outcome === "failed").map((r) => r.id)));
         }} />}
-      {issues.data && !backlogMode && items.length === 0 && (filter || !statuses || grouping !== "status") && <p>{filter ? "No issues match these filters." : "No issues yet."}</p>}
-      {issues.data && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={listed} properties={properties}
+      {list.ready && !backlogMode && items.length === 0 && (filter || !statuses || grouping !== "status") && <p>{filter ? "No issues match these filters." : "No issues yet."}</p>}
+      {list.ready && (backlogMode || items.length > 0 || (statuses && grouping === "status")) && <IssueRows issues={listed} properties={properties} fieldColumns={fieldColumns}
         grouping={backlogMode ? "status" : grouping} groupFieldId={fieldId} selection={{ selected, onSelect: select }} blocked={route.blocked !== "hide"}
         project={editable ? project : undefined} statuses={statuses} closed={["backlog", "done", "canceled"]} backlog={backlogMode ? backlog : undefined} counts={counts}
-        onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
-      {issues.hasNextPage && <button className="secondary" disabled={issues.isFetchingNextPage} onClick={() => void issues.fetchNextPage()}>Load more</button>}
+        more={perStatus ? groupMore : undefined} partial={list.more} onCreated={(issue) => { setAdded((current) => [...current, issue.id]); }} />}
+      {loadMore && <button className="secondary" disabled={loadingMore} onClick={loadMore}>Load more</button>}
       {creating && <CreateIssue project={project} onClose={() => { setCreating(false); }} />}
       {actions.choice}
     </>}

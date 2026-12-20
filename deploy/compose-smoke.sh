@@ -8,7 +8,7 @@
 # fails with error 23 under pipefail.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export COMPOSE_PROJECT_NAME=schoty-smoke SCHOTY_PORT=${SCHOTY_SMOKE_PORT:-18080}
+export COMPOSE_PROJECT_NAME=schoty-smoke SCHOTY_PORT=${SCHOTY_SMOKE_PORT:-18080} SCHOTY_SEED_STARTER=true # the Starter project check below; also standalone
 export SCHOTY_BASE_URL="http://localhost:$SCHOTY_PORT" SCHOTY_SECRETS_DIR="$PWD/.build/smoke-secrets"
 dc() { docker compose -p "$COMPOSE_PROJECT_NAME" "$@"; }
 cleanup() { status=$?; [ $status -ne 0 ] && dc logs --no-color --tail 80 migrate app backup || true; dc down -v --remove-orphans >/dev/null 2>&1 || true; rm -rf "$SCHOTY_SECRETS_DIR"; exit $status; }
@@ -18,7 +18,7 @@ base="http://127.0.0.1:$SCHOTY_PORT"
 
 rm -rf "$SCHOTY_SECRETS_DIR"; ./deploy/init-secrets.sh "$SCHOTY_SECRETS_DIR" >/dev/null
 step "build and start"; dc up -d --build --wait --wait-timeout 180
-step "health";   curl -fsS "$base/api/v2/health" | tee /dev/stderr | grep "\"version\":\"${SCHOTY_VERSION:-3.0.1}\"" >/dev/null
+step "health";   curl -fsS "$base/api/v2/health" | tee /dev/stderr | grep "\"version\":\"${SCHOTY_VERSION:-3.1.0}\"" >/dev/null
 step "ready";    curl -fsS "$base/api/v2/ready"; echo
 step "metrics requires token"
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/metrics")" = 401
