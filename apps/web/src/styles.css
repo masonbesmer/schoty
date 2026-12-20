@@ -16,8 +16,8 @@ h1 { font-size: var(--text-xl); margin: 0 0 1.25rem; }
 h2 { font-size: var(--text-lg); margin: 0 0 .75rem; }
 h3 { font-size: var(--text-base); }
 a { color: var(--accent); text-decoration: none; }
-/* Links inside sentences stay underlined, so color is never the only cue (WCAG 1.4.1). */
-a:hover, p a { text-decoration: underline; text-underline-offset: .2em; }
+/* Links inside sentences stay underlined, so color is never the only cue (WCAG 1.4.1); a muted note is a sentence too. */
+a:hover, p a, .muted a { text-decoration: underline; text-underline-offset: .2em; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Tabular figures for keys, counts and dates, so columns of them line up. */
 .count, .issue-key, .row-key, .card-key, .date, time { font-variant-numeric: tabular-nums; }
@@ -330,7 +330,10 @@ kbd { font: 500 var(--text-xs)/1.6 var(--mono); border: 1px solid var(--line); b
 .records.inbox > li p { margin: 0; max-width: none; }
 .records.inbox .inbox-meta { flex: none; }
 .records.inbox .inbox-message { flex-basis: 100%; }
-.inbox-group summary { cursor: pointer; }
+/* A group's toggle is at least 24px tall (WCAG 2.5.8) and a full touch target under a finger, the text centred in it;
+   it stays a list item so it keeps its disclosure marker. */
+.inbox-group summary { --toggle: calc(24 * var(--px)); cursor: pointer; min-block-size: var(--toggle); padding-block: max(0px, calc((var(--toggle) - 1lh) / 2)); }
+@media (pointer: coarse) { .inbox-group summary { --toggle: var(--target); } }
 .inbox-group ul { list-style: none; margin: .25rem 0 0; padding-inline-start: 1rem; }
 .inbox-group li { padding-block: .125rem; }
 /* A17-14 (d): text in descriptions and comments uses the column's width like the title and code above it. */
