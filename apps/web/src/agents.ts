@@ -60,6 +60,20 @@ export function runDuration(from: string, to: string): string {
   return `${String(Math.floor(minutes / 60))} h${rest ? ` ${String(rest)} min` : ""}`;
 }
 
+/**
+ * When an approval expires, in words relative to now: "Expires in 45 min", "Expires in 3 h", "Expires in 2 days", or
+ * "Expired". `soon` is the last hour, when the card warns, because a missed approval stops the run.
+ */
+export function approvalExpiry(expiresAt: string, now: number = Date.now()): { text: string; soon: boolean } {
+  const minutes = Math.floor((Date.parse(expiresAt) - now) / 60_000);
+  if (minutes < 0) return { text: "Expired", soon: true };
+  if (minutes < 1) return { text: "Expires in under a minute", soon: true };
+  if (minutes < 60) return { text: `Expires in ${String(minutes)} min`, soon: true };
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return { text: `Expires in ${String(hours)} h`, soon: false };
+  return { text: `Expires in ${String(Math.floor(hours / 24))} days`, soon: false };
+}
+
 /** When the run's work began: its first stage start, else when it was requested. */
 export function runStart(run: AgentRun): string {
   return (run.stages ?? []).map((s) => s.startedAt).filter((t) => t !== undefined).sort()[0] ?? run.createdAt;
