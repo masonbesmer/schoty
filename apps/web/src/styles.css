@@ -8,6 +8,9 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; font-synthesis-weight: none; }
+/* index.html sets viewport-fit=cover so the bulk bar can clear the home indicator (R4); the page keeps its sides clear of a
+   landscape notch itself. The insets are 0 everywhere else. */
+body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
 ::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 p { max-width: 62ch; text-wrap: pretty; }
 /* Headings (ADR 0133): page title 20px, section 16px, group 14px, all 600; no oversized display type inside the app. */
@@ -738,7 +741,36 @@ img.schoty-image { display: block; max-width: 100%; max-height: 32rem; height: a
 .created-notice { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .5rem 1rem; }
 .created-notice p { margin: 0; }
 
-/* The bulk-edit bar (A15-12): on a phone, a short window or at 200% zoom it would cover most of the page and the focused row,
-   so there it scrolls with the list; elsewhere it stays at the top and the page scrolls focus clear of it. */
-@media (max-width: 650px), (max-height: 600px) { .bulk-bar { position: static; } }
+/* The bulk-edit bar (A15-12): on a wide, tall screen it stays at the top of the list and the page scrolls focus clear of it. */
 @media (min-width: 651px) and (min-height: 601px) { html:has(.bulk-bar) { scroll-padding-block-start: calc(var(--bulk-bar-size, 0px) + .75rem); } }
+/* On a phone, a short window or at 200% zoom the full form would cover most of the page, and left at the top of the list it
+   is a scroll away from rows selected further down. There (IssueList's useCompact) it is one slim row fixed to the bottom
+   of the window: the count, two quick picks, "More…" and Clear (R4). It clears the home indicator, and the page keeps room
+   under the last row and scrolls focus clear of it, so the bar never sits over a row or the focused control. */
+.bulk-dock { position: fixed; z-index: 3; inset: auto var(--bulk-dock-end, 0px) 0 var(--bulk-dock-start, 0px); margin: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  border-block-start: 1px solid var(--line); box-shadow: var(--shadow-3);
+  padding: calc(6 * var(--px)) max(calc(8 * var(--px)), env(safe-area-inset-right)) calc(6 * var(--px) + env(safe-area-inset-bottom)) max(calc(12 * var(--px)), env(safe-area-inset-left)); }
+.bulk-dock-row { display: flex; align-items: center; gap: calc(6 * var(--px)); min-block-size: var(--target); }
+.bulk-dock .bulk-count { flex: none; white-space: nowrap; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+/* The quick picks share what the count and buttons leave (a long status name is cut short rather than pushing "More…" off),
+   up to a comfortable width on a wide, short window. */
+.bulk-dock .bulk-quick { display: flex; flex: 1 1 0; min-inline-size: 0; gap: calc(6 * var(--px)); margin: 0; padding: 0; border: 0; }
+.bulk-dock .bulk-quick select { flex: 1 1 0; min-inline-size: 0; max-inline-size: calc(200 * var(--px)); inline-size: auto; padding-inline: calc(6 * var(--px)) calc(2 * var(--px)); }
+.bulk-dock-row > button { flex: none; padding-inline: calc(10 * var(--px)); }
+.bulk-dock-row > .bulk-clear { min-inline-size: var(--target); padding-inline: 0; font-size: var(--text-lg); }
+/* Staged changes sit above the row: what waits, then Apply and Discard side by side. */
+.bulk-dock .bulk-pending { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: calc(6 * var(--px)) calc(8 * var(--px)); margin: 0 0 calc(6 * var(--px)); }
+@media (max-width: 650px) { .bulk-dock .bulk-pending { grid-template-columns: auto auto minmax(0, 1fr); } .bulk-dock .bulk-pending p { grid-column: 1 / -1; } }
+.bulk-dock > .notice { margin: 0 0 calc(6 * var(--px)); }
+html:has(.bulk-dock) { scroll-padding-block-end: calc(var(--bulk-bar-size, 0px) + .75rem); }
+:has(> .bulk-dock) { padding-block-end: calc(var(--bulk-bar-size, 0px) + .75rem); }
+html:has(.bulk-dock) .toast { inset-block-end: calc(var(--bulk-bar-size, 0px) + 1rem); }
+/* "More…" opens every control in a sheet rising from the bottom edge, at most 80% of the window high, scrolling inside. */
+.dialog.bulk-sheet { inline-size: min(40rem, 100vw); max-inline-size: 100vw; max-block-size: 80svh; margin: auto auto 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding-block-end: calc(1.5rem + env(safe-area-inset-bottom)); }
+.dialog.bulk-sheet .dialog-head { position: sticky; inset-block-start: -1.5rem; z-index: 1; align-items: center; margin: -1.5rem -1.5rem .5rem; padding: .75rem 1rem .5rem 1.5rem;
+  background: var(--overlay-bg); }
+.dialog.bulk-sheet fieldset { margin: 0; padding: 0; border: 0; }
+/* Staged changes stay in view at the sheet's foot while the controls scroll, so Apply is always one tap away. */
+.dialog.bulk-sheet .bulk-pending { position: sticky; inset-block-end: calc(-1.5rem - env(safe-area-inset-bottom)); margin: 1rem -1.5rem calc(-1.5rem - env(safe-area-inset-bottom));
+  padding: .75rem 1.5rem calc(.75rem + env(safe-area-inset-bottom)); border-block-start: 1px solid var(--divider); background: var(--overlay-bg); }
