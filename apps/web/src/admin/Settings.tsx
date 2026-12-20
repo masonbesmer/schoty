@@ -64,10 +64,11 @@ export function Settings({ section }: { section: string }) {
     default: content = <Projects />;
   }
   const current = sections.some((item) => item.id === route.settings) ? route.settings : "projects";
-  // On narrow screens the list scrolls sideways: keep the current section in view.
+  // In a narrow panel the list is one sideways-scrolling row (settings.css): keep the current section in view.
   useEffect(() => {
-    if (!matchMedia("(max-width: 720px)").matches) return;
-    nav.current?.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
+    const strip = nav.current;
+    if (!strip || getComputedStyle(strip).flexDirection !== "row") return;
+    strip.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [current]);
   return <section aria-labelledby="settings-title" className="settings">
     <h2 id="settings-title" className="visually-hidden">Settings</h2>

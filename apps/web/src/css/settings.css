@@ -1,4 +1,6 @@
-/* Settings shell (ADR 0133, IA-03): a grouped section list in a left column inside the content panel. */
+/* Settings shell (ADR 0133, IA-03): a grouped section list in a left column inside the content panel. The panel is a
+   container so the list moves on top when the panel itself is narrow, also on a wide screen with the sidebar open. */
+.settings { container: settings / inline-size; }
 .settings-layout { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); gap: 2.5rem; align-items: start; }
 .settings-content { min-width: 0; max-width: 72rem; }
 /* Forms and prose keep a readable measure; tables and editors may use the full column. */
@@ -23,8 +25,9 @@
 .settings-danger .actions { margin-block: .75rem 0; }
 
 
-/* Narrow screens: one sideways-scrolling row of links; group names stay as the lists' accessible names. */
-@media (max-width: 720px) {
+/* Narrow panels: one sideways-scrolling row of links; group names stay as the lists' accessible names. Measured on the
+   panel, not the screen, so tables such as Members keep the full width when the sidebar takes a third of the screen. */
+@container settings (max-width: 45rem) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .settings-nav {
     position: relative; flex-direction: row; gap: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
