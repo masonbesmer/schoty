@@ -33,7 +33,8 @@ export function StatusMark({ status }: { status: WorkflowStatus }) {
 
 /**
  * One issue on one line (ADR 0084): priority, key, status, title, then only the properties that are set, then dates and
- * avatars on the right, and the actions menu. Empty values draw nothing. Its label reads key, title and status.
+ * avatars on the right, and the actions menu. Empty values draw nothing. Its label reads key, title and status. In a
+ * list 54rem or narrower the same elements make two lines, the title first (css/lists.css); keep this DOM order.
  */
 function Row({ issue, index, names, properties, fields, blocked, grouped, parents, selection, backlog }: {
   issue: Issue; index: number; names: Names; properties: Column[]; fields: FieldDefinition[]; blocked: boolean; grouped: boolean; parents: Map<string, string>;
