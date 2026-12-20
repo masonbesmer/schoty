@@ -99,6 +99,15 @@
   /* An empty first item lets even the first chip drop to the clipped second line when it does not fit, instead of being cut. */
   .row-labels .label-chips::before { content: ""; block-size: 1.5rem; margin-inline-end: -.25rem; }
 }
+/* Just over that (a wide screen with the sidebar open, an unfolded phone), the full status and type names left the
+   title a sliver. There they shrink to their icons first, clipped rather than removed so the row still reads its
+   names to assistive tech, and the title gets the room. */
+@container (min-width: 40.0625rem) and (max-width: 50rem) {
+  .issue-list .row-lozenge { min-inline-size: 0; }
+  /* The gap is wider than the end padding, so the name starts past the clip edge instead of peeking into the padding. */
+  .issue-list .row-lozenge .lozenge { inline-size: calc(1.1em + .8rem); gap: .5rem; overflow: hidden; }
+  .issue-list .row-type { min-inline-size: 0; inline-size: 1.25rem; }
+}
 /* Narrow: the key, status and type make the first line, the title the full width under them (never a sliver beside them,
    A15-4), then labels and meta, the meta flush right. The checkbox sits in a gutter of its own, so every line of the row
    (key, title, labels) starts at the same edge. */
