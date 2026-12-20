@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dateAfter, shortDate } from "./dates.ts";
 import {
-  currentZone, dayIn, deviceTimeZone, formatDate, formatDateTime, formatDay, formatStampIn, fromZonedInput, isTimeZone, preferredTimeZone,
+  currentZone, dayIn, deviceTimeZone, formatDate, formatDateTime, formatDay, formatDayRange, formatStampIn, fromZonedInput, isTimeZone, preferredTimeZone,
   setTimeZonePreference, timeZone, timeZones, toZonedInput, today, zoneAliases, zoneLabel,
 } from "./time.ts";
 
@@ -48,6 +48,14 @@ describe("display time zone", () => {
       expect(formatDay("2026-01-01", { dateStyle: "full" })).toBe("Thursday, January 1, 2026");
       expect(shortDate("2026-01-01", new Date("2026-06-01T12:00:00Z")).full).toBe("Thursday, January 1, 2026");
     }
+  });
+
+  it("says a range of days briefly, and as typed when it is not one", () => {
+    // ICU puts thin spaces around the dash; plain spaces here keep the expectation readable.
+    const plain = (text: string) => text.replace(/\u2009/gu, " ");
+    expect(plain(formatDayRange("2026-12-14", "2026-12-20", { day: "numeric", month: "short", year: "numeric" }))).toBe("Dec 14 – 20, 2026");
+    expect(plain(formatDayRange("2026-10-01", "2026-12-31", { month: "short", year: "numeric" }))).toBe("Oct – Dec 2026");
+    expect(formatDayRange("20270-0-01", "2027-01-31", { month: "short", year: "numeric" })).toBe("20270-0-01 – 2027-01-31");
   });
 
   it("puts timestamps on the display zone's day", () => {

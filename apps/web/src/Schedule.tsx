@@ -1,15 +1,19 @@
 import type { components } from "@schoty/sdk";
+import { StatusIcon } from "@schoty/design-tokens";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { api, data, message, problemCode } from "./api.ts";
-import { addDays, addMonths, calendarRange, dayList, daysBetween, resize, shift, span, step, timelineRange, weekStart,
-  type CalendarMode, type Dates, type Range, type Zoom } from "./dates.ts";
+import { addDays, addMonths, agenda, calendarRange, dayList, daysBetween, resize, shift, span, step, timelineRange, weekStart,
+  type AgendaMark, type CalendarMode, type Dates, type Range, type Zoom } from "./dates.ts";
 import { Alert, useAction, val } from "./forms.tsx";
+import { categoryLabel } from "./IssueRows.tsx";
 import { dateAfter, useKey, useRefresh, useScope, type SavedView } from "./issues.ts";
 import { usePreference } from "./prefs.ts";
 import { href, navigate, useRoute, follow } from "./route.ts";
-import { formatDay } from "./time.ts";
+import { CalendarIcon } from "./icons/issue-chrome.tsx";
+import { ChevronLeft, ChevronRight } from "./icons/issue-view.tsx";
+import { formatDay, formatDayRange } from "./time.ts";
 import { MAX_DAY, withFieldErrors } from "./fieldErrors.ts";
 import { tip } from "./tooltip.ts";
 
@@ -200,15 +204,50 @@ function DatesDialog({ item, busy, error: refused, onClose, onSubmit }: {
   </Dialog>;
 }
 
+/**
+ * The calendar's and timeline's one toolbar row: Previous · Today · Next, the period shown, then the zoom or "Show" choice.
+ * Previous and Next are icon buttons with those names, so the row fits a folded phone with the period beside them.
+ */
 function PeriodNav({ label, onStep, onToday, children }: { label: string; onStep: (by: number) => void; onToday: () => void; children: ReactNode }) {
-  return <div className="list-controls">
-    <button type="button" className="secondary" onClick={() => { onStep(-1); }}>Previous</button>
-    <button type="button" className="secondary" onClick={onToday}>Today</button>
-    <button type="button" className="secondary" onClick={() => { onStep(1); }}>Next</button>
+  return <div className="schedule-bar">
+    <div className="schedule-step">
+      <button type="button" className="secondary icon-only" aria-label="Previous" {...tip("Previous")} onClick={() => { onStep(-1); }}><ChevronLeft /></button>
+      <button type="button" className="secondary" onClick={onToday}>Today</button>
+      <button type="button" className="secondary icon-only" aria-label="Next" {...tip("Next")} onClick={() => { onStep(1); }}><ChevronRight /></button>
+    </div>
     <h3 aria-live="polite">{label}</h3>
     {children}
   </div>;
 }
+
+/** The help line under the toolbar: one sentence for a mouse and keyboard, another for touch (only one shows). */
+const Hint = ({ id, fine, touch }: { id?: string; fine: string; touch: string }) =>
+  <p id={id} className="instruction schedule-hint"><span className="hint-fine">{fine}</span><span className="hint-touch">{touch}</span></p>;
+
+/**
+ * True while `element` is at most `rem` root ems wide, kept up to date as it resizes. The calendar measures instead of
+ * relying on a container query alone because a narrow calendar renders different markup (an agenda list, not the grid
+ * table): hiding one of two copies with CSS would still put every day and issue link in the page twice. It is measured
+ * when the element attaches, before the first paint, so a phone never flashes the grid.
+ */
+function useNarrow(rem: number) {
+  const [narrow, setNarrow] = useState(false);
+  const observer = useRef<ResizeObserver>(undefined);
+  const ref = useCallback((element: HTMLElement | null) => {
+    observer.current?.disconnect();
+    if (!element) return;
+    const measure = () => {
+      const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      setNarrow(element.clientWidth <= rem * root);
+    };
+    observer.current = new ResizeObserver(measure);
+    observer.current.observe(element);
+    measure();
+  }, [rem]);
+  return [narrow, ref] as const;
+}
+
+const markLabel: Record<AgendaMark, string> = { start: "Starts", due: "Due", both: "Starts and due", ongoing: "Continues" };
 
 const keySteps: Record<string, (day: string) => string> = {
   ArrowLeft: (day) => addDays(day, -1), ArrowRight: (day) => addDays(day, 1),
@@ -226,7 +265,17 @@ export function Calendar({ view }: { view: SavedView }) {
   const schedule = useSchedule(view.id, range);
   const s = schedule.data;
   const grid = useRef<HTMLTableElement>(null);
-  const reschedule = useReschedule(() => { grid.current?.querySelector<HTMLElement>(`[data-day="${selected}"]`)?.focus(); });
+  // Under 40rem (a folded phone, or an unfolded one in portrait with the sidebar open) the grid's seven columns are about
+  // 50px each, too narrow for an issue's key and title: the period is shown as an agenda of days instead.
+  const [narrow, measure] = useNarrow(40);
+  const list = useRef<HTMLOListElement>(null);
+  // The agenda's "Change dates" button that opened the Dates dialog, so focus goes back to it after the change.
+  const trigger = useRef<HTMLElement>(null);
+  const toToday = useRef(false);
+  const reschedule = useReschedule(() => {
+    if (!narrow) grid.current?.querySelector<HTMLElement>(`[data-day="${selected}"]`)?.focus();
+    else if (trigger.current?.isConnected) trigger.current.focus();
+  });
   const open = useOpen();
   const moved = useRef(false);
   useEffect(() => {
@@ -248,6 +297,17 @@ export function Calendar({ view }: { view: SavedView }) {
   const month = selected.slice(0, 7);
   const today = dateAfter(0);
   const selectedItems = onDay.get(selected) ?? [];
+  // The agenda lists the month itself (or the week), not the grid's leading and trailing days of other months.
+  const shown = timelineRange(period, selected);
+  const milestoneDays = (s?.milestones ?? []).flatMap((m) => milestoneDay(m) ?? []);
+  const agendaDays = narrow && s ? agenda(s.issues, shown, today, milestoneDays) : [];
+  const agendaEmpty = agendaDays.every((d) => d.entries.length === 0 && milestonesOn(d.day).length === 0);
+  useEffect(() => {
+    // "Today" in the agenda brings today's day into view (the grid always shows the whole month).
+    if (!narrow || !toToday.current || !s) return;
+    toToday.current = false;
+    list.current?.querySelector(`[data-agenda-day="${today}"]`)?.scrollIntoView({ block: "start" });
+  });
   const keyboard = (event: KeyboardEvent, day: string) => {
     const next = keySteps[event.key]?.(day);
     if (!next) return;
@@ -256,19 +316,49 @@ export function Calendar({ view }: { view: SavedView }) {
     setSelected(next);
   };
 
-  return <section aria-labelledby="calendar-title" className="schedule">
-    <h2 id="calendar-title">{view.name} · Calendar</h2>
+  return <section aria-labelledby="calendar-title" className="schedule" ref={measure}>
+    {/* The page header names the view and the mode; this heading stays for the outline and names the grid. */}
+    <h2 id="calendar-title" className="visually-hidden">{view.name} · Calendar</h2>
     <PeriodNav label={formatDay(selected, period === "month" ? { month: "long", year: "numeric" } : { day: "numeric", month: "long", year: "numeric" })}
-      onStep={(by) => { setSelected(step(period, selected, by)); }} onToday={() => { setSelected(today); }}>
+      onStep={(by) => { setSelected(step(period, selected, by)); }} onToday={() => { toToday.current = true; setSelected(today); }}>
       <label className="switcher"><span>Show</span><select value={period} onChange={(event) => { setMode(event.target.value); }}>
         <option value="month">Month</option><option value="week">Week</option>
       </select></label>
     </PeriodNav>
-    <p id="calendar-help" className="instruction">Arrow keys move between days, Page Up and Page Down between months. Drag an issue to another day, or choose a day and change its dates below.</p>
+    {narrow
+      ? <Hint id="calendar-help" fine="Days with issues, in order. Choose an issue to open it, or its calendar button to change its dates."
+        touch="Days with issues, in order. Tap an issue to open it, or its calendar button to change its dates." />
+      : <Hint id="calendar-help" fine="Arrow keys move between days, Page Up and Page Down between months. Drag an issue to another day, or choose a day and change its dates below."
+        touch="Tap a day’s number to list its issues below and change their dates." />}
     {s && <ScheduleFlags schedule={s} />}
     {schedule.error && <Alert>{message(schedule.error)}</Alert>}
     {!s && !schedule.error && <p role="status">Loading calendar…</p>}
     {reschedule.status}
+    {narrow ? s && (agendaEmpty
+      ? <p className="muted agenda-empty">No issues between {formatDay(shown.from, { day: "numeric", month: "short" })} and {formatDay(shown.to, { day: "numeric", month: "short", year: "numeric" })}.</p>
+      : <ol className="agenda" ref={list} role="list" aria-label={`${view.name} · Agenda`} aria-busy={schedule.isFetching || reschedule.busy}>
+        {agendaDays.map(({ day, entries }) => <li key={day} className="agenda-day" data-agenda-day={day}>
+          <h3 className="agenda-date" aria-current={day === today ? "date" : undefined}>
+            {formatDay(day, { weekday: "short", day: "numeric", month: "short" })}
+            {day === today && <span className="agenda-today"><CalendarIcon /> Today</span>}
+          </h3>
+          <ul className="agenda-items">
+            {milestonesOn(day).map((m) => <li key={m.id} className="agenda-row agenda-milestone"><span className="agenda-diamond" aria-hidden="true">◆</span> Milestone: {m.name}</li>)}
+            {entries.length === 0 && milestonesOn(day).length === 0 && <li className="agenda-row agenda-none">No issues on this day.</li>}
+            {entries.map(({ item, mark }) => <li key={item.id} className={closed(item) ? "agenda-row closed" : "agenda-row"}>
+              <a className="agenda-link" {...open(item)}>
+                <span className={`row-status status-${item.statusCategory}`}><StatusIcon category={item.statusCategory} /><span className="visually-hidden">{categoryLabel[item.statusCategory]}</span></span>
+                <code>{item.key}</code>
+                <span className="agenda-title">{item.title}</span>
+                <span className="agenda-mark">{markLabel[mark]}</span>
+              </a>
+              <button type="button" className="quiet icon-only agenda-dates" aria-label={`Change dates for ${item.key}`} {...tip("Change dates")}
+                onClick={(event) => { trigger.current = event.currentTarget; reschedule.edit(item); }}><CalendarIcon /></button>
+            </li>)}
+          </ul>
+        </li>)}
+      </ol>)
+    : <>
     <table className="calendar" ref={grid} aria-labelledby="calendar-title" aria-busy={schedule.isFetching || reschedule.busy}>
       <thead><tr>{days.slice(0, 7).map((day) => <th key={day} scope="col">{formatDay(day, { weekday: "short" })}</th>)}</tr></thead>
       <tbody>{Array.from({ length: days.length / 7 }, (_, week) => <tr key={week}>{days.slice(week * 7, week * 7 + 7).map((day) => {
@@ -310,10 +400,34 @@ export function Calendar({ view }: { view: SavedView }) {
           <button type="button" className="secondary" aria-label={`Change dates for ${item.key}`} onClick={() => { reschedule.edit(item); }}>Change dates</button>
         </li>)}</ul>}
     </section>
+    </>}
   </section>;
 }
 
+/** Day width before the timeline is measured; then a day takes its share of the free width, within these bounds (below the least, the timeline scrolls inside itself). */
 const dayWidth: Record<Zoom, number> = { week: 96, month: 32, quarter: 10 };
+const dayBounds: Record<Zoom, [number, number]> = { week: [24, 144], month: [6, 48], quarter: [2, 16] };
+const rangeFormat: Record<Zoom, Intl.DateTimeFormatOptions> = {
+  week: { day: "numeric", month: "short", year: "numeric" }, month: { month: "long", year: "numeric" }, quarter: { month: "short", year: "numeric" },
+};
+
+/** The width the timeline's track may take: the timeline's own width less its label column, kept up to date. */
+function useTrackRoom() {
+  const [room, setRoom] = useState(0);
+  const observer = useRef<ResizeObserver>(undefined);
+  const ref = useCallback((element: HTMLDivElement | null) => {
+    observer.current?.disconnect();
+    if (!element) return;
+    const measure = () => {
+      const label = element.querySelector<HTMLElement>(".timeline-label");
+      setRoom(Math.max(0, element.clientWidth - (label?.offsetWidth ?? 0)));
+    };
+    observer.current = new ResizeObserver(measure);
+    observer.current.observe(element);
+    measure();
+  }, []);
+  return [room, ref] as const;
+}
 const ROW = 44;
 type Drag = { id: string; edge: "move" | "start" | "due"; x: number; days: number };
 
@@ -330,8 +444,11 @@ export function Timeline({ view }: { view: SavedView }) {
   const open = useOpen();
   const route = useRoute();
   const [drag, setDrag] = useState<Drag>();
-  const px = dayWidth[zoom];
+  const [room, trackRef] = useTrackRoom();
   const days = dayList(range.from, range.to);
+  // The whole period fits the free width when it can, so the axis runs from the first day to the last (it stopped at the 11th).
+  const [least, most] = dayBounds[zoom];
+  const px = room > 0 ? Math.min(most, Math.max(least, Math.floor(room / days.length * 100) / 100)) : dayWidth[zoom];
   const width = days.length * px;
   const rows = (s?.issues ?? []).filter((item) => span(item));
   const row = new Map(rows.map((item, at) => [item.id, at]));
@@ -339,48 +456,70 @@ export function Timeline({ view }: { view: SavedView }) {
     if (drag?.id !== item.id) return item;
     return drag.edge === "move" ? shift(item, drag.days) : resize(item, drag.edge, drag.days);
   };
+  /** A bar cut to the period: an issue running past either end stops at that edge, square there and without that end's handle. */
   const bar = (item: Item) => {
     const occupied = span(datesOf(item));
-    if (!occupied) return { left: 0, width: 0 };
-    return { left: daysBetween(range.from, occupied.from) * px, width: (daysBetween(occupied.from, occupied.to) + 1) * px };
+    if (!occupied) return { left: 0, width: 0, cutStart: false, cutEnd: false };
+    const start = daysBetween(range.from, occupied.from);
+    const end = daysBetween(range.from, occupied.to) + 1;
+    const from = Math.max(0, start);
+    const to = Math.min(days.length, end);
+    return { left: from * px, width: Math.max(0, to - from) * px, cutStart: start < 0, cutEnd: end > days.length };
   };
+  // A milestone's diamond and line only inside the period: one outside it widened the scroll past the axis.
+  const inRange = (day: string | undefined): day is string => day !== undefined && day >= range.from && day <= range.to;
+  // A day's number shows when the day is wide enough for it; otherwise Mondays, or the 1st of each month in a long period.
+  const ticked = (day: string) => px >= 18 || (px * 7 >= 20 ? day === weekStart(day) : day.endsWith("-01"));
   const keyOf = new Map(rows.map((item) => [item.id, item.key]));
   const blocks = (item: Item) => (s?.dependencies ?? []).filter((d) => d.fromIssueId === item.id).map((d) => keyOf.get(d.toIssueId)).filter(Boolean);
 
   const down = (event: PointerEvent<HTMLElement>, item: Item) => {
-    if (event.button !== 0 || closed(item)) return;
+    if (event.button !== 0) return;
+    // Touch has no hover to find "Dates": tapping a bar opens it there, even for a closed issue that cannot be dragged.
+    if (closed(item)) { if (event.pointerType !== "mouse") reschedule.edit(item); return; }
     if (reschedule.busy) { reschedule.notify("Wait for the current change to finish."); return; }
     event.currentTarget.setPointerCapture(event.pointerId);
     const edge = (event.target as HTMLElement).dataset.edge;
     setDrag({ id: item.id, edge: edge === "start" || edge === "due" ? edge : "move", x: event.clientX, days: 0 });
   };
-  const moveTo = (event: PointerEvent) => { if (drag) setDrag({ ...drag, days: Math.round((event.clientX - drag.x) / px) }); };
-  const up = (item: Item) => {
+  const moveTo = (event: PointerEvent) => {
+    if (!drag) return;
+    const dx = event.clientX - drag.x;
+    // A finger wobbles a few pixels in a tap, more than a day is wide on a phone: under 10px it is still a tap.
+    setDrag({ ...drag, days: event.pointerType !== "mouse" && Math.abs(dx) < 10 ? 0 : Math.round(dx / px) });
+  };
+  const up = (event: PointerEvent, item: Item) => {
     if (!drag) return;
     setDrag(undefined);
-    if (drag.days === 0) { if (drag.edge === "move") navigate({ ...route, issue: item.key }); return; }
+    if (drag.days === 0) {
+      // A click opens the issue (its label does too); a tap opens the issue's dates, the touch path to "Dates".
+      if (event.pointerType !== "mouse") reschedule.edit(item);
+      else if (drag.edge === "move") navigate({ ...route, issue: item.key });
+      return;
+    }
     reschedule.start(item, drag.edge === "move" ? shift(item, drag.days) : resize(item, drag.edge, drag.days));
   };
 
   return <section aria-labelledby="timeline-title" className="schedule">
-    <h2 id="timeline-title">{view.name} · Timeline</h2>
-    <PeriodNav label={`${range.from} – ${range.to}`} onStep={(by) => { setAnchor(step(zoom, anchor, by)); }} onToday={() => { setAnchor(dateAfter(0)); }}>
+    <h2 id="timeline-title" className="visually-hidden">{view.name} · Timeline</h2>
+    <PeriodNav label={zoom === "month" ? formatDay(range.from, rangeFormat.month) : formatDayRange(range.from, range.to, rangeFormat[zoom])} onStep={(by) => { setAnchor(step(zoom, anchor, by)); }} onToday={() => { setAnchor(dateAfter(0)); }}>
       <label className="switcher"><span>Zoom</span><select value={zoom} onChange={(event) => { setZoom(event.target.value); }}>
         <option value="week">Week</option><option value="month">Month</option><option value="quarter">Quarter</option>
       </select></label>
     </PeriodNav>
-    <p className="instruction">Drag a bar to move an issue, or its ends to change the start or due date. Every change can also be made with “Dates”.</p>
+    <Hint fine="Drag a bar to move an issue, or its ends to change the start or due date. To type dates, point at a row or Tab to it and choose “Dates”."
+      touch="Tap a bar to change its dates, or drag it to move the issue." />
     {s && <ScheduleFlags schedule={s} />}
     {schedule.error && <Alert>{message(schedule.error)}</Alert>}
     {!s && !schedule.error && <p role="status">Loading timeline…</p>}
     {reschedule.status}
     {s && rows.length === 0 && <p>No dated issues in this period.</p>}
-    {rows.length > 0 && <div className="timeline" style={{ "--track": `${String(width)}px`, "--row": `${String(ROW)}px` } as CSSProperties} aria-busy={schedule.isFetching || reschedule.busy}>
+    {rows.length > 0 && <div className="timeline" ref={trackRef} style={{ "--track": `${String(width)}px`, "--row": `${String(ROW)}px` } as CSSProperties} aria-busy={schedule.isFetching || reschedule.busy}>
       <div className="timeline-row timeline-head" aria-hidden="true">
         <div className="timeline-label">Issue</div>
         <div className="timeline-track">
-          {days.map((day, at) => (px >= 24 || day === weekStart(day)) && <span key={day} className="tick" style={{ left: at * px }}>{Number(day.slice(8))}</span>)}
-          {s?.milestones.map((m) => { const day = milestoneDay(m); return day && <span key={m.id} className="milestone-mark" style={{ left: daysBetween(range.from, day) * px }} title={m.name}>◆</span>; })}
+          {days.map((day, at) => ticked(day) && <span key={day} className="tick" style={{ left: at * px }}>{Number(day.slice(8))}</span>)}
+          {s?.milestones.map((m) => { const day = milestoneDay(m); return inRange(day) && <span key={m.id} className="milestone-mark" style={{ left: daysBetween(range.from, day) * px }} title={m.name}>◆</span>; })}
         </div>
       </div>
       <ol className="timeline-rows" ref={rowsRef}>
@@ -391,11 +530,14 @@ export function Timeline({ view }: { view: SavedView }) {
             <div className="timeline-label">
               <a {...open(item)}><code>{item.key}</code> {item.title}</a>
               <span className="visually-hidden">{datesText(item.startDate, item.dueDate)}{others.length > 0 && `, blocks ${others.join(", ")}`}</span>
-              <button type="button" className="quiet" aria-label={`Dates for ${item.key}`} data-dates={item.id} onClick={() => { reschedule.edit(item); }}>Dates</button>
+              {/* Out of sight until pointed at or focused, so the bars keep the row's width; a tap on the bar is the touch path. */}
+              <button type="button" className="quiet timeline-dates" aria-label={`Dates for ${item.key}`} data-dates={item.id} {...tip("Dates")}
+                onClick={() => { reschedule.edit(item); }}><CalendarIcon /></button>
             </div>
             <div className="timeline-track">
-              <div className={closed(item) ? "bar closed" : "bar"} data-issue={item.key} style={geometry} aria-hidden="true"
-                onPointerDown={(event) => { down(event, item); }} onPointerMove={moveTo} onPointerUp={() => { up(item); }} onPointerCancel={() => { setDrag(undefined); }}>
+              <div className={`bar${closed(item) ? " closed" : ""}${geometry.cutStart ? " cut-start" : ""}${geometry.cutEnd ? " cut-end" : ""}`} data-issue={item.key}
+                style={{ left: geometry.left, width: geometry.width }} aria-hidden="true"
+                onPointerDown={(event) => { down(event, item); }} onPointerMove={moveTo} onPointerUp={(event) => { up(event, item); }} onPointerCancel={() => { setDrag(undefined); }}>
                 <span className="handle" data-edge="start" />
                 <span className="bar-text">{"\u200B"}<span>{item.key}</span></span>
                 <span className="handle" data-edge="due" />
@@ -406,7 +548,7 @@ export function Timeline({ view }: { view: SavedView }) {
       </ol>
       <svg className="timeline-links" width={width} height={rows.length * ROW} aria-hidden="true">
         <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 8 4 0 8z" /></marker></defs>
-        {s?.milestones.map((m) => { const day = milestoneDay(m); return day && <line key={m.id} className="milestone-line" x1={daysBetween(range.from, day) * px + px / 2} x2={daysBetween(range.from, day) * px + px / 2} y1={0} y2={rows.length * ROW} />; })}
+        {s?.milestones.map((m) => { const day = milestoneDay(m); return inRange(day) && <line key={m.id} className="milestone-line" x1={daysBetween(range.from, day) * px + px / 2} x2={daysBetween(range.from, day) * px + px / 2} y1={0} y2={rows.length * ROW} />; })}
         {s?.dependencies.map((d) => {
           const from = rows.find((item) => item.id === d.fromIssueId);
           const to = rows.find((item) => item.id === d.toIssueId);

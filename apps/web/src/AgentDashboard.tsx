@@ -136,7 +136,7 @@ function RunDetail({ id }: { id: string }) {
       <div className="run-main">
         {pending.length > 0 && <section aria-labelledby="approvals-title" className="run-attention">
           <h3 id="approvals-title">Waiting for a decision</h3>
-          {contributor ? <ul className="plain" aria-label="Pending approvals">{pending.map((a) => <ApprovalItem key={a.id} approval={a} />)}</ul>
+          {contributor ? <ul className="approval-list" aria-label="Pending approvals">{pending.map((a) => <ApprovalItem key={a.id} approval={a} />)}</ul>
             : <p>{pending.length === 1 ? "An approval waits" : `${String(pending.length)} approvals wait`} for a project contributor.</p>}
         </section>}
 

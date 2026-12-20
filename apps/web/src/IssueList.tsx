@@ -5,9 +5,10 @@ import { SaveAsView } from "./SaveView.tsx";
 import { MAX_VALUES, combine, type IssueFilter } from "./filters.ts";
 import type { components } from "@schoty/sdk";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { ask } from "./confirm.tsx";
+import { Dialog } from "./Dialog.tsx";
 import { CreateIssue, setCreated, useCreated } from "./CreateIssue.tsx";
 import { CsvImport } from "./CsvImport.tsx";
 import { blockedMessage, blockedText } from "./rules.ts";
@@ -94,6 +95,8 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
   const statuses = [...new Map((types ?? []).filter((t) => t.active).flatMap((t) => t.statuses ?? []).map((s) => [s.id, s.name])).entries()];
   const [pending, setPending] = useState<BulkChanges>({});
   const staged = issues.length > 1;
+  // The bottom bar's "More…" sheet (narrow or short screens); it closes once a change is applied, so the result shows.
+  const [sheet, setSheet] = useState(false);
   function apply(changes: BulkChanges, sent: string[]) {
     void action.run(async () => {
       // The server takes at most 100 issues a request (ADR 0036): a larger selection goes in batches, and their results
@@ -108,6 +111,7 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
         outcome.results.push(...part.results);
       }
       setPending({});
+      setSheet(false);
       await refresh();
       onDone({ result: outcome, changes: sent });
     });
@@ -153,66 +157,140 @@ function BulkBar({ project, issues, onAll, onDone }: { project: Project; issues:
     return () => { release(); unguard(); };
   }, [unapplied, route.workspace, route.project, route.tab]);
   // Where the bar stays at the top of the window, the page keeps keyboard focus out from under it (A15-12): its height is
-  // the page's scroll padding.
+  // the page's scroll padding. Where it is fixed to the bottom, its height is the room the page keeps under the last row,
+  // and it spans the main column only, so the navigator beside it stays whole.
+  const compact = useCompact();
   const bar = useRef<HTMLElement>(null);
   useEffect(() => {
     const element = bar.current;
     if (!element) return undefined;
     const root = document.documentElement;
-    const observer = new ResizeObserver(() => { root.style.setProperty("--bulk-bar-size", `${String(element.offsetHeight)}px`); });
+    const main = compact ? element.closest(".workspace-main") : null;
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty("--bulk-bar-size", `${String(element.offsetHeight)}px`);
+      if (!main) return;
+      const box = main.getBoundingClientRect();
+      root.style.setProperty("--bulk-dock-start", `${String(Math.max(0, box.left))}px`);
+      root.style.setProperty("--bulk-dock-end", `${String(Math.max(0, root.clientWidth - box.right))}px`);
+    });
     observer.observe(element);
-    return () => { observer.disconnect(); root.style.removeProperty("--bulk-bar-size"); };
-  }, []);
+    if (main) observer.observe(main);
+    return () => {
+      observer.disconnect();
+      for (const name of ["--bulk-bar-size", "--bulk-dock-start", "--bulk-dock-end"]) root.style.removeProperty(name);
+    };
+  }, [compact]);
   // A select shows the collected value while it waits for Apply; with one issue it resets after each pick.
   const shown = (value: string | null | undefined) => staged ? value ?? "" : "";
-  return <section ref={bar} className="bulk-bar" aria-label="Bulk edit">
-    <p><strong>{issues.length} selected</strong>{onAll && <> <button type="button" className="link" onClick={onAll}>Select all loaded issues</button></>}</p>
+  const more = useRef<HTMLButtonElement>(null);
+  const pendingId = useId();
+  // The sheet belongs to the bottom bar: a window that grows past the breakpoint drops it rather than keeping it for later.
+  if (!compact && sheet) setSheet(false);
+  // Closing the sheet (its button, Escape, or a change applied) puts focus back on "More…", once the dialog has let go of it.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (sheet) opened.current = true;
+    else if (opened.current) { opened.current = false; more.current?.focus(); }
+  }, [sheet]);
+  // The controls are built once and placed by the layout below: in the bar on a wide, tall screen; in the bottom bar's
+  // quick picks and the "More…" sheet on a narrow or short one. Every copy calls the same pick, so they stay in step.
+  const priority = <label className="field"><span>Set priority</span><select value={shown(pending.priority)} onChange={(e) => { pick({ priority: e.target.value as Issue["priority"] }); }}>
+    <option value="" disabled>Choose…</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}
+  </select></label>;
+  const statusOptions = statuses.map(([id, name]) => <option key={id} value={id}>{name}</option>);
+  const status = <label className="field"><span>Move to status</span><select value={shown(pending.status)} onChange={(e) => { pick({ status: e.target.value }); }}>
+    <option value="" disabled>Choose…</option>{statusOptions}
+  </select></label>;
+  const personOptions = people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>);
+  const controls = <>
+    {priority}
+    {status}
+    <label className="field"><span>Add label</span><select value={shown(pending.addLabelIds?.[0])} onChange={(e) => { pick({ addLabelIds: [e.target.value] }); }}>
+      <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+    </select></label>
+    <label className="field"><span>Remove label</span><select value={shown(pending.removeLabelIds?.[0])} onChange={(e) => { pick({ removeLabelIds: [e.target.value] }); }}>
+      <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+    </select></label>
+    {milestones.length > 0 && <label className="field"><span>Set milestone</span><select value={shown(pending.milestoneId && (pending.milestoneId.value ?? "none"))} onChange={(e) => {
+      pick({ milestoneId: { value: e.target.value === "none" ? null : e.target.value } });
+    }}>
+      <option value="" disabled>Choose…</option><option value="none">No milestone</option>
+      {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+    </select></label>}
+    {/* Assignees and start date, as bulk edit defines them (docs/14 V2-3, ADR 0036; A07-5). */}
+    {people.length > 0 && <label className="field"><span>Add assignee</span><select value={shown(pending.addAssigneeIds?.[0])} onChange={(e) => { pick({ addAssigneeIds: [e.target.value] }); }}>
+      <option value="" disabled>Choose…</option>{personOptions}
+    </select></label>}
+    {people.length > 0 && <label className="field"><span>Remove assignee</span><select value={shown(pending.removeAssigneeIds?.[0])} onChange={(e) => { pick({ removeAssigneeIds: [e.target.value] }); }}>
+      <option value="" disabled>Choose…</option>{personOptions}
+    </select></label>}
+    {customFields.length > 0 && <BulkField fields={customFields} people={personNames} onSet={(change) => {
+      pick({ customFields: [...(pending.customFields ?? []).filter((item) => item.fieldId !== change.fieldId), change] });
+    }} />}
+    <BulkDate label="Set start date" onSet={(day) => { pick({ startDate: { value: day } }); }} />
+    <button type="button" className="secondary" onClick={() => { pick({ startDate: { value: null } }); }}>Clear start date</button>
+    <BulkDate label="Set due date" onSet={(day) => { pick({ dueDate: { value: day } }); }} />
+    <button type="button" className="secondary" onClick={() => { pick({ dueDate: { value: null } }); }}>Clear due date</button>
+    <button type="button" className="secondary danger" onClick={() => {
+      ask({ title: `Move ${String(issues.length)} issues to the trash?`, action: "Move to trash" }, () => { apply({ trash: true }, describe({ trash: true })); });
+    }}>Move to trash</button>
+  </>;
+  const clear = () => { setPending({}); onDone(); };
+  const pendingBlock = (id: string) => summary.length > 0 && <div className="bulk-pending">
+    <p id={id}>Not applied yet: {summary.join("; ")}.</p>
+    <button type="button" disabled={action.busy || issues.length === 0} aria-describedby={id} onClick={() => { apply(pending, summary); }}>
+      Apply to {issueCount(issues.length)}</button>
+    <button type="button" className="secondary" disabled={action.busy} onClick={() => { setPending({}); }}>Discard changes</button>
+  </div>;
+  const selectAll = onAll && <button type="button" className="link" onClick={onAll}>Select all loaded issues</button>;
+  if (!compact) return <section ref={bar} className="bulk-bar" aria-label="Bulk edit">
+    <p><strong>{issues.length} selected</strong>{selectAll && <> {selectAll}</>}</p>
     <fieldset disabled={action.busy || issues.length === 0} className="row">
-      <label className="field"><span>Set priority</span><select value={shown(pending.priority)} onChange={(e) => { pick({ priority: e.target.value as Issue["priority"] }); }}>
-        <option value="" disabled>Choose…</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}
-      </select></label>
-      <label className="field"><span>Move to status</span><select value={shown(pending.status)} onChange={(e) => { pick({ status: e.target.value }); }}>
-        <option value="" disabled>Choose…</option>{statuses.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select></label>
-      <label className="field"><span>Add label</span><select value={shown(pending.addLabelIds?.[0])} onChange={(e) => { pick({ addLabelIds: [e.target.value] }); }}>
-        <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-      </select></label>
-      <label className="field"><span>Remove label</span><select value={shown(pending.removeLabelIds?.[0])} onChange={(e) => { pick({ removeLabelIds: [e.target.value] }); }}>
-        <option value="" disabled>Choose…</option>{(labels ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-      </select></label>
-      {milestones.length > 0 && <label className="field"><span>Set milestone</span><select value={shown(pending.milestoneId && (pending.milestoneId.value ?? "none"))} onChange={(e) => {
-        pick({ milestoneId: { value: e.target.value === "none" ? null : e.target.value } });
-      }}>
-        <option value="" disabled>Choose…</option><option value="none">No milestone</option>
-        {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-      </select></label>}
-      {/* Assignees and start date, as bulk edit defines them (docs/14 V2-3, ADR 0036; A07-5). */}
-      {people.length > 0 && <label className="field"><span>Add assignee</span><select value={shown(pending.addAssigneeIds?.[0])} onChange={(e) => { pick({ addAssigneeIds: [e.target.value] }); }}>
-        <option value="" disabled>Choose…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
-      </select></label>}
-      {people.length > 0 && <label className="field"><span>Remove assignee</span><select value={shown(pending.removeAssigneeIds?.[0])} onChange={(e) => { pick({ removeAssigneeIds: [e.target.value] }); }}>
-        <option value="" disabled>Choose…</option>{people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
-      </select></label>}
-      {customFields.length > 0 && <BulkField fields={customFields} people={personNames} onSet={(change) => {
-        pick({ customFields: [...(pending.customFields ?? []).filter((item) => item.fieldId !== change.fieldId), change] });
-      }} />}
-      <BulkDate label="Set start date" onSet={(day) => { pick({ startDate: { value: day } }); }} />
-      <button type="button" className="secondary" onClick={() => { pick({ startDate: { value: null } }); }}>Clear start date</button>
-      <BulkDate label="Set due date" onSet={(day) => { pick({ dueDate: { value: day } }); }} />
-      <button type="button" className="secondary" onClick={() => { pick({ dueDate: { value: null } }); }}>Clear due date</button>
-      <button type="button" className="secondary danger" onClick={() => {
-        ask({ title: `Move ${String(issues.length)} issues to the trash?`, action: "Move to trash" }, () => { apply({ trash: true }, describe({ trash: true })); });
-      }}>Move to trash</button>
-      <button type="button" className="secondary" onClick={() => { setPending({}); onDone(); }}>Clear selection</button>
+      {controls}
+      <button type="button" className="secondary" onClick={clear}>Clear selection</button>
     </fieldset>
-    {summary.length > 0 && <div className="bulk-pending">
-      <p id="bulk-pending">Not applied yet: {summary.join("; ")}.</p>
-      <button type="button" disabled={action.busy || issues.length === 0} aria-describedby="bulk-pending" onClick={() => { apply(pending, summary); }}>
-        Apply to {issueCount(issues.length)}</button>
-      <button type="button" className="secondary" disabled={action.busy} onClick={() => { setPending({}); }}>Discard changes</button>
-    </div>}
+    {pendingBlock("bulk-pending")}
     <Alert>{action.error}</Alert>
   </section>;
+  // On a narrow or short screen (R4) the bar is one slim row fixed to the bottom of the window, so rows selected far down
+  // the list can be acted on where they are. It keeps the two picks used most when triaging (status, then who takes the
+  // work) and puts every control in a sheet behind "More…". Staged changes and their Apply show above the row.
+  const quick = <>
+    <select aria-label="Move to status" value={shown(pending.status)} onChange={(e) => { pick({ status: e.target.value }); }}>
+      <option value="" disabled>Status</option>{statusOptions}
+    </select>
+    {people.length > 0 ? <select aria-label="Add assignee" value={shown(pending.addAssigneeIds?.[0])} onChange={(e) => { pick({ addAssigneeIds: [e.target.value] }); }}>
+      <option value="" disabled>Assign</option>{personOptions}
+    </select> : <select aria-label="Set priority" value={shown(pending.priority)} onChange={(e) => { pick({ priority: e.target.value as Issue["priority"] }); }}>
+      <option value="" disabled>Priority</option>{priorities.map((p) => <option key={p} value={p}>{priorityLabel[p]}</option>)}
+    </select>}
+  </>;
+  return <section ref={bar} className="bulk-bar bulk-dock" aria-label="Bulk edit">
+    {!sheet && pendingBlock(pendingId)}
+    {!sheet && <Alert>{action.error}</Alert>}
+    <div className="bulk-dock-row">
+      <strong className="bulk-count">{issues.length} selected</strong>
+      <fieldset disabled={action.busy || issues.length === 0} className="bulk-quick">{quick}</fieldset>
+      <button ref={more} type="button" className="secondary" aria-haspopup="dialog" aria-expanded={sheet} onClick={() => { setSheet(true); }}>More…</button>
+      <button type="button" className="quiet bulk-clear" aria-label="Clear selection" onClick={clear}>×</button>
+    </div>
+    {sheet && <Dialog title={`Edit ${issueCount(issues.length)}`} className="bulk-sheet" onClose={() => { setSheet(false); }}>
+      {selectAll && <p>{selectAll}</p>}
+      <fieldset disabled={action.busy || issues.length === 0} className="row">{controls}</fieldset>
+      {pendingBlock(pendingId)}
+      <Alert>{action.error}</Alert>
+    </Dialog>}
+  </section>;
+}
+
+/** Narrow or short screens (as in styles.css), where the bulk bar docks to the bottom of the window instead of the top. */
+const compactQuery = "(max-width: 650px), (max-height: 600px)";
+function useCompact() {
+  return useSyncExternalStore((change) => {
+    const list = matchMedia(compactQuery);
+    list.addEventListener("change", change);
+    return () => { list.removeEventListener("change", change); };
+  }, () => matchMedia(compactQuery).matches);
 }
 
 /** A bulk edit's result with the changes it sent, as the bar described them. */

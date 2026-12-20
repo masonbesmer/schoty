@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { base, login } from "./helpers.ts";
 
 // QA run 419a3f8a (2026-12-17), fix agent W1: board cards stay in their column with a long parent (A06-1, A14-3, A17-1),
-// stacked columns on a phone (A15-11), a second status joins its chip (A06-8), "1 issue" (A01-10) and the empty board's
+// phone columns (A15-11; one at a time since R2), a second status joins its chip (A06-8), "1 issue" (A01-10) and the empty board's
 // pointer to the backlog (A17-10).
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
@@ -36,7 +36,7 @@ const issue = (page: Page, project: string, title: string, extra: object = {}) =
 const transition = (page: Page, item: Issue, status: string) =>
   call<Issue>(page, "POST", `/workspaces/${workspace}/issues/${item.id}/transition`, { toStatus: status }, 200, { "If-Match": `"${String(item.version)}"` });
 
-test("A17-10, A01-10, A06-1, A17-1, A15-11: an empty board points to the backlog; cards stay in their column; stacked columns align", async ({ page, browser }) => {
+test("A17-10, A01-10, A06-1, A17-1, A15-11: an empty board points to the backlog; cards stay in their column; phone columns swipe one at a time", async ({ page, browser }) => {
   await signIn(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   const project = await newProject(page, "b");
@@ -61,17 +61,26 @@ test("A17-10, A01-10, A06-1, A17-1, A15-11: an empty board points to the backlog
   expect(await card.locator(".card-parent").evaluate((chip) => chip.scrollWidth > chip.clientWidth)).toBe(true);
   await expect(page.getByText(/in the backlog, which this board leaves out/u)).toHaveCount(0);
 
-  // A15-11: on a phone the stacked columns share both edges and sit apart.
+  // A15-11, R2: on a phone the board shows one column at a time, side by side and 8px apart, with a peek of the next one;
+  // the column strip names them and brings one into view, and the page itself never scrolls sideways.
   const phone = await (await browser.newContext({ baseURL: base, viewport: { width: 375, height: 812 }, storageState: await page.context().storageState() })).newPage();
   await phone.goto(`/?workspace=${workspace}&project=${project}`);
   await expect(phone.locator(".board > section.column").first()).toBeVisible();
   const boxes = await phone.$$eval(".board > section.column", (columns) => columns.map((column) => {
     const box = column.getBoundingClientRect();
-    return { left: Math.round(box.left), right: Math.round(box.right), top: box.top, bottom: box.bottom };
+    return { left: box.left, width: Math.round(box.width), top: Math.round(box.top) };
   }));
-  expect(new Set(boxes.map((box) => box.left)).size).toBe(1);
-  expect(new Set(boxes.map((box) => box.right)).size).toBe(1);
-  for (let at = 1; at < boxes.length; at++) expect((boxes[at]?.top ?? 0) - (boxes[at - 1]?.bottom ?? 0)).toBeGreaterThanOrEqual(6);
+  expect(new Set(boxes.map((box) => box.width)).size).toBe(1);
+  expect(new Set(boxes.map((box) => box.top)).size).toBe(1);
+  expect(boxes[0]?.width ?? 0).toBeLessThan(375 - 16);
+  for (let at = 1; at < boxes.length; at++) expect((boxes[at]?.left ?? 0) - (boxes[at - 1]?.left ?? 0) - (boxes[0]?.width ?? 0)).toBeGreaterThanOrEqual(6);
+  expect(boxes[1]?.left ?? 0).toBeLessThan(375);
+  const strip = phone.getByRole("navigation", { name: "Columns" });
+  await expect(strip.getByRole("button").first()).toHaveAttribute("aria-current", "true");
+  await strip.getByRole("button").nth(1).click();
+  await expect(strip.getByRole("button").nth(1)).toHaveAttribute("aria-current", "true");
+  await expect.poll(() => phone.locator(".board").evaluate((board) => board.scrollLeft)).toBeGreaterThan(0);
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await phone.context().close();
 });
 

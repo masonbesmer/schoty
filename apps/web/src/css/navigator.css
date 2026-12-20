@@ -71,6 +71,18 @@
 @media (min-width: 651px) {
   .navigator[data-collapsed="true"] .nav-panel { display: none; }
 }
+/* R1: between the phone layout and 1100px, a panel beside the rail left the content a third to a half of the screen (the
+   issue view needs 721px for its properties column). There only the rail takes space, and the panel opens over the content
+   as a drawer, full height beside the rail, with no backdrop: the page stays readable around it. Shell.tsx's DRAWER_QUERY
+   is the same range; it keeps the drawer closed until the toggle opens it. The short slide goes under reduced motion with
+   every other animation (styles.css). */
+@media (min-width: 651px) and (max-width: 1100px) {
+  .navigator { z-index: 3; }
+  .navigator .nav-panel { position: absolute; inset-block: 0; inset-inline-start: var(--rail-width);
+    inline-size: min(var(--navigator-width), calc(100vw - var(--rail-width) - 3rem)); background: var(--canvas); box-shadow: var(--shadow-3);
+    animation: nav-drawer-in var(--fast) var(--ease); }
+}
+@keyframes nav-drawer-in { from { transform: translateX(-.5rem); } }
 @media (max-width: 650px) {
   .navigator { position: static; block-size: auto; min-block-size: 24rem; }
   .navigator[data-open="false"] { display: none; }

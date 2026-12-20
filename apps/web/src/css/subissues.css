@@ -73,7 +73,11 @@
 .subissue-pill { flex: none; display: inline-flex; align-items: center; gap: calc(4 * var(--px)); max-inline-size: calc(160 * var(--px)); block-size: calc(24 * var(--px));
   padding: 0 calc(8 * var(--px)); border: 1px solid var(--line); border-radius: calc(12 * var(--px)); background: transparent;
   font-size: var(--text-sm); color: var(--muted); white-space: nowrap; }
-.subissue-pill-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A chip may shrink below its text only when it is the first on the line, where it cannot wrap away: with the row filled
+   from the end, a lone due date wider than what the title leaves would otherwise stick out past the start of the line
+   and be clipped from its left ("e Dec 16"). Lines are still chosen by each chip's full width, so chips still drop whole. */
+.subissue-props > .subissue-pill { flex: 0 1 auto; min-inline-size: 0; }
+.subissue-pill-text, .subissue-pill > time { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .subissue-pill .icon { flex: none; color: var(--muted); }
 .subissue-label::before { content: ""; flex: none; inline-size: calc(6 * var(--px)); block-size: calc(6 * var(--px)); border-radius: 50%; background: var(--faint); }
 /* A 1×16 hairline before the modified date and the assignee. */

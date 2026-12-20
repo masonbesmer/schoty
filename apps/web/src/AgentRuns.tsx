@@ -1,14 +1,15 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { StatusIcon } from "@schoty/design-tokens";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog } from "./Dialog.tsx";
-import { approvalKindLabel, isHttps, runStateLabel, runTone, useAgentProfiles, usePendingApprovals, usePipelines, type AgentRun, type Approval, type RunTone } from "./agents.ts";
+import { approvalExpiry, approvalKindLabel, isHttps, runStateLabel, runTone, useAgentProfiles, usePendingApprovals, usePipelines, type AgentRun, type Approval, type RunTone } from "./agents.ts";
 import { announce } from "./announce.tsx";
 import { api, data, message, versionTag } from "./api.ts";
 import { Alert, useAction, val } from "./forms.tsx";
 import { useKey, useRefresh, useScope, type Issue } from "./issues.ts";
 import { useStreamStatus } from "./realtime.tsx";
 import { href, follow } from "./route.ts";
+import { WarningIcon } from "./icons/approvals.tsx";
 import { formatDateTime } from "./time.ts";
 
 const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" || s === "waiting_approval";
@@ -127,7 +128,7 @@ export function Approvals() {
       <h2 id="approvals-title">Pending approvals</h2>
       {list.error && <Alert>{message(list.error)}</Alert>}
       {list.data?.length === 0 && <p className="muted">Nothing waits for your approval.</p>}
-      <ul className="plain" aria-label="Pending approvals">{(list.data ?? []).map((a) => <ApprovalItem key={a.id} approval={a} />)}</ul>
+      <ul className="approval-list" aria-label="Pending approvals">{(list.data ?? []).map((a) => <ApprovalItem key={a.id} approval={a} />)}</ul>
     </section>
     <IssuesAwaitingApproval />
   </>;
@@ -182,12 +183,27 @@ function IssuesAwaitingApproval() {
   </section>;
 }
 
+/** The current time, ticking every minute so an approval's "Expires in" stays true while the page is open. */
+function useNow() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => { setNow(Date.now()); }, 60_000);
+    return () => { window.clearInterval(timer); };
+  }, []);
+  return now;
+}
+
+/**
+ * One pending approval as a card: what will happen as the headline, who asked, the kind and the expiry as a muted line,
+ * the payload and its hash behind "Technical details", and the decision at the foot.
+ */
 export function ApprovalItem({ approval: a }: { approval: Approval }) {
   const { workspace } = useScope();
   const refresh = useRefresh();
   const action = useAction();
   const [comment, setComment] = useState("");
   const [answer, setAnswer] = useState("");
+  const now = useNow();
   const question = a.kind === "question" ? questionText(a) : undefined;
   const decide = (approve: boolean) => {
     void action.run(async () => {
@@ -201,22 +217,39 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
   const plan = a.kind === "plan" ? planOf(a) : undefined;
   const permission = a.kind === "permission";
   const label = question !== undefined ? `Question for ${a.issueKey}` : `${approvalKindLabel[a.kind]} approval for ${a.issueKey}`;
-  return <li className="panel">
+  const issue = { workspace, project: a.projectId, issue: a.issueId };
+  const key = <a href={href(issue)} onClick={(e) => { follow(e, issue); }}>{a.issueKey}</a>;
+  // The headline says what will happen in the server's own words, with the issue key made a link wherever it appears.
+  const parts = a.summary.split(a.issueKey);
+  const headline = question !== undefined ? <>Question on {key}</>
+    : parts.length > 1 ? parts.map((part, i) => <span key={i}>{i > 0 && key}{part}</span>) : <>{a.summary} on {key}</>;
+  const expiry = approvalExpiry(a.expiresAt, now);
+  return <li className="approval-card">
     <article aria-label={label}>
-      <h3>{approvalKindLabel[a.kind]}{a.stageId && <> · stage <code>{a.stageId}</code></>} · <code>{a.issueKey}</code>{a.agentName && <> · {a.agentName}</>}</h3>
+      <h3 className="approval-headline">{headline}</h3>
+      <p className="approval-meta">
+        <span>Asked by {a.agentName ?? "an agent"}</span>
+        <span>{approvalKindLabel[a.kind]}{a.kind !== "question" && " approval"}{a.stageId && <>, stage <code>{a.stageId}</code></>}</span>
+        <span className={expiry.soon ? "approval-expiry soon" : "approval-expiry"}>{expiry.soon && <WarningIcon />}
+          <time dateTime={a.expiresAt} title={formatDateTime(a.expiresAt)}>{expiry.text}</time>
+          <span className="visually-hidden"> ({formatDateTime(a.expiresAt)})</span></span>
+      </p>
       {question !== undefined ? <>
         <p className="muted">The agent asks (its text is untrusted):</p>
         <pre className="release-notes" tabIndex={0} aria-label={`Question text for ${a.issueKey}`}>{question}</pre>
-      </> : plan ? <PlanView plan={plan} label={a.issueKey} /> : <p>{a.summary}</p>}
+      </> : plan && <PlanView plan={plan} label={a.issueKey} />}
       {plan && a.mergePolicy === "auto" && <p className="notice" role="note">This agent's pull requests merge automatically once the repository's checks and branch protection allow: approving the plan may let its code land without anyone reading the diff.</p>}
       {permission && <p className="muted">The agent asks to make this one call outside its approved plan. Rejecting denies only this call; the stage goes on.</p>}
-      {question === undefined && !plan && Object.keys(a.payload).length > 0 && <details><summary>Payload<span className="visually-hidden"> of {label}</span></summary><pre tabIndex={0}>{JSON.stringify(a.payload, null, 2)}</pre></details>}
-      <p className="muted">Payload hash <code>{a.payloadHash.slice(0, 16)}</code> · expires <time dateTime={a.expiresAt}>{formatDateTime(a.expiresAt)}</time></p>
+      <details className="approval-details"><summary>Technical details<span className="visually-hidden"> of {label}</span></summary>
+        {question === undefined && !plan && Object.keys(a.payload).length > 0 && <pre tabIndex={0} aria-label={`Payload of ${label}`}>{JSON.stringify(a.payload, null, 2)}</pre>}
+        <p>Payload hash <code>{a.payloadHash}</code></p>
+        <p>Expires <time dateTime={a.expiresAt}>{formatDateTime(a.expiresAt)}</time></p>
+      </details>
       {question !== undefined
         ? <label className="field"><span>Answer</span><textarea value={answer} maxLength={8000} rows={4} required onChange={(e) => { setAnswer(e.target.value); }} /></label>
         : <label className="field"><span>Comment</span><input value={comment} maxLength={1000} onChange={(e) => { setComment(e.target.value); }} /></label>}
       <Alert>{action.error}</Alert>
-      <div className="actions">
+      <div className="actions approval-actions">
         {question !== undefined
           ? <button disabled={action.busy || answer.trim() === ""} onClick={() => { decide(true); }}>Send answer<span className="visually-hidden"> to {label}</span></button>
           : <button disabled={action.busy} onClick={() => { decide(true); }}>{permission ? "Allow once" : "Approve"}<span className="visually-hidden"> {label}</span></button>}
