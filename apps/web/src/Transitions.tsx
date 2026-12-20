@@ -86,8 +86,10 @@ export function StatusProperty({ issue, editable, onChanged }: { issue: Issue; e
   const id = useId();
   const status = workflowStatus(useProjectTypes(issue.projectId).data, issue);
   const icon = status ? <Category category={status.category} /> : null;
-  if (!editable) return <div className="prop"><span className="prop-label">Status</span><span className="prop-static">{icon}<span id={`${id}-value`}>{status?.name ?? issue.status}</span></span></div>;
-  return <Chip label="Status" text={status?.name ?? issue.status} placeholder="" icon={icon}
+  const tone = status ? `status-${status.category}` : undefined;
+  if (!editable) return <div className="prop"><span className="prop-label">Status</span><span className="prop-static">
+    <span className={`lozenge ${tone ?? ""}`}>{icon}<span id={`${id}-value`}>{status?.name ?? issue.status}</span></span></span></div>;
+  return <Chip label="Status" text={status?.name ?? issue.status} placeholder="" icon={icon} tone={tone}
     popup={(close) => <StatusChoices issue={issue} onClose={close} onPick={async (move, warned) => {
       await transition(workspace, issue, move, warned);
       close();
