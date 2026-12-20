@@ -87,6 +87,13 @@
   .board:not([data-image], [data-background]) .column-head { box-shadow: 0 calc(-12 * var(--px)) 0 0 var(--panel), 0 calc(4 * var(--px)) 0 0 var(--lane); }
   /* Every column is a full-height lane, so a card dropped anywhere under a short or empty column lands in it (A06-1). */
   .board > section.column { min-block-size: 100%; }
+  /* A plain board runs to the content card's sides, so its first lane lines up with the header's 16px inset and the lanes
+     scroll out under the card's edge instead of stopping short of it; at the end of the page it runs to the bottom edge too,
+     keeping the same 16px under the lanes. A board with its own background or image keeps its inset panel. */
+  .board:not([data-background], [data-image]) { margin-inline: -2.5rem; }
+  .board:not([data-background], [data-image]) > .column:first-child { margin-inline-start: calc(16 * var(--px)); }
+  .board:not([data-background], [data-image]) > .column:last-child { margin-inline-end: calc(16 * var(--px)); }
+  .board:not([data-background], [data-image]):last-child { margin-block-end: -1.5rem; padding-block-end: calc(16 * var(--px)); }
 }
 /* Columns are lanes (ADR 0133): a faint fill so they read as places to drop, 8px apart; the header is quiet, its status
    category shown by the icon's colour and a 2px rule along the top, so the cards stay the strongest thing on the board. */
@@ -179,7 +186,10 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 /* Unset properties go to the end of the row, so set values line up at its start whether or not the empty ones show. */
 .board .card-buttons > :is(.card-button.empty, .card-button.priority-none) { order: 1; }
 @media (hover: hover) and (pointer: fine) {
-  .board .card:not(:hover, :focus-within) :is(.card-button.empty, .card-button.priority-none):not([aria-expanded="true"]) { opacity: 0; }
+  /* At rest they also leave the row (kept for assistive tech, like .visually-hidden): an invisible one that wrapped would
+     otherwise hold a blank line open under the values. */
+  .board .card:not(:hover, :focus-within) :is(.card-button.empty, .card-button.priority-none):not([aria-expanded="true"]) { position: absolute;
+    inline-size: 1px; block-size: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); opacity: 0; }
 }
 .board .card-button-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .board .card-button.card-priority:not(.priority-urgent, .priority-high, .priority-medium) { color: var(--faint); }
@@ -222,6 +232,8 @@ button.card-button:hover { filter: none; background: var(--hover); color: var(--
 @media (max-width: 650px) {
   .view-head { margin-inline: -1rem; }
   .view-head.top { margin-block-start: -1rem; }
+  /* The name takes the first line on its own; the switcher and the actions share the next, the filled action still last. */
+  .view-head-row:first-child .view-head-title { order: -1; flex-basis: 100%; }
   /* Stacked columns share both edges and sit 8px apart: the sideways row's outer margins do not apply here (A15-11). */
   .board { flex-direction: column; align-items: stretch; gap: calc(8 * var(--px)); margin-inline: 0; }
   .board .column, .board .column:is(:first-child, :last-child) { inline-size: auto; margin-inline: 0; }
