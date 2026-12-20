@@ -26,3 +26,14 @@ The operator's Woodpecker agent can reach the Docker socket of the host that run
 ## Amendment (3.1.0, QA finding A14-6)
 
 The dev build reported a stale version ("2.1.0-dev") set in the dev stack's own configuration. The script now also passes `VERSION`, read from the deployed commit's `SCHOTY_VERSION` default in `Taskfile.yml` and suffixed `-dev+<first 8 hex of the commit>` (for example `3.1.0-dev+419a3f8a`), and the Action must use it as the `VERSION` build argument of `deploy/Dockerfile` instead of a fixed value. The script refuses to deploy when it cannot read the version.
+
+## Amendment (2026-12-20): seeded by default
+
+The operator asked that every dev deploy come with QA data instead of seeding by hand. After a successful deploy the
+pipeline runs a second step, `seed` (`.woodpecker/seed-dev.sh`, Node 22 image pinned by digest, no socket), which waits
+until dev reports the version just deployed and then runs the QA seed kit (`qa/seed/seed.mjs`, from `develop` like the
+pipeline) against it through the HTTP API, signed in as the dev administrator. The run variable `SEED=false` skips it.
+The dev URL and the administrator's email and password are Woodpecker secrets (`dev_url`, `dev_admin_email`,
+`dev_admin_password`) limited to the `manual` event; the password reaches the kit through a file that is deleted after
+the run. The step prints the kit's summary and failures, not `accounts.txt` (fixture logins). A seed that cannot start
+fails the pipeline after the deploy has already happened; steps the kit skips or fails are reported and do not.

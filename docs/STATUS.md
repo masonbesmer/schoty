@@ -2662,3 +2662,9 @@ QA run 419a3f8a (2026-12-17), fix agent W1: board, issue lists, saved views and 
 - Cause: `serve` cancelled its context on return, and coder/websocket drops the connection without a close frame as soon as a read context ends (`setupReadTimeout` → `context.AfterFunc` → `c.close()`). The reader goroutine reads with that context, so the drop raced `ServeHTTP`'s `conn.Close(4403, …)`. The web client relies on 4403 to show "Access changed".
 - Fix (`apps/server/internal/realtime/conn.go`): `ServeHTTP` owns the context and cancels it only after the Close call; `serve` no longer cancels its own. No API or behaviour change besides the close frame now always arriving.
 - Checks (Docker, golang:1.27.5, the Taskfile's test PostgreSQL and S3): the failing test `-count=50` passed; all `TestEventStream*` passed; `gofmt -l`, `go vet` for realtime and httpserver clean; `internal/realtime` unit tests pass.
+
+## Dev deploys seed QA data by default (2026-12-20)
+
+- `.woodpecker/deploy-dev.yaml` gains a `seed` step (`.woodpecker/seed-dev.sh`, `node:22-alpine` pinned by digest): after the deploy it waits for dev to report the deployed version (`.deployed-version`, written by `deploy-dev.sh`), then runs `qa/seed/seed.mjs` as the dev administrator and prints the kit's summary and failures (never `accounts.txt`). `SEED=false` skips it. ADR 0087 amended.
+- New Woodpecker secrets (manual event only): `dev_url`, `dev_admin_email`, `dev_admin_password`; set on the operator's Woodpecker on 2026-12-20.
+- Checks: `sh -n` on both scripts: 0. The first pipelined run is the next dev deploy after this merges.
