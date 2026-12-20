@@ -2668,3 +2668,10 @@ QA run 419a3f8a (2026-12-17), fix agent W1: board, issue lists, saved views and 
 - `.woodpecker/deploy-dev.yaml` gains a `seed` step (`.woodpecker/seed-dev.sh`, `node:22-alpine` pinned by digest): after the deploy it waits for dev to report the deployed version (`.deployed-version`, written by `deploy-dev.sh`), then runs `qa/seed/seed.mjs` as the dev administrator and prints the kit's summary and failures (never `accounts.txt`). `SEED=false` skips it. ADR 0087 amended.
 - New Woodpecker secrets (manual event only): `dev_url`, `dev_admin_email`, `dev_admin_password`; set on the operator's Woodpecker on 2026-12-20.
 - Checks: `sh -n` on both scripts: 0. The first pipelined run is the next dev deploy after this merges.
+
+## Projects landing page, your work first (ADR 0163, 2026-12-20, Claude Code)
+
+- The workspace root (`apps/web/src/ProjectsHome.tsx`, `css/projects-home.css`) replaces the key-and-name card grid: a Projects header with New project for admins, projects holding the user's open issues as panels with counts and their three nearest-due issues, the rest as compact links. Data from `GET …/me/dashboard` (My work's query); no API change. Old `.project-grid`/`.project-card` CSS removed.
+- E2E updated: `auth.spec.ts`, `totp.spec.ts` and `ux.spec.ts` confirm landing by the "Projects" heading and workspace switches by the rail badge; project entries are links.
+- Checks (apps/web): `tsc --noEmit` 0; `eslint .` 0; `pnpm test` 36 files, 190 tests passed; `vite build` 0. axe (WCAG rules via @axe-core/playwright) on the page against the dev fixture: 0 violations; keyboard focus rings and returning focus after closing an issue opened from the page checked by hand. E2E not run locally (no Go/PostgreSQL here); CI runs it.
+

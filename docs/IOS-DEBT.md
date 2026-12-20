@@ -4,6 +4,12 @@ The iOS app is frozen (AGENTS.md, "iOS change freeze"). Web and server work that
 
 Each entry: date, the ADR or task, what the web/server now does, what the iOS app does today, and what iOS needs.
 
+## 2026-12-20 — Projects landing page (ADR 0163)
+
+- **Web now:** the workspace root leads with the projects holding the user's open issues (counts, overdue, three nearest-due issues) and lists the rest compactly. Web only; no contract change.
+- **iOS today:** its project list shows projects only.
+- **iOS needs:** optionally, the same "where your work is" grouping on its project list, from `GET …/me/dashboard`.
+
 ## 2026-12-18 — QA fixes W3 (ADR 0160): optional project type bindings
 
 - **Server/contract now:** `ProjectIssueTypeInput.fields` is optional; left out, `PUT …/projects/{project}/issue-types/{typeId}` changes only `active` and keeps the field bindings. `ServiceIdentity.plugin` (optional) marks an identity an installed plugin manages, `ProjectGrant.pluginName` (optional) names the plugin holding a grant, and `GET …/service-identities` no longer lists identities of uninstalled plugins. New refusals: 409 `name_taken` for duplicate issue type, workflow, Git connection, service identity and pipeline names; select field choices with the same name are 422 `invalid_definition`; field-definition refusals now have specific titles. The Go server and TypeScript SDK were regenerated; the Swift SDK in `packages/sdk-swift` was not (freeze), so `check-generated` on a Mac shows that diff until it is.
