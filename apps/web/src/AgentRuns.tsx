@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { StatusIcon } from "@schoty/design-tokens";
+import { NavIcon, StatusIcon } from "@schoty/design-tokens";
 import { useEffect, useState } from "react";
 import { Dialog } from "./Dialog.tsx";
 import { approvalExpiry, approvalKindLabel, isHttps, runStateLabel, runTone, useAgentProfiles, usePendingApprovals, usePipelines, type AgentRun, type Approval, type RunTone } from "./agents.ts";
@@ -12,6 +12,8 @@ import { href, follow } from "./route.ts";
 import { WarningIcon } from "./icons/approvals.tsx";
 import { formatDateTime } from "./time.ts";
 import { Loading } from "./loading.tsx";
+import "./css/lists.css";
+import "./css/feeds.css";
 
 const holdsLease = (s: AgentRun["state"]) => s === "leased" || s === "running" || s === "waiting_approval";
 
@@ -121,30 +123,11 @@ function RunAgentDialog({ issue, onClose }: { issue: Issue; onClose: () => void 
   </Dialog>;
 }
 
-/** Approvals: pending agent approvals in projects where the person contributes, then issues waiting for their workflow approval. */
-export function Approvals() {
-  const list = usePendingApprovals();
-  return <>
-    <section aria-labelledby="approvals-title">
-      <h2 id="approvals-title">Pending approvals</h2>
-      {list.error && <Alert>{message(list.error)}</Alert>}
-      {list.data?.length === 0 && <p className="muted">Nothing waits for your approval.</p>}
-      <ul className="approval-list" aria-label="Pending approvals">{(list.data ?? []).map((a) => <ApprovalItem key={a.id} approval={a} />)}</ul>
-    </section>
-    <IssuesAwaitingApproval />
-  </>;
-}
-
-/**
- * Issues whose next workflow step needs approvals the person can give and does not have yet (ADR 0113, A07-7), from
- * `approvals/issues` in pages of 50. Approve records the person's approval of the issue's current status, with If-Match.
- */
-function IssuesAwaitingApproval() {
-  const { workspace, projects } = useScope();
+/** Issues waiting for the person's workflow approval (ADR 0113, A07-7), from `approvals/issues` in pages of 50. */
+function useIssuesAwaitingApproval() {
+  const { workspace } = useScope();
   const key = useKey();
-  const refresh = useRefresh();
-  const action = useAction();
-  const list = useInfiniteQuery({
+  return useInfiniteQuery({
     queryKey: key("issues", "awaiting-approval"),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page: { nextCursor?: string | null }) => page.nextCursor ?? undefined,
@@ -152,6 +135,44 @@ function IssuesAwaitingApproval() {
       params: { path: { workspace }, query: { limit: 50, ...(pageParam && { cursor: pageParam }) } }, signal,
     })),
   });
+}
+
+/**
+ * Approvals (ADR 0167): a count of what waits, then two bordered groups: agent requests first (they expire and hold a run),
+ * then issues waiting for the person's workflow approval.
+ */
+export function Approvals() {
+  const list = usePendingApprovals();
+  const issues = useIssuesAwaitingApproval();
+  const now = useNow();
+  const requests = list.data ?? [];
+  const waiting = issues.data?.pages.flatMap((page) => page.items) ?? [];
+  const soon = requests.filter((a) => approvalExpiry(a.expiresAt, now).soon).length;
+  const loaded = list.data && issues.data;
+  return <div className="feed-page">
+    {loaded && <p className="plan-summary">
+      {requests.length + waiting.length === 0 ? <span>Nothing waits for you</span> : <>
+        <span><strong>{requests.length}</strong> agent {requests.length === 1 ? "request" : "requests"}</span>
+        {soon > 0 && <span className="attention"><WarningIcon /><strong>{soon}</strong> {soon === 1 ? "expires" : "expire"} within the hour</span>}
+        <span><strong>{waiting.length}{issues.hasNextPage ? "+" : ""}</strong> {waiting.length === 1 ? "issue" : "issues"} to approve</span>
+      </>}
+    </p>}
+    <section aria-labelledby="approvals-title" className="plan-group feed-group">
+      <h2 id="approvals-title" className="plan-group-head"><NavIcon name="agents" /><span>Agent requests</span> {list.data && <span className="count">{requests.length}</span>}</h2>
+      {list.error && <Alert>{message(list.error)}</Alert>}
+      {list.isPending && <Loading>Loading agent requests…</Loading>}
+      {list.data?.length === 0 && <p className="feed-empty">Nothing waits for your approval.</p>}
+      <ul className="approval-list" aria-label="Pending approvals">{requests.map((a) => <ApprovalItem key={a.id} approval={a} />)}</ul>
+    </section>
+    <IssuesAwaitingApproval list={issues} />
+  </div>;
+}
+
+/** Approve records the person's approval of the issue's current status, with If-Match. */
+function IssuesAwaitingApproval({ list }: { list: ReturnType<typeof useIssuesAwaitingApproval> }) {
+  const { workspace, projects } = useScope();
+  const refresh = useRefresh();
+  const action = useAction();
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
   const approve = (issue: Issue) => {
     void action.run(async () => {
@@ -164,23 +185,27 @@ function IssuesAwaitingApproval() {
       announce(`Approved ${issue.key}.`);
     });
   };
-  return <section aria-labelledby="issue-approvals-title">
-    <h2 id="issue-approvals-title">Issues waiting for your approval</h2>
-    <p className="muted">Workflow steps that need approvals you can give. Approving counts for the issue's current status only,
+  return <section aria-labelledby="issue-approvals-title" className="plan-group feed-group">
+    <h2 id="issue-approvals-title" className="plan-group-head"><NavIcon name="approvals" /><span>Issues waiting for your approval</span> {list.data && <span className="count">{items.length}{list.hasNextPage ? "+" : ""}</span>}</h2>
+    <p className="feed-note">Workflow steps that need approvals you can give. Approving counts for the issue's current status only,
       and only for someone else's move: an issue you move yourself needs approvals from other people.</p>
     {list.error && <Alert>{message(list.error)}</Alert>}
     {list.isPending && <Loading>Loading issues…</Loading>}
-    {list.data && items.length === 0 && <p className="muted">No issue waits for your approval.</p>}
+    {list.data && items.length === 0 && <p className="feed-empty">No issue waits for your approval.</p>}
     <Alert>{action.error}</Alert>
-    {items.length > 0 && <ul className="records" aria-label="Issues waiting for your approval">{items.map((issue) => {
+    {items.length > 0 && <ul className="feed-rows" aria-label="Issues waiting for your approval">{items.map((issue) => {
       const to = { workspace, project: issue.projectId, issue: issue.key };
-      return <li key={issue.id} className="trash-row">
-        <span><a href={href(to)} onClick={(event) => { follow(event, to); }}><code>{issue.key}</code> {issue.title}</a>
-          {" "}<span className="muted">{projects.find((project) => project.id === issue.projectId)?.name}</span></span>
-        <button type="button" className="secondary" disabled={action.busy} onClick={() => { approve(issue); }}>Approve<span className="visually-hidden"> {issue.key}</span></button>
+      return <li key={issue.id} className="feed-row">
+        <div className="feed-main">
+          <a className="feed-title" href={href(to)} onClick={(event) => { follow(event, to); }}>{issue.title}</a>
+          <p className="feed-sub"><span className="feed-key">{issue.key}</span><span>{projects.find((project) => project.id === issue.projectId)?.name}</span></p>
+        </div>
+        <div className="feed-aside">
+          <button type="button" className="secondary" disabled={action.busy} onClick={() => { approve(issue); }}>Approve<span className="visually-hidden"> {issue.key}</span></button>
+        </div>
       </li>;
     })}</ul>}
-    {list.hasNextPage && <button type="button" className="secondary" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</button>}
+    {list.hasNextPage && <button type="button" className="secondary feed-more" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</button>}
   </section>;
 }
 
@@ -246,15 +271,17 @@ export function ApprovalItem({ approval: a }: { approval: Approval }) {
         <p>Payload hash <code>{a.payloadHash}</code></p>
         <p>Expires <time dateTime={a.expiresAt}>{formatDateTime(a.expiresAt)}</time></p>
       </details>
-      {question !== undefined
-        ? <label className="field"><span>Answer</span><textarea value={answer} maxLength={8000} rows={4} required onChange={(e) => { setAnswer(e.target.value); }} /></label>
-        : <label className="field"><span>Comment</span><input value={comment} maxLength={1000} onChange={(e) => { setComment(e.target.value); }} /></label>}
-      <Alert>{action.error}</Alert>
-      <div className="actions approval-actions">
+      <div className="approval-decide">
         {question !== undefined
-          ? <button disabled={action.busy || answer.trim() === ""} onClick={() => { decide(true); }}>Send answer<span className="visually-hidden"> to {label}</span></button>
-          : <button disabled={action.busy} onClick={() => { decide(true); }}>{permission ? "Allow once" : "Approve"}<span className="visually-hidden"> {label}</span></button>}
-        <button className="secondary danger" disabled={action.busy} onClick={() => { decide(false); }}>{question !== undefined ? "Stop the run" : permission ? "Deny" : "Reject"}<span className="visually-hidden"> {label}</span></button>
+          ? <label className="field"><span>Answer</span><textarea value={answer} maxLength={8000} rows={4} required onChange={(e) => { setAnswer(e.target.value); }} /></label>
+          : <label className="field"><span>Comment</span><input value={comment} maxLength={1000} onChange={(e) => { setComment(e.target.value); }} /></label>}
+        <Alert>{action.error}</Alert>
+        <div className="actions approval-actions">
+          {question !== undefined
+            ? <button disabled={action.busy || answer.trim() === ""} onClick={() => { decide(true); }}>Send answer<span className="visually-hidden"> to {label}</span></button>
+            : <button disabled={action.busy} onClick={() => { decide(true); }}>{permission ? "Allow once" : "Approve"}<span className="visually-hidden"> {label}</span></button>}
+          <button className="secondary danger" disabled={action.busy} onClick={() => { decide(false); }}>{question !== undefined ? "Stop the run" : permission ? "Deny" : "Reject"}<span className="visually-hidden"> {label}</span></button>
+        </div>
       </div>
     </article>
   </li>;

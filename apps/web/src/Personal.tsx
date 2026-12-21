@@ -8,8 +8,9 @@ import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
 import { href, navigate, follow, plainClick } from "./route.ts";
 import { NavIcon } from "@schoty/design-tokens";
-import { formatDateTime, formatDay, useTimeZone } from "./time.ts";
+import { formatDateTime, formatDay, formatWhen, useTimeZone } from "./time.ts";
 import { Loading } from "./loading.tsx";
+import "./css/feeds.css";
 
 type Notification = components["schemas"]["Notification"];
 type Kind = components["schemas"]["NotificationKind"];
@@ -171,7 +172,19 @@ export function ProjectLevels() {
   </section>;
 }
 
-/** Inbox: notifications about issues the person can still read, newest first. */
+/** What happened, short, for the quiet line under an inbox row's title (the issue is the title). */
+const did: Record<Kind, string> = { assigned: "assigned you", mentioned: "mentioned you", commented: "commented", status_changed: "changed the status", automation: "sent an automated notice",
+  agent: "reported on an agent run", approval: "asked for an approval", approved: "approved it", created: "created it" };
+
+/** Kinds that ask something of the person (they were mentioned, assigned or asked to approve); the rest are updates. */
+const forYou = new Set<Kind>(["mentioned", "assigned", "approval"]);
+
+/**
+ * Inbox (ADR 0167): the unread count with Unread and All, the kind filter and Mark all read beside it; then two bordered
+ * groups, newest first in each: For you (mentions, assignments, approval requests) and Updates (everything else). A row is the issue's title over who did what; unread rows carry a dot and a heavier
+ * title. Mark read sits at the right, shown on hover or focus under a fine pointer. A run from one import or bulk edit is
+ * one row that opens to its issues (A17-13).
+ */
 export function Inbox() {
   const { workspace } = useScope();
   const key = useKey();
@@ -188,61 +201,93 @@ export function Inbox() {
     })),
   });
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
+  const unreadCount = list.data?.pages[0]?.unreadCount ?? 0;
+  const sections = [
+    { id: "for-you", title: "For you", icon: <NavIcon name="my-work" />, items: items.filter((n) => forYou.has(n.kind)) },
+    { id: "updates", title: "Updates", icon: <NavIcon name="inbox" />, items: items.filter((n) => !forYou.has(n.kind)) },
+  ].filter((section) => section.items.length > 0);
+  const mine = items.filter((n) => forYou.has(n.kind)).length;
   const refresh = () => client.invalidateQueries({ queryKey: key("notifications") });
-  const mark = (n: Notification, read: boolean) => action.run(async () => {
-    data(await api.PUT("/workspaces/{workspace}/notifications/{notification}", { params: { path: { workspace, notification: n.id } }, body: { read } }));
-    await refresh();
-  });
   const markAll = (group: Notification[], read: boolean) => action.run(async () => {
     for (const n of group) data(await api.PUT("/workspaces/{workspace}/notifications/{notification}", { params: { path: { workspace, notification: n.id } }, body: { read } }));
     await refresh();
   });
   const open = (n: Notification) => {
-    if (!n.readAt) void mark(n, true);
+    if (!n.readAt) void markAll([n], true);
     // Over the inbox itself, so closing the issue comes back here (V12-10).
     navigate({ workspace, page: "inbox", issue: n.issueKey });
   };
-  return <>
-    <div className="list-controls">
-      <label className="switcher"><input type="checkbox" checked={unreadOnly} onChange={(e) => { setUnreadOnly(e.target.checked); }} /> <span>Unread only</span></label>
-      <label className="switcher"><span>Kind</span><select value={kind} onChange={(e) => { setKind(e.target.value as Kind | ""); }}>
-        <option value="">All</option>{(Object.keys(kindLabel) as Kind[]).map((k) => <option key={k} value={k}>{kindLabel[k]}</option>)}
-      </select></label>
-      <span className="muted">{list.data?.pages[0]?.unreadCount ?? 0} unread</span>
-      <button className="secondary" disabled={action.busy || !list.data?.pages[0]?.unreadCount} onClick={() => void action.run(async () => {
-        data(await api.POST("/workspaces/{workspace}/notifications/read-all", { params: { path: { workspace } } }));
-        await refresh();
-      })}>Mark all read</button>
+  // The link reads as one sentence ("Ava Chen changed the status of ATL-17 API shows the wrong time zone to To do"); the
+  // title is what shows, the rest is said by the line under it.
+  const link = (n: Notification, className?: string) => <a className={className} href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`}
+    onClick={(event) => { if (!plainClick(event)) return; event.preventDefault(); open(n); }}>
+    <span className="visually-hidden">{n.actorName} {verb[n.kind]} {n.issueKey} </span>{n.issueTitle}
+    {n.kind === "status_changed" && n.message && <span className="visually-hidden"> to {n.message}</span>}</a>;
+  const toggle = (group: Notification[], context: string) => {
+    const unread = group.filter((n) => !n.readAt);
+    return <button className="quiet feed-action" disabled={action.busy} onClick={() => void markAll(unread.length > 0 ? unread : group, unread.length > 0)}>
+      {unread.length > 0 ? "Mark read" : "Mark unread"}<span className="visually-hidden"> {context}</span></button>;
+  };
+  const when = (n: Notification) => <time className="feed-time" dateTime={n.createdAt} title={formatDateTime(n.createdAt)}>{formatWhen(n.createdAt)}</time>;
+  return <div className="feed-page inbox">
+    <div className="feed-head">
+      <p className="plan-summary">{unreadCount > 0 ? <span><strong>{unreadCount}</strong> unread</span> : <span>Nothing unread</span>}
+        {mine > 0 && <span><strong>{mine}{list.hasNextPage ? "+" : ""}</strong> {unreadOnly ? "unread " : ""}for you</span>}</p>
+      <div className="feed-tools">
+        <div className="segmented" role="group" aria-label="Show">
+          <button type="button" aria-pressed={unreadOnly} onClick={() => { setUnreadOnly(true); }}>Unread</button>
+          <button type="button" aria-pressed={!unreadOnly} onClick={() => { setUnreadOnly(false); }}>All</button>
+        </div>
+        <label><span>Kind</span><select value={kind} onChange={(e) => { setKind(e.target.value as Kind | ""); }}>
+          <option value="">All</option>{(Object.keys(kindLabel) as Kind[]).map((k) => <option key={k} value={k}>{kindLabel[k]}</option>)}
+        </select></label>
+        <button className="secondary" disabled={action.busy || unreadCount === 0} onClick={() => void action.run(async () => {
+          data(await api.POST("/workspaces/{workspace}/notifications/read-all", { params: { path: { workspace } } }));
+          await refresh();
+        })}>Mark all read</button>
+      </div>
     </div>
     <Alert>{action.error}</Alert>
     {list.error && <Alert>{message(list.error)}</Alert>}
     {list.isPending && <Loading>Loading notifications…</Loading>}
-    {list.data && items.length === 0 && <p>{unreadOnly ? "You’re all caught up." : "No notifications yet."}</p>}
-    {/* One row per notification, its time and Mark read beside it; a run from one import or bulk edit is one row that opens
-        to its issues (A17-13). A status change names the status. */}
-    <ul className="records inbox" aria-label="Notifications">{groupNotifications(items).map((group) => {
-      const [first] = group;
-      if (!first) return null;
-      const link = (n: Notification, children: ReactNode) => <a href={`/?workspace=${workspace}&page=inbox&issue=${n.issueKey}`}
-        onClick={(event) => { if (!plainClick(event)) return; event.preventDefault(); open(n); }}>{children}</a>;
-      const issue = (n: Notification) => <><code>{n.issueKey}</code> {n.issueTitle}{n.kind === "status_changed" && n.message && <> to <strong>{n.message}</strong></>}</>;
-      const unread = group.filter((n) => !n.readAt);
-      const meta = <p className="muted inbox-meta"><time dateTime={first.createdAt}>{formatDateTime(first.createdAt)}</time>{" · "}
-        <button className="link" disabled={action.busy} onClick={() => void markAll(unread.length > 0 ? unread : group, unread.length > 0)}>{unread.length > 0 ? "Mark read" : "Mark unread"}</button></p>;
-      if (group.length === 1) return <li key={first.id} className={first.readAt ? "read" : "unread"}>
-        <p>{link(first, <><strong>{first.actorName}</strong> {verb[first.kind]} {issue(first)}</>)}</p>
-        {meta}
-        {first.message && first.kind !== "status_changed" && <p className="muted inbox-message">{first.message}</p>}
-      </li>;
-      return <li key={first.id} className={unread.length > 0 ? "unread" : "read"}>
-        <details className="inbox-group">
-          <summary><strong>{first.actorName}</strong> {verb[first.kind]} {group.length} issues</summary>
-          <ul>{group.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>{link(n, issue(n))}</li>)}</ul>
-        </details>
-        {meta}
-      </li>;
-    })}</ul>
+    {list.data && items.length === 0 && <div className="plan-empty">
+      <span className="plan-empty-icon"><NavIcon name="inbox" /></span>
+      <p><strong>{unreadOnly ? "You’re all caught up." : "No notifications yet."}</strong>
+        {unreadOnly ? " New assignments, mentions and replies show here." : " Assignments, mentions, comments and agent updates on your issues show here."}</p>
+    </div>}
+    {items.length > 0 && <div className="feed-groups" role="list" aria-label="Notifications">{sections.map((section) => {
+      const id = `inbox-${section.id}`;
+      return <div key={section.id} role="listitem" className="plan-group feed-group" aria-labelledby={id}>
+        <h2 id={id} className="plan-group-head">{section.icon}<span>{section.title}</span> <span className="count">{section.items.length}{list.hasNextPage ? "+" : ""}</span></h2>
+        <ul className="feed-rows" aria-label={section.title}>{groupNotifications(section.items).map((group) => {
+          const [first] = group;
+          if (!first) return null;
+          const unread = group.some((n) => !n.readAt);
+          const dot = <span className="feed-lead" aria-hidden="true">{unread && <span className="unread-dot" />}</span>;
+          if (group.length === 1) return <li key={first.id} className={`feed-row ${unread ? "unread" : "read"}`}>
+            {dot}
+            <div className="feed-main">
+              {link(first, "feed-title")}
+              <p className="feed-sub">
+                <span aria-hidden="true"><strong>{first.actorName}</strong> {did[first.kind]}{first.kind === "status_changed" && first.message && <> to <strong>{first.message}</strong></>}</span>
+                <span className="feed-key" aria-hidden="true">{first.issueKey}</span>
+                {first.message && first.kind !== "status_changed" && <span className="feed-message">{first.message}</span>}
+              </p>
+            </div>
+            <div className="feed-aside">{toggle(group, first.issueKey)}{when(first)}</div>
+          </li>;
+          return <li key={first.id} className={`feed-row ${unread ? "unread" : "read"}`}>
+            {dot}
+            <details className="feed-main inbox-group">
+              <summary className="feed-title"><NavIcon name="expand" /><span><strong>{first.actorName}</strong> {verb[first.kind]} {group.length} issues</span></summary>
+              <ul>{group.map((n) => <li key={n.id} className={n.readAt ? "read" : "unread"}>{link(n)} <span className="feed-key">{n.issueKey}</span></li>)}</ul>
+            </details>
+            <div className="feed-aside">{toggle(group, `${String(group.length)} issues from ${first.actorName}`)}{when(first)}</div>
+          </li>;
+        })}</ul>
+      </div>;
+    })}</div>}
     {list.hasNextPage && <button className="secondary" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Load more</button>}
     <Preferences />
-  </>;
+  </div>;
 }

@@ -1,0 +1,110 @@
+/*
+ * Agents, Approvals and Inbox (ADR 0167): a summary line with the page's tools beside it, then bordered groups (the
+ * `.plan-group` of ADR 0166) of two-line rows. A row's title leads in ink; who, what and which key sit on a quieter line
+ * under it; state, time and the row's one action line up at the right.
+ */
+.feed-page { container-type: inline-size; display: grid; gap: 1.25rem; max-inline-size: 72rem; }
+.feed-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; min-block-size: var(--target); }
+.feed-groups { display: grid; gap: 1rem; }
+.feed-page > .plan-summary .attention, .feed-page > .feed-head .plan-summary .attention { color: var(--warn); }
+.feed-page .plan-summary .attention strong { color: inherit; }
+
+/* Tools: compact labelled selects and a two-way switch, on one line where they fit. */
+.feed-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0; }
+.feed-tools label { display: inline-flex; align-items: center; gap: .5rem; color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
+.feed-tools select { min-inline-size: 7rem; color: var(--ink); }
+.segmented { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--lane); }
+.segmented button { min-block-size: calc(var(--target) - 6px); padding: 0 .75rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font-weight: 500; }
+.segmented button:not(:disabled):hover { filter: none; color: var(--ink); }
+.segmented button[aria-pressed="true"] { background: var(--panel); color: var(--ink); box-shadow: var(--shadow-1); }
+
+/* Groups: an h2 can head one too (Approvals, Inbox); the head's icon takes the group's meaning. */
+h2.plan-group-head { margin: 0; border-block-end: 1px solid var(--line); font-size: var(--text-base); cursor: auto; }
+.plan-group-head > svg:not(:first-child), h2.plan-group-head > svg { inline-size: 16px; block-size: 16px; flex: none; color: var(--muted); }
+.feed-group.attention > .plan-group-head > svg:not(:first-child) { color: var(--warn); }
+.feed-group.finished:not([open]) > .plan-group-head { color: var(--muted); }
+.feed-note { margin: 0; padding: .625rem .75rem; border-block-end: 1px solid var(--divider); color: var(--muted); font-size: var(--text-sm); max-inline-size: none; }
+.feed-empty { margin: 0; padding: 1rem .75rem; color: var(--muted); }
+.feed-group > .feed-more { margin: .5rem .75rem .75rem; }
+.feed-group > [role="alert"], .feed-group > .alert { margin: .75rem; }
+
+/* Rows: the title is the row's link and its hit area; links and buttons inside the row sit above it. */
+.feed-rows { list-style: none; margin: 0; padding: 0; }
+.feed-row { position: relative; display: flex; align-items: center; gap: .75rem; min-block-size: 3.75rem; margin: 0; padding: .625rem .75rem; border-block-end: 1px solid var(--divider); }
+.feed-row:last-child { border-block-end: 0; }
+@media (hover: hover) { .feed-row:hover { background: var(--hover); } }
+.feed-lead { flex: none; display: grid; place-items: center; inline-size: .5rem; align-self: start; block-size: 1.375rem; }
+.feed-main { flex: 1 1 0; display: grid; gap: .1875rem; min-inline-size: 0; }
+.feed-title { display: block; overflow: hidden; color: var(--ink); font-size: var(--text-base); font-weight: 500; line-height: 1.375rem; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+a.feed-title::after { content: ""; position: absolute; inset: 0; }
+a.feed-title:hover { text-decoration: underline; text-underline-offset: .2em; }
+a.feed-title:focus-visible { outline: none; }
+a.feed-title:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -2px; }
+.feed-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .875rem; max-block-size: 1.25rem; margin: 0; overflow: hidden; max-inline-size: none;
+  color: var(--faint); font-size: var(--text-sm); line-height: 1.25rem; white-space: nowrap; }
+.feed-sub > * { flex: none; }
+.feed-sub strong { color: var(--muted); font-weight: 600; }
+.feed-key { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.feed-sub a, .feed-aside :is(a, button) { position: relative; z-index: 1; }
+.feed-sub a { color: var(--muted); text-decoration: none; }
+.feed-sub a:hover { color: var(--ink); text-decoration: underline; }
+.feed-sub .flag { color: var(--muted); font-weight: 500; }
+.feed-sub .flag.warn { color: var(--warn); }
+.feed-sub .flag.danger { color: var(--danger); }
+.feed-aside { flex: none; display: flex; align-items: center; gap: 1rem; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.feed-time { min-inline-size: 4.5rem; text-align: end; white-space: nowrap; }
+/* The row's own action (Mark read) keeps its place but shows only on hover or focus under a fine pointer. */
+.feed-action { min-block-size: 1.75rem; font-size: var(--text-sm); }
+@media (hover: hover) and (pointer: fine) {
+  .feed-row:not(:hover, :focus-within) .feed-action { opacity: 0; }
+}
+
+/* Agents: state, pull request and update time in fixed slots, so they line up down every group. */
+.run-row-state { min-inline-size: 11.5rem; }
+.run-row-pr { min-inline-size: 4.5rem; }
+.run-row-pr a { color: var(--muted); }
+.run-row-pr a:hover { color: var(--ink); }
+.run-row .lozenge { white-space: nowrap; }
+
+/* Inbox: unread rows carry a dot and a heavier title; read rows step back. A bulk run opens to its issues. */
+.unread-dot { inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: var(--accent); }
+.inbox .feed-row.unread .feed-title { font-weight: 600; }
+.inbox .feed-row.read .feed-title { color: var(--muted); font-weight: 400; }
+.inbox .feed-sub { flex-wrap: nowrap; }
+.inbox .feed-message { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.inbox-group > summary { cursor: pointer; list-style: none; white-space: normal; }
+.inbox-group > summary::-webkit-details-marker { display: none; }
+.inbox-group > summary { display: flex; align-items: center; gap: .375rem; }
+.feed-row:has(> .inbox-group) .feed-lead { block-size: max(1.5rem, calc(24 * var(--px))); }
+@media (pointer: coarse) { .feed-row:has(> .inbox-group) .feed-lead { block-size: var(--target); } }
+.inbox-group > summary strong { font-weight: inherit; }
+.inbox-group > summary > .icon:first-child { flex: none; inline-size: 14px; block-size: 14px; color: var(--faint); transition: rotate var(--fast) var(--ease); }
+.inbox-group[open] > summary > .icon:first-child { rotate: 90deg; }
+@media (prefers-reduced-motion: reduce) { .inbox-group > summary > .icon:first-child { transition: none; } }
+.inbox-group[open] > summary { margin-block-end: .25rem; }
+.inbox-group ul { display: grid; gap: .125rem; margin: 0; padding: 0; list-style: none; }
+.inbox-group li { display: flex; gap: .75rem; min-inline-size: 0; padding-inline-start: 1.25rem; font-size: var(--text-sm); }
+.inbox-group li a { overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.inbox-group li.read a { color: var(--muted); }
+
+/* Approvals: agent requests inside their group lose the card's own frame (no card in a card); the decision sits at the foot. */
+.feed-group .approval-list { max-inline-size: none; margin: 0; gap: 0; }
+.feed-group .approval-card { padding: 1rem .75rem 1.125rem; border: 0; border-block-end: 1px solid var(--divider); border-radius: 0; background: none; }
+.feed-group .approval-card:last-child { border-block-end: 0; }
+.approval-decide { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; }
+.approval-decide > .field { flex: 1 1 18rem; max-inline-size: 32rem; margin: 0; }
+.approval-decide > :not(.field, .actions) { flex-basis: 100%; }
+.approval-decide > .actions { margin: 0; }
+
+/* Narrow: the right-hand slots move under the sub line so the title keeps the width. */
+@container (max-width: 40rem) {
+  .feed-row { flex-wrap: wrap; row-gap: .25rem; }
+  .feed-aside { flex-basis: 100%; gap: .75rem; padding-inline-start: 0; }
+  .feed-row:has(> .feed-lead) .feed-aside { padding-inline-start: 1.25rem; }
+  .feed-aside > :last-child { margin-inline-start: auto; }
+  :is(.run-row-state, .run-row-pr, .feed-time) { min-inline-size: 0; }
+  .run-row-pr:empty { display: none; }
+  /* A row whose only action is one button (Approve) keeps it beside the title. */
+  .feed-row:has(> .feed-aside > button:only-child) { flex-wrap: nowrap; }
+  .feed-row:has(> .feed-aside > button:only-child) .feed-aside { flex-basis: auto; }
+}

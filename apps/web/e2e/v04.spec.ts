@@ -333,9 +333,10 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
   await page.getByRole("link", { name: "Agents", exact: true }).click();
   await expect(page.getByRole("link", { name: /Approvals \d+ pending/u })).toBeVisible();
   await page.getByRole("combobox", { name: "Agent", exact: true }).selectOption({ label: "Releaser" });
-  const table = page.getByRole("table");
-  await expect(table.getByRole("row")).toHaveCount(3);
-  await expect(table.getByRole("row", { name: new RegExp(issue.key, "u") })).toContainText("Queued");
+  const dashboard = page.getByRole("region", { name: "Agent runs" });
+  const runLink = (title: string) => page.getByRole("link", { name: new RegExp(`^${title}\\s*—\\s*Releaser`, "u") });
+  await expect(dashboard.getByRole("listitem")).toHaveCount(2);
+  await expect(dashboard.getByRole("listitem").filter({ has: runLink("Release notes miss the date") })).toContainText("Queued");
   await axe("#main-content");
 
   await page.getByRole("link", { name: "Approvals" }).click();
@@ -344,7 +345,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
 
   // Run detail: approve the start; the agent claims and reports through the protocol.
   await page.getByRole("link", { name: "Agents", exact: true }).click();
-  await page.getByRole("row", { name: new RegExp(issue.key, "u") }).getByRole("link", { name: /Releaser/u }).click();
+  await runLink("Release notes miss the date").click();
   const detail = page.getByRole("region", { name: new RegExp(`Review and ship on ${issue.key}`, "u") });
   await expect(detail.getByRole("heading", { level: 2 })).toBeFocused();
   const start = detail.getByRole("article", { name: `Start approval for ${issue.key}` });
@@ -413,7 +414,7 @@ test("agents dashboard: keyboard-published pipeline, start and stage approvals, 
 
   // Cancel the other run from its detail page.
   await detail.getByRole("link", { name: "All runs" }).click();
-  await page.getByRole("row", { name: new RegExp(other.key, "u") }).getByRole("link", { name: /Releaser/u }).click();
+  await runLink("Changelog has duplicates").click();
   await page.getByRole("button", { name: "Cancel run of Review and ship" }).click();
   await expect(page.locator("#main-content p .run-state")).toHaveText("Canceled");
 

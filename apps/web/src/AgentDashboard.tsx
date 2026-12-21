@@ -3,13 +3,16 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApprovalItem, PlanView, planOf, questionText, RunControls, RunState, ToneIcon, usePoll } from "./AgentRuns.tsx";
 import { StageGraph } from "./StageGraph.tsx";
-import { approvalKindLabel, isHttps, runDuration, runOutcome, runStateLabel, stageStateLabel, stageTone, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
+import { approvalKindLabel, isHttps, runDuration, runOutcome, runStateLabel, runTone, stageStateLabel, stageTone, useAgentProfiles, type AgentRun, type Approval } from "./agents.ts";
 import { money } from "./admin/AI.tsx";
 import { api, data, message } from "./api.ts";
 import { Alert } from "./forms.tsx";
 import { useKey, usePeople, useScope } from "./issues.ts";
 import { href, type Route, follow } from "./route.ts";
-import { formatDateTime } from "./time.ts";
+import { formatDateTime, formatWhen } from "./time.ts";
+import { WarningIcon } from "./icons/approvals.tsx";
+import "./css/lists.css";
+import "./css/feeds.css";
 import { Loading } from "./loading.tsx";
 
 type State = AgentRun["state"];
@@ -33,6 +36,20 @@ export function Agents({ run }: { run: string | undefined }) {
   return run ? <RunDetail key={run} id={run} /> : <RunList />;
 }
 
+type RunGroup = "attention" | "active" | "finished";
+const groupOf = (r: AgentRun): RunGroup => r.state === "waiting_approval" || r.state === "failed" || r.state === "unknown" || r.stale || r.budgetBreached ? "attention"
+  : r.state === "succeeded" || r.state === "canceled" ? "finished" : "active";
+const groupHead: Record<RunGroup, { title: string; icon: ReactNode }> = {
+  attention: { title: "Needs attention", icon: <WarningIcon /> },
+  active: { title: "In progress", icon: <ToneIcon tone="active" /> },
+  finished: { title: "Finished", icon: <ToneIcon tone="done" /> },
+};
+
+/**
+ * Agent runs (ADR 0167): a count of what needs attention and what is under way, the filters beside it, then the runs in
+ * three bordered groups, Needs attention first and Finished folded while the others have runs. A row is the issue's title
+ * (the link to the run) over its key, agent, pipeline and requester; its state, pull request and last update line up at the right.
+ */
 function RunList() {
   const { workspace, projects } = useScope();
   const key = useKey();
@@ -51,32 +68,72 @@ function RunList() {
     refetchInterval: usePoll(),
   });
   const items = runs.data?.pages.flatMap((p) => p.items) ?? [];
-  return <section aria-labelledby="runs-title">
-    <h2 id="runs-title">Agent runs</h2>
-    <form className="row filters" aria-label="Filter runs" onSubmit={(e) => { e.preventDefault(); }}>
-      <label className="field"><span>State</span><select value={state} onChange={(e) => { setState(e.target.value); }}>
-        <option value="">Any state</option>{states.map((s) => <option key={s} value={s}>{runStateLabel[s]}</option>)}</select></label>
-      <label className="field"><span>Project</span><select value={project} onChange={(e) => { setProject(e.target.value); }}>
-        <option value="">Any project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      <label className="field"><span>Agent</span><select value={profile} onChange={(e) => { setProfile(e.target.value); }}>
-        <option value="">Any agent</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></label>
-    </form>
+  const groups = (["attention", "active", "finished"] as const).map((g) => ({ group: g, runs: items.filter((r) => groupOf(r) === g) }))
+    .filter((g) => g.runs.length > 0);
+  const count = (g: RunGroup) => items.filter((r) => groupOf(r) === g).length;
+  const filtered = Boolean(state || project || profile);
+  return <section aria-labelledby="runs-title" className="feed-page">
+    <h2 id="runs-title" className="visually-hidden">Agent runs</h2>
+    <div className="feed-head">
+      <p className="plan-summary">
+        {items.length === 0 ? <span>No runs</span> : <>
+          {count("attention") > 0 && <span className="attention"><WarningIcon /><strong>{count("attention")}</strong> {count("attention") === 1 ? "needs" : "need"} attention</span>}
+          <span><strong>{count("active")}</strong> in progress</span>
+          <span><strong>{count("finished")}</strong> finished</span>
+          {runs.hasNextPage && <span>in the latest {items.length}</span>}
+        </>}
+      </p>
+      <form className="feed-tools" aria-label="Filter runs" onSubmit={(e) => { e.preventDefault(); }}>
+        <label><span>State</span><select value={state} onChange={(e) => { setState(e.target.value); }}>
+          <option value="">Any</option>{states.map((s) => <option key={s} value={s}>{runStateLabel[s]}</option>)}</select></label>
+        <label><span>Project</span><select value={project} onChange={(e) => { setProject(e.target.value); }}>
+          <option value="">Any</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label><span>Agent</span><select value={profile} onChange={(e) => { setProfile(e.target.value); }}>
+          <option value="">Any</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></label>
+      </form>
+    </div>
     {runs.error && <Alert>{message(runs.error)}</Alert>}
     {runs.isPending && <Loading>Loading runs…</Loading>}
-    {runs.data && items.length === 0 && <p className="muted">No agent runs match.</p>}
-    {items.length > 0 && <div className="table-scroll" tabIndex={0} role="region" aria-label="Runs table"><table className="runs">
-      <thead><tr><th scope="col">Issue</th><th scope="col">Agent and pipeline</th><th scope="col">State</th><th scope="col">Requested by</th><th scope="col">Pull request</th><th scope="col">Updated</th></tr></thead>
-      <tbody>{items.map((r) => <tr key={r.id}>
-        <td><Go to={{ workspace, project: r.projectId, issue: r.issueId }}><code>{r.issueKey}</code></Go> {r.issueTitle}</td>
-        <td><Go to={{ workspace, page: "agents", item: r.id }}>{r.agentName} · {r.pipelineName} v{r.pipelineVersion}</Go></td>
-        <td><RunState run={r} /></td>
-        <td>{requester(r)}</td>
-        <td>{isHttps(r.pullRequestUrl) ? <a href={r.pullRequestUrl} target="_blank" rel="noreferrer">#{r.pullRequestNumber}</a> : "—"}</td>
-        <td>{when(r.updatedAt)}</td>
-      </tr>)}</tbody>
-    </table></div>}
+    {runs.data && items.length === 0 && <div className="plan-empty">
+      <span className="plan-empty-icon"><NavIcon name="agents" /></span>
+      {filtered ? <p><strong>No agent runs match.</strong> Choose Any in a filter to see more runs.</p>
+        : <p><strong>No agent runs yet.</strong> Runs you and others start from an issue's Agent runs section show here.</p>}
+    </div>}
+    {groups.map(({ group, runs: list }) => {
+      const folded = group === "finished" && groups.length > 1;
+      const head = <>{groupHead[group].icon}<span>{groupHead[group].title}</span> <span className="count">{list.length}</span></>;
+      const rows = <ul className="feed-rows" aria-label={groupHead[group].title}>{list.map((r) => <RunRow key={r.id} run={r} requester={requester(r)} />)}</ul>;
+      return <details key={group} className={`plan-group feed-group ${group}`} open={!folded}>
+        <summary className="plan-group-head"><NavIcon name="expand" />{head}</summary>
+        {rows}
+      </details>;
+    })}
     {runs.hasNextPage && <button className="secondary" disabled={runs.isFetchingNextPage} onClick={() => void runs.fetchNextPage()}>Load more runs</button>}
   </section>;
+}
+
+function RunRow({ run: r, requester }: { run: AgentRun; requester: string }) {
+  const { workspace } = useScope();
+  const tone = runTone[r.state];
+  return <li className="feed-row run-row">
+    <div className="feed-main">
+      <Go className="feed-title" to={{ workspace, page: "agents", item: r.id }}>{r.issueTitle}
+        <span className="visually-hidden"> — {r.agentName} · {r.pipelineName} v{r.pipelineVersion}</span></Go>
+      <p className="feed-sub">
+        <span className="feed-key">{r.issueKey}</span>
+        <span aria-hidden="true">{r.agentName} · {r.pipelineName} v{r.pipelineVersion}</span>
+        <span>Requested by {requester}</span>
+        {r.stale && <span className="flag warn">No heartbeat</span>}
+        {r.budgetBreached && <span className="flag danger">Budget exceeded</span>}
+        {r.costUnknown && !r.budgetBreached && <span className="flag" title="Usage was reported without a cost, so money limits cannot be checked for it.">Cost unknown</span>}
+      </p>
+    </div>
+    <div className="feed-aside">
+      <span className="run-row-state"><span className={`lozenge tone-${tone}`}><ToneIcon tone={tone} /><span className={`run-state run-${r.state}`}>{runStateLabel[r.state]}</span></span></span>
+      <span className="run-row-pr">{isHttps(r.pullRequestUrl) && <a href={r.pullRequestUrl} target="_blank" rel="noreferrer">PR #{r.pullRequestNumber}</a>}</span>
+      <time className="feed-time" dateTime={r.updatedAt} title={`Updated ${formatDateTime(r.updatedAt)}`}>{formatWhen(r.updatedAt)}</time>
+    </div>
+  </li>;
 }
 
 function RunDetail({ id }: { id: string }) {
