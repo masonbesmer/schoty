@@ -227,8 +227,8 @@ export function Milestones({ project, page = false }: { project: Project; page?:
     const share = (count: number) => total > 0 ? `${String(count / total * 100)}%` : "0%";
     return <li key={m.id} className={live ? "milestone-row" : "milestone-row finished"} aria-label={m.name}>
       <div className="milestone-head">
-        <p className="milestone-name"><a href={href(issuesOf(m))} aria-label={`Issues in ${m.name}`} {...tip("Show its issues")}
-          onClick={(event) => { event.preventDefault(); navigate(issuesOf(m)); }}>{m.releaseName ?? m.name}</a>
+        <p className="milestone-name"><a href={href(issuesOf(m))} {...tip("Show its issues")}
+          onClick={(event) => { event.preventDefault(); navigate(issuesOf(m)); }}><span className="visually-hidden">Issues in </span>{m.releaseName ?? m.name}</a>
           {m.releaseName && m.releaseName !== m.name && <span className="muted"> ({m.name})</span>}</p>
         <p className="milestone-when">{m.releasedAt ? `Released ${formatDay(dayIn(m.releasedAt))}`
           : m.state === "closed" ? "Closed"

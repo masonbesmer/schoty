@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, login } from "./helpers.ts";
+import { base, login, toDocumentEnd } from "./helpers.ts";
 
 // QA fix run 2, batch F4 (2026-12-15): the editor, comments and attachments. A05-14 (another issue's image pasted),
 // A05-15 (Attach after a description edit), A05-16 (a rule in a comment), A05-17 (Enter in a reply), A17-4 (Enter in
@@ -136,7 +136,7 @@ test("A05-14: an image copied from another issue pastes as its name; the descrip
     ? route.fulfill({ status: 422, contentType: "application/problem+json", body: JSON.stringify({ title: "Check the issue fields.", status: 422, code: "validation_failed",
       fieldErrors: [{ field: "description", code: "invalid_document", message: "It mentions someone who cannot be mentioned in this project. Remove the mention." }] }) })
     : route.continue());
-  await page.keyboard.press("ControlOrMeta+End");
+  await toDocumentEnd(page);
   await page.keyboard.type(" refused");
   const alert = view.getByRole("alert").filter({ hasText: "could not be saved" });
   await expect(alert).toContainText("It mentions someone who cannot be mentioned in this project.");
@@ -206,8 +206,8 @@ test("A05-16, A05-17, A17-4: a rule shows in the feed, Enter sends a reply and s
   await entry.locator(":scope > .comment-actions").getByRole("button", { name: /^More actions/u }).click();
   await page.getByRole("menuitem", { name: "Edit" }).click();
   const editing = page.getByRole("dialog", { name: "Edit comment" });
+  // The caret starts after the text, so no key moves it there first.
   await expect(editing.getByRole("textbox", { name: "Comment" })).toBeFocused();
-  await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type(`second line ${run}`);
   await page.keyboard.press("Enter");

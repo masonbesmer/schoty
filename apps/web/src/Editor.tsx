@@ -169,7 +169,9 @@ export default function DescriptionEditor({ doc, revision = 0, onChange, onBlur,
     e.view.dom.addEventListener("click", edit);
     e.view.dom.addEventListener("auxclick", edit);
     setEditor(e);
-    if (autoFocus) e.commands.focus("end");
+    // After the effects of this commit: a Dialog around the editor opens and focuses it in its own effect, which runs
+    // after this one and would put the caret back at the start.
+    if (autoFocus) queueMicrotask(() => { if (!e.isDestroyed) e.commands.focus("end"); });
     return () => {
       e.view.dom.removeEventListener("click", edit);
       e.view.dom.removeEventListener("auxclick", edit);
