@@ -753,7 +753,8 @@ a.key-title { gap: .35em; }
 .row-add { display: flex; padding: .375rem .5rem; border-block-end: 1px solid var(--divider); }
 .row-add input { max-width: 36rem; }
 .issue-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; min-height: 2.75rem; padding: .25rem .5rem; border-block-end: 1px solid var(--divider); }
-@media (hover: hover) { .issue-row:hover { background: var(--hover); } }
+/* --faint falls under 4.5:1 on the hover shade in light mode: a hovered row's faint text steps up to --muted (every kind of row). */
+@media (hover: hover) { .issue-row:hover { background: var(--hover); --faint: var(--muted); } }
 /* The checkbox's label is its target: 24px, and --target (44px) under a coarse pointer. */
 :root { --check-size: 24px; }
 .row-check { flex: none; display: inline-grid; place-items: center; min-width: var(--check-size); min-height: var(--check-size); cursor: pointer; }

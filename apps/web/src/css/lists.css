@@ -162,7 +162,7 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .epic-rows { container-type: inline-size; list-style: none; margin: 0; padding: 0; }
 .epic-row { position: relative; display: flex; align-items: center; gap: 1.5rem; min-block-size: 3.75rem; padding: .625rem 1rem; border-block-end: 1px solid var(--divider); }
 .epic-row:last-child { border-block-end: 0; }
-@media (hover: hover) { .epic-row:hover { background: var(--hover); } }
+@media (hover: hover) { .epic-row:hover { background: var(--hover); --faint: var(--muted); } }
 .epic-main { display: grid; gap: .25rem; flex: 1; min-inline-size: 0; }
 .epic-title { overflow: hidden; color: var(--ink); font-size: var(--text-base); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
 .epic-title::after { content: ""; position: absolute; inset: 0; }
@@ -191,7 +191,7 @@ section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:las
 .milestone-list > li.milestone-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: .5rem 2rem;
   min-block-size: 4.25rem; margin: 0; padding: .875rem 1rem; border: 0; border-block-end: 1px solid var(--divider); border-radius: 0; background: none; }
 .milestone-list > li.milestone-row:last-child { border-block-end: 0; }
-@media (hover: hover) { .milestone-list > li.milestone-row:hover { background: var(--hover); } }
+@media (hover: hover) { .milestone-list > li.milestone-row:hover { background: var(--hover); --faint: var(--muted); } }
 .milestone-list li.milestone-row p { margin: 0; }
 .milestone-head { display: grid; gap: .25rem; min-inline-size: 0; }
 .milestone-name { overflow: hidden; color: var(--ink); font-size: var(--text-base); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

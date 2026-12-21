@@ -52,7 +52,7 @@ test("create, move, edit, search, trash and restore an issue", async ({ page }) 
   // Edit in the issue view; a concurrent change of the same field keeps the draft and asks for review.
   await card.click();
   const detail = page.getByRole("region", { name: new RegExp(key, "u") });
-  await expect(detail.getByText("Done", { exact: true })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Status Done", exact: true })).toBeVisible();
   await detail.getByRole("button", { name: /^Priority / }).click();
   await page.getByRole("dialog", { name: "Priority" }).getByRole("option", { name: "High" }).click();
   await expect(detail.getByRole("button", { name: "Priority High" })).toBeVisible();

@@ -40,6 +40,12 @@ html:has(.issue-view .issue-main) { overscroll-behavior-y: none; }
 .issue-column > * { min-width: 0; }
 .issue-column .presence { margin: 0; }
 
+/* While an issue's parts load (ADR 0164 §8): title and description show, the parts below them and the properties appear
+   together, so none pushes another down. They are mounted, and so read, meanwhile. !important: the short sections' own
+   display rule below names their contents, which outranks any plain selector. */
+.issue-body[data-settling] .description-field ~ :not(.issue-settling) { display: none !important; }
+.issue-body[data-settling] > .issue-aside { visibility: hidden; }
+
 /* Parent card: one 35px box (1px line, 4px radius) of the parent (status icon, 8px, key, 8px, title) and the siblings,
    each 6px 12px with a 21px line; 24px under it. */
 .parent-card { display: inline-flex; justify-self: start; max-width: 100%; border: 1px solid var(--line); border-radius: calc(4 * var(--px)); font-size: calc(14 * var(--px)); line-height: calc(21 * var(--px)); }

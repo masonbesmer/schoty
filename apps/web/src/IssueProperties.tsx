@@ -9,7 +9,7 @@ import { FieldInputs, fieldChanges, fieldText, type FieldValues } from "./Custom
 import { Value } from "./DatePicker.tsx";
 import { Alert } from "./forms.tsx";
 import { announce } from "./announce.tsx";
-import { lazyChunk } from "./chunk.tsx";
+import { LazyEditor as DescriptionEditor } from "./chunk.tsx";
 import { imageSource, Relations, trackSave, useAttach, useIssueKeys, useOwnImages } from "./IssueLinks.tsx";
 import { priorityLabel, useAssignable, useKey, usePeople, useProjectLabels, useProjectTypes, useRefresh, useScope, useUnnamed, type Issue } from "./issues.ts";
 import { useMilestones } from "./Milestones.tsx";
@@ -30,7 +30,6 @@ import { Loading } from "./loading.tsx";
 /** A date as the chips show it ("Dec 12, 2026"), or nothing. */
 const shortDay = (day: string) => day ? formatDay(day) : "";
 
-const DescriptionEditor = lazyChunk(() => import("./Editor.tsx"));
 
 /** The result of one save: done, or a 412 with the version the server holds now. */
 type Outcome = { saved: Issue } | { conflict: number };
