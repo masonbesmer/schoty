@@ -7,6 +7,7 @@ import { api, check, data, message } from "./api.ts";
 import { Alert, useAction } from "./forms.tsx";
 import { useKey, useScope, type Issue } from "./issues.ts";
 import { href, navigate, follow, plainClick } from "./route.ts";
+import { NavIcon } from "@schoty/design-tokens";
 import { formatDateTime, formatDay, useTimeZone } from "./time.ts";
 import { Loading } from "./loading.tsx";
 
@@ -27,15 +28,24 @@ export function useUnread() {
   });
 }
 
-function Bucket({ title, issues, empty }: { title: string; issues: Issue[]; empty: string }) {
+type BucketKind = "overdue" | "today" | "week" | "later" | "created";
+const bucketIcon: Record<BucketKind, ReactNode> = {
+  overdue: <NavIcon name="clock" />, today: <NavIcon name="today" />, week: <NavIcon name="my-issues" />, later: <NavIcon name="backlog" />, created: <NavIcon name="plus" />,
+};
+
+function Bucket({ title, kind, issues }: { title: string; kind: BucketKind; issues: Issue[] }) {
   const id = `bucket-${title.toLowerCase().replace(/\W+/gu, "-")}`;
-  return <section className="panel home-bucket" aria-labelledby={id}>
-    <h3 id={id}>{title} <span className="muted">{issues.length}</span></h3>
-    {issues.length === 0 ? <p className="muted">{empty}</p> : <IssueRows issues={issues} label={title} />}
+  return <section className={`home-bucket ${kind}`} aria-labelledby={id}>
+    <h3 id={id}><span className="home-bucket-icon">{bucketIcon[kind]}</span>{title} <span className="count">{issues.length}</span></h3>
+    <IssueRows issues={issues} label={title} />
   </section>;
 }
 
-/** My work: open issues assigned to me by due date, and recent issues I created. */
+/**
+ * My work (ADR 0166): the day and a one-line count of what is due, with the inbox beside it; then the open issues assigned
+ * to the user in due-date buckets (only those with issues), Overdue first, each a bordered group; on wide screens the
+ * issues the user created recently sit in a column of their own.
+ */
 export function Home() {
   const { workspace } = useScope();
   const key = useKey();
@@ -48,27 +58,42 @@ export function Home() {
   if (dashboard.error) return <Alert>{message(dashboard.error)}</Alert>;
   const d = dashboard.data;
   if (!d) return <Loading>Loading your work…</Loading>;
-  const assigned = [
-    { title: "Overdue", issues: d.overdue, empty: "Nothing overdue." },
-    { title: "Due today", issues: d.dueToday, empty: "Nothing due today." },
-    { title: "Next 7 days", issues: d.upcoming, empty: "Nothing due this week." },
-    { title: "Later or no due date", issues: d.later, empty: "No other open issues are assigned to you." },
+  const assigned: { title: string; kind: BucketKind; issues: Issue[]; count: string }[] = [
+    { title: "Overdue", kind: "overdue", issues: d.overdue, count: "overdue" },
+    { title: "Due today", kind: "today", issues: d.dueToday, count: "due today" },
+    { title: "Next 7 days", kind: "week", issues: d.upcoming, count: "in the next 7 days" },
+    { title: "Later or no due date", kind: "later", issues: d.later, count: "later" },
   ];
-  const empty = assigned.filter((bucket) => bucket.issues.length === 0);
+  const shown = assigned.filter((bucket) => bucket.issues.length > 0);
   const all = { workspace, page: "issues" as const };
-  return <>
-    <p className="muted">Today is {formatDay(d.today, { weekday: "long", month: "long", day: "numeric" })} ·{" "}
-      <a href="/?page=inbox" onClick={(event) => { follow(event, { workspace, page: "inbox" }); }}>{d.unreadNotifications} unread in your inbox</a></p>
-    {/* IA-10: a bucket shows only with issues in it; the empty ones fold into one line. */}
-    {empty.length > 0 && <p className="home-empty">{empty.length === assigned.length
-      ? <><span>No open issues are assigned to you.</span><a href={href(all)} onClick={(event) => { follow(event, all); }}>Browse all issues</a></>
-      : empty.map((bucket) => <span key={bucket.title}>{bucket.empty}</span>)}</p>}
-    {assigned.filter((bucket) => bucket.issues.length > 0).map((bucket) => <Bucket key={bucket.title} {...bucket} />)}
-    <Bucket title="Recently created by you" issues={d.createdByMe} empty="You haven’t created open issues." />
-  </>;
+  const inbox = { workspace, page: "inbox" as const };
+  return <div className="home">
+    <div className="home-summary">
+      <div>
+        <p className="home-today">{formatDay(d.today, { weekday: "long", month: "long", day: "numeric" })}</p>
+        <p className="plan-summary">
+          {d.overdue.length === 0 && <span>Nothing overdue</span>}
+          {shown.map((bucket) => <span key={bucket.kind} className={bucket.kind === "overdue" ? "late" : undefined}>
+            {bucket.kind === "overdue" && <NavIcon name="clock" />}<strong>{bucket.issues.length}</strong> {bucket.count}</span>)}
+        </p>
+      </div>
+      <a className="home-inbox" href={href(inbox)} onClick={(event) => { follow(event, inbox); }}>
+        <NavIcon name="inbox" /><span><strong>{d.unreadNotifications}</strong> unread in your inbox</span></a>
+    </div>
+    <div className="home-columns">
+      <div className="home-main">
+        {shown.length === 0 && <div className="plan-empty">
+          <span className="plan-empty-icon"><NavIcon name="my-work" /></span>
+          <p><strong>No open issues are assigned to you.</strong> Issues assigned to you show here by due date, overdue first.</p>
+          <a href={href(all)} onClick={(event) => { follow(event, all); }}>Browse all issues</a>
+        </div>}
+        {shown.map((bucket) => <Bucket key={bucket.kind} {...bucket} />)}
+      </div>
+      {d.createdByMe.length > 0 && <div className="home-side"><Bucket title="Recently created by you" kind="created" issues={d.createdByMe} /></div>}
+    </div>
+  </div>;
 }
 
-/** Notification channels per kind. Push appears only when the server has APNs credentials. */
 export function Preferences({ open = false }: { open?: boolean }) {
   const { workspace } = useScope();
   const key = useKey();

@@ -66,7 +66,7 @@ function useDraft(parent: Issue | undefined) {
  * larger popups over the dialog. Without `project` the project chip lists only projects where the user may create issues
  * (the navigator's button and the `C` shortcut, V12-9). With `parent` it creates a child and stays on the parent (V12-8).
  */
-export function CreateIssue({ project: fixed, parent, onClose }: { project?: Project; parent?: Issue; onClose: () => void }) {
+export function CreateIssue({ project: fixed, parent, type, onClose }: { project?: Project; parent?: Issue; type?: string; onClose: () => void }) {
   const { workspace, projects } = useScope();
   const route = useRoute();
   const writable = projects.filter((item) => item.capabilities.mutateIssues);
@@ -85,7 +85,7 @@ export function CreateIssue({ project: fixed, parent, onClose }: { project?: Pro
         chipBox.current?.querySelector<HTMLElement>(".prop-value")?.focus();
       }} />} /></span>;
   return <Dialog title={name} onClose={onClose} className="new-issue" bare>
-    {project ? <IssueForm key={project.id} project={project} parent={parent} draft={draft} update={update} projectChip={projectChip} onClose={onClose} done={(issue) => {
+    {project ? <IssueForm key={project.id} project={project} parent={parent} type={type} draft={draft} update={update} projectChip={projectChip} onClose={onClose} done={(issue) => {
       clear();
       onClose();
       // From the project's Board page, which leaves the backlog out, the page then says where the issue went.
@@ -111,8 +111,8 @@ function Head({ children, onClose }: { children: ReactNode; onClose: () => void 
 /** The create shortcut as this platform writes it (ADR 0133). */
 const shortcut = /Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘ Enter" : "Ctrl Enter";
 
-function IssueForm({ project, parent, draft, update, projectChip, onClose, done }: {
-  project: Project; parent: Issue | undefined; draft: Draft; update: (next: Partial<Draft>) => void; projectChip: ReactNode; onClose: () => void; done: (issue: Issue) => void;
+function IssueForm({ project, parent, type, draft, update, projectChip, onClose, done }: {
+  project: Project; parent: Issue | undefined; type: string | undefined; draft: Draft; update: (next: Partial<Draft>) => void; projectChip: ReactNode; onClose: () => void; done: (issue: Issue) => void;
 }) {
   const { workspace, user } = useScope();
   const refresh = useRefresh();
@@ -125,7 +125,7 @@ function IssueForm({ project, parent, draft, update, projectChip, onClose, done 
   const resolveIssueKey = useIssueKeys();
   const action = useAction();
   const files = useRef<HTMLInputElement>(null);
-  const [typeKey, setTypeKey] = useState("");
+  const [typeKey, setTypeKey] = useState(type ?? "");
   const [templateId, setTemplateId] = useState("");
   const [fields, setFields] = useState<FieldValues>({});
   const [priority, setPriority] = useState<Issue["priority"]>("none");

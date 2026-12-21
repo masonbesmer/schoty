@@ -69,6 +69,10 @@ const nav = {
   sidebar: <><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M6 2.5v11" /></>,
   menu: <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />,
   expand: <path d="M6 4l4 4-4 4" />,
+  /* A due date that has passed (ADR 0166): always beside the words "overdue" or "late". */
+  clock: <><circle cx="8" cy="8" r="5.75" /><path d="M8 4.75V8l2 1.5" /></>,
+  /* Today, on My work (ADR 0166). */
+  today: <><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" /><circle cx="8" cy="10" r="1" fill="currentColor" stroke="none" /></>,
 } as const;
 export type NavIconName = keyof typeof nav;
 export const NavIcon = ({ name }: { name: NavIconName }) => <Icon>{nav[name]}</Icon>;

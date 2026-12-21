@@ -22,6 +22,12 @@
       ],
       "port": 8080,
       "autoPort": false
+    },
+    {
+      "name": "web-kanban-dev",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["SCHOTY_DEV_API=https://kanban-dev.latte.cx", "pnpm", "--filter", "@schoty/web", "dev", "--port", "5174", "--strictPort", "--bypass-lock"],
+      "port": 5174
     }
   ]
 }

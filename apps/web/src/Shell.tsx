@@ -11,7 +11,7 @@ import { Board } from "./Board.tsx";
 import { EpicPage, Epics, ProjectBoard } from "./ProjectViews.tsx";
 import { IssueView } from "./IssueDetail.tsx";
 import { Announcer } from "./announce.tsx";
-import { ProjectIssues, ProjectTabs } from "./IssueList.tsx";
+import { ProjectIssues } from "./IssueList.tsx";
 import { ProjectMenu, ViewHead } from "./ProjectHeader.tsx";
 import { Labels, WorkspaceIssues } from "./WorkspaceIssues.tsx";
 import { Menu, useMenuButton } from "./IssueMenu.tsx";
@@ -269,10 +269,7 @@ function Sidebar({ title, open, collapsed, onCollapse, badge, account, onNewIssu
   </aside>;
 }
 
-const ProjectMilestones = ({ project }: { project: Project }) => <>
-  <ProjectTabs project={project} current="milestones" />
-  <Milestones project={project} hideTitle />
-</>;
+const ProjectMilestones = ({ project }: { project: Project }) => <Milestones project={project} page />;
 
 function useView(id: string | undefined) {
   const { workspace } = useScope();
