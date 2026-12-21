@@ -78,10 +78,11 @@ export function Epics({ project }: { project: Project }) {
     .sort((a, b) => (a.epic.dueDate ?? "9999").localeCompare(b.epic.dueDate ?? "9999")) })).filter((group) => group.rows.length > 0);
   const done = rows.reduce((sum, row) => sum + (row.epic.childCounts?.done ?? 0), 0);
   const total = rows.reduce((sum, row) => sum + (row.epic.childCounts?.total ?? 0), 0);
+  // The header sits inside the section, as on the Issues page, so both share one centred column (lists.css).
   return <>
-    <ProjectHeader project={project} current="epics"
-      actions={canCreate && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New epic</button>} />
-    <section aria-labelledby="tab-epics" className="plan-page">
+    <section aria-labelledby="tab-epics" className="plan-page epics-page">
+      <ProjectHeader project={project} current="epics"
+        actions={canCreate && <button type="button" className="head-primary" onClick={() => { setCreating(true); }}>New epic</button>} />
       {epics.error && <Alert>{message(epics.error)}</Alert>}
       {(epics.isPending || (!types && !epics.error)) && <Loading>Loading epics…</Loading>}
       {epics.data && types && epics.data.length === 0 && <div className="plan-empty">

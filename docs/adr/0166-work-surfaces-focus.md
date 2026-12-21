@@ -33,7 +33,8 @@ container from ADR 0165).
    Canceled; Done and Canceled start folded, as native `details`), by due date within a group. A row is two lines (title
    over key, the status name when it differs from the group's, and the due date, "Overdue" in danger colour) and the
    whole row is the title's link; at the right a percentage, a 6px bar and "done/total" (`.epic-progress`, unchanged
-   text). Under 28rem the bar drops.
+   text). Under 28rem the bar drops. The page shares the Issues page's centred column (at most 72rem, header contents
+   aligned with it), its header inside the page's section as there.
 3. **Milestones** (`Milestones.tsx`, project page and Settings › Projects): on the project page the header ends with a
    filled **New milestone** (Settings keeps its button under the list). The summary counts open, overdue and released or
    closed milestones. **Open** milestones (by target date) and **Released and closed** ones are separate groups. A

@@ -40,18 +40,18 @@ section:has(> .view-head ~ .issue-list) .issue-list .group-head { border-start-s
 section:has(> .view-head ~ .issue-list) .issue-list .issue-group:not(:has(.issue-row, .row-add)) .group-head { border-block-end: 0; border-radius: var(--radius-md); }
 section:has(> .view-head ~ .issue-list) .issue-list .issue-rows > .issue-row:last-child { border-end-start-radius: var(--radius-md); border-end-end-radius: var(--radius-md); }
 
-/* A page of issue rows (a header, then the list) reads as one centred column at most --list-measure wide, so a wide window
+/* A page of issue rows (a header, then the list), and the Epics page (ADR 0166), reads as one centred column at most --list-measure wide, so a wide window
    does not stretch a row's few properties across the screen. The header's dividers still span the panel; its contents and
    the list share the column's edges, so the row checkbox (shown on hover) lines up with the first toolbar button. Below the
    measure, both sit 16px from the panel's edges (the header's own inset) instead of the page's 2.5rem. Narrow pages match. */
 @media (min-width: 651px) {
-  section:has(> .view-head ~ .issue-list) {
+  section:is(:has(> .view-head ~ .issue-list), .epics-page) {
     --list-measure: 72rem;
     /* Percentages resolve against this section (the containing block of the header and the list) where they are used. */
     --list-edge: max(calc(16rem / 14 - 2.5rem), calc((100% - var(--list-measure)) / 2));
   }
-  section:has(> .view-head ~ .issue-list) > :not(.view-head, dialog, [popover]) { margin-inline: var(--list-edge); }
-  section:has(> .view-head ~ .issue-list) > .view-head { padding-inline: calc(2.5rem + var(--list-edge)); }
+  section:is(:has(> .view-head ~ .issue-list), .epics-page) > :not(.view-head, dialog, [popover]) { margin-inline: var(--list-edge); }
+  section:is(:has(> .view-head ~ .issue-list), .epics-page) > .view-head { padding-inline: calc(2.5rem + var(--list-edge)); }
 }
 
 /* Rows (ADR 0165): two lines, roomy. The priority mark, then the title over a quieter line of key, status, type, the
