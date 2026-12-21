@@ -52,13 +52,17 @@ type Notice = components["schemas"]["UpgradeNotice"];
 
 type NavIconName = Parameters<typeof NavIcon>[0]["name"];
 
-/** A navigator row (ADR 0086): a 16px icon and a 14px label; `name` adds a count to the link's name (ADR 0168). */
-function Link({ to, current, icon, label, name, children }: {
-  to: Route; current: boolean; icon: NavIconName; label: string; name?: string | undefined; children?: ReactNode;
+/** A navigator row (ADR 0086): a 16px icon and a 14px label. A count is read as part of the link's name (NavCount). */
+function Link({ to, current, icon, label, children }: {
+  to: Route; current: boolean; icon: NavIconName; label: string; children?: ReactNode;
 }) {
-  return <a className="nav-row" href={href(to)} aria-current={current ? "page" : undefined} aria-label={name} title={label}
+  return <a className="nav-row" href={href(to)} aria-current={current ? "page" : undefined} title={label}
     onClick={(event) => { follow(event, to); }}><NavIcon name={icon} /><span className="nav-label">{label}</span>{children}</a>;
 }
+
+/** A row's count pill (ADR 0168): seen as the number, read as "3 unread" after the label. An aria-label on the link would not match its text. */
+const NavCount = ({ count, what }: { count: number; what: string }) => count > 0 && <>
+  <span className="visually-hidden"> {count} {what}</span><span className="nav-count" aria-hidden="true">{count}</span></>;
 
 const initials = (name: string) => name.split(/\s+/u).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
 
@@ -214,13 +218,8 @@ function Sidebar({ open, collapsed, badge, account, onNewIssue }: {
       <div className="nav-scroll">
         <nav aria-label="Areas">
           <Link to={{ workspace, page: "home" }} current={route.page === "home"} icon="my-work" label="My work" />
-          <Link to={{ workspace, page: "inbox" }} current={route.page === "inbox"} icon="inbox" label="Inbox" name={unread > 0 ? `Inbox ${String(unread)} unread` : undefined}>
-            {unread > 0 && <span className="nav-count" aria-hidden="true">{unread}</span>}
-          </Link>
-          <Link to={{ workspace, page: "approvals" }} current={route.page === "approvals"} icon="approvals" label="Approvals"
-            name={pending > 0 ? `Approvals ${String(pending)} pending` : undefined}>
-            {pending > 0 && <span className="nav-count" aria-hidden="true">{pending}</span>}
-          </Link>
+          <Link to={{ workspace, page: "inbox" }} current={route.page === "inbox"} icon="inbox" label="Inbox"><NavCount count={unread} what="unread" /></Link>
+          <Link to={{ workspace, page: "approvals" }} current={route.page === "approvals"} icon="approvals" label="Approvals"><NavCount count={pending} what="pending" /></Link>
           <Link to={{ workspace, page: "agents" }} current={route.page === "agents"} icon="agents" label="Agents" />
           <Link to={{ workspace, page: "dashboards" }} current={route.page === "dashboards"} icon="dashboards" label="Dashboards" />
         </nav>

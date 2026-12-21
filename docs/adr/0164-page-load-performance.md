@@ -68,6 +68,11 @@ instance with the QA seed kit and 3,000 more issues (`cmd/pagebench`, one reques
    The outline's controls are `inert`; the content card's `Loading` names what is loading. The editor chunk is
    fetched once the workspace shows (`LazyEditor.preload()`), and a chunk already loaded draws at once instead of a
    Suspense fallback, so an issue's description no longer grows from a loading line into the editor.
+8. **An issue's parts appear together** (added 2026-12-21). Sub-issues, attachments, references, assist, agent runs,
+   Git and plugin links, activity and the properties read on their own, and each pushed what was below it down as it
+   landed. They still read in parallel, but stay hidden behind one "Loading issue details…" under the description until
+   the first reads are in (`useSettled`, settled.ts), for at most 1.5 s, so a slow read cannot hold the issue back.
+   Title and description show at once; a comment link (`#comment-…`) does not wait, since it scrolls to its comment.
 
 ## Consequences
 

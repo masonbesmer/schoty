@@ -794,10 +794,11 @@ test("issue view: breadcrumb with the parent, sibling arrows, copy link and the 
   await view2.getByRole("button", { name: "Properties", exact: true }).click();
   await expect(view2.getByRole("complementary", { name: "Properties" })).toBeVisible();
 
-  // Under 650px, and when the sidebar leaves the view too narrow, the aside stacks below the description.
+  // From 651px to 1100px the navigator is a drawer over the page, so the view keeps the aside beside the description
+  // (ADR 0162); under 650px the aside stacks below the description.
   await owner.setViewportSize({ width: 800, height: 900 });
   const at800 = [await view2.locator(".description-field").boundingBox(), await view2.getByRole("complementary", { name: "Properties" }).boundingBox()];
-  expect(at800[1] && at800[0] && at800[1].y >= at800[0].y + at800[0].height).toBe(true);
+  expect(at800[1] && at800[0] && at800[1].x >= at800[0].x + at800[0].width).toBe(true);
   await owner.setViewportSize({ width: 600, height: 900 });
   const description = await view2.locator(".description-field").boundingBox();
   const aside = await view2.getByRole("complementary", { name: "Properties" }).boundingBox();

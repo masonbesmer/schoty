@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { accountMenu, login, sidebarView, openProject } from "./helpers.ts";
+import { accountMenu, base, login, sidebarView, openProject } from "./helpers.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -187,6 +187,18 @@ test("keyboard-only navigation, moves, and resizing", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Journey board" })).toBeVisible();
   await expect(palette).toHaveCount(0);
+
+  // Earlier specs usually leave a Backlog card; run on its own, this one adds it.
+  await expect(page.getByRole("region", { name: /^Backlog \d+ cards$/u })).toBeVisible();
+  if (await page.getByRole("region", { name: "Backlog 0 cards", exact: true }).isVisible()) {
+    const projects = await (await page.request.get(`/api/v2/workspaces/${workspace}/projects`)).json() as { items: { id: string; key: string }[] };
+    const created = await page.request.post(`/api/v2/workspaces/${workspace}/issues`, {
+      headers: { Origin: base, "Idempotency-Key": crypto.randomUUID() },
+      data: { projectId: projects.items.find((item) => item.key === "START")?.id, title: "Keyboard card" },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    await page.reload();
+  }
 
   // Tab to a card, move it with Alt+Arrow keys, and hear the result announced.
   const card = page.getByRole("region", { name: /^Backlog \d+ cards$/u }).getByRole("link").first();

@@ -13,6 +13,7 @@ import { Attachments } from "./IssueLinks.tsx";
 import { isUUID, useKey, useProjectTypes, useScope, viewOnly, workflowStatus, type Issue } from "./issues.ts";
 import { DescriptionField, PropertiesAside, TitleField, useSave } from "./IssueProperties.tsx";
 import { usePreference } from "./prefs.ts";
+import { useSettled } from "./settled.ts";
 import { href, navigate, samePlace, useRoute, type Route, follow } from "./route.ts";
 import { usePresence } from "./realtime.tsx";
 import { copy, useFollowItems, useIssueMenu } from "./IssueMenu.tsx";
@@ -188,6 +189,8 @@ export function IssueView({ reference }: { reference: string }) {
   const gone = problemCode(issue.error) === "not_found";
   const current = gone ? undefined : issue.data;
   const viewers = usePresence(current?.id, user);
+  // A copied comment link scrolls to its comment as soon as that is drawn, so it does not wait for the other parts.
+  const settled = useSettled(current) || location.hash.startsWith("#comment-");
   const listed = projects.find((item) => item.id === current?.projectId);
   // The workspace's project list leaves archived projects out; the issue's own project is read when it is not listed, so
   // an issue of an archived project still names it and says why it cannot be changed (A03-19).
@@ -251,7 +254,7 @@ export function IssueView({ reference }: { reference: string }) {
       {menu.element}
     </header>
     <h1 id="issue-heading" className="visually-hidden">{current ? `${current.key} ${current.title}` : "Issue"}</h1>
-    {current ? <div className="issue-body">
+    {current ? <div className="issue-body" data-settling={settled ? undefined : ""}>
       <div className="issue-main">
         <div className="issue-column">
           {viewers.length > 0 && <p className="presence" role="status">Also viewing: {viewers.map((viewer) => viewer.displayName).join(", ")}</p>}
@@ -260,6 +263,7 @@ export function IssueView({ reference }: { reference: string }) {
           <ParentCard issue={current} />
           <TitleField key={`title-${current.id}`} issue={current} save={save} editable={editable} />
           <DescriptionField key={`description-${current.id}`} issue={current} save={save} editable={editable} />
+          {!settled && <Loading className="issue-settling">Loading issue details…</Loading>}
           <SubIssues issue={current} project={editable ? project : undefined} />
           <Attachments issue={current} can={{ mutate: editable, administer: !archived && (project?.capabilities.administer ?? false) }} />
           <ReferencedBy issue={current} />
